@@ -1,0 +1,207 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dana Kim: CV</title>
+<meta name="description" content="For a hiring manager deciding whom to interview: a one-page CV of outcomes, not duties, that prints on A4 and Letter.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  main { max-width: 54rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg); }
+  h1, h2, h3, p, ul { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  #cv-header { padding-bottom: var(--spacing-md); border-bottom: 2px solid var(--color-primary); }
+  h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  .role { margin-top: var(--spacing-xs); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); color: var(--color-on-surface-variant); }
+  .contact { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-md); margin: var(--spacing-sm) 0 0; padding: 0; list-style: none; }
+  .contact li { margin: 0; }
+
+  section { padding-top: var(--spacing-md); }
+  h2 {
+    margin-bottom: var(--spacing-sm);
+    padding-bottom: var(--spacing-xs);
+    border-bottom: 1px solid var(--color-outline);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    color: var(--color-primary);
+  }
+  #profile p { max-width: 46em; }
+
+  .columns { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: var(--spacing-xl); }
+
+  .job + .job { margin-top: var(--spacing-md); }
+  .job-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--spacing-md); }
+  h3 { font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .when {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .org { color: var(--color-on-surface-variant); }
+  .job ul, aside ul { padding-left: 1.1em; }
+  .job ul { margin-top: var(--spacing-xs); }
+  li + li { margin-top: var(--spacing-xs); }
+
+  aside section:first-child { padding-top: 0; }
+  aside ul.plain { padding-left: 0; list-style: none; }
+  .term { display: block; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+
+  @media (max-width: 700px) {
+    main { padding: var(--spacing-lg) var(--spacing-md); }
+    .columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    aside section:first-child { padding-top: var(--spacing-md); }
+    h1 { font: var(--type-headline-lg); }
+  }
+
+  @page { margin: 13mm 14mm; }
+  @media print {
+    body { background: none; font-size: 9pt; line-height: 1.38; }
+    main { max-width: none; padding: 0; }
+    h1 { font-size: 22pt; }
+    .role { font-size: 11pt; }
+    h2 { font-size: 10pt; margin-bottom: 4pt; padding-bottom: 2pt; }
+    h3 { font-size: 9.5pt; }
+    .when, .term { font-size: 7.5pt; }
+    section { padding-top: 9pt; }
+    #cv-header { padding-bottom: 7pt; }
+    .job + .job { margin-top: 7pt; }
+    li + li { margin-top: 1.5pt; }
+    .columns { gap: 20pt; }
+    a { color: inherit; text-decoration: none; }
+    .job, aside section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header id="cv-header">
+    <h1>Dana Kim</h1>
+    <p class="role">Senior product designer</p>
+    <ul class="contact" aria-label="Contact">
+      <li>Portland, OR</li>
+      <li><a href="mailto:dana@example.com">dana@example.com</a></li>
+      <li>(555) 010-0187</li>
+      <li><a href="https://example.com/dana-kim">example.com/dana-kim</a></li>
+    </ul>
+  </header>
+
+  <section id="profile">
+    <h2>Profile</h2>
+    <p>Product designer with nine years in software for clinics, banks and retailers. I find out what slows people down, design the fix with the engineers who build it, and measure whether it worked. Looking for a senior role on a product that people use every working day.</p>
+  </section>
+
+  <div class="columns">
+    <section id="experience">
+      <h2>Experience</h2>
+
+      <article class="job" id="job-orchardline">
+        <div class="job-head">
+          <h3>Senior product designer <span class="org">· Orchardline</span></h3>
+          <span class="when">Mar 2023 – now · Remote</span>
+        </div>
+        <ul>
+          <li>Redesigned the replenishment dashboard used by 1,200 store managers; weekly active use rose from 38% to 71% in two quarters.</li>
+          <li>Cut trial onboarding from nine steps to four; trial-to-paid conversion went from 14% to 19%.</li>
+          <li>Started a panel of 40 store managers and ran 60 interviews a year with two other designers.</li>
+          <li>Mentored two designers, both promoted within eighteen months.</li>
+        </ul>
+      </article>
+
+      <article class="job" id="job-quarry-lane">
+        <div class="job-head">
+          <h3>Product designer <span class="org">· Quarry Lane Credit Union</span></h3>
+          <span class="when">Jun 2020 – Feb 2023 · Portland</span>
+        </div>
+        <ul>
+          <li>Led the redesign of mobile check deposit; failed deposits fell from 11% to 4%, and related calls by a third.</li>
+          <li>Built the first shared component library, 84 components used by three product teams.</li>
+          <li>Rewrote 30 disclosure screens with the compliance team, at a seventh-grade reading level.</li>
+          <li>Ran the credit union's first accessibility audit and fixed 140 of its 163 findings within a year.</li>
+        </ul>
+      </article>
+
+      <article class="job" id="job-studio-marrow">
+        <div class="job-head">
+          <h3>UX designer <span class="org">· Studio Marrow</span></h3>
+          <span class="when">Aug 2017 – May 2020 · Seattle</span>
+        </div>
+        <ul>
+          <li>Designed booking flows for twelve clients in healthcare and hospitality.</li>
+          <li>Redesigned a clinic group's appointment reminders; no-shows fell 18% in the first six months.</li>
+          <li>Ran 90 moderated usability sessions and wrote the studio's testing guide.</li>
+        </ul>
+      </article>
+
+      <article class="job" id="job-fieldnote">
+        <div class="job-head">
+          <h3>Junior designer <span class="org">· Fieldnote Press</span></h3>
+          <span class="when">Jul 2015 – Jul 2017 · Seattle</span>
+        </div>
+        <ul>
+          <li>Designed 40 book covers and the press's first online shop, which took a quarter of sales in its first year.</li>
+          <li>Set up the press's type and colour guide, still in use.</li>
+        </ul>
+      </article>
+    </section>
+
+    <aside>
+      <section id="skills">
+        <h2>Skills</h2>
+        <ul class="plain">
+          <li><span class="term">Research</span>Interviews, usability testing, surveys, diary studies</li>
+          <li><span class="term">Design</span>Interaction design, prototyping, design systems, writing for screens</li>
+          <li><span class="term">Accessibility</span>WCAG 2.2 AA audits and fixes</li>
+          <li><span class="term">Tools</span>Figma, FigJam, Dovetail, Jira, HTML and CSS</li>
+        </ul>
+      </section>
+
+      <section id="education">
+        <h2>Education</h2>
+        <ul class="plain">
+          <li><span class="term">2015</span>BFA, Communication Design, Ridgefield School of Design</li>
+          <li><span class="term">2021</span>Certificate in Accessible Design, an online course of twelve weeks</li>
+        </ul>
+      </section>
+
+      <section id="talks">
+        <h2>Talks and writing</h2>
+        <ul>
+          <li>“Disclosures people read”, a regional UX meetup, 2024</li>
+          <li>“Six steps we removed from onboarding”, the Orchardline blog, 2023</li>
+        </ul>
+      </section>
+
+      <section id="volunteering">
+        <h2>Volunteering</h2>
+        <ul class="plain">
+          <li><span class="term">2019 – now</span>Design mentor, a nonprofit bootcamp for career changers: twelve mentees so far</li>
+        </ul>
+      </section>
+
+      <section id="languages">
+        <h2>Languages</h2>
+        <ul class="plain">
+          <li>English, native</li>
+          <li>Korean, conversational</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+</main>
+</body>
+</html>

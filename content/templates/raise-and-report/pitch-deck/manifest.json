@@ -1,0 +1,12 @@
+{
+  "title": "Pitch deck",
+  "slug": "template-pitch-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Raise and report",
+  "design": "bikeshed",
+  "description": "For investors deciding whether to take a meeting: twelve slides in the order they expect, from the problem to the ask."
+}

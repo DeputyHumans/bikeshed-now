@@ -1,0 +1,296 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smaller releases, fewer surprises</title>
+<meta name="description" content="For any audience you present to: a 16:9 deck with title, section, bullet, quote, figure, comparison and closing slides.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface);
+    font: var(--type-body-lg);
+    letter-spacing: var(--tracking-body-lg);
+  }
+  h1, h2, h3, p, ul, ol, figure, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The deck: sibling 16:9 slides, each as tall as the window allows */
+  .deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-lg);
+    padding: var(--spacing-lg);
+    counter-reset: slide;
+  }
+  .deck > .slide {
+    position: relative;
+    width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9));
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    padding: var(--spacing-xl) calc(var(--spacing-xl) * 1.5);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--spacing-lg);
+    background: var(--color-surface);
+    border-radius: var(--radius-lg);
+    font-size: calc(var(--text-body-lg) * 1.15);
+    counter-increment: slide;
+  }
+  .deck > .slide::after {
+    content: counter(slide);
+    position: absolute;
+    right: var(--spacing-lg);
+    bottom: var(--spacing-md);
+    font: var(--type-label-md);
+    color: var(--color-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+  h1 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.5); letter-spacing: var(--tracking-display-lg); max-width: 16em; }
+  h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); max-width: 26em; }
+  h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .lede { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); font-weight: var(--font-weight-body-lg); color: var(--color-on-surface-variant); max-width: 30em; }
+  .muted { color: var(--color-on-surface-variant); }
+  .source { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .points { padding-left: 1.2em; display: grid; gap: var(--spacing-sm); max-width: 36em; }
+  .points li::marker { color: var(--color-primary); }
+  ol.points { font-variant-numeric: tabular-nums; }
+
+  /* Title and closing */
+  #title, #closing { justify-content: flex-end; border-left: 8px solid var(--color-primary); }
+  .presenter { margin-top: var(--spacing-md); }
+
+  /* Section dividers */
+  .deck > .divider { background: var(--color-primary); color: var(--color-on-primary); }
+  .deck > .divider::after { color: var(--color-on-primary); }
+  .divider .kicker { color: var(--color-on-primary); }
+  .divider h2 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.3); letter-spacing: var(--tracking-display-lg); }
+
+  /* Quote */
+  .quote { justify-content: center; }
+  .quote blockquote {
+    max-width: 30em;
+    padding-left: var(--spacing-lg);
+    border-left: 4px solid var(--color-primary);
+    font: var(--type-headline-lg);
+    letter-spacing: var(--tracking-headline-lg);
+    font-weight: var(--font-weight-body-lg);
+  }
+  .quote figcaption { padding-left: calc(var(--spacing-lg) + 4px); margin-top: var(--spacing-md); color: var(--color-on-surface-variant); }
+
+  /* Figure */
+  .chart { display: block; width: 100%; height: auto; max-height: 52vh; }
+  .chart .bar { fill: var(--color-primary); }
+  .chart .bar-before { fill: var(--color-surface-variant); stroke: var(--color-on-surface-variant); stroke-width: 1.5; }
+  .chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+  .chart .marker { stroke: var(--color-on-surface-variant); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .chart text { font: var(--type-label-md); fill: var(--color-on-surface-variant); }
+  .chart .value { fill: var(--color-on-surface); }
+
+  /* Comparison */
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-lg); }
+  .side {
+    padding: var(--spacing-md) var(--spacing-lg) var(--spacing-lg);
+    border-top: 3px solid var(--color-neutral);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--color-surface-variant);
+  }
+  .side.after { border-top-color: var(--color-primary); }
+  .side h3 { margin-bottom: var(--spacing-sm); }
+  .side ul { padding-left: 1.2em; display: grid; gap: var(--spacing-xs); }
+
+  /* A single number */
+  .big {
+    font: var(--type-display-lg);
+    font-size: calc(var(--text-display-lg) * 2.4);
+    letter-spacing: var(--tracking-display-lg);
+    line-height: 1;
+    color: var(--color-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 760px) {
+    .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+    .deck > .slide { width: 100%; padding: var(--spacing-lg) var(--spacing-md) calc(var(--spacing-xl) + var(--spacing-sm)); justify-content: flex-start; font: var(--type-body-md); }
+    h1, .divider h2 { font: var(--type-display-sm); }
+    h2 { font: var(--type-headline-sm); }
+    h3 { font: var(--type-title-md); }
+    .lede { font: var(--type-body-lg); }
+    .quote blockquote { font: var(--type-title-lg); font-weight: var(--font-weight-body-lg); }
+    .big { font: var(--type-display-lg); }
+    .compare { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+    .chart { max-height: none; }
+  }
+
+  @page { size: landscape; margin: 0; }
+  @media print {
+    body { background: none; }
+    .deck { display: block; padding: 0; }
+    .deck > .slide { width: 100%; margin: 0; border-radius: 0; break-after: page; break-inside: avoid; }
+    .deck > .slide:last-child { break-after: auto; }
+    .chart { max-height: none; }
+    .divider, .side { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<main class="deck">
+
+  <section id="title" class="slide">
+    <p class="kicker">All-hands · January 2027</p>
+    <h1>Smaller releases, fewer surprises</h1>
+    <p class="lede">What a year of weekly releases did to our incidents, and what we change next.</p>
+    <p class="presenter muted">Morgan Ellis, engineering · <a href="mailto:morgan@example.com">morgan@example.com</a></p>
+  </section>
+
+  <section id="agenda" class="slide">
+    <p class="kicker">Agenda</p>
+    <h2>What we will cover in twenty minutes</h2>
+    <ol class="points">
+      <li>Where we started: one big release a month</li>
+      <li>What we changed in April, and what it cost</li>
+      <li>What happened to incidents and to support</li>
+      <li>Three changes for this year, and one decision for you</li>
+    </ol>
+  </section>
+
+  <section id="part-one" class="slide divider">
+    <p class="kicker">Part 1</p>
+    <h2>Where we started</h2>
+  </section>
+
+  <section id="before" class="slide">
+    <p class="kicker">Where we started</p>
+    <h2>Releases were big, rare and stressful.</h2>
+    <ul class="points">
+      <li>One release a month, with about 140 changes in it.</li>
+      <li>Two people spent the release day watching dashboards.</li>
+      <li>When something broke, finding the change behind it took a day on average.</li>
+      <li>Support learned about changes from customers.</li>
+    </ul>
+  </section>
+
+  <section id="incidents" class="slide">
+    <p class="kicker">What happened</p>
+    <h2>Incidents fell from nine a month to two once releases got smaller.</h2>
+    <figure>
+      <svg class="chart" viewBox="0 0 720 290" role="img" aria-label="Customer-facing incidents per month in 2026: January 9, February 8, March 8, April 6, May 5, June 5, July 4, August 3, September 3, October 2, November 3, December 2. Weekly releases started in April.">
+        <line class="axis" x1="30" y1="250" x2="710" y2="250"></line>
+        <rect class="bar-before" x="40" y="70" width="40" height="180"></rect>
+        <rect class="bar-before" x="96" y="90" width="40" height="160"></rect>
+        <rect class="bar-before" x="152" y="90" width="40" height="160"></rect>
+        <rect class="bar" x="208" y="130" width="40" height="120"></rect>
+        <rect class="bar" x="264" y="150" width="40" height="100"></rect>
+        <rect class="bar" x="320" y="150" width="40" height="100"></rect>
+        <rect class="bar" x="376" y="170" width="40" height="80"></rect>
+        <rect class="bar" x="432" y="190" width="40" height="60"></rect>
+        <rect class="bar" x="488" y="190" width="40" height="60"></rect>
+        <rect class="bar" x="544" y="210" width="40" height="40"></rect>
+        <rect class="bar" x="600" y="190" width="40" height="60"></rect>
+        <rect class="bar" x="656" y="210" width="40" height="40"></rect>
+        <line class="marker" x1="200" y1="24" x2="200" y2="250"></line>
+        <text x="208" y="36">Weekly releases from April</text>
+        <text class="value" x="60" y="62" text-anchor="middle">9</text>
+        <text class="value" x="116" y="82" text-anchor="middle">8</text>
+        <text class="value" x="172" y="82" text-anchor="middle">8</text>
+        <text class="value" x="228" y="122" text-anchor="middle">6</text>
+        <text class="value" x="284" y="142" text-anchor="middle">5</text>
+        <text class="value" x="340" y="142" text-anchor="middle">5</text>
+        <text class="value" x="396" y="162" text-anchor="middle">4</text>
+        <text class="value" x="452" y="182" text-anchor="middle">3</text>
+        <text class="value" x="508" y="182" text-anchor="middle">3</text>
+        <text class="value" x="564" y="202" text-anchor="middle">2</text>
+        <text class="value" x="620" y="182" text-anchor="middle">3</text>
+        <text class="value" x="676" y="202" text-anchor="middle">2</text>
+        <text x="60" y="272" text-anchor="middle">Jan</text>
+        <text x="116" y="272" text-anchor="middle">Feb</text>
+        <text x="172" y="272" text-anchor="middle">Mar</text>
+        <text x="228" y="272" text-anchor="middle">Apr</text>
+        <text x="284" y="272" text-anchor="middle">May</text>
+        <text x="340" y="272" text-anchor="middle">Jun</text>
+        <text x="396" y="272" text-anchor="middle">Jul</text>
+        <text x="452" y="272" text-anchor="middle">Aug</text>
+        <text x="508" y="272" text-anchor="middle">Sep</text>
+        <text x="564" y="272" text-anchor="middle">Oct</text>
+        <text x="620" y="272" text-anchor="middle">Nov</text>
+        <text x="676" y="272" text-anchor="middle">Dec</text>
+      </svg>
+      <figcaption class="source">Customer-facing incidents per month, 2026, from the incident log.</figcaption>
+    </figure>
+  </section>
+
+  <section id="support-quote" class="slide quote">
+    <p class="kicker">What support noticed</p>
+    <figure>
+      <blockquote>
+        <p>I used to dread release Thursdays. Now I find out we shipped something from the changelog, not from a customer.</p>
+      </blockquote>
+      <figcaption>Jules Moreau, support lead</figcaption>
+    </figure>
+  </section>
+
+  <section id="part-two" class="slide divider">
+    <p class="kicker">Part 2</p>
+    <h2>What we change next</h2>
+  </section>
+
+  <section id="comparison" class="slide">
+    <p class="kicker">Before and after</p>
+    <h2>The same team, the same product, a different rhythm.</h2>
+    <div class="compare">
+      <div class="side before" id="comparison-before">
+        <h3>Monthly releases</h3>
+        <ul>
+          <li>About 140 changes at once</li>
+          <li>A day to find what broke</li>
+          <li>Two people on watch</li>
+          <li>Support hears from customers</li>
+        </ul>
+      </div>
+      <div class="side after" id="comparison-after">
+        <h3>Weekly releases</h3>
+        <ul>
+          <li>About 30 changes at once</li>
+          <li>Under an hour to find what broke</li>
+          <li>Nobody on watch</li>
+          <li>Support reads the changelog first</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="one-number" class="slide">
+    <p class="kicker">The number to remember</p>
+    <p class="big">47 min</p>
+    <h2>Median time to find the change behind an incident in December, down from a day.</h2>
+  </section>
+
+  <section id="next" class="slide">
+    <p class="kicker">This year</p>
+    <h2>Three changes, and one decision we need from you.</h2>
+    <ol class="points">
+      <li>Release twice a week from March.</li>
+      <li>Every change says which customers will notice it.</li>
+      <li>Support reviews the changelog before it goes out.</li>
+      <li><strong>Decision:</strong> do we stop the Friday release freeze? Comment on this line with yes or no by January 22.</li>
+    </ol>
+  </section>
+
+  <section id="closing" class="slide">
+    <p class="kicker">Thank you</p>
+    <h1>Questions?</h1>
+    <p class="lede">Ask in a comment on the slide your question is about, and the answer stays beside it.</p>
+    <p class="presenter muted">Morgan Ellis · <a href="mailto:morgan@example.com">morgan@example.com</a></p>
+  </section>
+
+</main>
+</body>
+</html>

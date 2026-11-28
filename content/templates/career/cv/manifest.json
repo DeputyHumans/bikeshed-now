@@ -1,0 +1,12 @@
+{
+  "title": "CV",
+  "slug": "template-cv",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Career",
+  "design": "classic",
+  "description": "For a hiring manager deciding whom to interview: a one-page CV of outcomes, not duties, that prints on A4 and Letter."
+}

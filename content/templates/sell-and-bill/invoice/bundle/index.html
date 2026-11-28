@@ -1,0 +1,358 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice INV-2026-013</title>
+<meta name="description" content="For the client who pays: an itemised invoice with exact totals, the tax that applies, a due date and how to pay.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  main { max-width: 54rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg); }
+  h1, h2, p, dl, dd, address, table, ul { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+  .label, h2, dt, th {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  h2 { margin-bottom: var(--spacing-xs); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ref { white-space: nowrap; }
+
+  /* Who is billing, the number, and what is owed */
+  #invoice-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--spacing-lg);
+    padding-bottom: var(--spacing-lg);
+    border-bottom: 2px solid var(--color-on-surface);
+  }
+  .seller-name {
+    margin-bottom: var(--spacing-xs);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    color: var(--color-primary);
+  }
+  h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+  #amount-due {
+    min-width: 14rem;
+    padding: var(--spacing-md);
+    border-radius: var(--radius-md);
+    border-left: 4px solid var(--color-primary);
+    background: var(--color-surface-variant);
+  }
+  .amount {
+    display: block;
+    margin: var(--spacing-xs) 0;
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* From, bill to, and the invoice's own details */
+  #parties {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-lg);
+    padding: var(--spacing-lg) 0;
+  }
+  address { font-style: normal; }
+  .party-name { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .tax-id { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
+  #details dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--spacing-md);
+    row-gap: var(--spacing-xs);
+  }
+  #details dt { padding-top: 0.15em; }
+  #details dd { font-variant-numeric: tabular-nums; }
+
+  /* Line items */
+  .items { width: 100%; border-collapse: collapse; }
+  .items caption {
+    caption-side: top;
+    padding-bottom: var(--spacing-sm);
+    text-align: left;
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .items th, .items td {
+    padding: var(--spacing-sm);
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-outline);
+  }
+  .items th:first-child, .items td:first-child { padding-left: 0; }
+  .items th:last-child, .items td:last-child { padding-right: 0; }
+  .items thead th { text-align: left; border-bottom: 2px solid var(--color-on-surface); }
+  .items thead th.num { text-align: right; }
+  .item-name { display: block; }
+  .item-detail {
+    display: block;
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .tag {
+    display: inline-block;
+    margin-left: var(--spacing-xs);
+    padding: 0 var(--spacing-xs);
+    border: 1px solid var(--color-outline);
+    border-radius: var(--radius-sm);
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-on-surface-variant);
+    vertical-align: 0.1em;
+  }
+
+  /* How to pay, beside the totals */
+  .summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--spacing-xl);
+    padding-top: var(--spacing-lg);
+  }
+  #totals { order: 2; }
+  #payment { order: 1; }
+  .totals { width: 100%; border-collapse: collapse; }
+  .totals th, .totals td {
+    padding: var(--spacing-xs) 0;
+    text-align: left;
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+    color: var(--color-on-surface);
+  }
+  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
+  .totals .total th, .totals .total td { padding-top: var(--spacing-sm); border-top: 1px solid var(--color-outline); }
+  .totals .due th, .totals .due td {
+    padding-top: var(--spacing-sm);
+    border-top: 2px solid var(--color-on-surface);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  .pay-block + .pay-block { margin-top: var(--spacing-md); }
+  .pay-title { margin-bottom: var(--spacing-xs); font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .pay-block p + p { margin-top: var(--spacing-xs); }
+  .pay-block dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); }
+  .pay-block dt { padding-top: 0.15em; }
+  .pay-block dd { font-variant-numeric: tabular-nums; }
+
+  #notes { margin-top: var(--spacing-lg); padding-top: var(--spacing-md); border-top: 1px solid var(--color-outline); }
+  #notes ul { padding-left: 1.2em; }
+  #notes li + li { margin-top: var(--spacing-xs); }
+
+  @media (max-width: 760px) {
+    #parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #details { grid-column: 1 / -1; }
+    .summary { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+    #totals { order: 1; }
+    #payment { order: 2; }
+  }
+
+  /* Phones: each line item stacks, its numbers on one line beneath it */
+  @media (max-width: 560px) {
+    main { padding: var(--spacing-lg) var(--spacing-md); }
+    #amount-due { width: 100%; }
+    #parties { grid-template-columns: minmax(0, 1fr); }
+    .items, .items tbody, .items caption { display: block; }
+    .items thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .items tbody tr {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+      column-gap: var(--spacing-sm);
+      padding: var(--spacing-sm) 0;
+      border-bottom: 1px solid var(--color-outline);
+    }
+    .items td, .items td:first-child, .items td:last-child { padding: 0; border: 0; }
+    .items td.desc { grid-column: 1 / -1; padding-bottom: var(--spacing-xs); }
+    .items td.qty, .items td.unit { text-align: left; color: var(--color-on-surface-variant); }
+    .items td.qty::after { content: " \00D7"; }
+  }
+
+  @page { margin: 14mm; }
+  @media print {
+    body { background: none; font-size: 8.5pt; line-height: 1.35; }
+    main { max-width: none; padding: 0; }
+    .seller-name { font-size: 11pt; }
+    h1 { font-size: 17pt; }
+    .amount { font-size: 14pt; margin: 2pt 0; }
+    #amount-due { padding: 6pt 10pt; }
+    .label, h2, dt, th, .items caption, .tag { font-size: 7pt; }
+    .item-detail { font-size: 7.5pt; line-height: 1.3; }
+    .party-name, .pay-title { font-size: 9.5pt; }
+    .totals th, .totals td { font-size: 8.5pt; padding: 1.5pt 0; }
+    .totals td { padding-left: 8pt; }
+    .totals .total th, .totals .total td, .totals .due th, .totals .due td { padding-top: 4pt; }
+    .totals .due th, .totals .due td { font-size: 11pt; }
+    #invoice-header { padding-bottom: 8pt; }
+    #parties { padding: 10pt 0; gap: 14pt; }
+    .items caption { padding-bottom: 3pt; }
+    .items th, .items td { padding: 3pt 5pt; }
+    .summary { padding-top: 10pt; gap: 24pt; }
+    .pay-block + .pay-block { margin-top: 8pt; }
+    #notes { margin-top: 10pt; padding-top: 8pt; }
+    a { color: inherit; text-decoration: none; }
+    section, tr, .pay-block, #amount-due { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header id="invoice-header">
+    <div>
+      <p class="seller-name">Fernhill Studio</p>
+      <h1>Invoice INV-2026-013</h1>
+    </div>
+    <div id="amount-due">
+      <span class="label">Amount due</span>
+      <span class="amount">$12,564.80</span>
+      <span>by December 3, 2026</span>
+    </div>
+  </header>
+
+  <section id="parties" aria-label="From, bill to and invoice details">
+    <div id="seller">
+      <h2>From</h2>
+      <address>
+        <span class="party-name">Fernhill Studio LLC</span><br>
+        418 Larch Street, Suite 2<br>
+        Tacoma, WA 98402<br>
+        <a href="mailto:billing@example.com">billing@example.com</a><br>
+        (555) 010-0142
+      </address>
+      <p class="tax-id">EIN 00-0000000</p>
+    </div>
+    <div id="buyer">
+      <h2>Bill to</h2>
+      <address>
+        <span class="party-name">Larkspur Coffee Co.</span><br>
+        Attn: Accounts payable<br>
+        77 Harbor Way<br>
+        Olympia, WA 98501<br>
+        <a href="mailto:ap@example.org">ap@example.org</a>
+      </address>
+    </div>
+    <div id="details">
+      <h2>Invoice details</h2>
+      <dl>
+        <dt>Invoice number</dt><dd>INV-2026-013</dd>
+        <dt>Issue date</dt><dd>November 3, 2026</dd>
+        <dt>Due date</dt><dd>December 3, 2026</dd>
+        <dt>Your PO</dt><dd>PO-4471</dd>
+        <dt>Currency</dt><dd>US dollars (USD)</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="line-items" aria-label="Line items">
+    <table class="items">
+      <caption>Work and items</caption>
+      <thead>
+        <tr>
+          <th scope="col">Description</th>
+          <th scope="col" class="num">Qty</th>
+          <th scope="col" class="num">Unit price</th>
+          <th scope="col" class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="desc"><span class="item-name">Brand discovery workshop</span><span class="item-detail">Half a day on site with the owners, October 7</span></td>
+          <td class="num qty">1</td><td class="num unit">1,200.00</td><td class="num">1,200.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Logo and identity system</span><span class="item-detail">Primary mark, two lockups, colours and type</span></td>
+          <td class="num qty">1</td><td class="num unit">4,800.00</td><td class="num">4,800.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Menu design</span><span class="item-detail">Counter, table and takeaway layouts</span></td>
+          <td class="num qty">3</td><td class="num unit">650.00</td><td class="num">1,950.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Coffee bag labels</span><span class="item-detail">One for each of six roasts</span></td>
+          <td class="num qty">6</td><td class="num unit">275.00</td><td class="num">1,650.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Website design</span><span class="item-detail">Home page and four inner pages, hours</span></td>
+          <td class="num qty">32</td><td class="num unit">125.00</td><td class="num">4,000.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Copywriting</span><span class="item-detail">Website and menu copy, hours</span></td>
+          <td class="num qty">12</td><td class="num unit">95.00</td><td class="num">1,140.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Printed menu cards <span class="tag">Taxable</span></span><span class="item-detail">Heavy card, delivered October 29</span></td>
+          <td class="num qty">400</td><td class="num unit">1.85</td><td class="num">740.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Window and cup stickers <span class="tag">Taxable</span></span><span class="item-detail">Delivered October 29</span></td>
+          <td class="num qty">1,000</td><td class="num unit">0.32</td><td class="num">320.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Project management</span><span class="item-detail">Supplier calls and print checks, hours</span></td>
+          <td class="num qty">8</td><td class="num unit">85.00</td><td class="num">680.00</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="summary">
+    <section id="totals" aria-label="Totals">
+      <table class="totals">
+        <tbody>
+          <tr><th scope="row">Subtotal</th><td>16,480.00</td></tr>
+          <tr class="subtle"><th scope="row">State sales tax 6.50% on 1,060.00</th><td>68.90</td></tr>
+          <tr class="subtle"><th scope="row">Local sales tax 1.50% on 1,060.00</th><td>15.90</td></tr>
+          <tr class="total"><th scope="row">Total</th><td>16,564.80</td></tr>
+          <tr class="subtle"><th scope="row">Deposit received October 6</th><td>−4,000.00</td></tr>
+          <tr class="due"><th scope="row">Amount due (USD)</th><td>12,564.80</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="payment" aria-label="Payment">
+      <div class="pay-block" id="payment-terms">
+        <h2>Terms</h2>
+        <p>Net 30: please pay by December 3, 2026, and put <strong class="ref">INV-2026-013</strong> on your payment so we can match it.</p>
+      </div>
+      <div class="pay-block" id="payment-details">
+        <h2>How to pay</h2>
+        <dl>
+          <dt>Bank</dt><dd>Example Bank</dd>
+          <dt>Account name</dt><dd>Fernhill Studio LLC</dd>
+          <dt>Routing number</dt><dd>000000000</dd>
+          <dt>Account number</dt><dd>0000 0000</dd>
+          <dt>By check</dt><dd>Payable to Fernhill Studio LLC, mailed to the address above</dd>
+        </dl>
+      </div>
+    </section>
+  </div>
+
+  <section id="notes" aria-label="Notes">
+    <h2>Notes</h2>
+    <ul>
+      <li>Sales tax applies to the printed items only. The design and writing work is not taxed.</li>
+      <li>The deposit of 4,000.00 was billed on <span class="ref">INV-2026-009</span> and received on October 6, 2026.</li>
+      <li>Questions about this invoice: <a href="mailto:billing@example.com">billing@example.com</a>. Thank you for working with us on the new Larkspur brand.</li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>

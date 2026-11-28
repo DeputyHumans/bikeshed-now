@@ -1,0 +1,12 @@
+{
+  "title": "Deck",
+  "slug": "template-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Share and present",
+  "design": "bikeshed",
+  "description": "For any audience you present to: a 16:9 deck with title, section, bullet, quote, figure, comparison and closing slides."
+}

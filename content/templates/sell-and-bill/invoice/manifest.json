@@ -1,0 +1,12 @@
+{
+  "title": "Invoice",
+  "slug": "template-invoice",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Sell and bill",
+  "design": "plain",
+  "description": "For the client who pays: an itemised invoice with exact totals, the tax that applies, a due date and how to pay."
+}
