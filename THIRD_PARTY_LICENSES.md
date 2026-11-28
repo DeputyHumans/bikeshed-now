@@ -4,7 +4,7 @@ Bikeshed is Apache-2.0 (see `LICENSE`). This file records what else is involved,
 
 Two kinds of third-party material, and only the first is redistributed here:
 
-- **Vendored** — files that ship inside this repository. The font, and the material recorded in `NOTICE`.
+- **Vendored** — files that ship inside this repository. The fonts, and the material recorded in `NOTICE`.
 - **Fetched** — npm dependencies, which are downloaded at install time and are not part of this distribution. Listed for review, not because we redistribute them.
 
 ---
@@ -18,6 +18,22 @@ A derivative of **Inter**, by Rasmus Andersson and the Inter Project Authors, un
 Changes: subset to the Latin and Latin Extended ranges, the optical-size axis pinned to its default, the weight axis restricted to 300–800, and renamed. Reproduce with `python3 tools/build-font.py <InterVariable.woff2>`.
 
 The rename is deliberate. Subsetting and restricting an axis are modifications, and shipping a modified file under the upstream name would imply the upstream project vouches for it. The full OFL text and the attribution are in `app/public/fonts/OFL.txt`, and **the OFL applies to the font files only** — it does not extend to any other part of this work.
+
+### content/designs/*/bundle/fonts/*.woff2 — the built-in designs' fonts
+
+Derivatives of upstream faces under the **SIL Open Font License 1.1**, each taken from the google/fonts repository at commit `5026800714d07231937d92eb4cceabf06e05d74e`, subset to Basic Latin, Latin-1 Supplement, Latin Extended-A and common punctuation and currency, restricted to the weights its design uses, and renamed. The Bikeshed design ships a byte-for-byte copy of Bikeshed Sans, above.
+
+| Design | Shipped as | Derivative of | Upstream copyright | Reserved Font Name |
+|---|---|---|---|---|
+| Classic | Bikeshed Classic Serif (roman, italic; 400–700) | Source Serif 4, version 4.004 | © 2014–2021 Adobe | "Source" |
+| Technical | Bikeshed Technical Sans (roman, italic; 400–600) | IBM Plex Sans, version 3.201 | © 2017 IBM Corp. | "Plex" |
+| Technical | Bikeshed Technical Mono (400, 600) | IBM Plex Mono, version 2.3 | © 2017 IBM Corp. | "Plex" |
+| Editorial | Bikeshed Editorial Display (500–700) | Fraunces, version 1.000 | © 2018 The Fraunces Project Authors | none |
+| Editorial | Bikeshed Editorial Text (roman, italic; 400–700) | Newsreader, version 1.003 | © 2020 The Newsreader Project Authors | none |
+| Accessible | Bikeshed Accessible Sans (roman, italic; 400–700) | Atkinson Hyperlegible Next, version 2.001 | © 2020–2024 The Atkinson Hyperlegible Next Project Authors | none |
+| Accessible | Bikeshed Accessible Mono (400–700) | Atkinson Hyperlegible Mono, version 2.001 | © 2020–2024 The Atkinson Hyperlegible Mono Project Authors | none |
+
+Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 
 ### docs/acf/** and .claude/scripts/status-line.py
 

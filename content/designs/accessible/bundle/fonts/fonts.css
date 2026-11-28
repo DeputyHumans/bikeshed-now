@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Accessible Sans and Mono, renamed subsets of Atkinson Hyperlegible Next and Mono. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Accessible Sans";
+  src: url("accessible-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Accessible Sans";
+  src: url("accessible-sans-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Accessible Mono";
+  src: url("accessible-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}

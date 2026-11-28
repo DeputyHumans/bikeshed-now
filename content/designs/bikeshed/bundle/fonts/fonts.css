@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Sans, the face the app itself uses (app/src/brand/fonts.ts). OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Sans";
+  src: url("bikeshed-sans-var.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+}

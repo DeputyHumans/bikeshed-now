@@ -1,11 +1,36 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build the self-hosted UI font from an upstream OFL variable face (SPEC §10).
+"""Build a self-hosted font from an upstream OFL face: the UI font, and the built-in designs' fonts (SPEC §10, §25).
 
 Usage:
     npm pack inter-ui                       # or fetch the upstream release
     tar xzf inter-ui-*.tgz package/variable/InterVariable.woff2
     python3 tools/build-font.py package/variable/InterVariable.woff2
+
+With no options it builds app/public/fonts/bikeshed-sans-var.woff2, Bikeshed
+Sans, exactly as it always has. The options build any other subset the same
+way, for the built-in designs under content/designs/:
+
+    python3 tools/build-font.py <input.ttf|.woff2>
+        --output content/designs/classic/bundle/fonts/classic-serif.woff2
+        --family "Bikeshed Classic Serif"
+        [--style Italic]              # the subfamily name; default Regular
+        [--weight 400-700 | 400]      # a range keeps the weight axis, one value pins it
+        [--axis opsz=20 ...]          # pin another axis away from its default
+        [--unicodes U+0000-017F,...]  # default: the latin and latin-ext ranges below
+        [--features tnum,zero]        # layout features kept beside the default set
+        [--licence fonts/OFL.txt]     # the licence file the copyright note points at
+
+A static input (no fvar table) is subset and renamed only; --weight and --axis
+do not apply to it. Every axis not named is pinned to its default.
+
+The bytes depend on Python's hash seed and the clock, so two runs differ. For
+a file someone else can rebuild exactly, fix both:
+
+    PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 python3 tools/build-font.py ...
+
+The built-in designs' fonts were built that way; the exact command for each
+file is in the OFL.txt beside it.
 
 Why this exists rather than a font CDN
 --------------------------------------
@@ -18,10 +43,12 @@ Why the output is renamed
 -------------------------
 The upstream face is under the SIL Open Font License 1.1. Subsetting and
 restricting an axis are modifications, and shipping a modified file under the
-upstream name would imply the upstream project vouches for it. Renaming a
-derivative is explicitly permitted and is the honest thing to do. Attribution
-and the full license text live in app/public/fonts/OFL.txt and
-THIRD_PARTY_LICENSES.md.
+upstream name would imply the upstream project vouches for it. Where the
+upstream declares a Reserved Font Name, the OFL forbids a modified version to
+carry it at all. Renaming a derivative is explicitly permitted and is the
+honest thing to do either way. Attribution and the full license text live in
+the OFL.txt beside each output (app/public/fonts/OFL.txt for the UI font) and
+in THIRD_PARTY_LICENSES.md.
 
 The output is committed as a binary asset. The secrets guard keeps an explicit
 allowlist of tracked binaries and byte-scans each one, so this file cannot
@@ -32,6 +59,7 @@ Requires: fontTools with brotli (pip install fonttools brotli).
 
 from __future__ import annotations
 
+import argparse
 import io
 import sys
 from pathlib import Path
@@ -64,19 +92,33 @@ UNICODES = ",".join(
     ]
 )
 
+# The two features this design system asks for by name: tabular figures for
+# aligned numerics and slashed zero so an id is unambiguous.
+FEATURES = ["tnum", "zero"]
 
-def rename(font: TTFont, source_note: str) -> None:
+LICENCE = "app/public/fonts/OFL.txt"
+
+RIBBI = {"Regular", "Italic", "Bold", "Bold Italic"}
+
+
+def rename(font: TTFont, source_note: str, family: str = FAMILY, style: str = "Regular") -> None:
     """Point every family/name record at the derivative's own name."""
     name = font["name"]
+    # A style outside the four a legacy menu knows (Regular, Italic, Bold, Bold
+    # Italic) joins the legacy family name, as the OpenType spec asks; the
+    # typographic family (16) and subfamily (17) stay whole.
+    legacy_family = family if style in RIBBI else f"{family} {style.replace(' Italic', '')}"
+    legacy_style = style if style in RIBBI else ("Italic" if style.endswith("Italic") else "Regular")
+    postscript = family.replace(" ", "") + ("" if style == "Regular" else "-" + style.replace(" ", ""))
     records = {
         0: source_note,
-        1: FAMILY,
-        2: "Regular",
-        3: f"{FAMILY};bikeshed",
-        4: FAMILY,
-        6: FAMILY.replace(" ", ""),
-        16: FAMILY,
-        17: "Regular",
+        1: legacy_family,
+        2: legacy_style,
+        3: f"{family};bikeshed" if style == "Regular" else f"{family} {style};bikeshed",
+        4: family if style == "Regular" else f"{family} {style}",
+        6: postscript,
+        16: family,
+        17: style,
     }
     for name_id, value in records.items():
         name.setName(value, name_id, 3, 1, 0x409)  # Windows, Unicode BMP, en-US
@@ -85,11 +127,47 @@ def rename(font: TTFont, source_note: str) -> None:
     name.names = [n for n in name.names if n.nameID in records]
 
 
+def weight_range(text: str) -> tuple[float, float]:
+    """`400-700` keeps a range of the weight axis; `400` pins it."""
+    low, _, high = text.partition("-")
+    lo = float(low)
+    return (lo, float(high) if high else lo)
+
+
+def axis_pin(text: str) -> tuple[str, float]:
+    tag, _, value = text.partition("=")
+    if len(tag) != 4 or not value:
+        raise argparse.ArgumentTypeError(f"expected TAG=VALUE with a four-letter axis tag, got {text!r}")
+    return tag, float(value)
+
+
+def parse(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        prog="build-font.py",
+        description="Subset, restrict and rename an upstream OFL face into a WOFF2.",
+        epilog="With only an input it builds Bikeshed Sans into app/public/fonts/.",
+    )
+    p.add_argument("source", type=Path, help="the upstream face, .ttf, .otf or .woff2")
+    p.add_argument("--output", type=Path, default=OUTPUT, help="where to write the WOFF2")
+    p.add_argument("--family", default=FAMILY, help="the derivative's family name, without any Reserved Font Name")
+    p.add_argument("--style", default="Regular", help="the subfamily name: Regular, Italic, SemiBold ...")
+    p.add_argument("--weight", type=weight_range, default=(WEIGHT_MIN, WEIGHT_MAX), help="MIN-MAX keeps a range of the weight axis; one value pins it")
+    p.add_argument("--axis", type=axis_pin, action="append", default=[], help="TAG=VALUE pins another axis; repeatable")
+    p.add_argument("--unicodes", default=UNICODES, help="the code points kept, as fontTools reads them")
+    p.add_argument("--features", default=",".join(FEATURES), help="layout features kept beside the subsetter's default set")
+    p.add_argument("--licence", default=LICENCE, help="the licence file the copyright record points at")
+    return p.parse_args(argv)
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         print(__doc__)
         return 2
-    source_path = Path(sys.argv[1])
+    args = parse(sys.argv[1:])
+    source_path = args.source
+    family = args.family
+    weight_min, weight_max = args.weight
+    pins = dict(args.axis)
     font = TTFont(source_path, lazy=False)
 
     original_copyright = ""
@@ -98,56 +176,72 @@ def main() -> int:
             original_copyright = str(record)
             break
 
-    # Pin every axis except weight. An optical-size axis the stylesheet never
-    # varies is pure payload, and pinning it makes the output deterministic.
-    axis_limits = {}
-    for axis in font["fvar"].axes:
-        if axis.axisTag == "wght":
-            axis_limits["wght"] = (WEIGHT_MIN, axis.defaultValue, WEIGHT_MAX)
-        else:
-            axis_limits[axis.axisTag] = axis.defaultValue
-    font = instancer.instantiateVariableFont(font, axis_limits, updateFontNames=False)
+    variable = "fvar" in font
+    if variable:
+        # Pin every axis except weight. An optical-size axis the stylesheet never
+        # varies is pure payload, and pinning it makes the output deterministic.
+        axis_limits = {}
+        for axis in font["fvar"].axes:
+            if axis.axisTag == "wght":
+                if weight_min == weight_max:
+                    axis_limits["wght"] = weight_min
+                else:
+                    default = min(max(axis.defaultValue, weight_min), weight_max)
+                    axis_limits["wght"] = (weight_min, default, weight_max)
+            else:
+                axis_limits[axis.axisTag] = pins.get(axis.axisTag, axis.defaultValue)
+        font = instancer.instantiateVariableFont(font, axis_limits, updateFontNames=False)
 
-    # Round-trip before subsetting. The instancer leaves some tables lazily
-    # bound to the pre-instance glyph order, and the subsetter then trips over a
-    # glyph the instancer already removed. Serializing forces everything to
-    # agree on one glyph set.
-    buffer = io.BytesIO()
-    font.flavor = None
-    font.save(buffer)
-    buffer.seek(0)
-    font = TTFont(buffer, lazy=False)
+        # Round-trip before subsetting. The instancer leaves some tables lazily
+        # bound to the pre-instance glyph order, and the subsetter then trips over a
+        # glyph the instancer already removed. Serializing forces everything to
+        # agree on one glyph set.
+        buffer = io.BytesIO()
+        font.flavor = None
+        font.save(buffer)
+        buffer.seek(0)
+        font = TTFont(buffer, lazy=False)
 
     options = subset.Options()
     options.flavor = "woff2"
-    # The subsetter's default feature set, plus the two this design system
-    # actually asks for by name: tabular figures for aligned numerics and
-    # slashed zero so an id is unambiguous. Keeping "*" would carry every
-    # stylistic set in the upstream face for nothing.
-    options.layout_features = options.layout_features + ["tnum", "zero"]
+    # The subsetter's default feature set, plus the ones a design asks for by
+    # name. Keeping "*" would carry every stylistic set in the upstream face
+    # for nothing.
+    options.layout_features = options.layout_features + [f for f in args.features.split(",") if f]
     options.name_IDs = ["*"]
     options.name_legacy = True
     options.notdef_outline = True
     options.recalc_bounds = True
     options.drop_tables += ["DSIG"]
     subsetter = subset.Subsetter(options=options)
-    subsetter.populate(unicodes=subset.parse_unicodes(UNICODES))
+    subsetter.populate(unicodes=subset.parse_unicodes(args.unicodes))
     subsetter.subset(font)
 
+    if not variable:
+        change = "subset"
+    elif weight_min == weight_max:
+        change = "subset and instanced"
+    else:
+        change = "subset and weight-restricted"
     rename(
         font,
-        f"{original_copyright} — subset and weight-restricted for Bikeshed; "
-        f"licensed under the SIL Open Font License 1.1. See app/public/fonts/OFL.txt.",
+        f"{original_copyright} — {change} for Bikeshed; "
+        f"licensed under the SIL Open Font License 1.1. See {args.licence}.",
+        family,
+        args.style,
     )
 
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    output = args.output
+    output.parent.mkdir(parents=True, exist_ok=True)
     font.flavor = "woff2"
-    font.save(OUTPUT)
+    font.save(output)
 
-    size = OUTPUT.stat().st_size
-    print(f"wrote {OUTPUT.relative_to(OUTPUT.parent.parent.parent.parent)} ({size / 1024:.1f} KB)")
-    print(f"  family : {FAMILY}")
-    print(f"  weight : {WEIGHT_MIN}-{WEIGHT_MAX}")
+    size = output.stat().st_size
+    shown = output.relative_to(OUTPUT.parent.parent.parent.parent) if output == OUTPUT else output
+    print(f"wrote {shown} ({size / 1024:.1f} KB)")
+    print(f"  family : {family}" + ("" if args.style == "Regular" else f" {args.style}"))
+    if variable:
+        print(f"  weight : {weight_min:g}" + ("" if weight_min == weight_max else f"-{weight_max:g}"))
     print(f"  source : {source_path.name}")
     return 0
 

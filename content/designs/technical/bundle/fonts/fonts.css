@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Technical Sans and Mono, renamed subsets of IBM Plex Sans and Mono. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Technical Sans";
+  src: url("technical-sans.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Technical Sans";
+  src: url("technical-sans-italic.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Technical Mono";
+  src: url("technical-mono.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Technical Mono";
+  src: url("technical-mono-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}

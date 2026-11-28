@@ -1,0 +1,9 @@
+{
+  "title": "Editorial",
+  "slug": "design-editorial",
+  "entry": "DESIGN.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "design",
+  "builtin": true
+}

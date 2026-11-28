@@ -82,3 +82,44 @@ inside this repository and are not covered by the Apache License above.
 
    functions/vendor/design-md/README.md records how it was built and how to
    replace it with an npm release.
+
+
+4. content/designs/*/bundle/fonts/** — the built-in designs' fonts
+   -------------------------------------------------------------------------
+   Subsets of upstream typefaces released under the SIL Open Font License,
+   Version 1.1, each taken from https://github.com/google/fonts at commit
+   5026800714d07231937d92eb4cceabf06e05d74e. Subsetting and restricting an
+   axis are modifications, so every file is distributed under a different
+   name, as the OFL's Reserved Font Name clause requires where the upstream
+   declares one:
+
+     Bikeshed Classic Serif      Source Serif 4 4.004
+                                 (c) 2014-2021 Adobe; Reserved Font Name
+                                 "Source"; https://github.com/adobe-fonts/source-serif
+     Bikeshed Technical Sans     IBM Plex Sans 3.201
+                                 (c) 2017 IBM Corp.; Reserved Font Name
+                                 "Plex"; https://github.com/IBM/plex
+     Bikeshed Technical Mono     IBM Plex Mono 2.3
+                                 (c) 2017 IBM Corp.; Reserved Font Name
+                                 "Plex"; https://github.com/IBM/plex
+     Bikeshed Editorial Display  Fraunces 1.000
+                                 (c) 2018 The Fraunces Project Authors;
+                                 https://github.com/undercasetype/Fraunces
+     Bikeshed Editorial Text     Newsreader 1.003
+                                 (c) 2020 The Newsreader Project Authors;
+                                 https://github.com/productiontype/Newsreader
+     Bikeshed Accessible Sans    Atkinson Hyperlegible Next 2.001
+                                 (c) 2020-2024 The Atkinson Hyperlegible Next
+                                 Project Authors; https://github.com/googlefonts/atkinson-hyperlegible-next
+     Bikeshed Accessible Mono    Atkinson Hyperlegible Mono 2.001
+                                 (c) 2020-2024 The Atkinson Hyperlegible Mono
+                                 Project Authors; https://github.com/googlefonts/atkinson-hyperlegible-next-mono
+
+   content/designs/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
+   Sans, with its OFL.txt.
+
+   Each design's fonts/OFL.txt names the exact upstream files, the changes
+   and the command that rebuilds each file, followed by the upstream license
+   verbatim; THIRD_PARTY_LICENSES.md lists them too. The OFL applies to the
+   font files only and does not extend to the designs or any other part of
+   this work.

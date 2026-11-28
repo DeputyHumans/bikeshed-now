@@ -1,0 +1,9 @@
+{
+  "title": "Classic",
+  "slug": "design-classic",
+  "entry": "DESIGN.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "design",
+  "builtin": true
+}
