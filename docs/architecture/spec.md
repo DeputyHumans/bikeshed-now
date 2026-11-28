@@ -648,6 +648,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/markdown/{reading,source,budget,worker,stored,render,serialize,slug,theme}.ts
+  lib/design/{load,types}.ts
   email/{send,notify}.ts
   email/templates/*.tsx
   mcp/{server,tools,management}.ts
@@ -680,6 +681,7 @@ functions/src/
 - `lib/markdown/budget.ts` — a reading made within a time and memory budget (§19 "Reading a document", ADR 0034): each attempt in a fresh worker with a deadline and a 512 MiB heap, on a ladder of 8M, 2M and 250K characters within 20, 12 and 8 s, every outcome a reading, and `oneAtATime`, which lets one conversion run per instance.
 - `lib/markdown/worker.ts` — the worker one reading is made in (ADR 0034): it strips the page, says how long it is and what was left out before parsing anything, then converts at the limit it was given.
 - `lib/markdown/stored.ts` — a version's reading, made once for its bytes and kept beside the version under `docs/{docId}/readings/{versionId}/` (§19 "Reading a document", ADR 0033): named by the version's `contentHash`, what names its bytes in Storage (its prefix, or the document's stored files), the entry, the origin, the key and a fingerprint of the rules, read only after the gate, written create-only and never at the cost of the request.
+- `lib/design/load.ts` — the one import of `@google/design.md` (§25, ADR 0044), made on first use, so only the paths that handle a design load it; `wiring.test.js` fails if a cold start resolves it. `lib/design/types.ts` is the part of its model Bikeshed reads, declared here because the functions resolve modules the CommonJS way and cannot see its `./linter` export.
 - `lib/html.ts` — escaping for markup the functions emit into the app shell; separate from the Markdown renderer's escaper, whose bytes are part of the content hash.
 - `lib/scriptlock.ts` — whether a document's own script may run in a response: the lock every scriptable content and draft response carries, the run variant that alone can lift it, and who may trust a document for everyone (§2, §6c; ADR 0021).
 - `lib/shell.ts` — the `docShell` decision, the page composed from it, the splice into the shell template, and the runtime fetch of the shell from Hosting; the handler in `endpoints/discovery.ts` is glue.

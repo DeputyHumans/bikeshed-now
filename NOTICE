@@ -19,9 +19,10 @@ specific language governing permissions and limitations under the License.
 THIRD-PARTY MATERIAL INCLUDED IN THIS DISTRIBUTION
 -------------------------------------------------------------------------------
 
-Runtime and build dependencies are not vendored; they are fetched by npm and
-their licenses are listed in THIRD_PARTY_LICENSES.md. The items below are files
-that ship inside this repository and are not covered by the Apache License above.
+Runtime and build dependencies are fetched by npm and their licenses are listed
+in THIRD_PARTY_LICENSES.md, with one exception, item 3, which is built from an
+upstream commit no npm release covers yet. The items below are files that ship
+inside this repository and are not covered by the Apache License above.
 
 
 1. docs/acf/** and .claude/scripts/status-line.py
@@ -60,3 +61,24 @@ that ship inside this repository and are not covered by the Apache License above
    The upstream face, its author, and the full OFL text are recorded in
    app/public/fonts/OFL.txt and in THIRD_PARTY_LICENSES.md. The OFL applies to
    the font files only and does not extend to any other part of this work.
+
+
+3. functions/vendor/design-md/** — @google/design.md
+   -------------------------------------------------------------------------
+   The DESIGN.md linter and exporters from
+   https://github.com/google-labs-code/design.md, commit db977b3c, built with
+   upstream's own build script. Copyright 2026 Google LLC. Licensed under the
+   Apache License, Version 2.0; its LICENSE file is beside it.
+
+   Its bundle, dist/linter/index.js, contains these packages, all under the
+   MIT License except yaml, which is under the ISC License: bail,
+   character-entities, debug, decode-named-character-reference, devlop,
+   escape-string-regexp, extend, fault, format, is-plain-obj,
+   mdast-util-from-markdown, mdast-util-frontmatter, mdast-util-to-string,
+   micromark and its micromark-* packages, ms, remark-frontmatter,
+   remark-parse, trough, unified, unist-util-is,
+   unist-util-stringify-position, unist-util-visit, unist-util-visit-parents,
+   vfile, vfile-message, yaml and zod.
+
+   functions/vendor/design-md/README.md records how it was built and how to
+   replace it with an npm release.

@@ -42,7 +42,7 @@ Run it: `npm run check:licenses`.
 
 ## Direct dependencies
 
-Every one is MIT or Apache-2.0.
+Every one is MIT, Apache-2.0 or ISC.
 
 | Where | Package | Licence |
 |---|---|---|
@@ -58,6 +58,8 @@ Every one is MIT or Apache-2.0.
 | functions | `markdown-it`, `turndown`, `turndown-plugin-gfm` | MIT |
 | functions | `resend` | MIT |
 | functions (lazy) | `react`, `react-dom`, `@react-email/components`, `@react-email/render` | MIT |
+| functions (lazy, designs) | `@google/design.md`, built from upstream commit `db977b3c` and kept in `functions/vendor/design-md/`; its bundle carries its own dependencies, MIT and ISC, listed in `NOTICE` | Apache-2.0 |
+| functions (lazy, designs) | `yaml`, pinned exactly | ISC |
 | root (dev) | `@firebase/rules-unit-testing` | Apache-2.0 |
 | root (dev) | `firebase-admin` | Apache-2.0 |
 | root (dev) | `mime` | MIT |

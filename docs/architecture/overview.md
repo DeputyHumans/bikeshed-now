@@ -73,7 +73,7 @@ Each line below is a decision, not a gap. If you want to change one, the bar is 
 - **No operational transform.** Document state IS merged: several people may type into one document at once, by a Yjs CRDT bound to the DOM without a schema ([ADR 0010](adr/0010-crdt-for-shared-document-state.md)). OT is the alternative that was not taken — it needs a central server to order operations, which this architecture does not have and does not want. The single-holder edit lock this replaces is withdrawn; ADR 0010 records both why it was chosen and why it was reversed.
 - **No suggesting mode in the editor, and no structural suggestions.** A suggestion is one text replacement, proposed from a selection and accepted as an ordinary edit in the approver's own session, and nothing is merged ([ADR 0013](adr/0013-suggestions-applied-as-an-edit.md)). An agent's accept is the one the server makes, in the source, only where it is certain, and refused otherwise ([ADR 0015](adr/0015-agents-decide-as-approvers.md)).
 - **No plugin system.** Nothing has asked for an extension point twice.
-- **No theming engine.** One palette, swapped by editing twelve tokens.
+- **No theming engine.** One palette, swapped by editing twelve tokens. A document's design is not a theme of the app: it is compiled into the document's own files ([ADR 0044](adr/0044-a-document-design-is-content.md)).
 - **No i18n.** No second locale is in sight, and retrofitting is mechanical.
 - **No multi-tenancy.** One deployment is one workspace; folders already group.
 - **No SSO or SCIM.** This is a self-hosted tool for small teams. If you need directory sync, you need a different product, and the README says so. One narrow exception: an operator may trust an organisation's issuer, such as a Claude workspace's, to connect an app for people who already have accounts here, and each person can turn that off for good ([ADR 0026](adr/0026-an-organisation-may-connect-its-people.md)). It never creates an account and never signs anyone in to the web app.
@@ -95,6 +95,7 @@ Each line below is a decision, not a gap. If you want to change one, the bar is 
 | `app/` runtime | **8** | Markdown renders server-side; email renders server-side. The eighth is `yjs`, argued for in [ADR 0010](adr/0010-crdt-for-shared-document-state.md) — no CRDT can be hand-written at a defensible size |
 | `functions/` eager | **9**, budget 10 | `adm-zip`, `cookie`, `firebase-admin`, `firebase-functions`, `markdown-it`, `mime-types`, `resend`, `turndown`, `turndown-plugin-gfm` |
 | `functions/` lazy | 4 | `react`, `react-dom`, `@react-email/components`, `@react-email/render` — loaded only inside the email path ([0008](adr/0008-runtime-email-rendering.md)): the endpoint modules under `functions/src/endpoints/` import `email/notify` where they send, and `wiring.test.js` fails if a cold start loads them |
+| `functions/` lazy, designs | 2 | `@google/design.md` (built from an upstream commit and kept in `functions/vendor/design-md/` until an npm release covers it) and `yaml` — loaded only where a design is read or compiled, through `lib/design/load.ts`; `wiring.test.js` fails if a cold start resolves either ([ADR 0044](adr/0044-a-document-design-is-content.md)) |
 | `cli/` | its own package | nothing it pulls in reaches the app or the functions |
 | root | dev only | |
 

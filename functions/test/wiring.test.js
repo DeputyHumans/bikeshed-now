@@ -194,6 +194,32 @@ test("a cold start never loads the email renderer", () => {
   assert.ok(!loaded.some((k) => k.endsWith("/lib/email/notify.js")), "index.js imports email/notify at the top");
 });
 
+test("a cold start never loads the design library or its YAML reader", () => {
+  // @google/design.md is a 1.3 MB bundle and yaml a parser only VOICE.md
+  // needs; both belong to the paths that handle designs (lib/design/load.ts).
+  // The library is an ES module, so require.cache would never show it: the
+  // probe records every module Node resolves, by either system.
+  const { execFileSync } = require("node:child_process");
+  const probe = `
+    const seen = [];
+    require("node:module").registerHooks({
+      resolve(specifier, context, next) { const r = next(specifier, context); seen.push(r.url); return r; },
+    });
+    require(${JSON.stringify(join(__dirname, "..", "lib", "index.js"))});
+    setTimeout(() => console.log(JSON.stringify(seen)), 50);
+  `;
+  const seen = JSON.parse(execFileSync(process.execPath, ["-e", probe], { encoding: "utf8" }));
+  assert.ok(seen.some((u) => u.includes("/node_modules/firebase-admin/")), "the probe saw nothing load, so this test checks nothing");
+  assert.deepEqual(seen.filter((u) => u.includes("/vendor/design-md/") || u.includes("/node_modules/yaml/")), [], "index.js loads the design library at the top");
+});
+
+test("only the loader imports the design library", () => {
+  // Any other import of it, static or dynamic, is a second way onto a cold start.
+  const { execFileSync } = require("node:child_process");
+  const named = execFileSync("git", ["grep", "-l", "--untracked", "-F", '"@google/design.md', "--", "src"], { cwd: join(__dirname, ".."), encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(named, ["src/lib/design/load.ts"]);
+});
+
 test("the SPA catch-all is last, after every wildcard", () => {
   const firebase = JSON.parse(readFileSync(join(ROOT, "firebase.json"), "utf8"));
   const sources = firebase.hosting.rewrites.map((r) => r.source);

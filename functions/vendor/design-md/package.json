@@ -1,0 +1,21 @@
+{
+  "name": "@google/design.md",
+  "version": "0.4.1-db977b3c",
+  "description": "Bridging design systems and code: a linter and exporter for the DESIGN.md format. Built from upstream main at db977b3c; see README.md.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/google-labs-code/design.md.git"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "exports": {
+    "./linter": {
+      "types": "./dist/linter/index.d.ts",
+      "import": "./dist/linter/index.js"
+    }
+  }
+}
