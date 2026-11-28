@@ -99,6 +99,15 @@ export function isTrashed(doc: { trashed?: unknown } | null | undefined): boolea
 }
 
 /**
+ * Why an update or a restyle of a template's copy not published yet is
+ * refused (§26): its first version is made by its owner's first publish, from
+ * what they filled in, and anything else would make version 1 of the
+ * template's example content and leave the copy half published.
+ */
+export const UNPUBLISHED_WRITE =
+  "this copy of a template is not published yet: its owner publishes it first, in the browser or with commit_draft. To make a document from the template with your own content, use publish_document with template";
+
+/**
  * A copy of a template not published yet (§26): its owner's alone until its
  * first publish, which writes null, as Restore does for `trashed`.
  */

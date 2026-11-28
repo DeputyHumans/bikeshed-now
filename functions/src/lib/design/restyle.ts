@@ -25,6 +25,7 @@ import {
   type DesignSource,
 } from "./apply";
 import { copyFilesInto, type ForkBucket } from "../fork";
+import { isUnpublished, UNPUBLISHED_WRITE } from "../acl";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -122,6 +123,7 @@ export async function restyleDocument(args: {
   const bucket = (args.bucket ?? contentBucket()) as unknown as ForkBucket & { file(name: string): { download(): Promise<[Buffer, ...unknown[]]> } };
   const data = (await docRef.get()).data() ?? {};
   if (kindOf(data) === "design") return { status: 409, error: "a design system is always shown in itself, so it wears no other design" };
+  if (isUnpublished(data)) return { status: 409, error: UNPUBLISHED_WRITE };
   const vSnap = await docRef.collection("versions").doc(baseVersion).get();
   const v = vSnap.data();
   const entry = typeof v?.entry === "string" ? safeBundleRelPath(v.entry) : null;

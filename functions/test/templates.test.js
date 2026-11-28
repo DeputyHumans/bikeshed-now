@@ -166,6 +166,28 @@ test("a template used without content is a copy only its owner can open, which t
   assert.deepEqual(versionEvents("v0", undefined, w.store.get(`docs/${made.docId}/versions/v0`)), []);
 });
 
+test("a copy not published yet takes no update and no restyle from any door: its first publish is its owner's", async () => {
+  // Otherwise version 1 would be the template's example content, and the copy left half published (SPEC §26).
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const w = await withTemplate();
+  const made = await w.call("publish_document", { title: "INV-2026-016", template: "invoice", folder: "clients" });
+  await assert.rejects(w.call("update_document", { id: made.docId, content: "<p>Mine</p>" }), /not published yet: its owner publishes it first/);
+  await assert.rejects(w.call("update_document", { id: made.docId, design: "none" }), /not published yet/);
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const http = (input) => withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, input)));
+  const page = Buffer.from("<!doctype html><title>x</title><p>x</p>");
+  const upload = await http({ headers: { cookie: "__session=o", "content-type": "application/octet-stream" }, query: { filename: "index.html", update: made.docId, baseVersion: "v0" }, rawBody: page, body: page });
+  assert.equal(upload.status, 409);
+  assert.match(upload.body.error, /not published yet/);
+  const restyle = await http({ path: "/design", headers: { cookie: "__session=o" }, body: { op: "restyle", docId: made.docId, baseVersion: "v0", design: null } });
+  assert.equal(restyle.status, 409);
+  assert.match(restyle.body.error, /not published yet/);
+  const doc = w.store.get(`docs/${made.docId}`);
+  assert.equal(doc.currentVersion, "v0", "nothing was minted");
+  assert.ok(doc.unpublished, "and it is still its owner's alone");
+});
+
 test("a document copied as a template is a template, filed in Templates; a design system is not copied as one", async () => {
   const { forkDocument } = require("../lib/lib/fork.js");
   const w = await withTemplate();

@@ -17,6 +17,8 @@ import {
   expiryMs,
   isFrozen,
   isTrashed,
+  isUnpublished,
+  UNPUBLISHED_WRITE,
   isMember,
   visibilityOf,
   type DocAclData,
@@ -742,6 +744,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         );
       }
       refuseIfFrozen(data);
+      if (isUnpublished(data)) throw new Error(UNPUBLISHED_WRITE);
       const content = args.content === undefined ? null : String(args.content);
       const sendsFiles = Array.isArray(args.files) && args.files.length > 0;
       if (args.design !== undefined) {

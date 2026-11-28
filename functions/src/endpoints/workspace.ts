@@ -18,6 +18,8 @@ import {
   frozenWrite,
   isDocApprover,
   isDocEditor,
+  isUnpublished,
+  UNPUBLISHED_WRITE,
   type DocAclData,
 } from "../lib/acl";
 import { actorFrom, resolveCaller } from "../lib/actor";
@@ -545,6 +547,10 @@ async function updateFromUpload(
   const frozen = frozenWrite(data, Date.now());
   if (frozen) {
     res.status(409).json(frozen);
+    return;
+  }
+  if (isUnpublished(data)) {
+    res.status(409).json({ error: UNPUBLISHED_WRITE });
     return;
   }
   // The version the caller revised from, when it says, as update_document
