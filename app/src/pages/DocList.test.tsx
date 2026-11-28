@@ -46,6 +46,9 @@ vi.mock("../firestore", () => ({
   saveUserProfile: async () => {},
   // The new-version dialog reads what the current version holds.
   getVersion: async () => ({ versionId: "v4", entry: "index.html", format: "html", files: ["index.html"] }),
+  // The Use panel reads a template's head to preview it.
+  getDoc: async () => ({ currentVersion: "v4" }),
+  getPublicDoc: async () => null,
 }));
 const { trashItem, restoreItem, inheritedFolderAccess } = vi.hoisted(() => ({
   trashItem: vi.fn(async () => ({ ok: true, batch: "b1" })),
@@ -411,6 +414,21 @@ describe("dropping a new document", () => {
     expect(options.title).toBeUndefined();
     expect(options.id).toBeUndefined();
     expect(options.folderId).toBeNull();
+    // Into Documents, it is a document: no space is named.
+    expect(options).not.toHaveProperty("space");
+  });
+
+  it("makes what is dropped into Templates or Design systems one of those (SPEC §26)", async () => {
+    for (const [view, space] of [["templates", "templates"], ["designs", "designs"]] as const) {
+      uploadDoc.mockClear();
+      const { container, unmount } = mount(view);
+      act(() => { listeners.docs!([]); listeners.folders!([]); });
+      const file = new File(["<title>Q</title>"], "q.html", { type: "text/html" });
+      fireEvent.drop(container.querySelector(".workspace-main")!, { dataTransfer: { types: ["Files"], files: [file] } });
+      await waitFor(() => expect(uploadDoc).toHaveBeenCalledTimes(1));
+      expect((uploadDoc.mock.calls[0] as unknown as [unknown, { space?: string }])[1].space).toBe(space);
+      unmount();
+    }
   });
 });
 
@@ -1174,5 +1192,101 @@ describe("the three spaces (SPEC §26)", () => {
     await land();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Folder" })));
     expect(createFolder).toHaveBeenLastCalledWith("Letters", "layouts", undefined);
+  });
+});
+
+describe("templates in the workspace (SPEC §26)", () => {
+  const item = (id: string, title: string, folder: string | null) => ({
+    id, title, kind: "template", description: null, folder, owner: "op@example.com", updatedAt: null,
+  });
+  const CATALOGUE = {
+    yours: [], shared: [],
+    usedBefore: [item("dana-letter", "Cover letter", null)],
+    builtIn: [item("template-invoice", "Invoice", "Sell and bill"), item("template-cv", "CV", "Career")],
+  };
+  const answer = (catalogue: unknown) =>
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url.startsWith("/template?") ? new Response(JSON.stringify(catalogue), { status: 200 }) : new Response("<html><body></body></html>", { status: 200 }),
+    ));
+  const land = async (docs: DocMeta[] = [], folders: FolderMeta[] = []) => {
+    act(() => listeners.folders!(folders));
+    act(() => listeners.docs!(docs));
+    await act(async () => {});
+  };
+  const mine = (overrides: Partial<DocMeta>) => docMeta({ ownerEmail: "me@example.com", members: ["me@example.com"], ...overrides });
+
+  it("shows Built in by category and Used before above the person's own templates", async () => {
+    answer(CATALOGUE);
+    const { container } = mount("templates");
+    await land([mine({ docId: "mine-t", title: "My letter", kind: "template" })]);
+    const headings = Array.from(container.querySelectorAll(".workspace-main h2, .workspace-main h3")).map((h) => h.textContent);
+    expect(headings).toEqual(["Built in", "Sell and bill", "Career", "Used before", "Your templates"]);
+    expect(within(screen.getByRole("region", { name: "Career" })).getByRole("link", { name: "CV" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Used before" })).getByRole("link", { name: "Cover letter" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "My letter" })).toBeTruthy();
+  });
+
+  it("opens the Use panel from a card, and from the address a sign-up comes back to", async () => {
+    answer(CATALOGUE);
+    const first = mount("templates");
+    await land();
+    fireEvent.click(within(screen.getByRole("region", { name: "Career" })).getByRole("button", { name: "Use this template" }));
+    expect(screen.getByRole("dialog", { name: "CV" })).toBeTruthy();
+    first.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/templates?use=template-invoice"]}>
+        <ToastProvider>
+          <DocList view="templates" />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    await land();
+    expect(screen.getByRole("dialog", { name: "Invoice" })).toBeTruthy();
+  });
+
+  it("offers Use and Send to your agent on the person's own template's card", async () => {
+    answer({ yours: [], shared: [], usedBefore: [], builtIn: [] });
+    mount("templates");
+    await land([mine({ docId: "mine-t", title: "My letter", kind: "template" })]);
+    const card = screen.getByRole("link", { name: "My letter" }).closest(".doc-card") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Actions" }));
+    const items = screen.getAllByRole("menuitem").map((m) => m.textContent);
+    expect(items.slice(0, 3)).toEqual(["Use this template", "Open", "Send to your agent"]);
+    expect(items).not.toContain("Make a template from this…");
+  });
+
+  it("offers Make a template from this on a document's card, and holds sharing and forks back on an unpublished copy", async () => {
+    mount("everything");
+    await land([mine({ docId: "plan", title: "Plan" }), mine({ docId: "copy", title: "Invoice copy", unpublished: { template: "template-invoice" } })]);
+    const plan = screen.getByRole("link", { name: "Plan" }).closest(".doc-card") as HTMLElement;
+    fireEvent.click(within(plan).getByRole("button", { name: "Actions" }));
+    expect(screen.getByRole("menuitem", { name: "Make a template from this…" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    const copy = screen.getByRole("link", { name: "Invoice copy" }).closest(".doc-card") as HTMLElement;
+    expect(within(copy).getByText("Not published yet")).toBeTruthy();
+    fireEvent.click(within(copy).getByRole("button", { name: "Actions" }));
+    for (const name of ["Share…", "Fork", "Make a template from this…"]) {
+      const entry = screen.getByRole("menuitem", { name }) as HTMLButtonElement;
+      expect(entry.disabled, name).toBe(true);
+      expect(entry.title, name).toMatch(/^Publish it first/);
+    }
+  });
+
+  it("offers a template to start from in an empty Documents space, and on a Recent that owns nothing", async () => {
+    const documents = mount("everything");
+    await land();
+    expect(screen.getByRole("link", { name: "Start from a template" }).getAttribute("href")).toBe("/templates");
+    documents.unmount();
+
+    const recent = mount("recent");
+    await land([docMeta({ docId: "theirs", title: "Theirs" })]);
+    expect(screen.getByRole("link", { name: "Start from a template" })).toBeTruthy();
+    recent.unmount();
+
+    mount("recent");
+    await land([mine({ docId: "plan", title: "Plan" })]);
+    expect(screen.queryByRole("link", { name: "Start from a template" })).toBeNull();
   });
 });

@@ -2,7 +2,7 @@
 // The workspace: each space's folders and items, and everything you can do to them (SPEC §5, §13, §26).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import {
@@ -61,6 +61,7 @@ import {
   LayoutToggle,
   RecentReason,
   UNREADABLE_FOLDER,
+  UnpublishedChip,
   VisibilityChip,
 } from "../components/WorkspaceList";
 import { kindOf, kindOfView, SPACE, type Kind, type SpaceView } from "../workspace/spaces";
@@ -77,6 +78,12 @@ import { MoreItems } from "../components/MoreItems";
 import { isExpired } from "../expiry";
 import { useToast } from "../components/Toast";
 import { DEPLOYMENT_MARKING } from "../config";
+import { agentHandoff, handoffRole } from "../agent/handoff";
+import { useSendToAgent } from "../agent/send";
+import { TemplateGallery, useCatalogue } from "../components/TemplateGallery";
+import { UsePanel, type UseTarget } from "../components/UsePanel";
+import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
+import { catalogueItems, USE_INTENT, type CatalogueItem } from "../templates";
 import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
 
 /** The kinds of page this one component serves: Recent, Shared with me, each space's root, a folder (SPEC §13, §26). */
@@ -177,6 +184,7 @@ function DocCard({
       <div className="doc-card-meta">
         <VisibilityChip own={doc.visibility} through={through} />
         {showKind ? <KindChip item={doc} /> : null}
+        <UnpublishedChip doc={doc} />
         {/* A fork usually carries its original's title, so in a list that
             holds both, this mark is what tells them apart. */}
         {doc.forked ? (
@@ -287,6 +295,16 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const toast = useToast();
   const { user, emailLower } = useAuth();
   const singleColumn = useIsSingleColumn();
+  const send = useSendToAgent();
+  const [query, setQuery] = useSearchParams();
+  // The Templates and Design systems roots are galleries too: Built in, and Used before (SPEC §26).
+  const gallery = useCatalogue(view === "templates" ? "templates" : view === "designs" ? "designs" : null);
+  /** The template the Use panel is open on. */
+  const [using, setUsing] = useState<UseTarget | null>(null);
+  /** The document "Make a template from this…" is open on. */
+  const [templating, setTemplating] = useState<DocMeta | null>(null);
+  // "Start from a template" in a Documents folder says where the new document goes.
+  const putIn = (location.state as { putIn?: string | null } | null)?.putIn ?? null;
 
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [folders, setFolders] = useState<FolderMeta[]>([]);
@@ -372,6 +390,32 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     return watchUser(user.uid, setAccount);
   }, [user]);
 
+  const openUse = useCallback(
+    (item: { id: string; title: string; owner: string; design?: CatalogueItem["design"] }) =>
+      setUsing({ id: item.id, title: item.title, design: item.design, owner: item.owner }),
+    [],
+  );
+
+  // Back from signing up to use a template (pages/Templates.tsx): its panel
+  // opens once the catalogue has answered, and the parameter goes, so a
+  // reload does not open it again. One the catalogue does not list is opened
+  // on its own page, which knows it.
+  const useId = view === "templates" ? query.get(USE_INTENT) : null;
+  useEffect(() => {
+    if (!useId || !gallery) return;
+    setQuery(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(USE_INTENT);
+        return next;
+      },
+      { replace: true },
+    );
+    const found = catalogueItems(gallery).find((i) => i.id === useId);
+    if (found) openUse(found);
+    else navigate(`/d/${encodeURIComponent(useId)}?${USE_INTENT}=1`);
+  }, [useId, gallery, setQuery, navigate, openUse]);
+
   // Fetched again on every visit to Recent: a read moves with every minute
   // somebody spends in a document, and none of it is live.
   const uid = user?.uid;
@@ -400,6 +444,20 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
   const defaultMarkingRef = useRef(DEPLOYMENT_MARKING as Marking);
   defaultMarkingRef.current = account?.defaultMarking ?? DEPLOYMENT_MARKING;
+  /**
+   * What a drop is made as, in Templates or Design systems (SPEC §26): the
+   * space of the folder it landed on, else of this page, which is set below
+   * once the open folder is known. Undefined for Documents.
+   */
+  const uploadSpaceRef = useRef<"templates" | "designs" | undefined>(undefined);
+  const foldersRef = useRef<FolderMeta[]>([]);
+  foldersRef.current = folders;
+  const spaceOfDrop = (target: string | null) => {
+    const into = target ? foldersRef.current.find((f) => f.folderId === target) : undefined;
+    if (!into) return uploadSpaceRef.current;
+    const kind = kindOf(into);
+    return kind === "document" ? undefined : (SPACE[kind].param as "templates" | "designs");
+  };
 
   /**
    * Upload dropped files where they landed.
@@ -431,11 +489,14 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
       let done = 0;
       setDropping({ done: 0, total: usable.length, fraction: 0 });
+      // Dropped into Templates or Design systems, it is made as one.
+      const space = spaceOfDrop(target);
       for (const { pick, plan } of usable) {
         try {
           const result = await publishNew(plan, {
             folderId: target,
             marking: defaultMarkingRef.current,
+            ...(space ? { space } : {}),
             onProgress: (fraction) =>
               setDropping({ done, total: usable.length, fraction }),
           });
@@ -566,6 +627,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   // The space this page is in: its root's, or the open folder's.
   const spaceKind: Kind = rootKind ?? kindOf(current);
   const currentFolderName = current?.name ?? SPACE[spaceKind].name;
+  const uploadSpace = spaceKind === "document" ? undefined : (SPACE[spaceKind].param as "templates" | "designs");
+  uploadSpaceRef.current = uploadSpace;
 
   /**
    * Filing is sharing, and filing under a shared folder is sharing with
@@ -587,13 +650,31 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
   const docMenu = (doc: DocMeta): MenuEntry[] => {
     const isOwner = doc.ownerEmail === emailLower;
+    const kind = kindOf(doc);
+    // Until its first publish a copy is its owner's alone: no sharing, no forks (SPEC §26).
+    const unpublished = Boolean(doc.unpublished);
     return [
+      ...(kind === "template"
+        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, title: doc.title, owner: doc.ownerEmail }) }]
+        : []),
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
+      {
+        id: "send",
+        label: "Send to your agent",
+        onSelect: () =>
+          send(
+            agentHandoff({
+              origin: window.location.origin,
+              item: { id: doc.docId, title: doc.title, kind, version: doc.currentVersion },
+              role: handoffRole(doc, me),
+            }),
+          ),
+      },
       {
         id: "share",
         label: "Share…",
-        disabled: !isOwner,
-        reason: `Only ${nameOf(doc)} can change sharing.`,
+        disabled: !isOwner || unpublished,
+        reason: unpublished ? "Publish it first: until then only you can see it." : `Only ${nameOf(doc)} can change sharing.`,
         onSelect: () => shareDoc(doc),
       },
       {
@@ -636,12 +717,23 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         // goes to its own space's root, not into this folder (SPEC §26).
         id: "fork",
         label: "Fork",
+        disabled: unpublished,
+        reason: "Publish it first: until then it can't be copied.",
         onSelect: () =>
           void toast
             .during("Forking…", forkDoc(doc.docId, { folderId: kindOf(doc) === spaceKind ? folderId : null }))
             .then((fork) => navigate(`/d/${fork.docId}`))
             .catch((e) => toast.error(e.message)),
       },
+      ...(kind === "document"
+        ? [{
+            id: "make-template",
+            label: "Make a template from this…",
+            disabled: unpublished,
+            reason: "Publish it first: until then it can't be copied.",
+            onSelect: () => setTemplating(doc),
+          }]
+        : []),
       { id: "sep", separator: true },
       {
         id: "trash",
@@ -871,6 +963,23 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           </div>
         ) : null}
 
+        {(view === "templates" || view === "designs") && !search ? (
+          <>
+            <TemplateGallery catalogue={gallery} onUse={view === "templates" ? openUse : undefined} />
+            {gallery && (gallery.builtIn.length > 0 || gallery.usedBefore.length > 0) ? (
+              <h2 className="template-gallery-title">{view === "templates" ? "Your templates" : "Your design systems"}</h2>
+            ) : null}
+          </>
+        ) : null}
+
+        {/* An account that owns nothing yet: the quickest way to a first document (SPEC §26). */}
+        {view === "recent" && !search && !loading && !docs.some((d) => d.ownerEmail === me) ? (
+          <p className="start-from-template">
+            <Icon name="template" size={15} />
+            <Link to={SPACE.template.root}>Start from a template</Link>
+          </p>
+        ) : null}
+
         {loading || foldersLoading || (view === "recent" && reads.status === "loading") ? (
           layout === "list" ? <RowSkeletons /> : <CardSkeletons />
         ) : visibleDocs.length === 0 && visibleFolders.length === 0 ? (
@@ -919,9 +1028,16 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                   Upload a document to get started. Anything somebody shares with
                   your address appears here the moment they share it.
                 </p>
-                <button type="button" className="btn btn-primary" onClick={() => setUploading(true)}>
-                  Upload a document
-                </button>
+                <p className="empty-state-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => setUploading(true)}>
+                    Upload a document
+                  </button>
+                  {spaceKind === "document" ? (
+                    <Link className="btn" to={SPACE.template.root} state={{ putIn: folderId }}>
+                      Start from a template
+                    </Link>
+                  ) : null}
+                </p>
               </>
             )}
           </div>
@@ -1031,6 +1147,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       {uploading ? (
         <UploadDialog
           folderId={folderId}
+          space={uploadSpace}
           accountDefaultMarking={defaultMarking}
           onClose={() => setUploading(false)}
           onUploaded={(result) => {
@@ -1067,6 +1184,23 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           visibility={sharing.visibility}
           onClose={() => setSharing(null)}
           onChanged={() => {}}
+        />
+      ) : null}
+
+      {using ? (
+        <UsePanel
+          target={using}
+          folders={folders}
+          fromFolderId={putIn ?? (spaceKind === "document" ? folderId : null)}
+          onClose={() => setUsing(null)}
+        />
+      ) : null}
+
+      {templating ? (
+        <MakeTemplateDialog
+          doc={{ id: templating.docId, title: templating.title, version: templating.currentVersion }}
+          folders={folders}
+          onClose={() => setTemplating(null)}
         />
       ) : null}
 

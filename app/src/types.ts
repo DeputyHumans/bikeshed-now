@@ -124,6 +124,13 @@ export interface DocMeta {
    */
   kind?: "template" | "design";
 
+  /**
+   * A copy made from a template that is not published yet (SPEC §26): its
+   * owner's alone wherever it is filed, at version 0, until its first publish
+   * makes version 1 and sets this to null.
+   */
+  unpublished?: { at?: Timestamp; template?: string } | null;
+
   createdAt: Timestamp;
   /**
    * Bumped by any change to the record: a publish, and also a rename, a share,
@@ -188,6 +195,8 @@ export interface ViewStats {
   embeds?: number;
   /** Forks made from this document, those in the Trash included; one deleted forever takes itself off (SPEC §21). */
   forks?: number;
+  /** Documents made from this template, a number its owner sees and never names (SPEC §26). */
+  uses?: number;
 }
 
 /** Firestore: docs/{docId}/viewers/{uid} — per-account rollup. Editors get it; its own reader lists theirs (SPEC §5). */
@@ -258,6 +267,8 @@ export interface FolderMeta {
    * at a space's root, inherited by every folder made inside it. Absent: Documents.
    */
   kind?: "template" | "design";
+  /** A Documents folder's design, inherited by its subfolders from the nearest that sets one (SPEC §25). */
+  design?: { id: string; title: string } | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -443,6 +454,8 @@ export interface DocLatest {
   via?: string;
   origin: "upload" | "edit" | "fork" | null;
   words?: number;
+  /** What the page says it is: its `<meta name="description">`, or a Markdown page's first paragraph (SPEC §26). */
+  description?: string | null;
 }
 
 /** One person's stint of editing a draft, derived from their saves (SPEC §17). */

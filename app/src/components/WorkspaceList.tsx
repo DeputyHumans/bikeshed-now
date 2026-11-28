@@ -54,6 +54,16 @@ export function VisibilityChip({ own, through }: { own?: DocMeta["visibility"]; 
  * for a document. On a phone the word is kept for a screen reader and the mark
  * alone is drawn.
  */
+/** A copy made from a template that its owner has not published: theirs alone until they do (SPEC §26). */
+export function UnpublishedChip({ doc }: { doc: { unpublished?: DocMeta["unpublished"] } }) {
+  if (!doc.unpublished) return null;
+  return (
+    <span className="chip chip-accent unpublished-chip" title="Only you can see it until you publish it">
+      Not published yet
+    </span>
+  );
+}
+
 export function KindChip({ item }: { item: { kind?: DocMeta["kind"] } }) {
   const space = SPACE[kindOf(item)];
   if (!space.chip) return null;
@@ -230,6 +240,7 @@ export function DocRow({
         </Link>
         <VisibilityChip own={doc.visibility} through={through} />
         {showKind ? <KindChip item={doc} /> : null}
+        <UnpublishedChip doc={doc} />
         {doc.forked ? (
           <span className="chip" title="Forked from another document">
             <Icon name="fork" size={12} />
@@ -311,6 +322,14 @@ export function FolderRow({
  */
 export function RecentReason({ row, me }: { row: RecentRow; me: string }) {
   const latest = currentSummary(row.doc).latest;
+  // Made from a template and not published: "new version" would be the template's copy.
+  if (row.unpublished) {
+    return (
+      <span className="doc-card-stat" title={formatTimestamp(row.updatedAt)}>
+        Made {formatRelative(row.at)}
+      </span>
+    );
+  }
   // The summary keeps an address alone: a name learned for it this session, else the address's.
   const named = usePersonName({ email: latest?.byEmail ?? "" });
   const by = latest?.byEmail ? (latest.byEmail === me ? "you" : named) : null;

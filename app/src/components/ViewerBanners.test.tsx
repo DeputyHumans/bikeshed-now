@@ -61,6 +61,43 @@ test("an archive explains its read-only state and opens latest", () => {
   expect(latest).toHaveBeenCalledOnce();
 });
 
+describe("a copy made from a template, not published yet", () => {
+  const WORDS = "Publish: the members of Invoices will be able to read it";
+
+  test("says only you can see it, who will once it is published, and the two ways on", () => {
+    const onEdit = vi.fn();
+    const onPublish = vi.fn();
+    render(<ViewerBanners unpublished={{ publishWords: WORDS, onEdit, onPublish }} />);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Only you can see this. Fill it in, then publish. Publish: the members of Invoices will be able to read it.Fill it inPublish",
+    );
+    expect(screen.getByRole("button", { name: "Publish" }).title).toBe(WORDS);
+    fireEvent.click(screen.getByRole("button", { name: "Fill it in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(onPublish).toHaveBeenCalledOnce();
+  });
+
+  test("keeps the words and leaves the buttons to the editor's bar while it is being filled in", () => {
+    render(<ViewerBanners unpublished={{ publishWords: "Publish: only you will be able to read it" }} />);
+    expect(screen.getByText(/Only you can see this\. Fill it in, then publish\./)).toBeTruthy();
+    expect(screen.getByText("Publish: only you will be able to read it.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  test("is not there for a published document", () => {
+    render(<ViewerBanners unpublished={null} />);
+    expect(screen.queryByText(/Only you can see this/)).toBeNull();
+  });
+});
+
+describe("editing a template", () => {
+  test("says, once, that what was made from it stays as it is", () => {
+    render(<ViewerBanners editingTemplate />);
+    expect(screen.getByRole("status").textContent).toBe("You're editing the template itself. Documents already made from it don't change.");
+  });
+});
+
 describe("a document in its owner's Trash", () => {
   test("says so first, above an archived version's notice, and Restore is one press", () => {
     const onRestore = vi.fn();

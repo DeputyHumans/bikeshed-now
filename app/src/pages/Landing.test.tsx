@@ -4,11 +4,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
+import { AGENTS_RULE } from "../agent/rule";
 import { ToastProvider } from "../components/Toast";
 import { Landing, agentInstructions } from "./Landing";
 import type { AuthGate } from "../auth";
@@ -148,6 +149,36 @@ describe("who gets the landing page", () => {
   });
 
   /** A folder's link opens what it reaches without an account (SPEC §17). */
+  it("shows a signed-out visitor at /templates the built-in templates, a public page, and a member their workspace", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        // The signed-out answer: the built-ins alone.
+        expect(init?.method ?? "GET").toBe("GET");
+        return new Response(JSON.stringify({ builtIn: [{ id: "template-cv", title: "CV", kind: "template", description: null, folder: "Career", owner: "op@example.com", updatedAt: null }] }), { status: 200 });
+      }),
+    );
+    try {
+      auth.gate = "signed_out";
+      const { unmount } = renderAt("/templates");
+      await act(async () => {});
+      expect(screen.getByRole("heading", { level: 1, name: "Templates" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Career" })).toBeTruthy();
+      expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
+      // Use goes through sign-up, and comes back to the panel.
+      fireEvent.click(screen.getByRole("button", { name: "Use this template" }));
+      expect(screen.getByText("SIGN-IN SCREEN")).toBeTruthy();
+      unmount();
+
+      auth.gate = "ready";
+      auth.user = { uid: "u1" };
+      renderAt("/templates");
+      expect(screen.getByText("WORKSPACE")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("hands a signed-out visitor at /folder/f1 to the shared-folder page, which decides", () => {
     auth.gate = "signed_out";
     renderAt("/folder/f1?k=key");
@@ -336,6 +367,75 @@ describe("the agent instructions", () => {
     expect(text).toContain("as a connector");
     expect(text).not.toMatch(/mint/i);
     expect(text).not.toMatch(/access token/i);
+  });
+
+  it("ends with the AGENTS.md rule, word for word, as every text an agent reads does", () => {
+    expect(agentInstructions("https://example.test").endsWith(`\n\n${AGENTS_RULE}`)).toBe(true);
+  });
+});
+
+describe("Start from a template", () => {
+  const builtIn = (title: string, id = `template-${title.toLowerCase().replace(/\s+/g, "-")}`) => ({
+    id,
+    title,
+    kind: "template",
+    description: `${title}, described`,
+    folder: "Somewhere",
+    owner: "op@example.com",
+    updatedAt: null,
+  });
+  const answer = (items: unknown[]) =>
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ builtIn: items }), { status: 200 })));
+  const row = () => screen.queryByRole("region", { name: "Start from a template" });
+
+  function Where() {
+    const at = useLocation();
+    return <output data-testid="where">{at.pathname + at.search}</output>;
+  }
+  const mountLanding = () =>
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <Routes>
+            <Route path="*" element={<Where />} />
+          </Routes>
+          <Landing />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps its room while the list is on its way", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    mountLanding();
+    expect(row()?.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("is not there at all, and says nothing, when the deployment has no built-ins", async () => {
+    answer([]);
+    mountLanding();
+    await act(async () => {});
+    expect(row()).toBeNull();
+    expect(screen.queryByText(/didn.t work|could not|error/i)).toBeNull();
+  });
+
+  it("offers the four, in its order, each to make here through sign-up or to send to an agent", async () => {
+    answer([builtIn("Agent work report"), builtIn("CV"), builtIn("Pitch deck"), builtIn("Invoice"), builtIn("Client proposal")]);
+    mountLanding();
+    await act(async () => {});
+    const section = row()!;
+    expect(Array.from(section.querySelectorAll(".doc-card-title")).map((e) => e.textContent)).toEqual([
+      "Invoice",
+      "Client proposal",
+      "Pitch deck",
+      "Agent work report",
+    ]);
+    expect(within(section).getAllByRole("button", { name: "Make it here" })).toHaveLength(4);
+    expect(within(section).getByRole("button", { name: "Send Invoice to your agent" })).toBeTruthy();
+    expect(within(section).getByRole("link", { name: "See all templates" }).getAttribute("href")).toBe("/templates");
+    fireEvent.click(within(section).getAllByRole("button", { name: "Make it here" })[0]);
+    expect(screen.getByTestId("where").textContent).toBe(`/signup?next=${encodeURIComponent("/templates?use=template-invoice")}`);
   });
 });
 

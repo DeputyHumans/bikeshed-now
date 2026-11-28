@@ -132,6 +132,11 @@ export interface EditToolbarProps {
   commitDisabled?: boolean;
   commitDisabledReason?: string;
   /**
+   * A copy made from a template, before its first publish (SPEC §26): the
+   * button says "Publish", and its tooltip who will be able to read it.
+   */
+  firstPublish?: string;
+  /**
    * Leave the editor without publishing.
    *
    * This bar REPLACES the viewer's toolbar while editing, so until it existed
@@ -186,6 +191,7 @@ export function EditToolbar({
   committing = false,
   commitDisabled,
   commitDisabledReason,
+  firstPublish,
   onExit,
   sharing,
 }: EditToolbarProps) {
@@ -406,9 +412,9 @@ export function EditToolbar({
           onClick={onCommit}
           disabled={commitDisabled || committing}
           aria-busy={committing}
-          title={commitDisabledReason}
+          title={commitDisabled ? commitDisabledReason : firstPublish ?? commitDisabledReason}
         >
-          Save as new version
+          {firstPublish ? "Publish" : "Save as new version"}
         </button>
       </div>
     </div>

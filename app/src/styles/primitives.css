@@ -283,6 +283,9 @@ button.badge-automated {
 .banner-warn { background: var(--color-warn-soft); border-color: rgba(138, 82, 0, 0.26); }
 .banner-error { background: var(--color-danger-soft); border-color: rgba(176, 35, 24, 0.26); }
 .banner-success { background: var(--color-success-soft); border-color: rgba(24, 101, 63, 0.26); }
+/* A copy made from a template, not published yet (SPEC §26). */
+.banner-unpublished { background: var(--color-accent-soft); border-color: rgba(75, 61, 209, 0.24); }
+.banner-aside { color: var(--color-ink-muted); }
 
 .spinner {
   display: inline-block;

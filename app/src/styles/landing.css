@@ -275,3 +275,15 @@
     padding: var(--s-4);
   }
 }
+
+/* "Start from a template", after the video: four built-ins and the way to all
+ * of them (SPEC §26 "The landing"). Its room is kept while the list is asked
+ * for, so the page below does not jump when it arrives. */
+.landing-templates[aria-busy="true"] { min-height: 320px; }
+.landing-templates h2 { margin: 0 0 var(--s-3); }
+.landing-templates-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}

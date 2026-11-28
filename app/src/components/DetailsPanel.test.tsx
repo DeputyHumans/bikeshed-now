@@ -106,3 +106,31 @@ describe("a document's details", () => {
     expect(open({ slides: 12 }).textContent).toContain("Not counted yet · 12 slides");
   });
 });
+
+describe("templates in a document's details (SPEC §26)", () => {
+  it("tell a template's owner how many times it was used, as a number", () => {
+    expect(open({ meta: META, uses: 3 }).textContent).toContain("UsedUsed 3 times");
+  });
+
+  it("say what it was made from, linked while it can still be read, and its title alone once it cannot", () => {
+    const dialog = open({ meta: META, madeFrom: { id: "template-invoice", title: "Invoice", readable: true } });
+    expect(within(dialog).getByRole("link", { name: "Invoice" }).getAttribute("href")).toBe("/d/template-invoice");
+  });
+
+  it("keep a gone template's title, with no link", () => {
+    const dialog = open({ meta: META, madeFrom: { id: "gone", title: "Old invoice", readable: false } });
+    expect(dialog.textContent).toContain("Made fromOld invoice");
+    expect(within(dialog).queryByRole("link", { name: "Old invoice" })).toBeNull();
+  });
+
+  it("say which design it wears and why", () => {
+    expect(open({ meta: META, design: { title: "Acme", reason: "folder", available: true } }).textContent).toContain(
+      "DesignAcme · its folder's design when it was made",
+    );
+  });
+
+  it("say none of it to anybody else", () => {
+    const text = open({ meta: META }).textContent ?? "";
+    expect(text).not.toMatch(/Made from|Used|Design/);
+  });
+});

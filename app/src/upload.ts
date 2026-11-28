@@ -41,6 +41,8 @@ export interface UploadOptions extends SendControl {
   id?: string;
   folderId?: string | null;
   marking?: Marking;
+  /** The space it is uploaded into, when that is Templates or Design systems: what it is made as (SPEC §26). */
+  space?: "templates" | "designs";
 }
 
 export function uploadDoc(file: File, opts: UploadOptions = {}): Promise<UploadResult> {
@@ -54,6 +56,7 @@ function uploadNamed(body: Blob, filename: string, opts: UploadOptions, media: r
   if (opts.title) params.set("title", opts.title);
   if (opts.id) params.set("id", opts.id);
   if (opts.folderId) params.set("folderId", opts.folderId);
+  if (opts.space) params.set("space", opts.space);
   if (opts.marking !== undefined) params.set("marking", JSON.stringify(opts.marking));
   return send<UploadResult>(body, params, { forbidden: "You cannot upload to that folder.", ...opts });
 }

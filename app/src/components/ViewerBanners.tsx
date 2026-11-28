@@ -13,6 +13,13 @@ import { Person } from "./Person";
 export function ViewerBanners(props: {
   /** Its owner reading it in the Trash (SPEC §4), and the Restore that thaws it. */
   trashed?: { onRestore: () => void } | null;
+  /**
+   * A copy made from a template, not published yet (SPEC §26): who will read
+   * it once it is, and, while reading rather than editing, the ways on.
+   */
+  unpublished?: { publishWords: string; onEdit?: () => void; onPublish?: () => void; publishing?: boolean } | null;
+  /** Its editor is editing a template, not a document made from one. */
+  editingTemplate?: boolean;
   historical?: boolean;
   /**
    * What is on screen is the draft, not the published version its label
@@ -52,6 +59,44 @@ export function ViewerBanners(props: {
       <div key="trashed" className="banner banner-warn" role="status">
         <span>This document is in your Trash. Only you can open it, its links and sharing are off, and nobody can edit it until you restore it.</span>
         <button type="button" className="btn btn-sm" onClick={props.trashed.onRestore}>Restore</button>
+      </div>,
+    );
+  }
+
+  if (props.unpublished) {
+    const { publishWords, onEdit, onPublish, publishing } = props.unpublished;
+    rows.push(
+      <div key="unpublished" className="banner banner-unpublished" role="status">
+        <Icon name="template" size={15} />
+        <span>
+          Only you can see this. Fill it in, then publish. <span className="banner-aside">{publishWords}.</span>
+        </span>
+        {onEdit ? (
+          <button type="button" className="btn btn-sm" onClick={onEdit}>
+            Fill it in
+          </button>
+        ) : null}
+        {onPublish ? (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={publishing}
+            aria-busy={publishing}
+            title={publishWords}
+            onClick={onPublish}
+          >
+            Publish
+          </button>
+        ) : null}
+      </div>,
+    );
+  }
+
+  if (props.editingTemplate) {
+    rows.push(
+      <div key="template" className="banner" role="status">
+        <Icon name="template" size={15} />
+        <span>You're editing the template itself. Documents already made from it don't change.</span>
       </div>,
     );
   }

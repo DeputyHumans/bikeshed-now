@@ -9,6 +9,7 @@ import { formatTimestamp } from "../firestore";
 import { originOfVersion, viaOf } from "../provenance";
 import { readingTime } from "../readingTime";
 import { currentSummary } from "../workspace/tree";
+import { detailsDesignLine } from "../templates";
 import { ViaBadge } from "./ViaBadge";
 import type { DocMeta, DocVersion, PublicDoc } from "../types";
 
@@ -52,8 +53,17 @@ export function DetailsPanel({
   words,
   slides,
   showDraft,
+  uses,
+  madeFrom,
+  design,
   onClose,
 }: {
+  /** A template's uses, for its owner alone: a number, never names (SPEC §26). */
+  uses?: number;
+  /** For its owner: the template it was made from, linked while they can still read it. */
+  madeFrom?: { id: string; title: string; readable: boolean } | null;
+  /** For its owner and editors: the design it wears, and why. */
+  design?: { title: string; reason?: string; available?: boolean } | null;
   title: string;
   docId: string;
   linkKey?: string;
@@ -116,6 +126,35 @@ export function DetailsPanel({
           <>
             <dt>{isExpired(expiresAt) ? "Date passed" : "Goes private"}</dt>
             <dd>{formatDay(expiresAt)}</dd>
+          </>
+        ) : null}
+
+        {madeFrom ? (
+          <>
+            <dt>Made from</dt>
+            <dd>
+              {madeFrom.readable ? (
+                <Link to={`/d/${madeFrom.id}`} onClick={onClose}>
+                  {madeFrom.title}
+                </Link>
+              ) : (
+                madeFrom.title
+              )}
+            </dd>
+          </>
+        ) : null}
+
+        {design ? (
+          <>
+            <dt>Design</dt>
+            <dd>{detailsDesignLine(design)}</dd>
+          </>
+        ) : null}
+
+        {typeof uses === "number" ? (
+          <>
+            <dt>Used</dt>
+            <dd>{uses === 1 ? "Used once" : `Used ${uses} times`}</dd>
           </>
         ) : null}
 

@@ -16,11 +16,14 @@ import type { Marking } from "../types";
 
 export function UploadDialog({
   folderId,
+  space,
   accountDefaultMarking,
   onClose,
   onUploaded,
 }: {
   folderId: string | null;
+  /** Templates or Design systems, when it is uploaded into one: what it is made as (SPEC §26). */
+  space?: "templates" | "designs";
   /** Seeds the document's marking. The document's own value is authoritative. */
   accountDefaultMarking: Marking;
   onClose: () => void;
@@ -47,6 +50,7 @@ export function UploadDialog({
         id: id.trim() || undefined,
         folderId,
         marking,
+        ...(space ? { space } : {}),
         ...control,
       }));
       if (!result) return;
@@ -68,7 +72,7 @@ export function UploadDialog({
 
   return (
     <Modal
-      title="Upload a document"
+      title={space === "templates" ? "Upload a template" : space === "designs" ? "Upload a design system" : "Upload a document"}
       onClose={close}
       footer={
         <>

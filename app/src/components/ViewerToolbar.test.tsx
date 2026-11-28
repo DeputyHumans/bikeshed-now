@@ -219,8 +219,56 @@ describe("phoneActions", () => {
     [4, { ...base, hasSlides: true, canShare: false, canEdit: false }, ["slides", "present", "fork"], []],
     // On its side a phone has room for all of it.
     [6, { ...base, hasSlides: true }, ["slides", "present", "share", "edit"], []],
+    // A template's page: Use is the labelled primary action, so it leads.
+    [4, { ...base, canShare: false, canEdit: false, canUse: true }, ["use", "fork", "present"], []],
+    [3, { ...base, canShare: false, canEdit: false, canUse: true }, ["use", "fork"], ["present"]],
   ])("%i slots, %j", (slots, flags, row, menu) => {
     expect(phoneActions({ slots: slots as number, ...(flags as typeof base) })).toEqual({ row, menu });
+  });
+});
+
+describe("a template's page, and Send to your agent (SPEC §26)", () => {
+  test("has a Template chip, Use as the labelled primary action, and Fork called Copy the template", () => {
+    const onUse = vi.fn();
+    const { container } = renderToolbar({ onUseTemplate: onUse, onFork: () => {}, forkLabel: "Copy the template" });
+    expect(container.querySelector(".kind-chip")?.textContent).toBe("Template");
+    const use = screen.getByRole("button", { name: "Use this template" });
+    expect(use.className).toContain("btn-primary");
+    fireEvent.click(use);
+    expect(onUse).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Copy the template" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Fork" })).toBeNull();
+  });
+
+  test("has neither on a document", () => {
+    const { container } = renderToolbar({ onFork: () => {} });
+    expect(container.querySelector(".kind-chip")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Fork" })).toBeTruthy();
+  });
+
+  test("Send to your agent is a button beside the menu, and on a phone an entry in it", () => {
+    const onSend = vi.fn();
+    const { unmount } = renderToolbar({ onSendToAgent: onSend });
+    fireEvent.click(screen.getByRole("button", { name: "Send to your agent" }));
+    expect(onSend).toHaveBeenCalledOnce();
+    unmount();
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: /max-width/.test(query) ? true : /min-width: 360px/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      renderToolbar({ onSendToAgent: onSend, singleColumn: true });
+      expect(screen.queryByRole("button", { name: "Send to your agent" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Send to your agent" }));
+      expect(onSend).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -22,7 +22,7 @@ import type { DocMeta, FolderMeta, Visibility } from "../types";
 import { EXPLORER_ID, useExplorer } from "../viewer/explorer";
 import { useHomeTo } from "../viewer/homeLink";
 
-export type PhoneAction = "edit" | "share" | "fork" | "slides" | "present";
+export type PhoneAction = "use" | "edit" | "share" | "fork" | "slides" | "present";
 
 /**
  * The first thing in the bar, before the way home and the title: the list of
@@ -63,18 +63,22 @@ export function phoneActions({
   canShare,
   canFork,
   hasSlides,
+  canUse = false,
 }: {
   slots: number;
   canEdit: boolean;
   canShare: boolean;
   canFork: boolean;
   hasSlides: boolean;
+  /** A template's page, whose labelled primary action is Use, first in the row (SPEC §26). */
+  canUse?: boolean;
 }): { row: PhoneAction[]; menu: PhoneAction[] } {
   const reach: PhoneAction | null = canShare ? "share" : canFork ? "fork" : null;
   const edit: PhoneAction | null = canEdit ? "edit" : null;
-  const order = (hasSlides ? ["slides", "present", reach, edit] : [edit, reach, "present"]).filter(
-    (a): a is PhoneAction => a !== null,
-  );
+  const order = [
+    canUse ? ("use" as const) : null,
+    ...(hasSlides ? ["slides", "present", reach, edit] : [edit, reach, "present"]),
+  ].filter((a): a is PhoneAction => a !== null);
   return { row: order.slice(0, slots - 1), menu: order.slice(slots - 1) };
 }
 
@@ -163,7 +167,16 @@ export function ViewerToolbar({
   pane,
   onPane,
   singleColumn,
+  onSendToAgent,
+  onUseTemplate,
+  forkLabel = "Fork",
 }: {
+  /** "Send to your agent", for every reader: a button here, a menu entry on a phone (SPEC §26). */
+  onSendToAgent?: () => void;
+  /** On a template's page: its chip, and Use as the labelled primary action. */
+  onUseTemplate?: () => void;
+  /** What Fork is called here: "Copy the template" on a template's page. */
+  forkLabel?: string;
   title: string;
   /** The folder holding this document, for the trail back out of it. */
   folderId: string | null;
@@ -234,6 +247,7 @@ export function ViewerToolbar({
     canShare,
     canFork: Boolean(onFork),
     hasSlides,
+    canUse: Boolean(onUseTemplate),
   });
   const rootTo = signedIn ? SPACE[kind].root : "/";
   // The mark stands in for the header's wordmark on a phone, and leads where it does (SPEC §13).
@@ -262,11 +276,26 @@ export function ViewerToolbar({
   const forkAction = onFork ? (
     <Action
       icon="fork"
-      label="Fork"
+      label={forkLabel}
       title="Make your own copy. The author sees that it was forked."
       onClick={onFork}
       disabled={forking}
     />
+  ) : null;
+  const useAction = onUseTemplate ? (
+    <button type="button" className="btn btn-primary btn-sm btn-keep-label" aria-label="Use this template" onClick={onUseTemplate}>
+      <Icon name="template" size={15} />
+      <span className="btn-label">Use this template</span>
+    </button>
+  ) : null;
+  const sendAction = onSendToAgent ? (
+    <Action icon="agent" label="Send to your agent" title="Copy what your agent needs to work on this" onClick={onSendToAgent} />
+  ) : null;
+  const templateChip = onUseTemplate ? (
+    <span className="chip kind-chip" title="A template: use it to make a document of your own">
+      <Icon name="template" size={12} />
+      <span className="kind-chip-label">Template</span>
+    </span>
   ) : null;
   const paneToggle = onToggleComments ? (
     singleColumn ? (
@@ -289,6 +318,7 @@ export function ViewerToolbar({
 
   if (condensed) {
     const elements: Record<PhoneAction, React.ReactNode> = {
+      use: useAction,
       edit: editAction,
       share: shareAction,
       fork: forkAction,
@@ -298,6 +328,7 @@ export function ViewerToolbar({
     const expiry = expiryWords(expiresAt ?? null, expiryOf, onExpiry !== undefined, expiryLevel);
     const urgent = isExpired(expiresAt ?? null) || expiringSoon(expiresAt ?? null);
     const onMenu: Partial<Record<PhoneAction, MenuEntry>> = {
+      ...(onUseTemplate ? { use: { id: "m-use", label: "Use this template", onSelect: onUseTemplate } } : {}),
       edit: { id: "m-edit", label: editing ? "Stop editing" : "Edit", onSelect: onToggleEdit },
       slides: { id: "m-slides", label: railOpen ? "Hide the slide list" : "Show the slide list", onSelect: onToggleRail },
       present: { id: "m-present", label: "Present", onSelect: onPresent },
@@ -305,12 +336,15 @@ export function ViewerToolbar({
     // What the chips and the buttons with no room say elsewhere. Share and Fork
     // are already in the menu, for every reader they apply to.
     const entries: MenuEntry[] = [
+      // The chip the bar has no room for, said where the version is.
+      ...(onUseTemplate ? [{ id: "h-template", label: "Template", heading: true as const }] : []),
       { id: "h-version", label: versionLabel, heading: true },
       ...(expiry && !urgent
         ? [{ id: "expiry", label: expiry.label, onSelect: onExpiry ?? (() => toast.show(expiry.explanation)) }]
         : []),
       ...menu.flatMap((action) => onMenu[action] ?? []),
       ...(hasSlides ? [{ id: "m-all-slides", label: "All slides", onSelect: onOverview }] : []),
+      ...(onSendToAgent ? [{ id: "m-send", label: "Send to your agent", onSelect: onSendToAgent }] : []),
       ...(onOpenForks && forked && !menuEntries.some((entry) => entry.id === "forks")
         ? [{
             id: "m-forks",
@@ -398,10 +432,13 @@ export function ViewerToolbar({
           onOpen={onOpenForks}
         />
       ) : null}
+      {templateChip}
 
       <PresenceBar peers={peers} following={following} onToggleFollow={onToggleFollow} othersShown={othersShown} onToggleOthers={onToggleOthers} />
 
       <div className="viewer-toolbar-actions">
+        {useAction}
+
         {paneToggle}
 
         {offerTrust ? (
@@ -442,6 +479,7 @@ export function ViewerToolbar({
         {onPrint ? (
           <Action icon="print" label="Print" title="Print or save as PDF" onClick={onPrint} />
         ) : null}
+        {sendAction}
         <MoreMenu entries={menuEntries} />
       </div>
     </div>

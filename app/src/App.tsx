@@ -16,6 +16,7 @@ import { DocList } from "./pages/DocList";
 import { Trash } from "./pages/Trash";
 import { SharedFolder } from "./pages/SharedFolder";
 import { Landing } from "./pages/Landing";
+import { Templates } from "./pages/Templates";
 import { DocViewer } from "./pages/DocViewer";
 import { ExplorerShell } from "./viewer/explorer";
 import { forgetNames } from "./people";
@@ -179,7 +180,9 @@ export function App() {
           <Route
             path="/templates"
             element={
-              <RequireAccount>
+              // Signed out, the built-in catalogue: a public page that reads
+              // nothing but GET /template (SPEC §26).
+              <RequireAccount signedOut={<Templates />}>
                 <DocList view="templates" />
               </RequireAccount>
             }

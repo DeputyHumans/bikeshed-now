@@ -587,3 +587,71 @@
   .shared-folder { padding: var(--s-3); }
   .folder-link { --folder-indent: 10px; }
 }
+
+/* The Templates and Design systems roots are galleries too: Built in, by
+ * category, and Used before, above the person's own (SPEC §26). A card is the
+ * workspace's card with what the page says it is for, and its two actions. */
+.template-gallery { margin-bottom: var(--s-5); }
+.template-gallery[aria-busy="true"] { min-height: var(--s-8); }
+.template-gallery-title {
+  margin: var(--s-4) 0 var(--s-2);
+  font-size: var(--fs-h3);
+}
+.template-gallery-group + .template-gallery-group { margin-top: var(--s-4); }
+.template-gallery-category {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+/* A title set as a card, until a cover is captured: never a row of blanks. */
+.template-card-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  text-align: center;
+  font-weight: 620;
+  color: var(--color-ink);
+}
+.template-card-cover > svg { flex: none; color: var(--color-accent-strong); }
+.template-card-description {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--color-ink-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.template-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.template-card-actions .btn > svg { flex: none; }
+
+/* An account that owns nothing yet: one line, above whatever Recent holds. */
+.start-from-template {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-small);
+}
+.start-from-template > svg { flex: none; color: var(--color-accent-strong); }
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+}
+
+/* `/templates` signed out: the built-ins alone, on a page of their own. */
+.public-templates {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-3);
+}

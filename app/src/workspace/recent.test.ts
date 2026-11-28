@@ -96,6 +96,25 @@ describe("recentRows", () => {
     const rows = recentRows([pending], new Map([["pending", NOW - 2 * HOUR]]), ME, NOW);
     expect(rows[0]).toMatchObject({ isNew: true, updatedAt: NOW - HOUR });
   });
+
+  it("leads with your own copies not published yet, however long ago they were made, and only yours", () => {
+    const copy = { unpublished: { template: "template-invoice" }, ownerEmail: ME };
+    const rows = recentRows(
+      [
+        doc("fresh", NOW - HOUR),
+        doc("old-copy", NOW - 60 * 24 * HOUR, ME, copy),
+        doc("new-copy", NOW - 2 * HOUR, ME, copy),
+        // Somebody else's copy is theirs alone, and never in this list anyway; it does not lead.
+        doc("theirs", NOW - 3 * HOUR, "ana@example.com", { unpublished: { template: "t" } }),
+      ],
+      new Map(),
+      ME,
+      NOW,
+    );
+    expect(ids(rows)).toEqual(["new-copy", "old-copy", "fresh", "theirs"]);
+    expect(rows.slice(0, 2).every((r) => r.unpublished)).toBe(true);
+    expect(rows[3].unpublished).toBeUndefined();
+  });
 });
 
 describe("filterRecent", () => {

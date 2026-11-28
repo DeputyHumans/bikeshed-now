@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // The public landing page a signed-out visitor sees at / (SPEC §7).
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
+import { AGENTS_RULE } from "../agent/rule";
 import { Icon } from "../components/Icon";
+import { TemplateCard, useCatalogue } from "../components/TemplateGallery";
 import { useToast } from "../components/Toast";
 import { APP_VERSION } from "../config";
 import { useIsSingleColumn } from "../hooks/useMediaQuery";
+import { landingPicks } from "../templates";
 import { LandingVideo } from "./LandingVideo";
+import { signUpToUse } from "./Templates";
 
 /**
  * Rendered at `/` only when the gate is `signed_out` — see `RequireAccount` in
@@ -51,7 +55,37 @@ export function agentInstructions(origin: string): string {
     `If you can't see Bikeshed's tools, ask me to add ${origin}/mcp as a connector.`,
     `If you have a shell, run \`npx -y bikeshed-now login --origin ${origin}\``,
     "and I'll approve it in the browser.",
+    "",
+    // Word for word, as every text an agent reads carries it (SPEC §26).
+    AGENTS_RULE,
   ].join("\n");
+}
+
+/**
+ * Four ways in, after the video: billing a client, winning one, raising money,
+ * and an agent's work reviewed by people (SPEC §26 "The landing"). From the
+ * catalogue's signed-out answer, which is public and cacheable. The row keeps
+ * its room while that answer is on its way, and is not there at all, with no
+ * error, when the deployment has no built-ins.
+ */
+function StartFromTemplate() {
+  const navigate = useNavigate();
+  const catalogue = useCatalogue("templates");
+  const picks = catalogue ? landingPicks(catalogue.builtIn) : null;
+  if (picks && picks.length === 0) return null;
+  return (
+    <section className="landing-section landing-templates" aria-labelledby="landing-templates-title" aria-busy={!picks}>
+      <h2 id="landing-templates-title">Start from a template</h2>
+      <div className="landing-templates-row">
+        {(picks ?? []).map((item) => (
+          <TemplateCard key={item.id} item={item} useLabel="Make it here" onUse={() => navigate(signUpToUse(item))} />
+        ))}
+      </div>
+      <p>
+        <Link to="/templates">See all templates</Link>
+      </p>
+    </section>
+  );
 }
 
 function AgentCard({ origin, copyForAgent, copyGuideUrl }: {
@@ -127,6 +161,8 @@ export function Landing() {
       {/* Keep the player in this sibling slot across breakpoint changes so a
           resize moves only the card, without interrupting playback. */}
       <LandingVideo />
+
+      <StartFromTemplate />
 
       {singleColumn && agentCard}
 

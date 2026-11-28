@@ -22,6 +22,8 @@ export interface RecentRow {
   why: "read" | "updated";
   /** A version you did not publish came out after your last read. */
   isNew: boolean;
+  /** Your own copy of a template, not published yet: these lead the list (SPEC §26). */
+  unpublished?: boolean;
 }
 
 export interface RecentFilters {
@@ -79,6 +81,13 @@ export function recentRows(
     const updatedAt = millis(currentSummary(doc).at);
     const readIn = readAt !== null && readAt >= since;
     const updatedIn = updatedAt !== null && updatedAt >= since;
+    // A copy you have not published yet is work you started, however long ago.
+    const unpublished = Boolean(doc.unpublished) && doc.ownerEmail === me;
+    if (unpublished) {
+      const at = Math.max(readAt ?? 0, updatedAt ?? 0, millis(doc.createdAt) ?? 0);
+      rows.push({ doc, readAt, updatedAt, at, why: readAt !== null && readAt >= (updatedAt ?? 0) ? "read" : "updated", isNew: false, unpublished });
+      continue;
+    }
     if (!readIn && !updatedIn) continue;
     const why = readIn && (!updatedIn || readAt! >= updatedAt!) ? "read" : "updated";
     rows.push({
@@ -90,7 +99,7 @@ export function recentRows(
       isNew: readAt !== null && updatedAt !== null && updatedAt > readAt && !publishedBy(doc, me),
     });
   }
-  return rows.sort((a, b) => b.at - a.at);
+  return rows.sort((a, b) => Number(Boolean(b.unpublished)) - Number(Boolean(a.unpublished)) || b.at - a.at);
 }
 
 /**

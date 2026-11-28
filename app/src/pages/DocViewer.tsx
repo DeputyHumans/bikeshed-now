@@ -86,6 +86,12 @@ import { Loading } from "../components/Spinner";
 import { NotHere } from "../components/NotHere";
 import { useToast } from "../components/Toast";
 import { visibilityStateOf } from "../visibility";
+import { agentHandoff, handoffRole } from "../agent/handoff";
+import { useSendToAgent } from "../agent/send";
+import { UsePanel } from "../components/UsePanel";
+import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
+import { audienceOf, firstPublishWords, USE_INTENT } from "../templates";
+import { useDocumentFacts, useItemKind } from "../viewer/useTemplateFacts";
 import type { MenuEntry } from "../components/Menu";
 import type { Anchor, Annotation, FolderMeta, TeamMeta } from "../types";
 import { canSuggestDoc, isApprover, isDocEditor as isDocEditorOf, offersSuggest, offersVersionUpload } from "../roles";
@@ -145,11 +151,13 @@ type Dialog =
   | "details"
   | "forks"
   | "image"
-  | "upload-version";
+  | "upload-version"
+  | "use"
+  | "make-template";
 
 export function DocViewer() {
   const { docId = "", versionId } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   // Only for the part after `#`, which names a place in the document (SPEC §6e).
   const { hash: routeHash } = useLocation();
@@ -232,6 +240,70 @@ export function DocViewer() {
   const canEdit = canWrite && (isDocEditor || (signedIn && doc.publicEdit));
   // The real editor set, as the server asks of an upload (SPEC §2).
   const offersUpload = canWrite && offersVersionUpload(doc.meta, emailLower);
+
+  // Its space, and for a copy made from a template, that it is not published
+  // yet: its owner's alone, with no sharing, no fork and no comments until
+  // its first publish makes version 1 (SPEC §26).
+  const kind = useItemKind(docId, doc.meta, !doc.meta && Boolean(doc.publicDoc));
+  const isTemplate = kind === "template";
+  const unpublished = Boolean(doc.meta?.unpublished);
+  const send = useSendToAgent();
+  const sendToAgent = useCallback(
+    () =>
+      send(
+        agentHandoff({
+          origin: window.location.origin,
+          item: { id: docId, title: doc.title, kind, version: unpublished ? null : doc.currentVersion, linkKey },
+          role: signedIn ? handoffRole(doc.meta, emailLower) : "reader",
+        }),
+      ),
+    [send, docId, doc.title, doc.meta, kind, unpublished, doc.currentVersion, linkKey, signedIn, emailLower],
+  );
+  // Use goes through sign-up when signed out, and comes back to the panel, as Fork does.
+  const useThisTemplate = useCallback(() => {
+    if (signedIn) {
+      setDialog("use");
+      return;
+    }
+    const back = new URLSearchParams();
+    if (linkKey) back.set("k", linkKey);
+    back.set(USE_INTENT, "1");
+    navigate(`/signup?next=${encodeURIComponent(`/d/${docId}?${back.toString()}`)}`);
+  }, [signedIn, linkKey, docId, navigate]);
+  const useIntent = params.get(USE_INTENT) === "1";
+  const editIntent = params.get("edit") === "1";
+  // Finished once the document is resolved as this account, and taken out of
+  // the address first, so a reload does neither twice: Use after signing up,
+  // and the editor on a copy just made from a template.
+  useEffect(() => {
+    if (!useIntent && !editIntent) return;
+    if (!signedIn || !user || doc.resolvedFor !== user.uid || !doc.currentVersion) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(USE_INTENT);
+        next.delete("edit");
+        return next;
+      },
+      { replace: true },
+    );
+    if (useIntent) setDialog("use");
+    if (editIntent && canEdit) void setWantsEdit(true);
+  }, [useIntent, editIntent, signedIn, user, doc.resolvedFor, doc.currentVersion, canEdit, setParams, setWantsEdit]);
+
+  // Who reads a copy once it is published: its folder's readers, as filing anything there shares it.
+  const filedIn = doc.meta?.folderId ? folders.find((f) => f.folderId === doc.meta?.folderId) : undefined;
+  const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower) : undefined;
+  /** Said once it is out, with the way to a link for a reader outside the team: an invoice's client. */
+  const announceFirstPublish = useCallback(() => {
+    const who = audienceOf(filedIn, emailLower);
+    toast.show(`Published. ${who.charAt(0).toUpperCase()}${who.slice(1)} can read it now.`, {
+      label: "Anyone with the link…",
+      onSelect: () => setDialog("share"),
+    });
+  }, [filedIn, emailLower, toast]);
+  // Asked for when Details opens, by those it is told to: its owner and editors (SPEC §26).
+  const facts = useDocumentFacts(docId, dialog === "details" && signedIn && isDocEditor);
 
   // The member record, or the projection a public or link reader gets: either
   // says whether this is a fork, and neither says of what (SPEC §21).
@@ -799,11 +871,13 @@ export function DocViewer() {
       logEvent({ name: "version_commit", params: { format: doc.format } });
       // The server has retired the exact live session consumed by this commit.
       setWantsEdit(false);
-      toast.show(
-        result.deduped
-          ? "No changes to publish — the content is identical."
-          : `Published ${result.versionId}.`,
-      );
+      if (firstPublish) announceFirstPublish();
+      else
+        toast.show(
+          result.deduped
+            ? "No changes to publish — the content is identical."
+            : `Published ${result.versionId}.`,
+        );
       navigate(`/d/${docId}`);
     } catch (e) {
       if (e instanceof UnresolvedCommentsError) toast.error(e.message);
@@ -812,7 +886,22 @@ export function DocViewer() {
     } finally {
       setCommitting(false);
     }
-  }, [editor, mode, docId, doc.format, navigate, toast, setWantsEdit]);
+  }, [editor, mode, docId, doc.format, navigate, toast, setWantsEdit, firstPublish, announceFirstPublish]);
+
+  /** The first publish from reading, when the copy is to go out as it is or was filled in earlier. */
+  const [publishing, setPublishing] = useState(false);
+  const publishCopy = useCallback(async () => {
+    setPublishing(true);
+    try {
+      await commitVersion(docId, "v0");
+      logEvent({ name: "version_commit", params: { format: doc.format } });
+      announceFirstPublish();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setPublishing(false);
+    }
+  }, [docId, doc.format, toast, announceFirstPublish]);
 
   /** The export: a scrubbed, stamped snapshot of what the frame shows (SPEC §20). */
   const printCurrent = useCallback(() => {
@@ -1090,12 +1179,27 @@ export function DocViewer() {
     entries.push(othersMenuEntry(othersShown, setOthersShown));
     // For every reader, owner and anonymous alike — a reader who is not signed
     // in is sent to sign in and comes back to the fork (SPEC §21).
+    // A template's fork is a copy of the template itself, for making your own version of it.
+    const forkWord = isTemplate
+      ? forkVersion ? "Copy this version of the template" : "Copy the template"
+      : forkVersion ? "Fork this version" : "Fork";
     entries.push({
       id: "fork",
-      label: forkVersion ? "Fork this version" : "Fork",
-      disabled: forking,
+      label: forkWord,
+      disabled: forking || unpublished,
+      reason: unpublished ? "Publish it first: until then it can't be copied." : undefined,
       onSelect: fork,
     });
+    // Any document you can read can start a template: an as-is copy, or a general one your agent makes (SPEC §26).
+    if (kind === "document" && signedIn) {
+      entries.push({
+        id: "make-template",
+        label: "Make a template from this…",
+        disabled: unpublished,
+        reason: "Publish it first: until then it can't be copied.",
+        onSelect: () => setDialog("make-template"),
+      });
+    }
     if (doc.meta) {
       entries.push({ id: "stats", label: "Activity", onSelect: () => setDialog("stats") });
       if (offersUpload) {
@@ -1106,7 +1210,13 @@ export function DocViewer() {
         entries.push(
           // One entry for who has access AND who can see it: they were two,
           // and the second was found only by reading this menu.
-          { id: "share", label: "Share…", onSelect: () => setDialog("share") },
+          {
+            id: "share",
+            label: "Share…",
+            disabled: unpublished,
+            reason: "Publish it first: until then only you can see it.",
+            onSelect: () => setDialog("share"),
+          },
           { id: "marking", label: "Marking on exports…", onSelect: () => setDialog("marking") },
         );
       }
@@ -1120,10 +1230,12 @@ export function DocViewer() {
       }
     }
 
-    if (doc.versions.length > 1) {
+    // Version 0 is a template's copy before its first publish, never a version of this document.
+    const listed = doc.versions.filter((v) => v.versionId !== "v0");
+    if (listed.length > 1) {
       entries.push({ id: "sep2", separator: true });
       entries.push({ id: "h-versions", label: "Versions", heading: true });
-      for (const v of [...doc.versions].reverse().slice(0, 8)) {
+      for (const v of [...listed].reverse().slice(0, 8)) {
         entries.push({
           id: v.versionId,
           label:
@@ -1136,7 +1248,7 @@ export function DocViewer() {
       }
     }
     return entries;
-  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown]);
+  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, isTemplate, unpublished, kind, signedIn]);
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;
 
@@ -1233,6 +1345,7 @@ export function DocViewer() {
           onCommit={() => void commit()}
           onExit={() => void stopEditing()}
           committing={committing}
+          firstPublish={firstPublish}
           commitDisabled={!reviewReady || annotations.some((a) => !a.resolved)}
           commitDisabledReason={!reviewReady ? "Wait for the shared document to join." : publishBlockedReason({
             pending: pendingSuggestions.length,
@@ -1263,7 +1376,7 @@ export function DocViewer() {
           folders={folders}
           kind={kindOf(doc.meta)}
           signedIn={signedIn}
-          versionLabel={draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
+          versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
           onDetails={() => setDialog("details")}
           // The member record, or the projection: a reader of a public document
           // who is not a member is told too, which is what the projection
@@ -1271,7 +1384,7 @@ export function DocViewer() {
           expiresAt={doc.meta?.expiresAt ?? doc.publicDoc?.expiresAt ?? null}
           expiryOf={throughFolder ? "folder-link" : "document"}
           expiryLevel={doc.meta ? doc.meta.visibility ?? "private" : doc.publicDoc?.visibility ?? null}
-          onExpiry={isOwner ? () => setDialog("share") : undefined}
+          onExpiry={isOwner && !unpublished ? () => setDialog("share") : undefined}
           peers={presence.peers}
           following={presence.following}
           onToggleFollow={presence.toggleFollow}
@@ -1280,9 +1393,13 @@ export function DocViewer() {
           commentsOpen={commentsOpen}
           onToggleComments={throughFolder ? undefined : () => setCommentsOpen((v) => !v)}
           canEdit={canEdit}
-          canShare={isOwner && !trashed}
+          canShare={isOwner && !trashed && !unpublished}
           onShare={() => setDialog("share")}
-          onFork={fork}
+          // A copy is its owner's alone until published: nothing to fork yet (SPEC §26).
+          onFork={unpublished ? undefined : fork}
+          forkLabel={isTemplate ? "Copy the template" : "Fork"}
+          onUseTemplate={isTemplate ? useThisTemplate : undefined}
+          onSendToAgent={sendToAgent}
           forking={forking}
           forked={forked}
           // The count is the owner's to be shown here; a member still sees it
@@ -1326,7 +1443,21 @@ export function DocViewer() {
       ) : null}
       <ViewerBanners
         trashed={trashed && isOwner ? { onRestore: restoreTrashed } : null}
-        draft={draftOnScreen}
+        unpublished={
+          unpublished && firstPublish
+            ? editingNow
+              ? { publishWords: firstPublish }
+              : {
+                  publishWords: firstPublish,
+                  onEdit: canEdit ? () => setWantsEdit(true) : undefined,
+                  onPublish: isOwner ? () => void publishCopy() : undefined,
+                  publishing,
+                }
+            : null
+        }
+        editingTemplate={editingNow && isTemplate}
+        // Nobody else sees a copy before its first publish, so "everyone else still sees v0" is not true of it.
+        draft={unpublished ? null : draftOnScreen}
         historical={!isCurrent && Boolean(doc.currentVersion)}
         onEdit={() => canEdit && setWantsEdit(true)}
         newVersion={live.newVersion}
@@ -1426,13 +1557,14 @@ export function DocViewer() {
               enabled={mode.kind === "reading" && !commenting && !suggesting}
               label={user ? "Comment" : "Sign in to comment"}
               // A link is anyone's to copy; a comment only where they may write.
-              onComment={canWrite ? () => void startComment() : undefined}
+              // A copy takes no comments or suggestions until its first publish (SPEC §26).
+              onComment={canWrite && !unpublished ? () => void startComment() : undefined}
               link={{
                 targetOf: (range) => targetForNode(range.startContainer, deck.slides, deck.paged),
                 onCopy: (target) => void copyLinkTo(target),
               }}
               suggest={
-                canSuggest
+                canSuggest && !unpublished
                   ? { onSuggest: startSuggest, onRefused: (reason) => toast.show(reason) }
                   : undefined
               }
@@ -1489,7 +1621,7 @@ export function DocViewer() {
             linkKey={linkKey || undefined}
             onReview={canEdit ? startReview : undefined}
             selectedId={selectedId}
-            canComment={canWrite && signedIn}
+            canComment={canWrite && signedIn && !unpublished}
             signedIn={signedIn}
             peers={presence.peers}
             uid={user?.uid ?? null}
@@ -1557,11 +1689,36 @@ export function DocViewer() {
           linkKey={linkKey || undefined}
           meta={doc.meta}
           publicDoc={doc.publicDoc}
-          versions={doc.versions}
+          versions={doc.versions.filter((v) => v.versionId !== "v0")}
           viewing={doc.currentVersion}
           words={shownWords}
           slides={deck.slides.length}
           showDraft={isDocEditor}
+          uses={isOwner && isTemplate ? (doc.meta?.stats?.uses ?? 0) : undefined}
+          madeFrom={isOwner ? facts?.madeFrom : null}
+          design={facts?.design ?? null}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+
+      {dialog === "use" ? (
+        <UsePanel
+          target={{
+            id: docId,
+            title: doc.title,
+            linkKey: linkKey || undefined,
+            head: doc.currentVersion && doc.entry ? { version: doc.currentVersion, entry: doc.entry } : undefined,
+            owner: doc.meta?.ownerEmail,
+          }}
+          folders={folders}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+
+      {dialog === "make-template" ? (
+        <MakeTemplateDialog
+          doc={{ id: docId, title: doc.title, version: doc.currentVersion, linkKey: linkKey || undefined }}
+          folders={folders}
           onClose={() => setDialog(null)}
         />
       ) : null}
