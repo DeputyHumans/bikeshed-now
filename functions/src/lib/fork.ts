@@ -38,7 +38,7 @@ import {
 import type { Actor } from "./actor";
 import { publishedViaOf } from "./versions";
 import { emptyGrants } from "./access";
-import { computeDocMembership, resolveFolderTarget, slugify } from "./folders";
+import { computeDocMembership, kindField, kindOf, resolveFolderTarget, slugify } from "./folders";
 import { safeSegment } from "./http";
 import { linkProofFor } from "./linkgrant";
 import { syncPublicProjection } from "./publicdoc";
@@ -217,7 +217,8 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
   if (!vSnap.exists) return refuse(409, `the source has no version ${versionId}`);
   const v = vSnap.data() || {};
 
-  const target = await resolveFolderTarget(db, input.folderId, caller);
+  // A copy is what it copies: a template's copy is a template, a design's a design (§26).
+  const target = await resolveFolderTarget(db, input.folderId, caller, kindOf(src));
   if (!target.ok) return refuse(target.status, target.error);
 
   const files = await versionFiles(input.sourceId, versionId, v, input.bucket);
@@ -250,6 +251,7 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     ...emptyGrants(),
     ...membership,
     folderId: target.id,
+    ...kindField(kindOf(src)),
     visibility: "private",
     publicEdit: false,
     trusted: false,

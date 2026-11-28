@@ -39,6 +39,8 @@ import {
   isValidDocId,
   persistDocMembership,
   resolveFolderTarget,
+  kindOf,
+  kindOfSpace,
 } from "../lib/folders";
 import { forkDocument, lineageFor } from "../lib/fork";
 import { linkProofFor } from "../lib/linkgrant";
@@ -349,12 +351,6 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     return;
   }
 
-  const target = await resolveFolderTarget(db(), strParam(req, "folderId"), caller);
-  if (!target.ok) {
-    res.status(target.status).json({ error: target.error });
-    return;
-  }
-
   const note = versionNote(strParam(req, "note") || undefined);
   if (typeof note === "object") {
     badRequest(res, note.error);
@@ -365,6 +361,12 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
   const compiled = await compileUpload(extracted, strParam(req, "title") || fileBase || "Untitled document");
   if ("error" in compiled) {
     badRequest(res, compiled.error);
+    return;
+  }
+  // Compiled first, because what it turned out to be decides which space's folders may hold it (§26).
+  const target = await resolveFolderTarget(db(), strParam(req, "folderId"), caller, compiled.design ? "design" : "document");
+  if (!target.ok) {
+    res.status(target.status).json({ error: target.error });
     return;
   }
 
@@ -625,19 +627,24 @@ export const createFolder = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const body = jsonBody(req) as { name?: unknown; parentId?: unknown } | null;
+  const body = jsonBody(req) as { name?: unknown; parentId?: unknown; space?: unknown } | null;
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   if (!name || name.length > 120) {
     badRequest(res, "folder name is required (up to 120 characters)");
     return;
   }
-  const parent = await resolveFolderTarget(db(), body?.parentId, caller);
+  const space = kindOfSpace(body?.space);
+  if (space && typeof space === "object") {
+    badRequest(res, space.error);
+    return;
+  }
+  const parent = await resolveFolderTarget(db(), body?.parentId, caller, space ?? undefined);
   if (!parent.ok) {
     res.status(parent.status).json({ error: parent.error });
     return;
   }
 
-  res.status(200).json(await createFolderRecord(db(), caller, name, parent));
+  res.status(200).json(await createFolderRecord(db(), caller, name, parent, space ?? "document"));
 });
 
 /** GET inherited grants; POST owner-only folder sharing and subtree recomputation. */
@@ -753,7 +760,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
       res.status(403).json({ error: MOVE_IS_SHARING });
       return;
     }
-    const target = await resolveFolderTarget(db(), body?.targetFolderId, caller);
+    const target = await resolveFolderTarget(db(), body?.targetFolderId, caller, kindOf(data));
     if (!target.ok) {
       res.status(target.status).json({ error: target.error });
       return;

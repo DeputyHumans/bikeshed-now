@@ -23,7 +23,7 @@ import {
 import { filedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
 import { decodeAgentFiles, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
-import { BAD_DOC_ID, isValidDocId, resolveFolderTarget, slugify } from "../../lib/folders";
+import { BAD_DOC_ID, isValidDocId, kindOf, resolveFolderTarget, slugify, SPACE_NAME } from "../../lib/folders";
 import { forkDocument, lineageFor } from "../../lib/fork";
 import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../../lib/publish";
 import { compileUpload, designResult, isDesignVersion } from "../../lib/design/bundle";
@@ -138,6 +138,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         return {
           id: d.id,
           title: v.title,
+          // Which space it lives in (§26): templates and design systems are listed with documents.
+          space: SPACE_NAME[kindOf(v)],
           version: v.currentVersion,
           format: formatOf.get(d.id) ?? "html",
           visibility: visibilityOf(v as DocAclData),
@@ -468,11 +470,11 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const extracted = { ...page, files: [...page.files, ...sent.files] };
       if (extracted.files.reduce((n, f) => n + f.data.length, 0) > MAX_BUNDLE_BYTES) throw new Error("bundle is too large");
 
-      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller);
-      if (!target.ok) throw new Error(target.error);
-
       const compiled = await compileUpload(extracted, title, { asDesign: format === "design" });
       if ("error" in compiled) throw new Error(compiled.error);
+      // Compiled first: what it turned out to be decides which space's folders may hold it (§26).
+      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, compiled.design ? "design" : "document");
+      if (!target.ok) throw new Error(target.error);
       // Provenance is the actor's, from the credential, not anything the
       // caller sent (SPEC §17).
       const published = await publishNewDocument({

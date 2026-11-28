@@ -12,7 +12,7 @@ import {
 import { listReach } from "../../lib/reach";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { eventActor } from "../../lib/events";
-import { createFolderRecord, persistDocMembership, resolveFolderTarget } from "../../lib/folders";
+import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
 import { renameDocument } from "../../lib/rename";
 import { safeSegment } from "../../lib/http";
 import {
@@ -52,6 +52,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         return {
           id: d.id,
           name,
+          // Which space it is in: only that space's items may be filed in it (§26).
+          space: SPACE_NAME[kindOf(v)],
           parent: typeof v.parentId === "string" ? v.parentId : null,
           path: folderPath(asArray(v.ancestors), name, nameOf),
           // Read access and write access differ here: a folder shared with you
@@ -142,7 +144,14 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         name: { type: "string", description: "Up to 120 characters." },
         parent: {
           type: "string",
-          description: "Folder id to create it inside. Omit for the workspace root.",
+          description: "Folder id to create it inside. Omit for the root of its space.",
+        },
+        space: {
+          type: "string",
+          enum: ["documents", "templates", "designs"],
+          description:
+            "Which space the folder belongs to: documents (the default), templates or designs. A folder inside another is in its parent's space; " +
+            "anything filed in a folder must be of its space.",
         },
       },
     },
@@ -151,9 +160,11 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       if (!name || name.length > 120) {
         throw new Error("folder name is required (up to 120 characters)");
       }
-      const parent = await resolveFolderTarget(ctx.db, args.parent, ctx.caller);
+      const space = kindOfSpace(args.space);
+      if (space && typeof space === "object") throw new Error(space.error);
+      const parent = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, space ?? undefined);
       if (!parent.ok) throw new Error(parent.error);
-      return createFolderRecord(ctx.db, ctx.caller, name, parent);
+      return createFolderRecord(ctx.db, ctx.caller, name, parent, space ?? "document");
     },
   },
 
@@ -186,7 +197,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       }
       refuseIfFrozen(data);
 
-      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller);
+      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, kindOf(data));
       if (!target.ok) throw new Error(target.error);
 
       // persistDocMembership, not a bare field write: a document's effective

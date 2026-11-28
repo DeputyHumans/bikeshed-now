@@ -9,7 +9,7 @@ import type { Actor } from "./actor";
 import { canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
 import { applyAccessDelta, grantsOf, invalidPrincipals, normalizePrincipal, parseAccessDelta, parseExpiry, teamIdOf, type Role } from "./access";
 import { filedIn, inheritedGrants, inheritedReach, folderAudience } from "./audience";
-import { membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
+import { kindOf, membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
 import { addEvent, eventActor } from "./events";
 import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
@@ -255,7 +255,8 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     if (!name || name.length > 120) bad("folder name is required (up to 120 characters)");
     await ref.set({ name, slug: slugify(name), updatedAt: stamp() }, { merge: true });
   } else {
-    const target = await resolveFolderTarget(ctx.db, args.parent, ctx.caller);
+    // A folder moves within its own space: its kind was set at its space's root (§26).
+    const target = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, kindOf(data));
     if (!target.ok) throw new ManagementError(target.status, target.error);
     if (target.id && await wouldCycle(ctx.db, id, target.id)) bad("cannot move a folder into itself or a descendant");
     await ref.set({ parentId: target.id, updatedAt: stamp() }, { merge: true });

@@ -238,6 +238,29 @@ export async function wouldCycle(
   return asArray(snap.data()?.ancestors).includes(folderId);
 }
 
+/**
+ * What an item is, and so which space it lives in (§26 "Three spaces"): a
+ * document, a template or a design system. Set when the item is made, never
+ * changed; absent on a record means a document, so nothing made before spaces
+ * moves. A folder has one too, set at the root of its space and inherited by
+ * everything made inside it.
+ */
+export type Kind = "document" | "template" | "design";
+
+export function kindOf(data: object | null | undefined): Kind {
+  const kind = (data as { kind?: unknown } | null | undefined)?.kind;
+  return kind === "template" || kind === "design" ? kind : "document";
+}
+
+/** The space a kind lives in, as a person sees it named. */
+export const SPACE_NAME: Record<Kind, string> = { document: "Documents", template: "Templates", design: "Design systems" };
+const KIND_NOUN: Record<Kind, string> = { document: "a document", template: "a template", design: "a design system" };
+
+/** A record's kind, written only where it is not the default, so a document's record is as it always was. */
+export function kindField(kind: Kind): { kind?: "template" | "design" } {
+  return kind === "document" ? {} : { kind };
+}
+
 /** Who is acting, reduced to the two fields a folder decision reads. */
 export interface FolderCaller {
   uid: string;
@@ -259,6 +282,8 @@ export type FolderTarget =
       ancestors: string[];
       /** The target's reach, which a child folder inherits. Empty at the root. */
       reach: ReachEntry[];
+      /** The space the target folder is in, or null at a root, which every space has. */
+      kind: Kind | null;
     }
   | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
@@ -282,9 +307,11 @@ export async function resolveFolderTarget(
   db: Db,
   folderId: unknown,
   caller: FolderCaller,
+  /** The kind of what goes in: a folder of another space refuses it, with the reason (§26). */
+  kind?: Kind,
 ): Promise<FolderTarget> {
   const id = typeof folderId === "string" ? folderId.trim() : "";
-  if (!id) return { ok: true, id: null, membership: null, ancestors: [], reach: [] };
+  if (!id) return { ok: true, id: null, membership: null, ancestors: [], reach: [], kind: null };
   if (!safeSegment(id)) {
     return { ok: false, status: 400, error: "invalid folder id" };
   }
@@ -306,6 +333,14 @@ export async function resolveFolderTarget(
   if (isTrashed(data)) {
     return { ok: false, status: 409, error: "that folder is in the Trash — restore it first" };
   }
+  const space = kindOf(data);
+  if (kind && kind !== space) {
+    return {
+      ok: false,
+      status: 409,
+      error: `that folder is in ${SPACE_NAME[space]}, and ${KIND_NOUN[kind]} is filed in ${SPACE_NAME[kind]}: choose a folder there, or its root`,
+    };
+  }
 
   return {
     ok: true,
@@ -313,6 +348,7 @@ export async function resolveFolderTarget(
     membership: membershipOf(data),
     ancestors: asArray(data.ancestors),
     reach: reachOf(data),
+    kind: space,
   };
 }
 
@@ -327,14 +363,18 @@ export async function createFolderRecord(
   caller: FolderCaller,
   name: string,
   target: Extract<FolderTarget, { ok: true }>,
-): Promise<{ folderId: string; name: string }> {
+  /** The space a folder made at a root belongs to; one made inside a folder is in its parent's. */
+  rootKind: Kind = "document",
+): Promise<{ folderId: string; name: string; space: string }> {
   const membership = computeMembership(caller.emailLower, emptyGrants(), target.membership);
   const ancestors = target.id ? [...target.ancestors, target.id] : [];
+  const kind = target.kind ?? rootKind;
   const ref = db.collection("folders").doc();
   await ref.set({
     folderId: ref.id,
     name,
     slug: slugify(name),
+    ...kindField(kind),
     parentId: target.id,
     ownerUid: caller.uid,
     ownerEmail: caller.emailLower,
@@ -347,7 +387,16 @@ export async function createFolderRecord(
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
-  return { folderId: ref.id, name };
+  return { folderId: ref.id, name, space: SPACE_NAME[kind] };
+}
+
+/** A space as an agent or the browser names it, to the kind it holds. */
+export function kindOfSpace(space: unknown): Kind | null | { error: string } {
+  if (space === undefined || space === null || space === "") return null;
+  if (space === "documents") return "document";
+  if (space === "templates") return "template";
+  if (space === "designs") return "design";
+  return { error: 'space must be "documents", "templates" or "designs"' };
 }
 
 /**

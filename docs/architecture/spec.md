@@ -2041,6 +2041,14 @@ Every version may say what it is in one line, at most 200 characters, its whites
 
 ## 26. Templates and instructions for agents
 
+### Three spaces
+
+Every item is one of three kinds, and lives in that kind's space: a **document**, a **template** or a **design system**. The kind is `kind` on `docs/{docId}`, `"template"` or `"design"`, absent for a document, so nothing made before spaces moves; it is set when the item is made (a design system by its first version, §25; a template by `kind: "template"`, below) and never changes. A copy is what it copies.
+
+Each space has its own root and its own folders. A folder's `kind` is set when it is made at a space's root (`space` on `create_folder`, `POST /folder`: `"documents"`, `"templates"` or `"designs"`) and inherited by every folder made inside it. An item is filed only in a folder of its own space: `resolveFolderTarget`, which every path that files something already asks, refuses another space's folder with a `409` that names both spaces, for a publish, a fork, a move (`move_document`, `POST /organize`) and a folder's own move. Folders otherwise behave exactly as they always have: nesting, sharing with people and teams, links, visibility, expiry and the Trash. `list_folders` and `list_documents` say each one's `space`.
+
+The workspace query does not change: the one membership query already returns everything a person can read, and a space is a filter over it in the browser.
+
 ### Instructions for agents
 
 Any document, template or design system may carry an `AGENTS.md` at its root: how agents work with it ("suggest, don't edit, in section 3", "recheck the totals after any edit"). It is a file of the version like any other: versioned with full history, carried by forks and downloads, and changed by a new version through the same gates as any content, so while threads are open on a document a change to it waits for the review as an in-app commit does. It is never the page (§25 "What makes one").
