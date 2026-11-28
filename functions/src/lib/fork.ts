@@ -179,6 +179,8 @@ export interface ForkInput {
   folderId?: unknown;
   /** Absent means the original's title. */
   title?: unknown;
+  /** "Copy it as a template": the copy is a template, filed in Templates (§26). */
+  asTemplate?: boolean;
 }
 
 export interface ForkResult {
@@ -220,12 +222,14 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     return refuse(409, "the source document has no published version");
   }
   if (isUnpublished(src)) return refuse(409, "this copy of a template is not published yet: publish it first, then copy it");
+  if (input.asTemplate && kindOf(src) === "design") return refuse(409, "a design system is copied as a design system, not as a template");
   const vSnap = await srcRef.collection("versions").doc(versionId).get();
   if (!vSnap.exists) return refuse(409, `the source has no version ${versionId}`);
   const v = vSnap.data() || {};
 
   // A copy is what it copies: a template's copy is a template, a design's a design (§26).
-  const target = await resolveFolderTarget(db, input.folderId, caller, kindOf(src));
+  const kind = input.asTemplate ? "template" : kindOf(src);
+  const target = await resolveFolderTarget(db, input.folderId, caller, kind);
   if (!target.ok) return refuse(target.status, target.error);
 
   const files = await versionFiles(input.sourceId, versionId, v, input.bucket);
@@ -258,7 +262,7 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     ...emptyGrants(),
     ...membership,
     folderId: target.id,
-    ...kindField(kindOf(src)),
+    ...kindField(kind),
     visibility: "private",
     publicEdit: false,
     trusted: false,

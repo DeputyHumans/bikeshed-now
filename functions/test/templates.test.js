@@ -65,7 +65,7 @@ function world() {
     const i = v.files.indexOf(rel);
     return i < 0 ? null : objects.get(`docs/${docId}/blobs/${v.hashes[i]}`).toString();
   };
-  return { db, store, objects, call, text };
+  return { db, store, objects, call, text, bucket };
 }
 
 async function withStorage(bucket, fn) {
@@ -160,6 +160,23 @@ test("a template used without content is a copy only its owner can open, which t
   await assert.rejects(w.call("fork_document", { id: made.docId }), /not published yet/);
   // Its version 0 is not one of the document's versions: the change log leaves it out.
   assert.deepEqual(versionEvents("v0", undefined, w.store.get(`docs/${made.docId}/versions/v0`)), []);
+});
+
+test("a document copied as a template is a template, filed in Templates; a design system is not copied as one", async () => {
+  const { forkDocument } = require("../lib/lib/fork.js");
+  const w = await withTemplate();
+  const memo = await w.call("publish_document", { title: "Our proposal", content: "# Our proposal\n\nFor Northwind." });
+  const fork = (input) =>
+    withStorage(w.bucket, () => forkDocument({ db: w.db, bucket: w.bucket, caller: OWNER, actor: { uid: OWNER.uid, email: OWNER.emailLower, channel: "web" }, ...input }));
+  const intoDocuments = await fork({ sourceId: memo.docId, asTemplate: true, folderId: "clients" });
+  assert.equal(intoDocuments.ok, false);
+  assert.match(intoDocuments.error, /a template is filed in Templates/);
+  const copied = await fork({ sourceId: memo.docId, asTemplate: true, folderId: "sales" });
+  assert.equal(copied.ok, true);
+  assert.equal(w.store.get(`docs/${copied.docId}`).kind, "template");
+  w.store.set("docs/brand", { ...w.store.get(`docs/${memo.docId}`), kind: "design" });
+  const design = await fork({ sourceId: "brand", asTemplate: true });
+  assert.match(design.error, /copied as a design system/);
 });
 
 test("its first publish makes version 1, opens it to its folder, and takes version 0 away", async () => {

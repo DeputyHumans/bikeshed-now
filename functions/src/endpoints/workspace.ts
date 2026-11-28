@@ -901,6 +901,7 @@ export const forkDoc = onRequest(PLAIN, async (req, res) => {
     versionId?: unknown;
     folderId?: unknown;
     title?: unknown;
+    asTemplate?: unknown;
   } | null;
   const op = body?.op === "create" || body?.op === "lineage" ? body.op : "";
   const docId = typeof body?.docId === "string" ? body.docId : "";
@@ -932,6 +933,7 @@ export const forkDoc = onRequest(PLAIN, async (req, res) => {
       versionId: typeof body?.versionId === "string" ? body.versionId : null,
       folderId: body?.folderId,
       title: body?.title,
+      asTemplate: body?.asTemplate === true,
     });
   } catch {
     res.status(500).json({ error: "could not create the fork" });
