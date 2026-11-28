@@ -41,6 +41,8 @@ export interface CompiledDesign {
   css: string;
   /** The files a document wearing this design carries: `_design/design.css` and `_design/fonts/*`. */
   output: Array<{ rel: string; data: Buffer }>;
+  /** Downloads beside the design's own page, through the library's emitters: DTCG and Tailwind. */
+  exports: Array<{ rel: string; data: Buffer }>;
   voice: Voice | null;
   documentSections: Array<{ heading: string; content: string }>;
   lib: string;
@@ -134,7 +136,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     });
   } catch (e) {
     findings.unshift({ severity: "error", rule: "bikeshed/unreadable", path: DESIGN_SOURCE, message: `This DESIGN.md could not be read: ${(e as Error).message.split("\n")[0].slice(0, 300)}` });
-    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], documentSections: [] };
+    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], exports: [], documentSections: [] };
   }
   const ds = report.designSystem;
   const vocabulary = deriveVocabulary(ds, lib.contrastRatio);
@@ -166,8 +168,19 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     { rel: DESIGN_CSS, data: Buffer.from(css, "utf8") },
     ...fonts.map((f) => ({ rel: `${DESIGN_DIR}/fonts/${f.file}`, data: input.files.get(f.source) as Buffer })),
   ];
+  const downloads: Array<{ rel: string; data: Buffer }> = [];
+  if (hasTokens) {
+    const json = (v: unknown) => Buffer.from(`${JSON.stringify(v, null, 2)}\n`, "utf8");
+    const dtcg = new lib.DtcgEmitterHandler().execute(ds);
+    if (dtcg.success) downloads.push({ rel: "exports/tokens.json", data: json(dtcg.data) });
+    const v4 = new lib.TailwindV4EmitterHandler().execute(ds);
+    if (v4.success) downloads.push({ rel: "exports/tailwind.css", data: Buffer.from(lib.serializeTailwindV4((v4.data as { theme: unknown }).theme), "utf8") });
+    const v3 = new lib.TailwindEmitterHandler().execute(ds);
+    if (v3.success) downloads.push({ rel: "exports/tailwind.config.json", data: json(v3.data) });
+  }
   return {
     ...base,
+    exports: downloads,
     name: ds.name?.trim().slice(0, 200) ?? "",
     description: ds.description?.trim().slice(0, 1000) || null,
     findings,

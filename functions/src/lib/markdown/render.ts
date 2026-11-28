@@ -70,6 +70,8 @@ function sectionPlugin(md: MarkdownIt): void {
     const Token = state.Token;
     const tokens = state.tokens;
     const slugger = new Slugger(RESERVED_IDS);
+    // A fragment rendered into a page beside others names its sections apart (lib/design/preview.ts).
+    const prefix = typeof state.env?.idPrefix === "string" ? state.env.idPrefix : "";
 
     const open = (id: string) => {
       const t = new Token("html_block", "", 0);
@@ -108,7 +110,7 @@ function sectionPlugin(md: MarkdownIt): void {
         }
         const inline = tokens[i + 1];
         const text = inline && inline.type === "inline" ? inline.content : "";
-        out.push(open(slugger.slug(text)));
+        out.push(open(prefix + slugger.slug(text)));
         openLevels.push(level);
         sawHeading = true;
         out.push(token);
@@ -118,7 +120,7 @@ function sectionPlugin(md: MarkdownIt): void {
       // Content before the first heading still needs a stable scope, or every
       // anchor in it would resolve against <body>.
       if (!sawHeading && !preambleOpen && token.block && token.nesting >= 0) {
-        out.push(open("preamble"));
+        out.push(open(`${prefix}preamble`));
         preambleOpen = true;
       }
       out.push(token);
@@ -168,9 +170,9 @@ function taskListPlugin(md: MarkdownIt): void {
  * The renderer. Pinned configuration, no nondeterministic plugins: rendering the
  * same source twice must be byte-identical, including across process restarts.
  */
-function createRenderer(): MarkdownIt {
+function createRenderer(html = true): MarkdownIt {
   const md = new MarkdownIt({
-    html: true, // raw HTML passes through; SPEC §6c governs it
+    html, // raw HTML passes through; SPEC §6c governs it
     linkify: false, // linkify is a normalization the author did not ask for
     typographer: false, // and so is smart-quoting
     breaks: false,
@@ -185,6 +187,19 @@ let renderer: MarkdownIt | null = null;
 function md(): MarkdownIt {
   if (!renderer) renderer = createRenderer();
   return renderer;
+}
+
+let inert: MarkdownIt | null = null;
+
+/**
+ * Markdown as a fragment of a page Bikeshed writes, with raw HTML shown as text
+ * rather than passed through, so the page stays script-free whatever the source
+ * says (a design's preview, §25). `idPrefix` keeps its sections' ids apart from
+ * the page's others.
+ */
+export function renderMarkdownFragment(source: string, opts: { idPrefix?: string } = {}): string {
+  if (!inert) inert = createRenderer(false);
+  return inert.render(source, { idPrefix: opts.idPrefix ?? "" });
 }
 
 /** The document title: the first level-1 heading, else a fallback. */

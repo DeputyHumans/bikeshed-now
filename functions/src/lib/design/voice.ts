@@ -65,7 +65,9 @@ export function readVoice(source: string): Voice {
   const reference = text(raw.reference);
   if (reference) settings.reference = reference;
   for (const [axis, value] of Object.entries(record(raw.axes))) {
-    const [left, right] = axis.split("-");
+    // The four tone dimensions are each two ends joined at their first hyphen: "enthusiastic-matter-of-fact".
+    const cut = axis.indexOf("-");
+    const [left, right] = cut > 0 ? [axis.slice(0, cut), axis.slice(cut + 1)] : [axis, ""];
     const n = Number(value);
     if (left && right && Number.isFinite(n)) settings.axes.push({ left, right, value: Math.max(1, Math.min(5, Math.round(n))) });
   }

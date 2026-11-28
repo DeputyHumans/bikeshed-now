@@ -178,9 +178,12 @@ test("front matter that cannot be parsed is an error carrying the parser's words
 
 test("VOICE.md's settings are read, and a broken one is a finding", async () => {
   const voice = readVoice(
-    '---\naxes:\n  funny-serious: 4\ntraits:\n  plain:\n    butNot: blunt\nglossary:\n  invoice:\n    use: "invoice"\n    avoid: "bill"\nmechanics:\n  oxfordComma: false\nnegatives:\n  no-hype:\n    text: "no amazing"\n---\n\n# Voice\n\nBody.\n',
+    '---\naxes:\n  funny-serious: 4\n  enthusiastic-matter-of-fact: 9\ntraits:\n  plain:\n    butNot: blunt\nglossary:\n  invoice:\n    use: "invoice"\n    avoid: "bill"\nmechanics:\n  oxfordComma: false\nnegatives:\n  no-hype:\n    text: "no amazing"\n---\n\n# Voice\n\nBody.\n',
   );
-  assert.deepEqual(voice.settings.axes, [{ left: "funny", right: "serious", value: 4 }]);
+  assert.deepEqual(voice.settings.axes, [
+    { left: "funny", right: "serious", value: 4 },
+    { left: "enthusiastic", right: "matter-of-fact", value: 5 },
+  ]);
   assert.deepEqual(voice.settings.traits, [{ trait: "plain", butNot: "blunt" }]);
   assert.deepEqual(voice.settings.glossary, [{ term: "invoice", use: "invoice", avoid: "bill" }]);
   assert.deepEqual(voice.settings.mechanics, [{ name: "oxfordComma", value: "false" }]);
