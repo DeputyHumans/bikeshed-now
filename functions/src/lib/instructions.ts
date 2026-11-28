@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A document's instructions for agents: its AGENTS.md, read ahead of its content (SPEC §26).
 
-import { versionObjectKey, type StoredVersionFields } from "./storage";
+import { isStoredLayout, versionObjectKey, type StoredVersionFields } from "./storage";
 
 export const AGENTS_FILE = "AGENTS.md";
 
@@ -31,7 +31,9 @@ export async function readInstructions(
   record: StoredVersionFields,
   bucket: Download,
 ): Promise<Instructions | null> {
-  // A stored version answers from its file list, so one without an AGENTS.md costs no read.
+  // A stored version answers from its file list, so one without an AGENTS.md costs no read;
+  // a version from before files were stored once is asked its list too, where it kept one.
+  if (!isStoredLayout(record) && Array.isArray(record.files) && !record.files.includes(AGENTS_FILE)) return null;
   const key = versionObjectKey(docId, versionId, record, AGENTS_FILE);
   if (!key) return null;
   let text: string;
