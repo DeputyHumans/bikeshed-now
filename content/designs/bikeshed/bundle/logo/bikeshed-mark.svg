@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Bikeshed">
   <!--
+    SPDX-License-Identifier: Apache-2.0
     The Bikeshed mark: a gable roof over three ruled lines, the middle one
     picked out. A document sheltered under a shed roof, with one passage
     highlighted. The same drawing as app/public/brand/favicon.svg, with its

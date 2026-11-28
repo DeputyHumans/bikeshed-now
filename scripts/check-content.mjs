@@ -263,6 +263,36 @@ for (const name of readdirSync(CONTENT)) {
   }
 }
 
+/**
+ * The built-in catalogue (SPEC §26): every design system under
+ * content/designs/ and every template under content/templates/<category>/.
+ * They are published to every account, so they are held to what every sample
+ * is held to, file by file at any depth: nothing fetched from another site,
+ * no raster image, an SPDX line. A font and its licence are binary or upstream
+ * text, and are left to tools/build-font.py and NOTICE. The catalogue's own
+ * bar, what a template must hold, is functions/test/catalogue.test.js.
+ */
+const CATALOGUE_TEXT = /\.(?:html?|md|css|svg|json)$/i;
+const catalogue = [
+  ...(existsSync(join(CONTENT, "designs")) ? readdirSync(join(CONTENT, "designs")).map((n) => join("designs", n)) : []),
+  ...(existsSync(join(CONTENT, "templates"))
+    ? readdirSync(join(CONTENT, "templates")).flatMap((c) => readdirSync(join(CONTENT, "templates", c)).map((n) => join("templates", c, n)))
+    : []),
+].filter((item) => existsSync(join(CONTENT, item, "manifest.json")));
+const walk = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)).map((f) => join(e.name, f)) : [e.name]));
+for (const item of catalogue) {
+  const manifest = JSON.parse(readFileSync(join(CONTENT, item, "manifest.json"), "utf8"));
+  for (const field of ["title", "slug", "entry", "owner", "kind"]) check(manifest[field], `${item}/manifest.json: missing "${field}".`);
+  check(manifest.builtin === true, `${item}/manifest.json: a built-in says "builtin": true.`);
+  check(/@example\.(com|org|net)$/.test(manifest.owner ?? ""), `${item}/manifest.json: owner must be an example.com address, never a real one.`);
+  const bundle = join(CONTENT, item, "bundle");
+  check(existsSync(join(bundle, manifest.entry ?? "")), `${item}: its entry, ${manifest.entry}, is not in its bundle.`);
+  for (const file of walk(bundle).filter((f) => CATALOGUE_TEXT.test(f))) {
+    checkUniversal(item, file, readFileSync(join(bundle, file), "utf8"));
+  }
+}
+
 if (problems.length > 0) {
   console.error(`sample content (${problems.length} problem(s)):`);
   for (const problem of problems) console.error(`  ${problem}`);
