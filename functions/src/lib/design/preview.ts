@@ -53,7 +53,8 @@ th { font: var(--type-label-md); color: var(--color-on-surface-variant); }
 .corner { width: 96px; height: 64px; border: 2px solid var(--color-primary); display: flex; align-items: center; justify-content: center; font: var(--type-label-md); }
 .components { display: flex; flex-direction: column; gap: 16px; }
 .component { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-.component .sample { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: 1px dashed var(--color-outline); }
+.component .sample { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 6rem; padding: 8px 16px; border: 1px dashed var(--color-outline); overflow-wrap: anywhere; }
+.wide { overflow-x: auto; max-width: 100%; }
 .component iframe { width: 100%; height: 160px; border: 1px solid var(--color-outline); border-radius: var(--radius-md); background: var(--color-surface); }
 .axis { display: grid; grid-template-columns: 9rem 1fr 9rem; gap: 12px; align-items: center; margin: 0 0 10px; font: var(--type-label-lg); }
 .axis .track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
@@ -111,7 +112,9 @@ const color = (v: string) => (HEX.test(v) ? v : "transparent");
 function declaration(prop: string, value: ResolvedValue): string | null {
   if (typeof value !== "object" || value === null) return null;
   if (value.type === "color") {
-    const hex = color(value.hex.slice(0, 7));
+    const hex = value.a !== undefined && value.a < 1
+      ? `rgba(${Math.round(value.r)},${Math.round(value.g)},${Math.round(value.b)},${Math.round(value.a * 1000) / 1000})`
+      : color(value.hex.slice(0, 7));
     if (prop === "backgroundColor") return `background:${hex}`;
     if (prop === "textColor") return `color:${hex}`;
     return null;
@@ -149,7 +152,7 @@ function contrastTable(c: CompiledDesign, contrast: Contrast): string {
     });
     return `<tr><td>${escapeText(ink)} on ${escapeText(ground)}</td>${cells.join("")}</tr>`;
   });
-  return `<table>${head}${rows.join("")}</table>`;
+  return `<div class="wide"><table>${head}${rows.join("")}</table></div>`;
 }
 
 /** The DESIGN.md's prose, without the YAML blocks the token tables already show. */
