@@ -11,6 +11,7 @@ import { restyleDocument } from "../lib/design/restyle";
 import { linkProofFor } from "../lib/linkgrant";
 import { reviseDocument, versionNote } from "../lib/publish";
 import { AGENTS_STARTER, htmlToSource, isEditableFile, sourceToHtml } from "../lib/design/sourcefile";
+import { previewDesignEdit, previewInDesign } from "../lib/design/previews";
 import { AGENTS_FILE } from "../lib/instructions";
 import { kindOf } from "../lib/folders";
 import { loadReadAccess } from "../lib/reach";
@@ -123,6 +124,55 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
     return;
   }
 
+  // A document in a design it does not wear yet, for the Design… dialog and the Use panel (§25). Stored nowhere.
+  if (op === "preview") {
+    if (!(await loadReadAccess(db(), data, caller, proof))) {
+      res.status(404).end();
+      return;
+    }
+    const design = body?.design === null || body?.design === "none" ? null : body?.design;
+    if (design !== null && typeof design !== "string") {
+      badRequest(res, "design is a design system's id, or null for none");
+      return;
+    }
+    const result = await previewInDesign({ db: db(), docRef: ref, caller, design, k });
+    if ("status" in result) {
+      const { status, ...rest } = result;
+      res.status(status).json(rest);
+      return;
+    }
+    if ("error" in result) {
+      badRequest(res, result.error);
+      return;
+    }
+    res.status(200).json({ docId, ...result });
+    return;
+  }
+
+  // A design's page with one source file edited and not saved, and its checks, for the editor's Preview (§25).
+  if (op === "file-preview") {
+    if (!isDocEditor(data, caller.uid, caller.emailLower)) {
+      res.status(refusal(data, caller, proof)).end();
+      return;
+    }
+    const path = body?.path;
+    if (path !== "DESIGN.md" && path !== "VOICE.md") {
+      badRequest(res, "path is DESIGN.md or VOICE.md");
+      return;
+    }
+    if (typeof body?.html !== "string") {
+      badRequest(res, "html is the edited page");
+      return;
+    }
+    const result = await previewDesignEdit({ docRef: ref, path, html: body.html });
+    if ("error" in result) {
+      res.status(200).json({ docId, error: result.error, ...("findings" in result && result.findings ? { findings: result.findings } : {}) });
+      return;
+    }
+    res.status(200).json({ docId, ...result });
+    return;
+  }
+
   // One source file of the current version, for the instructions panel and the source editor (§25, §26).
   if (op === "file" || op === "file-save") {
     // Who may ask comes first, so a refusal says nothing about the document
@@ -216,7 +266,7 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
     return;
   }
 
-  badRequest(res, 'op must be "restyle", "folder", "binding", "file" or "file-save"');
+  badRequest(res, 'op must be "restyle", "folder", "binding", "preview", "file", "file-preview" or "file-save"');
 }
 
 /** The note on a design's current version, for the out-of-date chip: "Acme design updated: <note>". */

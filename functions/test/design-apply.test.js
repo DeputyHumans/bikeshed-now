@@ -192,6 +192,40 @@ test("instructions for agents are read by readers, written by editors, and an un
   assert.equal(w.store.get(`docs/${made.docId}`).currentVersion, "v2");
 });
 
+test("a preview shows a document in a design, or a design with an unsaved edit, and stores nothing", async () => {
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true }, x: { uid: STRANGER.uid, email: STRANGER.emailLower, email_verified: true } };
+  const design = (who, body) =>
+    withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: `__session=${who}` }, body })));
+  w.writes.length = 0;
+
+  const dressed = await design("o", { op: "preview", docId: made.docId, design: "acme" });
+  assert.equal(dressed.status, 200, JSON.stringify(dressed.body));
+  assert.deepEqual(dressed.body.design, { id: "acme", version: "v1", title: "Acme" });
+  assert.match(dressed.body.html, new RegExp(`<head[^>]*><base href="/content/${made.docId}/v1/">`), "its own files resolve from its own address");
+  assert.match(dressed.body.html, /<link rel="stylesheet" href="\/content\/acme\/v1\/_design\/design\.css">/, "and the design's stylesheet from the design's");
+  const plain = await design("o", { op: "preview", docId: made.docId, design: null });
+  assert.doesNotMatch(plain.body.html, /_design/, "no design is a choice for Markdown");
+  assert.equal((await design("x", { op: "preview", docId: made.docId, design: null })).status, 404, "a stranger is shown nothing of the document");
+  assert.equal((await design("o", { op: "preview", docId: made.docId, design: "nope" })).status, 404, "a design the caller cannot read is as absent");
+
+  const source = await design("o", { op: "file", docId: "acme", path: "DESIGN.md" });
+  const edited = source.body.html.replace("#1A4D8F", "#0F3D78");
+  const unsaved = await design("o", { op: "file-preview", docId: "acme", path: "DESIGN.md", html: edited });
+  assert.equal(unsaved.status, 200, JSON.stringify(unsaved.body));
+  assert.equal(unsaved.body.checks.errors, 0);
+  assert.match(unsaved.body.html, /<style>[^<]*--color-primary:\s*#0f3d78/i, "the unsaved stylesheet is in the page");
+  assert.doesNotMatch(unsaved.body.html, /href="_design\/design\.css"/, "not the stored one");
+  assert.equal((await design("x", { op: "file-preview", docId: "acme", path: "DESIGN.md", html: edited })).status, 404);
+
+  assert.deepEqual(w.writes, [], "a preview writes nothing");
+  assert.equal(w.store.get(`docs/${made.docId}`).currentVersion, "v1");
+  assert.equal(w.store.get("docs/acme").currentVersion, "v1");
+});
+
 test("a design system wears no design, and a restyle is sent alone", async () => {
   const w = await withAcme();
   await assert.rejects(w.call("update_document", { id: "acme", design: "acme" }), /always shown in itself/);
