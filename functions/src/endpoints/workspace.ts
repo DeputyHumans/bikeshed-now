@@ -23,6 +23,11 @@ import {
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish";
 import { compileUpload } from "../lib/design/bundle";
+import { handleDesign } from "./design";
+import { handleTemplate } from "./template";
+import { designForNew } from "../lib/design/restyle";
+import { templateRefusal, useTemplate } from "../lib/templates";
+import { externalFetches } from "../lib/design/fetches";
 import {
   SUGGESTION_COLOR,
   changeSuggestion,
@@ -264,6 +269,11 @@ export const manageSuggestion = onRequest(PLAIN, async (req, res) => {
  * See `updateFromUpload`.
  */
 export const createDoc = onRequest(MINTING, async (req, res) => {
+  // The catalogue answers signed-out readers and GETs, so it is asked before either check (SPEC §26).
+  if (req.path === "/template" || req.path === "/templates.md") {
+    await handleTemplate(req, res);
+    return;
+  }
   if (rejectMethod(req, res, ["POST"])) return;
   // Every answer here is the caller's own, and a session URL is a secret.
   noStore(res);
@@ -274,6 +284,10 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
   }
   if (req.path === "/media") {
     await openMediaSession(req, res, caller);
+    return;
+  }
+  if (req.path === "/design") {
+    await handleDesign(req, res, caller);
     return;
   }
 
@@ -357,25 +371,88 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     return;
   }
   const fileBase = filename.replace(/\.[^./\\]+$/, "");
+  const designParam = strParam(req, "design");
+  const designChoice = designParam === "" ? undefined : designParam === "none" ? null : designParam;
+
+  // A document made from a template, its page uploaded (§26): the template's files with this page.
+  const templateId = strParam(req, "template");
+  if (templateId) {
+    if (extracted.archive) {
+      badRequest(res, "a document made from a template sends its page alone; the template brings the rest");
+      return;
+    }
+    const sent = extracted.files.find((f) => f.rel === extracted.entry);
+    const made = await useTemplate({
+      db: db(),
+      caller,
+      actor: actorFrom(caller, req),
+      template: templateId,
+      content: sent?.data.toString("utf8") ?? "",
+      title: strParam(req, "title") || fileBase,
+      folderId: strParam(req, "folderId"),
+      design: designChoice,
+      ...(note ? { note } : {}),
+      ...(wantedId ? { docId: wantedId } : {}),
+    });
+    if ("status" in made) {
+      res.status(made.status).json({ error: made.error });
+      return;
+    }
+    const access = await documentAudience(db(), caller, ((await db().collection("docs").doc(made.docId).get()).data() ?? {}) as DocAclData & Record<string, unknown>).catch(() => null);
+    res.status(200).json({ ...made, ...(access ? { access } : {}) });
+    return;
+  }
+
+  // The space it is uploaded into says what it is: a template, or a design system that must be one (§26).
+  const space = kindOfSpace(strParam(req, "space") || undefined);
+  if (space && typeof space === "object") {
+    badRequest(res, space.error);
+    return;
+  }
   // A root DESIGN.md with front matter makes a design system, whose page Bikeshed writes (§25).
-  const compiled = await compileUpload(extracted, strParam(req, "title") || fileBase || "Untitled document");
+  const compiled = await compileUpload(extracted, strParam(req, "title") || fileBase || "Untitled document", { asDesign: space === "design" });
   if ("error" in compiled) {
     badRequest(res, compiled.error);
     return;
   }
+  const asTemplate = space === "template";
+  if (asTemplate && compiled.design) {
+    badRequest(res, "a design system is not a template: upload it into Design systems");
+    return;
+  }
+  if (asTemplate) {
+    const loads = templateRefusal(compiled.files, externalFetches);
+    if (loads) {
+      badRequest(res, loads);
+      return;
+    }
+  }
   // Compiled first, because what it turned out to be decides which space's folders may hold it (§26).
-  const target = await resolveFolderTarget(db(), strParam(req, "folderId"), caller, compiled.design ? "design" : "document");
+  const target = await resolveFolderTarget(db(), strParam(req, "folderId"), caller, compiled.design ? "design" : asTemplate ? "template" : "document");
   if (!target.ok) {
     res.status(target.status).json({ error: target.error });
     return;
   }
 
+  // Which design it wears: the one asked for (`design=<id>`, or `none`), else its folder's (§25).
+  const dressed = await designForNew(db(), caller, compiled, {
+    chosen: designChoice,
+    folderId: target.id,
+    title: strParam(req, "title") || compiled.title,
+  });
+  if ("status" in dressed) {
+    res.status(dressed.status).json({ error: dressed.error });
+    return;
+  }
   const result = await publishNewDocument({
     db: db(),
     actor: actorFrom(caller, req),
     ownerEmail: caller.emailLower,
     ownerUid: caller.uid,
-    compiled,
+    compiled: dressed.compiled,
+    copies: dressed.copies,
+    binding: dressed.binding,
+    ...(asTemplate ? { kind: "template" as const } : {}),
     ...stagedInput,
     title: strParam(req, "title") || compiled.title,
     folderId: target.id,
@@ -413,7 +490,12 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
       return {};
     }
   })();
-  res.status(200).json({ ...result, ...told });
+  res.status(200).json({
+    ...result,
+    ...told,
+    ...(dressed.binding ? { design: dressed.binding } : {}),
+    ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
+  });
 });
 
 /**

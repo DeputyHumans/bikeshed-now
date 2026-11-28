@@ -170,6 +170,9 @@ type Data = Record<string, unknown> | undefined;
 
 /** A version appearing is a publish; one disappearing is a withdrawal. */
 export function versionEvents(versionId: string, before: Data, after: Data): EventInput[] {
+  // A template's copy its owner has not published yet (§26) is never one of the
+  // document's versions, so neither its making nor its going is logged.
+  if ((after ?? before)?.unpublished === true) return [];
   if (!before && after) {
     return [
       {

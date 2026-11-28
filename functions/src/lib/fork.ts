@@ -26,7 +26,7 @@ import { storedRecord } from "./blobs";
 import { addEvent } from "./events";
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
-import {
+import { isUnpublished,
   canManageSharing,
   frozenForReader,
   isMember,
@@ -80,9 +80,15 @@ export interface ForkBucket {
  * it. A version from before files were stored once is read, since its files
  * have no recorded digest; it was published under the 25 MB cap.
  */
-async function copyFilesInto(docId: string, files: readonly VersionFile[], bucket: ForkBucket): Promise<ListedFile[]> {
+export async function copyFilesInto(
+  docId: string,
+  files: readonly VersionFile[],
+  bucket: ForkBucket,
+  /** Hashes the document already stores: named, not copied again (a design applied twice). */
+  held: ReadonlySet<string> = new Set(),
+): Promise<ListedFile[]> {
   const listing: ListedFile[] = [];
-  const copied = new Set<string>();
+  const copied = new Set<string>(held);
   for (const f of files) {
     let sha256 = f.sha256;
     let size = f.size;
@@ -213,6 +219,7 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
   if (!versionId || !safeSegment(versionId)) {
     return refuse(409, "the source document has no published version");
   }
+  if (isUnpublished(src)) return refuse(409, "this copy of a template is not published yet: publish it first, then copy it");
   const vSnap = await srcRef.collection("versions").doc(versionId).get();
   if (!vSnap.exists) return refuse(409, `the source has no version ${versionId}`);
   const v = vSnap.data() || {};

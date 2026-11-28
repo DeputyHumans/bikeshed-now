@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+// Which design a document wears, why, and a restyle that changes only that and waits for the review (SPEC §25).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const admin = require("firebase-admin");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { Timestamp } = require("firebase-admin/firestore");
+
+const { fakeFirestore } = require("./fakes.js");
+const { TOOLS } = require("../lib/mcp/tools.js");
+
+const tool = (name) => TOOLS.find((t) => t.name === name);
+const OWNER = { uid: "u-owner", emailLower: "owner@example.com" };
+const STRANGER = { uid: "u-x", emailLower: "x@example.com" };
+const grants = { viewers: [], suggesters: [], editors: [], approvers: [] };
+const folder = (name, extra = {}) => ({ name, ownerUid: OWNER.uid, ownerEmail: OWNER.emailLower, parentId: null, ancestors: [], ...grants, members: [OWNER.emailLower], editorMembers: [OWNER.emailLower], createdAt: Timestamp.fromMillis(1), ...extra });
+const ACME = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+const MEMO = "# Q3 plan\n\nShip the invoice template.\n";
+
+function world() {
+  const { db, store } = fakeFirestore({
+    "folders/clients": folder("Clients"),
+    "folders/acme-co": folder("Acme Co", { parentId: "clients", ancestors: ["clients"] }),
+    "folders/brands": folder("Brands", { kind: "design" }),
+  });
+  const objects = new Map();
+  const writes = [];
+  const object = (name) => ({
+    name,
+    download: async () => {
+      if (!objects.has(name)) throw Object.assign(new Error(`no object ${name}`), { code: 404 });
+      return [objects.get(name)];
+    },
+    save: async (data, opts) => {
+      if (opts?.preconditionOpts?.ifGenerationMatch === 0 && objects.has(name)) throw Object.assign(new Error("exists"), { code: 412 });
+      writes.push(name);
+      objects.set(name, Buffer.from(data));
+    },
+    copy: async (to, opts) => {
+      if (opts?.preconditionOpts?.ifGenerationMatch === 0 && objects.has(to)) throw Object.assign(new Error("exists"), { code: 412 });
+      writes.push(to);
+      objects.set(to, objects.get(name));
+    },
+    exists: async () => [objects.has(name)],
+  });
+  const bucket = { file: object, getFiles: async ({ prefix }) => [[...objects.keys()].filter((k) => k.startsWith(prefix)).map(object)] };
+  const as = (who) => ({ db, caller: { ...who, channel: "mcp", tokenId: "t1" }, actor: { uid: who.uid, email: who.emailLower, channel: "mcp", tokenId: "t1" } });
+  const call = (name, args, who = OWNER) => withStorage(bucket, () => tool(name).run(as(who), args));
+  return { db, store, objects, writes, call };
+}
+
+async function withStorage(bucket, fn) {
+  const saved = ["storage", "database"].map((k) => [k, Object.getOwnPropertyDescriptor(admin, k)]);
+  const before = process.env.BIKESHED_BUCKET;
+  process.env.BIKESHED_BUCKET = "test-bucket";
+  Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => bucket }) });
+  Object.defineProperty(admin, "database", { configurable: true, value: () => { throw new Error("no Realtime Database configured"); } });
+  try {
+    return await fn();
+  } finally {
+    for (const [k, d] of saved) if (d) Object.defineProperty(admin, k, d);
+    if (before === undefined) delete process.env.BIKESHED_BUCKET;
+    else process.env.BIKESHED_BUCKET = before;
+  }
+}
+
+const page = (w, docId) => {
+  const v = w.store.get(`docs/${docId}/versions/${w.store.get(`docs/${docId}`).currentVersion}`);
+  const i = v.files.indexOf(v.entry);
+  return w.objects.get(`docs/${docId}/blobs/${v.hashes[i]}`).toString();
+};
+const filesOf = (w, docId) => {
+  const v = w.store.get(`docs/${docId}/versions/${w.store.get(`docs/${docId}`).currentVersion}`);
+  return v.files;
+};
+
+async function withAcme() {
+  const w = world();
+  const made = await w.call("publish_document", { title: "Acme", content: ACME, format: "design", folder: "brands", id: "acme" });
+  assert.equal(made.checks.errors, 0, JSON.stringify(made.checks));
+  return w;
+}
+
+test("a Markdown document asked to wear a design carries its compiled files and links them", async () => {
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "acme" });
+  assert.deepEqual(made.design, { id: "acme", version: "v1", title: "Acme", reason: "chosen" });
+  assert.ok(filesOf(w, made.docId).includes("_design/design.css"));
+  assert.match(page(w, made.docId), /<link rel="stylesheet" href="_design\/design\.css">/);
+  assert.deepEqual(w.store.get(`bindings/${made.docId}`).design, made.design, "the binding is kept where no reader can read it");
+  assert.equal(w.store.get(`docs/${made.docId}`).design, undefined, "and not on the document its readers read");
+});
+
+test("a folder's design dresses what is published into it and its subfolders; a chosen one wins; none is a choice", async () => {
+  const w = await withAcme();
+  await w.call("set_folder_design", { folder: "clients", design: "acme" });
+  const inSub = await w.call("publish_document", { title: "Brief", content: MEMO, folder: "acme-co" });
+  assert.equal(inSub.design.reason, "folder");
+  const none = await w.call("publish_document", { title: "Plain", content: MEMO, folder: "acme-co", design: "none" });
+  assert.equal(none.design, undefined);
+  assert.doesNotMatch(page(w, none.docId), /_design/);
+  const atRoot = await w.call("publish_document", { title: "Elsewhere", content: MEMO });
+  assert.equal(atRoot.design, undefined, "a document filed nowhere with a design gets none");
+});
+
+test("a page that sets its own styles refuses a design it was asked for, and passes over its folder's", async () => {
+  const w = await withAcme();
+  await w.call("set_folder_design", { folder: "clients", design: "acme" });
+  const html = "<!doctype html><html><head><title>Own</title><style>body{color:red}</style></head><body><h1>Own</h1></body></html>";
+  await assert.rejects(w.call("publish_document", { title: "Own", content: html, format: "html", design: "acme" }), /sets its own styles/);
+  const passed = await w.call("publish_document", { title: "Own", content: html, format: "html", folder: "clients" });
+  assert.equal(passed.design, undefined);
+  assert.match(passed.designPassedOver, /sets its own styles/);
+});
+
+test("a design the caller cannot read is refused as if it did not exist", async () => {
+  const w = await withAcme();
+  await assert.rejects(w.call("publish_document", { title: "Q3", content: MEMO, design: "acme" }, STRANGER), /no design system with id "acme"/);
+  await assert.rejects(w.call("publish_document", { title: "Q3", content: MEMO, design: "nope" }), /no design system with id "nope"/);
+});
+
+test("only a folder of documents carries a design, set by its owners and editors", async () => {
+  const w = await withAcme();
+  await assert.rejects(w.call("set_folder_design", { folder: "brands", design: "acme" }), /only a folder of documents/);
+  await assert.rejects(w.call("set_folder_design", { folder: "clients", design: "acme" }, STRANGER), /no such folder|only an owner or editor/);
+  const cleared = await w.call("set_folder_design", { folder: "clients", design: "none" });
+  assert.equal(cleared.design, null);
+});
+
+test("a restyle changes only the design, writes only what changed, and writes nothing the second time", async () => {
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  const before = filesOf(w, made.docId);
+  w.writes.length = 0;
+  const restyled = await w.call("update_document", { id: made.docId, design: "acme" });
+  assert.equal(restyled.versionId, "v2");
+  assert.equal(restyled.design.id, "acme");
+  assert.equal(w.store.get(`docs/${made.docId}/versions/v2`).note, "Design: Acme v1");
+  assert.deepEqual(filesOf(w, made.docId).filter((f) => !f.startsWith("_design/")).sort(), before.sort(), "nothing but the design changed");
+  // The page, rendered again, and the design's stylesheet: nothing else is written.
+  const written = w.writes.map((k) => k.split("/").slice(0, 2).join("/"));
+  assert.deepEqual([...new Set(written)], [`docs/${made.docId}`]);
+  assert.equal(w.writes.length, 2, `wrote ${w.writes.join(", ")}`);
+  w.writes.length = 0;
+  const again = await w.call("update_document", { id: made.docId, design: "acme" });
+  assert.equal(again.deduped, true);
+  assert.deepEqual(w.writes, [], "the same design twice writes nothing");
+});
+
+test("a restyle waits for the review", async () => {
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  w.store.set(`docs/${made.docId}/versions/v1/annotations/t1`, { resolved: false, createdAt: Timestamp.fromMillis(5), anchor: { exact: "Ship" }, authorEmail: OWNER.emailLower });
+  await assert.rejects(w.call("update_document", { id: made.docId, design: "acme" }), /restyling waits for the review/);
+});
+
+test("a design system wears no design, and a restyle is sent alone", async () => {
+  const w = await withAcme();
+  await assert.rejects(w.call("update_document", { id: "acme", design: "acme" }), /always shown in itself/);
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  await assert.rejects(w.call("update_document", { id: made.docId, design: "acme", content: "# x" }), /send design alone/);
+});

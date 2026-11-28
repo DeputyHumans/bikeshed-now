@@ -80,6 +80,7 @@ export async function compileDesignBundle(input: {
     sourceEntry: DESIGN_SOURCE,
     format: "html",
     title: compiled.name || input.fallbackTitle,
+    ...(compiled.description ? { description: compiled.description.slice(0, 300) } : {}),
     design: {
       source: DESIGN_SOURCE,
       lib: compiled.lib,
@@ -126,12 +127,12 @@ export async function compileUpload(
 
 /** What an agent is told about a design it published: its checks, so it can fix and publish again. */
 export function designResult(bundle: CompiledBundle): {
-  design?: { name: string; errors: number; warnings: number; findings: Array<{ severity: string; rule?: string; path?: string; message: string }> };
+  checks?: { name: string; errors: number; warnings: number; findings: Array<{ severity: string; rule?: string; path?: string; message: string }> };
 } {
   const compiled = (bundle as Partial<DesignBundle>).compiled;
   if (!bundle.design || !compiled) return {};
   return {
-    design: {
+    checks: {
       name: bundle.design.name,
       errors: bundle.design.errors,
       warnings: bundle.design.warnings,

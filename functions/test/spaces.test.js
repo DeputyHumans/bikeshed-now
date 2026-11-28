@@ -145,6 +145,6 @@ test("a design system is published into a design systems folder, not a documents
   const source = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
   await assert.rejects(call("publish_document", { title: "Acme", content: source, format: "design", folder: "invoices" }), /a design system is filed in Design systems/);
   const made = await call("publish_document", { title: "Acme", content: source, format: "design", folder: "brands" });
-  assert.equal(made.design.name, "Acme");
-  assert.equal(made.design.errors, 0);
+  assert.equal(made.checks.name, "Acme");
+  assert.equal(made.checks.errors, 0);
 });

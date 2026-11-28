@@ -19,6 +19,7 @@ import {
 } from "../lib/draft";
 import { WriteAuthorityError } from "../lib/writeAuthority";
 import { versionNote } from "../lib/publish";
+import { publishFirst } from "../lib/templates";
 import { renderMarkdown } from "../lib/markdown/render";
 import { htmlToMarkdown } from "../lib/markdown/serialize";
 import { isServiceWorkerFetch } from "../lib/scriptlock";
@@ -342,6 +343,12 @@ export const commitVersion = onRequest(PLAIN, async (req, res) => {
   const note = versionNote(body?.note);
   if (typeof note === "object") {
     badRequest(res, note.error);
+    return;
+  }
+  // A template's copy is published the first time by its owner, as version 1 (§26).
+  if ((data as { unpublished?: unknown }).unpublished) {
+    const first = await publishFirst({ db: db(), docRef, caller, actor: actorFrom(caller, req), ...(note ? { note } : {}) });
+    res.status(first.status).json(first.body);
     return;
   }
   const outcome = await commitDraft({

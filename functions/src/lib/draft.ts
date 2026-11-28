@@ -9,6 +9,8 @@ import { clearEditLog, syncPresenceAccess } from "./presence";
 import { FieldValue } from "firebase-admin/firestore";
 import { isStoredLayout, newBundlePrefix, versionObjectKey, versionStoragePrefix, type StoredVersionFields } from "./storage";
 import { DESIGN_STYLESHEET, designHref } from "./markdown/theme";
+import { describePage } from "./describe";
+import { HEAD_SCAN_BYTES } from "./head";
 import { assertDocumentWriteAuthority, assertWriteAuthority, WriteAuthorityError } from "./writeAuthority";
 import { MAX_BUNDLE_BYTES, bucketName } from "../config";
 import { type DocAclData } from "./acl";
@@ -514,6 +516,9 @@ export async function commitDraft(args: {
   for (const f of baseFiles) byRel.set(f.rel, f);
   for (const f of draftFiles) byRel.set(f.rel, f);
   const files: NextFile[] = [...byRel.values()];
+  // What the version says it is, from the page the draft holds (lib/describe.ts).
+  const pageFile = draftFiles.find((f) => f.rel === (version.format === "markdown" ? version.sourceEntry ?? "index.md" : version.entry));
+  const description = pageFile ? describePage(version.format, pageFile.data.subarray(0, HEAD_SCAN_BYTES).toString("utf8")) : undefined;
   const totalBytes = files.reduce((n, f) => n + sizeOf(f), 0);
   if (totalBytes > MAX_BUNDLE_BYTES) return { status: 409, body: { error: "bundle too large to publish" } };
   if (files.length === 0) return { status: 409, body: { error: "base version has no content to publish" } };
@@ -611,6 +616,7 @@ export async function commitDraft(args: {
         ...(version.sourceEntry ? { sourceEntry: version.sourceEntry } : {}),
         ...(version.format === "markdown" ? { rendererVersion: renderMarkdown("", {}).rendererVersion } : {}),
         ...(args.note ? { note: args.note } : {}),
+        ...(description ? { description } : {}),
         ...stored,
         parentVersion: baseVersion,
         origin: "edit",

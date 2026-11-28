@@ -89,6 +89,10 @@ export interface StaleRefusal {
 import { resolveMarking, type Marking } from "./marking";
 import { compileDesignBundle, designResult, isDesignVersion, type DesignVersion } from "./design/bundle";
 import { credentialRefusal } from "./credentials";
+import { describePage } from "./describe";
+import { copyFilesInto, type ForkBucket } from "./fork";
+import type { DesignBinding } from "./design/apply";
+import type { VersionFile } from "./storage";
 
 type Db = admin.firestore.Firestore;
 
@@ -104,6 +108,8 @@ export interface CompiledBundle {
   title: string;
   /** A design system's version: how its page and stylesheet were made (§25). */
   design?: DesignVersion;
+  /** What the version says it is, from its page, kept on its record (lib/describe.ts). */
+  description?: string;
 }
 
 /**
@@ -132,10 +138,10 @@ export function compileBundle(
     const entryFile = files.find((f) => f.rel === extracted.entry);
     // Only the prefix the scanner reads is decoded — the same bytes the
     // document page streams — rather than the whole entry, up to the upload cap.
-    const title = entryFile
-      ? (titleFromHtml(entryFile.data.subarray(0, HEAD_SCAN_BYTES).toString("utf8")) ?? fallbackTitle)
-      : fallbackTitle;
-    return { files, entry: extracted.entry, format: "html", title };
+    const head = entryFile ? entryFile.data.subarray(0, HEAD_SCAN_BYTES).toString("utf8") : "";
+    const title = entryFile ? (titleFromHtml(head) ?? fallbackTitle) : fallbackTitle;
+    const description = head ? describePage("html", head) : undefined;
+    return { files, entry: extracted.entry, format: "html", title, ...(description ? { description } : {}) };
   }
 
   const source = files.find((f) => f.rel === extracted.entry);
@@ -150,6 +156,7 @@ export function compileBundle(
   const withHtml = files.filter((f) => f.rel !== entry);
   withHtml.push({ rel: entry, data: Buffer.from(rendered.html, "utf8") });
 
+  const description = describePage("markdown", markdown);
   return {
     files: withHtml,
     entry,
@@ -157,6 +164,7 @@ export function compileBundle(
     format: "markdown",
     rendererVersion: rendered.rendererVersion,
     title,
+    ...(description ? { description } : {}),
   };
 }
 
@@ -168,6 +176,8 @@ export interface BaseBundle {
   format: "html" | "markdown";
   /** For Markdown, the renderer its page was made with, kept when the page is not what changed. */
   rendererVersion?: string;
+  /** What the version says it is, kept when the page is not what changed. */
+  description?: string;
 }
 
 const FORMAT_NAME = { html: "HTML", markdown: "Markdown", design: "a design system" } as const;
@@ -252,6 +262,7 @@ export function compileOverlay(
         format: base.format,
         ...(base.sourceEntry ? { sourceEntry: base.sourceEntry } : {}),
         ...(base.rendererVersion ? { rendererVersion: base.rendererVersion } : {}),
+        ...(base.description ? { description: base.description } : {}),
         title: fallbackTitle,
       };
   const byRel = new Map<string, NextFile>();
@@ -342,6 +353,7 @@ export async function reviseDocument(args: {
     format: v.format === "markdown" ? "markdown" : "html",
     ...(sourceEntry ? { sourceEntry } : {}),
     ...(typeof v.rendererVersion === "string" ? { rendererVersion: v.rendererVersion } : {}),
+    ...(typeof v.description === "string" ? { description: v.description } : {}),
     // An archive replaces everything, so the base's files are not needed for it.
     // Otherwise they are carried: named, for a stored version, and read once
     // for a version from before files were stored once (SPEC §4).
@@ -513,6 +525,20 @@ export interface PublishInput {
   docId?: string;
   /** What the first version says about itself, from `versionNote` (§2). */
   note?: string;
+  /** A design's compiled files, stored in its own document: copied into the new one before it is minted (§25). */
+  copies?: VersionFile[];
+  /** Which design the new document wears and why, kept where no reader can read it (§26). */
+  binding?: DesignBinding | null;
+  /** The template it was made from, kept beside the design, for its owner alone (§26). */
+  template?: { id: string; version: string; title: string };
+  /**
+   * A copy of a template its owner fills in before anyone else can read it
+   * (§26): minted at version 0, its sets its owner alone, until its first
+   * publish makes version 1 and takes version 0 away.
+   */
+  unpublished?: { template: string };
+  /** What kind of item it is, when the caller says (a template); a design system is one by its compiled version. */
+  kind?: "template";
 }
 
 export interface PublishResult {
@@ -538,7 +564,7 @@ export async function publishNewDocument(
 ): Promise<PublishResult> {
   const { db, compiled } = input;
   const slug = slugify(input.title);
-  const versionId = "v1";
+  const versionId = input.unpublished ? "v0" : "v1";
   const placed = withExtra(compiled, input.staged?.files ?? []);
   if ("error" in placed) throw new PublishRefusal(placed.error);
   const bounded = withinCap(placed, MAX_VERSION_BYTES);
@@ -555,6 +581,7 @@ export async function publishNewDocument(
     async (id) => {
       await claimDocument(id);
       await storeFiles(id, compiled.files);
+      if (input.copies?.length) await copyFilesInto(id, input.copies, admin.storage().bucket(bucketName()) as unknown as ForkBucket);
       if (input.staged) await storeStaged(input.staged.bucket, id, input.staged.files);
     },
   );
@@ -563,6 +590,9 @@ export async function publishNewDocument(
     input.ownerEmail,
     emptyGrants(),
     input.parentMembership,
+    undefined,
+    // A copy nobody has published yet is its owner's alone, wherever it is filed.
+    !!input.unpublished,
   );
   const account = input.marking === undefined && input.ownerUid
     ? await db.collection("users").doc(input.ownerUid).get() : null;
@@ -585,12 +615,21 @@ export async function publishNewDocument(
     trusted: false,
     marking,
     // A design system is one from its first version and never stops being one (§25).
-    ...(compiled.design ? { kind: "design" } : {}),
+    ...(compiled.design ? { kind: "design" } : input.kind ? { kind: input.kind } : {}),
+    ...(input.unpublished ? { unpublished: { at: now(), template: input.unpublished.template } } : {}),
     createdAt: now(),
     updatedAt: now(),
-    // Its first version is one of the versions published (SPEC §17).
-    stats: { commits: 1 },
+    // Its first version is one of the versions published (SPEC §17); a copy's
+    // version 0 is not, and its first publish counts its version 1.
+    stats: { commits: input.unpublished ? 0 : 1 },
   });
+  if (input.binding || input.template) {
+    batch.set(db.collection("bindings").doc(docId), {
+      ...(input.binding ? { design: input.binding } : {}),
+      ...(input.template ? { template: input.template } : {}),
+      updatedAt: now(),
+    });
+  }
   batch.create(docRef.collection("versions").doc(versionId), {
     versionId,
     label: versionId,
@@ -599,7 +638,10 @@ export async function publishNewDocument(
     ...(compiled.sourceEntry ? { sourceEntry: compiled.sourceEntry } : {}),
     ...(compiled.rendererVersion ? { rendererVersion: compiled.rendererVersion } : {}),
     ...(compiled.design ? { design: compiled.design } : {}),
+    ...(compiled.description ? { description: compiled.description } : {}),
     ...(input.note ? { note: input.note } : {}),
+    // The copy before its first publish: the change log leaves it out (lib/events.ts).
+    ...(input.unpublished ? { unpublished: true } : {}),
     ...stored,
     parentVersion: null,
     origin: "upload",
@@ -637,7 +679,7 @@ export interface UpdateResult {
   /** For loose files laid over by name: where each one went. */
   placed?: Array<{ sent: string; at: string; added?: true }>;
   /** For a design system: how its checks came out, so whoever sent it can fix and send again (§25). */
-  design?: ReturnType<typeof designResult>["design"];
+  checks?: ReturnType<typeof designResult>["checks"];
 }
 
 /**
@@ -781,6 +823,7 @@ export async function commitNewVersion(args: {
         ? { rendererVersion: compiled.rendererVersion }
         : {}),
       ...(compiled.design ? { design: compiled.design } : {}),
+      ...(compiled.description ? { description: compiled.description } : {}),
       ...(args.note ? { note: args.note } : {}),
       ...stored,
       parentVersion: args.baseVersion,

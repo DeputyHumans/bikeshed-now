@@ -98,6 +98,24 @@ export function isTrashed(doc: { trashed?: unknown } | null | undefined): boolea
   return t != null && typeof t === "object" && !Array.isArray(t);
 }
 
+/**
+ * A copy of a template not published yet (§26): its owner's alone until its
+ * first publish, which writes null, as Restore does for `trashed`.
+ */
+export function isUnpublished(doc: object | null | undefined): boolean {
+  const u = (doc as { unpublished?: unknown } | null | undefined)?.unpublished;
+  return u != null && typeof u === "object" && !Array.isArray(u);
+}
+
+/**
+ * Whether a record's derived sets hold its owner alone: in the Trash, or not
+ * published yet. Every membership computation asks this, never `isTrashed`
+ * alone. Must agree with ownerAlone in scripts/lib/membership.mjs.
+ */
+export function ownerAlone(doc: object | null | undefined): boolean {
+  return isTrashed(doc as { trashed?: unknown } | null | undefined) || isUnpublished(doc);
+}
+
 /** The batch a trashed item shares with what went to the Trash with it, or null (SPEC §4). */
 export function batchOf(doc: { trashed?: unknown } | null | undefined): string | null {
   const t = doc?.trashed as { batch?: unknown } | null | undefined;

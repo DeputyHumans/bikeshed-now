@@ -14,6 +14,7 @@ import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { eventActor } from "../../lib/events";
 import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
 import { renameDocument } from "../../lib/rename";
+import { setFolderDesign } from "../../lib/design/apply";
 import { safeSegment } from "../../lib/http";
 import {
   FOLDER_LIMIT,
@@ -24,6 +25,7 @@ import {
   loadDoc,
   refuseIfFrozen,
   withReaderAddress,
+  designChoice,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
 
@@ -165,6 +167,28 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       const parent = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, space ?? undefined);
       if (!parent.ok) throw new Error(parent.error);
       return createFolderRecord(ctx.db, ctx.caller, name, parent, space ?? "document");
+    },
+  },
+
+  {
+    name: "set_folder_design",
+    description:
+      "Set the design system that documents filed in a folder of documents are dressed in, or clear it with design \"none\". " +
+      "Its subfolders inherit it, from the nearest folder that sets one, the way sharing is inherited, so a team sets its house style once where its documents live. " +
+      "A document published into it without a design of its own takes this one. Documents already in it keep their look: offer to restyle them with update_document design. " +
+      "Owners and editors of the folder; only a folder of documents carries a design.",
+    inputSchema: {
+      type: "object",
+      required: ["folder", "design"],
+      properties: {
+        folder: { type: "string", description: "The folder id, from list_folders." },
+        design: { type: "string", description: 'A design system\'s id, from list_templates, or "none" to clear it.' },
+      },
+    },
+    async run(ctx, args) {
+      const result = await setFolderDesign(ctx.db, ctx.caller, args.folder, designChoice(args.design) ?? null);
+      if ("status" in result) throw new Error(result.error);
+      return result;
     },
   },
 

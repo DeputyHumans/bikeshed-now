@@ -157,6 +157,28 @@ test("both decide what is in the Trash identically: a map, and nothing else (tra
   assert.equal(acl.isTrashed(undefined), false);
 });
 
+test("both decide alike whose alone a record is: in the Trash, or a template's copy not published yet", async () => {
+  // A record whose sets were computed by one twin and recomputed by the other
+  // must come out the same, or an operator's write would open a copy nobody
+  // has published yet to its folder (SPEC §26).
+  const esm = await import("../../scripts/lib/membership.mjs");
+  const acl = require("../lib/lib/acl.js");
+  const { cases } = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures", "trash-vectors.json"), "utf8"));
+  const records = [
+    ...cases.map((c) => c.record),
+    ...cases.map((c) => (c.record && typeof c.record === "object" && !Array.isArray(c.record) ? { unpublished: c.record.trashed } : c.record)),
+    { unpublished: { at: 1, template: "cv" } },
+    { unpublished: null },
+    { unpublished: { at: 1 }, trashed: null },
+  ];
+  const twin = records.map((r) => esm.ownerAlone(r));
+  assert.deepEqual(records.map((r) => acl.ownerAlone(r)), twin);
+  assert.ok(twin.includes(true) && twin.includes(false), "the table holds both answers");
+  assert.equal(acl.ownerAlone({ unpublished: { at: 1 } }), true);
+  assert.equal(acl.ownerAlone({ unpublished: null }), false);
+  assert.equal(acl.ownerAlone(undefined), false);
+});
+
 test("both implementations name the same roles and grant lists", async () => {
   const esm = await import("../../scripts/lib/membership.mjs");
   const { ROLES, GRANT_LIST } = require("../lib/lib/access.js");

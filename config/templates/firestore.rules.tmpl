@@ -100,11 +100,13 @@ service cloud.firestore {
     }
 
     // Expiry and the Trash freeze every feedback mutation, including the
-    // owner's. Keep this separate from canRead: workspace queries and existing
+    // owner's, and so does being a template's copy not published yet, whose
+    // version 0 its first publish takes away (SPEC §26). Keep this separate from canRead: workspace queries and existing
     // feedback remain readable under their normal membership policy (SPEC §4,
     // §17).
     function feedbackWritable(d) {
       return !isTrashed(d)
+        && d.get('unpublished', null) == null
         && (d.get('expiresAt', null) == null || d.expiresAt > request.time);
     }
 

@@ -14,7 +14,7 @@ import { mutationVersion } from "../../lib/versions";
 import { bucketName, publicOrigin } from "../../config";
 import { actedThrough, type Actor } from "../../lib/actor";
 import type { Principal } from "../../lib/auth";
-import {
+import { isUnpublished,
   canManageSharing,
   canRead,
   canSuggest,
@@ -80,6 +80,18 @@ export function offsetOf(args: Record<string, unknown>): number {
     throw new Error("offset must be a whole number of characters, 0 or more: the nextOffset a previous call returned");
   }
   return n;
+}
+
+/** Feedback, sharing and copies wait for a template's copy to be published: until then it is its owner's draft (§26). */
+export function refuseIfUnpublished(data: object): void {
+  if (isUnpublished(data)) throw new Error("this copy of a template is not published yet: publish it first");
+}
+
+/** A design argument: an id, "none" for no design, or nothing said (the folder's then applies). */
+export function designChoice(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "none" || raw === "") return null;
+  return String(raw);
 }
 
 export interface ToolContext {

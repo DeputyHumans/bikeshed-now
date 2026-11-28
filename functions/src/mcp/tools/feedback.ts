@@ -56,6 +56,7 @@ import {
   withReaderAddress,
   threadAddress,
   withThreadAddress,
+  refuseIfUnpublished,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
 
@@ -333,6 +334,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
     async run(ctx, args) {
       const { ref, data } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
       refuseIfFrozen(data);
+      refuseIfUnpublished(data);
       mutationVersion(args.version, data);
       const body = String(args.body ?? "").trim().slice(0, 5000);
       if (!body) throw new Error("body is empty");
@@ -421,6 +423,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
     async run(ctx, args) {
       const { ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
       refuseIfFrozen(data);
+      refuseIfUnpublished(data);
       mutationVersion(args.version, data);
       const threadId = str(args, "threadId");
       const body = String(args.body ?? "").slice(0, 5000);

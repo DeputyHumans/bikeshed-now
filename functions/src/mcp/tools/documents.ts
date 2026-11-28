@@ -27,6 +27,10 @@ import { BAD_DOC_ID, isValidDocId, kindOf, resolveFolderTarget, slugify, SPACE_N
 import { forkDocument, lineageFor } from "../../lib/fork";
 import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../../lib/publish";
 import { compileUpload, designResult, isDesignVersion } from "../../lib/design/bundle";
+import { designForNew, restyleDocument } from "../../lib/design/restyle";
+import { publishFirst, templateRefusal, useTemplate } from "../../lib/templates";
+import { listCatalogue, type CatalogueItem } from "../../lib/catalogue";
+import { externalFetches } from "../../lib/design/fetches";
 import {
   composeReading,
   contentAddress,
@@ -56,6 +60,7 @@ import {
   recordApiRead,
   withReaderAddress,
   lineageForAgent,
+  designChoice,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
 
@@ -160,6 +165,40 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       return {
         documents: rows,
         nextCursor: snap.docs.length > limit ? snap.docs[limit - 1].id : null,
+      };
+    },
+  },
+
+  {
+    name: "list_templates",
+    description:
+      "Before writing a new document, look for a template, and the design system to dress it in. Lists what your person can start from: " +
+      "`yours`, `shared` with them, `usedBefore` (made something from, still readable) and `builtIn`, each with its kind (template or design), " +
+      "its description, its folder or built-in category and, for a template, its own design. Prefer your person's own and shared templates over " +
+      "built-in ones; pick by description and folder; if nothing fits well, write without one rather than force a poor fit. Read a template's brief " +
+      "with get_document before using it, then publish_document with `template`. `query` narrows every list by words in the title, description or folder.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Words that must all appear, e.g. \"invoice\" or \"weekly update\". Optional." },
+        space: {
+          type: "string",
+          enum: ["templates", "designs"],
+          description: "Only templates, or only design systems. Default both.",
+        },
+      },
+    },
+    async run(ctx, args) {
+      const space = str(args, "space");
+      if (space && space !== "templates" && space !== "designs") throw new Error('space is "templates" or "designs"');
+      const kinds: Array<"template" | "design"> = space === "templates" ? ["template"] : space === "designs" ? ["design"] : ["template", "design"];
+      const listed = await listCatalogue(ctx.db, ctx.caller, { kinds, query: str(args, "query") });
+      const withUrl = (items: CatalogueItem[]) => items.map((i) => withReaderAddress(i, i.id));
+      return {
+        yours: withUrl(listed.yours),
+        shared: withUrl(listed.shared),
+        usedBefore: withUrl(listed.usedBefore),
+        builtIn: withUrl(listed.builtIn),
       };
     },
   },
@@ -427,20 +466,44 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`.",
     inputSchema: {
       type: "object",
-      required: ["title", "content"],
+      required: ["title"],
       properties: {
         title: { type: "string" },
-        content: { type: "string", description: "The document source: the page." },
+        content: {
+          type: "string",
+          description: "The document source: the page. Required, except with `template`, where leaving it out makes a copy for your person to fill in.",
+        },
+        template: {
+          type: "string",
+          description:
+            "A template's id, from list_templates, to make this document from. With `content`: a document whose first version is the template's files " +
+            "with your page in place of its own (write the page as the template's AGENTS.md says). Without: a copy only your person can open, to fill in " +
+            "and publish; their first publish is its version 1. Either way it starts with the template's instructions for documents made from it, " +
+            "and wears the design the rules choose.",
+        },
+        kind: {
+          type: "string",
+          enum: ["template"],
+          description:
+            "template: publish this as a template, into the Templates space (a folder of templates, or its root). It may load nothing from another site. " +
+            "Give it an AGENTS.md in two parts: \"## Making a document from this template\" and \"## Working on a document made from it\".",
+        },
         format: {
           type: "string",
           enum: ["markdown", "html", "design"],
           description:
             "Default markdown. design: content is a DESIGN.md with tokens in its front matter, and `files` may add VOICE.md, AGENTS.md, " +
-            "fonts/ with fonts/fonts.css, and logo/. Bikeshed compiles it and writes its page; the result's `design.findings` are its checks.",
+            "fonts/ with fonts/fonts.css, and logo/. Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again.",
         },
         files: FILES_SCHEMA,
         folder: { type: "string", description: "Destination folder id. Optional." },
         note: { type: "string", description: "One line on what this version is, shown in its history. Optional, up to 200 characters." },
+        design: {
+          type: "string",
+          description:
+            "A design system's id to dress the document in, or \"none\". Omitted, the document takes its folder's design, if it has one, " +
+            "and the result's `design` says which and why (chosen, folder or template). A Markdown page always can; an HTML page only when it links _design/design.css.",
+        },
         id: {
           type: "string",
           description:
@@ -454,8 +517,31 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const content = String(args.content ?? "");
       const wantedId = str(args, "id");
       if (!title) throw new Error("title is required");
-      if (!content.trim()) throw new Error("content is empty");
       if (wantedId && !isValidDocId(wantedId)) throw new Error(BAD_DOC_ID);
+      if (args.template !== undefined) {
+        if (args.kind !== undefined || args.format === "design") throw new Error("a document made from a template is a document: leave kind and format out");
+        const note = versionNote(args.note);
+        if (typeof note === "object") throw new Error(note.error);
+        // The template decides where its page is, so no path is held back here; useTemplate keeps a sent page out.
+        const tplFiles = decodeAgentFiles(args.files, { entry: "", format: "html", sourceEntry: "" });
+        if ("error" in tplFiles) throw new Error(tplFiles.error);
+        const made = await useTemplate({
+          db: ctx.db,
+          caller: ctx.caller,
+          actor: ctx.actor,
+          template: args.template,
+          ...(args.content === undefined ? {} : { content }),
+          files: tplFiles.files,
+          title,
+          folderId: args.folder,
+          design: designChoice(args.design),
+          ...(note ? { note } : {}),
+          ...(wantedId ? { docId: wantedId } : {}),
+        });
+        if ("status" in made) throw new Error(made.error);
+        return withReaderAddress({ ...made, ...(await whereAndWho(ctx, made.docId)) }, made.docId);
+      }
+      if (!content.trim()) throw new Error("content is empty");
       const format = args.format === "html" ? "html" : args.format === "design" ? "design" : "markdown";
       const filename = format === "html" ? "index.html" : format === "design" ? "DESIGN.md" : "index.md";
       const note = versionNote(args.note);
@@ -472,17 +558,30 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
 
       const compiled = await compileUpload(extracted, title, { asDesign: format === "design" });
       if ("error" in compiled) throw new Error(compiled.error);
+      const asTemplate = args.kind === "template";
+      if (args.kind !== undefined && !asTemplate) throw new Error('kind is "template", or left out');
+      if (asTemplate && compiled.design) throw new Error("a design system is not a template: leave kind out");
+      if (asTemplate) {
+        const loads = templateRefusal(compiled.files, externalFetches);
+        if (loads) throw new Error(loads);
+      }
       // Compiled first: what it turned out to be decides which space's folders may hold it (§26).
-      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, compiled.design ? "design" : "document");
+      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, compiled.design ? "design" : asTemplate ? "template" : "document");
       if (!target.ok) throw new Error(target.error);
       // Provenance is the actor's, from the credential, not anything the
       // caller sent (SPEC §17).
+      // Which design it wears: the one asked for, else its folder's (§25).
+      const dressed = await designForNew(ctx.db, ctx.caller, compiled, { chosen: designChoice(args.design), folderId: target.id, title });
+      if ("status" in dressed) throw new Error(dressed.error);
       const published = await publishNewDocument({
         db: ctx.db,
         actor: ctx.actor,
         ownerEmail: ctx.caller.emailLower,
         ownerUid: ctx.caller.uid,
-        compiled,
+        compiled: dressed.compiled,
+        copies: dressed.copies,
+        binding: dressed.binding,
+        ...(asTemplate ? { kind: "template" as const } : {}),
         title,
         folderId: target.id,
         parentMembership: target.membership,
@@ -493,6 +592,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       return withReaderAddress(
         {
           ...published,
+          ...(dressed.binding ? { design: dressed.binding } : {}),
+          ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
           ...designResult(compiled),
           requestedId,
           idTaken: published.docId !== requestedId,
@@ -603,6 +704,13 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           description: "The version your content was revised from, e.g. v3, as get_document reported it. Recommended.",
         },
         note: { type: "string", description: "One line on what changed, shown in the version history. Optional, up to 200 characters." },
+        design: {
+          type: "string",
+          description:
+            "Restyle instead: a design system's id to put this document in, or \"none\" to take a Markdown document's design off. " +
+            "Sent alone, without content or files: a new version with only its design changed. Unlike a content update it waits for the review, " +
+            "so it is refused while threads are open or suggestions undecided.",
+        },
         k: {
           type: "string",
           description: LINK_KEY_DESCRIPTION,
@@ -621,6 +729,27 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       refuseIfFrozen(data);
       const content = args.content === undefined ? null : String(args.content);
       const sendsFiles = Array.isArray(args.files) && args.files.length > 0;
+      if (args.design !== undefined) {
+        if (content !== null || sendsFiles) throw new Error("a restyle changes only the design: send design alone, and content or files in an update of their own");
+        const current = String(data.currentVersion ?? "");
+        const from = args.baseVersion === undefined ? current : selectedVersion(args.baseVersion, data.currentVersion);
+        if (from !== current) throw new Error(`the document is at ${current} now, not ${from}: read it again, then restyle`);
+        const restyleNote = versionNote(args.note);
+        if (typeof restyleNote === "object") throw new Error(restyleNote.error);
+        const restyled = await restyleDocument({
+          db: ctx.db,
+          docRef: ref,
+          caller: ctx.caller,
+          actor: ctx.actor,
+          authorEmail: ctx.caller.emailLower,
+          baseVersion: current,
+          design: designChoice(args.design) ?? null,
+          ...(restyleNote ? { note: restyleNote } : {}),
+          k: str(args, "k") || null,
+        });
+        if ("error" in restyled) throw new Error(restyled.error);
+        return withReaderAddress(restyled, ref.id);
+      }
       if (content === null && !sendsFiles) throw new Error("send content, files, or both");
       if (content !== null && !content.trim()) throw new Error("content is empty");
       // A picture, a film or a font read as text has NUL bytes, and no page
@@ -752,6 +881,12 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (typeof note === "object") throw new Error(note.error);
       const editors = await editorsRefusal(ref.id, "published");
       if ("refusal" in editors) throw new Error(editors.refusal.error);
+      // A template's copy: its first publish makes version 1, and opens it to its folder (§26).
+      if (data.unpublished) {
+        const first = await publishFirst({ db: ctx.db, docRef: ref, caller: ctx.caller, actor: ctx.actor, ...(note ? { note } : {}) });
+        if (first.status !== 200) throw new Error(String(first.body.error));
+        return withReaderAddress({ ...first.body, ...(await whereAndWho(ctx, ref.id)) }, ref.id);
+      }
       const outcome = await commitDraft({
         db: ctx.db,
         docRef: ref,

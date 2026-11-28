@@ -36,7 +36,7 @@ import {
   teamIdOf,
   type RoleGrants,
 } from "./access";
-import { canEditFolder, canReadFolder, isPurged, isTrashed, opensEditingToAnyAccount, ownReachEntry, reachOf, type DocAclData, type FolderAclData, type ReachEntry } from "./acl";
+import { canEditFolder, canReadFolder, isPurged, isTrashed, opensEditingToAnyAccount, ownerAlone, ownReachEntry, reachOf, type DocAclData, type FolderAclData, type ReachEntry } from "./acl";
 import { safeSegment } from "./http";
 import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
 import { syncPresenceAccess } from "./presence";
@@ -451,8 +451,8 @@ export async function persistFolderMembership(
     const grants = grantsOf(next);
     const teams = await transactionTeams(db, tx, grants);
     const beforeTeams = await transactionTeams(db, tx, grantsOf(data));
-    const before = computeMembership(String(data.ownerEmail || ""), grantsOf(data), parent, beforeTeams, isTrashed(data));
-    const membership = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, isTrashed(next));
+    const before = computeMembership(String(data.ownerEmail || ""), grantsOf(data), parent, beforeTeams, ownerAlone(data));
+    const membership = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(next));
     const ancestors = parentId ? [...parentAncestors, parentId] : [];
     tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach: computeReach(ref.id, next as FolderAclData, parentSnap?.exists ? reachOf(parentSnap.data()) : []), ...stampOf(opts) }, { merge: true });
     if (receipt) {
@@ -557,8 +557,8 @@ export async function persistDocMembership(
       ? await tx.get(db.collection("folders").doc(beforeFolderId)) : null;
     const beforeParent = beforeFolderId === folderId ? parent : beforeParentSnap?.exists ? membershipOf(beforeParentSnap.data()) : null;
     const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
-    const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, isTrashed(before));
-    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, isTrashed(data));
+    const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before));
+    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data));
     tx.set(docRef, { ...patch, ...next, ...stampOf(opts) }, { merge: true });
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);

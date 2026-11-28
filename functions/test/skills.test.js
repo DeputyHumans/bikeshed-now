@@ -395,6 +395,8 @@ const CONSENT_CLAIMS = {
   resolve_thread: "resolve threads",
   reopen_thread: "resolve threads",
   create_folder: "create folders",
+  set_folder_design: "set the design of folders you can edit",
+  list_templates: "read what you can read",
   move_document: "move documents and folders you own",
 };
 

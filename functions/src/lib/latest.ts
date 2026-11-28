@@ -40,6 +40,8 @@ interface Latest {
   via?: string;
   origin: "upload" | "edit" | "fork" | null;
   words?: number;
+  /** What the version says it is (lib/describe.ts): a template's card reads it here, with no bytes. */
+  description?: string;
 }
 
 /** The summary of one version, as its record says. */
@@ -53,6 +55,7 @@ function latestOf(versionId: string, v: Data): Latest {
     ...(typeof by?.via === "string" && by.via ? { via: by.via } : {}),
     origin: originOf(v),
     ...(typeof v.words === "number" ? { words: v.words } : {}),
+    ...(typeof v.description === "string" && v.description ? { description: v.description } : {}),
   };
 }
 
@@ -67,7 +70,8 @@ function sameLatest(a: unknown, b: Latest): boolean {
     x.channel === b.channel &&
     (x.via ?? undefined) === b.via &&
     (x.origin ?? null) === b.origin &&
-    (x.words ?? undefined) === b.words
+    (x.words ?? undefined) === b.words &&
+    (x.description ?? undefined) === b.description
   );
 }
 

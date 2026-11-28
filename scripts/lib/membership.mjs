@@ -57,6 +57,12 @@ export function isTrashed(data) {
   return t != null && typeof t === "object" && !Array.isArray(t);
 }
 
+/** Its owner's alone: in the Trash, or a template's copy not published yet (SPEC §4, §26); must agree with ownerAlone in functions/src/lib/acl.ts. */
+export function ownerAlone(data) {
+  const u = data?.unpublished;
+  return isTrashed(data) || (u != null && typeof u === "object" && !Array.isArray(u));
+}
+
 /** The effective membership stored on a document or folder. A missing set is empty. */
 export function membershipOf(data) {
   return {

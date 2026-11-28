@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+// How a design reaches a document: which one, its compiled files copied in, and a restyle through the review's gates (SPEC §25).
+
+import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
+import { bucketName } from "../../config";
+import { canEditFolder, type DocAclData, type FolderAclData } from "../acl";
+import { inHand, type NextFile } from "../blobs";
+import { kindOf } from "../folders";
+import type { ListedFile } from "../hash";
+import { linkProofFor } from "../linkgrant";
+import { renderMarkdown } from "../markdown/render";
+import { DESIGN_STYLESHEET, designHref } from "../markdown/theme";
+import { loadReadAccess } from "../reach";
+import { storedFiles, type VersionFile } from "../storage";
+import { isDesignVersion } from "./bundle";
+import { DESIGN_DIR } from "./compile";
+import type { CompiledBundle } from "../publish";
+
+type Db = admin.firestore.Firestore;
+type Caller = { uid: string; emailLower: string };
+
+/** Why a design was the one a document got, said wherever the design is shown (§25 "Which design"). */
+export type DesignReason = "chosen" | "folder" | "template";
+
+export interface DesignSource {
+  id: string;
+  version: string;
+  title: string;
+  /** The design version's compiled files, `_design/…`, where they are stored in the design's document. */
+  files: VersionFile[];
+}
+
+export interface DesignBinding {
+  id: string;
+  version: string;
+  title: string;
+  reason: DesignReason;
+}
+
+export type DesignRefusal = { status: 400 | 403 | 404 | 409; error: string };
+
+/**
+ * A design the caller may apply: one they can read, that is a design system,
+ * whose current version has no error. A design is read like any document, so
+ * one the caller cannot read is refused exactly as an id that does not exist.
+ */
+export async function readDesign(db: Db, caller: Caller, id: unknown, k: string | null = null): Promise<DesignSource | DesignRefusal> {
+  const designId = typeof id === "string" ? id.trim() : "";
+  if (!designId || designId.includes("/")) return { status: 400, error: "design must be a design system's id" };
+  const ref = db.collection("docs").doc(designId);
+  const snap = await ref.get();
+  const missing = { status: 404 as const, error: `no design system with id "${designId}"` };
+  if (!snap.exists) return missing;
+  const data = snap.data() as DocAclData & Record<string, unknown>;
+  const proof = await linkProofFor(ref, data, caller, k);
+  if (!(await loadReadAccess(db, data, caller, proof))) return missing;
+  if (kindOf(data) !== "design") return { status: 409, error: `"${String(data.title ?? designId)}" is not a design system` };
+  const versionId = String(data.currentVersion ?? "");
+  const v = versionId ? (await ref.collection("versions").doc(versionId).get()).data() : undefined;
+  if (!v || !isDesignVersion(v)) return { status: 409, error: `"${String(data.title ?? designId)}" has no compiled version` };
+  const made = v.design as { errors?: unknown; name?: unknown };
+  if (typeof made.errors === "number" && made.errors > 0) {
+    return { status: 409, error: `${String(data.title ?? designId)} has ${made.errors} check${made.errors === 1 ? "" : "s"} that must be fixed before it can be applied: open it to see them` };
+  }
+  const files = storedFiles(designId, v).filter((f) => f.rel.startsWith(`${DESIGN_DIR}/`));
+  if (!files.some((f) => f.rel === DESIGN_STYLESHEET)) return { status: 409, error: `"${String(data.title ?? designId)}" has no compiled stylesheet` };
+  return { id: designId, version: versionId, title: String(made.name || data.title || designId), files };
+}
+
+/**
+ * A folder's design: its own, or its nearest ancestor's, the way sharing is
+ * inherited (§25). Only a folder in the Documents space carries one.
+ */
+export async function folderDesign(db: Db, folderId: string | null): Promise<{ id: string; from: string } | null> {
+  if (!folderId) return null;
+  const snap = await db.collection("folders").doc(folderId).get();
+  const data = snap.data();
+  if (!data) return null;
+  const own = data.design as { id?: unknown } | undefined;
+  if (typeof own?.id === "string") return { id: own.id, from: folderId };
+  const ancestors = Array.isArray(data.ancestors) ? (data.ancestors as unknown[]).filter((a): a is string => typeof a === "string") : [];
+  for (const id of [...ancestors].reverse()) {
+    const a = (await db.collection("folders").doc(id).get()).data();
+    const d = a?.design as { id?: unknown } | undefined;
+    if (typeof d?.id === "string") return { id: d.id, from: id };
+  }
+  return null;
+}
+
+/**
+ * Which design a new document gets: the one chosen, else its folder's, else
+ * its template's, else none (§25). `chosen: null` is a choice of no design.
+ */
+export async function resolveDesign(
+  db: Db,
+  caller: Caller,
+  input: { chosen?: string | null; folderId: string | null; template?: string | null },
+): Promise<{ design: DesignSource; reason: DesignReason } | { design: null } | DesignRefusal> {
+  if (input.chosen === null) return { design: null };
+  if (input.chosen) {
+    const d = await readDesign(db, caller, input.chosen);
+    return "status" in d ? d : { design: d, reason: "chosen" };
+  }
+  const fromFolder = await folderDesign(db, input.folderId);
+  if (fromFolder) {
+    const d = await readDesign(db, caller, fromFolder.id);
+    // A folder's design the caller cannot read, or one with errors, is passed over rather than refused:
+    // the folder's owner chose it, and the person filing here did nothing wrong.
+    if (!("status" in d)) return { design: d, reason: "folder" };
+  }
+  if (input.template) {
+    const d = await readDesign(db, caller, input.template);
+    if (!("status" in d)) return { design: d, reason: "template" };
+  }
+  return { design: null };
+}
+
+/** True when an HTML page links the design stylesheet, so a design can be applied to it. */
+export function linksDesign(html: string): boolean {
+  return /<link\b[^>]*\bhref\s*=\s*["']?(?:\.\/|(?:\.\.\/)+)?_design\/design\.css["'\s>]/i.test(html);
+}
+
+/**
+ * A bundle wearing a design, or none: every `_design/` file it had is dropped
+ * and the design's are laid in, and a Markdown page is rendered again from its
+ * source, with the design or without. The files carried are listed, not read.
+ */
+export function dressBundle(
+  compiled: CompiledBundle,
+  design: ListedFile[] | null,
+  page: { markdown?: string; title: string },
+): CompiledBundle {
+  const kept = compiled.files.filter((f) => !f.rel.startsWith(`${DESIGN_DIR}/`));
+  const files: NextFile[] = [...kept, ...(design ?? [])];
+  if (compiled.format !== "markdown" || page.markdown === undefined) return { ...compiled, files };
+  const html = renderMarkdown(page.markdown, { title: page.title, ...(design ? { designHref: designHref(compiled.entry) } : {}) }).html;
+  return { ...compiled, files: [...files.filter((f) => f.rel !== compiled.entry), { rel: compiled.entry, data: Buffer.from(html, "utf8") }] };
+}
+
+/** Whether a document's page can wear a design, and why not when it cannot (§25 "What can wear a design"). */
+export function wearRefusal(kind: string, compiled: CompiledBundle): string | null {
+  if (kind === "design") return "a design system is always shown in itself, so it wears no other design";
+  if (compiled.format === "markdown") return null;
+  const entry = compiled.files.find((f) => f.rel === compiled.entry);
+  const html = entry && inHand(entry) ? entry.data.toString("utf8") : null;
+  if (html === null || !linksDesign(html)) {
+    return "this page sets its own styles, so a design cannot be applied to it. Have an agent make it design-aware: link _design/design.css and style it only through the design's custom properties (bs-design)";
+  }
+  return null;
+}
+
+/** The record of which design a document wears and why: server-only, never on the document a reader can read (§26). */
+export async function writeBinding(db: Db, docId: string, binding: DesignBinding | null): Promise<void> {
+  await db.collection("bindings").doc(docId).set(
+    { design: binding ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
+}
+
+export async function readBinding(db: Db, docId: string): Promise<{ design?: DesignBinding; template?: { id: string; version: string; title: string } } | null> {
+  const snap = await db.collection("bindings").doc(docId).get();
+  return snap.exists ? (snap.data() as { design?: DesignBinding; template?: { id: string; version: string; title: string } }) : null;
+}
+
+/** Only an owner or editor of a Documents folder may set its design, and only to a design they can apply. */
+export async function setFolderDesign(
+  db: Db,
+  caller: Caller,
+  folderId: unknown,
+  designId: unknown,
+): Promise<{ folderId: string; design: { id: string; title: string } | null } | DesignRefusal> {
+  const id = typeof folderId === "string" ? folderId.trim() : "";
+  if (!id || id.includes("/")) return { status: 400, error: "folder is required" };
+  const ref = db.collection("folders").doc(id);
+  const snap = await ref.get();
+  const data = snap.data() as (FolderAclData & Record<string, unknown>) | undefined;
+  if (!data) return { status: 404, error: "no such folder" };
+  if (!canEditFolder(data, caller.uid, caller.emailLower)) return { status: 403, error: "only an owner or editor of the folder can set its design" };
+  if (kindOf(data) !== "document") return { status: 409, error: "only a folder of documents carries a design; templates and design systems carry their own" };
+  if (designId === null || designId === "" || designId === "none") {
+    await ref.set({ design: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { folderId: id, design: null };
+  }
+  const design = await readDesign(db, caller, designId);
+  if ("status" in design) return design;
+  const value = { id: design.id, title: design.title };
+  await ref.set({ design: value, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { folderId: id, design: value };
+}
+
+export function contentBucket() {
+  return admin.storage().bucket(bucketName());
+}

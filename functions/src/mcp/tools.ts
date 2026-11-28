@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The thirty-six MCP tools, gathered in the order tools/list gives them (SPEC §19).
+// The thirty-eight MCP tools, gathered in the order tools/list gives them (SPEC §19).
 
 /**
  * Chosen to close a loop, not to expose a surface.
@@ -61,7 +61,7 @@ export function toolByName(name: string): ToolDefinition | undefined {
   return TOOLS.find((t) => t.name === name);
 }
 
-/** Exported for the wiring test: the surface is thirty-six tools, not "some tools". */
+/** Exported for the wiring test: the surface is thirty-eight tools, not "some tools". */
 export const TOOL_NAMES = TOOLS.map((t) => t.name);
 
 void isDocEditor;

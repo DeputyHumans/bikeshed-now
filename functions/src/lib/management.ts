@@ -6,7 +6,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "crypto";
 import type { Principal } from "./auth";
 import type { Actor } from "./actor";
-import { canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
+import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
 import { applyAccessDelta, grantsOf, invalidPrincipals, normalizePrincipal, parseAccessDelta, parseExpiry, teamIdOf, type Role } from "./access";
 import { filedIn, inheritedGrants, inheritedReach, folderAudience } from "./audience";
 import { kindOf, membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
@@ -47,6 +47,8 @@ export async function load(ctx: ManagementContext, kind: ResourceKind, id: strin
     : canReadFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower);
   if (!owner && !reads) throw new ManagementError(404, `no ${kind} with id "${id}"`);
   if (ownerOnly && !owner) throw new ManagementError(403, `only the owner can manage this ${kind}`);
+  // Who may read a template's copy is decided when it is published, the first time (§26).
+  if (kind === "document" && isUnpublished(data as DocAclData)) throw new ManagementError(409, "this copy of a template is not published yet: publish it first, then share it");
   return { ref, snap, data };
 }
 

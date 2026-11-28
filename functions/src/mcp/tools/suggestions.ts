@@ -20,6 +20,7 @@ import {
   refuseIfFrozen,
   withReaderAddress,
   withThreadAddress,
+  refuseIfUnpublished,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
 
@@ -55,6 +56,7 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
       const { ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
       if (!canSuggest(data, ctx.caller, proof)) throw new Error("you cannot suggest edits to that document");
       refuseIfFrozen(data);
+      refuseIfUnpublished(data);
       mutationVersion(args.version, data);
       if (typeof args.replacement !== "string") {
         throw new Error("replacement is required: the new text, or an empty string to propose deleting the passage");
@@ -167,6 +169,7 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
         throw new Error("only the owner or an approver can accept or reject a suggestion");
       }
       refuseIfFrozen(data);
+      refuseIfUnpublished(data);
       mutationVersion(args.version, data);
       const threadId = str(args, "threadId");
       if (!threadId || !safeSegment(threadId)) throw new Error("threadId is required: the suggestion's thread");
@@ -210,6 +213,7 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
         throw new Error("only the owner or an approver can accept or reject a suggestion");
       }
       refuseIfFrozen(data);
+      refuseIfUnpublished(data);
       mutationVersion(args.version, data);
       const threadId = str(args, "threadId");
       if (!threadId || !safeSegment(threadId)) throw new Error("threadId is required: the suggestion's thread");

@@ -273,7 +273,7 @@ test("POST /organize trashes and restores both kinds for their owner; a folder's
  * in the Trash yet. A new writer that does neither would hand a trashed
  * document back to its grantees, and fails here until it is named.
  */
-test("every membership writer passes the record's Trash state, or makes a record too new to be in it", () => {
+test("every membership writer passes whether the record is its owner's alone (in the Trash, or a copy not published yet), or makes a record too new to be either", () => {
   const { execFileSync } = require("node:child_process");
   const path = require("node:path");
   const root = path.resolve(__dirname, "../..");
@@ -289,7 +289,7 @@ test("every membership writer passes the record's Trash state, or makes a record
   const unnamed = hits.filter((l) => {
     const file = l.split(":")[0];
     const call = l.slice(l.indexOf(":", file.length + 1) + 1);
-    if (/isTrashed\(/.test(call)) return false;
+    if (/(isTrashed|ownerAlone)\(/.test(call)) return false;
     return !(file in NEW_RECORDS && /emptyGrants\(\)|computeDocMembership\(\s*$/.test(call));
   });
   assert.deepEqual({ unnamed, seen: hits.length >= 7 }, { unnamed: [], seen: true });

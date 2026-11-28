@@ -84,7 +84,7 @@ Content-Type: application/json
 
 Streamable HTTP, JSON-RPC 2.0. `initialize`, `tools/list`, `tools/call`. The discovery document is at `/.well-known/mcp.json`.
 
-**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional rather than a handshake you must complete first. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all thirty-six tools.
+**You do not need a registered MCP client.** There is no session state: every request carries its own credential, so one authenticated POST is a complete call, and `initialize` is optional rather than a handshake you must complete first. The one thing kept between calls is a bookmark: the last `get_changes` cursor each credential was given for each document, so a client that forgets can ask for `"last"`. If all you have is an HTTP client, you have all thirty-eight tools.
 
 ```bash
 curl -s https://<deployment>/mcp \
@@ -99,7 +99,8 @@ If your harness does register servers from a config file, most expand `${VAR}` i
 | Tool | What it does |
 |---|---|
 | `list_versions` | Published history, paginated newest first, with pinned URLs |
-| `list_documents` | Your documents. Metadata only, with where each is filed (`filedIn`) |
+| `list_documents` | Your documents. Metadata only, with where each is filed (`filedIn`) and its space |
+| `list_templates` | What your person can start from: their templates and design systems, those shared with them, those used before and the built-in ones, each with its description, folder and design. Look here before writing a new document |
 | `get_document` | Metadata, the address and the content: an HTML document as a **Markdown reading** made for agents, or `as: "source"` for the HTML you revise; a Markdown one as its source. In pages of 200,000 characters (see [Reading a document](#reading-a-document)) |
 | `publish_document` | Create a document from content you supply, with its stylesheets, scripts and pictures in `files` beside it, optionally at an `id` you choose (`idTaken` says if it was taken). Returns where it is filed and who can read it there (`filedIn`, `access`) |
 | `fork_document` | Your own copy of a document you can read, which remembers what it was forked from |
@@ -113,7 +114,8 @@ If your harness does register servers from a config file, most expand `${VAR}` i
 | `reject_suggestion` | Decline somebody's suggestion, as the owner or an approver, with a reason |
 | `list_folders` | Every folder you can see, each with its full path and how many people can read it |
 | `get_folder` | Who can read one folder, by email, the teams it is shared with, and any link or public level that opens it further (`throughFolders`). With `k`, a folder shared with you by link lists what it holds |
-| `create_folder` | Create one, optionally inside another |
+| `create_folder` | Create one, optionally inside another; `space` puts one at the root of Templates or Design systems |
+| `set_folder_design` | The design system a folder of documents dresses new documents in, inherited by its subfolders, or none |
 | `move_document` | File a document you own into a folder, or back out to the root; says who can read it now |
 | `rename_document` | Change a document's title; its address stays |
 | `get_comments` | Unresolved feedback, oldest first, each with its anchored quote and whether a person awaits a reply; `version` reads an earlier version's |

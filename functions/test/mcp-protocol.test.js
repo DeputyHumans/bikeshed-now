@@ -21,13 +21,12 @@ const REQUIRED = {
   get_folder_access: ["id"], set_folder_access: ["id"],
   set_document_visibility: ["id"], set_folder_visibility: ["id"], rename_folder: ["id", "name"],
   move_folder: ["id"], delete_folder: ["id"], trash_document: ["id"], restore_from_trash: ["id", "kind"], list_trash: [], list_versions: ["id"],
-  "list_documents": [],
+  "list_documents": [], "list_templates": [], "set_folder_design": ["folder", "design"],
   "get_document": [
     "id"
   ],
   "publish_document": [
-    "title",
-    "content"
+    "title"
   ],
   "fork_document": [
     "id"

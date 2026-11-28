@@ -45,6 +45,11 @@ export const ENDPOINTS = [
   { path: "/access", fn: "setAccess", match: "exact" },
   { path: "/publish", fn: "createDoc", match: "exact" },
   { path: "/media", fn: "createDoc", match: "exact" },
+  // Restyling and a folder's design mint and decide like a publish (SPEC §25).
+  { path: "/design", fn: "createDoc", match: "exact" },
+  // The catalogue of templates and design systems, and using a template (SPEC §26).
+  { path: "/template", fn: "createDoc", match: "exact" },
+  { path: "/templates.md", fn: "createDoc", match: "exact" },
   { path: "/folder", fn: "createFolder", match: "exact" },
   { path: "/folder-access", fn: "setFolderAccess", match: "exact" },
   { path: "/organize", fn: "organize", match: "exact" },

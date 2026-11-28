@@ -219,7 +219,7 @@ function Ready({
             <li>Publish, revise and rename documents</li>
             <li>Comment, reply, suggest edits and resolve threads</li>
             <li>Accept or reject suggested edits where you can, and save them as a new version</li>
-            <li>Create folders and file documents in them</li>
+            <li>Create folders and file documents in them, and set the design of folders you can edit</li>
             <li>Manage sharing on documents and folders you own, sending invitations to new readers</li>
             <li>Change visibility, open editing and expiry on documents you own, and visibility and expiry on folders you own</li>
             <li>Rename folders you can edit, and move documents and folders you own</li>

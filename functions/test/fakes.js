@@ -7,7 +7,7 @@ const { FieldValue: DefaultFieldValue } = require("firebase-admin/firestore");
 
 /**
  * Enough of Firestore to run an endpoint end to end: document refs, dotted
- * updates, field sentinels (delete, server timestamp, increment), chained
+ * updates, field sentinels (delete, server timestamp, increment, arrayUnion), chained
  * equality and range `where` with `limit` and `count`, batches, transactions
  * that read before they write, and `listCollections` with `recursiveDelete`.
  *
@@ -25,6 +25,13 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
   const isSentinel = (v, kind) => v instanceof FieldValue && v.isEqual(kind);
   /** `FieldValue.increment(n)`, which adds to whatever number is there, or to 0. */
   const isIncrement = (v) => v instanceof FieldValue && typeof v.operand === "number";
+  /** `FieldValue.arrayUnion(...)`, which adds each element not already there, in order. */
+  const isArrayUnion = (v) => v instanceof FieldValue && v.methodName === "FieldValue.arrayUnion" && Array.isArray(v.elements);
+  const union = (had, add) => {
+    const out = Array.isArray(had) ? [...had] : [];
+    for (const e of add) if (!out.some((x) => JSON.stringify(x) === JSON.stringify(e))) out.push(e);
+    return out;
+  };
   const DELETE = FieldValue.delete();
   const STAMP = FieldValue.serverTimestamp();
 
@@ -39,6 +46,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
     const last = parts[parts.length - 1];
     if (isSentinel(value, DELETE)) delete node[last];
     else if (isIncrement(value)) node[last] = (typeof node[last] === "number" ? node[last] : 0) + value.operand;
+    else if (isArrayUnion(value)) node[last] = union(node[last], value.elements);
     else node[last] = resolve(value);
   }
   /**
@@ -55,6 +63,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
   function resolve(value) {
     if (isSentinel(value, STAMP)) return stamp();
     if (isIncrement(value)) return value.operand;
+    if (isArrayUnion(value)) return union([], value.elements);
     if (value instanceof FieldValue) throw new Error("fake: unsupported sentinel");
     if (Array.isArray(value)) return value.map(inArray);
     if (value && typeof value === "object" && value.constructor === Object) {
