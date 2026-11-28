@@ -385,7 +385,7 @@ scenario("A20.1 tools/list names exactly SPEC §19's thirty-eight tools, each de
   const names = tools.map((t) => t.name);
   ctx.step(`tools/list: ${names.join(", ")}`);
   assert.equal(names.length, 38, `exactly 38 tools: ${names.join(", ")}`);
-  assert.equal(new Set(names).size, 36, "the names are unique");
+  assert.equal(new Set(names).size, 38, "the names are unique");
   assert.deepEqual([...names].sort(), [...SPEC_TOOLS].sort(), "the tool set is SPEC §19's table");
   const bad = [];
   for (const t of tools) {
