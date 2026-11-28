@@ -61,3 +61,13 @@ test("every custom property the theme reads is one the vocabulary defines", () =
   assert.ok(used.length > 15, `${used.length} properties read`);
   assert.deepEqual([...new Set(used.filter((n) => !defined.has(n)))], []);
 });
+
+test("a designed page prints from its first page", () => {
+  // The renderer wraps a heading and everything under it in a <section>, so a
+  // document under one title is one section: kept from breaking inside, it is
+  // pushed whole past page one, which prints blank (measured in Chromium).
+  const print = /@media print \{([\s\S]*?)\n\}/.exec(MARKDOWN_DESIGN_THEME_CSS)[1];
+  const avoided = [...print.matchAll(/([^{}]+)\{[^}]*break-inside:\s*avoid/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  assert.ok(avoided.includes("table") && avoided.includes("pre"), "tables and code still stay whole");
+  assert.ok(!avoided.includes("section"), "but never a section");
+});

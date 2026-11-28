@@ -111,7 +111,7 @@ del { color: var(--color-on-surface-variant, #55526b); }
 @media print {
   body { padding: 0; font-size: 11pt; }
   a { color: inherit; }
-  pre, blockquote, table, section { break-inside: avoid; }
+  pre, blockquote, table { break-inside: avoid; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
 }
 
