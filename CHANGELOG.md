@@ -17,7 +17,12 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Documents, Templates and Design systems each have their own place.** The workspace shows three roots, each with its own folders; Recent, Shared with me and search show all three together, marked. Everything is now called Documents, at the same address.
 - **Dress a document in a design.** A Markdown document, or a page written to the design's custom properties, wears a design system: the one chosen, or its folder's (set once on a folder of documents, inherited by its subfolders), or its template's. A document keeps its look until it is restyled, which is a new version with only its design changed, and like an in-app commit waits for the review.
 - **Templates.** Publish a page as a template, into Templates, and anyone who can read it can start from it: an agent in one call with its own content, or a person with a copy only they can see, filled in the editor, whose first publish is its version 1. A new document starts with the template's instructions for agents, and its link previews never name the template's example person. `list_templates` lists what a person can start from: their own, shared with them, used before, and built in.
+- **Templates and designs from the command line** (in `bikeshed-now` 0.25.0). `bikeshed templates [query]` lists what you can start from; `publish --template <id>` makes a document from one with your page, `--design <id|none>` dresses it, `--as-template` publishes a template, and `--note` gives `publish`, `update` and `commit` their line of history. `bikeshed restyle <id> <design|none>` and `bikeshed folder-design <folder> <design|none>` change a document's or a folder's design, `mkdir --space` makes a folder of templates or design systems, and `get --file <path>` prints one file of a version. `bikeshed get` prints a document's `AGENTS.md` first, on stderr, so stdout stays the page.
 - **Instructions for agents.** A document, template or design system can carry an `AGENTS.md`. `get_document` hands it out first, before anything else, and a version whose `AGENTS.md` holds what looks like a credential is refused.
+
+### Changed
+
+- **`bikeshed` refuses an option it does not know** (in `bikeshed-now` 0.25.0), and one given to a command that would ignore it, instead of ignoring it: 0.24.0 would take `publish page.html --template invoice` as a plain publish, publish an unstyled page and report success. `-h` is now `--help`.
 
 ## 0.43.0 — 2026-11-24
 

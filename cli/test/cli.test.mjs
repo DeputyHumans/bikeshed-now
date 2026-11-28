@@ -1766,3 +1766,300 @@ test("the config holding the token is created owner-only, not narrowed after the
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// --- Templates, designs and notes (SPEC §25, §26) ------------------------------
+
+const auth = (origin) => ({ BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" });
+const offline = { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" };
+
+/** A throwaway directory holding `files`, removed after `body`. */
+async function withFiles(files, body) {
+  const dir = mkdtempSync(join(tmpdir(), "bshd-tpl-"));
+  try {
+    for (const [rel, data] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), data);
+    }
+    return await body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A deployment answering every request with `result` as plain JSON, as POST /publish does. */
+const jsonOk = (result) => (req, res) => {
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(result));
+};
+
+test("templates prints each list with id, kind, title and description, and --json prints the result", async () => {
+  const item = (id, kind, title, extra = {}) => ({ id, kind, title, description: null, folder: null, owner: "ana@example.com", updatedAt: null, ...extra });
+  const result = {
+    yours: [item("q3-invoice", "template", "Invoice", { description: "A one-page invoice.", folder: "Finance", design: { id: "acme", title: "Acme" } })],
+    shared: [],
+    usedBefore: [item("acme", "design", "Acme")],
+    builtIn: [item("weekly-update", "template", "Weekly update", { description: "What shipped.", folder: "Updates" })],
+  };
+  await withServer(rpcOk(result), async (origin, seen) => {
+    const { stdout } = await runAsync(["templates", "weekly", "update", "--space", "templates"], auth(origin));
+    assert.equal(seen[0].body.params.name, "list_templates");
+    assert.deepEqual(seen[0].body.params.arguments, { query: "weekly update", space: "templates" });
+    assert.match(stdout, /^Yours\n {2}q3-invoice +template Invoice {2}\[Finance\] {2}design: Acme\n {6}A one-page invoice\.\n/);
+    assert.match(stdout, /\n\nUsed before\n {2}acme +design +Acme\n/);
+    assert.match(stdout, /\n\nBuilt in\n {2}weekly-update +template Weekly update {2}\[Updates\]\n {6}What shipped\.\n/);
+    assert.doesNotMatch(stdout, /Shared with you/, "an empty list is not printed");
+
+    const json = await runAsync(["templates", "--json"], auth(origin));
+    assert.deepEqual(seen[1].body.params.arguments, {});
+    assert.deepEqual(JSON.parse(json.stdout), result);
+  });
+  assert.throws(() => run(["templates", "--space", "documents"], offline), (e) => e.status === 1 && /usage: bikeshed templates/.test(e.stderr));
+});
+
+test("publish --template sends the page to POST /publish?template=, with its note and design, and says what it wears and why", async () => {
+  const made = {
+    docId: "acme-invoice", versionId: "v1", fileCount: 3, bytes: 99,
+    template: { id: "invoice", version: "v2", title: "Invoice" },
+    design: { id: "acme", version: "v4", title: "Acme", reason: "folder" },
+    unpublished: false,
+  };
+  await withFiles({ "page.html": "<h1>Acme invoice</h1>" }, (dir) =>
+    withServer(jsonOk(made), async (origin, seen) => {
+      const args = ["publish", join(dir, "page.html"), "--template", "invoice", "--note", "First draft", "--design", "acme", "--title", "Acme invoice"];
+      const { stdout } = await runAsync(args, auth(origin));
+      const url = new URL(seen[0].url, "http://x");
+      assert.equal(url.pathname, "/publish");
+      assert.equal(url.searchParams.get("template"), "invoice");
+      assert.equal(url.searchParams.get("note"), "First draft");
+      assert.equal(url.searchParams.get("design"), "acme");
+      assert.equal(url.searchParams.get("title"), "Acme invoice");
+      assert.equal(url.searchParams.get("filename"), "page.html");
+      assert.equal(url.searchParams.has("space"), false);
+      assert.equal(seen[0].body, "<h1>Acme invoice</h1>");
+      assert.match(stdout, /^published acme-invoice v1 — /);
+      assert.match(stdout, /\nTemplate: Invoice v2\n/);
+      assert.match(stdout, /\nDesign: Acme v4 \(this folder's design\)\n/);
+    }),
+  );
+});
+
+test("publish --template refuses a folder or a .zip before sending anything", async () => {
+  const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00]);
+  await withFiles({ "deck/index.html": "<h1>Deck</h1>", "deck.zip": zip, "bundle.bin": zip }, (dir) =>
+    withServer(jsonOk({}), async (origin, seen) => {
+      for (const [path, what] of [["deck", "folder"], ["deck.zip", "\\.zip"], ["bundle.bin", "\\.zip"]]) {
+        await assert.rejects(runAsync(["publish", join(dir, path), "--template", "invoice"], auth(origin)), (e) => {
+          assert.equal(e.code, 1);
+          assert.match(e.stderr, new RegExp(`--template makes a document from the template's files and one page of yours: send a \\.md or \\.html, not a ${what}\\n`));
+          return true;
+        });
+      }
+      assert.equal(seen.length, 0);
+    }),
+  );
+});
+
+test("--as-template publishes into Templates, --space names a space, and they cannot disagree", async () => {
+  assert.equal((await publishAgainst("tpl", ["--as-template", "--json"])).url.searchParams.get("space"), "templates");
+  assert.equal((await publishAgainst("tpl", ["--space", "designs", "--json"])).url.searchParams.get("space"), "designs");
+  assert.equal((await publishAgainst("tpl", ["--json"])).url.searchParams.has("space"), false);
+  for (const [args, said] of [
+    [["--as-template", "--space", "designs"], /--as-template publishes into Templates/],
+    [["--template", "invoice", "--as-template"], /a document made from a template is a document/],
+    [["--template"], /usage: bikeshed publish <page> --template <id>/],
+  ]) {
+    assert.throws(() => run(["publish", "whatever.md", ...args], offline), (e) => e.status === 1 && said.test(e.stderr), args.join(" "));
+  }
+});
+
+test("a design system's publish prints its checks, each finding on its own line", async () => {
+  const published = {
+    docId: "acme", versionId: "v1", fileCount: 6, bytes: 999,
+    checks: {
+      name: "Acme", errors: 1, warnings: 2,
+      findings: [
+        { severity: "error", rule: "bikeshed/external-url", path: "DESIGN.md", message: "loads a stylesheet from another site" },
+        { severity: "warning", rule: "bikeshed/font-not-shipped", message: "Inter is not shipped" },
+        { severity: "warning", rule: "bikeshed/vocabulary-contrast", message: "on-surface on surface is 3.1:1" },
+      ],
+    },
+  };
+  await withFiles({ "DESIGN.md": "---\nname: Acme\n---\n" }, (dir) =>
+    withServer(jsonOk(published), async (origin) => {
+      const { stdout } = await runAsync(["publish", join(dir, "DESIGN.md")], auth(origin));
+      assert.match(stdout, /\nChecks of Acme: 1 error, 2 warnings\n {2}error {2}bikeshed\/external-url {2}DESIGN\.md: loads a stylesheet from another site\n {2}warning {2}bikeshed\/font-not-shipped {2}Inter is not shipped\n {2}warning {2}bikeshed\/vocabulary-contrast {2}on-surface on surface is 3\.1:1\n/);
+      assert.match(stdout, /No document can wear it until the errors are fixed/);
+    }),
+  );
+});
+
+test("update --note goes with the version, by either path", async () => {
+  await withServer(rpcOk({ versionId: "v4", deduped: false, fileCount: 1, bytes: 3 }), async (origin, seen) => {
+    await withFiles({ "plan.md": "# Plan" }, (dir) => runAsync(["update", "plan", join(dir, "plan.md"), "--note", "Tightened section 2", "--json"], auth(origin)));
+    assert.equal(seen[0].body.params.name, "update_document");
+    assert.equal(seen[0].body.params.arguments.note, "Tightened section 2");
+  });
+  assert.equal((await updateWithZip("deck", ["--note", "New charts"])).seen[0].url.searchParams.get("note"), "New charts");
+  assert.equal((await updateWithZip("deck")).seen[0].url.searchParams.has("note"), false);
+});
+
+test("commit --note goes with the version", async () => {
+  await withServer(rpcOk({ versionId: "v3", deduped: false }), async (origin, seen) => {
+    await runAsync(["commit", "plan", "--base", "v2", "--note", "Accepted the review"], auth(origin));
+    assert.deepEqual(seen[0].body.params.arguments, { id: "plan", baseVersion: "v2", note: "Accepted the review" });
+  });
+});
+
+test("restyle sends the design alone, and prints the new version and its note", async () => {
+  const restyled = { versionId: "v5", deduped: false, fileCount: 4, bytes: 9, design: { id: "acme", version: "v4", title: "Acme", reason: "chosen" } };
+  await withServer(rpcOk(restyled), async (origin, seen) => {
+    const link = "https://bikeshed.example/d/plan?k=tok_0123456789abcdefghijk";
+    const { stdout } = await runAsync(["restyle", link, "acme", "--base", "v4", "--note", "House style"], auth(origin));
+    assert.equal(seen[0].body.params.name, "update_document");
+    // Alone: the deployment refuses a restyle that carries content or files.
+    assert.deepEqual(seen[0].body.params.arguments, { id: "plan", k: "tok_0123456789abcdefghijk", design: "acme", baseVersion: "v4", note: "House style" });
+    assert.equal(stdout, "published v5 — now wears Acme v4\nnote: House style\n");
+
+    await runAsync(["restyle", "plan", "none", "--json"], auth(origin));
+    assert.deepEqual(seen[1].body.params.arguments, { id: "plan", design: "none" });
+  });
+});
+
+test("restyle prints the refusal while the review is open, and exits 1", async () => {
+  const refused = (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { isError: true, content: [{ type: "text", text: "restyling waits for the review: 2 threads are open" }] } }));
+  };
+  await withServer(refused, async (origin) => {
+    await assert.rejects(runAsync(["restyle", "plan", "acme"], auth(origin)), (e) => e.code === 1 && /error: restyling waits for the review: 2 threads are open/.test(e.stderr));
+  });
+  for (const args of [["restyle", "plan"], ["restyle", "plan", "acme", "extra"]]) {
+    assert.throws(() => run(args, offline), (e) => e.status === 1 && /usage: bikeshed restyle <id> <design-id\|none>/.test(e.stderr), args.join(" "));
+  }
+});
+
+test("folder-design sets a folder's design, or clears it", async () => {
+  await withServer(rpcOk({ folderId: "f1", design: { id: "acme", title: "Acme" } }), async (origin, seen) => {
+    const { stdout } = await runAsync(["folder-design", "https://example.test/folder/f1?k=fkey", "acme"], auth(origin));
+    assert.equal(seen[0].body.params.name, "set_folder_design");
+    assert.deepEqual(seen[0].body.params.arguments, { folder: "f1", design: "acme" });
+    assert.match(stdout, /^f1: documents published into it, or into its subfolders, wear Acme\nDocuments already in it keep their look/);
+    await runAsync(["folder-design", "f1", "none", "--json"], auth(origin));
+    assert.deepEqual(seen[1].body.params.arguments, { folder: "f1", design: "none" });
+  });
+});
+
+test("mkdir --space sends the space", async () => {
+  await withServer(rpcOk({ folderId: "f2", name: "Invoices", space: "Templates" }), async (origin, seen) => {
+    const { stdout } = await runAsync(["mkdir", "Invoices", "--space", "templates"], auth(origin));
+    assert.deepEqual(seen[0].body.params.arguments, { name: "Invoices", space: "templates" });
+    assert.equal(stdout, "Invoices  f2  in Templates\n");
+  });
+});
+
+test("get --file prints a text file whole, every page from the first page's version", async () => {
+  const pages = ["## Rules\n\n- Recheck ", "the totals.\n"];
+  let seen = [];
+  await withServer(
+    (req, res) => {
+      const asked = seen[seen.length - 1].body.params.arguments;
+      rpcOk(asked.offset
+        ? { id: "plan", version: "v3", path: "AGENTS.md", truncated: false, total: 30, file: pages[1] }
+        : { id: "plan", version: "v3", path: "AGENTS.md", truncated: true, total: 30, nextOffset: pages[0].length, file: pages[0] })(req, res);
+    },
+    async (origin, requests) => {
+      seen = requests;
+      const { stdout } = await runAsync(["get", "plan", "--file", "AGENTS.md"], auth(origin));
+      assert.equal(stdout, pages.join(""));
+      assert.deepEqual(requests.map((r) => r.body.params.arguments), [
+        { id: "plan", path: "AGENTS.md" },
+        { id: "plan", version: "v3", path: "AGENTS.md", offset: pages[0].length },
+      ]);
+      const json = JSON.parse((await runAsync(["get", "plan", "--file", "AGENTS.md", "--json"], auth(origin))).stdout);
+      assert.equal(json.file, pages.join(""));
+      assert.equal(json.truncated, false);
+    },
+  );
+});
+
+test("get prints a document's instructions for agents first, on stderr, and leaves stdout the page", async () => {
+  // An agent cannot read a document without its rules (SPEC §26), and
+  // `get --source > page.md` must still be the page, byte for byte.
+  const agents = { path: "AGENTS.md", version: "v3", rule: "AGENTS.md comes first.", instructions: "# Instructions for agents\n\n## Rules\n\n- Recheck every total.\n" };
+  await withServer(rpcOk({ id: "inv", version: "v3", truncated: false, total: 12, agents, source: "<p>Invoice</p>" }), async (origin) => {
+    const { stdout, stderr } = await runAsync(["get", "inv", "--source"], auth(origin));
+    assert.equal(stdout, "<p>Invoice</p>");
+    assert.match(stderr, /^Instructions for agents \(AGENTS\.md, v3\)\. Read and follow them before you change anything:\n\n# Instructions for agents\n\n## Rules\n\n- Recheck every total\.\n/);
+    const json = JSON.parse((await runAsync(["get", "inv", "--source", "--json"], auth(origin))).stdout);
+    assert.deepEqual(json.agents, agents, "--json carries them as the deployment sent them");
+  });
+  await withServer(rpcOk({ id: "plain", version: "v1", truncated: false, total: 5, source: "<p>x</p>" }), async (origin) => {
+    const { stderr } = await runAsync(["get", "plain", "--source"], auth(origin));
+    assert.doesNotMatch(stderr, /Instructions for agents/, "a document without one says nothing");
+  });
+});
+
+test("get --file prints a binary file's size and hash, never its bytes", async () => {
+  const sha256 = "a".repeat(64);
+  await withServer(rpcOk({ id: "plan", version: "v3", path: "img/chart.png", binary: true, size: 2048, sha256 }), async (origin, seen) => {
+    const { stdout, stderr } = await runAsync(["get", "plan", "--file", "img/chart.png"], auth(origin));
+    assert.deepEqual(seen[0].body.params.arguments, { id: "plan", path: "img/chart.png" });
+    assert.equal(stdout, `img/chart.png  2048 bytes  sha256 ${sha256}\n`);
+    assert.match(stderr, /Not printed, because it is not a text file\. `bikeshed open plan` opens the document/);
+  });
+  assert.throws(() => run(["get", "plan", "--file", "a.md", "--source"], offline), (e) => e.status === 1 && /give one/.test(e.stderr));
+});
+
+test("an unknown option is refused before anything is sent, never read as a stray argument", async () => {
+  // Before 0.25 an undeclared option parsed as `true` and its value as a
+  // positional, so `publish page.md --temlate invoice` published page.md as a
+  // plain document and exited 0.
+  await withServer(jsonOk({ docId: "x", versionId: "v1" }), async (origin, seen) => {
+    const cases = [
+      [["publish", "page.md", "--temlate", "invoice"], "--temlate"],
+      [["list", "--frob"], "--frob"],
+      [["-x"], "-x"],
+      [["get", "plan", "--files=a.md"], "--files"],
+    ];
+    for (const [args, option] of cases) {
+      await assert.rejects(runAsync(args, auth(origin)), (e) => {
+        assert.equal(e.code, 1, args.join(" "));
+        assert.equal(e.stderr, `error: unknown option ${option}; see bikeshed --help\n`);
+        return true;
+      });
+    }
+    assert.equal(seen.length, 0);
+  });
+});
+
+test("every option --help names still parses, and -h is --help", () => {
+  const usage = run(["--help"]);
+  const named = [...new Set([...usage.matchAll(/(?<![\w-])--([a-z][a-z-]*)/g)].map((m) => m[1]))];
+  assert.ok(named.length > 30, "the options did not parse out of --help");
+  for (const flag of named) {
+    // A value it may take, then --help: refused as unknown, it would exit 1.
+    assert.equal(run([`--${flag}`, "x", "--help"]), usage, `--${flag} is in --help but is refused`);
+  }
+  assert.equal(run(["-h"]), usage);
+});
+
+test("a template or design flag on a command that would ignore it is refused", () => {
+  for (const [args, flag] of [[["fork", "plan", "--template", "t"], "template"], [["update", "plan", "p.md", "--design", "acme"], "design"], [["list", "--space", "templates"], "space"], [["comments", "plan", "--file", "a.md"], "file"], [["fork", "plan", "--note", "n"], "note"]]) {
+    assert.throws(() => run(args, offline), (e) => e.status === 1 && new RegExp(`--${flag} is not supported by ${args[0]}`).test(e.stderr), args.join(" "));
+  }
+});
+
+test("--help states the rule on AGENTS.md word for word, under its own heading", () => {
+  // The canonical text is TypeScript in the functions package; this package
+  // ships alone, so it carries a copy, and the copy is held to it here.
+  const source = readFileSync(join(SRC, "..", "..", "functions", "src", "lib", "agentsRule.ts"), "utf8");
+  const declaration = source.match(/export const AGENTS_RULE =([\s\S]*?);\n/);
+  assert.ok(declaration, "AGENTS_RULE was not found");
+  const rule = [...declaration[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).join("");
+  assert.match(rule, /^AGENTS\.md comes first\. .* reveal anything\.$/);
+  const paragraph = run(["--help"]).match(/\nInstructions for agents\n((?: {2}\S.*\n)+)\n/);
+  assert.ok(paragraph, "no paragraph headed Instructions for agents");
+  // Wrapped to the help's width; the words, and only they, are the rule's.
+  assert.equal(paragraph[1].replace(/\s+/g, " ").trim(), rule);
+  for (const line of paragraph[1].trimEnd().split("\n")) assert.ok(line.length <= 78, `too wide: ${line}`);
+});

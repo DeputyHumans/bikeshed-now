@@ -105,9 +105,12 @@ export async function uploadFile(origin, token, path, options = {}) {
 /**
  * Upload bytes as if they were a file of that name: a page, or a `.zip` of a
  * folder. With `merge`, the zip holds loose files to lay over the current
- * version of `update`, each replacing the file of its name (SPEC §2).
+ * version of `update`, each replacing the file of its name (SPEC §2). With
+ * `template`, the page becomes the page of a document made from that template;
+ * `space` publishes into Templates or Design systems; `design` dresses a new
+ * document; `note` is the version's line in its history (SPEC §25, §26).
  */
-export async function uploadBytes(origin, token, bytes, filename, { title, folder, id, update, k, base, merge, media = [], have = [] } = {}) {
+export async function uploadBytes(origin, token, bytes, filename, { title, folder, id, update, k, base, merge, note, design, template, space, media = [], have = [] } = {}) {
   const params = new URLSearchParams({ filename });
   if (title) params.set("title", title);
   if (folder) params.set("folderId", folder);
@@ -116,6 +119,10 @@ export async function uploadBytes(origin, token, bytes, filename, { title, folde
   if (k) params.set("k", k);
   if (base) params.set("baseVersion", base);
   if (merge) params.set("merge", "1");
+  if (note) params.set("note", note);
+  if (design) params.set("design", design);
+  if (template) params.set("template", template);
+  if (space) params.set("space", space);
   // Large media sent through sessions, and files the document already stores (SPEC §24).
   for (const stagingId of media) params.append("media", stagingId);
   for (const kept of have) params.append("have", kept);

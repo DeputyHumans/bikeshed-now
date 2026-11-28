@@ -105,6 +105,29 @@ bikeshed lineage build-estimate-x7k2p9
 
 `lineage` shows each original you can open, nearest first, and whether the nearest has changed since you forked it. On a document you own it also counts its forks. The author of what you fork sees that it was forked — a count, never who.
 
+## Templates and designs
+
+`bikeshed templates [query]` lists what you can start from: your own templates and design systems, those shared with you, those you have used before, and the built-in ones, each with its id, kind and description. `--space templates` or `--space designs` lists one kind.
+
+```bash
+bikeshed templates invoice
+bikeshed get <template-id>          # its brief: how to write a document from it
+bikeshed publish page.html --template <template-id> --title "Acme invoice"
+# published acme-invoice v1 — https://bikeshed.now/d/acme-invoice
+# Template: Invoice v2
+# Design: Acme v4 (this folder's design)
+```
+
+`--template` sends one `.md` or `.html` as the page of a document made from that template, which brings every other file; a folder or a `.zip` is refused. `--design <id|none>` chooses the design system a new document wears. Without it the document takes its folder's design, else its template's, and the output says which and why. `--as-template` publishes a page or a folder as a template, into Templates. A `DESIGN.md`, or a folder with one at its root, publishes as a design system, and the output lists its checks, one finding to a line.
+
+A design never changes what is already made. `bikeshed restyle <id> <design|none>` publishes a new version with only its design changed; like `commit`, it waits until the review's threads are resolved, and prints the refusal when they are not. `bikeshed folder-design <folder> <design|none>` sets the design that documents published into a folder wear from then on, its subfolders too. `bikeshed mkdir <name> --space templates`, or `--space designs`, makes a folder in that space.
+
+`bikeshed get <id> --file AGENTS.md` prints one file of a version. A file that is not text prints its size and SHA-256 instead.
+
+`--note "<line>"` on `publish`, `update`, `commit` or `restyle` says what the version is, in one line of up to 200 characters, shown wherever the version is listed.
+
+From `bikeshed-now` 0.25.0 an option the CLI does not know is refused. Before, it was read as `true` and its value as one more argument, so a misspelt flag could publish the wrong thing and still succeed.
+
 ## Manage access and folders
 
 `bikeshed access document <id>` and `bikeshed access folder <id>` show the owner, direct grants, inherited grants and effective membership. Add or change a direct role with `--add email@example.com,team:design --role editor`; revoke with `--remove email@example.com`. All four roles are supported. The owner cannot be removed, and inherited grants must be changed at their source. Newly effective readers receive an invitation when email is enabled.
