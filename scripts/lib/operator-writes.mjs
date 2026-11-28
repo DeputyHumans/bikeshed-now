@@ -107,6 +107,8 @@ export async function commitOperatorVersion(db, docRef, input, timestamp, delete
       docId: docRef.id, title: input.title, slug: input.slug,
       ...(snap.exists ? {} : { ownerUid: null, ownerEmail: input.ownerEmail, createdAt: timestamp, visibility: 'private', publicEdit: false, folderId: null }),
       ...grants, ...membership, currentVersion: versionId, liveEpoch, draft: deleteField(), trusted: true, updatedAt: timestamp,
+      // What the manifest says the item is: a template or design system, and a built-in's category (SPEC §26).
+      ...(input.extra ?? {}),
       // Counted as every other publish counts, so withdraw-version's
       // decrement has something to take back.
       stats: { commits: FieldValue.increment(1) },

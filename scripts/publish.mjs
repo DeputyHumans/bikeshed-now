@@ -55,6 +55,21 @@ const CLIENT = "bikeshed-scripts/0.1.0";
  * bytes and therefore a different content hash, breaking idempotency between
  * the CLI and the app.
  */
+async function loadDesignBundle() {
+  const path = join(REPO_ROOT, "functions", "lib", "lib", "design", "bundle.js");
+  if (!existsSync(path)) fail("functions/lib is missing: run `npm --prefix functions run build` first");
+  return import(path);
+}
+
+/** What the version says it is, as the server takes it (functions/src/lib/describe.ts). */
+async function describeOf(kind, format, files, entry, sourceEntry) {
+  if (kind === "design") return {};
+  const { describePage } = await import(join(REPO_ROOT, "functions", "lib", "lib", "describe.js"));
+  const page = files.find((f) => f.rel === (format === "markdown" ? sourceEntry : entry));
+  const description = page ? describePage(format, page.data.toString("utf8")) : undefined;
+  return description ? { description } : {};
+}
+
 async function loadTheme() {
   const path = join(REPO_ROOT, "functions", "lib", "lib", "markdown", "theme.js");
   if (!existsSync(path)) fail("functions/lib is missing: run `npm --prefix functions run build` first");
@@ -96,7 +111,9 @@ const USAGE = `publish.mjs — publish a bundle directory as a new version
 
   node scripts/publish.mjs --doc <docId> [options]
 
-  --doc <docId>        required
+  --doc <docId>        required, unless --from names a manifest with a slug
+  --from <path>        a content folder holding manifest.json and bundle/, such
+                       as content/templates/sell-and-bill/invoice
   --dir <path>         bundle directory (default: content/<docId>/bundle)
   --entry <file>       entry file (default: manifest, else index.html/index.md)
   --title <text>       document title (default: manifest)
@@ -118,6 +135,7 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
 
   const { values } = parse({
     doc: { type: "string" },
+    from: { type: "string" },
     dir: { type: "string" },
     entry: { type: "string" },
     owner: { type: "string" },
@@ -131,18 +149,21 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
   }, { usage: USAGE });
 
   const dry = values["dry-run"];
-  const docId = values.doc;
+  const from = values.from ? (isAbsolute(values.from) ? values.from : join(REPO_ROOT, values.from)) : null;
+  const fromManifest = from && existsSync(join(from, "manifest.json")) ? JSON.parse(readFileSync(join(from, "manifest.json"), "utf8")) : null;
+  const docId = values.doc ?? fromManifest?.slug;
   if (!docId) fail("--doc <docId> is required");
 
   // Seeds the project-id cache from .firebaserc. Needs no credentials.
   getProjectId(values.project);
 
-  const manifestPath = join(REPO_ROOT, "content", docId, "manifest.json");
+  const manifestPath = from ? join(from, "manifest.json") : join(REPO_ROOT, "content", docId, "manifest.json");
   const manifest = existsSync(manifestPath)
     ? JSON.parse(readFileSync(manifestPath, "utf8"))
     : {};
+  const kind = manifest.kind === "design" || manifest.kind === "template" ? manifest.kind : null;
 
-  const dirArg = values.dir ?? join("content", docId, "bundle");
+  const dirArg = values.dir ?? (from ? join(from, "bundle") : join("content", docId, "bundle"));
   const bundleDir = isAbsolute(dirArg) ? dirArg : join(REPO_ROOT, dirArg);
 
   const slug = manifest.slug ?? docId;
@@ -188,7 +209,33 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
   let sourceEntry;
   let format = "html";
   let rendererVersion;
-  if (/\.(md|markdown)$/i.test(entry)) {
+  let design;
+  let designOf;
+  let designDescription;
+  // A design system is compiled exactly as the server compiles one (SPEC §25).
+  if (kind === "design") {
+    const { compileDesignBundle } = await loadDesignBundle();
+    const made = await compileDesignBundle({ files, fallbackTitle: title ?? docId });
+    if ("error" in made) fail(`not a design system: ${made.error}`);
+    if (made.design.errors > 0) fail(`${made.design.name} has ${made.design.errors} error(s); run tools/design-preview.mjs on it`);
+    files = made.files;
+    storedEntry = made.entry;
+    sourceEntry = made.sourceEntry;
+    design = made.design;
+    designDescription = made.description;
+    title = title ?? made.title;
+  }
+  // A template wears its default design: that design's compiled files, as it would get them applied (SPEC §26).
+  if (kind === "template" && manifest.design) {
+    const designDir = join(REPO_ROOT, "content", "designs", manifest.design);
+    const designManifest = JSON.parse(readFileSync(join(designDir, "manifest.json"), "utf8"));
+    const { compileDesignBundle } = await loadDesignBundle();
+    const made = await compileDesignBundle({ files: hashBundle(join(designDir, "bundle")).files.map((f) => ({ rel: f.rel, data: readFileSync(f.abs) })), fallbackTitle: designManifest.title });
+    if ("error" in made) fail(`its design ${manifest.design} is not a design system: ${made.error}`);
+    files = [...files.filter((f) => !f.rel.startsWith("_design/")), ...made.compiled.output];
+    designOf = { id: designManifest.slug, title: made.design.name };
+  }
+  if (kind !== "design" && /\.(md|markdown)$/i.test(entry)) {
     const { renderMarkdown, titleFromMarkdown } = await loadRenderer();
     const source = files.find((f) => f.rel === entry);
     if (!source) fail(`entry not found in the bundle: ${entry}`);
@@ -284,10 +331,18 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
     baseVersion: before.data()?.currentVersion ?? null,
     ownerEmail, title, slug, viewers, editors,
     label: values.label ?? manifest.label,
+    ...(kind || manifest.builtin ? {
+      extra: {
+        ...(kind ? { kind } : {}),
+        ...(manifest.builtin === true ? { builtin: true, category: manifest.category ?? null } : {}),
+      },
+    } : {}),
     version: {
       entry: storedEntry, format,
       ...(sourceEntry ? { sourceEntry } : {}),
       ...(rendererVersion ? { rendererVersion } : {}),
+      ...(design ? { design } : {}),
+      ...(designDescription ? { description: designDescription } : await describeOf(kind, format, files, storedEntry, sourceEntry)),
       layout: "blobs",
       files: listing.map((f) => f.rel),
       hashes: listing.map((f) => f.sha256),
@@ -302,6 +357,11 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
     return;
   }
   await finishOperatorReplacement(docId, result, { bucket, project: values.project });
+  if (designOf) {
+    // Which design the template wears, where no reader can read it, as the server keeps it (SPEC §25).
+    const current = (await db.collection("docs").doc(designOf.id).get()).data()?.currentVersion ?? "v1";
+    await db.collection("bindings").doc(docId).set({ design: { ...designOf, version: current, reason: "chosen" }, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
   console.log(`  published ${docId} ${result.versionId} (currentVersion=${result.versionId}, ${result.existed ? "updated" : "created"}).`);
 
 }

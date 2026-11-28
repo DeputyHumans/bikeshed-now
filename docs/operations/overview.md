@@ -239,6 +239,16 @@ Each `url` it returns must end in the id you asked for. A taken id gets a suffix
 
 To publish a change, `bikeshed update docs content/docs/bundle/index.html`, or the same for `docs-developers`; identical bytes publish nothing.
 
+**The built-in catalogue**, `content/designs/` and `content/templates/`, is what every account sees under Built in (SPEC §26). Build the functions first, since designs are compiled by them, then dry-run and publish it, designs first:
+
+```bash
+npm --prefix functions run build
+node scripts/publish-catalogue.mjs --account you@example.com --dry-run
+node scripts/publish-catalogue.mjs --account you@example.com --owner you@example.com
+```
+
+It prints, at the end, the command that makes each item public, to run as its owner: an item is listed for every account only once it is public. An unchanged item is a no-op, so rerun it after any change to the catalogue.
+
 **The embed guide**, `content/docs-embed`, has no redirect: it is filed in the deployment's public Docs folder, beside the others, and both guides link to `/d/docs-embed`. Publish it into that folder, then make it public itself, so it stays readable if it is ever moved:
 
 ```bash
