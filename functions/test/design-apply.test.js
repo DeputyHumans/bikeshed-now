@@ -226,6 +226,42 @@ test("a preview shows a document in a design, or a design with an unsaved edit, 
   assert.equal(w.store.get("docs/acme").currentVersion, "v1");
 });
 
+test("a document keeps its design through every update, its page alone or a whole bundle", async () => {
+  // A design is changed by a restyle and nothing else (§25), so an update
+  // that does not mention one keeps it, rendered and carried.
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "acme" });
+  const css = () => filesOf(w, made.docId).includes("_design/design.css");
+  const linked = () => /<link rel="stylesheet" href="_design\/design\.css">/.test(page(w, made.docId));
+
+  await w.call("update_document", { id: made.docId, content: "# Q3 plan\n\nShip the invoice and quote templates.\n" });
+  assert.ok(css() && linked(), "a page sent alone keeps the design");
+
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const AdmZip = require("adm-zip");
+  const z = new AdmZip();
+  z.addFile("index.md", Buffer.from("# Q3 plan\n\nA whole new bundle.\n"));
+  const zip = z.toBuffer();
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const current = w.store.get(`docs/${made.docId}`).currentVersion;
+  const res = await withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () =>
+    invoke(createDoc, { headers: { cookie: "__session=o", "content-type": "application/octet-stream" }, query: { filename: "plan.zip", update: made.docId, baseVersion: current }, rawBody: zip, body: zip })));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.match(page(w, made.docId), /A whole new bundle/);
+  assert.ok(css() && linked(), "a whole bundle without _design/ keeps the design too");
+});
+
+test("every write names the instructions for agents it was made with", async () => {
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, files: [{ path: "AGENTS.md", content: "# Instructions for agents\n\n## Rules\n\n- Keep the rollback section current.\n" }] });
+  assert.deepEqual(made.instructions, { path: "AGENTS.md", version: "v1" });
+  const updated = await w.call("update_document", { id: made.docId, content: "# Q3 plan\n\nShip it.\n" });
+  assert.deepEqual(updated.instructions, { path: "AGENTS.md", version: "v2" });
+  const plain = await w.call("publish_document", { title: "Plain", content: MEMO });
+  assert.equal(plain.instructions, undefined, "a document with none names none");
+});
+
 test("a design system wears no design, and a restyle is sent alone", async () => {
   const w = await withAcme();
   await assert.rejects(w.call("update_document", { id: "acme", design: "acme" }), /always shown in itself/);

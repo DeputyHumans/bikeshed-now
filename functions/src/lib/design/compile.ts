@@ -15,7 +15,8 @@ import type { DesignSystemState, Finding } from "./types";
 export const DESIGN_COMPILER_VERSION = 1;
 
 export const DESIGN_SOURCE = "DESIGN.md";
-export const DESIGN_DIR = "_design";
+export { DESIGN_DIR } from "../markdown/theme";
+import { DESIGN_DIR } from "../markdown/theme";
 export const DESIGN_CSS = "_design/design.css";
 export const VOICE_SOURCE = "VOICE.md";
 export const AGENTS_SOURCE = "AGENTS.md";

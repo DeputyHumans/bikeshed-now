@@ -19,8 +19,9 @@
 
 export const MARKDOWN_THEME_ID = "bshd-md-theme";
 
-/** Where a document that wears a design keeps it, from its root (§25). */
-export const DESIGN_STYLESHEET = "_design/design.css";
+/** The folder a document that wears a design keeps it in, and its stylesheet, from its root (§25). */
+export const DESIGN_DIR = "_design";
+export const DESIGN_STYLESHEET = `${DESIGN_DIR}/design.css`;
 
 /** The design's stylesheet as the page at `entry` links it: relative, so a download keeps it. */
 export function designHref(entry: string): string {

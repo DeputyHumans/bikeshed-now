@@ -8,6 +8,15 @@ export const AGENTS_FILE = "AGENTS.md";
 /** The most of an AGENTS.md handed out at once: it is meant to be short, and is never paged. */
 export const INSTRUCTIONS_LIMIT = 20_000;
 
+/**
+ * The instructions a version was made under, named in every write's result
+ * (§26), from the files in hand: no read. A version without a root
+ * `AGENTS.md` names none.
+ */
+export function instructionsOf(files: ReadonlyArray<{ rel: string }>, version: string): { instructions?: { path: string; version: string } } {
+  return files.some((f) => f.rel === AGENTS_FILE) ? { instructions: { path: AGENTS_FILE, version } } : {};
+}
+
 export interface Instructions {
   path: string;
   version: string;

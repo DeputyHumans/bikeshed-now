@@ -35,6 +35,7 @@ import {
 import { syncPublicProjection } from "./publicdoc";
 import { anyOpenThread, pendingSuggestions, pendingSuggestionsMessage } from "./review";
 import { clearReceipt, freshReceiptId, readReceipt, recordReceipt } from "./transaction-receipts";
+import { instructionsOf } from "./instructions";
 
 /**
  * The browser's editor and the agent surface both change a document through
@@ -565,7 +566,7 @@ export async function commitDraft(args: {
     return {
       status: 200,
       // No `changes`: an identical commit changes nothing, and `deduped` says so.
-      body: { versionId: dup.id, contentHash: String(dup.data()?.contentHash), fileCount, bytes, deduped: true },
+      body: { versionId: dup.id, contentHash: String(dup.data()?.contentHash), fileCount, bytes, deduped: true, ...instructionsOf(files, dup.id) },
     };
   }
 
@@ -672,6 +673,6 @@ export async function commitDraft(args: {
   await removeDraftSnapshot(docId, draft);
   await retireLiveSession(db, docId, retiredEpoch);
 
-  return { status: 200, body: { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}) } };
+  return { status: 200, body: { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(files, versionId) } };
 
 }

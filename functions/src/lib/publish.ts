@@ -50,7 +50,7 @@ import { safeBundleRelPath, type BundleEntry, type ExtractedBundle } from "./bun
 import { resolveLoose } from "./files";
 import { HEAD_SCAN_BYTES, titleFromHtml } from "./head";
 import { renderMarkdown, titleFromMarkdown } from "./markdown/render";
-import { DESIGN_STYLESHEET, designHref } from "./markdown/theme";
+import { DESIGN_DIR, DESIGN_STYLESHEET, designHref } from "./markdown/theme";
 import {
   computeDocMembership,
   slugify,
@@ -92,7 +92,8 @@ import { credentialRefusal } from "./credentials";
 import { describePage } from "./describe";
 import { copyFilesInto, type ForkBucket } from "./fork";
 import type { DesignBinding } from "./design/apply";
-import type { VersionFile } from "./storage";
+import { isStoredLayout, type VersionFile } from "./storage";
+import { instructionsOf } from "./instructions";
 
 type Db = admin.firestore.Firestore;
 
@@ -127,7 +128,7 @@ export interface CompiledBundle {
  * title over `compiled.title`.
  */
 export function compileBundle(
-  extracted: { files: BundleEntry[]; entry: string; format: "html" | "markdown" },
+  extracted: { files: BundleEntry[]; entry: string; format: "html" | "markdown"; designed?: boolean },
   fallbackTitle: string,
 ): CompiledBundle {
   const files: BundleFile[] = extracted.files.map((f) => ({
@@ -149,8 +150,9 @@ export function compileBundle(
   const title = titleFromMarkdown(markdown, fallbackTitle);
   const htmlRel = extracted.entry.replace(/\.(md|markdown)$/i, ".html");
   const entry = htmlRel === extracted.entry ? "index.html" : htmlRel;
-  // A document that carries a design's stylesheet wears it (§25).
-  const designed = files.some((f) => f.rel === DESIGN_STYLESHEET);
+  // A document that carries a design's stylesheet wears it (§25): one in the
+  // upload, or, for a revision, one the version it makes will carry.
+  const designed = extracted.designed ?? files.some((f) => f.rel === DESIGN_STYLESHEET);
   const rendered = renderMarkdown(markdown, { title, ...(designed ? { designHref: designHref(entry) } : {}) });
 
   const withHtml = files.filter((f) => f.rel !== entry);
@@ -215,13 +217,15 @@ export function compileRevision(
   extracted: ExtractedBundle,
   fallbackTitle: string,
   maxBytes: number,
+  /** For an archive: whether the version will carry a design's stylesheet the archive does not bring. */
+  designed?: boolean,
 ): CompiledBundle | { error: string } {
   if (extracted.format !== base.format) {
     return {
       error: `this document is ${FORMAT_NAME[base.format]}, so an update to it cannot be ${FORMAT_NAME[extracted.format]}`,
     };
   }
-  if (extracted.archive) return withinCap(compileBundle({ ...extracted, format: extracted.format }, fallbackTitle), maxBytes);
+  if (extracted.archive) return withinCap(compileBundle({ ...extracted, format: extracted.format, ...(designed ? { designed } : {}) }, fallbackTitle), maxBytes);
 
   const sent = extracted.files.find((f) => f.rel === extracted.entry);
   return compileOverlay(base, [{ rel: pagePath(base), data: sent?.data ?? Buffer.alloc(0) }], fallbackTitle, maxBytes);
@@ -254,8 +258,11 @@ export function compileOverlay(
   const found = overlay.find((f) => f.rel === at);
   if (found && !inHand(found)) return { error: `${at} is the page, and the page goes up with the upload, not on its own` };
   const page = found && inHand(found) ? found : null;
+  // A design is changed by a restyle alone (§25): a page laid over a version
+  // that carries the design's stylesheet is rendered wearing it.
+  const designed = [...base.files, ...overlay].some((f) => f.rel === DESIGN_STYLESHEET);
   const compiled: CompiledBundle = page
-    ? compileBundle({ files: [{ rel: at, data: page.data }], entry: at, format: base.format }, fallbackTitle)
+    ? compileBundle({ files: [{ rel: at, data: page.data }], entry: at, format: base.format, designed }, fallbackTitle)
     : {
         files: [],
         entry: base.entry,
@@ -354,10 +361,14 @@ export async function reviseDocument(args: {
     ...(sourceEntry ? { sourceEntry } : {}),
     ...(typeof v.rendererVersion === "string" ? { rendererVersion: v.rendererVersion } : {}),
     ...(typeof v.description === "string" ? { description: v.description } : {}),
-    // An archive replaces everything, so the base's files are not needed for it.
-    // Otherwise they are carried: named, for a stored version, and read once
-    // for a version from before files were stored once (SPEC §4).
-    files: extracted?.archive ? [] : await baseFilesOf(docRef.id, baseVersion, v),
+    // Carried: named, for a stored version, and read once for a version from
+    // before files were stored once (SPEC §4). An archive replaces everything
+    // but the document's design, which only a restyle changes (§25), so of the
+    // base it needs only that; a version from before files were stored once
+    // has none, and is not read for it.
+    files: extracted?.archive
+      ? isStoredLayout(v) ? (await baseFilesOf(docRef.id, baseVersion, v)).filter((f) => f.rel.startsWith(`${DESIGN_DIR}/`)) : []
+      : await baseFilesOf(docRef.id, baseVersion, v),
   };
 
   let compiled: CompiledBundle | { error: string };
@@ -389,7 +400,11 @@ export async function reviseDocument(args: {
       ? await reviseDesign(docRef.id, { ...base, files: [] }, sent.files, args.title)
       : await reviseDesign(docRef.id, base, [{ rel: "DESIGN.md", data: sent.files.find((f) => f.rel === sent.entry)?.data ?? Buffer.alloc(0) }], args.title);
   } else {
-    compiled = compileRevision(base, extracted as ExtractedBundle, args.title, MAX_VERSION_BYTES);
+    const sent = extracted as ExtractedBundle;
+    // The design an archive leaves out is kept; one it brings is its own.
+    const kept = sent.archive && !sent.files.some((f) => f.rel.startsWith(`${DESIGN_DIR}/`)) ? base.files : [];
+    compiled = compileRevision(base, sent, args.title, MAX_VERSION_BYTES, kept.some((f) => f.rel === DESIGN_STYLESHEET));
+    if (!("error" in compiled) && kept.length > 0) compiled = { ...compiled, files: [...compiled.files, ...kept] };
     if (!("error" in compiled)) compiled = withExtra(compiled, args.extra ?? []);
     if (!("error" in compiled)) compiled = withinCap(compiled, MAX_VERSION_BYTES);
   }
@@ -549,6 +564,8 @@ export interface PublishResult {
   bytes: number;
   format: "html" | "markdown";
   changes: FileChanges;
+  /** The `AGENTS.md` it was made with, when it has one (§26). */
+  instructions?: { path: string; version: string };
 }
 
 /**
@@ -665,6 +682,7 @@ export async function publishNewDocument(
     bytes,
     format: compiled.format,
     changes: { changed: fileCount, unchanged: 0, removed: 0 },
+    ...instructionsOf(compiled.files, versionId),
   };
 }
 
@@ -680,6 +698,8 @@ export interface UpdateResult {
   placed?: Array<{ sent: string; at: string; added?: true }>;
   /** For a design system: how its checks came out, so whoever sent it can fix and send again (§25). */
   checks?: ReturnType<typeof designResult>["checks"];
+  /** The `AGENTS.md` the version holds, the one the next change is made under (§26). */
+  instructions?: { path: string; version: string };
 }
 
 /**
@@ -728,6 +748,7 @@ export async function commitNewVersion(args: {
       bytes,
       // No `changes`: an identical update changes nothing, and `deduped` says so.
       deduped: true,
+      ...instructionsOf(compiled.files, dup.id),
     };
   }
 
@@ -807,7 +828,7 @@ export async function commitNewVersion(args: {
   await removeDraftSnapshot(docRef.id, replacedDraft);
   await retireLiveSession(db, docRef.id, retiredEpoch);
 
-  return { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}) };
+  return { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(compiled.files, versionId) };
 
   async function mintVersion(tx: admin.firestore.Transaction): Promise<void> {
     const vRef = versionsRef.doc(versionId);
