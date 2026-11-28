@@ -1,0 +1,180 @@
+/* Compiled by Bikeshed from a DESIGN.md. Change the design and restyle, rather than this file. */
+
+@font-face {
+  font-family: "Acme Sans";
+  src: url("fonts/AcmeSans-Regular.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --color-primary: #1a4d8f;
+  --color-on-primary: #ffffff;
+  --color-secondary: #e4572e;
+  --color-on-secondary: #000000;
+  --color-tertiary: #e4572e;
+  --color-neutral: #7f848a;
+  --color-surface: #ffffff;
+  --color-on-surface: #17202b;
+  --color-surface-variant: #f5f5f5;
+  --color-on-surface-variant: #6f757c;
+  --color-outline: #c9d1db;
+  --color-error: #b3261e;
+  --font-body: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-headline: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display-lg: var(--font-headline);
+  --text-display-lg: 44px;
+  --leading-display-lg: 1.15;
+  --tracking-display-lg: -0.022em;
+  --font-weight-display-lg: 650;
+  --type-display-lg: 650 44px/1.15 var(--font-headline);
+  --font-display-md: var(--font-headline);
+  --text-display-md: 38px;
+  --leading-display-md: 1.15;
+  --tracking-display-md: -0.021em;
+  --font-weight-display-md: 650;
+  --type-display-md: 650 38px/1.15 var(--font-headline);
+  --font-display-sm: var(--font-headline);
+  --text-display-sm: 34px;
+  --leading-display-sm: 1.2;
+  --tracking-display-sm: -0.02em;
+  --font-weight-display-sm: 650;
+  --type-display-sm: 650 34px/1.2 var(--font-headline);
+  --font-headline-lg: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-headline-lg: 32px;
+  --leading-headline-lg: 1.2;
+  --tracking-headline-lg: -0.02em;
+  --font-weight-headline-lg: 650;
+  --type-headline-lg: 650 32px/1.2 "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-headline-md: var(--font-headline);
+  --text-headline-md: 24.8px;
+  --leading-headline-md: 1.25;
+  --tracking-headline-md: -0.011em;
+  --font-weight-headline-md: 650;
+  --type-headline-md: 650 24.8px/1.25 var(--font-headline);
+  --font-headline-sm: var(--font-headline);
+  --text-headline-sm: 20px;
+  --leading-headline-sm: 1.25;
+  --tracking-headline-sm: -0.011em;
+  --font-weight-headline-sm: 650;
+  --type-headline-sm: 650 20px/1.25 var(--font-headline);
+  --font-title-lg: var(--font-headline);
+  --text-title-lg: 20px;
+  --leading-title-lg: 1.3;
+  --tracking-title-lg: -0.005em;
+  --font-weight-title-lg: 650;
+  --type-title-lg: 650 20px/1.3 var(--font-headline);
+  --font-title-md: var(--font-headline);
+  --text-title-md: 17px;
+  --leading-title-md: 1.35;
+  --tracking-title-md: 0em;
+  --font-weight-title-md: 650;
+  --type-title-md: 650 17px/1.35 var(--font-headline);
+  --font-title-sm: var(--font-headline);
+  --text-title-sm: 15px;
+  --leading-title-sm: 1.35;
+  --tracking-title-sm: 0em;
+  --font-weight-title-sm: 650;
+  --type-title-sm: 650 15px/1.35 var(--font-headline);
+  --font-body-lg: var(--font-body);
+  --text-body-lg: 19px;
+  --leading-body-lg: 1.6;
+  --tracking-body-lg: 0em;
+  --font-weight-body-lg: 400;
+  --type-body-lg: 400 19px/1.6 var(--font-body);
+  --font-body-md: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-body-md: 16px;
+  --leading-body-md: 1.55;
+  --tracking-body-md: 0em;
+  --font-weight-body-md: 400;
+  --type-body-md: 400 16px/1.55 "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-feature-body-md: "tnum" 1;
+  --font-body-sm: var(--font-body);
+  --text-body-sm: 15px;
+  --leading-body-sm: 1.55;
+  --tracking-body-sm: 0em;
+  --font-weight-body-sm: 400;
+  --type-body-sm: 400 15px/1.55 var(--font-body);
+  --font-label-lg: var(--font-body);
+  --text-label-lg: 15px;
+  --leading-label-lg: 1.4;
+  --tracking-label-lg: 0.005em;
+  --font-weight-label-lg: 600;
+  --type-label-lg: 600 15px/1.4 var(--font-body);
+  --font-label-md: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-label-md: 13px;
+  --leading-label-md: 1.4;
+  --tracking-label-md: 0.01em;
+  --font-weight-label-md: 600;
+  --type-label-md: 600 13px/1.4 "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-label-sm: var(--font-body);
+  --text-label-sm: 12px;
+  --leading-label-sm: 1.35;
+  --tracking-label-sm: 0.02em;
+  --font-weight-label-sm: 600;
+  --type-label-sm: 600 12px/1.35 var(--font-body);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 40px;
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --ease-standard: ease-out;
+  --color-dark-primary: #9dc1ff;
+  --color-dark-on-primary: #0b2547;
+  --color-dark-surface: #10161e;
+  --color-dark-on-surface: #e7ecf2;
+  --rounded-sm: 4px;
+  --rounded-md: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-primary: #9dc1ff;
+    --color-on-primary: #0b2547;
+    --color-secondary: #e4572e;
+    --color-on-secondary: #000000;
+    --color-tertiary: #e4572e;
+    --color-neutral: #868c93;
+    --color-surface: #10161e;
+    --color-on-surface: #e7ecf2;
+    --color-surface-variant: #1a2028;
+    --color-on-surface-variant: #959ba1;
+    --color-outline: #323840;
+    --color-error: #f2b8b5;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    --color-primary: #1a4d8f;
+    --color-on-primary: #ffffff;
+    --color-secondary: #e4572e;
+    --color-on-secondary: #000000;
+    --color-tertiary: #e4572e;
+    --color-neutral: #7f848a;
+    --color-surface: #ffffff;
+    --color-on-surface: #17202b;
+    --color-surface-variant: #f5f5f5;
+    --color-on-surface-variant: #6f757c;
+    --color-outline: #c9d1db;
+    --color-error: #b3261e;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+  }
+}
