@@ -495,6 +495,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     ...told,
     ...(dressed.binding ? { design: dressed.binding } : {}),
     ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
+    ...(dressed.missing ? { designMissing: dressed.missing } : {}),
   });
 });
 

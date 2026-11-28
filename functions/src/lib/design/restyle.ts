@@ -13,6 +13,7 @@ import { safeBundleRelPath } from "../bundle";
 import {
   contentBucket,
   dressBundle,
+  linksDesign,
   readBinding,
   readDesign,
   resolveDesign,
@@ -44,6 +45,19 @@ export interface DressedNew {
   binding: DesignBinding | null;
   /** Why a design that would have applied did not: a page that sets its own styles. */
   passedOver?: string;
+  /** A page that links the design's stylesheet with no design behind it, so it shows unstyled. */
+  missing?: string;
+}
+
+/** Said when a page links `_design/design.css` and nothing puts one there (§25). */
+export const DESIGN_MISSING =
+  "this page links _design/design.css, but no design is behind it, so it shows unstyled: publish it with design, file it in a folder that has one, or restyle it with update_document design";
+
+/** Whether a new page links the design's stylesheet and the bundle brings none. */
+function linksMissing(compiled: CompiledBundle): boolean {
+  if (compiled.format !== "html" || compiled.files.some((f) => f.rel.startsWith("_design/"))) return false;
+  const page = compiled.files.find((f) => f.rel === compiled.entry);
+  return !!page && inHand(page) && linksDesign(page.data.toString("utf8"));
 }
 
 /**
@@ -61,7 +75,7 @@ export async function designForNew(
   if (compiled.design) return { compiled, copies: [], binding: null };
   const pick = await resolveDesign(db, caller, { chosen: input.chosen, folderId: input.folderId, template: input.template });
   if ("status" in pick) return pick;
-  if (!pick.design) return { compiled, copies: [], binding: null };
+  if (!pick.design) return { compiled, copies: [], binding: null, ...(linksMissing(compiled) ? { missing: DESIGN_MISSING } : {}) };
   const refusal = wearRefusal("document", compiled);
   if (refusal) {
     if (pick.reason === "chosen") return { status: 409, error: refusal };

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The folder tools: where a document is filed, and moving or renaming it (SPEC §13, §19).
 
+import { AGENTS_RULE } from "../../lib/agentsRule";
 import {
   canEdit,
   canEditFolder,
@@ -176,7 +177,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       "Set the design system that documents filed in a folder of documents are dressed in, or clear it with design \"none\". " +
       "Its subfolders inherit it, from the nearest folder that sets one, the way sharing is inherited, so a team sets its house style once where its documents live. " +
       "A document published into it without a design of its own takes this one. Documents already in it keep their look: offer to restyle them with update_document design. " +
-      "Owners and editors of the folder; only a folder of documents carries a design.",
+      "Owners and editors of the folder; only a folder of documents carries a design." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["folder", "design"],

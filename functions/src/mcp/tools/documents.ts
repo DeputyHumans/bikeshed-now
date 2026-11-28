@@ -11,6 +11,7 @@ import { bucketName, publicOrigin } from "../../config";
 import { actedThrough, isAutomated, type Actor } from "../../lib/actor";
 import {
   canEdit,
+  canManageSharing,
   canSuggest,
   isDocEditor,
   expiryMs,
@@ -20,6 +21,7 @@ import {
   visibilityOf,
   type DocAclData,
 } from "../../lib/acl";
+import { readBinding } from "../../lib/design/apply";
 import { filedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
 import { decodeAgentFiles, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
@@ -269,7 +271,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       `Content comes in pages of ${SOURCE_LIMIT.toLocaleString("en-US")} characters: \`truncated\` says there is more, ` +
       "and you read the rest by calling again with `offset` set to `nextOffset` and the same `version`. " +
       "Never send a cut source back through update_document: the new version would lose everything after the cut. " +
-      "`bikeshed get` prints the whole thing.",
+      "`bikeshed get` prints the whole thing." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -463,7 +465,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     description:
       "Create a new document from content you supply. Markdown is rendered server-side; HTML is stored as authored. " +
       "Put stylesheets, scripts and pictures in `files` beside the page and reference them by relative path, rather than inlining them. " +
-      "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`.",
+      "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["title"],
@@ -594,6 +596,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ...published,
           ...(dressed.binding ? { design: dressed.binding } : {}),
           ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
+          ...(dressed.missing ? { designMissing: dressed.missing } : {}),
           ...designResult(compiled),
           requestedId,
           idTaken: published.docId !== requestedId,
@@ -679,7 +682,19 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const id = str(args, "id");
       const out = await lineageFor({ db: ctx.db, caller: ctx.caller, docId: id, k: str(args, "k") || null });
       if (!out.ok) throw new Error(`no document with id "${id}"`);
-      return lineageForAgent(id, out.lineage);
+      // What it was made from, said as the browser's Details says it (§25, §26): the design it
+      // wears to its editors, the template it came from and a template's uses to its owner alone.
+      const data = ((await ctx.db.collection("docs").doc(id).get()).data() ?? {}) as DocAclData & { stats?: { uses?: unknown } };
+      const editor = isDocEditor(data, ctx.caller.uid, ctx.caller.emailLower);
+      const owner = canManageSharing(data, ctx.caller.emailLower);
+      const binding = editor ? await readBinding(ctx.db, id) : null;
+      const uses = owner && kindOf(data) === "template" && typeof data.stats?.uses === "number" ? data.stats.uses : undefined;
+      return {
+        ...lineageForAgent(id, out.lineage),
+        ...(binding?.design ? { design: binding.design } : {}),
+        ...(owner && binding?.template ? { madeFrom: binding.template } : {}),
+        ...(uses !== undefined ? { uses } : {}),
+      };
     },
   },
 
@@ -691,7 +706,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "Pass the `baseVersion` you read and revised: if somebody has published since, the update is refused and names the current version, " +
       "instead of replacing their work. `threadsLeftBehind` counts the open threads that stay on the version this replaces. " +
       'An HTML document takes HTML: revise what get_document returns with as: "source", never its Markdown reading. ' +
-      "Refused while somebody has the document open in the editor.",
+      "Refused while somebody has the document open in the editor." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -861,7 +876,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     description:
       "Publish a document's draft as its new version: the changes accepted into it, and any a person made in the app. " +
       "As \"Save as new version\" in the app, every thread on the current version must be resolved and every suggestion decided first. " +
-      "Refused while somebody has the document open in the editor.",
+      "Refused while somebody has the document open in the editor." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["id"],

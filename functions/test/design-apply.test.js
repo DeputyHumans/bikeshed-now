@@ -252,6 +252,29 @@ test("a document keeps its design through every update, its page alone or a whol
   assert.ok(css() && linked(), "a whole bundle without _design/ keeps the design too");
 });
 
+test("a page that links the design's stylesheet with no design behind it is published with a warning", async () => {
+  const w = await withAcme();
+  const aware = '<!doctype html><html><head><title>Memo</title><link rel="stylesheet" href="_design/design.css"></head><body><h1>Memo</h1></body></html>';
+  const bare = await w.call("publish_document", { title: "Memo", content: aware, format: "html" });
+  assert.match(bare.designMissing, /links _design\/design\.css, but no design is behind it/);
+  const dressed = await w.call("publish_document", { title: "Memo", content: aware, format: "html", design: "acme" });
+  assert.equal(dressed.designMissing, undefined, "a design behind it says nothing");
+  const own = await w.call("publish_document", { title: "Own", content: "<!doctype html><html><head><title>Own</title></head><body><p>x</p></body></html>", format: "html" });
+  assert.equal(own.designMissing, undefined, "nor does a page that never asked for one");
+});
+
+test("get_lineage tells an editor the design a document wears, and a reader nothing of it", async () => {
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "acme" });
+  const mine = await w.call("get_lineage", { id: made.docId });
+  assert.deepEqual(mine.design, { id: "acme", version: "v1", title: "Acme", reason: "chosen" });
+  assert.equal(mine.madeFrom, undefined, "made from no template");
+  w.store.set(`docs/${made.docId}`, { ...w.store.get(`docs/${made.docId}`), visibility: "public" });
+  const theirs = await w.call("get_lineage", { id: made.docId }, STRANGER);
+  assert.equal(theirs.id, made.docId, "a reader may ask");
+  assert.equal(theirs.design, undefined, "and is not told the design");
+});
+
 test("every write names the instructions for agents it was made with", async () => {
   const w = await withAcme();
   const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, files: [{ path: "AGENTS.md", content: "# Instructions for agents\n\n## Rules\n\n- Keep the rollback section current.\n" }] });

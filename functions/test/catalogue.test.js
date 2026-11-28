@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+// Every built-in design system and template meets the catalogue's bar, and an invoice adds up (SPEC §25, §26).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { existsSync, readdirSync, readFileSync, statSync } = require("node:fs");
+const { join, relative } = require("node:path");
+
+const { compileDesignBundle } = require("../lib/lib/design/bundle.js");
+const { externalFetches } = require("../lib/lib/design/fetches.js");
+const { vocabularyDeclarations, deriveVocabulary } = require("../lib/lib/design/vocabulary.js");
+const { credentialIn } = require("../lib/lib/credentials.js");
+const { workingPart } = require("../lib/lib/templates.js");
+const { makingPart } = require("../lib/lib/brief.js");
+const { describePage } = require("../lib/lib/describe.js");
+
+const ROOT = join(__dirname, "..", "..");
+const DESIGNS = join(ROOT, "content", "designs");
+const TEMPLATES = join(ROOT, "content", "templates");
+const CATEGORIES = ["Sell and bill", "Raise and report", "Plan and decide", "Run the team", "Share and present", "Career"];
+
+const walk = (dir) =>
+  readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+const bundleOf = (dir) => walk(join(dir, "bundle")).map((abs) => ({ rel: relative(join(dir, "bundle"), abs).split("\\").join("/"), data: readFileSync(abs) }));
+const designDirs = readdirSync(DESIGNS).map((n) => join(DESIGNS, n)).filter((d) => existsSync(join(d, "manifest.json")));
+const templateDirs = readdirSync(TEMPLATES).flatMap((c) => readdirSync(join(TEMPLATES, c)).map((n) => join(TEMPLATES, c, n))).filter((d) => existsSync(join(d, "manifest.json")));
+const manifestOf = (dir) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+const vocabulary = new Set(
+  vocabularyDeclarations(deriveVocabulary({ colors: new Map(), typography: new Map(), rounded: new Map(), spacing: new Map(), components: new Map(), symbolTable: new Map() })).map(([n]) => n),
+);
+
+test("there are six built-in design systems, and each compiles with no error and no warning", async () => {
+  assert.deepEqual(designDirs.map((d) => manifestOf(d).slug).sort(), ["design-accessible", "design-bikeshed", "design-classic", "design-editorial", "design-plain", "design-technical"]);
+  for (const dir of designDirs) {
+    const m = manifestOf(dir);
+    assert.equal(m.kind, "design", m.slug);
+    assert.equal(m.builtin, true, m.slug);
+    const made = await compileDesignBundle({ files: bundleOf(dir), fallbackTitle: m.title });
+    assert.ok(!("error" in made), `${m.slug}: ${made.error}`);
+    const notable = made.compiled.findings.filter((f) => f.severity !== "info").map((f) => `${f.rule}: ${f.message}`);
+    assert.deepEqual(notable, [], m.slug);
+  }
+});
+
+test("the Bikeshed design is the app's own palette", () => {
+  // A design that drifted from the app's tokens would dress documents in a Bikeshed that is not.
+  const source = readFileSync(join(DESIGNS, "bikeshed", "bundle", "DESIGN.md"), "utf8");
+  const tokens = readFileSync(join(ROOT, "app", "src", "brand", "tokens.ts"), "utf8");
+  const token = (name) => new RegExp(`\\b${name}: "([^"]+)"`).exec(tokens)[1];
+  const colour = (role) => new RegExp(`^  ${role}: "([^"]+)"`, "m").exec(source)[1].toLowerCase();
+  assert.equal(colour("primary"), token("accent"));
+  assert.equal(colour("on-primary"), token("onAccent"));
+  assert.equal(colour("secondary"), token("annotation"));
+  assert.equal(colour("surface"), token("bg"));
+  assert.equal(colour("on-surface"), token("ink"));
+  assert.equal(colour("error"), token("danger"));
+  assert.equal(colour("outline"), token("line"));
+});
+
+test("every built-in template meets the bar", () => {
+  assert.ok(templateDirs.length >= 6, `${templateDirs.length} templates`);
+  const designs = new Set(designDirs.map((d) => d.split("/").pop()));
+  for (const dir of templateDirs) {
+    const m = manifestOf(dir);
+    const where = relative(ROOT, dir);
+    assert.equal(m.kind, "template", where);
+    assert.equal(m.builtin, true, where);
+    assert.ok(CATEGORIES.includes(m.category), `${where}: category ${m.category}`);
+    assert.ok(designs.has(m.design), `${where}: design ${m.design}`);
+    assert.ok(typeof m.description === "string" && m.description.length > 20, `${where}: description`);
+    const files = bundleOf(dir);
+    const page = files.find((f) => f.rel === m.entry);
+    assert.ok(page, `${where}: no ${m.entry}`);
+    for (const f of files) {
+      if (/\.(html?|md|css|svg)$/.test(f.rel)) assert.deepEqual(externalFetches(f.data.toString()), [], `${where}/${f.rel} loads from another site`);
+    }
+    // Its instructions for agents: two parts, each lean, nothing secret.
+    const agents = files.find((f) => f.rel === "AGENTS.md")?.data.toString();
+    assert.ok(agents, `${where}: no AGENTS.md`);
+    assert.equal(credentialIn(agents), null, `${where}: AGENTS.md`);
+    const making = makingPart(agents);
+    const working = workingPart(agents);
+    assert.ok(making && working, `${where}: AGENTS.md needs both parts`);
+    assert.ok(making.split("\n").length <= 25, `${where}: the making part is ${making.split("\n").length} lines`);
+    assert.ok(working.split("\n").length <= 27, `${where}: the working part is ${working.split("\n").length} lines`);
+    assert.ok((working.match(/^## /gm) ?? []).length <= 4, `${where}: the working part has more than four headings`);
+    const text = page.data.toString();
+    if (m.entry.endsWith(".html")) {
+      assert.match(text, /<link rel="stylesheet" href="_design\/design\.css">/, `${where}: links its design`);
+      assert.match(text, /<title>[^<]+<\/title>/, `${where}: <title>`);
+      assert.ok(describePage("html", text), `${where}: <meta name="description">`);
+      assert.doesNotMatch(text, /<script/i, `${where}: a script`);
+      assert.doesNotMatch(text, /<[^>]*\son[a-z]+\s*=/i, `${where}: an inline handler`);
+      const style = (text.match(/<style[^>]*>([\s\S]*?)<\/style>/i) ?? [, ""])[1];
+      assert.doesNotMatch(style, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/, `${where}: a literal colour; style through the vocabulary`);
+      const own = new Set([...style.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((x) => x[1]));
+      const unknown = [...new Set([...style.matchAll(/var\((--[a-z0-9-]+)/g)].map((x) => x[1]))].filter((n) => !vocabulary.has(n) && !own.has(n));
+      assert.deepEqual(unknown, [], `${where}: custom properties the vocabulary does not define`);
+    } else {
+      assert.ok(describePage("markdown", text), `${where}: a first paragraph saying whose review it serves`);
+    }
+  }
+});
+
+/** Money in cents, from "1,200.00" or "−4,000.00". */
+const cents = (s) => Math.round(Number(s.replace(/[,\s]/g, "").replace("\u2212", "-")) * 100);
+
+test("the invoice's every amount is its quantity times its price, and its totals add up", () => {
+  const html = readFileSync(join(TEMPLATES, "sell-and-bill", "invoice", "bundle", "index.html"), "utf8");
+  const rows = [...html.matchAll(/<tr>\s*<td class="desc">([\s\S]*?)<\/td>\s*<td class="num qty">([\d,]+)<\/td><td class="num unit">([\d,.]+)<\/td><td class="num">([\d,.]+)<\/td>/g)];
+  assert.equal(rows.length, 9);
+  let subtotal = 0;
+  let taxable = 0;
+  for (const [, desc, qty, unit, amount] of rows) {
+    const q = Number(qty.replace(/,/g, ""));
+    assert.equal(Math.round(q * cents(unit)), cents(amount), `${desc.replace(/<[^>]+>/g, " ").trim()}: ${qty} × ${unit}`);
+    subtotal += cents(amount);
+    if (/Taxable/.test(desc)) taxable += cents(amount);
+  }
+  const cell = (label) => cents(new RegExp(`<th scope="row">${label}[^<]*</th><td>([^<]+)</td>`).exec(html)[1]);
+  assert.equal(cell("Subtotal"), subtotal);
+  const taxes = [...html.matchAll(/<th scope="row">[^<]*tax ([\d.]+)% on ([\d,.]+)<\/th><td>([\d,.]+)<\/td>/g)];
+  assert.equal(taxes.length, 2);
+  let tax = 0;
+  for (const [, rate, base, amount] of taxes) {
+    assert.equal(cents(base), taxable, "tax is charged on the taxable lines");
+    assert.equal(Math.round((cents(base) * Number(rate)) / 100), cents(amount), `${rate}% of ${base}`);
+    tax += cents(amount);
+  }
+  assert.equal(cell("Total"), subtotal + tax);
+  assert.equal(cell("Amount due \\(USD\\)"), cell("Total") + cell("Deposit received"));
+  assert.match(html, /\$12,564\.80/, "the amount due in the header matches");
+});

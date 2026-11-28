@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The feedback tools: comments, threads and the change feed (SPEC §19).
 
+import { AGENTS_RULE } from "../../lib/agentsRule";
 import {
   freshReceiptId,
   readReceipt,
@@ -314,7 +315,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       "A thread belongs to the version it was opened on: once a new version is published, get_comments lists it only when asked for that version. " +
       "Once its point is dealt with, resolve_thread closes it. " +
       "`threadUrl` in the result opens the document on the new thread. " +
-      "To answer a thread that already exists, use reply_to_comment.",
+      "To answer a thread that already exists, use reply_to_comment." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["id", "exact", "body"],
@@ -405,7 +406,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
 
   {
     name: "reply_to_comment",
-    description: "Add a reply to an existing comment thread. To start a new one, use add_comment.",
+    description: "Add a reply to an existing comment thread. To start a new one, use add_comment." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["id", "threadId", "body"],

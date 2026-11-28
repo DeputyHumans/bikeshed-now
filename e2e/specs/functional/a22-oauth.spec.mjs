@@ -108,7 +108,7 @@ const ACCESS_RE = /^bsa_([0-9a-f]{32})\.[A-Za-z0-9_-]{43}$/;
 const REFRESH_RE = /^bsr_([0-9a-f]{32})\.[A-Za-z0-9_-]{43}$/;
 const PERSONAL_RE = /^bsk_([0-9a-f]{32})\.[A-Za-z0-9_-]{20,64}$/;
 /** SPEC §19 "Skills": three of them, one per job. */
-const SPEC_SKILLS = ["bs-comment", "bs-folder", "bs-publish", "bs-share"];
+const SPEC_SKILLS = ["bs-comment", "bs-design", "bs-folder", "bs-publish", "bs-share"];
 /** tools/stamp-deployment.mjs TOKEN: the placeholder the build replaces with the deployment's origin. */
 const STAMP_TOKEN = "https://<deployment>";
 /**
@@ -1007,7 +1007,7 @@ function stamp(buf) {
   return Buffer.from(buf.toString("utf8").split(STAMP_TOKEN).join(target.origin), "utf8");
 }
 
-scenario("A22.7 /llms.txt is the tree's agent guide stamped with this origin; /skills/index.json lists SPEC §19's four skills, each served stamped; /.well-known/mcp.json is served as written, every URL in it relative and answering here; /docs and /docs/ 302 to /d/docs and /docs/developers to /d/docs-developers; /terms and /privacy render for an anonymous visitor", {
+scenario("A22.7 /llms.txt is the tree's agent guide stamped with this origin; /skills/index.json lists SPEC §19's five skills, each served stamped; /.well-known/mcp.json is served as written, every URL in it relative and answering here; /docs and /docs/ 302 to /d/docs and /docs/developers to /d/docs-developers; /terms and /privacy render for an anonymous visitor", {
   tiers: BOTH,
   inconclusiveOnCaseTimeout: true,
   timeoutMs: 180_000,
@@ -1024,7 +1024,7 @@ scenario("A22.7 /llms.txt is the tree's agent guide stamped with this origin; /s
   assert.ok(llms.buffer.equals(stamp(guide)), `GET /llms.txt is the stamped guide (${llms.buffer.length} vs ${stamp(guide).length} bytes)`);
   assert.equal(llms.text.includes("<deployment>"), false, "no placeholder survives");
 
-  ctx.step("/skills/index.json: exactly SPEC §19's four skills, each one's SKILL.md and archive served");
+  ctx.step("/skills/index.json: exactly SPEC §19's five skills, each one's SKILL.md and archive served");
   const index = await http.get("/skills/index.json");
   assert.equal(index.status, 200);
   assert.ok(index.buffer.equals(stamp(treeFile("app/public/skills/index.json"))), "the served index is the tree's");

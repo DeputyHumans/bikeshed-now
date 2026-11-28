@@ -43,7 +43,7 @@ The `bs-` stays even inside the plugin, because the single zips and `bikeshed sk
 
 ### In Claude's own apps, on bikeshed.now
 
-This directory is a Claude plugin holding all four skills, and the repository is a marketplace that lists it, so you can add them once instead of one by one:
+This directory is a Claude plugin holding all five skills, and the repository is a marketplace that lists it, so you can add them once instead of one by one:
 
 | Where | How |
 |---|---|

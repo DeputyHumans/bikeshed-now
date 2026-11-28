@@ -17,6 +17,7 @@ const PAGE = '<!doctype html><html><head><style>p{}</style></head><body><h1>Plan
 const SOURCE = '# Notes\n\n- **Say.** "We\'re here."\n\n  One was a nonprofit that <mark>[what it did]</mark>.\n\n- Stop.\n\n![chart](chart.png)\n';
 const { SOURCE_NOTICE } = require("../lib/lib/markdown/source.js");
 const SESSIONS = { o: { uid: "o", email: OWNER, email_verified: true } };
+const AGENTS = "# Instructions for agents\n\n## Rules\n\n- Keep the rollback section current.\n";
 
 function world() {
   const docs = {
@@ -27,6 +28,7 @@ function world() {
     "docs/mdu": { ...base, title: "Unlisted notes", visibility: "unlisted", linkToken: KEY },
     "docs/mdold": { ...base, title: "Old Markdown", visibility: "public" },
     "docs/mdgone": { ...base, title: "Gone", visibility: "public" },
+    "docs/mda": { ...base, title: "Runbook", visibility: "public" },
   };
   const markdown = { versionId: "v1", entry: "index.html", sourceEntry: "index.md", format: "markdown", files: ["index.md", "index.html"] };
   const versions = Object.fromEntries(
@@ -34,6 +36,8 @@ function world() {
       `${d}/versions/v1`,
       d === "docs/md" || d === "docs/mdu" || d === "docs/mdgone"
         ? markdown
+        : d === "docs/mda"
+          ? { ...markdown, files: ["index.md", "index.html", "AGENTS.md"] }
         : d === "docs/mdold"
           ? { versionId: "v1", entry: "index.html", format: "markdown", files: ["index.html"] }
           : { versionId: "v1", entry: "index.html", format: "html", files: ["index.html", "a.png"] },
@@ -55,7 +59,8 @@ async function get(path, { session = null, query = {} } = {}) {
         file: (key) => ({
           download: async () => {
             if (/^docs\/[a-z]+\/v1\/index\.html$/.test(key)) return [Buffer.from(PAGE)];
-            if (/^docs\/(md|mdu)\/v1\/index\.md$/.test(key)) return [Buffer.from(SOURCE)];
+            if (/^docs\/(md|mdu|mda)\/v1\/index\.md$/.test(key)) return [Buffer.from(SOURCE)];
+            if (key === "docs/mda/v1/AGENTS.md") return [Buffer.from(AGENTS)];
             throw Object.assign(new Error(`no ${key}`), { code: 404 });
           },
         }),
@@ -169,6 +174,20 @@ test("a Markdown document answers its own Markdown, byte for byte, under front m
     r.headers.link,
     '<https://bikeshed.example/d/md>; rel="canonical", <https://bikeshed.example/content/md/v1/index.md>; rel="alternate"; type="text/markdown"',
   );
+});
+
+test("a document's instructions for agents come first at its .md address, in front matter, and its Markdown is untouched", async () => {
+  // An agent with no connection reads them before the document, as get_document hands them out (SPEC §26).
+  const { AGENTS_RULE } = require("../lib/lib/agentsRule.js");
+  const r = await get("/d/mda.md");
+  assert.equal(r.status, 200);
+  const line = r.body.split("\n").find((l) => l.startsWith("brief: "));
+  assert.ok(line, "a brief line in the front matter");
+  const brief = JSON.parse(line.slice("brief: ".length));
+  assert.ok(brief.startsWith("This has instructions for agents, its AGENTS.md at v1. Read and follow them before you create, change, comment on or suggest an edit to it."));
+  assert.ok(brief.includes(AGENTS_RULE), "with the rule");
+  assert.ok(brief.endsWith(AGENTS.trim()), "and the instructions as written");
+  assert.equal(afterFrontMatter(r.body), SOURCE, "the Markdown after it is the author's, byte for byte");
 });
 
 test("an unlisted Markdown document's own addresses carry the key that opened it, and a pinned version its version", async () => {

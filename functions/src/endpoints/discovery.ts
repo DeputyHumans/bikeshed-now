@@ -2,6 +2,9 @@
 // What a stranger or a crawler can reach: the sitemap, the document shell, its Markdown, the embed (SPEC §2, §17).
 
 import { isDesignVersion } from "../lib/design/bundle";
+import { designBrief, instructionsBrief, templateBrief } from "../lib/brief";
+import { kindOf } from "../lib/folders";
+import { readInstructions } from "../lib/instructions";
 import { versionObjectKey, versionStorageIdentity } from "../lib/storage";
 import { onRequest, type Request } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
@@ -428,6 +431,22 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
 
     const keyed = gate.basis === "link" || gate.basis === "folder-link" ? k : null;
     const origin = publicOrigin();
+    // An address briefs the agent sent to it before anything else (SPEC §26): a
+    // template how to use it, a design how to wear it, and any item its
+    // instructions for agents. Only a version that has an AGENTS.md is read for one.
+    const kind = kindOf(gate.docData);
+    const agents = (await readInstructions(docId, versionId, v, bucket()))?.text ?? null;
+    let brief: string | undefined;
+    if (kind === "template" || kind === "design") {
+      const description = typeof (gate.docData as { latest?: { description?: unknown } }).latest?.description === "string"
+        ? String((gate.docData as { latest: { description: string } }).latest.description) : null;
+      const what = { origin, id: docId, title: String((gate.docData as { title?: unknown }).title ?? docId), description };
+      brief = kind === "design"
+        ? [designBrief(what), ...(agents ? [instructionsBrief(agents, versionId)] : [])].join("\n\n")
+        : templateBrief({ ...what, agents });
+    } else if (agents) {
+      brief = instructionsBrief(agents, versionId);
+    }
     const place = { origin, docId, versionId, entry, k: keyed };
     const documentUrl = readerAddress(origin, docId, pinned, keyed);
     const original = contentAddress(place, sourceRel);
@@ -436,7 +455,7 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
     let cut = false;
     if (sourceKey) {
       const [bytes] = await bucket().file(sourceKey).download();
-      text = composeSource(sourcePreamble({ title, document: documentUrl, version: versionId, original }), bytes.toString("utf8"));
+      text = composeSource(sourcePreamble({ title, document: documentUrl, version: versionId, original, ...(brief ? { brief } : {}) }), bytes.toString("utf8"));
     } else {
       // Made once for this version's bytes and kept (ADR 0033).
       const reading = await storedReading({
@@ -457,6 +476,7 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
           original,
           leftOut: reading.leftOut,
           warnings: reading.warnings,
+          ...(brief ? { brief } : {}),
         }),
         reading,
       );

@@ -26,7 +26,7 @@ export const SOURCE_NOTICE =
  * left out, because nothing was. `original` is the bare Markdown at its
  * versioned address, which the source's relative links resolve against.
  */
-export function sourcePreamble(input: { title: string; document: string; version: string; original: string }): string {
+export function sourcePreamble(input: { title: string; document: string; version: string; original: string; brief?: string }): string {
   const q = (s: string) => JSON.stringify(s);
   return [
     "---",
@@ -35,6 +35,8 @@ export function sourcePreamble(input: { title: string; document: string; version
     `document: ${q(input.document)}`,
     `version: ${q(input.version)}`,
     `original: ${q(input.original)}`,
+    // A template's or design's brief (lib/brief.ts): in the front matter, so it is never sent back as its text.
+    ...(input.brief ? [`brief: ${q(input.brief)}`] : []),
     "---",
     "",
   ].join("\n");

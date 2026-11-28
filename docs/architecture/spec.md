@@ -659,9 +659,9 @@ functions/src/
   lib/{versions,latest,publish,draft,causal,storage,blobs,writeAuthority,review,fork,rename,suggestions,accept,apply,quote,threads}.ts
 
   lib/accountmove.ts
-  lib/{credentials,instructions,agentsRule,templates,catalogue,describe}.ts
+  lib/{credentials,instructions,agentsRule,templates,catalogue,describe,brief}.ts
   lib/markdown/{reading,source,budget,worker,stored,render,serialize,slug,theme}.ts
-  lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,compile,preview,bundle,apply,restyle}.ts
+  lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,compile,preview,previews,sourcefile,bundle,apply,restyle}.ts
   email/{send,notify}.ts
   email/templates/*.tsx
   mcp/{server,tools,management}.ts
@@ -697,6 +697,9 @@ functions/src/
 - `lib/design/load.ts` — the one import of `@google/design.md` (§25, ADR 0044), made on first use, so only the paths that handle a design load it; `wiring.test.js` fails if a cold start resolves it. `lib/design/types.ts` is the part of its model Bikeshed reads, declared here because the functions resolve modules the CommonJS way and cannot see its `./linter` export.
 - `lib/design/compile.ts` — a DESIGN.md read and linted by the library, with Bikeshed's rules (`lib/design/rules.ts`: `bikeshed/external-url`, `bikeshed/font-not-shipped`, `bikeshed/vocabulary-contrast`) in its own runner, its `@`-references checked against the design's files and never the disk, and compiled into `_design/design.css` and `_design/fonts/` (§25, ADR 0044). `lib/design/vocabulary.ts` is the fixed set of custom properties every design defines and how each is derived from what a DESIGN.md says; every value is validated against its type before it can reach CSS. `lib/design/fonts.ts` reads a design's `@font-face` rules strictly and writes them out again from their parts. `lib/design/fetches.ts` is what would make a reader's browser fetch from another site. `lib/design/voice.ts` reads a VOICE.md's front matter, loading `yaml` only there. `lib/design/preview.ts` is the page a design opens on: its brand and voice laid out in the design itself, written from the compiled design, its prose rendered with raw HTML shown as text, so it runs nothing.
 - `lib/design/apply.ts` — how a design reaches a document (§25): reading one the caller may apply, a folder's design and its inheritance, the precedence a new document's design is chosen by, laying a design's files into a bundle, and the server-only `bindings/{docId}` record. `lib/design/restyle.ts` puts a design on a new document and restyles an existing one: a new version with only its `_design/` files changed, held by the review as an in-app commit is.
+- `lib/design/previews.ts` — what is shown and never stored (§25): a document's current version wearing a design it does not wear yet, rendered as a restyle would render it, and a design system's page with one source file edited and not saved, compiled as a save would compile it.
+- `lib/design/sourcefile.ts` — `DESIGN.md`, `VOICE.md` and `AGENTS.md` as the page the editor edits and back (§25, §26): front matter shown as a fenced YAML block, and a part the edit left alone kept as written.
+- `lib/brief.ts` — what an item's `.md` address tells an agent ahead of its text (§26): a template's brief, how to wear a design, and any item's instructions for agents.
 - `lib/templates.ts` — using a template (§26): reading one the caller may use, the "Working on a document made from it" part of its `AGENTS.md`, a page retitled with no description or preview tags, a document made with content in one call or a copy its owner fills at version 0, and that copy's first publish as version 1. `lib/catalogue.ts` is what a person can start from: their templates and design systems, those shared with them, those used before, and the built-in catalogue, with the Markdown that `/templates.md` answers. `lib/describe.ts` is what a version says it is, taken from its page while the page is in hand.
 - `lib/instructions.ts` — a document's `AGENTS.md`, read ahead of its content (§26); `lib/agentsRule.ts` is the one paragraph about it that every agent-facing surface states word for word (§19); `lib/credentials.ts` is what in an `AGENTS.md` looks like a credential, by shape, so the version is refused before anyone can read it.
 - `lib/html.ts` — escaping for markup the functions emit into the app shell; separate from the Markdown renderer's escaper, whose bytes are part of the content hash.
@@ -1572,7 +1575,7 @@ A second, build-only step stamps the copy in `app/dist`: the token `https://<dep
 
 ### Skills
 
-`claude-plugin/skills/<name>/SKILL.md`, in the Agent Skills convention: YAML frontmatter carrying `name` and `description`, then Markdown. Four of them — `bs-publish`, `bs-comment`, `bs-folder`, `bs-share` — one per job the surface exists for, named short because people type them: `bs-` and one word, so each description has to say Bikeshed. `llms.txt` is the short form every agent reads; a skill is the long form, loaded for the task that needs it.
+`claude-plugin/skills/<name>/SKILL.md`, in the Agent Skills convention: YAML frontmatter carrying `name` and `description`, then Markdown. Five of them — `bs-publish`, `bs-comment`, `bs-folder`, `bs-share`, `bs-design` — one per job the surface exists for, named short because people type them: `bs-` and one word, so each description has to say Bikeshed. `llms.txt` is the short form every agent reads; a skill is the long form, loaded for the task that needs it.
 
 In the repo they name `https://bikeshed.now`, so anything reading them directly gets an address that works. The same build step copies them to `app/public/skills/` with that address swapped back to `https://<deployment>`, with a generated `index.json` built from the frontmatter, and the same stamp reaches the `app/dist` copies, so a deployment serves the skills that describe **what that deployment can do**, at the address it is actually reachable at. The list of files to stamp is derived from the `claude-plugin/skills/` directory rather than enumerated, so a skill cannot be added or renamed and left unstamped. `bikeshed skills install <dir>` writes them wherever a harness reads skills from; it needs no token, because they are public files, and it validates each name against `^[a-z0-9][a-z0-9-]*$` before it uses it as a directory.
 
@@ -2075,6 +2078,8 @@ Every version may say what it is in one line, at most 200 characters, its whites
 ---
 
 ## 26. Templates and instructions for agents
+
+Why each kind is fixed, a template's copy is never a version and instructions for agents are a file of the version: [ADR 0045](adr/0045-a-template-is-a-document-of-its-own-kind.md).
 
 ### Three spaces
 

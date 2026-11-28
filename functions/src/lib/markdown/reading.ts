@@ -749,6 +749,8 @@ export function readingPreamble(input: {
   original: string;
   leftOut: LeftOut;
   warnings: readonly string[];
+  /** A template's brief (lib/brief.ts), composed per request like the rest of this. */
+  brief?: string;
 }): string {
   const q = (s: string) => JSON.stringify(s);
   const lines = [
@@ -765,6 +767,7 @@ export function readingPreamble(input: {
     lines.push("warnings:");
     for (const w of input.warnings) lines.push(`  - ${q(w)}`);
   }
+  if (input.brief) lines.push(`brief: ${q(input.brief)}`);
   lines.push("---", "");
   return lines.join("\n");
 }

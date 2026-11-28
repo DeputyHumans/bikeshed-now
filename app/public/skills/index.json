@@ -8,6 +8,12 @@
       "archive": "skills/bs-comment.zip"
     },
     {
+      "name": "bs-design",
+      "description": "Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing one; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.",
+      "path": "skills/bs-design/SKILL.md",
+      "archive": "skills/bs-design.zip"
+    },
+    {
       "name": "bs-folder",
       "description": "Use when deciding where a new Bikeshed document goes, and when organising a workspace — listing the folder tree, creating folders, and filing documents into them. Read this before publishing into a folder or moving a document, because a folder decides who can read what is inside it.",
       "path": "skills/bs-folder/SKILL.md",

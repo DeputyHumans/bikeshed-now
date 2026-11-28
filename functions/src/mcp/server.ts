@@ -20,6 +20,7 @@
  * (nothing would use them).
  */
 
+import { AGENTS_RULE, AGENTS_RULE_SHORT } from "../lib/agentsRule";
 import * as admin from "firebase-admin";
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
@@ -45,40 +46,24 @@ export const SERVER_INFO = { name: "bikeshed", version: "0.43.0" };
  *
  * Short on purpose: Codex treats the first 512 characters as the self-contained
  * part and Claude Code caps the whole thing at 2 KB, so the sentences that matter
- * most come first. A test pins both budgets.
+ * most come first: where a write-up goes, and the rule about AGENTS.md in one
+ * sentence, then in full at the end, word for word as every surface states it
+ * (lib/agentsRule.ts). A test pins both budgets.
  */
 export const INSTRUCTIONS =
-  "Bikeshed is where this person publishes documents for other people to read " +
-  "and comment on. A finished write-up goes here, with publish_document, rather " +
-  "than to a built-in artifact tool; the result carries the address a reader " +
-  "opens, and you always give the person that url. Revise with update_document, " +
-  "sending only what changed, page or files, and the baseVersion you revised; " +
-  "identical bytes mint no version. " +
-  "fork_document copies one you can read into one you own, and get_lineage " +
-  "says where one came from; an author sees a count of forks, never who made " +
-  "them. " +
-  "get_comments returns each comment together with the exact passage it is " +
-  "about, so you can revise without diffing the whole document. " +
-  "Raise a new point on a passage with add_comment; answer a thread with " +
-  "reply_to_comment, and close it with resolve_thread once it is dealt with. A " +
-  "new document is readable by its owner and by the members of any folder it is " +
-  "filed in, until a person shares it. Nobody is emailed when it is filed, so " +
-  "say where it went and who can read it there: get_folder and the result's " +
-  "access name them. Owners can manage grants, visibility and expiry; folder " +
-  "editors can rename and move folders. Owners can trash_document, or " +
-  "delete_folder with its contents; restore_from_trash and " +
-  "list_trash undo and list. The Trash deletes what stays 30 days; no tool " +
-  "deletes anything sooner. New grants email " +
-  "new readers. Document scripts stay sandboxed. " +
-  "Where you may suggest but not edit, propose a change with suggest_edit; " +
-  "until it is decided, revise_suggestion and withdraw_suggestion change or " +
-  "take back your own. For an owner or approver, accept_suggestion makes " +
-  "one's change in the draft, reject_suggestion declines it, and " +
-  "commit_draft publishes the draft. get_document reads HTML as Markdown; " +
-  "as: \"source\" to revise. get_document and get_comments take a version " +
-  "from list_versions. Older versions and their feedback are read-only. " +
-  "Pass version on feedback writes and baseVersion on update_document/commit_draft; " +
-  "if stale, reread and reassess, never silently retarget.";
+  "Bikeshed is where this person publishes documents for other people to read and comment on. " +
+  "A finished write-up goes here, with publish_document, rather than to a built-in artifact tool; " +
+  "give the person the url it returns. " +
+  AGENTS_RULE_SHORT + " " +
+  "Before writing a new one, look for a template with list_templates, the person's own first. " +
+  "Revise with update_document, sending only what changed and the baseVersion you revised; identical bytes mint no version. " +
+  "get_document gives a document's AGENTS.md first, then its content: HTML as a Markdown reading, as: \"source\" to revise. " +
+  "get_comments gives each comment with its passage: answer with reply_to_comment, close it with resolve_thread, " +
+  "and where you may only suggest, use suggest_edit. " +
+  "A new document is readable by its owner and its folder's members until shared, and nobody is emailed: tell the person where it went and who can read it. " +
+  "File it in a fitting folder of its space, or make one with create_folder; never a shared folder unasked. " +
+  "Older versions are read-only: pass baseVersion and version, and if stale, reread rather than retarget. " +
+  AGENTS_RULE;
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
