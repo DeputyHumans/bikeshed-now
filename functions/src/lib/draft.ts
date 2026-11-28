@@ -7,7 +7,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { causalOrder, readStoredCausalStamp, storedCausalStamp, type CausalStamp } from "./causal";
 import { clearEditLog, syncPresenceAccess } from "./presence";
 import { FieldValue } from "firebase-admin/firestore";
-import { newBundlePrefix, versionObjectKey, versionStoragePrefix, type StoredVersionFields } from "./storage";
+import { isStoredLayout, newBundlePrefix, versionObjectKey, versionStoragePrefix, type StoredVersionFields } from "./storage";
+import { DESIGN_STYLESHEET, designHref } from "./markdown/theme";
 import { assertDocumentWriteAuthority, assertWriteAuthority, WriteAuthorityError } from "./writeAuthority";
 import { MAX_BUNDLE_BYTES, bucketName } from "../config";
 import { type DocAclData } from "./acl";
@@ -59,6 +60,16 @@ export interface VersionMeta {
 export function versionKey(docId: string, version: VersionMeta, rel: string): string | null {
   if (!version.versionId || !version.record) return null;
   return versionObjectKey(docId, version.versionId, version.record, rel);
+}
+
+/**
+ * How a Markdown page of this version is rendered again: with its design's
+ * stylesheet when the version carries one (§25). Only a stored version can,
+ * and its file list says so without a read.
+ */
+export function markdownDesign(docId: string, version: VersionMeta): { designHref?: string } {
+  if (!version.record || !isStoredLayout(version.record)) return {};
+  return versionKey(docId, version, DESIGN_STYLESHEET) ? { designHref: designHref(version.entry) } : {};
 }
 
 export async function loadVersionMeta(docRef: DocRef, versionId: string): Promise<VersionMeta | null> {

@@ -3,7 +3,7 @@
 
 import MarkdownIt from "markdown-it";
 import { Slugger } from "./slug";
-import { MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from "./theme";
+import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from "./theme";
 
 /**
  * The design rule that makes Markdown cheap
@@ -226,19 +226,25 @@ export interface RenderedMarkdown {
  */
 export function renderMarkdown(
   source: string,
-  opts: { title?: string } = {},
+  /**
+   * `designHref`, for a document that wears a design (§25): its stylesheet,
+   * linked, and the theme restated through it. Without it the bytes are
+   * exactly what they always were.
+   */
+  opts: { title?: string; designHref?: string } = {},
 ): RenderedMarkdown {
   const body = md().render(source);
   const title = opts.title?.trim() || titleFromMarkdown(source, "Document");
+  const theme = opts.designHref
+    ? `<link rel="stylesheet" href="${escapeAttr(opts.designHref)}">\n<style id="${MARKDOWN_THEME_ID}">\n${MARKDOWN_DESIGN_THEME_CSS}\n</style>`
+    : `<style id="${MARKDOWN_THEME_ID}">\n${MARKDOWN_THEME_CSS}\n</style>`;
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeText(title)}</title>
-<style id="${MARKDOWN_THEME_ID}">
-${MARKDOWN_THEME_CSS}
-</style>
+${theme}
 </head>
 <body>
 <main>

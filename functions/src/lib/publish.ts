@@ -50,6 +50,7 @@ import { safeBundleRelPath, type BundleEntry, type ExtractedBundle } from "./bun
 import { resolveLoose } from "./files";
 import { HEAD_SCAN_BYTES, titleFromHtml } from "./head";
 import { renderMarkdown, titleFromMarkdown } from "./markdown/render";
+import { DESIGN_STYLESHEET, designHref } from "./markdown/theme";
 import {
   computeDocMembership,
   slugify,
@@ -140,9 +141,11 @@ export function compileBundle(
   const source = files.find((f) => f.rel === extracted.entry);
   const markdown = source ? source.data.toString("utf8") : "";
   const title = titleFromMarkdown(markdown, fallbackTitle);
-  const rendered = renderMarkdown(markdown, { title });
   const htmlRel = extracted.entry.replace(/\.(md|markdown)$/i, ".html");
   const entry = htmlRel === extracted.entry ? "index.html" : htmlRel;
+  // A document that carries a design's stylesheet wears it (§25).
+  const designed = files.some((f) => f.rel === DESIGN_STYLESHEET);
+  const rendered = renderMarkdown(markdown, { title, ...(designed ? { designHref: designHref(entry) } : {}) });
 
   const withHtml = files.filter((f) => f.rel !== entry);
   withHtml.push({ rel: entry, data: Buffer.from(rendered.html, "utf8") });

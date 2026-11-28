@@ -13,6 +13,7 @@ import {
   DraftConflict,
   draftRevision,
   loadVersionMeta,
+  markdownDesign,
   versionKey,
   writeDraft,
 } from "../lib/draft";
@@ -148,7 +149,7 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
       retireLive: !causal,
       version,
       content:
-        markdown === null ? { html } : { markdown, html: renderMarkdown(markdown, { title: data.title }).html },
+        markdown === null ? { html } : { markdown, html: renderMarkdown(markdown, { title: data.title, ...markdownDesign(ref.id, version) }).html },
       emailLower: caller.emailLower,
       actor: actorFrom(caller, req),
     });

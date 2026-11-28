@@ -55,6 +55,12 @@ const CLIENT = "bikeshed-scripts/0.1.0";
  * bytes and therefore a different content hash, breaking idempotency between
  * the CLI and the app.
  */
+async function loadTheme() {
+  const path = join(REPO_ROOT, "functions", "lib", "lib", "markdown", "theme.js");
+  if (!existsSync(path)) fail("functions/lib is missing: run `npm --prefix functions run build` first");
+  return import(path);
+}
+
 async function loadRenderer() {
   const path = join(REPO_ROOT, "functions", "lib", "lib", "markdown", "render.js");
   if (!existsSync(path)) {
@@ -187,11 +193,15 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
     const source = files.find((f) => f.rel === entry);
     if (!source) fail(`entry not found in the bundle: ${entry}`);
     const markdown = source.data.toString("utf8");
-    const rendered = renderMarkdown(markdown, {
-      title: values.title ?? manifest.title ?? titleFromMarkdown(markdown, docId),
-    });
     storedEntry = entry.replace(/\.(md|markdown)$/i, ".html");
     if (storedEntry === entry) storedEntry = "index.html";
+    // A bundle that carries a design's stylesheet wears it, as on the server (SPEC §25).
+    const { DESIGN_STYLESHEET, designHref } = await loadTheme();
+    const designed = files.some((f) => f.rel === DESIGN_STYLESHEET);
+    const rendered = renderMarkdown(markdown, {
+      title: values.title ?? manifest.title ?? titleFromMarkdown(markdown, docId),
+      ...(designed ? { designHref: designHref(storedEntry) } : {}),
+    });
     sourceEntry = entry;
     format = "markdown";
     rendererVersion = rendered.rendererVersion;

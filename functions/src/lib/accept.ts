@@ -4,7 +4,7 @@
 import * as admin from "firebase-admin";
 import type { Actor } from "./actor";
 import { applyToHtml, applyToMarkdown, type ApplyRefusal } from "./apply";
-import { DraftConflict, draftRevision, readWorkingCopy, writeDraft } from "./draft";
+import { DraftConflict, draftRevision, markdownDesign, readWorkingCopy, writeDraft } from "./draft";
 import { WriteAuthorityError } from "./writeAuthority";
 import { renderMarkdown } from "./markdown/render";
 import { editorsRefusal } from "./presence";
@@ -84,7 +84,7 @@ export async function acceptSuggestion(args: {
   let made =
     working.format === "html"
       ? applyToHtml(working.html, anchor, replacement)
-      : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title }).html);
+      : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docRef.id, working!.version) }).html);
   if (made.state === "refused") return { status: 409, error: REFUSALS[made.reason], refused: made.reason };
 
   const change = (op: "claim" | "release" | "accept") =>
@@ -122,7 +122,7 @@ export async function acceptSuggestion(args: {
         if (!working) throw new DraftConflict({ error: "The draft changed. Retry accepting this suggestion.", draftChanged: true });
         made = working.format === "html"
           ? applyToHtml(working.html, anchor, replacement)
-          : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title }).html);
+          : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docRef.id, working!.version) }).html);
         if (made.state === "refused") {
           await change("release");
           return { status: 409, error: REFUSALS[made.reason], refused: made.reason };

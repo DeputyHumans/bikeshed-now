@@ -783,6 +783,8 @@ The editor offers only format-independent controls while the selected version's 
 
 **Markdown compiles to an HTML bundle at write time, server-side, exactly once per version. The client never renders Markdown.** Every other invariant survives untouched, and there is no dual-implementation drift risk because there is only one implementation running in one place.
 
+**A Markdown document that carries `_design/design.css` wears its design** (§25): its page links the stylesheet by a path relative to the page, so a download keeps it, and its theme is `MARKDOWN_DESIGN_THEME_CSS`, the default theme restated through the vocabulary, each value falling back to the default's. Every path that renders Markdown asks the version's file list, so the upload, the draft, an accepted suggestion and the operator script render alike (`markdownDesign` in `lib/draft.ts`). Without the file, a page's bytes are exactly what they always were. The body is the same either way, and the serializer drops the link with the rest of the head, so a design never reaches the Markdown.
+
 ### At rest
 
 ```
