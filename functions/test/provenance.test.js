@@ -226,6 +226,14 @@ test("the projection carries render fields and nothing else", () => {
   }
 });
 
+test("a template's or design system's projection says which it is, and a document's says nothing", () => {
+  // A reader who is not a member has no other way to be offered Use this template (SPEC §26).
+  assert.equal(projectPublicDoc("d1", storedDoc({ visibility: "public", kind: "template" })).kind, "template");
+  assert.equal(projectReader("d1", storedDoc({ visibility: "unlisted", kind: "design" })).kind, "design");
+  assert.ok(!("kind" in projectPublicDoc("d1", storedDoc({ visibility: "public" }))), "absent for a document, as on its record");
+  assert.ok(!("kind" in projectPublicDoc("d1", storedDoc({ visibility: "public", kind: "anything" }))), "and nothing else is carried");
+});
+
 test("the reader projection an unlisted document unlocks carries render fields and nothing else", () => {
   // What POST /unlock returns to a link holder. Same rule: a field that rides
   // along reaches every holder of the link.

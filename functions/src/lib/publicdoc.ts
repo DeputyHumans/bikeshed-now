@@ -80,6 +80,12 @@ export interface ReaderDoc {
    */
   forked: boolean;
   /**
+   * A template or a design system, absent for a document (SPEC §26): what a
+   * reader is offered depends on it, Use this template above all, and a
+   * reader who is not a member has no other way to know.
+   */
+  kind?: "template" | "design";
+  /**
    * When the current version was published, in epoch milliseconds, for
    * "Updated": the folder listing's `updatedAt` too (lib/latest.ts summaryOf).
    */
@@ -113,6 +119,7 @@ const READER_KEYS: readonly (keyof ReaderDoc)[] = [
   "expiresAt",
   "viaFolder",
   "forked",
+  "kind",
   "updatedAt",
   "words",
 ];
@@ -184,6 +191,7 @@ export function projectReader(
       expiresAt: reach ? earlierEnd(ownExpiry, reach.until) : ownExpiry,
       viaFolder: reach !== null,
       forked: data.forked === true,
+      ...(data.kind === "template" || data.kind === "design" ? { kind: data.kind } : {}),
       // When the content a reader sees was published, and how long it is: the
       // current version's summary, never who published it (lib/latest.ts).
       updatedAt: typeof summary.at?.toMillis === "function" ? summary.at.toMillis() : null,

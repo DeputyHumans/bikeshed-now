@@ -7,6 +7,7 @@ import type { Principal } from "./auth";
 import { filedIn } from "./audience";
 import { kindOf } from "./folders";
 import { loadReadAccess } from "./reach";
+import { readThumb, type DocThumb } from "./thumbs";
 import { NO_PROOF } from "./acl";
 
 type Db = admin.firestore.Firestore;
@@ -23,6 +24,8 @@ export interface CatalogueItem {
   /** A template's own design, the one a document made from it wears unless one is chosen or its folder has one. */
   design?: { id: string; title: string } | null;
   format?: "html" | "markdown";
+  /** Its stored cover, when it has one, as `docs/{docId}.thumb` holds it. */
+  thumb?: DocThumb;
   updatedAt: string | null;
 }
 
@@ -90,6 +93,7 @@ export async function listCatalogue(
   const item = (s: admin.firestore.DocumentSnapshot, folder: string | null): CatalogueItem => {
     const d = s.data() ?? {};
     const kind = kindOf(d) as Kind;
+    const cover = readThumb(d.thumb);
     return {
       id: s.id,
       title: String(d.title ?? s.id),
@@ -98,6 +102,8 @@ export async function listCatalogue(
       folder,
       owner: String(d.ownerEmail ?? ""),
       ...(kind === "template" ? { design: designs.get(s.id) ?? null } : {}),
+      // Its stored cover, which /thumb serves to whoever may read the item.
+      ...(cover ? { thumb: cover } : {}),
       updatedAt: iso(d.updatedAt),
     };
   };

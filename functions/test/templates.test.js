@@ -128,6 +128,10 @@ test("list_templates lists a person's own with its description, and never a stra
   const strangers = await w.call("list_templates", {}, ANA);
   assert.deepEqual([...strangers.yours, ...strangers.shared, ...strangers.usedBefore], []);
   assert.deepEqual((await w.call("list_templates", { query: "weekly" })).yours, []);
+  assert.equal(mine.yours[0].thumb, undefined, "no cover until one is stored");
+  w.store.set("docs/invoice", { ...w.store.get("docs/invoice"), thumb: { versionId: "v1", rev: 4, cover: "c0ffee" } });
+  const covered = await w.call("list_templates", {});
+  assert.deepEqual(covered.yours[0].thumb, { versionId: "v1", rev: 4, cover: "c0ffee" }, "its stored cover, for the gallery's card");
 });
 
 test("a template used with content makes a document of its files, its page in place, and its instructions", async () => {
