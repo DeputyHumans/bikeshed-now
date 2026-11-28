@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The document tools: listing, reading, publishing, forking and revising (SPEC §19, §21).
 
-import { versionObjectKey, versionStorageIdentity } from "../../lib/storage";
+import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
+import { AGENTS_FILE, readInstructions } from "../../lib/instructions";
+import { AGENTS_RULE } from "../../lib/agentsRule";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -20,7 +22,7 @@ import {
 } from "../../lib/acl";
 import { filedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
-import { decodeAgentFiles, type PageSlots } from "../../lib/files";
+import { decodeAgentFiles, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
 import { BAD_DOC_ID, isValidDocId, resolveFolderTarget, slugify } from "../../lib/folders";
 import { forkDocument, lineageFor } from "../../lib/fork";
 import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../../lib/publish";
@@ -247,6 +249,12 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           minimum: 0,
           description: "Where to start reading, in characters: the nextOffset a previous call returned. Defaults to 0.",
         },
+        path: {
+          type: "string",
+          description:
+            "One file of the version instead of its page, by its path, e.g. VOICE.md, fonts/fonts.css or img/chart.svg: " +
+            "a text file comes back as text under `file`, paged like a source; any other file as its size and hash.",
+        },
         k: {
           type: "string",
           description: READ_KEY_DESCRIPTION,
@@ -255,6 +263,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     },
     async run(ctx, args) {
       const asked = str(args, "as");
+      const path = str(args, "path");
+      if (path && asked) throw new Error("ask for a file by path, or for the page as markdown or source, not both");
+      if (path && !safeRelPath(path)) throw new Error("invalid path");
       if (asked && asked !== "markdown" && asked !== "source") {
         throw new Error('as must be "markdown" or "source"');
       }
@@ -282,8 +293,32 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const storagePrefix = versionStorageIdentity(ref.id, versionId, v);
       const sourceKey = versionObjectKey(ref.id, versionId, v, sourceRel);
       const bucket = admin.storage().bucket(bucketName());
+      // The document's instructions for agents come before anything else it says (§26).
+      const instructions = offset === 0 && path !== AGENTS_FILE ? await readInstructions(ref.id, versionId, v, bucket) : null;
+      const agents = instructions
+        ? { agents: { path: instructions.path, version: instructions.version, rule: AGENTS_RULE, instructions: instructions.text, ...(instructions.truncated ? { truncated: true } : {}) } }
+        : {};
+      const fileKey = path ? versionObjectKey(ref.id, versionId, v, path) : null;
+      if (path && !fileKey) throw new Error(`version "${versionId}" has no file at ${path}`);
+      const extension = path ? (path.split(".").pop() ?? "").toLowerCase() : "";
+      if (path && !TEXT_EXTENSIONS.has(extension)) {
+        const listed = isStoredLayout(v) ? storedFiles(ref.id, v).find((f) => f.rel === path) : undefined;
+        return {
+          id: ref.id,
+          ...agents,
+          ...withReaderAddress({}, ref.id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
+          version: versionId,
+          path,
+          binary: true,
+          ...(listed ? { size: listed.size, sha256: listed.sha256 } : {}),
+        };
+      }
       const loadSource = async () => {
         try {
+          if (path) {
+            const [bytes] = await bucket.file(fileKey as string).download();
+            return bytes.toString("utf8");
+          }
           if (!sourceKey) throw new Error("not listed");
           const [bytes] = await bucket.file(sourceKey).download();
           return bytes.toString("utf8");
@@ -297,7 +332,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const keyed = basis === "link" || basis === "folder-link" ? str(args, "k") || null : null;
       let body: string;
       let original: Record<string, unknown> | null = null;
-      if (as === "markdown") {
+      if (path) {
+        body = await loadSource();
+      } else if (as === "markdown") {
         const origin = publicOrigin();
         const place = { origin, docId: ref.id, versionId, entry: sourceRel, k: keyed };
         // Made once for this version's bytes and kept, so a later page is a
@@ -341,6 +378,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
 
       return {
         id: ref.id,
+        // Its rules first, for the reason the address and `truncated` come early:
+        // an agent reads this in key order, and must not reach the content first.
+        ...agents,
         // The address, ahead of the source for the same reason `truncated` is.
         ...withReaderAddress({}, ref.id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
         title: data.title,
@@ -369,9 +409,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         truncated,
         total,
         ...(truncated ? { nextOffset: end } : {}),
+        ...(path ? { path } : {}),
         // A reading and a source never share a key, so neither can be
         // mistaken for the other on the way back to update_document.
-        [as === "markdown" ? "markdown" : "source"]: body.slice(offset, end),
+        [path ? "file" : as === "markdown" ? "markdown" : "source"]: body.slice(offset, end),
       };
     },
   },

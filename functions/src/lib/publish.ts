@@ -87,6 +87,7 @@ export interface StaleRefusal {
 }
 import { resolveMarking, type Marking } from "./marking";
 import { compileDesignBundle, designResult, isDesignVersion, type DesignVersion } from "./design/bundle";
+import { credentialRefusal } from "./credentials";
 
 type Db = admin.firestore.Firestore;
 
@@ -268,6 +269,9 @@ function withinCap(compiled: CompiledBundle, maxBytes: number): CompiledBundle |
   if (compiled.files.length > MAX_BUNDLE_FILES) return { error: `a version can hold ${MAX_BUNDLE_FILES} files` };
   const big = compiled.files.find((f) => sizeOf(f) > MAX_BUNDLE_BYTES && !isStageable(f.rel));
   if (big) return { error: `${big.rel} is over 25 MB, and only a picture, a film or a recording may be` };
+  // Every new version passes here, so this is where an AGENTS.md holding a credential stops (§26).
+  const secret = credentialRefusal(compiled.files.filter(inHand));
+  if (secret) return { error: secret };
   return compiled;
 }
 

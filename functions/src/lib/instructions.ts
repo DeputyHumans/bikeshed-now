@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+// A document's instructions for agents: its AGENTS.md, read ahead of its content (SPEC §26).
+
+import { versionObjectKey, type StoredVersionFields } from "./storage";
+
+export const AGENTS_FILE = "AGENTS.md";
+
+/** The most of an AGENTS.md handed out at once: it is meant to be short, and is never paged. */
+export const INSTRUCTIONS_LIMIT = 20_000;
+
+export interface Instructions {
+  path: string;
+  version: string;
+  text: string;
+  truncated: boolean;
+}
+
+interface Download {
+  file(name: string): { download(): Promise<[Buffer]> };
+}
+
+/**
+ * The version's AGENTS.md, or null when it has none. An agent reads it before
+ * the content because the rule every agent-facing surface states says it must
+ * (§19): get_document puts it first so that an agent cannot read a document
+ * without its rules.
+ */
+export async function readInstructions(
+  docId: string,
+  versionId: string,
+  record: StoredVersionFields,
+  bucket: Download,
+): Promise<Instructions | null> {
+  // A stored version answers from its file list, so one without an AGENTS.md costs no read.
+  const key = versionObjectKey(docId, versionId, record, AGENTS_FILE);
+  if (!key) return null;
+  let text: string;
+  try {
+    const [bytes] = await bucket.file(key).download();
+    text = bytes.toString("utf8");
+  } catch {
+    return null;
+  }
+  const truncated = text.length > INSTRUCTIONS_LIMIT;
+  return { path: AGENTS_FILE, version: versionId, text: truncated ? text.slice(0, INSTRUCTIONS_LIMIT) : text, truncated };
+}
