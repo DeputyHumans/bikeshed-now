@@ -48,7 +48,7 @@ function world() {
   const bucket = { file: object, getFiles: async ({ prefix }) => [[...objects.keys()].filter((k) => k.startsWith(prefix)).map(object)] };
   const as = (who) => ({ db, caller: { ...who, channel: "mcp", tokenId: "t1" }, actor: { uid: who.uid, email: who.emailLower, channel: "mcp", tokenId: "t1" } });
   const call = (name, args, who = OWNER) => withStorage(bucket, () => tool(name).run(as(who), args));
-  return { db, store, objects, writes, call };
+  return { db, store, objects, writes, call, bucket };
 }
 
 async function withStorage(bucket, fn) {
@@ -154,6 +154,42 @@ test("a restyle waits for the review", async () => {
   const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
   w.store.set(`docs/${made.docId}/versions/v1/annotations/t1`, { resolved: false, createdAt: Timestamp.fromMillis(5), anchor: { exact: "Ship" }, authorEmail: OWNER.emailLower });
   await assert.rejects(w.call("update_document", { id: made.docId, design: "acme" }), /restyling waits for the review/);
+});
+
+test("instructions for agents are read by readers, written by editors, and an untouched save mints nothing", async () => {
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true }, x: { uid: STRANGER.uid, email: STRANGER.emailLower, email_verified: true } };
+  const design = (who, body) =>
+    withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: `__session=${who}` }, body: { docId: made.docId, ...body } })));
+  const fresh = await design("o", { op: "file", path: "AGENTS.md" });
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.body.exists, false);
+  assert.match(fresh.body.markdown, /^# Instructions for agents\n\n## What this is/, "a new one starts as the lean shape");
+  assert.equal((await design("x", { op: "file", path: "AGENTS.md" })).status, 404, "a stranger reads nothing, not even that it is there");
+  assert.equal((await design("x", { op: "file", path: "DESIGN.md" })).status, 404, "nor learns what kind it is");
+  assert.equal((await design("x", { op: "file-save", path: "AGENTS.md", baseVersion: "v1", html: "<p>x</p>" })).status, 404, "nor writes it");
+  const html = fresh.body.html.replace("<h2>Rules</h2>", "<h2>Rules</h2>\n<ul><li>Keep the rollback section current.</li></ul>");
+  const saved = await design("o", { op: "file-save", path: "AGENTS.md", baseVersion: "v1", html, note: "Instructions for agents" });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.versionId, "v2");
+  assert.equal(w.store.get(`docs/${made.docId}/versions/v2`).note, "Instructions for agents");
+  const reread = await design("o", { op: "file", path: "AGENTS.md" });
+  assert.match(reread.body.markdown, /- Keep the rollback section current\./);
+  const untouched = await design("o", { op: "file-save", path: "AGENTS.md", baseVersion: "v2", html: reread.body.html });
+  assert.equal(untouched.body.deduped, true, "saving it unchanged mints no version");
+  const stale = await design("o", { op: "file-save", path: "AGENTS.md", baseVersion: "v1", html });
+  assert.equal(stale.status, 409);
+  assert.match(stale.body.error, /your edit is kept/);
+  assert.equal((await design("o", { op: "file", path: "DESIGN.md" })).status, 400, "a document has no DESIGN.md to edit");
+  // An open thread holds the save, as it holds a restyle, and nothing is written.
+  w.store.set(`docs/${made.docId}/versions/v2/annotations/t1`, { resolved: false, createdAt: Timestamp.fromMillis(5), anchor: { exact: "Ship" }, authorEmail: OWNER.emailLower });
+  const held = await design("o", { op: "file-save", path: "AGENTS.md", baseVersion: "v2", html: html.replace("rollback", "release") });
+  assert.equal(held.status, 409);
+  assert.match(held.body.error, /saving AGENTS\.md waits for the review/);
+  assert.equal(w.store.get(`docs/${made.docId}`).currentVersion, "v2");
 });
 
 test("a design system wears no design, and a restyle is sent alone", async () => {

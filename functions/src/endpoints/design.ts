@@ -4,14 +4,20 @@
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { actorFrom } from "../lib/actor";
-import { canEdit, canManageSharing, frozenWrite, isDocEditor, type DocAclData } from "../lib/acl";
+import { canEdit, canManageSharing, frozenWrite, isDocEditor, isUnpublished, type DocAclData } from "../lib/acl";
 import type { Principal } from "../lib/auth";
 import { readBinding, readDesign, setFolderDesign } from "../lib/design/apply";
 import { restyleDocument } from "../lib/design/restyle";
 import { linkProofFor } from "../lib/linkgrant";
-import { versionNote } from "../lib/publish";
+import { reviseDocument, versionNote } from "../lib/publish";
+import { AGENTS_STARTER, htmlToSource, isEditableFile, sourceToHtml } from "../lib/design/sourcefile";
+import { AGENTS_FILE } from "../lib/instructions";
+import { kindOf } from "../lib/folders";
+import { loadReadAccess } from "../lib/reach";
+import { openThreadsRefusal } from "../lib/draft";
+import { versionObjectKey } from "../lib/storage";
 import { badRequest, jsonBody, safeSegment } from "../lib/http";
-import { db, refusal } from "./runtime";
+import { bucket, db, refusal } from "./runtime";
 
 type Body = Record<string, unknown> | null;
 
@@ -117,7 +123,100 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
     return;
   }
 
-  badRequest(res, 'op must be "restyle", "folder" or "binding"');
+  // One source file of the current version, for the instructions panel and the source editor (§25, §26).
+  if (op === "file" || op === "file-save") {
+    // Who may ask comes first, so a refusal says nothing about the document
+    // to someone who cannot read it. Readers see what their agents will be
+    // told; changing what a document is made of is its editors' own, as
+    // files sent to update_document are.
+    if (op === "file" ? !(await loadReadAccess(db(), data, caller, proof)) : !isDocEditor(data, caller.uid, caller.emailLower)) {
+      res.status(op === "file" ? 404 : refusal(data, caller, proof)).end();
+      return;
+    }
+    const path = body?.path;
+    if (!isEditableFile(path)) {
+      badRequest(res, "path is DESIGN.md, VOICE.md or AGENTS.md");
+      return;
+    }
+    if (path !== AGENTS_FILE && kindOf(data) !== "design") {
+      badRequest(res, `${path} is a design system's file`);
+      return;
+    }
+    if (op === "file-save" && isUnpublished(data)) {
+      res.status(409).json({ error: "this copy of a template is not published yet: publish it first" });
+      return;
+    }
+    const current = String(data.currentVersion ?? "");
+    const v = (await ref.collection("versions").doc(current).get()).data();
+    if (!v) {
+      res.status(409).json({ error: "this document has no current version" });
+      return;
+    }
+    const key = versionObjectKey(docId, current, v, path);
+    const stored = key ? await bucket().file(key).download().then(([b]) => b.toString("utf8"), () => null) : null;
+
+    if (op === "file") {
+      res.status(200).json({
+        docId,
+        path,
+        version: current,
+        exists: stored !== null,
+        markdown: stored ?? (path === AGENTS_FILE ? AGENTS_STARTER : ""),
+        html: sourceToHtml(stored ?? (path === AGENTS_FILE ? AGENTS_STARTER : ""), String(data.title ?? docId)),
+      });
+      return;
+    }
+
+    const frozen = frozenWrite(data, Date.now());
+    if (frozen) {
+      res.status(409).json(frozen);
+      return;
+    }
+    if (body?.baseVersion !== current) {
+      res.status(409).json({ error: `the document is at ${current} now, not ${String(body?.baseVersion)}: your edit is kept; reload to see what changed`, currentVersion: current });
+      return;
+    }
+    const note = versionNote(body?.note);
+    if (typeof note === "object") {
+      badRequest(res, note.error);
+      return;
+    }
+    if (typeof body?.html !== "string") {
+      badRequest(res, "html is the edited page");
+      return;
+    }
+    // A change to how a document is worked on waits for the review, as a restyle does.
+    const held = await openThreadsRefusal(ref, current);
+    if (held) {
+      res.status(409).json({ ...held, error: `saving ${path} waits for the review: ${held.error}` });
+      return;
+    }
+    const text = htmlToSource(body.html, stored ?? (path === AGENTS_FILE ? AGENTS_STARTER : ""));
+    const result = await reviseDocument({
+      db: db(),
+      docRef: ref,
+      baseVersion: current,
+      title: String(data.title ?? docId),
+      overlay: { files: [{ rel: path, data: Buffer.from(text, "utf8") }] },
+      actor: actorFrom(caller, req),
+      authorEmail: caller.emailLower,
+      editorsOnly: true,
+      ...(note ? { note } : {}),
+    });
+    if ("status" in result) {
+      const { status, ...rest } = result;
+      res.status(status).json(rest);
+      return;
+    }
+    if ("error" in result) {
+      badRequest(res, result.error);
+      return;
+    }
+    res.status(200).json({ docId, path, ...result });
+    return;
+  }
+
+  badRequest(res, 'op must be "restyle", "folder", "binding", "file" or "file-save"');
 }
 
 /** The note on a design's current version, for the out-of-date chip: "Acme design updated: <note>". */
