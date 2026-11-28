@@ -1,0 +1,12 @@
+{
+  "title": "Client proposal",
+  "slug": "template-client-proposal",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Sell and bill",
+  "design": "editorial",
+  "description": "For a client deciding whether to hire you: their problem in their words, what you will deliver and when, the price, and one next step."
+}

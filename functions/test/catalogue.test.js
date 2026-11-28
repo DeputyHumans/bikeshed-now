@@ -134,3 +134,36 @@ test("the invoice's every amount is its quantity times its price, and its totals
   assert.equal(cell("Amount due \\(USD\\)"), cell("Total") + cell("Deposit received"));
   assert.match(html, /\$12,564\.80/, "the amount due in the header matches");
 });
+
+test("the quote's lines, taxes, optional line and payment schedule all add up", () => {
+  const html = readFileSync(join(TEMPLATES, "sell-and-bill", "quote", "bundle", "index.html"), "utf8");
+  const rows = [...html.matchAll(/<tr( class="optional")?>\s*<td class="desc">([\s\S]*?)<\/td>\s*<td class="num qty">([\d,]+)<\/td><td class="num unit">([\d,.]+)<\/td><td class="num">([\d,.]+)<\/td>/g)];
+  assert.equal(rows.length, 7);
+  let subtotal = 0;
+  let taxable = 0;
+  let optional = 0;
+  for (const [, opt, desc, qty, unit, amount] of rows) {
+    assert.equal(Math.round(Number(qty.replace(/,/g, "")) * cents(unit)), cents(amount), `${desc.replace(/<[^>]+>/g, " ").trim()}: ${qty} × ${unit}`);
+    if (opt) optional += cents(amount);
+    else subtotal += cents(amount);
+    if (!opt && /Taxable/.test(desc)) taxable += cents(amount);
+  }
+  const cell = (label) => cents(new RegExp(`<th scope="row">${label}[^<]*</th><td>([^<]+)</td>`).exec(html)[1]);
+  assert.equal(cell("Subtotal"), subtotal, "the optional line is not in the subtotal");
+  const taxes = [...html.matchAll(/<th scope="row">[^<]*tax ([\d.]+)% on ([\d,.]+)<\/th><td>([\d,.]+)<\/td>/g)];
+  assert.equal(taxes.length, 2);
+  let tax = 0;
+  for (const [, rate, base, amount] of taxes) {
+    assert.equal(cents(base), taxable, "tax is charged on the taxable lines");
+    assert.equal(Math.round((cents(base) * Number(rate)) / 100), cents(amount), `${rate}% of ${base}`);
+    tax += cents(amount);
+  }
+  const total = cell("Total \\(USD\\)");
+  assert.equal(total, subtotal + tax);
+  assert.equal(cents(/With the optional[^:]*: ([\d,.]+)\./.exec(html)[1]), total + optional, "the total with the optional line, untaxed");
+  const schedule = [...html.matchAll(/<th scope="row">[^<]*, (\d+)%<\/th><td class="num">([\d,.]+)<\/td>/g)];
+  assert.deepEqual(schedule.map(([, share]) => Number(share)), [40, 40, 20]);
+  for (const [, share, amount] of schedule) assert.equal(cents(amount), Math.round((total * Number(share)) / 100), `${share}% of the total`);
+  assert.equal(schedule.reduce((n, [, , amount]) => n + cents(amount), 0), total, "the payments come to the total");
+  assert.match(html, /<span class="amount">\$11,510\.40<\/span>/, "and the total at the top matches");
+});

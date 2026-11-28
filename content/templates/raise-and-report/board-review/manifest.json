@@ -1,0 +1,12 @@
+{
+  "title": "Board review",
+  "slug": "template-board-review",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Raise and report",
+  "design": "bikeshed",
+  "description": "For the board, quarterly: the quarter against plan, wins and misses with their causes, cash and runway, next quarter's goals, and the decisions needed."
+}

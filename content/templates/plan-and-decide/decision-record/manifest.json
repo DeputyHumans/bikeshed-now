@@ -1,0 +1,12 @@
+{
+  "title": "Decision record",
+  "slug": "template-decision-record",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Plan and decide",
+  "design": "technical",
+  "description": "For everyone later who asks why: one decision, the options compared in a table, its consequences good and bad, and what would change it."
+}

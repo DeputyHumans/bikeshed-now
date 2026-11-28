@@ -1,0 +1,12 @@
+{
+  "title": "Onboarding plan",
+  "slug": "template-onboarding-plan",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Run the team",
+  "design": "plain",
+  "description": "For a new hire and their manager: day one, week one, outcomes at 30, 60 and 90 days, the people to meet and the access to get."
+}

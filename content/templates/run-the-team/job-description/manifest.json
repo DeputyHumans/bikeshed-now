@@ -1,0 +1,12 @@
+{
+  "title": "Job description",
+  "slug": "template-job-description",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Run the team",
+  "design": "editorial",
+  "description": "For candidates deciding whether to apply: the impact, what you will do, must-haves and nice-to-haves, the pay range and benefits, and how hiring works."
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Meeting notes",
+  "slug": "template-meeting-notes",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Run the team",
+  "design": "plain",
+  "description": "For the people who attended a meeting and those who did not: decisions, actions with owners and dates, brief notes, and open questions."
+}

@@ -1,0 +1,12 @@
+{
+  "title": "Weekly update",
+  "slug": "template-weekly-update",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Run the team",
+  "design": "plain",
+  "description": "For the team and the founder, each week: what was done with its evidence, what is next, what is blocked, and what help is needed."
+}

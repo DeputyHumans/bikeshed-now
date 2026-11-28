@@ -1,0 +1,12 @@
+{
+  "title": "Post-incident review",
+  "slug": "template-post-incident-review",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "builtin": true,
+  "category": "Run the team",
+  "design": "technical",
+  "description": "For the team, and customers when a summary is shared: impact, a timeline in UTC, causes as conditions not people, and actions with owners and dates."
+}

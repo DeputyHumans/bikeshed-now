@@ -1,0 +1,396 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote Q-2026-021</title>
+<meta name="description" content="For a prospective client deciding whether to go ahead: a priced scope with exact totals, what is assumed and left out, and a date to accept by.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  main { max-width: 54rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg); }
+  h1, h2, p, dl, dd, address, table, ul, ol { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+  .label, h2, dt, th {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  h2 { margin-bottom: var(--spacing-xs); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ref { white-space: nowrap; }
+
+  /* Who is quoting, the number, and what it comes to */
+  #quote-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--spacing-lg);
+    padding-bottom: var(--spacing-lg);
+    border-bottom: 2px solid var(--color-on-surface);
+  }
+  .seller-name {
+    margin-bottom: var(--spacing-xs);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    color: var(--color-primary);
+  }
+  h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+  #quote-total {
+    min-width: 14rem;
+    padding: var(--spacing-md);
+    border-radius: var(--radius-md);
+    border-left: 4px solid var(--color-primary);
+    background: var(--color-surface-variant);
+  }
+  .amount {
+    display: block;
+    margin: var(--spacing-xs) 0;
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* From, for, and the quote's own details */
+  #parties {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-lg);
+    padding: var(--spacing-lg) 0;
+  }
+  address { font-style: normal; }
+  .party-name { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .tax-id { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
+  .facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--spacing-md);
+    row-gap: var(--spacing-xs);
+  }
+  .facts dt { padding-top: 0.15em; }
+  .facts dd { font-variant-numeric: tabular-nums; }
+
+  #scope { padding-bottom: var(--spacing-lg); }
+  #scope p { max-width: 46em; }
+
+  /* Line items */
+  .items { width: 100%; border-collapse: collapse; }
+  .items caption {
+    caption-side: top;
+    padding-bottom: var(--spacing-sm);
+    text-align: left;
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .items th, .items td {
+    padding: var(--spacing-sm);
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-outline);
+  }
+  .items th:first-child, .items td:first-child { padding-left: 0; }
+  .items th:last-child, .items td:last-child { padding-right: 0; }
+  .items thead th { text-align: left; border-bottom: 2px solid var(--color-on-surface); }
+  .items thead th.num { text-align: right; }
+  .item-name { display: block; }
+  .item-detail {
+    display: block;
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .tag {
+    display: inline-block;
+    margin-left: var(--spacing-xs);
+    padding: 0 var(--spacing-xs);
+    border: 1px solid var(--color-outline);
+    border-radius: var(--radius-sm);
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-on-surface-variant);
+    vertical-align: 0.1em;
+  }
+  .items tr.optional td { border-bottom-style: dashed; color: var(--color-on-surface-variant); }
+  .items tr.optional .item-name { color: var(--color-on-surface); }
+
+  /* Totals beside the payment schedule */
+  .summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--spacing-xl);
+    padding-top: var(--spacing-lg);
+  }
+  #totals { order: 2; }
+  #schedule { order: 1; }
+  .totals { width: 100%; border-collapse: collapse; }
+  .totals th, .totals td {
+    padding: var(--spacing-xs) 0;
+    text-align: left;
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+    color: var(--color-on-surface);
+  }
+  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
+  .totals .total th, .totals .total td {
+    padding-top: var(--spacing-sm);
+    border-top: 2px solid var(--color-on-surface);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  .totals-note { margin-top: var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .schedule { width: 100%; border-collapse: collapse; }
+  .schedule th, .schedule td { padding: var(--spacing-xs) 0; border-bottom: 1px solid var(--color-outline); text-align: left; vertical-align: top; }
+  .schedule thead th { border-bottom: 2px solid var(--color-on-surface); }
+  .schedule tbody th { font: var(--type-body-md); letter-spacing: var(--tracking-body-md); color: var(--color-on-surface); }
+  .schedule td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .schedule thead th.num { text-align: right; }
+
+  /* Assumptions and exclusions, then how to accept */
+  .terms {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--spacing-xl);
+    margin-top: var(--spacing-lg);
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--color-outline);
+  }
+  .terms ul { padding-left: 1.2em; }
+  .terms li + li { margin-top: var(--spacing-xs); }
+
+  #accept {
+    margin-top: var(--spacing-lg);
+    padding: var(--spacing-md);
+    border-radius: var(--radius-md);
+    border-left: 4px solid var(--color-primary);
+    background: var(--color-surface-variant);
+  }
+
+  @media (max-width: 760px) {
+    #parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #details { grid-column: 1 / -1; }
+    .summary, .terms { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+    #totals { order: 1; }
+    #schedule { order: 2; }
+  }
+
+  /* Phones: each line item stacks, its numbers on one line beneath it */
+  @media (max-width: 560px) {
+    main { padding: var(--spacing-lg) var(--spacing-md); }
+    #quote-total { width: 100%; }
+    #parties { grid-template-columns: minmax(0, 1fr); }
+    .items, .items tbody, .items caption { display: block; }
+    .items thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .items tbody tr {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+      column-gap: var(--spacing-sm);
+      padding: var(--spacing-sm) 0;
+      border-bottom: 1px solid var(--color-outline);
+    }
+    .items tbody tr.optional { border-bottom-style: dashed; }
+    .items td, .items td:first-child, .items td:last-child { padding: 0; border: 0; }
+    .items td.desc { grid-column: 1 / -1; padding-bottom: var(--spacing-xs); }
+    .items td.qty, .items td.unit { text-align: left; color: var(--color-on-surface-variant); }
+    .items td.qty::after { content: " \00D7"; }
+  }
+
+  @page { margin: 12mm 14mm; }
+  @media print {
+    body { background: none; font-size: 8.5pt; line-height: 1.35; }
+    main { max-width: none; padding: 0; }
+    .seller-name { font-size: 11pt; }
+    h1 { font-size: 17pt; }
+    .amount { font-size: 14pt; margin: 2pt 0; }
+    #quote-total { padding: 6pt 10pt; }
+    .label, h2, dt, th, .items caption, .tag { font-size: 7pt; }
+    .item-detail, .totals-note { font-size: 7.5pt; line-height: 1.3; }
+    .party-name { font-size: 9.5pt; }
+    .totals th, .totals td, .schedule tbody th, .schedule td { font-size: 8.5pt; padding-top: 1.5pt; padding-bottom: 1.5pt; }
+    .totals td, .schedule td { padding-left: 8pt; }
+    .totals .total th, .totals .total td { padding-top: 4pt; font-size: 11pt; }
+    h2, dt, dd, th, td, .party-name, .tag { line-height: 1.3; }
+    #quote-header { padding-bottom: 8pt; }
+    #parties { padding: 8pt 0; gap: 14pt; }
+    #scope { padding-bottom: 8pt; }
+    .items caption { padding-bottom: 3pt; }
+    .items th, .items td { padding: 3pt 5pt; }
+    .summary { padding-top: 8pt; gap: 24pt; }
+    .terms { margin-top: 8pt; padding-top: 6pt; gap: 24pt; }
+    .terms { font-size: 8pt; }
+    .terms li + li { margin-top: 1pt; }
+    .items th, .items td { padding-top: 2.5pt; padding-bottom: 2.5pt; }
+    #accept { margin-top: 8pt; padding: 5pt 10pt; }
+    a { color: inherit; text-decoration: none; }
+    section, tr, #quote-total, #accept { break-inside: avoid; }
+    #quote-total, #accept { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header id="quote-header">
+    <div>
+      <p class="seller-name">Fernhill Studio</p>
+      <h1>Quote Q-2026-021</h1>
+    </div>
+    <div id="quote-total">
+      <span class="label">Total</span>
+      <span class="amount">$11,510.40</span>
+      <span>valid until December 23, 2026</span>
+    </div>
+  </header>
+
+  <section id="parties" aria-label="From, for and quote details">
+    <div id="seller">
+      <h2>From</h2>
+      <address>
+        <span class="party-name">Fernhill Studio LLC</span><br>
+        418 Larch Street, Suite 2<br>
+        Tacoma, WA 98402<br>
+        <a href="mailto:billing@example.com">billing@example.com</a><br>
+        (555) 010-0142
+      </address>
+      <p class="tax-id">EIN 00-0000000</p>
+    </div>
+    <div id="client">
+      <h2>For</h2>
+      <address>
+        <span class="party-name">Larkspur Coffee Co.</span><br>
+        Attn: Priya Shah, operations director<br>
+        77 Harbor Way<br>
+        Olympia, WA 98501<br>
+        <a href="mailto:ap@example.org">ap@example.org</a>
+      </address>
+    </div>
+    <div id="details">
+      <h2>Quote details</h2>
+      <dl class="facts">
+        <dt>Quote number</dt><dd>Q-2026-021</dd>
+        <dt>Date</dt><dd>November 23, 2026</dd>
+        <dt>Valid until</dt><dd>December 23, 2026</dd>
+        <dt>Follows</dt><dd>Our proposal of November&nbsp;19</dd>
+        <dt>Currency</dt><dd>US dollars (USD)</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="scope">
+    <h2>Scope</h2>
+    <p>The second phase of the Larkspur website: order-ahead pages for your four cafés, connected to each café's till, with new photographs and menu copy. We build it in January 2027 for the pages to go live on February 1, then look after the site for three months.</p>
+  </section>
+
+  <section id="line-items" aria-label="Line items">
+    <table class="items">
+      <caption>Work and items</caption>
+      <thead>
+        <tr>
+          <th scope="col">Description</th>
+          <th scope="col" class="num">Qty</th>
+          <th scope="col" class="num">Unit price</th>
+          <th scope="col" class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="desc"><span class="item-name">Online ordering pages</span><span class="item-detail">Menu, item, basket and pickup-time pages, designed and built, hours</span></td>
+          <td class="num qty">40</td><td class="num unit">125.00</td><td class="num">5,000.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Till connection</span><span class="item-detail">Online orders sent to the till in each café, set up and tested, hours</span></td>
+          <td class="num qty">16</td><td class="num unit">125.00</td><td class="num">2,000.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Photography day</span><span class="item-detail">One day at two cafés, with 40 edited photographs for the menu and the site</span></td>
+          <td class="num qty">1</td><td class="num unit">1,800.00</td><td class="num">1,800.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Menu copy</span><span class="item-detail">Descriptions for 48 drinks and dishes, hours</span></td>
+          <td class="num qty">10</td><td class="num unit">95.00</td><td class="num">950.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Printed table cards <span class="tag">Taxable</span></span><span class="item-detail">“Order ahead” cards for the four cafés, printed on heavy card</span></td>
+          <td class="num qty">200</td><td class="num unit">1.90</td><td class="num">380.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Support and small changes</span><span class="item-detail">February to April 2027, up to four hours a month, months</span></td>
+          <td class="num qty">3</td><td class="num unit">450.00</td><td class="num">1,350.00</td>
+        </tr>
+        <tr class="optional">
+          <td class="desc"><span class="item-name">Gift card page <span class="tag">Optional, not in the total</span></span><span class="item-detail">Buy and top up gift cards online, designed and built, hours</span></td>
+          <td class="num qty">12</td><td class="num unit">125.00</td><td class="num">1,500.00</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="summary">
+    <section id="totals" aria-label="Totals">
+      <table class="totals">
+        <tbody>
+          <tr><th scope="row">Subtotal</th><td>11,480.00</td></tr>
+          <tr class="subtle"><th scope="row">State sales tax 6.50% on 380.00</th><td>24.70</td></tr>
+          <tr class="subtle"><th scope="row">Local sales tax 1.50% on 380.00</th><td>5.70</td></tr>
+          <tr class="total"><th scope="row">Total (USD)</th><td>11,510.40</td></tr>
+        </tbody>
+      </table>
+      <p class="totals-note">With the optional gift card page, which is not taxed: 13,010.40.</p>
+    </section>
+
+    <section id="schedule" aria-label="Payment schedule">
+      <h2>Payment schedule</h2>
+      <table class="schedule">
+        <thead>
+          <tr><th scope="col">When, and share of the total</th><th scope="col" class="num">Amount</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">On acceptance, 40%</th><td class="num">4,604.16</td></tr>
+          <tr><th scope="row">When the ordering pages go live, 40%</th><td class="num">4,604.16</td></tr>
+          <tr><th scope="row">At the end of support on April 30, 20%</th><td class="num">2,302.08</td></tr>
+        </tbody>
+      </table>
+      <p class="totals-note">Each is invoiced on its date, net 30.</p>
+    </section>
+  </div>
+
+  <div class="terms">
+    <section id="assumptions">
+      <h2>Assumptions</h2>
+      <ul>
+        <li>Your till offers online ordering, on an account you hold.</li>
+        <li>Menu items, prices and allergens reach us by January 8, 2027.</li>
+        <li>Photography is on a weekday morning, at two cafés.</li>
+        <li>Each page design has two rounds of changes.</li>
+      </ul>
+    </section>
+    <section id="exclusions">
+      <h2>Exclusions</h2>
+      <ul>
+        <li>Till and card fees on online orders.</li>
+        <li>Delivery, and listing on delivery apps.</li>
+        <li>Photographs of people: we photograph food, drinks and rooms.</li>
+        <li>Hosting, domains, and work after April 30, 2027, at 125.00 an hour if you ask for it.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section id="accept">
+    <h2>How to accept</h2>
+    <p>Reply to accept, or say so in a comment on this section, by <strong>December 23, 2026</strong>. Tell us whether to include the gift card page, and the PO number for our invoices if you use one. We then send the first invoice and hold January 4 to start.</p>
+  </section>
+
+</main>
+</body>
+</html>
