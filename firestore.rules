@@ -339,6 +339,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- Bindings (SPEC §25, §26) ------------------------------------------
+    // Which design a document wears and which template it was made from.
+    // Server-only, like a fork's lineage: readers never learn either, and
+    // POST /design answers a document's editors, its owner alone the template.
+    match /bindings/{docId} {
+      allow read, write: if false;
+    }
+
     // --- Folders (SPEC §13) -----------------------------------------------
     // Sharing containers that nest. Effective `members` is denormalized
     // server-side (self + every ancestor's grants), so read/list mirror docs.

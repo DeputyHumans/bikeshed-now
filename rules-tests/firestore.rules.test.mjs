@@ -1081,6 +1081,32 @@ describe("firestore rules", () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "forks/public-doc")));
   });
 
+  it("no client reads or writes which design a document wears or which template it came from", async () => {
+    // Its readers never learn either; a document's id is a title's slug, and so
+    // is a template's (SPEC §25, §26). The server answers its editors itself.
+    await seed(env, (db) => setDoc(doc(db, "bindings/public-doc"), { design: { id: "acme", version: "v1" }, template: { id: "cv", version: "v2" } }));
+    for (const who of [OWNER, VIEWER, STRANGER, GRANTED]) {
+      const db = verified(env, who).firestore();
+      await assertFails(getDoc(doc(db, "bindings/public-doc")));
+      await assertFails(getDocs(collection(db, "bindings")));
+      await assertFails(setDoc(doc(db, "bindings/public-doc"), { design: { id: "elsewhere" } }));
+    }
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "bindings/public-doc")));
+  });
+
+  for (const operation of ["annotation create", "comment create"]) {
+    it(`a template's copy not published yet takes no ${operation}, even its owner's, until its first publish`, async () => {
+      // Its version 0 goes when it is published, and feedback on it with it (SPEC §26).
+      const f = await feedbackFixture(OWNER, `unpublished-${operation.replaceAll(" ", "-")}`, undefined);
+      await seed(env, (db) => updateDoc(doc(db, `docs/${f.id}`), { unpublished: { at: new Date(0), template: "cv" } }));
+      await assertFails(f.writes[operation]());
+      await assertSucceeds(getDoc(doc(f.db, `docs/${f.id}`)));
+      // Negative control: its first publish writes null, and feedback opens.
+      await seed(env, (db) => updateDoc(doc(db, `docs/${f.id}`), { unpublished: null }));
+      await assertSucceeds(f.writes[operation]());
+    });
+  }
+
   it("open editing does not expose per-person reading history", async () => {
     // publicEdit widens WHO may edit. It must not widen who may see who read.
     const db = verified(env, STRANGER).firestore();
