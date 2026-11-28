@@ -383,12 +383,12 @@ async function uploadOk(u, ownerEmail, opts) {
 }
 
 /**
- * The workspace's top, Everything. "/" is Recent (SPEC §13), so every sign-in
- * here asks to land on Everything, the page this spec is about.
+ * The workspace's top, Documents. "/" is Recent (SPEC §13), so every sign-in
+ * here asks to land on Documents, the page this spec is about.
  */
 const EVERYTHING = "/everything";
 
-/** Back to Everything (or a folder), with its cards drawn. */
+/** Back to Documents (or a folder), with its cards drawn. */
 async function gotoWorkspace(u, folderId = null) {
   await u.goto(folderId ? `/folder/${folderId}` : EVERYTHING);
   await u.page.locator(".workspace-toolbar").waitFor({ timeout: PAGE_LOAD_MS });
@@ -616,7 +616,7 @@ scenario("A14.2 a folder made with the Folder button, and one made inside it, de
   await waitDocCards(u.page, [filed.docId], { what: "the outer folder" });
   assert.deepEqual(await folderOrder(u.page), [innerId], "the outer folder shows the inner folder");
 
-  ctx.step("into the inner folder, then reload: the same URL, the trail Everything / outer / inner, the rail open to it");
+  ctx.step("into the inner folder, then reload: the same URL, the trail Documents / outer / inner, the rail open to it");
   await u.page.locator(`a.doc-card-title[href="/folder/${innerId}"]`).click();
   await u.page.waitForURL((url) => url.pathname === `/folder/${innerId}`);
   await u.page.reload({ waitUntil: "load" });
@@ -626,7 +626,7 @@ scenario("A14.2 a folder made with the Folder button, and one made inside it, de
     if (b.current !== inner) throw new Error(`breadcrumb ${JSON.stringify(b)}`);
     return b;
   }, { timeout: 90_000, message: "the breadcrumb names the inner folder after the reload" });
-  assert.deepEqual(afterReload, { crumbs: ["Everything", outer, inner], current: inner, links: [EVERYTHING, `/folder/${outerId}`] }, "the breadcrumb after the reload");
+  assert.deepEqual(afterReload, { crumbs: ["Documents", outer, inner], current: inner, links: [EVERYTHING, `/folder/${outerId}`] }, "the breadcrumb after the reload");
   const railAfter = await rail(u.page);
   assert.equal(railAfter.current, inner, "the rail marks the inner folder current");
   assert.ok(railAfter.names.includes(outer) && railAfter.names.includes(inner), `the rail is open down to the inner folder: ${JSON.stringify(railAfter.names)}`);
@@ -636,7 +636,7 @@ scenario("A14.2 a folder made with the Folder button, and one made inside it, de
   await u.goto(`/folder/${outerId}`);
   await waitDocCards(u.page, [filed.docId], { what: "the outer folder, deep-linked" });
   assert.deepEqual(await folderOrder(u.page), [innerId]);
-  assert.deepEqual(await breadcrumb(u.page), { crumbs: ["Everything", outer], current: outer, links: [EVERYTHING] });
+  assert.deepEqual(await breadcrumb(u.page), { crumbs: ["Documents", outer], current: outer, links: [EVERYTHING] });
 
   ctx.step("and the root shows the root's document and the outer folder, not what is filed");
   await u.goto(EVERYTHING);
@@ -871,7 +871,7 @@ scenario("A14.4 drag and drop behaves as the dialog: the same types, one upload 
   ctx.step("a file dragged over the workspace lights it up as a drop target named for where it lands; leaving puts it out");
   const over = await dropFiles(u.page, ".workspace-main", [file("x.html", "<p>x</p>")], { events: ["dragenter", "dragover"] });
   assert.deepEqual(over, [{ type: "dragenter", claimed: true }, { type: "dragover", claimed: true }], "the workspace claims a file drag");
-  await u.page.locator(".drop-hint", { hasText: "Drop to upload into Everything" }).waitFor({ timeout: 5_000 });
+  await u.page.locator(".drop-hint", { hasText: "Drop to upload into Documents" }).waitFor({ timeout: 5_000 });
   await dropFiles(u.page, ".workspace-main", [file("x.html", "<p>x</p>")], { events: ["dragleave"] });
   await u.page.locator(".drop-hint").waitFor({ state: "detached", timeout: 5_000 });
 
@@ -1129,13 +1129,13 @@ scenario("A14.5 actions menus: Rename keeps the docId; Move to Trash is the owne
   noPageErrors([u]);
 });
 
-/** The MoveDialog from a card's menu: choose `to` (a folder name, or null for Everything) and press Move. */
+/** The MoveDialog from a card's menu: choose `to` (a folder name, or null for Documents) and press Move. */
 async function moveUi(u, card, title, to) {
   const menu = await openActions(u.page, card, title);
   await menu.getByRole("menuitem", { name: "Move…" }).click();
   const dlg = u.page.getByRole("dialog", { name: `Move “${title}”` });
   await dlg.waitFor({ timeout: 10_000 });
-  await dlg.getByRole("option", { name: to ?? "Everything (no folder)", exact: true }).click();
+  await dlg.getByRole("option", { name: to ?? "Documents (no folder)", exact: true }).click();
   const mark = u.responseMark();
   await dlg.getByRole("button", { name: "Move", exact: true }).click();
   const res = await pageAnswer(u, mark, "POST", "/organize");
@@ -1183,7 +1183,7 @@ scenario("A14.5b Move… into a shared folder makes its readers the document's m
   assert.deepEqual(await sends(), [[invitation, 200]], "moving into a shared folder sends no new invitation");
   await waitDocCards(u.page, [], { what: "the root after the move" });
 
-  ctx.step("from inside the folder, the owner moves it back to Everything");
+  ctx.step("from inside the folder, the owner moves it back to Documents");
   await gotoWorkspace(u, F);
   await waitDocCards(u.page, [docId], { what: "the shared folder" });
   assert.equal(await moveUi(u, docCard(u.page, docId), title, null), 200, "POST /organize move out");
@@ -1721,13 +1721,13 @@ scenario("A14.9 Recent, at /, lists what the reader read and what got a new vers
   await filter("New since I read").click();
   await order([ids.C, ids.R, ids.H], "both filters off again");
 
-  ctx.step("the rail marks Recent alone; Everything, at /everything, holds the two at the top and not the one in the folder the viewer cannot open");
+  ctx.step("the rail marks Recent alone; Documents, at /everything, holds the two at the top and not the one in the folder the viewer cannot open");
   const rail = u.page.getByRole("navigation", { name: "Folders" });
   assert.deepEqual(await rail.locator('[aria-current="page"]').allTextContents(), ["Recent"], "the rail on Recent");
-  await rail.getByRole("button", { name: "Everything", exact: true }).click();
+  await rail.getByRole("button", { name: "Documents", exact: true }).click();
   await u.page.waitForURL((url) => url.pathname === EVERYTHING, { timeout: PAGE_LOAD_MS });
-  await waitDocCards(u.page, [ids.R, ids.C], { what: "Everything" });
-  assert.deepEqual(await rail.locator('[aria-current="page"]').allTextContents(), ["Everything"], "the rail on Everything");
+  await waitDocCards(u.page, [ids.R, ids.C], { what: "Documents" });
+  assert.deepEqual(await rail.locator('[aria-current="page"]').allTextContents(), ["Documents"], "the rail on Documents");
 
   ctx.step("Shared with me, at /shared, lists all three in rows, each saying where it is filed");
   await rail.getByRole("button", { name: "Shared with me", exact: true }).click();
@@ -1735,7 +1735,7 @@ scenario("A14.9 Recent, at /, lists what the reader read and what got a new vers
   await eventually(async () => (await ours()).length === 3, { timeout: PAGE_LOAD_MS, message: "Shared with me lists the three" });
   assert.deepEqual(
     Object.fromEntries((await ours()).map((r) => [r.id, r.where])),
-    { [ids.R]: "Everything", [ids.C]: "Everything", [ids.H]: "A folder you can't open" },
+    { [ids.R]: "Documents", [ids.C]: "Documents", [ids.H]: "A folder you can't open" },
     "where each is filed, by no name for the folder the viewer was not given",
   );
   assert.deepEqual(await rail.locator('[aria-current="page"]').allTextContents(), ["Shared with me"], "the rail on Shared with me");

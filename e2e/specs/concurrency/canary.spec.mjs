@@ -354,7 +354,7 @@ async function leaveInApp(u) {
     });
   }
   // Out of the document is what counts: from one the wordmark leads to where it is filed,
-  // Everything for this case's document in no folder, rather than to Recent (SPEC §13).
+  // Documents for this case's document in no folder, rather than to Recent (SPEC §13).
   await u.page.waitForURL((url) => !url.pathname.startsWith("/d/"), { timeout: 15_000 });
 }
 
