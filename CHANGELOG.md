@@ -8,6 +8,13 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Design systems.** Publish a `DESIGN.md` (google-labs-code/design.md, read by its own `@google/design.md`, built from upstream's latest) and it becomes a design system, not a page: everyone who opens it sees its brand and voice laid out in the design itself (colours light and dark with their contrast, the type scale, spacing, corners, motion, components, the guidelines, and the voice from a `VOICE.md` beside it), with its checks in plain words and DTCG and Tailwind downloads. Bikeshed's own checks catch anything that would load from another site, a font named but not shipped, and text colours that are hard to read. An agent publishes one with `format: "design"` and gets the checks back, to fix and publish again.
+- **A note on every version.** One line on what a version is, from `note` on a publish, an update or a commit, shown in its history and in `list_versions` and `get_changes`.
+
 ## 0.43.0 — 2026-11-24
 
 ### Changed

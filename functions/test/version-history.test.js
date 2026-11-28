@@ -97,3 +97,11 @@ test("a reply loaded on the head cannot write after publication wins the race", 
   await assert.rejects(run(w, "reply_to_comment", { version: "v1", threadId: "t", body: "late" }), /read-only/);
   assert.deepEqual([...w.store.keys()], before);
 });
+
+test("a version's note is in the history, and a version without one says nothing", async () => {
+  const w = world();
+  w.store.set("docs/d/versions/v2", { entry: "index.html", publishedAt: stamp, format: "html", note: "Restyled with Acme v4" });
+  const { versions } = await run(w, "list_versions");
+  assert.equal(versions.find((v) => v.version === "v2").note, "Restyled with Acme v4");
+  assert.equal("note" in versions.find((v) => v.version === "v3"), false);
+});

@@ -13,6 +13,9 @@ import { MAX_BUNDLE_FILES } from "../config";
 
 export type SourceFormat = "html" | "markdown";
 
+/** What an upload is: a page in one of the formats, or a design system, whose page Bikeshed writes (§25). */
+export type BundleFormat = SourceFormat | "design";
+
 export interface BundleEntry {
   /** POSIX relpath within the bundle. */
   rel: string;
@@ -23,7 +26,7 @@ export interface ExtractedBundle {
   files: BundleEntry[];
   /** The source file the document is authored in. */
   entry: string;
-  format: SourceFormat;
+  format: BundleFormat;
   /**
    * Whether the upload was a `.zip`. A one-file archive and a bare file extract
    * to the same files, but an update reads them differently: an archive is the
@@ -80,11 +83,13 @@ export function stripCommonPrefix<T extends { rel: string }>(files: T[]): T[] {
     (f) => f.rel.startsWith(`${top}/`) && f.rel.length > top.length + 1,
   );
   const hasRootEntry = files.some((f) =>
-    /^index\.(html?|md|markdown)$/i.test(f.rel),
+    /^(?:index\.(html?|md|markdown)|design\.md)$/i.test(f.rel),
   );
   if (!allShare || hasRootEntry) return files;
   return files.map((f) => ({ ...f, rel: f.rel.slice(top.length + 1) }));
 }
+
+const NEVER_A_PAGE = /(^|\/)(agents|voice)\.md$/i;
 
 /**
  * Pick the source entry.
@@ -94,7 +99,18 @@ export function stripCommonPrefix<T extends { rel: string }>(files: T[]): T[] {
  * regenerate anyway — re-rendering it would silently discard whatever the
  * author did to the HTML.
  */
-export function resolveEntry(files: ReadonlyArray<{ rel: string }>): { entry: string; format: SourceFormat } | null {
+export function resolveEntry(
+  files: ReadonlyArray<{ rel: string }>,
+  opts: { design?: boolean } = {},
+): { entry: string; format: BundleFormat } | null {
+  // A design system's DESIGN.md is its source, and Bikeshed writes its page
+  // (§25), so it comes before any page the folder holds. Whether it really is
+  // one, with tokens, is for the caller to find out; `design: false` asks
+  // again without it, for a DESIGN.md that turns out to be prose.
+  if (opts.design !== false) {
+    const design = files.find((f) => f.rel.toLowerCase() === "design.md");
+    if (design) return { entry: design.rel, format: "design" };
+  }
   const rootHtml = files.find((f) => f.rel.toLowerCase() === "index.html");
   if (rootHtml) return { entry: rootHtml.rel, format: "html" };
 
@@ -106,7 +122,8 @@ export function resolveEntry(files: ReadonlyArray<{ rel: string }>): { entry: st
   const nestedIndex = htmls.find((f) => /(^|\/)index\.html?$/i.test(f.rel));
   if (nestedIndex) return { entry: nestedIndex.rel, format: "html" };
 
-  const mds = files.filter((f) => MD_RE.test(f.rel));
+  // Instructions for agents and a voice are files of a document, never its page.
+  const mds = files.filter((f) => MD_RE.test(f.rel) && !NEVER_A_PAGE.test(f.rel));
   if (mds.length === 1) return { entry: mds[0].rel, format: "markdown" };
   const nestedMd = mds.find((f) => /(^|\/)index\.(md|markdown)$/i.test(f.rel));
   if (nestedMd) return { entry: nestedMd.rel, format: "markdown" };
@@ -130,6 +147,9 @@ export function extractBundle(
   const isZip = name.endsWith(".zip") || looksLikeZip(buffer);
 
   if (!isZip) {
+    if (name === "design.md" || name.endsWith("/design.md")) {
+      return { files: [{ rel: "DESIGN.md", data: buffer }], entry: "DESIGN.md", format: "design", archive: false };
+    }
     if (MD_RE.test(name)) {
       return {
         files: [{ rel: "index.md", data: buffer }],

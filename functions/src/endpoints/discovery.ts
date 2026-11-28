@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a stranger or a crawler can reach: the sitemap, the document shell, its Markdown, the embed (SPEC §2, §17).
 
+import { isDesignVersion } from "../lib/design/bundle";
 import { versionObjectKey, versionStorageIdentity } from "../lib/storage";
 import { onRequest, type Request } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
@@ -417,7 +418,7 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
     // Markdown version that names no source, answers a reading of the HTML.
     const sourceRel = typeof v.sourceEntry === "string" && safeRelPath(v.sourceEntry) ? v.sourceEntry : entry;
     const sourceKey =
-      v.format === "markdown" && sourceRel !== entry ? versionObjectKey(docId, versionId, v, sourceRel) : null;
+      (v.format === "markdown" || isDesignVersion(v)) && sourceRel !== entry ? versionObjectKey(docId, versionId, v, sourceRel) : null;
     const storagePrefix = versionStorageIdentity(docId, versionId, v);
     const entryKey = versionObjectKey(docId, versionId, v, entry);
     if (!entryKey && !sourceKey) {

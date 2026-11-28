@@ -64,12 +64,17 @@ export function stripCommonFolder(paths: string[]): string[] {
   if (paths.length === 0) return paths;
   const top = paths[0].split("/")[0];
   const all = paths.every((p) => p.startsWith(`${top}/`) && p.length > top.length + 1);
-  const rootPage = paths.some((p) => /^index\.(html?|md|markdown)$/i.test(p));
+  const rootPage = paths.some((p) => /^(?:index\.(html?|md|markdown)|design\.md)$/i.test(p));
   return all && !rootPage ? paths.map((p) => p.slice(top.length + 1)) : paths;
 }
 
-/** The page a set of paths opens with, by the server's rule, or null. */
+/** Instructions for agents and a voice are files of a document, never its page. */
+const NEVER_A_PAGE = /(^|\/)(agents|voice)\.md$/i;
+
+/** The page a set of paths opens with, by the server's rule, or null: a root DESIGN.md first. */
 export function resolveEntry(paths: readonly string[]): string | null {
+  const design = paths.find((p) => p.toLowerCase() === "design.md");
+  if (design) return design;
   const rootHtml = paths.find((p) => p.toLowerCase() === "index.html");
   if (rootHtml) return rootHtml;
   const rootMd = paths.find((p) => /^index\.(md|markdown)$/i.test(p));
@@ -78,7 +83,7 @@ export function resolveEntry(paths: readonly string[]): string | null {
   if (htmls.length === 1) return htmls[0];
   const nestedIndex = htmls.find((p) => /(^|\/)index\.html?$/i.test(p));
   if (nestedIndex) return nestedIndex;
-  const mds = paths.filter((p) => MD_RE.test(p));
+  const mds = paths.filter((p) => MD_RE.test(p) && !NEVER_A_PAGE.test(p));
   if (mds.length === 1) return mds[0];
   return mds.find((p) => /(^|\/)index\.(md|markdown)$/i.test(p)) ?? null;
 }

@@ -20,10 +20,11 @@ import {
 } from "../../lib/acl";
 import { filedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
-import { decodeAgentFiles } from "../../lib/files";
+import { decodeAgentFiles, type PageSlots } from "../../lib/files";
 import { BAD_DOC_ID, isValidDocId, resolveFolderTarget, slugify } from "../../lib/folders";
 import { forkDocument, lineageFor } from "../../lib/fork";
-import { compileBundle, pagePath, publishNewDocument, reviseDocument } from "../../lib/publish";
+import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../../lib/publish";
+import { compileUpload, designResult, isDesignVersion } from "../../lib/design/bundle";
 import {
   composeReading,
   contentAddress,
@@ -204,6 +205,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             contentHash: row.contentHash ?? null,
             isCurrent: v.id === data.currentVersion,
             origin: originOf(row),
+            ...(typeof row.note === "string" && row.note ? { note: row.note } : {}),
             automated: by ? isAutomated(by) : null,
             ...(member ? { publishedBy: row.publishedByEmail ?? null, ...(by?.channel ? actedThrough(by) : {}) } : {}),
           }, ref.id, v.id, str(args, "k") || undefined);
@@ -386,9 +388,16 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       properties: {
         title: { type: "string" },
         content: { type: "string", description: "The document source: the page." },
-        format: { type: "string", enum: ["markdown", "html"], description: "Default markdown." },
+        format: {
+          type: "string",
+          enum: ["markdown", "html", "design"],
+          description:
+            "Default markdown. design: content is a DESIGN.md with tokens in its front matter, and `files` may add VOICE.md, AGENTS.md, " +
+            "fonts/ with fonts/fonts.css, and logo/. Bikeshed compiles it and writes its page; the result's `design.findings` are its checks.",
+        },
         files: FILES_SCHEMA,
         folder: { type: "string", description: "Destination folder id. Optional." },
+        note: { type: "string", description: "One line on what this version is, shown in its history. Optional, up to 200 characters." },
         id: {
           type: "string",
           description:
@@ -404,13 +413,16 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (!title) throw new Error("title is required");
       if (!content.trim()) throw new Error("content is empty");
       if (wantedId && !isValidDocId(wantedId)) throw new Error(BAD_DOC_ID);
-      const format = args.format === "html" ? "html" : "markdown";
-      const filename = format === "html" ? "index.html" : "index.md";
+      const format = args.format === "html" ? "html" : args.format === "design" ? "design" : "markdown";
+      const filename = format === "html" ? "index.html" : format === "design" ? "DESIGN.md" : "index.md";
+      const note = versionNote(args.note);
+      if (typeof note === "object") throw new Error(note.error);
 
       const page = extractBundle(Buffer.from(content, "utf8"), filename, MAX_BUNDLE_BYTES);
       if ("error" in page) throw new Error(page.error);
       // The page and the files beside it make the bundle (SPEC §19).
-      const sent = decodeAgentFiles(args.files, { entry: "index.html", format, ...(format === "markdown" ? { sourceEntry: "index.md" } : {}) });
+      const slots: PageSlots = format === "design" ? { entry: "index.html", format: "html", sourceEntry: "DESIGN.md" } : { entry: "index.html", format, ...(format === "markdown" ? { sourceEntry: "index.md" } : {}) };
+      const sent = decodeAgentFiles(args.files, slots);
       if ("error" in sent) throw new Error(sent.error);
       const extracted = { ...page, files: [...page.files, ...sent.files] };
       if (extracted.files.reduce((n, f) => n + f.data.length, 0) > MAX_BUNDLE_BYTES) throw new Error("bundle is too large");
@@ -418,7 +430,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller);
       if (!target.ok) throw new Error(target.error);
 
-      const compiled = compileBundle(extracted, title);
+      const compiled = await compileUpload(extracted, title, { asDesign: format === "design" });
+      if ("error" in compiled) throw new Error(compiled.error);
       // Provenance is the actor's, from the credential, not anything the
       // caller sent (SPEC §17).
       const published = await publishNewDocument({
@@ -431,11 +444,13 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         folderId: target.id,
         parentMembership: target.membership,
         ...(wantedId ? { docId: wantedId } : {}),
+        ...(note ? { note } : {}),
       });
       const requestedId = wantedId || slugify(title);
       return withReaderAddress(
         {
           ...published,
+          ...designResult(compiled),
           requestedId,
           idTaken: published.docId !== requestedId,
           ...(await whereAndWho(ctx, published.docId)),
@@ -538,12 +553,13 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       required: ["id"],
       properties: {
         id: { type: "string" },
-        content: { type: "string", description: "The page's new source. Optional when files are sent." },
+        content: { type: "string", description: "The page's new source; for a design system, its DESIGN.md. Optional when files are sent." },
         files: FILES_SCHEMA,
         baseVersion: {
           type: "string",
           description: "The version your content was revised from, e.g. v3, as get_document reported it. Recommended.",
         },
+        note: { type: "string", description: "One line on what changed, shown in the version history. Optional, up to 200 characters." },
         k: {
           type: "string",
           description: LINK_KEY_DESCRIPTION,
@@ -594,11 +610,15 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       }
       const vSnap = await ref.collection("versions").doc(baseVersion).get();
       const format = vSnap.data()?.format === "markdown" ? "markdown" : "html";
-      const filename = format === "html" ? "index.html" : "index.md";
+      // A design system's page is written from its DESIGN.md, so content sent to one is its DESIGN.md (§25).
+      const design = isDesignVersion(vSnap.data());
+      const filename = design ? "DESIGN.md" : format === "html" ? "index.html" : "index.md";
+      const note = versionNote(args.note);
+      if (typeof note === "object") throw new Error(note.error);
       // The reading get_document hands out by default is Markdown. Sent back
       // here it would be published AS index.html, the document's whole page
       // replaced by its own summary, so text without a tag is refused.
-      if (content !== null && format === "html" && !LOOKS_LIKE_HTML.test(content)) {
+      if (content !== null && format === "html" && !design && !LOOKS_LIKE_HTML.test(content)) {
         throw new Error(
           "this is an HTML document and that content has no HTML in it, so it looks like the Markdown reading get_document returns, which is not the source. " +
             'Read the source with get_document and as: "source" (or bikeshed get --source), revise that, and send it back',
@@ -608,7 +628,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       // matter that is not part of it, and a reading opens with front matter
       // too. Sent back whole, either would become the document's first lines
       // (ADR 0042). An author's own front matter is not ours and passes.
-      if (content !== null && format === "markdown" && opensWithOwnFrontMatter(content)) {
+      if (content !== null && (format === "markdown" || design) && opensWithOwnFrontMatter(content)) {
         throw new Error(
           "that content opens with the front matter Bikeshed puts on a document's .md address, which is not part of the document. " +
             "Send only the Markdown that follows it, or read the source with get_document (or bikeshed get), revise that, and send it back",
@@ -644,6 +664,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         ...input,
         actor: ctx.actor,
         authorEmail: ctx.caller.emailLower,
+        ...(note ? { note } : {}),
         k: proof.k,
         ...(sendsFiles ? { editorsOnly: true } : {}),
       });
@@ -675,6 +696,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       properties: {
         baseVersion: { type: "string", description: "The current version on which the draft is based. Refuse if it changed." },
         id: { type: "string", description: "The document id." },
+        note: { type: "string", description: "One line on what this version is, shown in its history. Optional, up to 200 characters." },
       },
     },
     async run(ctx, args) {
@@ -683,6 +705,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (!canEdit(data, ctx.caller, proof)) throw new Error("you cannot publish that document's draft");
       refuseIfFrozen(data);
       const baseVersion = mutationVersion(args.baseVersion, data);
+      const note = versionNote(args.note);
+      if (typeof note === "object") throw new Error(note.error);
       const editors = await editorsRefusal(ref.id, "published");
       if ("refusal" in editors) throw new Error(editors.refusal.error);
       const outcome = await commitDraft({
@@ -692,6 +716,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         draft: data.draft as { entry?: unknown; editSessions?: unknown } | undefined,
         emailLower: ctx.caller.emailLower,
         actor: ctx.actor,
+        ...(note ? { note } : {}),
       });
       if (outcome.status !== 200) throw new Error(String(outcome.body.error));
       // As the app does once it has published: the log was the draft's, and

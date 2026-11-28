@@ -1,5 +1,5 @@
 {
-  "comment": "What a folder or a zip leaves out, which page opens first, and what may go up on its own through an upload session. The server (lib/bundle.ts, lib/staging.ts), the CLI (cli/src/folder.mjs) and the browser (app/src/bundleInput.ts) are each held to this table (SPEC §2, §24).",
+  "comment": "What a folder or a zip leaves out, which page opens first (a root DESIGN.md before anything; AGENTS.md and VOICE.md never), and what may go up on its own through an upload session. The server (lib/bundle.ts, lib/staging.ts), the CLI (cli/src/folder.mjs) and the browser (app/src/bundleInput.ts) are each held to this table (SPEC §2, §24).",
   "leftOut": {
     "kept": [
       "index.html",
@@ -104,6 +104,57 @@
     {
       "files": [
         "img/a.png"
+      ],
+      "entry": null
+    },
+    {
+      "files": [
+        "DESIGN.md",
+        "VOICE.md",
+        "AGENTS.md",
+        "logo/mark.svg"
+      ],
+      "entry": "DESIGN.md"
+    },
+    {
+      "files": [
+        "design.md",
+        "index.html"
+      ],
+      "entry": "design.md"
+    },
+    {
+      "files": [
+        "brand/DESIGN.md",
+        "brand/VOICE.md",
+        "brand/templates/email-signature.html"
+      ],
+      "stripped": [
+        "DESIGN.md",
+        "VOICE.md",
+        "templates/email-signature.html"
+      ],
+      "entry": "DESIGN.md"
+    },
+    {
+      "files": [
+        "notes.md",
+        "AGENTS.md"
+      ],
+      "entry": "notes.md"
+    },
+    {
+      "files": [
+        "proposal.md",
+        "VOICE.md",
+        "agents.md"
+      ],
+      "entry": "proposal.md"
+    },
+    {
+      "files": [
+        "AGENTS.md",
+        "VOICE.md"
       ],
       "entry": null
     }

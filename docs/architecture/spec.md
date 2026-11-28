@@ -228,7 +228,7 @@ Editor-gated (`canEdit`, which on an unlisted open-editing document accepts the 
 
 - **`POST /draft`** — `{ docId, baseVersion, entry?, html, liveEpoch?, causal? }`. `409 { currentVersion }` when `baseVersion !== currentVersion`. Uploads an isolated immutable snapshot and transactionally selects it in `docs/{docId}.draft.storagePrefix`, checking the current base, edit authority and expiry again after the upload. A browser captures `liveEpoch` at edit entry; a retired epoch returns `409 { liveReset }`. Shared saves carry a bounded `causal` history: the elected seed's SHA-256, Yjs insertion vector and deletion intervals. An older or equal history is an idempotent `200` retaining the current draft; concurrent histories return `409 { draftChanged }` until merged, and different seed generations refuse with `liveReset`. The server stores deletion intervals as JSON to avoid Firestore's nested-array restriction. For a Markdown-sourced document the edited HTML is converted to Markdown server-side and `index.md` is what is stored (§11).
 - **`GET /draft/:docId/*`** — serves the draft prefix, **falling back** to the current version's file at that path (§4) for non-entry assets the draft does not carry. An absent selected draft entry refuses with `409 { draftChanged }`, rather than silently serving older published content. Legacy drafts without a storage pointer retain their historical prefix. Video and audio answer with a short-lived link as `/content` does (step 6 above), so a film plays in the editor too. `private, no-store`.
-- **`POST /commit`** — `{ docId, baseVersion }`. `409` if stale, if there is no draft, or if any annotation on the current version is unresolved (`{ unresolvedCount, pendingSuggestions }`; the message says which kind holds it, since only an approver can clear a pending suggestion, §6a). Assembles base assets + edited entry, re-renders Markdown if applicable, hashes with the §9 framing, **dedups against the current version's `contentHash`** (identical current bytes → no-op, clear the draft, `deduped: true`). Matching an older version is a restoration, not a no-op. Changed current content uploads and, in one transaction, creates `versions/{vN+1}`, bumps `currentVersion` and clears `draft`. Both the mint and dedup transactions require the exact snapshot originally read; a newer save returns `409 { draftChanged }` and stays intact. Cleanup deletes only the replaced snapshot's own files. Every retirement, including an identical-byte draft commit, advances the document's opaque `liveEpoch` atomically. Access mirrors and public reader metadata refresh before cleanup removes only that retired epoch's live log. Unknown transaction errors retain uploaded candidates: a lost response may hide a successful commit, whose referenced bytes must survive.
+- **`POST /commit`** — `{ docId, baseVersion, note? }`; `note` is the version's one line of history (§25 "Version notes"). `409` if stale, if there is no draft, or if any annotation on the current version is unresolved (`{ unresolvedCount, pendingSuggestions }`; the message says which kind holds it, since only an approver can clear a pending suggestion, §6a). Assembles base assets + edited entry, re-renders Markdown if applicable, hashes with the §9 framing, **dedups against the current version's `contentHash`** (identical current bytes → no-op, clear the draft, `deduped: true`). Matching an older version is a restoration, not a no-op. Changed current content uploads and, in one transaction, creates `versions/{vN+1}`, bumps `currentVersion` and clears `draft`. Both the mint and dedup transactions require the exact snapshot originally read; a newer save returns `409 { draftChanged }` and stays intact. Cleanup deletes only the replaced snapshot's own files. Every retirement, including an identical-byte draft commit, advances the document's opaque `liveEpoch` atomically. Access mirrors and public reader metadata refresh before cleanup removes only that retired epoch's live log. Unknown transaction errors retain uploaded candidates: a lost response may hide a successful commit, whose referenced bytes must survive.
 
 ### `POST /suggestion`
 Every change to a suggested edit (§22), `{ op, docId, versionId, k?, … }`, and the only writer of an annotation's `suggestion` field. `private, no-store`. Anonymous `401`; a caller who may not read `404` (§1.4b); an expired document `409`.
@@ -245,7 +245,7 @@ Every change to a suggested edit (§22), `{ op, docId, versionId, k?, … }`, an
 `claim`, `accept` and `reject` refuse a token with `403`: here an accept records what the approver's browser has already applied, which a token cannot have done. An agent decides through its tools instead, which check the same role (§19). `revise` and `withdraw` take one: each changes only the caller's own pending proposal, and neither destroys anything. `create` answers `{ annId, versionId }`; the others `{ state }`.
 
 ### Workspace endpoints
-- **`POST /publish` (`createDoc`)** — raw body is the uploaded file; metadata in the query string (`?filename=&title=&id=&folderId=&marking=`). Accepts a single `.html`, a `.md`/`.markdown`, or a `.zip`; the browser and the CLI send a folder, or several files picked together, as one stored zip (§24). A zip leaves out what a folder upload does — any file or folder whose name starts with a dot, `__MACOSX/`, `node_modules/` and `Thumbs.db` — refuses an unsafe path before leaving anything out, and refuses a path longer than 256 bytes. Mints `v1`, `trusted: false`. `title` is optional: for HTML the document's own `<title>` (read by the §17 head scanner, else `og:title`) is the default, then the file name without its extension; for Markdown, the first level-one heading. The browser upload dialog and file-drop paths leave `title` absent unless the uploader enters one, so both use these defaults. `id` is optional too: the docId to publish at, refused with a `400` before anything is stored if it breaks the rules in §4. A taken `id` is not refused; see §4.
+- **`POST /publish` (`createDoc`)** — raw body is the uploaded file; metadata in the query string (`?filename=&title=&id=&folderId=&marking=`). Accepts a single `.html`, a `.md`/`.markdown`, or a `.zip`; the browser and the CLI send a folder, or several files picked together, as one stored zip (§24). A zip leaves out what a folder upload does — any file or folder whose name starts with a dot, `__MACOSX/`, `node_modules/` and `Thumbs.db` — refuses an unsafe path before leaving anything out, and refuses a path longer than 256 bytes. Mints `v1`, `trusted: false`. `title` is optional: for HTML the document's own `<title>` (read by the §17 head scanner, else `og:title`) is the default, then the file name without its extension; for Markdown, the first level-one heading. The browser upload dialog and file-drop paths leave `title` absent unless the uploader enters one, so both use these defaults. `id` is optional too: the docId to publish at, refused with a `400` before anything is stored if it breaks the rules in §4. A taken `id` is not refused; see §4. `note` is the version's one line of history (§25 "Version notes"). A root `DESIGN.md` with front matter makes a design system, whose page Bikeshed writes (§25).
 
   **`?update=<docId>[&k=]`** publishes a new version of that document instead, through the same `reviseDocument` as `update_document` (§19). It is how the app's "Upload a new version…" publishes from disk — a page, a zip, a folder, or loose files with `merge=1`, from the viewer's menu, a drop on the open document, or the workspace card — and the one way to revise with a `.zip` or a folder, which the tools' `files` do not stand in for: they take a page's files at exact paths, up to 10 MB (§24). It takes `isDocEditor`, not `canEdit`: uploading a bundle into a document is a re-upload in all but name, which open editing does not extend to. `id`, `folderId` and `title` with it are a `400`; a refused caller gets the usual `404`/`403` (§1.4b); an expired document a `409`. Given `baseVersion`, the version the file was revised from, another version being current is a `409 { error, currentVersion }`. A pending suggestion on the current version is a `409 { error, pendingSuggestions }`, a draft holding an accepted suggestion a `409 { error, acceptedInDraft }`, and anybody having the document open in the editor a `409 { error, editors }` (§6a). A new version withdraws trust, as every update through a token does (§6c), and drops the draft it replaced (§16). Answers `{ docId, versionId, contentHash, fileCount, bytes, deduped, changes? }`, `changes` being `{ changed, unchanged, removed }` against the version it replaced whenever a new version is minted over one that lists its files (§4); a `deduped` answer has none, since nothing changed.
 
@@ -648,7 +648,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/markdown/{reading,source,budget,worker,stored,render,serialize,slug,theme}.ts
-  lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,compile,preview}.ts
+  lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,compile,preview,bundle}.ts
   email/{send,notify}.ts
   email/templates/*.tsx
   mcp/{server,tools,management}.ts
@@ -1976,3 +1976,59 @@ A staged object is not deleted when it is published, so a lost acknowledgement r
 | An agent's `files` | 10 MB decoded |
 | A staged upload | named within a day, or deleted |
 | A media or download link | ten minutes |
+
+---
+
+## 25. Designs
+
+A **design** is a document that is a design system: a `DESIGN.md` in the format of [google-labs-code/design.md](https://github.com/google-labs-code/design.md) at upstream commit `db977b3c`, with tokens in its front matter or its YAML blocks, and optionally a `VOICE.md`, an `AGENTS.md` (§26), fonts and logos beside it ([ADR 0044](adr/0044-a-document-design-is-content.md)). Its document has `kind: "design"` from its first version, and never loses it.
+
+### What makes one
+
+The page a bundle opens with is chosen by one rule in all three resolvers (`lib/bundle.ts`, `app/src/bundleInput.ts`, `cli/src/folder.mjs`), held to `functions/test/fixtures/bundle-rules.json`: a root `DESIGN.md` (any case) first; then the rules of §2. `AGENTS.md` and `VOICE.md` are never a page, at any depth. A `DESIGN.md` sent alone is one too. The server then reads it: with front matter that defines tokens it is a design; with front matter that defines none it is refused, carrying the parser's words, because a design without tokens is nothing; with no front matter it is prose, and the bundle is read again without the rule. `publish_document` with `format: "design"` asks for a design and is refused if the content is not one.
+
+### What it compiles to
+
+`lib/design/compile.ts` reads the `DESIGN.md` through `@google/design.md`'s `lint` (kept in `functions/vendor/design-md/`, imported only by `lib/design/load.ts`, on first use). It never gives the library a file path or a base directory, so the library never reads the server's disk; an `@`-reference is checked against the design's own files instead, a missing one a warning in the library's words. Bikeshed's three rules run in the library's own runner beside its defaults:
+
+| Rule | Severity | What it finds |
+|---|---|---|
+| `bikeshed/external-url` | error | a token, component value, font rule or prose (`DESIGN.md`, `VOICE.md`, `AGENTS.md`, `fonts.css`) that loads from another site; a link is not a load |
+| `bikeshed/font-not-shipped` | warning | a family the design names, not shipped and not one a reader is all but certain to have |
+| `bikeshed/vocabulary-contrast` | warning | a vocabulary pair below 4.5:1, light or dark |
+
+A finding never refuses a publish: it is on the design's page and in the result an agent gets. An error stands between the design and any document until it is fixed. A colour the vocabulary reads is not reported as orphaned.
+
+The compiled files, in every version of the design and every document that wears it:
+
+- `_design/design.css` — the vocabulary below, light; the design's own tokens as the library's CSS-variables emitter names them; a `colors.dark` group as the dark scheme under `prefers-color-scheme: dark`, printed light; durations zeroed under `prefers-reduced-motion`; and an `@font-face` for each shipped font. It names nothing about the design. Every value is validated against its type before it is written, and a declaration that could close a rule is dropped. The compiler's version is `DESIGN_COMPILER_VERSION`; its bytes for the Acme fixture are pinned.
+- `_design/fonts/*` — the fonts the design ships: files in its bundle named by `@font-face` rules in `fonts.css` or `fonts/fonts.css`, read strictly and written out again from their parts.
+
+A design's own version also holds its sources, `exports/tokens.json` (DTCG), `exports/tailwind.css` (Tailwind v4) and `exports/tailwind.config.json` (v3), each from the library's emitter, and `index.html`, its page. Bikeshed writes `index.html`, `_design/` and `exports/`; an author's own files at those paths are left out. The version records `design: { source: "DESIGN.md", lib, compiler, name, errors, warnings }`, `sourceEntry: "DESIGN.md"`, `format: "html"` and `entry: "index.html"`.
+
+### The vocabulary
+
+Every compiled design defines these custom properties, so a template styled through them renders in any design. The list is append-only. A role a design leaves out is derived from what it did say (`lib/design/vocabulary.ts`), legibly where it carries text, and the page marks it derived.
+
+| Kind | Properties |
+|---|---|
+| Colours | `--color-{primary, on-primary, secondary, on-secondary, tertiary, neutral, surface, on-surface, surface-variant, on-surface-variant, outline, error}` |
+| Families | `--font-body`, `--font-headline`, `--font-mono` |
+| Type, for each role `{display, headline, title, body, label}-{lg, md, sm}` | `--type-<role>` (a `font` shorthand), `--font-<role>`, `--text-<role>`, `--leading-<role>`, `--tracking-<role>`, `--font-weight-<role>`, and `--font-feature-<role>`, `--font-variation-<role>` when the design sets them |
+| Corners | `--radius-{sm, md, lg, full}` |
+| Spacing | `--spacing-{xs, sm, md, lg, xl}` |
+| Motion | `--duration-fast`, `--duration-normal`, `--ease-standard` |
+
+A role's token is found by its name or a common alias (`background` for `surface`, `text` for `on-surface`, `headline-display` for `display-lg`, `body` for `body-md`, and so on), and under `dark.` for the dark scheme. `colors.dark` as the dark scheme is Bikeshed's reading of a group the format leaves open.
+
+### Its page
+
+Everyone who opens a design sees its page, never the raw `DESIGN.md` (`lib/design/preview.ts`): name, description and logos (`logo*` at the root or under `logo/`, `logos/`); the checks in plain words; every colour role, light and dark; contrast pairs with their verdicts; the type scale; spacing, corners and motion; each component drawn from its resolved values, and each `@`-referenced HTML component sheet in a frame that runs nothing; the `DESIGN.md`'s prose without its YAML blocks; the voice, from `VOICE.md`'s front matter (tone axes, traits, words to use and avoid, mechanics, naming, negatives) and its body; and the files, downloadable. It is styled only through the vocabulary, so it renders in the design it describes. It runs nothing: the author's Markdown is rendered with raw HTML shown as text. Its sections carry ids, `design-` and `voice-` before the author's own, so a comment anchors to the part it is about. A `VOICE.md` that cannot be read is a finding, never a refusal.
+
+### Revising one
+
+A new version of a design is compiled whole from its files, whatever arrives: a bundle replaces them; a page sent alone (`update_document` `content`, `bikeshed update`, `POST /publish?update=`) is its `DESIGN.md`; files sent are laid over the rest. Only the text files the compiler reads are fetched from the store; a font is carried by its hash. Nothing the head already stores is written again, so a version whose stylesheet did not change writes none. `get_document` with `as: "source"`, and the `.md` address, answer the `DESIGN.md`.
+
+### Version notes
+
+Every version may say what it is in one line, at most 200 characters, its whitespace collapsed: `note` on `POST /publish` (a query parameter), `POST /commit`, `publish_document`, `update_document` and `commit_draft`. It is stored on the version as `note` and shown wherever a version is listed. A version without one shows as before.

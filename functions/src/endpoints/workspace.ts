@@ -21,7 +21,8 @@ import {
   type DocAclData,
 } from "../lib/acl";
 import { actorFrom, resolveCaller } from "../lib/actor";
-import { compileBundle, publishNewDocument, reviseDocument } from "../lib/publish";
+import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish";
+import { compileUpload } from "../lib/design/bundle";
 import {
   SUGGESTION_COLOR,
   changeSuggestion,
@@ -354,11 +355,18 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     return;
   }
 
+  const note = versionNote(strParam(req, "note") || undefined);
+  if (typeof note === "object") {
+    badRequest(res, note.error);
+    return;
+  }
   const fileBase = filename.replace(/\.[^./\\]+$/, "");
-  const compiled = compileBundle(
-    extracted,
-    strParam(req, "title") || fileBase || "Untitled document",
-  );
+  // A root DESIGN.md with front matter makes a design system, whose page Bikeshed writes (§25).
+  const compiled = await compileUpload(extracted, strParam(req, "title") || fileBase || "Untitled document");
+  if ("error" in compiled) {
+    badRequest(res, compiled.error);
+    return;
+  }
 
   const result = await publishNewDocument({
     db: db(),
@@ -372,6 +380,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     parentMembership: target.membership,
     marking: strParam(req, "marking") ? jsonParam(req, "marking") : undefined,
     ...(wantedId ? { docId: wantedId } : {}),
+    ...(note ? { note } : {}),
   }).catch((e: Error) => e);
 
   if (result instanceof PublishRefusal) {
@@ -465,6 +474,11 @@ async function updateFromUpload(
     return;
   }
 
+  const note = versionNote(strParam(req, "note") || undefined);
+  if (typeof note === "object") {
+    badRequest(res, note.error);
+    return;
+  }
   const actor = actorFrom(caller, req);
   const result = await reviseDocument({
     db: db(),
@@ -475,6 +489,7 @@ async function updateFromUpload(
     actor,
     authorEmail: caller.emailLower,
     editorsOnly: true,
+    ...(note ? { note } : {}),
   }).catch((e: Error) => e);
 
   if (result instanceof Error) {

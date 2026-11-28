@@ -473,6 +473,8 @@ export async function commitDraft(args: {
   draft: { entry?: unknown; editSessions?: unknown; storagePrefix?: unknown; updatedAt?: unknown; baseVersion?: unknown } | null | undefined;
   emailLower: string;
   actor: Actor;
+  /** What the version says about itself, from `versionNote` (§2). */
+  note?: string;
 }): Promise<CommitOutcome> {
   const { db, docRef, baseVersion, draft, actor } = args;
   const docId = docRef.id;
@@ -597,6 +599,7 @@ export async function commitDraft(args: {
         format: version.format,
         ...(version.sourceEntry ? { sourceEntry: version.sourceEntry } : {}),
         ...(version.format === "markdown" ? { rendererVersion: renderMarkdown("", {}).rendererVersion } : {}),
+        ...(args.note ? { note: args.note } : {}),
         ...stored,
         parentVersion: baseVersion,
         origin: "edit",

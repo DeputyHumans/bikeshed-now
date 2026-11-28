@@ -17,6 +17,7 @@ import {
   writeDraft,
 } from "../lib/draft";
 import { WriteAuthorityError } from "../lib/writeAuthority";
+import { versionNote } from "../lib/publish";
 import { renderMarkdown } from "../lib/markdown/render";
 import { htmlToMarkdown } from "../lib/markdown/serialize";
 import { isServiceWorkerFetch } from "../lib/scriptlock";
@@ -295,7 +296,7 @@ export const commitVersion = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const body = jsonBody(req) as { docId?: unknown; baseVersion?: unknown } | null;
+  const body = jsonBody(req) as { docId?: unknown; baseVersion?: unknown; note?: unknown } | null;
   const docId = typeof body?.docId === "string" ? body.docId : "";
   if (!docId || !safeSegment(docId)) {
     badRequest(res, "invalid or missing docId");
@@ -337,6 +338,11 @@ export const commitVersion = onRequest(PLAIN, async (req, res) => {
     });
     return;
   }
+  const note = versionNote(body?.note);
+  if (typeof note === "object") {
+    badRequest(res, note.error);
+    return;
+  }
   const outcome = await commitDraft({
     db: db(),
     docRef,
@@ -344,6 +350,7 @@ export const commitVersion = onRequest(PLAIN, async (req, res) => {
     draft: data.draft,
     emailLower: caller.emailLower,
     actor: actorFrom(caller, req),
+    ...(note ? { note } : {}),
   });
   res.status(outcome.status).json(outcome.body);
 });

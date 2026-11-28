@@ -128,6 +128,7 @@ export async function describeEvents(
         item.by = version?.publishedByEmail ?? null;
         const origin = originOf(version);
         if (origin) item.origin = origin;
+        if (typeof version?.note === "string" && version.note) item.note = version.note;
         break;
       }
       case "version.withdrawn":

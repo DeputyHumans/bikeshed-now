@@ -96,8 +96,10 @@ export async function storeFiles(
   docId: string,
   files: readonly NextFile[],
   bucket: StoreBucket = defaultBucket(),
+  /** Hashes the document already stores, as the head version names them: not sent again. */
+  stored: ReadonlySet<string> = new Set(),
 ): Promise<number> {
-  const seen = new Set<string>();
+  const seen = new Set<string>(stored);
   let written = 0;
   for (const f of files) {
     if (!inHand(f)) continue;

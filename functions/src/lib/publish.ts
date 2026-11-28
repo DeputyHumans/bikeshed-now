@@ -86,6 +86,7 @@ export interface StaleRefusal {
   currentVersion: string;
 }
 import { resolveMarking, type Marking } from "./marking";
+import { compileDesignBundle, designResult, isDesignVersion, type DesignVersion } from "./design/bundle";
 
 type Db = admin.firestore.Firestore;
 
@@ -99,6 +100,8 @@ export interface CompiledBundle {
   format: "html" | "markdown";
   rendererVersion?: string;
   title: string;
+  /** A design system's version: how its page and stylesheet were made (§25). */
+  design?: DesignVersion;
 }
 
 /**
@@ -163,7 +166,18 @@ export interface BaseBundle {
   rendererVersion?: string;
 }
 
-const FORMAT_NAME = { html: "HTML", markdown: "Markdown" } as const;
+const FORMAT_NAME = { html: "HTML", markdown: "Markdown", design: "a design system" } as const;
+
+/** A version's note: one line, at most 200 characters, or none (§2). */
+export const NOTE_MAX = 200;
+export function versionNote(raw: unknown): string | undefined | { error: string } {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") return { error: "note must be a line of text" };
+  const note = raw.replace(/\s+/g, " ").trim();
+  if (!note) return undefined;
+  if (note.length > NOTE_MAX) return { error: `a version's note is at most ${NOTE_MAX} characters` };
+  return note;
+}
 
 /**
  * The files a new version holds when an update arrives through a token.
@@ -193,7 +207,7 @@ export function compileRevision(
       error: `this document is ${FORMAT_NAME[base.format]}, so an update to it cannot be ${FORMAT_NAME[extracted.format]}`,
     };
   }
-  if (extracted.archive) return withinCap(compileBundle(extracted, fallbackTitle), maxBytes);
+  if (extracted.archive) return withinCap(compileBundle({ ...extracted, format: extracted.format }, fallbackTitle), maxBytes);
 
   const sent = extracted.files.find((f) => f.rel === extracted.entry);
   return compileOverlay(base, [{ rel: pagePath(base), data: sent?.data ?? Buffer.alloc(0) }], fallbackTitle, maxBytes);
@@ -306,6 +320,7 @@ export async function reviseDocument(args: {
   authorEmail: string;
   k?: string | null;
   editorsOnly?: boolean;
+  note?: string;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
   const { docRef, baseVersion, extracted, overlay } = args;
   if (!extracted === !overlay) throw new Error("reviseDocument takes a bundle or an overlay");
@@ -344,7 +359,16 @@ export async function reviseDocument(args: {
       });
       files = resolved.files;
     }
-    compiled = compileOverlay(base, files, args.title, MAX_VERSION_BYTES);
+    compiled = isDesignVersion(v)
+      ? await reviseDesign(docRef.id, base, files, args.title)
+      : compileOverlay(base, files, args.title, MAX_VERSION_BYTES);
+  } else if (isDesignVersion(v)) {
+    const sent = extracted as ExtractedBundle;
+    // A design's page is written from its sources, so any change compiles the
+    // whole again: a bundle replaces them, and a page sent alone is its DESIGN.md.
+    compiled = sent.archive
+      ? await reviseDesign(docRef.id, { ...base, files: [] }, sent.files, args.title)
+      : await reviseDesign(docRef.id, base, [{ rel: "DESIGN.md", data: sent.files.find((f) => f.rel === sent.entry)?.data ?? Buffer.alloc(0) }], args.title);
   } else {
     compiled = compileRevision(base, extracted as ExtractedBundle, args.title, MAX_VERSION_BYTES);
     if (!("error" in compiled)) compiled = withExtra(compiled, args.extra ?? []);
@@ -361,8 +385,21 @@ export async function reviseDocument(args: {
     k: args.k,
     editorsOnly: args.editorsOnly,
     baseVersion,
+    ...(args.note ? { note: args.note } : {}),
   });
-  return placed && "versionId" in committed ? { ...committed, placed } : committed;
+  if (!("versionId" in committed)) return committed;
+  return { ...committed, ...(placed ? { placed } : {}), ...designResult(compiled) };
+}
+
+/** A design's next version: its files with these laid over them, compiled as a whole (§25). */
+async function reviseDesign(docId: string, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | { error: string }> {
+  const byRel = new Map<string, NextFile>();
+  for (const f of base.files) byRel.set(f.rel, f);
+  for (const f of overlay) byRel.set(f.rel, f);
+  const made = await compileDesignBundle({ files: [...byRel.values()], fallbackTitle: title, docId });
+  if ("error" in made) return { error: made.error };
+  // `compiled` rides along so the result can carry the design's checks.
+  return withinCap(made, MAX_VERSION_BYTES);
 }
 
 /**
@@ -467,6 +504,8 @@ export interface PublishInput {
    * comes from the title.
    */
   docId?: string;
+  /** What the first version says about itself, from `versionNote` (§2). */
+  note?: string;
 }
 
 export interface PublishResult {
@@ -538,6 +577,8 @@ export async function publishNewDocument(
     publicEdit: false,
     trusted: false,
     marking,
+    // A design system is one from its first version and never stops being one (§25).
+    ...(compiled.design ? { kind: "design" } : {}),
     createdAt: now(),
     updatedAt: now(),
     // Its first version is one of the versions published (SPEC §17).
@@ -550,6 +591,8 @@ export async function publishNewDocument(
     format: compiled.format,
     ...(compiled.sourceEntry ? { sourceEntry: compiled.sourceEntry } : {}),
     ...(compiled.rendererVersion ? { rendererVersion: compiled.rendererVersion } : {}),
+    ...(compiled.design ? { design: compiled.design } : {}),
+    ...(input.note ? { note: input.note } : {}),
     ...stored,
     parentVersion: null,
     origin: "upload",
@@ -586,6 +629,8 @@ export interface UpdateResult {
   changes?: FileChanges;
   /** For loose files laid over by name: where each one went. */
   placed?: Array<{ sent: string; at: string; added?: true }>;
+  /** For a design system: how its checks came out, so whoever sent it can fix and send again (§25). */
+  design?: ReturnType<typeof designResult>["design"];
 }
 
 /**
@@ -613,6 +658,7 @@ export async function commitNewVersion(args: {
   k?: string | null;
   editorsOnly?: boolean;
   baseVersion: string | null;
+  note?: string;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
   const listing = listingOf(compiled.files);
@@ -655,8 +701,10 @@ export async function commitNewVersion(args: {
     if (m) maxN = Math.max(maxN, Number(m[1]));
   }
   const versionId = `v${maxN + 1}`;
-  // Only what this version brings is written; what it carries is already stored.
-  await storeFiles(docRef.id, compiled.files);
+  // Only what this version brings is written; what it carries is already stored,
+  // and so is anything it brings that the head already names (a design's
+  // stylesheet a revision wrote again unchanged), so neither is sent twice.
+  await storeFiles(docRef.id, compiled.files, undefined, new Set((headListing(docRef.id, dup?.data()) ?? []).map((f) => f.sha256)));
 
   const base = args.baseVersion ?? "";
   let replacedDraft: unknown;
@@ -725,6 +773,8 @@ export async function commitNewVersion(args: {
       ...(compiled.rendererVersion
         ? { rendererVersion: compiled.rendererVersion }
         : {}),
+      ...(compiled.design ? { design: compiled.design } : {}),
+      ...(args.note ? { note: args.note } : {}),
       ...stored,
       parentVersion: args.baseVersion,
       origin: "upload",

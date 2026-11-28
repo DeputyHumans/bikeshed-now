@@ -2,6 +2,7 @@
 // A DESIGN.md read, linted and compiled into the files a document wears: _design/design.css and its fonts (SPEC §25).
 
 import { posix } from "node:path";
+import type { NextFile } from "../blobs";
 import { DESIGN_LIB_VERSION, loadDesignLib } from "./load";
 import { FONT_SHEETS, fontFaceCss, readFontSheet, type ShippedFont } from "./fonts";
 import { looksLikeAddress } from "./fetches";
@@ -22,8 +23,12 @@ export const AGENTS_SOURCE = "AGENTS.md";
 export interface DesignInput {
   /** The DESIGN.md as written. */
   source: string;
-  /** Every file of the design, by its path from DESIGN.md's folder. */
-  files: ReadonlyMap<string, Buffer>;
+  /**
+   * Every file of the design, by its path from DESIGN.md's folder: its bytes,
+   * or for a file already stored and not read here (a font, a logo), its size
+   * and hash, which is all a compiled copy of it needs.
+   */
+  files: ReadonlyMap<string, Buffer | { size: number; sha256: string }>;
 }
 
 export interface CompiledDesign {
@@ -40,7 +45,7 @@ export interface CompiledDesign {
   fonts: ShippedFont[];
   css: string;
   /** The files a document wearing this design carries: `_design/design.css` and `_design/fonts/*`. */
-  output: Array<{ rel: string; data: Buffer }>;
+  output: NextFile[];
   /** Downloads beside the design's own page, through the library's emitters: DTCG and Tailwind. */
   exports: Array<{ rel: string; data: Buffer }>;
   voice: Voice | null;
@@ -101,7 +106,10 @@ function hasAnyToken(ds: DesignSystemState): boolean {
 export async function compileDesign(input: DesignInput): Promise<CompiledDesign> {
   const lib = await loadDesignLib();
   const fileSet = new Set(input.files.keys());
-  const textOf = (rel: string) => input.files.get(rel)?.toString("utf8");
+  const textOf = (rel: string) => {
+    const f = input.files.get(rel);
+    return Buffer.isBuffer(f) ? f.toString("utf8") : undefined;
+  };
   const findings: Finding[] = [];
 
   const fonts: ShippedFont[] = [];
@@ -166,7 +174,11 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
   const css = designCss(vocabulary, fonts, emitted.success ? emitted.data.declarations : []);
   const output = [
     { rel: DESIGN_CSS, data: Buffer.from(css, "utf8") },
-    ...fonts.map((f) => ({ rel: `${DESIGN_DIR}/fonts/${f.file}`, data: input.files.get(f.source) as Buffer })),
+    ...fonts.map((f): NextFile => {
+      const file = input.files.get(f.source);
+      const rel = `${DESIGN_DIR}/fonts/${f.file}`;
+      return Buffer.isBuffer(file) ? { rel, data: file } : { rel, size: file?.size ?? 0, sha256: file?.sha256 ?? "" };
+    }),
   ];
   const downloads: Array<{ rel: string; data: Buffer }> = [];
   if (hasTokens) {
