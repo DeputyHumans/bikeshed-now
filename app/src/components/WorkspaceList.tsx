@@ -15,6 +15,7 @@ import { coverUrl } from "../thumbs";
 import { viaOf } from "../provenance";
 import { liveReach } from "../visibility";
 import { currentSummary, type SortKey } from "../workspace/tree";
+import { kindOf, SPACE } from "../workspace/spaces";
 import type { Layout } from "../workspace/prefs";
 import type { RecentRow } from "../workspace/recent";
 import { usePersonName } from "../people";
@@ -43,6 +44,23 @@ export function VisibilityChip({ own, through }: { own?: DocMeta["visibility"]; 
     >
       <Icon name={visibility === "public" ? "globe" : "eye"} size={12} />
       {visibility === "public" ? "Public" : "Link"}
+    </span>
+  );
+}
+
+/**
+ * That this is a template or a design system, in a list that holds documents
+ * too: Recent, Shared with me and a search (SPEC §26 "Three spaces"). Nothing
+ * for a document. On a phone the word is kept for a screen reader and the mark
+ * alone is drawn.
+ */
+export function KindChip({ item }: { item: { kind?: DocMeta["kind"] } }) {
+  const space = SPACE[kindOf(item)];
+  if (!space.chip) return null;
+  return (
+    <span className="chip kind-chip" title={space.chip}>
+      <Icon name={space.icon} size={12} />
+      <span className="kind-chip-label">{space.chip}</span>
     </span>
   );
 }
@@ -181,6 +199,7 @@ export function DocRow({
   location,
   owner,
   reason,
+  showKind = false,
 }: {
   doc: DocMeta;
   through: "unlisted" | "public" | null;
@@ -193,6 +212,8 @@ export function DocRow({
   owner: string;
   /** On Recent: why it is there, in place of owner, update and reads. */
   reason?: ReactNode;
+  /** True in a list that mixes documents, templates and design systems. */
+  showKind?: boolean;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   const s = currentSummary(doc);
@@ -208,6 +229,7 @@ export function DocRow({
           {doc.title}
         </Link>
         <VisibilityChip own={doc.visibility} through={through} />
+        {showKind ? <KindChip item={doc} /> : null}
         {doc.forked ? (
           <span className="chip" title="Forked from another document">
             <Icon name="fork" size={12} />

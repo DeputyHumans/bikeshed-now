@@ -65,6 +65,12 @@ const PATHS = {
   // claims. The eyes are short strokes, because a dot IS the stroke (see `more`)
   // and this one renders at 12px.
   agent: "M12 3v4M7 7h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM9 12v2.5M15 12v2.5",
+  // The two spaces beside Documents (SPEC §26): a page laid out in blocks, a
+  // shape to fill in; and a palette with its thumb hole, the look a document
+  // wears. The paint is three small circles, not dots, for the reason `more` gives.
+  template: "M4 4h16v5H4zM4 12h7v8H4zM14 12h6v3h-6zM14 18h6v2h-6z",
+  design:
+    "M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2a4 4 0 0 0 4-4c0-4.1-4-7.4-9-7.4zM7.5 13.1a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zM10 8.6a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zM15 8.6a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z",
 
   // --- The editor toolbar -------------------------------------------------
   // Every one of these replaced a TEXT label. "• List" and "1. List" wrapped

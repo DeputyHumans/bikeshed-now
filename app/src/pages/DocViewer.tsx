@@ -48,6 +48,7 @@ import { useVersionDrop } from "../viewer/useVersionDrop";
 import { useExplorer } from "../viewer/explorer";
 import { useClaimHome } from "../viewer/homeLink";
 import { homeFrom } from "../workspace/tree";
+import { kindOf } from "../workspace/spaces";
 import { useRailPeople } from "../viewer/railPeople";
 import { othersMenuEntry, useOthersShown } from "../viewer/othersShown";
 import { nameFromEmail, personName, shortName, usePeople } from "../people";
@@ -173,7 +174,7 @@ export function DocViewer() {
   const [teams, setTeams] = useState<TeamMeta[]>([]);
   // For the breadcrumb and the wordmark. An anonymous reader of a public
   // document has no folders and gets a trail of one, which is correct:
-  // "Everything" is still where the workspace is if they sign in.
+  // its space's root is still where the workspace is if they sign in.
   const [folders, setFolders] = useState<FolderMeta[]>([]);
   // The wordmark, in the header or the phone's toolbar, leads to where this
   // document is filed while it is open, and to Recent again once it is left.
@@ -1260,6 +1261,7 @@ export function DocViewer() {
           title={doc.title}
           folderId={doc.meta?.folderId ?? null}
           folders={folders}
+          kind={kindOf(doc.meta)}
           signedIn={signedIn}
           versionLabel={draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
           onDetails={() => setDialog("details")}

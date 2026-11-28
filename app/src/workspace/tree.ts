@@ -4,6 +4,7 @@
 import type { Timestamp } from "firebase/firestore";
 import { isTrashed } from "../trash";
 import type { DocLatest, DocMeta, FolderMeta } from "../types";
+import { kindOf, SPACE, type Kind } from "./spaces";
 
 /**
  * Extracted, rather than living inline in the three components that need it.
@@ -110,37 +111,40 @@ export function breadcrumbFor(
 }
 
 /**
- * Where something is filed, in words: "Everything" at the top, the folder's
- * path otherwise, or null for a folder this account cannot open. That last is
- * real, not an error: somebody can share a document with you without sharing
- * the folder it is in (SPEC §13), and its name is then not yours to see.
+ * Where something is filed, in words: its space's name at the top of it
+ * ("Documents", "Templates", "Design systems"), the folder's path otherwise,
+ * or null for a folder this account cannot open. That last is real, not an
+ * error: somebody can share a document with you without sharing the folder it
+ * is in (SPEC §13), and its name is then not yours to see.
  */
 export function locationOf(
   folderId: string | null | undefined,
   folders: readonly FolderMeta[],
+  kind: Kind = "document",
 ): string | null {
-  if (!folderId) return "Everything";
+  if (!folderId) return SPACE[kind].name;
   const trail = breadcrumbFor(folderId, folders);
   return trail.length ? trail.map((f) => f.name).join(" / ") : null;
 }
 
 /**
  * Where the wordmark goes from a document: to where the workspace lists it.
- * Its folder, when this account can open that folder; Everything, when it is
- * filed in none; and Recent for the rest, which no folder page lists: a
+ * Its folder, when this account can open that folder; its space's root
+ * (Documents, Templates or Design systems), when it is filed in none; and
+ * Recent for the rest, which no folder page lists: a
  * document read through its link alone, one in the Trash, and one shared
  * without the folder it is in. "In the workspace" is what `listMyDocs` returns
  * (`members`, and not in the Trash), and a folder can be opened when
  * `listMyFolders` returned it, which is also when the breadcrumb links it.
  */
 export function homeFrom(
-  meta: Pick<DocMeta, "members" | "folderId" | "trashed"> | null | undefined,
+  meta: Pick<DocMeta, "members" | "folderId" | "trashed" | "kind"> | null | undefined,
   folders: readonly FolderMeta[],
   me: string | null | undefined,
 ): string {
   if (!meta || !me || !meta.members?.includes(me) || isTrashed(meta)) return "/";
   const folderId = meta.folderId ?? null;
-  if (!folderId) return "/everything";
+  if (!folderId) return SPACE[kindOf(meta)].root;
   return folders.some((f) => f.folderId === folderId) ? `/folder/${folderId}` : "/";
 }
 

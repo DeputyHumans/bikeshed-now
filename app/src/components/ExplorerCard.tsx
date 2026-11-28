@@ -12,6 +12,7 @@ import { coverUrl } from "../thumbs";
 import type { DocMeta, FolderMeta } from "../types";
 import { liveReach } from "../visibility";
 import { currentSummary, locationOf } from "../workspace/tree";
+import { kindOf } from "../workspace/spaces";
 import { UNREADABLE_FOLDER, VisibilityChip } from "./WorkspaceList";
 
 /** The card's id, which the row it describes names in `aria-describedby`. */
@@ -53,7 +54,7 @@ export function ExplorerCard({
   // Expired is readable by its owner alone, and so is its cover (SPEC §17).
   const cover = mine || !isExpired(doc.expiresAt) ? coverUrl(doc.docId, doc.thumb) : null;
   const folder = doc.folderId ? folders.find((f) => f.folderId === doc.folderId) : undefined;
-  const where = locationOf(doc.folderId, folders) ?? UNREADABLE_FOLDER;
+  const where = locationOf(doc.folderId, folders, kindOf(doc)) ?? UNREADABLE_FOLDER;
   const through = liveReach(folder);
   const shared = (doc.visibility ?? "private") !== "private" || through !== null;
   const s = currentSummary(doc);

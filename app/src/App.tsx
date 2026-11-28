@@ -158,8 +158,8 @@ export function App() {
         <AddressNotice />
         <Routes>
           {/* Signed in, the front door is Recent: what you read and what
-              changed. Everything, the folder tree's top, has its own address
-              (SPEC §13). */}
+              changed. Each space's root has its own address: Documents keeps
+              the one Everything had (SPEC §13, §26). */}
           <Route
             path="/"
             element={
@@ -173,6 +173,22 @@ export function App() {
             element={
               <RequireAccount>
                 <DocList view="everything" />
+              </RequireAccount>
+            }
+          />
+          <Route
+            path="/templates"
+            element={
+              <RequireAccount>
+                <DocList view="templates" />
+              </RequireAccount>
+            }
+          />
+          <Route
+            path="/designs"
+            element={
+              <RequireAccount>
+                <DocList view="designs" />
               </RequireAccount>
             }
           />

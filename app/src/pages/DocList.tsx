@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The workspace: folders, documents, and everything you can do to them (SPEC §5, §13).
+// The workspace: each space's folders and items, and everything you can do to them (SPEC §5, §13, §26).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -57,11 +57,13 @@ import {
   DocRow,
   DocTable,
   FolderRow,
+  KindChip,
   LayoutToggle,
   RecentReason,
   UNREADABLE_FOLDER,
   VisibilityChip,
 } from "../components/WorkspaceList";
+import { kindOf, kindOfView, SPACE, type Kind, type SpaceView } from "../workspace/spaces";
 import { folderVisibilityStateOf, liveReach, visibilityStateOf, type VisibilityState } from "../visibility";
 import { SharedFolder } from "./SharedFolder";
 import { UploadDialog } from "../components/UploadDialog";
@@ -77,16 +79,18 @@ import { useToast } from "../components/Toast";
 import { DEPLOYMENT_MARKING } from "../config";
 import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
 
-/** The kinds of page this one component serves (SPEC §13). */
-export type WorkspaceView = "recent" | "everything" | "shared" | "folder";
+/** The kinds of page this one component serves: Recent, Shared with me, each space's root, a folder (SPEC §13, §26). */
+export type WorkspaceView = "recent" | SpaceView | "shared" | "folder";
 
 /** Each kind's own remembered layout, and where it starts before anyone chooses. */
 const LAYOUT: Record<WorkspaceView, { key: ViewChoice; initial: Layout }> = {
   // Recent and Shared span folders and are about time and people: rows.
   recent: { key: "layout.recent", initial: "list" },
   shared: { key: "layout.shared", initial: "list" },
-  // Everything and folders are for browsing, where a cover is recognisable.
+  // Each space's root and its folders are for browsing, where a cover is recognisable.
   everything: { key: "layout.folders", initial: "grid" },
+  templates: { key: "layout.folders", initial: "grid" },
+  designs: { key: "layout.folders", initial: "grid" },
   folder: { key: "layout.folders", initial: "grid" },
 };
 
@@ -117,6 +121,7 @@ function DocCard({
   showCover,
   location,
   reason,
+  showKind = false,
 }: {
   doc: DocMeta;
   /** The level its folder's reach gives it, when the folder is one this account can read. */
@@ -130,6 +135,8 @@ function DocCard({
   location?: string;
   /** On Recent: why it is there, in place of its last update. */
   reason?: ReactNode;
+  /** True when the cards on screen mix documents, templates and design systems. */
+  showKind?: boolean;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   return (
@@ -169,6 +176,7 @@ function DocCard({
       {location !== undefined ? <div className="doc-card-location">{location}</div> : null}
       <div className="doc-card-meta">
         <VisibilityChip own={doc.visibility} through={through} />
+        {showKind ? <KindChip item={doc} /> : null}
         {/* A fork usually carries its original's title, so in a list that
             holds both, this mark is what tells them apart. */}
         {doc.forked ? (
@@ -271,6 +279,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const view: WorkspaceView = params.folderId ? "folder" : given;
   const folderId = params.folderId ?? null;
   const across = view === "recent" || view === "shared";
+  // The space whose root this page is, if it is one. A folder's contents are
+  // all of its kind already, so only a root has to choose (SPEC §26).
+  const rootKind = kindOfView(view);
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -313,6 +324,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     id: string;
     title: string;
     folderId: string | null;
+    space: Kind;
   } | null>(null);
   /** The document a new version is being uploaded to, by id: read live from the list. */
   const [revising, setRevising] = useState<string | null>(null);
@@ -459,23 +471,24 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const recentShown = useMemo(() => filterRecent(recent, filters, me, haveReads), [recent, filters, me, haveReads]);
   const recentById = useMemo(() => new Map(recentShown.map((r) => [r.doc.docId, r])), [recentShown]);
 
-  // A search reaches every document, from any page; otherwise each kind of
-  // page has its own selection.
+  // A search reaches every document of every kind, from any page; otherwise
+  // each kind of page has its own selection, and a space's root its own kind's.
   const visibleDocs = useMemo(() => {
     if (search) return sortDocs(filterDocs(docs, search), sort);
     if (view === "recent") return recentShown.map((r) => r.doc);
     if (view === "shared") return sortDocs(docs.filter((d) => d.ownerEmail !== me), sort);
-    return sortDocs(docsInFolder(docs, folderId), sort);
-  }, [docs, folderId, search, sort, view, recentShown, me]);
+    const here = docsInFolder(docs, folderId);
+    return sortDocs(rootKind ? here.filter((d) => kindOf(d) === rootKind) : here, sort);
+  }, [docs, folderId, search, sort, view, recentShown, me, rootKind]);
 
   // Recent and Shared with me list documents; shared folders are in the rail.
   const visibleFolders = useMemo(() => {
     if (across && !search) return [];
     const scoped = search
       ? folders
-      : folders.filter((f) => (f.parentId ?? null) === folderId);
+      : folders.filter((f) => (f.parentId ?? null) === folderId && (!rootKind || kindOf(f) === rootKind));
     return filterFolders(scoped, search).sort((a, b) => a.name.localeCompare(b.name));
-  }, [folders, folderId, search, across]);
+  }, [folders, folderId, search, across, rootKind]);
 
   // Drawn a batch at a time, folders then documents, and the next batch as
   // the end comes within reach. Everything above still sees the whole list.
@@ -533,8 +546,10 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   // A search reaches into every folder, so what it finds says where each is.
   // The same test the scoping above uses, so the two never disagree; Recent
   // and Shared with me always come from every folder.
+  // The same lists are the ones that mix documents, templates and design
+  // systems, so they are the ones that mark which is which (SPEC §26).
   const spansFolders = Boolean(search) || across;
-  const placeOf = (id: string | null | undefined) => locationOf(id, folders) ?? UNREADABLE_FOLDER;
+  const placeOf = (id: string | null | undefined, kind: Kind) => locationOf(id, folders, kind) ?? UNREADABLE_FOLDER;
   // Owners by short name (ADR 0040), asked for once each however many they own.
   usePeople(useMemo(() => [...docs, ...folders].map((item) => ({ uid: item.ownerUid, email: item.ownerEmail })), [docs, folders]));
   const nameOf = (item: { ownerUid: string | null; ownerEmail: string }) => personName({ uid: item.ownerUid, email: item.ownerEmail });
@@ -548,7 +563,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   // The folder this page is showing, looked up once for its header, its name
   // and whether this account can see it at all.
   const current = folderId ? folderById.get(folderId) : undefined;
-  const currentFolderName = current?.name ?? "Everything";
+  // The space this page is in: its root's, or the open folder's.
+  const spaceKind: Kind = rootKind ?? kindOf(current);
+  const currentFolderName = current?.name ?? SPACE[spaceKind].name;
 
   /**
    * Filing is sharing, and filing under a shared folder is sharing with
@@ -603,6 +620,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
             id: doc.docId,
             title: doc.title,
             folderId: doc.folderId ?? null,
+            space: kindOf(doc),
           }),
       },
       // Only to the real editor set, as the server asks (SPEC §2); hidden
@@ -614,11 +632,13 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       {
         // One click, into the folder being looked at, and straight into the
         // fork: renaming and moving it are the two items above (SPEC §21).
+        // A copy is what it copies, so one a search found in another space
+        // goes to its own space's root, not into this folder (SPEC §26).
         id: "fork",
         label: "Fork",
         onSelect: () =>
           void toast
-            .during("Forking…", forkDoc(doc.docId, { folderId }))
+            .during("Forking…", forkDoc(doc.docId, { folderId: kindOf(doc) === spaceKind ? folderId : null }))
             .then((fork) => navigate(`/d/${fork.docId}`))
             .catch((e) => toast.error(e.message)),
       },
@@ -667,6 +687,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
             id: folder.folderId,
             title: folder.name,
             folderId: folder.parentId,
+            space: kindOf(folder),
           }),
       },
       { id: "sep", separator: true },
@@ -690,7 +711,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           // Trashed from inside itself, the page would be left on a folder
           // only its owner can still see, in the Trash. Go up first.
           if (folder.folderId === folderId) {
-            navigate(folder.parentId ? `/folder/${folder.parentId}` : "/everything");
+            navigate(folder.parentId ? `/folder/${folder.parentId}` : SPACE[kindOf(folder)].root);
           }
           void moveToTrash(toast, "folder", folder.folderId, folder.name);
         },
@@ -712,7 +733,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
   return (
     <div className="workspace">
-      <FolderTree folders={folders} currentFolderId={folderId} drawerOpen={drawer} page={view as WorkspacePage} />
+      <FolderTree folders={folders} currentFolderId={folderId} drawerOpen={drawer} page={view satisfies WorkspacePage} />
       {drawer ? (
         <button type="button" className="drawer-scrim" aria-label="Close the folder list" onClick={() => setDrawer(false)} />
       ) : null}
@@ -730,7 +751,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           ) : view === "shared" ? (
             <h1 className="workspace-title">Shared with me</h1>
           ) : (
-            <Breadcrumb folderId={folderId} folders={folders} />
+            <Breadcrumb folderId={folderId} folders={folders} kind={spaceKind} />
           )}
           {current ? (
             <div className="workspace-head-actions">
@@ -807,7 +828,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                 const name = window.prompt("Folder name");
                 if (!name) return;
                 setCreatingFolder(true);
-                void createFolder(name, folderId)
+                // At a space's root the new folder is that space's; inside a
+                // folder it takes its parent's, which the server knows.
+                void createFolder(name, folderId, rootKind ? SPACE[rootKind].param : undefined)
                   .catch((e) => toast.error(e.message))
                   .finally(() => setCreatingFolder(false));
               }}
@@ -869,13 +892,23 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                   of a document you can read.
                 </p>
                 <p>
-                  <Link to="/everything">Go to Everything</Link>
+                  <Link to={SPACE.document.root}>Go to Documents</Link>
                 </p>
               </>
             ) : view === "shared" ? (
               <>
                 <h2>Nothing shared with you yet</h2>
                 <p>When somebody shares a document with your address, it appears here the moment they do.</p>
+              </>
+            ) : view === "templates" ? (
+              <>
+                <h2>No templates yet</h2>
+                <p>Copy any document as a template, or ask your agent to make one.</p>
+              </>
+            ) : view === "designs" ? (
+              <>
+                <h2>No design systems yet</h2>
+                <p>Upload a DESIGN.md, or ask your agent to make one from your website.</p>
               </>
             ) : (
               <>
@@ -908,7 +941,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                     menu={folderMenu(folder)}
                     onFiles={uploadFiles}
                     onShare={folder.ownerEmail === emailLower ? () => shareFolder(folder) : undefined}
-                    location={spansFolders ? placeOf(folder.parentId) : undefined}
+                    location={spansFolders ? placeOf(folder.parentId, kindOf(folder)) : undefined}
                     owner={ownerLabel(folder)}
                   />
                 ))}
@@ -922,9 +955,10 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                       menu={docMenu(doc)}
                       onShare={isOwner ? () => shareDoc(doc) : undefined}
                       showCover={isOwner || !isExpired(doc.expiresAt)}
-                      location={spansFolders ? placeOf(doc.folderId) : undefined}
+                      location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
                       owner={ownerLabel(doc)}
                       reason={reasonFor(doc)}
+                      showKind={spansFolders}
                     />
                   );
                 })}
@@ -959,8 +993,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                           menu={docMenu(doc)}
                           onShare={isOwner ? () => shareDoc(doc) : undefined}
                           showCover={isOwner || !isExpired(doc.expiresAt)}
-                          location={spansFolders ? placeOf(doc.folderId) : undefined}
+                          location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
                           reason={reasonFor(doc)}
+                          showKind={spansFolders}
                         />
                       );
                     })}
@@ -1041,6 +1076,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           id={moving.id}
           title={moving.title}
           currentFolderId={moving.folderId}
+          space={moving.space}
           folders={folders}
           onClose={() => setMoving(null)}
           onMoved={(target) => {

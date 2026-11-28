@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// The expiry sits on the toolbar, beside the version (SPEC §7, §17).
+// The expiry sits on the toolbar, beside the version, and the trail starts at the item's space (SPEC §7, §17, §26).
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { phoneActions, ViewerToolbar } from "./ViewerToolbar";
 import { ToastProvider } from "./Toast";
@@ -19,9 +19,16 @@ vi.mock("../viewer/homeLink", () => ({ useHomeTo: () => home.to }));
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
+/** Where the router is, for a test that follows a menu item. */
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
+const navigated = () => screen.getByTestId("where").textContent;
+
 function renderToolbar(props: Partial<Parameters<typeof ViewerToolbar>[0]> = {}) {
   return render(
     <MemoryRouter>
+      <Where />
       <ToastProvider>
         <ViewerToolbar
           title="Quarterly review"
@@ -172,13 +179,25 @@ describe("the version chip", () => {
 
 
 describe("the trail back out of a document", () => {
-  test("goes to Everything for somebody signed in, and to the front page for somebody who is not", () => {
+  test("goes to Documents for somebody signed in, and to the front page for somebody who is not", () => {
     // Signed out there is no workspace: /everything would ask them to sign up.
     const signedIn = renderToolbar();
-    expect(screen.getByRole("link", { name: "Everything" }).getAttribute("href")).toBe("/everything");
+    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/everything");
     signedIn.unmount();
     renderToolbar({ signedIn: false });
-    expect(screen.getByRole("link", { name: "Everything" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Documents" }).getAttribute("href")).toBe("/");
+  });
+
+  test("starts at the root of the item's own space: Templates for a template, Design systems for a design system", () => {
+    const template = renderToolbar({ kind: "template" });
+    expect(screen.getByRole("link", { name: "Templates" }).getAttribute("href")).toBe("/templates");
+    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull();
+    template.unmount();
+    const design = renderToolbar({ kind: "design" });
+    expect(screen.getByRole("link", { name: "Design systems" }).getAttribute("href")).toBe("/designs");
+    design.unmount();
+    renderToolbar({ kind: "template", signedIn: false });
+    expect(screen.getByRole("link", { name: "Templates" }).getAttribute("href")).toBe("/");
   });
 });
 
@@ -304,8 +323,17 @@ describe("on a phone", () => {
     const folders = [{ folderId: "f1", name: "Board papers", ancestors: [] }] as never;
     renderToolbar({ ...owner, folderId: "f1", folders });
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    expect(screen.getByRole("menuitem", { name: "Everything" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Documents" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Board papers" })).toBeTruthy();
+  });
+
+  test("the menu's way out names the item's space, and goes to its root", () => {
+    phone(402);
+    renderToolbar({ ...owner, kind: "design" });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.queryByRole("menuitem", { name: "Documents" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Design systems" }));
+    expect(navigated()).toBe("/designs");
   });
 
   test("beyond a phone the toolbar is as it was", () => {

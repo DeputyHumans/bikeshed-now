@@ -57,8 +57,8 @@ const quoted = (s: unknown, max = 60) => {
 
 const LEVEL: Record<string, string> = { private: "private", unlisted: "readable by link", public: "public" };
 
-/** The folder a move went to or came from, as get_changes reports it. */
-const place = (p: unknown) => (p && typeof p === "object" && "path" in p ? String((p as { path: unknown }).path) : "Everything");
+/** The folder a move went to or came from, as get_changes reports it; none is the root. */
+const place = (p: unknown) => (p && typeof p === "object" && "path" in p ? String((p as { path: unknown }).path) : "Documents");
 
 /**
  * What happened, after the name of whoever did it.

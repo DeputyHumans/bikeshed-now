@@ -4,6 +4,7 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { breadcrumbFor } from "../workspace/tree";
+import { SPACE, type Kind } from "../workspace/spaces";
 import type { FolderMeta } from "../types";
 
 /**
@@ -23,27 +24,30 @@ export function Breadcrumb({
   folderId,
   folders,
   current,
-  rootTo = "/everything",
+  kind = "document",
+  rootTo = SPACE[kind].root,
 }: {
   folderId: string | null;
   folders: FolderMeta[];
   /** The leaf, when it is not a folder. Every folder then becomes a link. */
   current?: string;
+  /** The space the trail starts in, which names its first crumb (SPEC §26). */
+  kind?: Kind;
   /**
-   * Where "Everything" goes. Signed out there is no workspace to go to, and
-   * a reader of a public document is sent to the landing page, not to sign up.
+   * Where the space's crumb goes. Signed out there is no workspace to go to,
+   * and a reader of a public document is sent to the landing page, not to sign up.
    */
   rootTo?: string;
 }) {
   const trail = breadcrumbFor(folderId, folders);
   return (
     <nav className="breadcrumb" aria-label={current ? "Document path" : "Folder path"}>
-      <Link to={rootTo}>Everything</Link>
+      <Link to={rootTo}>{SPACE[kind].name}</Link>
       {trail.map((folder, i) => (
         <Fragment key={folder.folderId}>
           {/* Marked so a narrow viewport can drop this crumb AND its separator
               as one thing. The separator before `current` is not marked, and is
-              what keeps "Everything / this document" reading correctly. */}
+              what keeps "Documents / this document" reading correctly. */}
           <span className="breadcrumb-sep" data-folder="" aria-hidden="true">
             /
           </span>

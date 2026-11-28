@@ -55,6 +55,8 @@
   transition: transform var(--t-fast) var(--ease-out);
 }
 .folder-twisty[data-open="true"] { transform: rotate(90deg); }
+/* Each space is its root and its folders, a little apart from the next (SPEC §26). */
+.folder-tree-space + .folder-tree-space { margin-top: var(--s-3); }
 /* Recent and Shared with me sit apart at the rail's head: ways through
    everything, not folders. */
 .folder-tree-head {
@@ -390,6 +392,21 @@
    require opening a panel. */
 .visibility-chip[data-visibility="public"] { color: var(--color-success); }
 .visibility-chip[data-visibility="unlisted"] { color: var(--color-warn); }
+
+/* A template's or a design system's chip, in a list that mixes them with
+   documents (SPEC §26). On a phone it is its mark alone, so the title keeps
+   the line; the word stays, out of sight, for a screen reader. */
+@media (max-width: 600px) {
+  .kind-chip { padding: 0 var(--s-1); }
+  .kind-chip-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 
 .upload-dropzone {
   display: flex;

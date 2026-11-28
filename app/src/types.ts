@@ -117,6 +117,13 @@ export interface DocMeta {
    */
   forked?: boolean;
 
+  /**
+   * Which space it lives in (SPEC §26 "Three spaces"): a template or a design
+   * system; absent for a document, so nothing made before spaces moves. Set
+   * when it is made and never changed. `kindOf` (workspace/spaces.ts) reads it.
+   */
+  kind?: "template" | "design";
+
   createdAt: Timestamp;
   /**
    * Bumped by any change to the record: a publish, and also a rename, a share,
@@ -246,6 +253,11 @@ export interface FolderMeta {
   reach?: ReachEntry[];
   /** Set while it is in the Trash, as on a document (SPEC §4). */
   trashed?: TrashMark | null;
+  /**
+   * The space it belongs to, as on a document (SPEC §26): set when it is made
+   * at a space's root, inherited by every folder made inside it. Absent: Documents.
+   */
+  kind?: "template" | "design";
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

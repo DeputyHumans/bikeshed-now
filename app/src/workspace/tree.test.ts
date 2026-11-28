@@ -161,10 +161,14 @@ describe("breadcrumbFor", () => {
 });
 
 describe("locationOf", () => {
-  it("names the top level Everything, and a folder by its whole path", () => {
-    expect(locationOf(null, FOLDERS)).toBe("Everything");
-    expect(locationOf(undefined, FOLDERS)).toBe("Everything");
+  it("names the top level by the item's space, and a folder by its whole path", () => {
+    expect(locationOf(null, FOLDERS)).toBe("Documents");
+    expect(locationOf(undefined, FOLDERS)).toBe("Documents");
+    expect(locationOf(null, FOLDERS, "document")).toBe("Documents");
+    expect(locationOf(null, FOLDERS, "template")).toBe("Templates");
+    expect(locationOf(undefined, FOLDERS, "design")).toBe("Design systems");
     expect(locationOf("grandchild", FOLDERS)).toBe("Alpha / Child / Grandchild");
+    expect(locationOf("grandchild", FOLDERS, "template")).toBe("Alpha / Child / Grandchild");
   });
 
   it("gives no name for a folder this account cannot open, rather than an id", () => {
@@ -193,9 +197,13 @@ describe("homeFrom", () => {
     expect(homeFrom(theirs("child"), FOLDERS.slice(1), me)).toBe("/folder/child");
   });
 
-  it("opens Everything for a document filed in no folder", () => {
+  it("opens its space's root for an item filed in no folder: Documents, Templates or Design systems", () => {
     expect(homeFrom(theirs(null), FOLDERS, me)).toBe("/everything");
     expect(homeFrom(theirs(undefined as never), [], me)).toBe("/everything");
+    expect(homeFrom(theirs(null, { kind: "template" }), FOLDERS, me)).toBe("/templates");
+    expect(homeFrom(theirs(null, { kind: "design" }), [], me)).toBe("/designs");
+    // Filed, it is its folder whatever its space, as for a document.
+    expect(homeFrom(theirs("child", { kind: "template" }), FOLDERS, me)).toBe("/folder/child");
   });
 
   it("leads to Recent for a document in a folder the reader was not given, which no folder page lists", () => {

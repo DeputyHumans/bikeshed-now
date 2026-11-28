@@ -4,6 +4,7 @@
 import { get, post } from "./api";
 import type { AccessChange, AccessState, Inheritance } from "./access";
 import type { InheritedGrant, InheritedReach } from "./types";
+import type { Space } from "./workspace/spaces";
 
 /**
  * folders/* is server-side only, so the workspace calls these endpoints rather
@@ -11,11 +12,16 @@ import type { InheritedGrant, InheritedReach } from "./types";
  * server-side, which is what keeps the doc-list query a single array-contains.
  */
 
+/**
+ * A folder made at a space's root names the space; one made inside another
+ * takes its parent's, and says nothing (SPEC §26 "Three spaces").
+ */
 export function createFolder(
   name: string,
   parentId?: string | null,
+  space?: Space["param"],
 ): Promise<{ folderId: string; name: string }> {
-  return post("/folder", { name, parentId: parentId ?? null });
+  return post("/folder", { name, parentId: parentId ?? null, ...(!parentId && space ? { space } : {}) });
 }
 
 export function setFolderAccess(

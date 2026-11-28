@@ -6,6 +6,7 @@ import { Wordmark } from "../brand/Wordmark";
 import { expiringSoon, isExpired } from "../expiry";
 import { useIsCondensed, useMediaQuery } from "../hooks/useMediaQuery";
 import { breadcrumbFor } from "../workspace/tree";
+import { SPACE, type Kind } from "../workspace/spaces";
 import { AccountMenu } from "./AccountMenu";
 import { Breadcrumb } from "./Breadcrumb";
 import { ExpiryChip, expiryWords } from "./ExpiryChip";
@@ -124,6 +125,7 @@ export function ViewerToolbar({
   title,
   folderId,
   folders,
+  kind = "document",
   signedIn = true,
   versionLabel,
   onDetails,
@@ -166,6 +168,8 @@ export function ViewerToolbar({
   /** The folder holding this document, for the trail back out of it. */
   folderId: string | null;
   folders: FolderMeta[];
+  /** Its space, whose root the trail starts at (SPEC §26). */
+  kind?: Kind;
   /** Signed out, the trail's root is the landing page: there is no workspace to go back to. */
   signedIn?: boolean;
   versionLabel: string;
@@ -231,7 +235,7 @@ export function ViewerToolbar({
     canFork: Boolean(onFork),
     hasSlides,
   });
-  const rootTo = signedIn ? "/everything" : "/";
+  const rootTo = signedIn ? SPACE[kind].root : "/";
   // The mark stands in for the header's wordmark on a phone, and leads where it does (SPEC §13).
   const home = useHomeTo();
 
@@ -323,7 +327,7 @@ export function ViewerToolbar({
     const goTo: MenuEntry[] = signedIn
       ? [
           { id: "h-go", label: "Go to", heading: true },
-          { id: "go-everything", label: "Everything", onSelect: () => navigate(rootTo) },
+          { id: "go-space", label: SPACE[kind].name, onSelect: () => navigate(rootTo) },
           ...breadcrumbFor(folderId, folders).map((folder) => ({
             id: `go-${folder.folderId}`,
             label: folder.name,
@@ -340,7 +344,7 @@ export function ViewerToolbar({
           <Wordmark variant="mark" />
         </Link>
         <div className="viewer-title">
-          <Breadcrumb folderId={folderId} folders={folders} current={title} rootTo={rootTo} />
+          <Breadcrumb folderId={folderId} folders={folders} current={title} kind={kind} rootTo={rootTo} />
         </div>
         {/* The one chip that stays: a date in its last week is worth the room. */}
         {urgent ? <ExpiryChip expiresAt={expiresAt ?? null} onOpen={onExpiry} of={expiryOf} level={expiryLevel} /> : null}
@@ -368,7 +372,7 @@ export function ViewerToolbar({
           from a link used to be a dead end: its folder was named nowhere, and
           the only way back to the workspace was the browser's back button. */}
       <div className="viewer-title">
-        <Breadcrumb folderId={folderId} folders={folders} current={title} rootTo={rootTo} />
+        <Breadcrumb folderId={folderId} folders={folders} current={title} kind={kind} rootTo={rootTo} />
       </div>
       {onDetails ? (
         <button

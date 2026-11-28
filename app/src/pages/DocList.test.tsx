@@ -72,7 +72,7 @@ import { DocList } from "./DocList";
 import { forgetViewChoices } from "../workspace/prefs";
 import { ToastProvider } from "../components/Toast";
 
-function mount(view?: "recent" | "everything" | "shared") {
+function mount(view?: "recent" | "everything" | "templates" | "designs" | "shared") {
   return render(
     <MemoryRouter>
       <ToastProvider>
@@ -82,7 +82,7 @@ function mount(view?: "recent" | "everything" | "shared") {
   );
 }
 
-/** The workspace opened on a path, with Everything there to be navigated up to. */
+/** The workspace opened on a path, with Documents there to be navigated up to. */
 function mountAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -90,6 +90,7 @@ function mountAt(path: string) {
         <Routes>
           <Route path="/folder/:folderId" element={<DocList />} />
           <Route path="/everything" element={<p>EVERYTHING</p>} />
+          <Route path="/templates" element={<p>TEMPLATES</p>} />
           <Route path="/" element={<p>RECENT</p>} />
         </Routes>
       </ToastProvider>
@@ -490,6 +491,14 @@ describe("the open folder's own actions", () => {
     expect(screen.getByText("EVERYTHING")).toBeTruthy();
   });
 
+  it("goes up to its own space's root from a top-level folder of another space", () => {
+    vi.stubGlobal("confirm", () => true);
+    openFolder([folderMeta({ kind: "template" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Trash" }));
+    expect(screen.getByText("TEMPLATES")).toBeTruthy();
+  });
+
   it("asks before a folder goes, because it takes other people's documents, and does nothing when told no", () => {
     let asked = "";
     vi.stubGlobal("confirm", (message: string) => {
@@ -611,7 +620,7 @@ describe("the list layout", () => {
         .map((r) => [r.querySelector(".doc-row-title")!.textContent, cell(r, "location")]),
     );
     expect(where).toEqual({
-      "Plan at the top": "Everything",
+      "Plan at the top": "Documents",
       "Plan filed": "Plans",
       "Plan in someone else's folder": "A folder you can't open",
     });
@@ -789,7 +798,7 @@ describe("Recent", () => {
     expect(container.querySelector(".doc-row-skeleton")).not.toBeNull();
     await act(async () => answer(new Map()));
     expect(screen.getByText("Nothing in the last 30 days")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Go to Everything" }).getAttribute("href")).toBe("/everything");
+    expect(screen.getByRole("link", { name: "Go to Documents" }).getAttribute("href")).toBe("/everything");
   });
 
   it("has no sort and no new folder, until a search, which reaches every document and is sorted as anywhere else", async () => {
@@ -988,5 +997,182 @@ describe("a long workspace, drawn 25 at a time", () => {
     expect(screen.getByText("doc 29")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "no such title" } });
     expect(screen.getByText(/Nothing matches/)).toBeTruthy();
+  });
+});
+
+describe("the three spaces (SPEC §26)", () => {
+  const HOUR = 3_600_000;
+  const FOLDERS = [
+    folderMeta({ folderId: "plans", name: "Plans" }),
+    folderMeta({ folderId: "layouts", name: "Layouts", kind: "template" }),
+    folderMeta({ folderId: "invoices", name: "Invoices", kind: "template", parentId: "layouts", ancestors: ["layouts"], depth: 1 }),
+    folderMeta({ folderId: "brand", name: "Brand", kind: "design" }),
+  ];
+  const DOCS = [
+    docMeta({ docId: "plan", title: "Plan", ownerEmail: "me@example.com" }),
+    docMeta({ docId: "cv", title: "CV", kind: "template", ownerEmail: "me@example.com" }),
+    docMeta({ docId: "invoice", title: "Invoice", kind: "template", folderId: "invoices", ownerEmail: "me@example.com" }),
+    docMeta({ docId: "acme", title: "Acme", kind: "design", ownerEmail: "me@example.com" }),
+  ];
+  const land = async (docs: DocMeta[] = DOCS, folders: FolderMeta[] = FOLDERS) => {
+    act(() => listeners.folders!(folders));
+    act(() => listeners.docs!(docs));
+    await act(async () => {});
+  };
+  const rail = () => screen.getByRole("navigation", { name: "Folders" });
+  const names = (el: HTMLElement) => Array.from(el.querySelectorAll(".folder-name")).map((e) => e.textContent);
+  const section = (name: string) => within(rail()).getByRole("list", { name });
+  const marked = () => Array.from(rail().querySelectorAll('[aria-current="page"]')).map((e) => e.textContent);
+  /** What the page lists, folders then documents, by title. */
+  const listed = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll(".workspace-main .doc-card-title, .workspace-main .doc-row-title")).map((e) => e.textContent?.trim());
+
+  it("shows each space's root in the rail, each followed by its own folders and no other space's", async () => {
+    mount("everything");
+    await land();
+    expect(names(section("Documents"))).toEqual(["Documents", "Plans"]);
+    expect(names(section("Templates"))).toEqual(["Templates", "Layouts"]);
+    expect(names(section("Design systems"))).toEqual(["Design systems", "Brand"]);
+    // A subfolder opens inside its own space's tree.
+    fireEvent.click(within(section("Templates")).getByRole("button", { name: "Expand" }));
+    expect(names(section("Templates"))).toEqual(["Templates", "Layouts", "Invoices"]);
+    expect(names(section("Documents"))).toEqual(["Documents", "Plans"]);
+    // The head and the foot are as they were.
+    expect(names(rail())).toEqual(["Recent", "Shared with me", "Documents", "Plans", "Templates", "Layouts", "Invoices", "Design systems", "Brand", "Trash"]);
+    expect(marked()).toEqual(["Documents"]);
+  });
+
+  it("marks the root being looked at, and a folder's own row inside its space", async () => {
+    const templates = mount("templates");
+    await land();
+    expect(marked()).toEqual(["Templates"]);
+    templates.unmount();
+    mountAt("/folder/invoices");
+    await land();
+    expect(marked()).toEqual(["Invoices"]);
+    expect(within(section("Templates")).getByText("Invoices")).toBeTruthy();
+    // Its trail starts at its space.
+    expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Templates/Layouts/Invoices");
+  });
+
+  it("lists at each root only its own kind's items and folders filed at the top, under its own name", async () => {
+    const documents = mount("everything");
+    await land();
+    expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Documents");
+    expect(listed(documents.container)).toEqual(["Plans", "Plan"]);
+    documents.unmount();
+
+    const templates = mount("templates");
+    await land();
+    expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Templates");
+    expect(listed(templates.container)).toEqual(["Layouts", "CV"]);
+    // Every card here is a template, so none says so.
+    expect(templates.container.querySelector(".workspace-main .kind-chip")).toBeNull();
+    templates.unmount();
+
+    const designs = mount("designs");
+    await land();
+    expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Design systems");
+    expect(listed(designs.container)).toEqual(["Brand", "Acme"]);
+  });
+
+  it("says what an empty Templates or Design systems space is for", async () => {
+    const templates = mount("templates");
+    await land([DOCS[0]], [FOLDERS[0]]);
+    expect(screen.getByText("No templates yet")).toBeTruthy();
+    expect(screen.getByText("Copy any document as a template, or ask your agent to make one.")).toBeTruthy();
+    templates.unmount();
+    mount("designs");
+    await land([DOCS[0]], [FOLDERS[0]]);
+    expect(screen.getByText("No design systems yet")).toBeTruthy();
+    expect(screen.getByText("Upload a DESIGN.md, or ask your agent to make one from your website.")).toBeTruthy();
+  });
+
+  it("lists every kind together on Recent, a template and a design system each marked, and a document not", async () => {
+    reading.mockImplementation(async () => new Map(DOCS.map((d) => [d.docId, Date.now() - HOUR])));
+    const { container } = mount("recent");
+    await land();
+    const row = (title: string) => screen.getByText(title).closest('[role="row"]') as HTMLElement;
+    expect(listed(container).sort()).toEqual(["Acme", "CV", "Invoice", "Plan"]);
+    expect(row("CV").querySelector(".kind-chip")?.textContent).toBe("Template");
+    expect(row("Invoice").querySelector(".kind-chip")?.textContent).toBe("Template");
+    expect(row("Acme").querySelector(".kind-chip")?.textContent).toBe("Design system");
+    expect(row("Plan").querySelector(".kind-chip")).toBeNull();
+    // Each says where it is, its space's root by that space's name.
+    expect(row("CV").querySelector('[data-col="location"]')?.textContent).toBe("Templates");
+    expect(row("Acme").querySelector('[data-col="location"]')?.textContent).toBe("Design systems");
+    expect(row("Plan").querySelector('[data-col="location"]')?.textContent).toBe("Documents");
+  });
+
+  it("finds every kind from any root, and marks what is not a document there too", async () => {
+    const { container } = mount("everything");
+    await land([DOCS[0], docMeta({ docId: "plan-t", title: "Plan template", kind: "template" })]);
+    expect(listed(container)).toEqual(["Plans", "Plan"]);
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "plan" } });
+    expect(listed(container).sort()).toEqual(["Plan", "Plan template", "Plans"]);
+    const card = (title: string) => screen.getByText(title).closest(".doc-card") as HTMLElement;
+    expect(card("Plan template").querySelector(".kind-chip")?.textContent).toBe("Template");
+    expect(card("Plan").querySelector(".kind-chip")).toBeNull();
+  });
+
+  it("offers a move only to folders of the item's own space, and names its root for it", async () => {
+    mount("templates");
+    await land();
+    const cv = screen.getByText("CV").closest(".doc-card") as HTMLElement;
+    fireEvent.click(within(cv).getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move…" }));
+    const options = () => within(screen.getByRole("listbox", { name: "Destination" })).getAllByRole("option").map((o) => o.textContent);
+    expect(options()).toEqual(["Templates (no folder)", "Layouts", "Invoices"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const layouts = screen.getAllByText("Layouts").map((e) => e.closest(".doc-card")).find(Boolean) as HTMLElement;
+    fireEvent.click(within(layouts).getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move…" }));
+    // Never into itself or beneath it, and never into another space.
+    expect(options()).toEqual(["Templates (no folder)"]);
+  });
+
+  it("forks into the folder being looked at only what belongs in it: a template a search found goes to its own root", async () => {
+    // Never answered, so the page stays where it is for the second fork.
+    forkDoc.mockReturnValue(new Promise(() => {}));
+    mountAt("/folder/plans");
+    await land([docMeta({ docId: "plan", title: "Plan", folderId: "plans" }), docMeta({ docId: "plan-t", title: "Plan template", kind: "template" })]);
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "plan" } });
+    const fork = async (title: string) => {
+      const card = screen.getByText(title).closest(".doc-card") as HTMLElement;
+      fireEvent.click(within(card).getByRole("button", { name: "Actions" }));
+      await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Fork" })));
+    };
+    await fork("Plan");
+    expect(forkDoc).toHaveBeenLastCalledWith("plan", { folderId: "plans" });
+    await fork("Plan template");
+    expect(forkDoc).toHaveBeenLastCalledWith("plan-t", { folderId: null });
+  });
+
+  it("makes a folder at a root in that root's space, and one inside a folder in its parent's", async () => {
+    vi.stubGlobal("prompt", () => "Letters");
+    createFolder.mockResolvedValue({ folderId: "new", name: "Letters" });
+    const templates = mount("templates");
+    await land();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Folder" })));
+    expect(createFolder).toHaveBeenLastCalledWith("Letters", null, "templates");
+    templates.unmount();
+
+    const designs = mount("designs");
+    await land();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Folder" })));
+    expect(createFolder).toHaveBeenLastCalledWith("Letters", null, "designs");
+    designs.unmount();
+
+    const documents = mount("everything");
+    await land();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Folder" })));
+    expect(createFolder).toHaveBeenLastCalledWith("Letters", null, "documents");
+    documents.unmount();
+
+    mountAt("/folder/layouts");
+    await land();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Folder" })));
+    expect(createFolder).toHaveBeenLastCalledWith("Letters", "layouts", undefined);
   });
 });
