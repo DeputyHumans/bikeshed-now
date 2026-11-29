@@ -287,6 +287,26 @@ describe("firestore rules", () => {
         createdAt: new Date(),
       });
 
+      // A platform root, Built in (SPEC §26, ADR 0046): public, listed to
+      // everyone by the server, which projects it. Its record carries its
+      // keepers' addresses and grants, so the rules open it to nobody else.
+      await setDoc(doc(db, "folders/builtin"), {
+        folderId: "builtin",
+        name: "Built in",
+        kind: "template",
+        parentId: null,
+        platform: true,
+        ownerUid: OWNER.uid,
+        ownerEmail: OWNER.email,
+        visibility: "public",
+        reach: [{ folderId: "builtin", visibility: "public", expiresAt: null }],
+        approvers: [EDITOR.email],
+        members: [OWNER.email, EDITOR.email],
+        editorMembers: [OWNER.email, EDITOR.email],
+        approverMembers: [OWNER.email, EDITOR.email],
+        createdAt: new Date(),
+      });
+
       // A public folder holding a document that is private on its own, as the
       // folder cascade leaves them (SPEC §17 "A folder's reach"). The server
       // serves its bytes and mirrors it; the rules must open nothing more.
@@ -1266,6 +1286,17 @@ describe("firestore rules", () => {
     }
     // Control: the same read is the owner's, so the refusal above is the rule's.
     await assertSucceeds(getDoc(doc(verified(env, OWNER).firestore(), "folders/shared")));
+  });
+
+  it("a Built in folder's record is its keepers' alone in the rules, however public, and no query lists the platform's", async () => {
+    // Every account sees Built in through GET /template's projection, never
+    // through the record, which names its keepers and grants.
+    for (const db of [env.unauthenticatedContext().firestore(), verified(env, STRANGER).firestore(), verified(env, VIEWER).firestore()]) {
+      await assertFails(getDoc(doc(db, "folders/builtin")));
+      await assertFails(getDocs(query(collection(db, "folders"), where("platform", "==", true))));
+    }
+    // Control: a keeper, an approver by grant, reads it, so the refusal above is the rule's.
+    await assertSucceeds(getDoc(doc(verified(env, EDITOR).firestore(), "folders/builtin")));
   });
 
   it("a document under a public folder is mirrored, and its threads stay behind an account that is a member", async () => {
