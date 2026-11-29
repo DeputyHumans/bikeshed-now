@@ -130,6 +130,15 @@ test("a superadmin manages a platform folder and what is in it as its owner does
   await assert.rejects(trashDocument(ctx(db, SUPER), "theirs"), { status: 403 });
 });
 
+test("what the platform folders hold is listed whole, past the 50 each other list stops at", async () => {
+  // The app draws the Built in folders from this list: a cut would hide a
+  // built-in from everyone but its keepers, and say nothing.
+  const { db, store } = world();
+  for (let n = 0; n < 60; n += 1) store.set(`docs/t${n}`, item(`t${n}`, "career", { visibility: "public" }));
+  const c = await listCatalogue(db, STRANGER);
+  assert.equal(c.builtIn.filter((i) => i.folderId === "career").length, 62);
+});
+
 test("list_folders marks a Built in folder, where filing publishes to every account it opens to", async () => {
   const { TOOLS } = require("../lib/mcp/tools.js");
   const { db } = world();

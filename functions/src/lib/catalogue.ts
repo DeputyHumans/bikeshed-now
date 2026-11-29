@@ -51,6 +51,13 @@ export interface Catalogue {
 /** At most this many in each list; a person with more narrows them with `query`. */
 export const CATALOGUE_LIMIT = 50;
 
+/**
+ * What the platform folders hold is listed whole, up to this: the app draws
+ * the Built in folders from it, so a cut would hide a built-in from everyone
+ * but the superadmins, silently. `query` still narrows it.
+ */
+export const PLATFORM_LIMIT = 500;
+
 const iso = (t: unknown) => (t && typeof (t as admin.firestore.Timestamp).toDate === "function" ? (t as admin.firestore.Timestamp).toDate().toISOString() : null);
 
 /** Every word of the query appears in the title, the description or the folder, in any case. */
@@ -123,12 +130,12 @@ export async function listCatalogue(
       updatedAt: iso(d.updatedAt),
     };
   };
-  const section = (snaps: admin.firestore.DocumentSnapshot[], folderOf: (s: admin.firestore.DocumentSnapshot) => string | null) =>
+  const section = (snaps: admin.firestore.DocumentSnapshot[], folderOf: (s: admin.firestore.DocumentSnapshot) => string | null, limit = CATALOGUE_LIMIT) =>
     snaps
       .map((s) => item(s, folderOf(s)))
       .filter((i) => matches(i, query))
       .sort((a, b) => (a.folder ?? "").localeCompare(b.folder ?? "") || a.title.localeCompare(b.title))
-      .slice(0, CATALOGUE_LIMIT);
+      .slice(0, limit);
   const folderPath = (s: admin.firestore.DocumentSnapshot) => {
     const id = s.data()?.folderId;
     return typeof id === "string" && id ? paths.get(id)?.path ?? "…" : null;
@@ -137,7 +144,7 @@ export async function listCatalogue(
     yours: section(own.filter((s) => s.data()?.ownerEmail === me), folderPath),
     shared: section(own.filter((s) => s.data()?.ownerEmail !== me), folderPath),
     usedBefore: section(used, () => null),
-    builtIn: section(builtIn, (s) => platform.paths.get(String(s.data()?.folderId)) ?? null).map((i) => {
+    builtIn: section(builtIn, (s) => platform.paths.get(String(s.data()?.folderId)) ?? null, PLATFORM_LIMIT).map((i) => {
       const folderId = builtIn.find((s) => s.id === i.id)?.data()?.folderId;
       return typeof folderId === "string" ? { ...i, folderId } : i;
     }),
