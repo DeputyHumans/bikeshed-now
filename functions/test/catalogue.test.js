@@ -99,6 +99,9 @@ test("every built-in template meets the bar", () => {
       const own = new Set([...style.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((x) => x[1]));
       const unknown = [...new Set([...style.matchAll(/var\((--[a-z0-9-]+)/g)].map((x) => x[1]))].filter((n) => !vocabulary.has(n) && !own.has(n));
       assert.deepEqual(unknown, [], `${where}: custom properties the vocabulary does not define`);
+      // Chrome's print dialog lays a Letter page out about 740 px wide, so a phone rule
+      // not limited to screens laid the Invoice out for a phone on paper, two pages.
+      assert.deepEqual(style.match(/@media\s*\((?:max|min)-width[^)]*\)/g) ?? [], [], `${where}: a width rule applies on paper too; say screen`);
       // A link left to the browser shows in its own blue, whatever the design says.
       if (/<a\s/i.test(text)) assert.match(style, /(^|[\s,}])a\s*\{[^}]*color:\s*var\(--color-/m, `${where}: links are styled through the vocabulary`);
     } else {

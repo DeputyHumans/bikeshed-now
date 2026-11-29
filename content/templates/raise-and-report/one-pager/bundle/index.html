@@ -73,13 +73,13 @@
   #contact { border-left: 4px solid var(--color-primary); }
   .contact { padding: 0; list-style: none; }
 
-  @media (max-width: 700px) {
+  @media screen and (max-width: 700px) {
     main { padding: var(--spacing-lg) var(--spacing-md); }
     h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
     .what { font: var(--type-title-md); font-weight: var(--font-weight-body-lg); }
     .grid { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
   }
-  @media (max-width: 480px) {
+  @media screen and (max-width: 480px) {
     .numbers, .team { grid-template-columns: minmax(0, 1fr); }
     #looking-for, #contact { padding: var(--spacing-md); }
   }

@@ -156,7 +156,7 @@
   #notes ul { padding-left: 1.2em; }
   #notes li + li { margin-top: var(--spacing-xs); }
 
-  @media (max-width: 760px) {
+  @media screen and (max-width: 760px) {
     #parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #details { grid-column: 1 / -1; }
     .summary { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
@@ -165,7 +165,7 @@
   }
 
   /* Phones: each line item stacks, its numbers on one line beneath it */
-  @media (max-width: 560px) {
+  @media screen and (max-width: 560px) {
     main { padding: var(--spacing-lg) var(--spacing-md); }
     #amount-due { width: 100%; }
     #parties { grid-template-columns: minmax(0, 1fr); }
