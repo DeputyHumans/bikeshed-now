@@ -24,6 +24,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Templates and designs from the command line** (in `bikeshed-now` 0.25.0). `bikeshed templates [query]` lists what you can start from; `publish --template <id>` makes a document from one with your page, `--design <id|none>` dresses it, `--as-template` publishes a template, and `--note` gives `publish`, `update` and `commit` their line of history. `bikeshed restyle <id> <design|none>` and `bikeshed folder-design <folder> <design|none>` change a document's or a folder's design, `mkdir --space` makes a folder of templates or design systems, and `get --file <path>` prints one file of a version. `bikeshed get` prints a document's `AGENTS.md` first, on stderr, so stdout stays the page.
 - **Instructions for agents.** A document, template or design system can carry an `AGENTS.md`. `get_document` hands it out first, before anything else, and a version whose `AGENTS.md` holds what looks like a credential is refused.
 
+### Fixed
+
+- **Enter makes a paragraph in a Markdown document.** In Chrome, a line typed after Enter in the editor was a `<div>`, which reached the saved Markdown as a line of raw HTML. On a Markdown document, and on any file edited as Markdown, Enter now makes a paragraph. HTML documents are edited as before.
+
 ### Changed
 
 - **`bikeshed` refuses an option it does not know** (in `bikeshed-now` 0.25.0), and one given to a command that would ignore it, instead of ignoring it: 0.24.0 would take `publish page.html --template invoice` as a plain publish, publish an unstyled page and report success. `-h` is now `--help`.

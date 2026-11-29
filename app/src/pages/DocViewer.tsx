@@ -528,6 +528,7 @@ export function DocViewer() {
     flushShared: shared.flush,
     onStale: () => toast.error("Somebody published a newer version. Reload to continue."),
     sharedBound: shared.bound,
+    markdown: doc.format === "markdown",
   });
   noteEdit.current = editor.markChanged;
 

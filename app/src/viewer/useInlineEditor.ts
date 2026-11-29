@@ -71,6 +71,15 @@ export function useInlineEditor(options: {
    * strip and taken away with the editing host, like the placeholders.
    */
   sourceLabel?: string;
+  /**
+   * The page is Markdown rendered, a Markdown document or a source file, and
+   * goes back to Markdown when it is saved. Enter then makes a paragraph:
+   * Chrome's own separator is a <div>, which the server's serializer keeps
+   * as the author's raw HTML, so a line typed after a heading reached the
+   * saved Markdown as a literal <div>. A setting of the frame's document, not
+   * a node or an attribute, so nothing reaches the bytes.
+   */
+  markdown?: boolean;
 }) {
   const { mode, doc, epoch, docId, authoredAssets, onStale, ready = true } = options;
   const sharedBound = useRef(false);
@@ -88,6 +97,8 @@ export function useInlineEditor(options: {
   saveToRef.current = options.saveTo;
   const sourceLabelRef = useRef(options.sourceLabel);
   sourceLabelRef.current = options.sourceLabel;
+  const markdownRef = useRef(options.markdown);
+  markdownRef.current = options.markdown;
   const changedRef = useRef<(() => void) | null>(null);
   const editing = mode.kind === "editing";
   const baseVersion = mode.kind === "editing" ? mode.baseVersion : null;
@@ -232,6 +243,7 @@ export function useInlineEditor(options: {
     body.setAttribute("spellcheck", "true");
     markGeneratedContainers(doc);
     if (sourceLabelRef.current) markSourceLabel(doc, sourceLabelRef.current);
+    if (markdownRef.current) paragraphsOnEnter(doc);
     // A shared-document join can adopt the body after this effect ran. Keep
     // local hints in step with those children; attribute-only decoration never
     // triggers this observer or enters the CRDT's wire representation.
@@ -384,4 +396,13 @@ function isAuthorsChange(record: MutationRecord): boolean {
   if (record.type === "characterData") return true;
   const nodes = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
   return nodes.length === 0 || nodes.some((n) => !(isElement(n) && isDecorationNode(n)));
+}
+
+/** Enter makes a <p>, as Markdown's paragraphs are, where the engine supports saying so. */
+function paragraphsOnEnter(doc: Document): void {
+  try {
+    doc.execCommand?.("defaultParagraphSeparator", false, "p");
+  } catch {
+    // An engine without the command keeps its own separator; the page is still editable.
+  }
 }

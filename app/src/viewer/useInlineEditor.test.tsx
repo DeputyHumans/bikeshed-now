@@ -343,6 +343,26 @@ describe("a file saved by hand (the source-file editor)", () => {
 });
 
 
+describe("Enter on a page that goes back to Markdown", () => {
+  // Chrome's separator is a <div>, which the Markdown serializer keeps as raw HTML.
+  const bind = (markdown: boolean | undefined) => {
+    const doc = new DOMParser().parseFromString("<!DOCTYPE html><html><body><h2>Rules</h2></body></html>", "text/html");
+    const exec = vi.fn(() => true);
+    (doc as unknown as { execCommand: typeof exec }).execCommand = exec;
+    renderHook(() => useInlineEditor({ mode: EDITING, doc, epoch: 1, docId: "d1", authoredAssets: { current: null }, onStale: () => {}, markdown }));
+    return exec;
+  };
+
+  it("makes a paragraph, not a div, on a Markdown page", () => {
+    expect(bind(true)).toHaveBeenCalledWith("defaultParagraphSeparator", false, "p");
+  });
+
+  it("leaves an HTML page's editing as the engine has it", () => {
+    expect(bind(false)).not.toHaveBeenCalledWith("defaultParagraphSeparator", expect.anything(), expect.anything());
+    expect(bind(undefined)).not.toHaveBeenCalledWith("defaultParagraphSeparator", expect.anything(), expect.anything());
+  });
+});
+
 describe("authored attributes and editor decoration", () => {
   beforeEach(() => {
     saveDraft.mockReset();

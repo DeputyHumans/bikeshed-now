@@ -133,6 +133,7 @@ export function SourceEditor({
     onStale: () => {},
     saveTo,
     sourceLabel: SOURCE_LABEL[path],
+    markdown: true,
   });
 
   const onLoad = () => {
