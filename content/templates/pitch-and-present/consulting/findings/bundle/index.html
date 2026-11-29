@@ -35,7 +35,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
 .slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
 .slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
-.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); background-position: right top; opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
 .slide-section { background: var(--surface-raised, var(--color-surface)); }
 .slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
 .slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }

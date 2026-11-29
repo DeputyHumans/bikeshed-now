@@ -65,7 +65,8 @@ export const EFFECT_KINDS = {
   "--gradient-accent": "gradient",
   "--surface-raised": "color",
   "--backdrop": "filter",
-  "--glow": "shadow",
+  // A glow lights letters, so it is a text shadow: never inset, and no spread.
+  "--glow": "text-shadow",
   "--rule-weight": "length",
   "--rule-style": "rule-style",
   "--display-case": "case",

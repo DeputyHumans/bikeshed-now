@@ -2080,7 +2080,7 @@ Every compiled design defines these custom properties, so a template styled thro
 | Corners | `--radius-{sm, md, lg, full}` |
 | Spacing | `--spacing-{xs, sm, md, lg, xl}` |
 | Motion | `--duration-fast`, `--duration-normal`, `--ease-standard` |
-| Depth | `--shadow-{1, 2, 3}` and `--glow` (shadow lists), `--backdrop` (a filter, for glass); `none` by default |
+| Depth | `--shadow-{1, 2, 3}` (box shadow lists), `--glow` (a text shadow list round a figure's letters: two or three lengths and a colour, never inset), `--backdrop` (a filter, for glass); `none` by default |
 | Gradients | `--gradient-brand`, `--gradient-surface`, `--gradient-accent` (gradient lists, no address); by default a solid of `primary`, `surface-variant` and `secondary`, `linear-gradient(var(--color-primary), var(--color-primary))` |
 | Surfaces and rules | `--surface-raised` (a colour, `var(--color-surface)` by default), `--rule-weight` (a length, `1px`), `--rule-style` (`solid`), `--display-case` (`none` or `uppercase`, `none`) |
 | Images | `--logo`, `--logo-on-primary`, `--logo-dark`, `--pattern`, `--ornament` (one address each, registered as `<url> \| none`); `none` by default |

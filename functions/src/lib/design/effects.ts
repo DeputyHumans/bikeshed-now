@@ -322,7 +322,7 @@ function colorFunction(t: Extract<Term, { k: "fn" }>): string {
 
 // Shadows
 
-function shadow(terms: readonly Term[], ctx: ValueContext): string {
+function shadow(terms: readonly Term[], ctx: ValueContext, text = false): string {
   if (terms.length === 1 && ident(terms[0], ["none"])) return "none";
   const layers = commas(terms);
   if (layers.length > 4) return fail("at most four shadows in a list");
@@ -334,6 +334,7 @@ function shadow(terms: readonly Term[], ctx: ValueContext): string {
       let lengthsDone = false;
       for (const t of layer) {
         if (ident(t, ["inset"])) {
+          if (text) return fail("a glow is a text shadow round the letters, so it is never inset");
           if (inset) return fail("inset is said once");
           inset = true;
           lengthsDone = lengths.length > 0;
@@ -347,6 +348,7 @@ function shadow(terms: readonly Term[], ctx: ValueContext): string {
           lengthsDone = lengths.length > 0;
         }
       }
+      if (text && lengths.length > 3) return fail("a glow is two or three lengths and a colour: a text shadow has no spread");
       if (lengths.length < 2 || lengths.length > 4) return fail("a shadow is two to four lengths, a colour and perhaps inset");
       return [inset ? "inset" : null, ...lengths, col].filter(Boolean).join(" ");
     })
@@ -506,6 +508,8 @@ function effectValue(kind: Exclude<EffectKind, "animation">, terms: readonly Ter
   switch (kind) {
     case "shadow":
       return shadow(terms, ctx);
+    case "text-shadow":
+      return shadow(terms, ctx, true);
     case "gradient":
       return gradients(terms, ctx);
     case "image":

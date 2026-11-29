@@ -115,6 +115,23 @@ test("the specimen opens on the brand ground with its pattern, the logo, the nam
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|url\(/i);
 });
 
+test("the page keeps a pattern off the words, an ornament off the rule, a drop cap on the first screen and a cover's edge by night", async () => {
+  const css = styleOf((await preview()).html);
+  const rule = (sel) => new RegExp(`(?:^|\\n)${sel.replace(/[.()]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  // A pattern is drawn for the side its mask shows, so on a narrow surface that side stays in view.
+  for (const sel of [".hero::before", ".landing::before", ".social::before"]) assert.match(rule(sel), /background-position: right top/, sel);
+  // On a phone the words run the full width, so the pattern keeps to the corner beside the logo.
+  assert.match(css, /@media \(max-width: 640px\) \{[^@]*?\n {2}\.hero::before \{[^}]*mask-composite: intersect/);
+  // A line-shaped ornament takes the paper hero's rule's place, never sits on it.
+  assert.doesNotMatch(css, /(?:^|\n)\.hero\.paper h1::after \{[^}]*border-bottom/);
+  assert.match(css, /@container style\(--ornament: none\) \{ \.hero\.paper h1::after \{[^}]*border-bottom/);
+  // A design whose calling card is its drop cap shows it on the hero's lead.
+  assert.match(css, /\.hero \.lead::first-letter \{ -webkit-initial-letter: var\(--initial-letter\); initial-letter: var\(--initial-letter\); \}/);
+  // By night a deep band on a deep page keeps its edge, in either way a reader asks for dark.
+  assert.match(css, /\n#scheme-dark:checked ~ main \.hero:not\(\.paper\) \{ box-shadow: inset 0 0 0 1px /);
+  assert.match(css, /@media \(prefers-color-scheme: dark\) \{ #scheme-auto:checked ~ main \.hero:not\(\.paper\) \{ box-shadow: inset 0 0 0 1px /);
+});
+
 test("without a logo the specimen draws none; with one for its brand ground it draws that; an ornament only when set", async () => {
   const none = await preview({ "logo/acme.svg": null });
   assert.doesNotMatch(specimenOf(none.html), /class="mark/);

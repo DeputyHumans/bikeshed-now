@@ -107,6 +107,8 @@ const REFUSED = [
   { why: "another selector", css: "body { background: red; }", payload: "background: red" },
   { why: "a selector list", css: ":root, body { --glow: 0 0 7px #123456; }", ok: ":root { --glow: 0 0 7px #123456; }", payload: "#123456" },
   { why: "two :root blocks", css: ":root { --glow: 0 0 7px #123456; }\n:root { --shadow-1: 0 0 7px #654321; }", payload: "#654321" },
+  { why: "an inset glow, which a text shadow cannot draw", css: ":root { --glow: inset 0 -0.45em 0 #ff6a13; }", ok: ":root { --glow: 0 -0.45em 0 #ff6a13; }", payload: "#ff6a13" },
+  { why: "a glow with a spread, which a text shadow cannot take", css: ":root { --glow: 0 0 4px 2px #12ab34; }", ok: ":root { --glow: 0 0 4px #12ab34; }", payload: "#12ab34" },
   { why: "expression()", css: ":root { --shadow-1: expression(alert(1)); }", ok: ":root { --shadow-1: 0 0 1px #ff0000; }", payload: "expression" },
   { why: "attr()", css: ":root { --surface-raised: attr(title); }", ok: ":root { --surface-raised: #ff0000; }", payload: "attr(" },
   { why: "env()", css: ":root { --rule-weight: env(safe-area-inset-top); }", ok: ":root { --rule-weight: 2px; }", payload: "env(" },

@@ -62,7 +62,7 @@ test("every custom property the theme reads is one the vocabulary defines", () =
   assert.deepEqual([...new Set(used.filter((n) => !defined.has(n)))], []);
   // Every effect is defined in every design, effects layer or not, so a template may read any of them.
   const { EFFECT_PROPERTIES } = require("../lib/lib/design/vocabulary.js");
-  assert.equal(EFFECT_PROPERTIES.length, 19);
+  assert.equal(EFFECT_PROPERTIES.length, 20);
   assert.deepEqual(EFFECT_PROPERTIES.filter((p) => !defined.has(p)), []);
 });
 

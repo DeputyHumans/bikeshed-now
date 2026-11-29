@@ -155,7 +155,7 @@
   --gradient-accent: conic-gradient(from 90deg at 50% 50%, var(--color-secondary), var(--color-primary), var(--color-secondary));
   --surface-raised: color-mix(in srgb, var(--color-surface) 72%, transparent);
   --backdrop: blur(14px) saturate(1.4);
-  --glow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 18%, transparent), 0 0 24px hsl(246 62% 48% / 0.45);
+  --glow: 0 0 24px hsl(246 62% 48% / 0.45);
   --rule-weight: 1.5px;
   --rule-style: solid;
   --display-case: none;
