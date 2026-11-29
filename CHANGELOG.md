@@ -34,6 +34,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Enter makes a paragraph in a Markdown document.** In Chrome, a line typed after Enter in the editor was a `<div>`, which reached the saved Markdown as a line of raw HTML. On a Markdown document, and on any file edited as Markdown, Enter now makes a paragraph. HTML documents are edited as before.
 
 ### Changed
+- **The secrets check keeps this machine's paths out of commit messages too.** It already refused a home folder in a tracked file. It now also refuses macOS and agent-session temp folders, a Windows home folder, and a relative path into a checkout beside this one, whose folder names it reads from git at run time rather than listing them. Commit messages on the current branch are held to the same shapes. Five evidence notes in `e2e/campaign.json`, one in the historical triage and two in the planning snapshots named folders that only ever existed on one machine; they now say what the evidence was.
 
 - **`bikeshed` refuses an option it does not know** (in `bikeshed-now` 0.25.0), and one given to a command that would ignore it, instead of ignoring it: 0.24.0 would take `publish page.html --template invoice` as a plain publish, publish an unstyled page and report success. `-h` is now `--help`.
 

@@ -17346,7 +17346,7 @@
         "50 focused draft/update/operator tests pass",
         "Original behavior failed all three new restoration tests before the product fix"
       ],
-      "evidence": "/tmp/soapbox-historical-restore-original.log; /tmp/soapbox-historical-green-final.log",
+      "evidence": "a local log, not kept; a local log, not kept",
       "controls": [
         "controls-a12-historical-draft",
         "controls-a12-historical-update",
@@ -17523,7 +17523,7 @@
         "B10 actual late-revision case observes the old misleading message; corrected expectation fails exactly at the recovery advice assertion",
         "Product controls separately restore catch-all classification and old UI notice; immutable fixed-stack proof pending"
       ],
-      "evidence": "/tmp/soapbox-a08-changed-unit-{red,green}.log; e2e/.out/2610142309-3nfp/invocations/20261015T070056Z-p92639-iw3o/results.json",
+      "evidence": "a local log, not kept; e2e/.out/2610142309-3nfp/invocations/20261015T070056Z-p92639-iw3o/results.json",
       "note": "User-authorized misleading-state harm repair. Original classification and evidence retained, canonical item remains open pending current control pair and full matrix."
     },
     {
@@ -17542,7 +17542,7 @@
         "Per-attempt report API classifications and merged annotations refreshed; original status and FLAKY histories retained",
         "57 focused current setup/stall/budget/cast/mirror/OAuth receiver selftests pass"
       ],
-      "evidence": "docs/development/e2e-historical-triage.md; e2e/.out/history-a21-a22/{review,review-more}.json; /tmp/soapbox-history-judges.log",
+      "evidence": "docs/development/e2e-historical-triage.md; e2e/.out/history-a21-a22/{review,review-more}.json; a local log, not kept",
       "note": "Five early A06/A21 observations retain uncertainty. Historical loaded-stack conclusions are not borrowed across attempts. A08 current repeated runs and refreshed controls remain pending."
     },
     {
@@ -17589,7 +17589,7 @@
         "Six setup/audience selftests pass after two original scope regressions fail",
         "Five isolated source controls fail tier availability, access count, conditional payload, local principal and fork privacy assertions"
       ],
-      "evidence": "e2e/.out/a21-scope-controls/proof.json; /tmp/a21-scope-{before,green}.log; e2e/.out/2610150009-srus/invocations/20261015T073300Z-p17302-xmmi/results.json",
+      "evidence": "e2e/.out/a21-scope-controls/proof.json; a local log, not kept; e2e/.out/2610150009-srus/invocations/20261015T073300Z-p17302-xmmi/results.json",
       "note": "A21.3 uses share() on both tiers; expected access.changed count is2*SHARE_EVENTS and only its payload check is conditional. All other audience/cursor/draft assertions execute on both tiers. Original wrong-tier criticism retained; no production verification or canonical closure."
     },
     {
@@ -17603,7 +17603,7 @@
         "Twelve focused rules failures observed before the fix; full restored rules suite passes106/106",
         "Six isolated directional gate mutants each fail both owner and viewer tests; read-preservation and expiry-clear mutants each fail their focused test; eight corresponding E2E product controls stored"
       ],
-      "evidence": "e2e/.out/2610150009-srus/invocations/20261015T074712Z-p77088-4l5c/results.json; e2e/.out/feedback-expiry-controls/{proof,extra-proof}.json; /tmp/soapbox-feedback-expiry-rules-{red,green}.log",
+      "evidence": "e2e/.out/2610150009-srus/invocations/20261015T074712Z-p77088-4l5c/results.json; e2e/.out/feedback-expiry-controls/{proof,extra-proof}.json; a local log, not kept",
       "note": "Existing feedback remains readable and unchanged while frozen. Absent/null/future expiry controls pass; clearing the deadline restores existing permissions without widening authorship. Fixed-stack E2E proof remains pending."
     },
     {

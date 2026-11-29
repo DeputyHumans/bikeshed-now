@@ -129,10 +129,31 @@ check_filename "a tracked key or service-account file" \
   '(^|/)(service-account[^/]*\.json|[^/]*\.(pem|p12|pfx)|id_(rsa|dsa|ecdsa|ed25519))$'
 
 # ---------------------------------------------------------------------------
-# 3. ABSOLUTE LOCAL PATHS. This is what keeps the working directory's own name
-#    out of tracked content, sourcemaps and documentation.
+# 3. THIS MACHINE'S PATHS. Keeps the working directory's own name, a
+#    contributor's home and temp folders, and sibling checkouts out of tracked
+#    content, sourcemaps, documentation and commit messages. A path such as
+#    `/tmp/bikeshed-ops` that a workflow or a doc tells somebody to use is an
+#    instruction, not a place on one machine, so the temp shapes below are the
+#    ones only a real session produces.
 # ---------------------------------------------------------------------------
-check_shape "an absolute local path" '/(Users|home)/[a-z][a-z0-9_-]*/' ''
+LOCAL_PATH_SHAPES='/(Users|home)/[a-z][a-z0-9_-]*/|/private/(tmp|var)/[A-Za-z0-9]|/var/folders/[a-z0-9_+-]{2}/[A-Za-z0-9]|/tmp/claude-[0-9]+/|[A-Za-z]:\\Users\\[A-Za-z]'
+check_shape "an absolute local path" "$LOCAL_PATH_SHAPES" ''
+
+# The names of the checkouts beside this one come from git at run time and are
+# never written here, which would itself name them.
+while IFS= read -r wt; do
+  name="${wt##*/}"
+  [ -n "$name" ] || continue
+  escaped="$(printf '%s' "$name" | sed 's/[][\.*^$+?(){}|/]/\\&/g')"
+  check_shape "a sibling checkout's folder" "(^|[^A-Za-z0-9_.-])(\\.\\./|/tmp/)${escaped}" ''
+done < <(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+
+if git rev-parse HEAD >/dev/null 2>&1; then
+  if git log HEAD --format='%h %B' | grep -E -- "$LOCAL_PATH_SHAPES" >"$TMP" 2>/dev/null; then
+    fail "an absolute local path is in a commit message"
+    head -5 "$TMP" | while IFS= read -r line; do note "$line"; done
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # 4. ATTRIBUTION TRAILERS. Nothing about how this was written belongs in the

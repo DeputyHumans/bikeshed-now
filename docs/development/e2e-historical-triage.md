@@ -40,7 +40,7 @@ The report API annotated these 65 additional non-pass attempts. SHA-256 checks c
 - A06 now uses 150-second HTTP, 120-second page and 90-second UI budgets, explicit comment/reply waits, and case/request stall judges. A6.3 and A6.7 have 420/480-second case budgets. A remaining `listen-deliveries` LIB-REQUEST concerns snapshot observation, not the old request-budget classification.
 - A08 now uses patient setup, retries a taken fixture email, observes the save after the last typed input, waits for the claim/draft/accept responses in turn, and checks a landed grant’s RTDB mirror. Its one remaining `share-patient-mirror` LIB-REQUEST documents the local retry wrapper. The earlier three-marker inventory and “no markers remain” claim are not current evidence.
 - A21 commit `63f838b` enables function-kill judging and cutoff-aware clients and makes the malformed-cursor case independent. A22 commit `65404d0` retains explicit cutoff/case judging and measures real focus rearming.
-- Fifty-seven focused current setup, stall, budget, cast, mirror and OAuth receiver selftests passed in `/tmp/soapbox-history-judges.log`. These are classifier/setup evidence, not historical product reruns.
+- Fifty-seven focused current setup, stall, budget, cast, mirror and OAuth receiver selftests passed; their log was local and is not kept. These are classifier/setup evidence, not historical product reruns.
 - A21’s nine B9 cases and A22’s ten B10 cases passed in their separately recorded runs. A08 is still receiving coverage and product changes; no three full current runs or complete current m1–m8 control proof is claimed here. Final repeated runs and patched-stack controls remain campaign acceptance work.
 
 ## Original attempts
