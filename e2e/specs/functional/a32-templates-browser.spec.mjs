@@ -543,6 +543,7 @@ scenario("A32.3 Design… on a Markdown document previews it in the owner's desi
   await o.chooseMenu("Design…");
   const dlg = await dialogNamed(o, `Design of “${title}”`);
   await eventually(async () => (await dlg.getByTestId("design-now").innerText()).trim() === "No design", { timeout: UI_MS, message: "the dialog says it wears none" });
+  await dlg.getByRole("searchbox", { name: "Search designs" }).fill(D.name);
   await dlg.getByRole("listbox", { name: "Design" }).getByRole("option", { name: D.name, exact: true }).click();
   const frame = dlg.locator("iframe.design-stage-frame");
   const shown = await eventually(async () => {
@@ -673,6 +674,7 @@ scenario("A32.5 Folder design… on a Documents folder of two Markdown documents
   const menu = await openActions(o, folderCard(o.page, F.folderId), folderName);
   await menu.getByRole("menuitem", { name: "Folder design…", exact: true }).click();
   const dlg = await dialogNamed(o, `Design of “${folderName}”`);
+  await dlg.getByRole("searchbox", { name: "Search designs" }).fill(D.name);
   await dlg.getByRole("listbox", { name: "Design" }).getByRole("option", { name: D.name, exact: true }).click();
   const fMark = o.responseMark();
   await o.dismissToasts();
