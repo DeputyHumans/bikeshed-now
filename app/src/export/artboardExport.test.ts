@@ -27,7 +27,7 @@ describe("artboard images", () => {
     const [card] = scanArtboards(doc());
     const bytes = await artboardPng(card, { scale: 2 });
     expect([...bytes.slice(0, 4)]).toEqual([137, 80, 78, 71]);
-    const opts = toPng.mock.calls[0][1] as Record<string, unknown>;
+    const opts = (toPng.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
     expect(opts).toMatchObject({ width: 1080, height: 1350, canvasWidth: 1080, canvasHeight: 1350, pixelRatio: 2 });
     expect(opts.style).toMatchObject({ width: "1080px", height: "1350px", maxWidth: "none", transform: "none", margin: "0" });
   });
