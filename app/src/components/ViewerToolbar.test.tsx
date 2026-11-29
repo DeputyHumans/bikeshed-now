@@ -415,7 +415,7 @@ describe("the explorer's toggle", () => {
     explorer.available = true;
     const { container } = renderToolbar();
     const first = container.querySelector(".viewer-toolbar")!.firstElementChild as HTMLElement;
-    expect(first.getAttribute("aria-label")).toBe("Your documents");
+    expect(first.getAttribute("aria-label")).toBe("Explorer");
     expect(first.getAttribute("aria-controls")).toBe("doc-explorer");
     expect(first.getAttribute("aria-expanded")).toBe("false");
   });
@@ -426,15 +426,15 @@ describe("the explorer's toggle", () => {
     phone(402);
     const { container } = renderToolbar({ canEdit: true, canShare: true, singleColumn: true });
     const bar = container.querySelector(".viewer-toolbar")!;
-    expect((bar.firstElementChild as HTMLElement).getAttribute("aria-label")).toBe("Your documents");
+    expect((bar.firstElementChild as HTMLElement).getAttribute("aria-label")).toBe("Explorer");
     expect((bar.firstElementChild as HTMLElement).getAttribute("aria-expanded")).toBe("true");
     expect((bar.children[1] as HTMLElement).getAttribute("aria-label")).toBe("Bikeshed home");
-    expect(within(container.querySelector(".viewer-toolbar-actions") as HTMLElement).queryByRole("button", { name: "Your documents" })).toBeNull();
+    expect(within(container.querySelector(".viewer-toolbar-actions") as HTMLElement).queryByRole("button", { name: "Explorer" })).toBeNull();
   });
 
   test("is not drawn where the explorer is not offered", () => {
     renderToolbar();
-    expect(screen.queryByRole("button", { name: "Your documents" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Explorer" })).toBeNull();
   });
 
   test("hands the press to the explorer", () => {
@@ -442,7 +442,7 @@ describe("the explorer's toggle", () => {
     const toggle = vi.fn();
     explorer.toggle = toggle;
     renderToolbar();
-    fireEvent.click(screen.getByRole("button", { name: "Your documents" }));
+    fireEvent.click(screen.getByRole("button", { name: "Explorer" }));
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 });

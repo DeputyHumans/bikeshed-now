@@ -8,6 +8,7 @@ import { useCoverBackfill, resetBackfillAttempts, type BackfillOptions } from ".
 import type { Captured, Capturer } from "../viewer/capture";
 import { THUMB_REVISION, resetUploadClaims } from "../thumbs";
 import type { DocMeta } from "../types";
+import { itemRecord } from "../workspace/platform";
 
 const ME = "me@example.com";
 const KEY = "0123456789abcdef";
@@ -102,6 +103,19 @@ describe("useCoverBackfill", () => {
     await waitFor(() => expect(options.upload).toHaveBeenCalledTimes(2));
     await new Promise((r) => setTimeout(r, 30));
     expect(captured).toEqual(["Owed", "Mine, expired"]);
+  });
+
+  it("fills in what is built in for a superadmin, its approver, and leaves it to them when only listed", async () => {
+    // Nobody opens a built-in in an editor, so a superadmin's visit to Built in
+    // is how its covers are made (SPEC §26); everybody else is handed the
+    // catalogue's projection, which gives them no part in it.
+    const { captured, options } = harness({ "template-cv": page("CV"), "template-quote": page("Quote") });
+    const kept = { ownerEmail: "owner@example.com", members: ["owner@example.com", ME], approverMembers: [ME], editorMembers: ["owner@example.com", ME], folderId: "career", kind: "template" as const };
+    const listed = { ...itemRecord({ id: "template-quote", title: "Quote", kind: "template", description: null, folder: null, folderId: "career", mine: false, updatedAt: null }), currentVersion: "v2" };
+    renderHook(() => useCoverBackfill([doc("template-cv", kept), listed], ME, options));
+    await waitFor(() => expect(options.upload).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(captured).toEqual(["CV"]);
   });
 
   it("replaces a cover an older capture made", async () => {

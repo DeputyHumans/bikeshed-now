@@ -92,7 +92,7 @@ export function ExplorerResize({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize the document list"
+      aria-label="Resize the explorer"
       aria-controls={controls}
       aria-valuemin={bounds.min}
       aria-valuemax={bounds.max}

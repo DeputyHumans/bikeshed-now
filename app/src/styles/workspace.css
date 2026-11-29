@@ -588,21 +588,14 @@
   .folder-link { --folder-indent: 10px; }
 }
 
-/* The Templates and Design systems roots are galleries too: Built in, by
- * category, and Used before, above the person's own (SPEC §26). A card is the
- * workspace's card with what the page says it is for, and its two actions. */
+/* The Templates and Design systems roots show Used before above everything in
+ * the space, Built in among its folders (SPEC §26). A card is the workspace's
+ * card with what the page says it is for, and its two actions. */
 .template-gallery { margin-bottom: var(--s-5); }
 .template-gallery[aria-busy="true"] { min-height: var(--s-8); }
 .template-gallery-title {
   margin: var(--s-4) 0 var(--s-2);
   font-size: var(--fs-h3);
-}
-.template-gallery-group + .template-gallery-group { margin-top: var(--s-4); }
-.template-gallery-category {
-  margin: 0 0 var(--s-2);
-  font-size: var(--fs-small);
-  font-weight: 600;
-  color: var(--color-ink-muted);
 }
 /* A title set as a card, until a cover is captured: never a row of blanks. */
 .template-card-cover {
@@ -649,7 +642,8 @@
   gap: var(--s-2);
 }
 
-/* `/templates` signed out: the built-ins alone, on a page of their own. */
+/* `/templates`, `/designs` and Built in's folders signed out: the public
+ * platform folders alone, a level at a time, on pages of their own. */
 .public-templates {
   max-width: 1100px;
   margin: 0 auto;

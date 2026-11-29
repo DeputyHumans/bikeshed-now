@@ -9,7 +9,9 @@ import { useIsCompactToolbar } from "../hooks/useMediaQuery";
 import { pathToFolder } from "../workspace/tree";
 import { RECENT_READS_LIMIT } from "../workspace/recent";
 import { useViewChoice } from "../workspace/prefs";
-import { ExplorerPanel } from "../components/ExplorerPanel";
+import { usePlatform, withPlatform } from "../workspace/platform";
+import { kindOf } from "../workspace/spaces";
+import { ExplorerPanel, SPACE_SECTION } from "../components/ExplorerPanel";
 import { ExplorerResize } from "../components/ExplorerResize";
 import { EXPLORER_WIDTH, isWidthChoice, widthBounds } from "./explorerWidth";
 import type { DocMeta, FolderMeta } from "../types";
@@ -154,6 +156,11 @@ export function ExplorerShell({ children }: { children: ReactNode }) {
       stopFolders();
     };
   }, [wanted, uid, emailLower]);
+  // Built in, under Templates and Design systems: asked for once with the
+  // lists, as nobody but a superadmin is a member of it (SPEC §26).
+  const { platform } = usePlatform(wanted && uid !== null, emailLower);
+  const allDocs = useMemo(() => withPlatform(docs, platform.docs, (d) => d.docId), [docs, platform]);
+  const allFolders = useMemo(() => withPlatform(folders, platform.folders, (f) => f.folderId), [folders, platform]);
 
   // Reads move with every minute somebody spends in a document and none of it
   // is live, so they are asked for again on each document the reader opens.
@@ -187,20 +194,24 @@ export function ExplorerShell({ children }: { children: ReactNode }) {
   }, []);
   // Both are settled while rendering, not in an effect: the panel brings the
   // open document into view from its own effect, which runs before this one's
-  // would, and an old set must never be painted.
-  const folderOfCurrent = docs.find((d) => d.docId === docId)?.folderId ?? null;
+  // would, and an old set must never be painted. The way down starts at the
+  // root of the open item's space; the other spaces show closed (SPEC §13).
+  const current = allDocs.find((d) => d.docId === docId);
+  const folderOfCurrent = current?.folderId ?? null;
+  const spaceOfCurrent = current ? SPACE_SECTION[kindOf(current)] : null;
+  const wayDown = (): string[] => (spaceOfCurrent ? [spaceOfCurrent, ...pathToFolder(folderOfCurrent, allFolders)] : []);
   // Opening is the reader's wish, not the panel coming back after editing.
   const wantsOpen = drawer ? drawerOpen : remembered;
   const [wasOpen, setWasOpen] = useState(wantsOpen);
   if (wantsOpen !== wasOpen) {
     setWasOpen(wantsOpen);
-    if (wantsOpen) setExpanded(new Set(pathToFolder(folderOfCurrent, folders)));
+    if (wantsOpen) setExpanded(new Set(wayDown()));
   }
-  // The open document's folder, opened down to it, when it is first known.
-  const [pathFor, setPathFor] = useState({ folderOfCurrent, folders });
-  if (pathFor.folderOfCurrent !== folderOfCurrent || pathFor.folders !== folders) {
-    setPathFor({ folderOfCurrent, folders });
-    const path = pathToFolder(folderOfCurrent, folders);
+  // The open document's space and folder, opened down to it, when it is first known.
+  const [pathFor, setPathFor] = useState({ spaceOfCurrent, folderOfCurrent, allFolders });
+  if (pathFor.spaceOfCurrent !== spaceOfCurrent || pathFor.folderOfCurrent !== folderOfCurrent || pathFor.allFolders !== allFolders) {
+    setPathFor({ spaceOfCurrent, folderOfCurrent, allFolders });
+    const path = wayDown();
     if (path.length > 0) setExpanded((prev) => (path.every((id) => prev.has(id)) ? prev : new Set([...prev, ...path])));
   }
 
@@ -236,6 +247,7 @@ export function ExplorerShell({ children }: { children: ReactNode }) {
             onClose={closeDrawer}
             focusWanted={focusWanted}
             onFocused={focused}
+            platform={platform}
             edge={
               column ? (
                 <ExplorerResize
@@ -251,7 +263,7 @@ export function ExplorerShell({ children }: { children: ReactNode }) {
           />
         ) : null}
         {open && drawer ? (
-          <button type="button" className="explorer-scrim" aria-label="Close the document list" onClick={closeDrawer} />
+          <button type="button" className="explorer-scrim" aria-label="Close the explorer" onClick={closeDrawer} />
         ) : null}
         {children}
       </div>

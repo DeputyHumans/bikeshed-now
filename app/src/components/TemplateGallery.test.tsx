@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The gallery shows Built in by category and Used before, each card with Use and Send to your agent (SPEC §26).
+// The gallery is Used before, each card with Use and Send to your agent; what is built in is in its space's folders (SPEC §26).
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -23,8 +23,8 @@ const item = (id: string, title: string, folder: string | null, extra: Partial<C
 
 const CATALOGUE = {
   ...NO_CATALOGUE,
-  builtIn: [item("template-invoice", "Invoice", "Sell and bill"), item("template-quote", "Quote", "Sell and bill"), item("template-cv", "CV", "Career")],
-  usedBefore: [item("dana-letter", "Cover letter", null, { mine: false })],
+  builtIn: [item("template-invoice", "Invoice", "Built in ▸ Sell and bill", { folderId: "sell" })],
+  usedBefore: [item("dana-letter", "Cover letter", null), item("dana-quote", "Quote", null), item("dana-cv", "CV", null)],
 };
 
 function mount(props: Parameters<typeof TemplateGallery>[0]) {
@@ -42,15 +42,14 @@ const titles = (el: HTMLElement) => Array.from(el.querySelectorAll(".doc-card-ti
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the template gallery", () => {
-  it("groups Built in by category, then lists Used before", () => {
-    mount({ catalogue: CATALOGUE, onUse: () => {} });
-    const builtIn = screen.getByRole("region", { name: "Built in" });
-    expect(within(builtIn).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Sell and bill", "Career"]);
-    expect(titles(within(builtIn).getByRole("region", { name: "Sell and bill" }))).toEqual(["Invoice", "Quote"]);
-    expect(titles(within(builtIn).getByRole("region", { name: "Career" }))).toEqual(["CV"]);
-    expect(titles(screen.getByRole("region", { name: "Used before" }))).toEqual(["Cover letter"]);
+  it("lists Used before, and leaves what is built in to its folders", () => {
+    const { container } = mount({ catalogue: CATALOGUE, onUse: () => {} });
+    expect(titles(screen.getByRole("region", { name: "Used before" }))).toEqual(["Cover letter", "Quote", "CV"]);
+    expect(screen.queryByRole("region", { name: "Built in" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Invoice" })).toBeNull();
+    expect(Array.from(container.querySelectorAll("h2, h3")).map((h) => h.textContent)).toEqual(["Used before"]);
     // What each one is for, from its page.
-    expect(screen.getByText("Invoice, described")).toBeTruthy();
+    expect(screen.getByText("Quote, described")).toBeTruthy();
   });
 
   it("gives every card Use and Send to your agent, and Use the item", () => {
@@ -58,7 +57,7 @@ describe("the template gallery", () => {
     mount({ catalogue: CATALOGUE, onUse });
     const card = screen.getByRole("link", { name: "Quote" }).closest(".doc-card") as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Use this template" }));
-    expect(onUse).toHaveBeenCalledWith(CATALOGUE.builtIn[1]);
+    expect(onUse).toHaveBeenCalledWith(CATALOGUE.usedBefore[1]);
     expect(within(card).getByRole("button", { name: "Send Quote to your agent" })).toBeTruthy();
   });
 
@@ -69,12 +68,12 @@ describe("the template gallery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send CV to your agent" }));
     expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text).toContain(`${window.location.origin}/d/template-cv.md, ask me what it needs`);
+    expect(text).toContain(`${window.location.origin}/d/dana-cv.md, ask me what it needs`);
     expect(text.endsWith(AGENTS_RULE)).toBe(true);
   });
 
   it("leaves Use off a design system's card, which opens its page", () => {
-    mount({ catalogue: { ...NO_CATALOGUE, builtIn: [item("plain", "Plain", "Built in", { kind: "design" })] } });
+    mount({ catalogue: { ...NO_CATALOGUE, usedBefore: [item("plain", "Plain", null, { kind: "design" })] } });
     expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
     expect(screen.getByRole("link", { name: "Plain" }).getAttribute("href")).toBe("/d/plain");
   });
@@ -83,9 +82,9 @@ describe("the template gallery", () => {
     mount({
       catalogue: {
         ...NO_CATALOGUE,
-        builtIn: [
-          item("template-invoice", "Invoice", "Sell and bill", { thumb: { versionId: "v3", rev: 4, cover: "k9" } }),
-          item("template-quote", "Quote", "Sell and bill"),
+        usedBefore: [
+          item("template-invoice", "Invoice", null, { thumb: { versionId: "v3", rev: 4, cover: "k9" } }),
+          item("template-quote", "Quote", null),
         ],
       },
       onUse: () => {},
@@ -97,8 +96,8 @@ describe("the template gallery", () => {
     expect(card("Quote").querySelector(".template-card-cover")?.textContent).toBe("Quote");
   });
 
-  it("is not there at all when there is nothing built in and nothing used before", () => {
-    const { container } = mount({ catalogue: NO_CATALOGUE, onUse: () => {} });
+  it("is not there at all when nothing was used before, however much is built in", () => {
+    const { container } = mount({ catalogue: { ...CATALOGUE, usedBefore: [] }, onUse: () => {} });
     expect(container.querySelector(".template-gallery")).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DocMeta } from "./types";
+import { itemRecord } from "./workspace/platform";
 
 import {
   THUMB_MAX_IMAGE_BYTES,
@@ -247,6 +248,17 @@ describe("coverOwed", () => {
 
   it("is still owed to its owner once it has expired, who alone can see it", () => {
     expect(coverOwed(doc({ expiresAt: Date.now() - 1000 }), ME)).toBe(true);
+  });
+
+  it("is owed to a superadmin on what is built in, as the approver its platform folder makes them, and to nobody it is only listed to", () => {
+    // The server unions every superadmin into a platform item's approvers,
+    // and so its editors (SPEC §26): nobody else opens one in an editor.
+    const kept = { ownerEmail: "owner@example.com", members: ["owner@example.com", ME], approverMembers: [ME], editorMembers: ["owner@example.com", ME] };
+    expect(coverOwed(doc({ ...kept, kind: "template", folderId: "career" }), ME)).toBe(true);
+    expect(coverOwed(doc({ ownerEmail: "ana@example.com", approvers: [ME] }), ME)).toBe(true);
+    // What the catalogue lists to everyone else gives them no part in it.
+    const listed = itemRecord({ id: "template-cv", title: "CV", kind: "template", description: null, folder: null, folderId: "career", mine: false, updatedAt: null });
+    expect(coverOwed({ ...listed, currentVersion: "v3" }, ME)).toBe(false);
   });
 
   it("is owed again for a newer version, or an image an older capture made", () => {

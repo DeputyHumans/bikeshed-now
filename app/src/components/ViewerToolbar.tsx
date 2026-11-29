@@ -36,10 +36,10 @@ function ExplorerToggle() {
     <button
       type="button"
       className="btn btn-quiet btn-sm explorer-toggle"
-      aria-label="Your documents"
+      aria-label="Explorer"
       aria-expanded={explorer.open}
       aria-controls={EXPLORER_ID}
-      title={explorer.open ? "Hide your documents" : "Show your documents beside this one"}
+      title={explorer.open ? "Hide the explorer" : "Show the explorer beside this one"}
       onClick={explorer.toggle}
     >
       <Icon name="explorer" size={15} />

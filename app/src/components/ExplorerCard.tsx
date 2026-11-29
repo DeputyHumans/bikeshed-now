@@ -13,7 +13,7 @@ import type { DocMeta, FolderMeta } from "../types";
 import { liveReach } from "../visibility";
 import { currentSummary, locationOf } from "../workspace/tree";
 import { kindOf } from "../workspace/spaces";
-import { UNREADABLE_FOLDER, VisibilityChip } from "./WorkspaceList";
+import { BuiltInChip, UNREADABLE_FOLDER, VisibilityChip } from "./WorkspaceList";
 
 /** The card's id, which the row it describes names in `aria-describedby`. */
 export const EXPLORER_CARD_ID = "doc-explorer-card";
@@ -36,6 +36,7 @@ export function ExplorerCard({
   anchor,
   folders,
   me,
+  builtIn = false,
   onPointerEnter,
   onPointerLeave,
 }: {
@@ -44,6 +45,8 @@ export function ExplorerCard({
   anchor: DOMRect;
   folders: readonly FolderMeta[];
   me: string;
+  /** Filed in a platform folder, which is nobody's to name (SPEC §26). */
+  builtIn?: boolean;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
 }) {
@@ -87,12 +90,17 @@ export function ExplorerCard({
       {cover ? <img className="explorer-card-cover" src={cover} alt="" decoding="async" /> : null}
       <p className="explorer-card-title">{doc.title}</p>
       <p className="explorer-card-line">
-        <span title={mine ? undefined : doc.ownerEmail}>{mine ? "You" : owner}</span>
-        <span aria-hidden="true"> · </span>
+        {builtIn ? null : (
+          <>
+            <span title={mine ? undefined : doc.ownerEmail}>{mine ? "You" : owner}</span>
+            <span aria-hidden="true"> · </span>
+          </>
+        )}
         <span>{where}</span>
       </p>
       <p className="explorer-card-line">
-        {shared ? <VisibilityChip own={doc.visibility} through={through} /> : <span className="chip">Private</span>}
+        {builtIn ? <BuiltInChip /> : null}
+        {shared ? <VisibilityChip own={doc.visibility} through={through} /> : builtIn ? null : <span className="chip">Private</span>}
         {/* UpdatedLine's words, without its badge: that is a button, and a
             tooltip holds nothing that takes a click. */}
         {reading ? <span>{reading}</span> : null}

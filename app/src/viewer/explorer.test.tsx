@@ -4,7 +4,8 @@
 import { act, cleanup as cleanupMounted, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DocMeta, FolderMeta, UserRecord } from "../types";
 
 const state = vi.hoisted(() => ({
@@ -59,6 +60,7 @@ import { ExplorerShell, EXPLORER_ID, useExplorer } from "./explorer";
 import { EXPLORER_WIDTH, widthBounds } from "./explorerWidth";
 import { RESIZE_SETTLE_MS, RESIZE_STEP, RESIZE_STEP_LARGE } from "../components/ExplorerResize";
 import { CARD_DELAY_MS, EXPLORER_CARD_ID } from "../components/ExplorerCard";
+import { Icon } from "../components/Icon";
 import { personName } from "../people";
 import { cacheKey, forgetViewChoices } from "../workspace/prefs";
 
@@ -100,7 +102,7 @@ function Viewer({ editing = false }: { editing?: boolean }) {
     <div className="viewer">
       {explorer.available ? (
         <button type="button" aria-controls={EXPLORER_ID} aria-expanded={explorer.open} onClick={explorer.toggle}>
-          Your documents
+          Explorer
         </button>
       ) : (
         <p>No toggle</p>
@@ -128,7 +130,7 @@ function mount({ editing = false, at = "/d/here" }: { editing?: boolean; at?: st
   );
 }
 
-const toggle = () => screen.getByRole("button", { name: "Your documents" });
+const toggle = () => screen.getByRole("button", { name: "Explorer" });
 /** The account answers the tab's one read. */
 const answer = (record: Partial<UserRecord> | null) =>
   act(async () => {
@@ -170,6 +172,12 @@ beforeEach(() => {
   state.save.mockImplementation(async () => {});
   state.reading.mockReset();
   state.reading.mockImplementation(async () => new Map());
+  // Built in, listed by GET /template (SPEC §26): nothing, unless a test says otherwise.
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ builtIn: [], folders: [] }), { status: 200 })));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("the explorer's toggle", () => {
@@ -198,7 +206,7 @@ describe("the explorer's toggle", () => {
     expect(state.save).toHaveBeenLastCalledWith("u-me", "me@example.com", { explorerOpen: true });
     expect(panel()).not.toBeNull();
     // Somebody opened it to look for something: the filter has the focus.
-    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Filter your documents by title" }));
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Filter everything by title" }));
     fireEvent.click(toggle());
     expect(state.save).toHaveBeenLastCalledWith("u-me", "me@example.com", { explorerOpen: false });
     expect(panel()).toBeNull();
@@ -236,7 +244,7 @@ describe("the drawer, at 1100px and below", () => {
     expect(panel()).toBeNull();
     expect(document.activeElement).toBe(toggle());
     fireEvent.click(toggle());
-    fireEvent.click(screen.getAllByRole("button", { name: "Close the document list" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close the explorer" })[0]);
     expect(panel()).toBeNull();
   });
 
@@ -281,7 +289,7 @@ describe("while the reader edits", () => {
     expect(panel()).not.toBeNull();
     // Coming back is not somebody opening it: no focus taken, and what was open still is.
     expect(document.activeElement).toBe(document.body);
-    expect(expandedIn(panel()!)).toEqual(["Archive", "Launch", "Projects"]);
+    expect(expandedIn(panel()!)).toEqual(["Archive", "Documents", "Launch", "Projects"]);
   });
 });
 
@@ -310,9 +318,13 @@ describe("what it lists", () => {
     expect(here.getAttribute("aria-current")).toBe("page");
     expect(here.getAttribute("href")).toBe("/d/here");
     expect(within(nav).getByRole("link", { name: "Budget" }).getAttribute("aria-current")).toBeNull();
+    expect(within(nav).getByRole("button", { name: "Documents" }).getAttribute("aria-expanded")).toBe("true");
     expect(within(nav).getByRole("button", { name: "Projects" }).getAttribute("aria-expanded")).toBe("true");
     expect(within(nav).getByRole("button", { name: "Launch" }).getAttribute("aria-expanded")).toBe("true");
-    // A folder the open document is not in stays shut until asked, and so do Recent and Shared with me.
+    // A folder the open document is not in stays shut until asked, and so do
+    // Recent, Shared with me and the spaces it is not in.
+    expect(within(nav).getByRole("button", { name: "Templates" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(nav).getByRole("button", { name: "Design systems" }).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).getByRole("button", { name: "Archive" }).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).getByRole("button", { name: "Recent" }).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).getByRole("button", { name: "Shared with me" }).getAttribute("aria-expanded")).toBe("false");
@@ -322,9 +334,9 @@ describe("what it lists", () => {
     expect(within(nav).getByRole("link", { name: "Roadmap" })).toBeTruthy();
   });
 
-  it("a document in a folder you cannot open at the top, rather than nowhere", async () => {
-    const nav = await open([docMeta({ docId: "theirs", title: "Their memo", folderId: "f-unseen", ownerEmail: "ana@example.com" })]);
-    const tree = nav.querySelectorAll(".explorer-lists > ul.folder-tree:not(.folder-tree-head) a");
+  it("a document in a folder you cannot open at the top of its space, rather than nowhere", async () => {
+    const nav = await open([docMeta({ docId: "here", title: "Their memo", folderId: "f-unseen", ownerEmail: "ana@example.com" })]);
+    const tree = within(nav).getByRole("list", { name: "Documents" }).querySelectorAll("a");
     expect([...tree].map((a) => a.textContent)).toEqual(["Their memo"]);
   });
 
@@ -358,12 +370,12 @@ describe("what it lists", () => {
       [docMeta({ docId: "a", title: "Budget 2027", folderId: "f" }), docMeta({ docId: "b", title: "Roadmap" })],
       [folder("f", "Finance")],
     );
-    const filter = within(nav).getByRole("searchbox", { name: "Filter your documents by title" });
+    const filter = within(nav).getByRole("searchbox", { name: "Filter everything by title" });
     fireEvent.change(filter, { target: { value: "budget" } });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Budget 2027"]);
     fireEvent.change(filter, { target: { value: "zebra" } });
     expect(within(nav).queryAllByRole("link")).toEqual([]);
-    expect(within(nav).getByText("No document has that in its title.")).toBeTruthy();
+    expect(within(nav).getByText("Nothing has that in its title.")).toBeTruthy();
   });
 
   it("is subscribed to once, and not again for every document opened from it", async () => {
@@ -380,19 +392,20 @@ describe("each opening starts from the open document", () => {
       state.docs!(DOCS);
     });
 
-  it("as a column: Recent and folders opened by hand are shut again, the way down to it is open", async () => {
+  it("as a column: Recent, spaces and folders opened by hand are shut again, the way down to it is open", async () => {
     mount();
     await answer({});
     fireEvent.click(toggle());
     land();
-    expect(expandedIn(panel()!)).toEqual(["Launch", "Projects"]);
+    expect(expandedIn(panel()!)).toEqual(["Documents", "Launch", "Projects"]);
     fireEvent.click(within(panel()!).getByRole("button", { name: "Recent" }));
     fireEvent.click(within(panel()!).getByRole("button", { name: "Archive" }));
     fireEvent.click(within(panel()!).getByRole("button", { name: "Launch" }));
-    expect(expandedIn(panel()!)).toEqual(["Archive", "Projects", "Recent"]);
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Design systems" }));
+    expect(expandedIn(panel()!)).toEqual(["Archive", "Design systems", "Documents", "Projects", "Recent"]);
     fireEvent.click(toggle());
     fireEvent.click(toggle());
-    expect(expandedIn(panel()!)).toEqual(["Launch", "Projects"]);
+    expect(expandedIn(panel()!)).toEqual(["Documents", "Launch", "Projects"]);
   });
 
   it("as a drawer: the same every time it opens", async () => {
@@ -402,9 +415,9 @@ describe("each opening starts from the open document", () => {
     land();
     fireEvent.click(within(panel()!).getByRole("button", { name: "Recent" }));
     fireEvent.click(within(panel()!).getByRole("button", { name: "Archive" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Close the document list" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close the explorer" })[0]);
     fireEvent.click(toggle());
-    expect(expandedIn(panel()!)).toEqual(["Launch", "Projects"]);
+    expect(expandedIn(panel()!)).toEqual(["Documents", "Launch", "Projects"]);
   });
 
   it("switching documents while it stays open keeps what was opened and opens the way to the new one", async () => {
@@ -413,7 +426,7 @@ describe("each opening starts from the open document", () => {
     land();
     fireEvent.click(within(panel()!).getByRole("button", { name: "Archive" }));
     fireEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
-    expect(expandedIn(panel()!)).toEqual(["Archive", "Away", "Launch", "Projects"]);
+    expect(expandedIn(panel()!)).toEqual(["Archive", "Away", "Documents", "Launch", "Projects"]);
     expect(within(panel()!).getByRole("link", { name: "Elsewhere doc" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -421,14 +434,14 @@ describe("each opening starts from the open document", () => {
     mount();
     await answer({ explorerOpen: true });
     land();
-    const filter = () => screen.getByRole("searchbox", { name: "Filter your documents by title" }) as HTMLInputElement;
+    const filter = () => screen.getByRole("searchbox", { name: "Filter everything by title" }) as HTMLInputElement;
     fireEvent.change(filter(), { target: { value: "notes" } });
     fireEvent.click(toggle());
     fireEvent.click(toggle());
     expect(filter().value).toBe("notes");
     expect(within(panel()!).getAllByRole("link").map((a) => a.textContent)).toEqual(["Notes"]);
     fireEvent.change(filter(), { target: { value: "" } });
-    expect(expandedIn(panel()!)).toEqual(["Launch", "Projects"]);
+    expect(expandedIn(panel()!)).toEqual(["Documents", "Launch", "Projects"]);
   });
 
   /** jsdom has no scrollIntoView: record what would have been brought into view. */
@@ -470,6 +483,107 @@ describe("each opening starts from the open document", () => {
     expect(scrolled).toHaveLength(1);
     expect(scrolled[0].closest(".explorer-tree")).not.toBeNull();
     expect(scrolled[0].textContent).toBe("Elsewhere doc");
+  });
+});
+
+describe("the three spaces, Built in among them (SPEC §13, §26)", () => {
+  /** Documents ▸ Projects; Templates ▸ Layouts; and Built in under Templates and Design systems, as an account granted nothing is answered. */
+  const OWN_FOLDERS = [folder("f-outer", "Projects"), { ...folder("t-layouts", "Layouts"), kind: "template" } as FolderMeta];
+  const OWN_DOCS = [
+    docMeta({ docId: "plan", title: "Launch plan", folderId: "f-outer" }),
+    docMeta({ docId: "letter", title: "Letter layout", kind: "template", folderId: "t-layouts" }),
+    docMeta({ docId: "loose-t", title: "Loose template", kind: "template" }),
+    docMeta({ docId: "acme", title: "Acme", kind: "design" }),
+  ];
+  const LISTING = {
+    builtIn: [
+      { id: "template-cv", title: "CV", kind: "template", description: null, folder: null, folderId: "career", mine: false, updatedAt: null },
+      { id: "editorial", title: "Editorial", kind: "design", description: null, folder: null, folderId: "calm", mine: false, updatedAt: null, thumb: { versionId: "v2", rev: 4, cover: "k7" } },
+    ],
+    folders: [
+      { folderId: "t-root", name: "Built in", parentId: null, kind: "template", ancestors: [], platform: true },
+      { folderId: "d-root", name: "Built in", parentId: null, kind: "design", ancestors: [], platform: true },
+      { folderId: "career", name: "Career", parentId: "t-root", kind: "template", ancestors: ["t-root"] },
+      { folderId: "calm", name: "Calm", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
+    ],
+    maintains: false,
+  };
+  const listing = (body: unknown = LISTING) =>
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+  async function openAt(at: string, docs: DocMeta[] = OWN_DOCS, folders: FolderMeta[] = OWN_FOLDERS) {
+    mount({ at });
+    await answer({ explorerOpen: true });
+    act(() => {
+      state.folders!(folders);
+      state.docs!(docs);
+    });
+    await act(async () => {});
+    return panel()!;
+  }
+  const space = (nav: HTMLElement, name: string) => within(nav).getByRole("list", { name });
+  const rows = (el: HTMLElement) => Array.from(el.querySelectorAll(".folder-name")).map((e) => e.textContent);
+
+  it("lists Recent and Shared with me, then Documents, Templates and Design systems, each with its own folders and loose items alone", async () => {
+    const nav = await openAt("/d/plan");
+    expect(rows(nav).slice(0, 5)).toEqual(["Recent", "Shared with me", "Documents", "Projects", "Launch plan"]);
+    expect(rows(space(nav, "Documents"))).toEqual(["Documents", "Projects", "Launch plan"]);
+    // The spaces it is not in show closed, each named for itself.
+    expect(rows(space(nav, "Templates"))).toEqual(["Templates"]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Templates" }));
+    expect(rows(space(nav, "Templates"))).toEqual(["Templates", "Layouts", "Loose template"]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Design systems" }));
+    expect(rows(space(nav, "Design systems"))).toEqual(["Design systems", "Acme"]);
+    // No space's folder is another's.
+    expect(rows(space(nav, "Documents"))).toEqual(["Documents", "Projects", "Launch plan"]);
+  });
+
+  it("draws each row with its kind's mark", async () => {
+    const nav = await openAt("/d/letter");
+    fireEvent.click(within(nav).getByRole("button", { name: "Design systems" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Documents" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Projects" }));
+    const mark = (name: string) => within(nav).getByRole("link", { name }).querySelector("svg")!.outerHTML;
+    expect(mark("Letter layout")).toBe(renderToStaticMarkup(<Icon name="template" size={15} />));
+    expect(mark("Acme")).toBe(renderToStaticMarkup(<Icon name="design" size={15} />));
+    expect(mark("Launch plan")).toBe(renderToStaticMarkup(<Icon name="doc" size={15} />));
+  });
+
+  it("opens the space holding the open item, with its folder path, and shows the others closed", async () => {
+    const nav = await openAt("/d/letter");
+    expect(expandedIn(nav)).toEqual(["Layouts", "Templates"]);
+    expect(within(nav).getByRole("link", { name: "Letter layout" }).getAttribute("aria-current")).toBe("page");
+    // The tree the open item is drawn in is the one brought into view.
+    expect(nav.querySelector(".explorer-tree")).toBe(space(nav, "Templates"));
+  });
+
+  it("lists Built in under Templates and Design systems to an account granted nothing, and opens the way down to a built-in being read", async () => {
+    listing();
+    const nav = await openAt("/d/editorial", [], []);
+    expect(expandedIn(nav)).toEqual(["Built in", "Calm", "Design systems"]);
+    expect(within(nav).getByRole("link", { name: "Editorial" }).getAttribute("aria-current")).toBe("page");
+    expect(nav.querySelector(".explorer-tree")).toBe(space(nav, "Design systems"));
+    fireEvent.click(within(nav).getByRole("button", { name: "Templates" }));
+    expect(rows(space(nav, "Templates"))).toEqual(["Templates", "Built in"]);
+    // Filtered, a built-in is found as anything else is.
+    fireEvent.change(within(nav).getByRole("searchbox", { name: "Filter everything by title" }), { target: { value: "cv" } });
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["CV"]);
+  });
+
+  it("leaves what is built in out of Shared with me for a superadmin, who is a member of it all", async () => {
+    listing({ ...LISTING, maintains: true });
+    const keepers = { ownerEmail: "owner@example.com", members: ["owner@example.com", "me@example.com"] };
+    const nav = await openAt(
+      "/d/plan",
+      [
+        ...OWN_DOCS,
+        docMeta({ ...keepers, docId: "template-cv", title: "CV", kind: "template", folderId: "career" }),
+        docMeta({ docId: "memo", title: "Ana's memo", ownerEmail: "ana@example.com" }),
+      ],
+      [...OWN_FOLDERS, { ...folder("t-root", "Built in"), kind: "template", platform: true, ...keepers } as FolderMeta, { ...folder("career", "Career", "t-root"), kind: "template", ...keepers } as FolderMeta],
+    );
+    fireEvent.click(within(nav).getByRole("button", { name: "Shared with me" }));
+    const shared = within(nav).getByRole("button", { name: "Shared with me" }).closest("li")!;
+    expect(within(shared).getAllByRole("link").map((a) => a.textContent)).toEqual(["Ana's memo"]);
   });
 });
 
@@ -573,7 +687,7 @@ describe("the column's width", () => {
 
   const shell = () => document.querySelector<HTMLElement>(".viewer-shell")!;
   const drawn = () => shell().style.getPropertyValue("--explorer-width");
-  const edge = () => screen.getByRole("separator", { name: "Resize the document list" });
+  const edge = () => screen.getByRole("separator", { name: "Resize the explorer" });
   const widthWrites = () => state.save.mock.calls.map(([, , fields]) => fields).filter((f) => f.view?.explorerWidth !== undefined);
   const max = () => widthBounds(window.innerWidth).max;
 
@@ -777,6 +891,8 @@ describe("the card for a name that does not fit", () => {
       ],
       [reaching],
     );
+    // The open document is in neither list, so no space has opened for it.
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Documents" }));
     fireEvent.click(within(panel()!).getByRole("button", { name: "Press" }));
     cutOff(link(`${LONG} A`));
     fireEvent.pointerEnter(link(`${LONG} A`));
@@ -811,6 +927,34 @@ describe("the card for a name that does not fit", () => {
     await rest();
     expect(card()).not.toBeNull();
     expect(card()!.querySelector("img")).toBeNull();
+  });
+
+  it("shows a built-in's cover, where it is and that it is built in, naming nobody and calling it private nowhere", async () => {
+    const TITLE = "Editorial, for long reads in a measured column with quiet type";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      builtIn: [{ id: "editorial", title: TITLE, kind: "design", description: null, folder: null, folderId: "calm", mine: false, updatedAt: null, thumb: { versionId: "v2", rev: 4, cover: "k7" } }],
+      folders: [
+        { folderId: "d-root", name: "Built in", parentId: null, kind: "design", ancestors: [], platform: true },
+        { folderId: "calm", name: "Calm", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
+      ],
+    }), { status: 200 })));
+    vi.useFakeTimers();
+    mount({ at: "/d/editorial" });
+    await answer({ explorerOpen: true });
+    act(() => {
+      state.folders!([]);
+      state.docs!([]);
+    });
+    await rest(0);
+    cutOff(link(TITLE));
+    fireEvent.pointerEnter(link(TITLE));
+    await rest();
+    expect(card()!.querySelector("img")?.getAttribute("src")).toBe("/thumb/editorial/v2/k7/cover.jpg");
+    const text = card()!.textContent ?? "";
+    expect(text).toContain("Built in / Calm");
+    expect(card()!.querySelector(".builtin-chip")?.textContent).toBe("Built in");
+    expect(text).not.toContain("Private");
+    expect(text).not.toContain("You");
   });
 
   it("does not open for a name that fits, nor for a touch", async () => {

@@ -267,6 +267,12 @@ export interface FolderMeta {
    * at a space's root, inherited by every folder made inside it. Absent: Documents.
    */
   kind?: "template" | "design";
+  /**
+   * A platform root, at the root of Templates or Design systems: Built in,
+   * kept by the superadmins (SPEC §26). Only the operator script sets it;
+   * what is beneath one is found by `ancestors`.
+   */
+  platform?: boolean;
   /** A Documents folder's design, inherited by its subfolders from the nearest that sets one (SPEC §25). */
   design?: { id: string; title: string } | null;
   createdAt: Timestamp;

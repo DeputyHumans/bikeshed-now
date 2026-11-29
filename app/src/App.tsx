@@ -14,9 +14,8 @@ import { Header } from "./components/Header";
 import { Loading } from "./components/Spinner";
 import { DocList } from "./pages/DocList";
 import { Trash } from "./pages/Trash";
-import { SharedFolder } from "./pages/SharedFolder";
 import { Landing } from "./pages/Landing";
-import { Templates } from "./pages/Templates";
+import { PublicFolder, Templates } from "./pages/Templates";
 import { DocViewer } from "./pages/DocViewer";
 import { ExplorerShell } from "./viewer/explorer";
 import { forgetNames } from "./people";
@@ -180,8 +179,8 @@ export function App() {
           <Route
             path="/templates"
             element={
-              // Signed out, the built-in catalogue: a public page that reads
-              // nothing but GET /template (SPEC §26).
+              // Signed out, Built in: a public page that reads nothing but
+              // GET /template (SPEC §26). Design systems likewise.
               <RequireAccount signedOut={<Templates />}>
                 <DocList view="templates" />
               </RequireAccount>
@@ -190,7 +189,7 @@ export function App() {
           <Route
             path="/designs"
             element={
-              <RequireAccount>
+              <RequireAccount signedOut={<Templates space="designs" />}>
                 <DocList view="designs" />
               </RequireAccount>
             }
@@ -206,10 +205,11 @@ export function App() {
           <Route
             path="/folder/:folderId"
             element={
-              // Signed out, a folder's link opens what it reaches (SPEC §17);
+              // Signed out, a platform folder is Built in's public page and any
+              // other folder's link opens what it reaches (SPEC §17, §26);
               // signed in, the workspace decides, and hands a folder its owner
-              // never shared with this account to the same page.
-              <RequireAccount signedOut={<SharedFolder />}>
+              // never shared with this account to the shared-folder page.
+              <RequireAccount signedOut={<PublicFolder />}>
                 <DocList />
               </RequireAccount>
             }

@@ -48,7 +48,8 @@ import { useVersionDrop } from "../viewer/useVersionDrop";
 import { useExplorer } from "../viewer/explorer";
 import { useClaimHome } from "../viewer/homeLink";
 import { homeFrom } from "../workspace/tree";
-import { itemKind, kindOf } from "../workspace/spaces";
+import { itemKind } from "../workspace/spaces";
+import { usePlatform, viewerTrail } from "../workspace/platform";
 import { useRailPeople } from "../viewer/railPeople";
 import { othersMenuEntry, useOthersShown } from "../viewer/othersShown";
 import { nameFromEmail, personName, shortName, usePeople } from "../people";
@@ -265,6 +266,15 @@ export function DocViewer() {
   const kind = itemKind(doc.meta, doc.publicDoc);
   const isTemplate = kind === "template";
   const unpublished = Boolean(doc.meta?.unpublished);
+  // The trail starts in its own space and runs through its folder (SPEC §13,
+  // §26). A reader who is not a member of a template or design system learns
+  // its folder from the platform listing, which is where Built in is for
+  // everyone but its keepers; a document is never built in, so is never asked.
+  const { platform } = usePlatform(kind !== "document" && !doc.meta && Boolean(doc.publicDoc));
+  const trail = useMemo(
+    () => viewerTrail({ docId, record: doc.meta, projection: doc.publicDoc, folders, platform }),
+    [docId, doc.meta, doc.publicDoc, folders, platform],
+  );
   const send = useSendToAgent();
   const sendToAgent = useCallback(
     () =>
@@ -1431,9 +1441,9 @@ export function DocViewer() {
       ) : (
         <ViewerToolbar
           title={doc.title}
-          folderId={doc.meta?.folderId ?? null}
-          folders={folders}
-          kind={kindOf(doc.meta)}
+          folderId={trail.folderId}
+          folders={trail.folders}
+          kind={trail.kind}
           signedIn={signedIn}
           versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
           onDetails={() => setDialog("details")}

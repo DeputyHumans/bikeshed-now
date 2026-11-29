@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// The explorer's lists: Recent, Shared with me, and every folder with its documents (SPEC §13 "The explorer").
+// The explorer's lists: Recent, Shared with me, and Documents, Templates and Design systems, each with its folders and items (SPEC §13 "The explorer", §26).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CARD_DELAY_MS, EXPLORER_CARD_ID, ExplorerCard } from "./ExplorerCard";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { MoreItems } from "./MoreItems";
 import { useIncremental } from "../hooks/useIncremental";
 import { buildTree, docsInFolder, filterDocs, sortDocs, type TreeNode } from "../workspace/tree";
 import { recentRows } from "../workspace/recent";
+import { builtInFolders, NO_PLATFORM, withPlatform, type Platform } from "../workspace/platform";
+import { KINDS, kindOf, SPACE, type Kind } from "../workspace/spaces";
 import type { DocMeta, FolderMeta } from "../types";
 
 /** What the open sections are keyed by beside folder ids, which Firestore never makes with a colon. */
 export const RECENT_SECTION = "section:recent";
 export const SHARED_SECTION = "section:shared";
+/** Each space's root, which opens and closes as a folder does. */
+export const SPACE_SECTION: Record<Kind, string> = {
+  document: "section:documents",
+  template: "section:templates",
+  design: "section:designs",
+};
 
 /** Recent and Shared with me draw this many before "Show more": the tree below them is the point. */
 export const SECTION_BATCH = 10;
@@ -63,7 +71,7 @@ function DocLink({ doc, depth, current, hover }: { doc: DocMeta; depth: number; 
         onBlur={hover.conceal}
       >
         <span className="folder-twisty" />
-        <Icon name="doc" size={15} />
+        <Icon name={SPACE[kindOf(doc)].icon} size={15} />
         <span className="folder-name">{doc.title}</span>
       </Link>
     </li>
@@ -78,7 +86,7 @@ function Disclosure({
   depth = 0,
 }: {
   label: string;
-  icon: "clock" | "team" | "folder";
+  icon: IconName;
   open: boolean;
   onToggle: () => void;
   depth?: number;
@@ -117,8 +125,10 @@ export function ExplorerPanel({
   focusWanted,
   onFocused,
   edge = null,
+  platform = NO_PLATFORM,
 }: {
   id: string;
+  /** The account's own, as the workspace's queries return them. */
   docs: DocMeta[];
   folders: FolderMeta[];
   loading: boolean;
@@ -138,6 +148,8 @@ export function ExplorerPanel({
   onFocused: () => void;
   /** What sits on its right edge: the handle that resizes the column, where it is one. */
   edge?: ReactNode;
+  /** Built in, drawn under Templates and Design systems beside the account's own (SPEC §26). */
+  platform?: Platform;
 }) {
   const filter = useRef<HTMLInputElement | null>(null);
   const nav = useRef<HTMLElement | null>(null);
@@ -195,19 +207,40 @@ export function ExplorerPanel({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [card, hide]);
 
+  // Everything the trees and the filter reach: the account's own, then Built
+  // in, which nobody but a superadmin is a member of (SPEC §26).
+  const allDocs = useMemo(() => withPlatform(docs, platform.docs, (d) => d.docId), [docs, platform]);
+  const allFolders = useMemo(() => withPlatform(folders, platform.folders, (f) => f.folderId), [folders, platform]);
+  const builtIn = useMemo(() => builtInFolders(allFolders, platform), [allFolders, platform]);
+
   const recent = useMemo(
     () => recentRows(docs, reads, me, Date.now()).map((row) => row.doc),
     [docs, reads, me],
   );
-  const shared = useMemo(() => sortDocs(docs.filter((d) => d.ownerEmail !== me), "recent"), [docs, me]);
-  const results = useMemo(() => (query.trim() ? sortDocs(filterDocs(docs, query), "recent") : []), [docs, query]);
-  const tree = useMemo(() => buildTree(folders), [folders]);
-  // A document filed in a folder this account cannot open is listed at the top
-  // level rather than nowhere: it was shared with you, its folder was not (SPEC §13).
-  const loose = useMemo(() => {
-    const known = new Set(folders.map((f) => f.folderId));
-    return sortDocs(docs.filter((d) => !d.folderId || !known.has(d.folderId)), "name");
-  }, [docs, folders]);
+  // What people shared: a superadmin is a member of all that is built in, which nobody shared with them.
+  const shared = useMemo(
+    () => sortDocs(docs.filter((d) => d.ownerEmail !== me && !(d.folderId && builtIn.has(d.folderId))), "recent"),
+    [docs, me, builtIn],
+  );
+  const results = useMemo(() => (query.trim() ? sortDocs(filterDocs(allDocs, query), "recent") : []), [allDocs, query]);
+  // One tree per space, each from its own folders alone: a folder's parent is
+  // always of its kind, so none is cut loose by the split (SPEC §26). A
+  // document filed in a folder this account cannot open is listed at the top
+  // of its space rather than nowhere: it was shared with you, its folder was
+  // not (SPEC §13).
+  const spaces = useMemo(() => {
+    const known = new Set(allFolders.map((f) => f.folderId));
+    const out = {} as Record<Kind, { tree: TreeNode[]; loose: DocMeta[] }>;
+    for (const kind of KINDS) {
+      out[kind] = {
+        tree: buildTree(allFolders.filter((f) => kindOf(f) === kind)),
+        loose: sortDocs(allDocs.filter((d) => kindOf(d) === kind && (!d.folderId || !known.has(d.folderId))), "name"),
+      };
+    }
+    return out;
+  }, [allDocs, allFolders]);
+  // The tree the open item is drawn in, which is the one brought into view.
+  const currentKind = kindOf(allDocs.find((d) => d.docId === currentDocId));
 
   const recentList = useIncremental(recent.length, "recent", { batch: SECTION_BATCH });
   const sharedList = useIncremental(shared.length, "shared", { batch: SECTION_BATCH });
@@ -233,6 +266,7 @@ export function ExplorerPanel({
   const docRows = (list: readonly DocMeta[], depth: number) =>
     list.map((doc) => <DocLink key={doc.docId} doc={doc} depth={depth} current={doc.docId === currentDocId} hover={hover} />);
 
+  // A space's folders sit a level below its root.
   const folderRows = (nodes: readonly TreeNode[]): React.ReactNode[] =>
     nodes.map((node) => {
       const folderId = node.folder.folderId;
@@ -243,13 +277,13 @@ export function ExplorerPanel({
             label={node.folder.name}
             icon="folder"
             open={open}
-            depth={node.depth}
+            depth={node.depth + 1}
             onToggle={() => onToggle(folderId)}
           />
           {open ? (
             <ul className="folder-tree">
               {folderRows(node.children)}
-              {docRows(sortDocs(docsInFolder(docs, folderId), "name"), node.depth + 1)}
+              {docRows(sortDocs(docsInFolder(allDocs, folderId), "name"), node.depth + 2)}
             </ul>
           ) : null}
         </li>
@@ -261,7 +295,7 @@ export function ExplorerPanel({
       id={id}
       ref={nav}
       className="explorer"
-      aria-label="Your documents"
+      aria-label="Explorer"
       data-drawer={drawer ? "open" : undefined}
     >
       <div className="explorer-head">
@@ -270,12 +304,12 @@ export function ExplorerPanel({
           type="search"
           className="input explorer-filter"
           placeholder="Filter by title"
-          aria-label="Filter your documents by title"
+          aria-label="Filter everything by title"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />
         {drawer ? (
-          <button type="button" className="btn btn-quiet btn-sm explorer-close" aria-label="Close the document list" onClick={onClose}>
+          <button type="button" className="btn btn-quiet btn-sm explorer-close" aria-label="Close the explorer" onClick={onClose}>
             <Icon name="close" size={15} />
           </button>
         ) : null}
@@ -283,11 +317,11 @@ export function ExplorerPanel({
 
       <div className="explorer-lists" onScroll={hide}>
       {loading ? (
-        <p className="caption explorer-note" role="status">Loading your documents…</p>
+        <p className="caption explorer-note" role="status">Loading…</p>
       ) : query.trim() ? (
         <>
           <ul className="folder-tree">{docRows(results.slice(0, resultList.shown), 0)}</ul>
-          {results.length === 0 ? <p className="caption explorer-note">No document has that in its title.</p> : null}
+          {results.length === 0 ? <p className="caption explorer-note">Nothing has that in its title.</p> : null}
           <MoreItems list={resultList} />
         </>
       ) : (
@@ -314,20 +348,35 @@ export function ExplorerPanel({
               ) : null}
             </li>
           </ul>
-          <ul className="folder-tree explorer-tree">
-            {folderRows(tree)}
-            {docRows(loose, 0)}
-          </ul>
+          {/* Each space, its root and then its own folders and items (SPEC §26 "Three spaces"). */}
+          {KINDS.map((kind) => {
+            const key = SPACE_SECTION[kind];
+            const open = expanded.has(key);
+            return (
+              <ul key={kind} className={kind === currentKind ? "folder-tree explorer-tree" : "folder-tree"} aria-label={SPACE[kind].name}>
+                <li className="folder-item">
+                  <Disclosure label={SPACE[kind].name} icon={SPACE[kind].icon} open={open} onToggle={() => onToggle(key)} />
+                  {open ? (
+                    <ul className="folder-tree">
+                      {folderRows(spaces[kind].tree)}
+                      {docRows(spaces[kind].loose, 1)}
+                    </ul>
+                  ) : null}
+                </li>
+              </ul>
+            );
+          })}
         </>
       )}
       </div>
       {edge}
       {card ? (
         <ExplorerCard
-          doc={docs.find((d) => d.docId === card.docId) ?? card.doc}
+          doc={allDocs.find((d) => d.docId === card.docId) ?? card.doc}
           anchor={card.rect}
-          folders={folders}
+          folders={allFolders}
           me={me}
+          builtIn={Boolean(card.doc.folderId && builtIn.has(card.doc.folderId))}
           onPointerEnter={stopTimer}
           onPointerLeave={hide}
         />

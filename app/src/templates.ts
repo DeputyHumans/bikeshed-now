@@ -19,8 +19,10 @@ export interface CatalogueItem {
   title: string;
   kind: "template" | "design";
   description: string | null;
-  /** The caller's path to it, or a built-in's category. */
+  /** The caller's path to it: "Built in ▸ Career" for what a platform folder holds. */
   folder: string | null;
+  /** The platform folder it is filed in, on what is listed under Built in. */
+  folderId?: string;
   /** The caller owns it. */
   mine: boolean;
   /** A template's own design. */
@@ -30,23 +32,52 @@ export interface CatalogueItem {
   thumb?: DocThumb;
 }
 
+/**
+ * A platform folder as the catalogue lists it to anybody it opens to: never
+ * its grants, members or key, which stay on the server (SPEC §26).
+ */
+export interface PlatformFolder {
+  folderId: string;
+  name: string;
+  parentId: string | null;
+  kind: "template" | "design";
+  /** Root first, as stored. */
+  ancestors: string[];
+  /** On a platform root alone. */
+  platform?: true;
+}
+
 export interface Catalogue {
   yours: CatalogueItem[];
   shared: CatalogueItem[];
   usedBefore: CatalogueItem[];
+  /** What the platform folders the caller may see hold. */
   builtIn: CatalogueItem[];
+  /** Those folders, root first. */
+  folders: PlatformFolder[];
+  /** The caller is a superadmin, who keeps them as their owners keep any folder. */
+  maintains: boolean;
 }
 
-export const NO_CATALOGUE: Catalogue = { yours: [], shared: [], usedBefore: [], builtIn: [] };
+export const NO_CATALOGUE: Catalogue = { yours: [], shared: [], usedBefore: [], builtIn: [], folders: [], maintains: false };
 
-/** One space's catalogue. Signed out the server answers the built-ins alone, and the rest are empty here. */
-export async function fetchCatalogue(space: "templates" | "designs", q = ""): Promise<Catalogue> {
-  const got = await get<Partial<Catalogue>>("/template", q ? { space, q } : { space });
+/**
+ * One space's catalogue, or both spaces' when given none. Signed out the
+ * server answers the platform folders and what they hold alone, and the rest
+ * are empty here.
+ */
+export async function fetchCatalogue(space: "templates" | "designs" | null, q = ""): Promise<Catalogue> {
+  const query: Record<string, string> = {};
+  if (space) query.space = space;
+  if (q) query.q = q;
+  const got = await get<Partial<Catalogue>>("/template", query);
   return {
     yours: got.yours ?? [],
     shared: got.shared ?? [],
     usedBefore: got.usedBefore ?? [],
     builtIn: got.builtIn ?? [],
+    folders: got.folders ?? [],
+    maintains: got.maintains === true,
   };
 }
 
@@ -55,24 +86,22 @@ export function catalogueItems(c: Catalogue): CatalogueItem[] {
   return [...c.yours, ...c.shared, ...c.usedBefore, ...c.builtIn];
 }
 
-/** Built in, by category, in the order the server sorted them (category, then title). */
-export function byCategory(items: readonly CatalogueItem[]): Array<{ category: string; items: CatalogueItem[] }> {
-  const groups: Array<{ category: string; items: CatalogueItem[] }> = [];
-  for (const item of items) {
-    const category = item.folder ?? "More";
-    const group = groups.find((g) => g.category === category);
-    if (group) group.items.push(item);
-    else groups.push({ category, items: [item] });
-  }
-  return groups;
-}
-
-/** The four the landing offers, in this order: billing a client, winning one, raising money, and an agent's work reviewed by people. */
-export const LANDING_TEMPLATES = ["Invoice", "Client proposal", "Pitch deck", "Agent work report"] as const;
+/**
+ * The four the landing offers, in this order: billing a client, winning one,
+ * raising money, and an agent's work reviewed by people. By id, the slug each
+ * has in `content/templates/`, so a superadmin renaming one in its folder
+ * does not take it off the landing.
+ */
+export const LANDING_TEMPLATES = [
+  "template-invoice",
+  "template-client-proposal",
+  "template-pitch-deck",
+  "template-agent-work-report",
+] as const;
 
 export function landingPicks(builtIn: readonly CatalogueItem[]): CatalogueItem[] {
-  return LANDING_TEMPLATES.flatMap((title) => {
-    const found = builtIn.find((i) => i.kind === "template" && i.title.toLowerCase() === title.toLowerCase());
+  return LANDING_TEMPLATES.flatMap((id) => {
+    const found = builtIn.find((i) => i.kind === "template" && i.id === id);
     return found ? [found] : [];
   });
 }

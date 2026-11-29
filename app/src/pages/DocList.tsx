@@ -54,6 +54,7 @@ import { MoveDialog } from "../components/MoveDialog";
 import { ExpiryChip } from "../components/ExpiryChip";
 import { SharePanel, type ShareTarget } from "../components/SharePanel";
 import {
+  BuiltInChip,
   DocRow,
   DocTable,
   FolderRow,
@@ -80,7 +81,8 @@ import { useToast } from "../components/Toast";
 import { DEPLOYMENT_MARKING } from "../config";
 import { agentHandoff, handoffRole } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
-import { TemplateGallery, useCatalogue } from "../components/TemplateGallery";
+import { TemplateGallery } from "../components/TemplateGallery";
+import { builtInFolders, usePlatform, withPlatform } from "../workspace/platform";
 import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
@@ -130,6 +132,7 @@ function DocCard({
   location,
   reason,
   showKind = false,
+  builtIn = false,
 }: {
   doc: DocMeta;
   /** The level its folder's reach gives it, when the folder is one this account can read. */
@@ -145,6 +148,8 @@ function DocCard({
   reason?: ReactNode;
   /** True when the cards on screen mix documents, templates and design systems. */
   showKind?: boolean;
+  /** Filed in a platform folder (SPEC §26). */
+  builtIn?: boolean;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   return (
@@ -162,7 +167,7 @@ function DocCard({
         {cover ? (
           <img src={cover} alt="" loading="lazy" decoding="async" />
         ) : (
-          <Icon name="doc" size={22} />
+          <Icon name={SPACE[kindOf(doc)].icon} size={22} />
         )}
       </Link>
       <div className="doc-card-head">
@@ -183,6 +188,7 @@ function DocCard({
       </div>
       {location !== undefined ? <div className="doc-card-location">{location}</div> : null}
       <div className="doc-card-meta">
+        {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={doc.visibility} through={through} />
         {showKind ? <KindChip item={doc} /> : null}
         <UnpublishedChip doc={doc} />
@@ -241,15 +247,22 @@ function FolderCard({
   menu,
   onFiles,
   onShare,
+  builtIn = false,
+  droppable = true,
 }: {
   folder: FolderMeta;
   menu: MenuEntry[];
   onFiles: (picks: Promise<Pick[]>, folderId: string) => void;
   /** The owner's way to the date behind the chip; absent for anyone else. */
   onShare?: () => void;
+  /** A platform folder (SPEC §26), whose people are not the reader's to count. */
+  builtIn?: boolean;
+  /** False where this account may not file anything. */
+  droppable?: boolean;
 }) {
   const drop = useFileDrop(
     useCallback((_files: File[], picks: Promise<Pick[]>) => onFiles(picks, folder.folderId), [onFiles, folder.folderId]),
+    droppable,
   );
   return (
     <div className="doc-card" data-drop-over={drop.over || undefined} {...drop.handlers}>
@@ -270,13 +283,16 @@ function FolderCard({
         </span>
       </div>
       <div className="doc-card-meta">
+        {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={folder.visibility} through={liveReach(folder)} />
         {folder.visibility && folder.visibility !== "private" ? (
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
-        <span className="doc-card-stat">
-          {folder.members.length} {folder.members.length === 1 ? "person" : "people"}
-        </span>
+        {builtIn ? null : (
+          <span className="doc-card-stat">
+            {folder.members.length} {folder.members.length === 1 ? "person" : "people"}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -298,8 +314,19 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const singleColumn = useIsSingleColumn();
   const send = useSendToAgent();
   const [query, setQuery] = useSearchParams();
-  // The Templates and Design systems roots are galleries too: Built in, and Used before (SPEC §26).
-  const gallery = useCatalogue(view === "templates" ? "templates" : view === "designs" ? "designs" : null);
+  // Built in, both spaces at once, for every page: the rail lists it on all
+  // of them (SPEC §26). Asked again on each visit to a Templates or Design
+  // systems root, whose Used before is read from the same answer.
+  const rootVisit = useRef("");
+  if (view === "templates" || view === "designs") rootVisit.current = `${view}:${location.key}`;
+  const { catalogue, platform } = usePlatform(Boolean(emailLower), `${emailLower}|${rootVisit.current}`);
+  /** A superadmin, who keeps the platform folders as their owners keep any folder. */
+  const keeps = platform.maintains;
+  // The answer holds both spaces' Used before; a root shows its own kind's.
+  const usedHere = useMemo(
+    () => (catalogue && rootKind ? { ...catalogue, usedBefore: catalogue.usedBefore.filter((i) => i.kind === rootKind) } : catalogue),
+    [catalogue, rootKind],
+  );
   /** The template the Use panel is open on. */
   const [using, setUsing] = useState<UseTarget | null>(null);
   /** The document "Make a template from this…" is open on. */
@@ -339,6 +366,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const [sharing, setSharing] = useState<{
     target: ShareTarget;
     visibility?: VisibilityState;
+    /** Its owner, or a superadmin on what is built in (SPEC §26). */
+    manages: boolean;
   } | null>(null);
   const [moving, setMoving] = useState<{
     kind: "doc" | "folder";
@@ -393,6 +422,18 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     return watchUser(user.uid, setAccount);
   }, [user]);
 
+  // What the pages and the rail draw: the person's own folders and items,
+  // then the platform folders' that they are not a member of, which is
+  // everybody's but a superadmin's (SPEC §26). The dialogs that file
+  // something keep to the person's own, where they may file it.
+  const allFolders = useMemo(() => withPlatform(folders, platform.folders, (f) => f.folderId), [folders, platform]);
+  const allDocs = useMemo(() => withPlatform(docs, platform.docs, (d) => d.docId), [docs, platform]);
+  const builtIn = useMemo(() => builtInFolders(allFolders, platform), [allFolders, platform]);
+  const isBuiltIn = (id: string | null | undefined) => Boolean(id && builtIn.has(id));
+  // The page is a platform folder this account does not keep: its own, to read and use from.
+  const builtInHere = isBuiltIn(folderId);
+  const locked = builtInHere && !keeps;
+
   const openUse = useCallback(
     (item: { id: string; title: string; mine: boolean; design?: CatalogueItem["design"] }) =>
       setUsing({ id: item.id, title: item.title, design: item.design, mine: item.mine }),
@@ -405,7 +446,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   // on its own page, which knows it.
   const useId = view === "templates" ? query.get(USE_INTENT) : null;
   useEffect(() => {
-    if (!useId || !gallery) return;
+    if (!useId || !catalogue) return;
     setQuery(
       (current) => {
         const next = new URLSearchParams(current);
@@ -414,10 +455,10 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       },
       { replace: true },
     );
-    const found = catalogueItems(gallery).find((i) => i.id === useId);
+    const found = catalogueItems(catalogue).find((i) => i.id === useId);
     if (found) openUse(found);
     else navigate(`/d/${encodeURIComponent(useId)}?${USE_INTENT}=1`);
-  }, [useId, gallery, setQuery, navigate, openUse]);
+  }, [useId, catalogue, setQuery, navigate, openUse]);
 
   // Fetched again on every visit to Recent: a read moves with every minute
   // somebody spends in a document, and none of it is live.
@@ -454,7 +495,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
    */
   const uploadSpaceRef = useRef<"templates" | "designs" | undefined>(undefined);
   const foldersRef = useRef<FolderMeta[]>([]);
-  foldersRef.current = folders;
+  foldersRef.current = allFolders;
   const spaceOfDrop = (target: string | null) => {
     const into = target ? foldersRef.current.find((f) => f.folderId === target) : undefined;
     if (!into) return uploadSpaceRef.current;
@@ -523,7 +564,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
   const workspaceDrop = useFileDrop(
     useCallback((_files: File[], picks: Promise<Pick[]>) => void uploadFiles(picks, folderId), [uploadFiles, folderId]),
-    dropping === null,
+    dropping === null && !locked,
   );
 
   const me = emailLower ?? "";
@@ -537,22 +578,24 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
   // A search reaches every document of every kind, from any page; otherwise
   // each kind of page has its own selection, and a space's root its own kind's.
+  // Shared with me is what people shared: a superadmin is a member of all that
+  // is built in, which nobody shared with them (SPEC §26).
   const visibleDocs = useMemo(() => {
-    if (search) return sortDocs(filterDocs(docs, search), sort);
+    if (search) return sortDocs(filterDocs(allDocs, search), sort);
     if (view === "recent") return recentShown.map((r) => r.doc);
-    if (view === "shared") return sortDocs(docs.filter((d) => d.ownerEmail !== me), sort);
-    const here = docsInFolder(docs, folderId);
+    if (view === "shared") return sortDocs(docs.filter((d) => d.ownerEmail !== me && !(d.folderId && builtIn.has(d.folderId))), sort);
+    const here = docsInFolder(allDocs, folderId);
     return sortDocs(rootKind ? here.filter((d) => kindOf(d) === rootKind) : here, sort);
-  }, [docs, folderId, search, sort, view, recentShown, me, rootKind]);
+  }, [docs, allDocs, builtIn, folderId, search, sort, view, recentShown, me, rootKind]);
 
   // Recent and Shared with me list documents; shared folders are in the rail.
   const visibleFolders = useMemo(() => {
     if (across && !search) return [];
     const scoped = search
-      ? folders
-      : folders.filter((f) => (f.parentId ?? null) === folderId && (!rootKind || kindOf(f) === rootKind));
+      ? allFolders
+      : allFolders.filter((f) => (f.parentId ?? null) === folderId && (!rootKind || kindOf(f) === rootKind));
     return filterFolders(scoped, search).sort((a, b) => a.name.localeCompare(b.name));
-  }, [folders, folderId, search, across, rootKind]);
+  }, [allFolders, folderId, search, across, rootKind]);
 
   // Drawn a batch at a time, folders then documents, and the next batch as
   // the end comes within reach. Everything above still sees the whole list.
@@ -567,12 +610,31 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     [visibleDocs, visibleFolders.length, batch.shown],
   );
 
+  const folderById = useMemo(() => new Map(allFolders.map((f) => [f.folderId, f])), [allFolders]);
+
   // Covers nobody has captured yet are filled in here, for the cards on
   // screen, by an editor's browser. The viewer captures on open; this is for
-  // every document nobody has opened since (SPEC §6d).
-  useCoverBackfill(shownDocs, emailLower ?? "");
+  // every document nobody has opened since (SPEC §6d). Where the page draws
+  // a platform folder, or is one, everything beneath it is handed too, so a
+  // superadmin, who is an approver of what is built in, fills them in over a
+  // visit or two to Built in, as nobody opens them in an editor (SPEC §26).
+  const backfillDocs = useMemo(() => {
+    const under = new Set(shownFolders.filter((f) => builtIn.has(f.folderId)).map((f) => f.folderId));
+    if (folderId && builtIn.has(folderId)) under.add(folderId);
+    if (!under.size) return shownDocs;
+    const beneath = allDocs.filter((d) => {
+      if (!d.folderId || !builtIn.has(d.folderId)) return false;
+      return under.has(d.folderId) || (folderById.get(d.folderId)?.ancestors.some((id) => under.has(id)) ?? false);
+    });
+    return withPlatform(shownDocs, beneath, (d) => d.docId);
+  }, [shownDocs, shownFolders, builtIn, folderId, allDocs, folderById]);
+  useCoverBackfill(backfillDocs, emailLower ?? "");
 
   const defaultMarking: Marking = account?.defaultMarking ?? DEPLOYMENT_MARKING;
+
+  /** Its owner manages its sharing, place and Trash; so does a superadmin, for what is built in (SPEC §26). */
+  const manages = (item: { ownerEmail: string }, folder: string | null | undefined) =>
+    item.ownerEmail === emailLower || (keeps && isBuiltIn(folder));
 
   const shareDoc = (doc: DocMeta) =>
     setSharing({
@@ -588,6 +650,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         members: doc.members,
       },
       visibility: visibilityStateOf(doc),
+      manages: manages(doc, doc.folderId),
     });
 
   const shareFolder = (folder: FolderMeta) =>
@@ -604,20 +667,22 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         members: folder.members,
       },
       visibility: folderVisibilityStateOf(folder),
+      manages: manages(folder, folder.folderId),
     });
 
-  const folderById = useMemo(() => new Map(folders.map((f) => [f.folderId, f])), [folders]);
   // A search reaches into every folder, so what it finds says where each is.
   // The same test the scoping above uses, so the two never disagree; Recent
   // and Shared with me always come from every folder.
   // The same lists are the ones that mix documents, templates and design
   // systems, so they are the ones that mark which is which (SPEC §26).
   const spansFolders = Boolean(search) || across;
-  const placeOf = (id: string | null | undefined, kind: Kind) => locationOf(id, folders, kind) ?? UNREADABLE_FOLDER;
+  const placeOf = (id: string | null | undefined, kind: Kind) => locationOf(id, allFolders, kind) ?? UNREADABLE_FOLDER;
   // Owners by short name (ADR 0040), asked for once each however many they own.
   usePeople(useMemo(() => [...docs, ...folders].map((item) => ({ uid: item.ownerUid, email: item.ownerEmail })), [docs, folders]));
   const nameOf = (item: { ownerUid: string | null; ownerEmail: string }) => personName({ uid: item.ownerUid, email: item.ownerEmail });
-  const ownerLabel = (item: { ownerUid: string | null; ownerEmail: string }) => (item.ownerEmail === emailLower ? "You" : nameOf(item));
+  // What is built in is nobody's to name: the catalogue says whose it is to nobody (SPEC §26).
+  const ownerLabel = (item: { ownerUid: string | null; ownerEmail: string }, folder: string | null | undefined) =>
+    isBuiltIn(folder) ? "Built in" : item.ownerEmail === emailLower ? "You" : nameOf(item);
   /** On Recent, and not while a search is on: why each document is there. */
   const reasonFor = (doc: DocMeta) => {
     if (view !== "recent" || search) return undefined;
@@ -651,12 +716,16 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
   const revisingDoc = revising ? (docs.find((d) => d.docId === revising) ?? null) : null;
 
+  /** What only those who keep a built-in item or folder may do, left off for everybody else (SPEC §26). */
+  const KEEPERS_ONLY = new Set(["share", "rename", "move", "upload-version", "design", "sep", "trash"]);
+
   const docMenu = (doc: DocMeta): MenuEntry[] => {
     const isOwner = doc.ownerEmail === emailLower;
+    const owns = manages(doc, doc.folderId);
     const kind = kindOf(doc);
     // Until its first publish a copy is its owner's alone: no sharing, no forks (SPEC §26).
     const unpublished = Boolean(doc.unpublished);
-    return [
+    const entries: MenuEntry[] = [
       ...(kind === "template"
         ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, title: doc.title, mine: isOwner }) }]
         : []),
@@ -676,7 +745,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       {
         id: "share",
         label: "Share…",
-        disabled: !isOwner || unpublished,
+        disabled: !owns || unpublished,
         reason: unpublished ? "Publish it first: until then only you can see it." : `Only ${nameOf(doc)} can change sharing.`,
         onSelect: () => shareDoc(doc),
       },
@@ -696,7 +765,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         // is (SPEC §13).
         id: "move",
         label: "Move…",
-        disabled: !isOwner,
+        disabled: !owns,
         reason: `Only ${nameOf(doc)} can move this: moving it changes who can read it.`,
         onSelect: () =>
           setMoving({
@@ -717,14 +786,15 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         // One click, into the folder being looked at, and straight into the
         // fork: renaming and moving it are the two items above (SPEC §21).
         // A copy is what it copies, so one a search found in another space
-        // goes to its own space's root, not into this folder (SPEC §26).
+        // goes to its own space's root, not into this folder (SPEC §26); and
+        // a copy is its maker's, so never into Built in, which everyone reads.
         id: "fork",
         label: "Fork",
         disabled: unpublished,
         reason: "Publish it first: until then it can't be copied.",
         onSelect: () =>
           void toast
-            .during("Forking…", forkDoc(doc.docId, { folderId: kindOf(doc) === spaceKind ? folderId : null }))
+            .during("Forking…", forkDoc(doc.docId, { folderId: kindOf(doc) === spaceKind && !builtInHere ? folderId : null }))
             .then((fork) => navigate(`/d/${fork.docId}`))
             .catch((e) => toast.error(e.message)),
       },
@@ -742,21 +812,22 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         id: "trash",
         label: "Move to Trash",
         danger: true,
-        disabled: !isOwner,
+        disabled: !owns,
         reason: `Only ${nameOf(doc)} can move this to the Trash.`,
         onSelect: () => void moveToTrash(toast, "doc", doc.docId, doc.title),
       },
     ];
+    return isBuiltIn(doc.folderId) && !keeps ? entries.filter((e) => !KEEPERS_ONLY.has(e.id)) : entries;
   };
 
   const folderMenu = (folder: FolderMeta): MenuEntry[] => {
-    const isOwner = folder.ownerEmail === emailLower;
-    return [
+    const owns = manages(folder, folder.folderId);
+    const entries: MenuEntry[] = [
       { id: "open", label: "Open", onSelect: () => navigate(`/folder/${folder.folderId}`) },
       {
         id: "share",
         label: "Share…",
-        disabled: !isOwner,
+        disabled: !owns,
         reason: `Only ${nameOf(folder)} can change sharing.`,
         onSelect: () => shareFolder(folder),
       },
@@ -774,7 +845,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       {
         id: "move",
         label: "Move…",
-        disabled: !isOwner,
+        disabled: !owns,
         reason: `Only ${nameOf(folder)} can move this folder: moving it changes who can read everything in it.`,
         onSelect: () =>
           setMoving({
@@ -801,7 +872,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         id: "trash",
         label: "Move to Trash",
         danger: true,
-        disabled: !isOwner,
+        disabled: !owns,
         reason: `Only ${nameOf(folder)} can move this folder to the Trash.`,
         onSelect: () => {
           // The one that asks: a folder takes everything in it, other
@@ -823,23 +894,27 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         },
       },
     ];
+    return isBuiltIn(folder.folderId) && !keeps ? entries.filter((e) => !KEEPERS_ONLY.has(e.id)) : entries;
   };
 
   // A folder this account is not a member of: its link may still open it,
-  // read-only, exactly as it would for somebody signed out (SPEC §17).
-  if (folderId && !foldersLoading && !current) return <SharedFolder />;
+  // read-only, exactly as it would for somebody signed out (SPEC §17). Not
+  // before the platform folders have answered: nobody is a member of Built in
+  // but its keepers, and it opens here, as the workspace (SPEC §26).
+  if (folderId && !foldersLoading && catalogue !== null && !current) return <SharedFolder />;
 
   // The open folder's own actions sit beside its name: sharing a folder used
   // to mean going up a level to find its card's menu. Its menu is the card's,
   // less "Open" (this is it) and, for its owner, less the Share the button
   // beside it already is; anyone else keeps Share there, disabled, with the
-  // reason.
-  const ownsCurrent = current?.ownerEmail === emailLower;
+  // reason. A built-in folder its reader does not keep has none at all.
+  const ownsCurrent = current ? manages(current, current.folderId) : false;
   const headerOmits = ownsCurrent ? ["open", "share"] : ["open"];
+  const headerEntries = current ? folderMenu(current).filter((e) => !headerOmits.includes(e.id)) : [];
 
   return (
     <div className="workspace">
-      <FolderTree folders={folders} currentFolderId={folderId} drawerOpen={drawer} page={view satisfies WorkspacePage} />
+      <FolderTree folders={allFolders} currentFolderId={folderId} drawerOpen={drawer} page={view satisfies WorkspacePage} />
       {drawer ? (
         <button type="button" className="drawer-scrim" aria-label="Close the folder list" onClick={() => setDrawer(false)} />
       ) : null}
@@ -857,20 +932,18 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           ) : view === "shared" ? (
             <h1 className="workspace-title">Shared with me</h1>
           ) : (
-            <Breadcrumb folderId={folderId} folders={folders} kind={spaceKind} />
+            <Breadcrumb folderId={folderId} folders={allFolders} kind={spaceKind} />
           )}
-          {current ? (
+          {current && (ownsCurrent || headerEntries.length > 0) ? (
             <div className="workspace-head-actions">
               {ownsCurrent ? (
                 <button type="button" className="btn btn-sm" onClick={() => shareFolder(current)}>
                   <Icon name="share" size={15} /> Share
                 </button>
               ) : null}
-              <MoreMenu
-                label="Folder actions"
-                menuLabel={`Actions for ${current.name}`}
-                entries={folderMenu(current).filter((e) => !headerOmits.includes(e.id))}
-              />
+              {headerEntries.length > 0 ? (
+                <MoreMenu label="Folder actions" menuLabel={`Actions for ${current.name}`} entries={headerEntries} />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -924,7 +997,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
 
           <span style={{ flex: 1 }} />
 
-          {across ? null : (
+          {/* Nothing is filed into a platform folder but by those who keep it (SPEC §26). */}
+          {across || locked ? null : (
             <button
               type="button"
               className="btn btn-sm"
@@ -944,9 +1018,11 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
               <Icon name="plus" size={15} /> Folder
             </button>
           )}
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setUploading(true)}>
-            <Icon name="upload" size={15} /> Upload
-          </button>
+          {locked ? null : (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setUploading(true)}>
+              <Icon name="upload" size={15} /> Upload
+            </button>
+          )}
         </div>
 
         {view === "recent" && !search ? (
@@ -977,11 +1053,13 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           </div>
         ) : null}
 
+        {/* Used before, a view across folders, above everything in the space;
+            what is built in is one of its folders (SPEC §26). */}
         {(view === "templates" || view === "designs") && !search ? (
           <>
-            <TemplateGallery catalogue={gallery} onUse={view === "templates" ? openUse : undefined} />
-            {gallery && (gallery.builtIn.length > 0 || gallery.usedBefore.length > 0) ? (
-              <h2 className="template-gallery-title">{view === "templates" ? "Your templates" : "Your design systems"}</h2>
+            <TemplateGallery catalogue={usedHere} onUse={view === "templates" ? openUse : undefined} />
+            {usedHere && usedHere.usedBefore.length > 0 ? (
+              <h2 className="template-gallery-title">{view === "templates" ? "All templates" : "All design systems"}</h2>
             ) : null}
           </>
         ) : null}
@@ -1033,6 +1111,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                 <h2>No design systems yet</h2>
                 <p>Upload a DESIGN.md, or ask your agent to make one from your website.</p>
               </>
+            ) : locked ? (
+              <h2>Nothing here yet</h2>
             ) : (
               <>
                 <h2>Nothing here yet</h2>
@@ -1070,9 +1150,11 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                     folder={folder}
                     menu={folderMenu(folder)}
                     onFiles={uploadFiles}
-                    onShare={folder.ownerEmail === emailLower ? () => shareFolder(folder) : undefined}
+                    onShare={manages(folder, folder.folderId) ? () => shareFolder(folder) : undefined}
                     location={spansFolders ? placeOf(folder.parentId, kindOf(folder)) : undefined}
-                    owner={ownerLabel(folder)}
+                    owner={ownerLabel(folder, folder.folderId)}
+                    builtIn={isBuiltIn(folder.folderId)}
+                    droppable={!isBuiltIn(folder.folderId) || keeps}
                   />
                 ))}
                 {shownDocs.map((doc) => {
@@ -1083,12 +1165,13 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                       doc={doc}
                       through={liveReach(doc.folderId ? folderById.get(doc.folderId) : undefined)}
                       menu={docMenu(doc)}
-                      onShare={isOwner ? () => shareDoc(doc) : undefined}
+                      onShare={manages(doc, doc.folderId) ? () => shareDoc(doc) : undefined}
                       showCover={isOwner || !isExpired(doc.expiresAt)}
                       location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
-                      owner={ownerLabel(doc)}
+                      owner={ownerLabel(doc, doc.folderId)}
                       reason={reasonFor(doc)}
                       showKind={spansFolders}
+                      builtIn={isBuiltIn(doc.folderId)}
                     />
                   );
                 })}
@@ -1106,7 +1189,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                         folder={folder}
                         menu={folderMenu(folder)}
                         onFiles={uploadFiles}
-                        onShare={folder.ownerEmail === emailLower ? () => shareFolder(folder) : undefined}
+                        onShare={manages(folder, folder.folderId) ? () => shareFolder(folder) : undefined}
+                        builtIn={isBuiltIn(folder.folderId)}
+                        droppable={!isBuiltIn(folder.folderId) || keeps}
                       />
                     ))}
                   </div>
@@ -1121,11 +1206,12 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                           doc={doc}
                           through={liveReach(doc.folderId ? folderById.get(doc.folderId) : undefined)}
                           menu={docMenu(doc)}
-                          onShare={isOwner ? () => shareDoc(doc) : undefined}
+                          onShare={manages(doc, doc.folderId) ? () => shareDoc(doc) : undefined}
                           showCover={isOwner || !isExpired(doc.expiresAt)}
                           location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
                           reason={reasonFor(doc)}
                           showKind={spansFolders}
+                          builtIn={isBuiltIn(doc.folderId)}
                         />
                       );
                     })}
@@ -1194,7 +1280,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         <SharePanel
           target={sharing.target}
           teams={teams}
-          isOwner={sharing.target.ownerEmail === emailLower}
+          isOwner={sharing.manages}
           visibility={sharing.visibility}
           onClose={() => setSharing(null)}
           onChanged={() => {}}

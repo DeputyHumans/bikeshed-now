@@ -4,11 +4,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  byCategory,
   copyAsTemplate,
   detailsDesignLine,
+  fetchCatalogue,
   firstPublishWords,
   folderDesign,
+  LANDING_TEMPLATES,
   landingPicks,
   makeFromTemplate,
   putInWords,
@@ -105,23 +106,32 @@ describe("who will read it once it is published", () => {
 });
 
 describe("the catalogue", () => {
-  it("groups the built-ins by category, in the order the server sent them", () => {
-    const groups = byCategory([item("a", "Invoice", "Sell and bill"), item("b", "Quote", "Sell and bill"), item("c", "CV", "Career")]);
-    expect(groups.map((g) => [g.category, g.items.map((i) => i.title)])).toEqual([
-      ["Sell and bill", ["Invoice", "Quote"]],
-      ["Career", ["CV"]],
-    ]);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("picks the landing's four by id, in the landing's order, whatever they are called now, skipping what is missing", () => {
+    // The ids are the catalogue's slugs (content/templates/*/*/manifest.json),
+    // which stay put when a superadmin renames one in its folder (SPEC §26).
+    expect(LANDING_TEMPLATES).toEqual(["template-invoice", "template-client-proposal", "template-pitch-deck", "template-agent-work-report"]);
+    const builtIn = [
+      item("template-agent-work-report", "Agent report", "Built in ▸ Run the team"),
+      item("someone-elses-invoice", "Invoice", "Built in ▸ Sell and bill"),
+      item("template-invoice", "Bill a client", "Built in ▸ Sell and bill"),
+      item("template-pitch-deck", "Pitch deck", "Built in ▸ Raise and report"),
+    ];
+    expect(landingPicks(builtIn).map((i) => i.id)).toEqual(["template-invoice", "template-pitch-deck", "template-agent-work-report"]);
+    expect(landingPicks([])).toEqual([]);
   });
 
-  it("picks the landing's four by title, in the landing's order, skipping what is missing", () => {
-    const builtIn = [
-      item("w", "Agent work report", "Run the team"),
-      item("i", "Invoice", "Sell and bill"),
-      item("d", "Pitch deck", "Raise and report"),
-      item("x", "Invoice", "Design", "design"),
-    ];
-    expect(landingPicks(builtIn).map((i) => i.id)).toEqual(["i", "d", "w"]);
-    expect(landingPicks([])).toEqual([]);
+  it("reads the platform folders and whether the caller keeps them, and asks for both spaces when given none", async () => {
+    const folders = [{ folderId: "root", name: "Built in", parentId: null, kind: "template", ancestors: [], platform: true }];
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ builtIn: [], folders, maintains: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchCatalogue(null)).toEqual({ yours: [], shared: [], usedBefore: [], builtIn: [], folders, maintains: true });
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/template?");
+    // Signed out the answer has neither the person's lists nor any say in keeping the folders.
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ builtIn: [] }), { status: 200 }));
+    expect(await fetchCatalogue("designs")).toMatchObject({ folders: [], maintains: false });
+    expect((fetchMock.mock.calls[1] as unknown as [string])[0]).toBe("/template?space=designs");
   });
 });
 

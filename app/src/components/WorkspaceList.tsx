@@ -64,6 +64,14 @@ export function UnpublishedChip({ doc }: { doc: { unpublished?: DocMeta["unpubli
   );
 }
 
+/**
+ * Filed in a platform folder: kept by the deployment's superadmins and
+ * listed to everyone it opens to, so nobody's to name (SPEC §26).
+ */
+export function BuiltInChip() {
+  return <span className="chip builtin-chip">Built in</span>;
+}
+
 export function KindChip({ item }: { item: { kind?: DocMeta["kind"] } }) {
   const space = SPACE[kindOf(item)];
   if (!space.chip) return null;
@@ -210,6 +218,7 @@ export function DocRow({
   owner,
   reason,
   showKind = false,
+  builtIn = false,
 }: {
   doc: DocMeta;
   through: "unlisted" | "public" | null;
@@ -224,6 +233,8 @@ export function DocRow({
   reason?: ReactNode;
   /** True in a list that mixes documents, templates and design systems. */
   showKind?: boolean;
+  /** Filed in a platform folder (SPEC §26). */
+  builtIn?: boolean;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   const s = currentSummary(doc);
@@ -232,12 +243,13 @@ export function DocRow({
   return (
     <div role="row" className="doc-row">
       <Link to={`/d/${doc.docId}`} className="doc-row-thumb" tabIndex={-1} aria-hidden="true">
-        {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <Icon name="doc" size={16} />}
+        {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <Icon name={SPACE[kindOf(doc)].icon} size={16} />}
       </Link>
       <span role="cell" data-col="name" className="doc-row-name">
         <Link to={`/d/${doc.docId}`} className="doc-row-title">
           {doc.title}
         </Link>
+        {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={doc.visibility} through={through} />
         {showKind ? <KindChip item={doc} /> : null}
         <UnpublishedChip doc={doc} />
@@ -254,7 +266,7 @@ export function DocRow({
         <span role="cell" data-col="why">{reason}</span>
       ) : (
         <>
-          <span role="cell" data-col="owner" title={doc.ownerEmail}>{owner}</span>
+          <span role="cell" data-col="owner" title={builtIn ? undefined : doc.ownerEmail}>{owner}</span>
           <span role="cell" data-col="updated">{updated}</span>
           <span role="cell" data-col="reads" className="numeric" title={`Read ${views === 1 ? "once" : `${views} times`} by people`}>
             {views}
@@ -281,6 +293,8 @@ export function FolderRow({
   onShare,
   location,
   owner,
+  builtIn = false,
+  droppable = true,
 }: {
   folder: FolderMeta;
   menu: MenuEntry[];
@@ -288,11 +302,16 @@ export function FolderRow({
   onShare?: () => void;
   location?: string;
   owner: string;
+  /** A platform folder (SPEC §26), whose people are not the reader's to count. */
+  builtIn?: boolean;
+  /** False where this account may not file anything. */
+  droppable?: boolean;
 }) {
   const drop = useFileDrop(
     useCallback((_files: File[], picks: Promise<Pick[]>) => onFiles(picks, folder.folderId), [onFiles, folder.folderId]),
+    droppable,
   );
-  const people = `${folder.members.length} ${folder.members.length === 1 ? "person" : "people"}`;
+  const people = builtIn ? "" : `${folder.members.length} ${folder.members.length === 1 ? "person" : "people"}`;
   return (
     <div role="row" className="doc-row" data-kind="folder" data-drop-over={drop.over || undefined} {...drop.handlers}>
       <span className="doc-row-thumb" aria-hidden="true">
@@ -302,13 +321,14 @@ export function FolderRow({
         <Link to={`/folder/${folder.folderId}`} className="doc-row-title">
           {folder.name}
         </Link>
+        {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={folder.visibility} through={liveReach(folder)} />
         {folder.visibility && folder.visibility !== "private" ? (
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
       </span>
       {location !== undefined ? <span role="cell" data-col="location" title={location}>{location}</span> : null}
-      <span role="cell" data-col="owner" title={folder.ownerEmail}>{owner}</span>
+      <span role="cell" data-col="owner" title={builtIn ? undefined : folder.ownerEmail}>{owner}</span>
       <span role="cell" data-col="people" aria-colspan={2}>{people}</span>
       <span role="cell" data-col="summary">{people}</span>
       <RowMenu label={folder.name} entries={menu} />

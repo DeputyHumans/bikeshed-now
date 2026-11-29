@@ -2,9 +2,11 @@
 // The workspace never calls itself empty while it is still loading, and says when it is busy (SPEC §5, §13).
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Icon } from "../components/Icon";
 import type { DocMeta, FolderMeta } from "../types";
 
 /**
@@ -447,13 +449,30 @@ describe("dropping things that are not one document", () => {
 });
 
 describe("a folder this account is not a member of", () => {
-  it("is handed to the shared-folder page once its folders have arrived, and never before", () => {
+  it("is handed to the shared-folder page once its folders and the platform folders have arrived, and never before", async () => {
     // Before the folders land, every folder looks foreign; deciding then would
-    // send a member to the stranger's page for one frame.
+    // send a member to the stranger's page for one frame. Built in is listed
+    // on its own (SPEC §26), and nobody is a member of it but its keepers.
+    let answer!: () => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => {
+      answer = () => resolve(new Response(JSON.stringify({ builtIn: [], folders: [] }), { status: 200 }));
+    })));
     mountAt("/folder/theirs?k=key");
     expect(screen.queryByText("SHARED FOLDER")).toBeNull();
     act(() => listeners.docs?.([]));
     act(() => listeners.folders?.([]));
+    await act(async () => {});
+    expect(screen.queryByText("SHARED FOLDER")).toBeNull();
+    await act(async () => answer());
+    expect(screen.getByText("SHARED FOLDER")).toBeTruthy();
+  });
+
+  it("still goes to the shared-folder page when the platform folders cannot be listed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    mountAt("/folder/theirs?k=key");
+    act(() => listeners.docs?.([]));
+    act(() => listeners.folders?.([]));
+    await act(async () => {});
     expect(screen.getByText("SHARED FOLDER")).toBeTruthy();
   });
 
@@ -1234,14 +1253,15 @@ describe("templates in the workspace (SPEC §26)", () => {
   };
   const mine = (overrides: Partial<DocMeta>) => docMeta({ ownerEmail: "me@example.com", members: ["me@example.com"], ...overrides });
 
-  it("shows Built in by category and Used before above the person's own templates", async () => {
-    answer(CATALOGUE);
+  it("shows Used before, of this space's kind alone, above everything in the space", async () => {
+    answer({ ...CATALOGUE, usedBefore: [...CATALOGUE.usedBefore, { ...item("dana-brand", "Dana's brand", null), kind: "design" }] });
     const { container } = mount("templates");
     await land([mine({ docId: "mine-t", title: "My letter", kind: "template" })]);
     const headings = Array.from(container.querySelectorAll(".workspace-main h2, .workspace-main h3")).map((h) => h.textContent);
-    expect(headings).toEqual(["Built in", "Sell and bill", "Career", "Used before", "Your templates"]);
-    expect(within(screen.getByRole("region", { name: "Career" })).getByRole("link", { name: "CV" })).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Used before" })).getByRole("link", { name: "Cover letter" })).toBeTruthy();
+    expect(headings).toEqual(["Used before", "All templates"]);
+    const usedBefore = screen.getByRole("region", { name: "Used before" });
+    expect(Array.from(usedBefore.querySelectorAll(".doc-card-title")).map((e) => e.textContent)).toEqual(["Cover letter"]);
+    expect(screen.queryByRole("region", { name: "Built in" })).toBeNull();
     expect(screen.getByRole("link", { name: "My letter" })).toBeTruthy();
   });
 
@@ -1249,8 +1269,8 @@ describe("templates in the workspace (SPEC §26)", () => {
     answer(CATALOGUE);
     const first = mount("templates");
     await land();
-    fireEvent.click(within(screen.getByRole("region", { name: "Career" })).getByRole("button", { name: "Use this template" }));
-    expect(screen.getByRole("dialog", { name: "CV" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("region", { name: "Used before" })).getByRole("button", { name: "Use this template" }));
+    expect(screen.getByRole("dialog", { name: "Cover letter" })).toBeTruthy();
     first.unmount();
 
     render(
@@ -1307,5 +1327,151 @@ describe("templates in the workspace (SPEC §26)", () => {
     mount("recent");
     await land([mine({ docId: "plan", title: "Plan" })]);
     expect(screen.queryByRole("link", { name: "Start from a template" })).toBeNull();
+  });
+});
+
+describe("Built in, the platform folders (SPEC §26)", () => {
+  const KEY = "0123456789abcdef";
+  const pf = (folderId: string, name: string, kind: "template" | "design", ancestors: string[] = []) => ({
+    folderId, name, parentId: ancestors[ancestors.length - 1] ?? null, kind, ancestors, ...(ancestors.length ? {} : { platform: true }),
+  });
+  const ci = (id: string, title: string, kind: "template" | "design", folderId: string, extra: object = {}) => ({
+    id, title, kind, description: null, folder: null, folderId, mine: false, updatedAt: null, ...extra,
+  });
+  /** Templates ▸ Built in ▸ Career, Design systems ▸ Built in ▸ Calm: what an account granted nothing is answered. */
+  const LISTING = {
+    yours: [], shared: [], usedBefore: [],
+    folders: [pf("t-root", "Built in", "template"), pf("d-root", "Built in", "design"), pf("career", "Career", "template", ["t-root"]), pf("calm", "Calm", "design", ["d-root"])],
+    builtIn: [
+      ci("template-cv", "CV", "template", "career", { thumb: { versionId: "v2", rev: 4, cover: KEY } }),
+      ci("template-letter", "Cover letter", "template", "career"),
+      ci("editorial", "Editorial", "design", "calm"),
+    ],
+    maintains: false,
+  };
+  const answer = (listing: unknown = LISTING) =>
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url.startsWith("/template?") ? new Response(JSON.stringify(listing), { status: 200 }) : new Response("<html><body></body></html>", { status: 200 }),
+    ));
+  const land = async (docs: DocMeta[] = [], folders: FolderMeta[] = []) => {
+    act(() => listeners.folders!(folders));
+    act(() => listeners.docs!(docs));
+    await act(async () => {});
+  };
+  const rail = () => screen.getByRole("navigation", { name: "Folders" });
+  const names = (el: HTMLElement) => Array.from(el.querySelectorAll(".folder-name")).map((e) => e.textContent);
+  const section = (name: string) => within(rail()).getByRole("list", { name });
+  const listed = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll(".workspace-main .doc-card-title, .workspace-main .doc-row-title")).map((e) => e.textContent?.trim());
+  const card = (title: string) => screen.getByRole("link", { name: title }).closest(".doc-card") as HTMLElement;
+  const menuOf = (el: HTMLElement) => {
+    fireEvent.click(within(el).getByRole("button", { name: "Actions" }));
+    return screen.getAllByRole("menuitem") as HTMLButtonElement[];
+  };
+
+  /** A superadmin's own records of the same, which their listeners return because they are unioned in as approvers. */
+  const BOSS = "me@example.com";
+  const KEEPERS = { ownerEmail: "owner@example.com", members: ["owner@example.com", BOSS], editorMembers: ["owner@example.com", BOSS] };
+  const OWN_FOLDERS = [
+    folderMeta({ ...KEEPERS, folderId: "t-root", name: "Built in", kind: "template", platform: true }),
+    folderMeta({ ...KEEPERS, folderId: "career", name: "Career", kind: "template", parentId: "t-root", ancestors: ["t-root"], depth: 1 }),
+  ];
+  const OWN_CV = docMeta({ ...KEEPERS, docId: "template-cv", title: "CV", kind: "template", folderId: "career", approverMembers: [BOSS] });
+
+  it("lists Built in under Templates and Design systems, in the rail and at each root, to an account granted nothing", async () => {
+    answer();
+    const templates = mount("templates");
+    await land();
+    expect(names(section("Documents"))).toEqual(["Documents"]);
+    expect(names(section("Templates"))).toEqual(["Templates", "Built in"]);
+    expect(names(section("Design systems"))).toEqual(["Design systems", "Built in"]);
+    // Not empty: Built in is there to start from.
+    expect(listed(templates.container)).toEqual(["Built in"]);
+    expect(screen.queryByText("No templates yet")).toBeNull();
+    fireEvent.click(within(section("Templates")).getByRole("button", { name: "Expand" }));
+    expect(names(section("Templates"))).toEqual(["Templates", "Built in", "Career"]);
+    templates.unmount();
+
+    const designs = mount("designs");
+    await land();
+    expect(listed(designs.container)).toEqual(["Built in"]);
+  });
+
+  it("opens a platform folder as the workspace, never the shared-folder page: its trail, covers, Use and Send to your agent", async () => {
+    answer();
+    forkDoc.mockReturnValue(new Promise(() => {}));
+    mountAt("/folder/career");
+    await land();
+    expect(screen.queryByText("SHARED FOLDER")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Templates/Built in/Career");
+    expect(card("CV").querySelector(".doc-card-thumb img")?.getAttribute("src")).toBe(`/thumb/template-cv/v2/${KEY}/cover.jpg`);
+    expect(within(card("CV")).getByText("Built in")).toBeTruthy();
+    expect(menuOf(card("CV")).map((m) => m.textContent)).toEqual(["Use this template", "Open", "Send to your agent", "Fork"]);
+    // A fork is the forker's, at its space's root: never filed into what they do not keep.
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Fork" })));
+    expect(forkDoc).toHaveBeenLastCalledWith("template-cv", { folderId: null });
+    menuOf(card("CV"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Use this template" }));
+    expect(screen.getByRole("dialog", { name: "CV" })).toBeTruthy();
+  });
+
+  it("offers nobody who does not keep it what only its keepers may do: no Upload, Folder, Share, Move, Trash or drop", async () => {
+    answer();
+    const { container, unmount } = mountAt("/folder/career");
+    await land();
+    for (const name of ["Upload", "Folder", "Share", "Folder actions"]) expect(screen.queryByRole("button", { name }), name).toBeNull();
+    const main = container.querySelector(".workspace-main")!;
+    fireEvent.dragEnter(main, { dataTransfer: { types: ["Files"] } });
+    expect(main.hasAttribute("data-drop-over")).toBe(false);
+    unmount();
+
+    mount("templates");
+    await land();
+    const builtIn = screen.getAllByRole("link", { name: "Built in" }).map((l) => l.closest(".doc-card")).find(Boolean) as HTMLElement;
+    expect(menuOf(builtIn).map((m) => m.textContent)).toEqual(["Open"]);
+    fireEvent.dragEnter(builtIn, { dataTransfer: { types: ["Files"] } });
+    expect(builtIn.hasAttribute("data-drop-over")).toBe(false);
+  });
+
+  it("gives a superadmin who keeps them what an owner has, through their own records", async () => {
+    answer({ ...LISTING, maintains: true });
+    mountAt("/folder/career");
+    await land([OWN_CV], OWN_FOLDERS);
+    for (const name of ["Upload", "Folder", "Share"]) expect(screen.getByRole("button", { name }), name).toBeTruthy();
+    const entries = menuOf(card("CV"));
+    for (const name of ["Share…", "Rename…", "Move…", "Move to Trash"]) {
+      expect(entries.find((m) => m.textContent === name)?.disabled, name).toBe(false);
+    }
+  });
+
+  it("leaves what is built in out of a superadmin's Shared with me, and keeps what people shared", async () => {
+    answer({ ...LISTING, maintains: true });
+    const { container } = mount("shared");
+    await land([OWN_CV, docMeta({ docId: "memo", title: "Ana's memo" })], OWN_FOLDERS);
+    expect(listed(container)).toEqual(["Ana's memo"]);
+  });
+
+  it("draws an item nobody has captured in its kind's mark, as a card and as a row", async () => {
+    answer();
+    const { container } = mountAt("/folder/career");
+    await land();
+    const thumb = (el: Element | null) => el?.querySelector(".doc-card-thumb, .doc-row-thumb")?.innerHTML;
+    expect(thumb(card("Cover letter"))).toBe(renderToStaticMarkup(<Icon name="template" size={22} />));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const row = within(container.querySelector(".doc-table") as HTMLElement).getByRole("link", { name: "Cover letter" }).closest('[role="row"]');
+    expect(thumb(row)).toBe(renderToStaticMarkup(<Icon name="template" size={16} />));
+  });
+
+  it("hands the backfill everything beneath the platform folders it draws, so a superadmin's visit fills them in", async () => {
+    answer({ ...LISTING, maintains: true });
+    const handed = () => ((backfill.mock.calls[backfill.mock.calls.length - 1][0] as DocMeta[]).map((d) => d.docId)).sort();
+    const root = mountAt("/folder/t-root");
+    await land([OWN_CV], OWN_FOLDERS);
+    // Its own page holds the Career folder alone; what is in Career is handed all the same.
+    expect(handed()).toEqual(["template-cv", "template-letter"]);
+    root.unmount();
+    mount("templates");
+    await land([OWN_CV], OWN_FOLDERS);
+    expect(handed()).toEqual(["template-cv", "template-letter"]);
   });
 });

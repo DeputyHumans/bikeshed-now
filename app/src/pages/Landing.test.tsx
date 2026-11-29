@@ -148,25 +148,50 @@ describe("who gets the landing page", () => {
     expect(hero()).toBeNull();
   });
 
-  /** A folder's link opens what it reaches without an account (SPEC §17). */
-  it("shows a signed-out visitor at /templates the built-in templates, a public page, and a member their workspace", async () => {
+  /** The signed-out answer: the public platform folders and what they hold, naming nobody (SPEC §26). */
+  const PUBLIC_LISTING = {
+    builtIn: [
+      { id: "template-cv", title: "CV", kind: "template", description: null, folder: "Built in ▸ Career", folderId: "career", mine: false, updatedAt: null },
+      { id: "editorial", title: "Editorial", kind: "design", description: null, folder: "Built in ▸ Calm", folderId: "calm", mine: false, updatedAt: null },
+    ],
+    folders: [
+      { folderId: "t-root", name: "Built in", parentId: null, kind: "template", ancestors: [], platform: true },
+      { folderId: "career", name: "Career", parentId: "t-root", kind: "template", ancestors: ["t-root"] },
+      { folderId: "d-root", name: "Built in", parentId: null, kind: "design", ancestors: [], platform: true },
+      { folderId: "calm", name: "Calm", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
+    ],
+    maintains: false,
+  };
+  const answerListing = (listing: unknown = PUBLIC_LISTING) =>
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init?: RequestInit) => {
-        // The signed-out answer: the built-ins alone.
         expect(init?.method ?? "GET").toBe("GET");
-        return new Response(JSON.stringify({ builtIn: [{ id: "template-cv", title: "CV", kind: "template", description: null, folder: "Career", owner: "op@example.com", updatedAt: null }] }), { status: 200 });
+        return new Response(JSON.stringify(listing), { status: 200 });
       }),
     );
+
+  /** A folder's link opens what it reaches without an account (SPEC §17). */
+  it("shows a signed-out visitor at /templates the public platform tree, as the workspace draws it, and a member their workspace", async () => {
+    answerListing();
     try {
       auth.gate = "signed_out";
       const { unmount } = renderAt("/templates");
       await act(async () => {});
       expect(screen.getByRole("heading", { level: 1, name: "Templates" })).toBeTruthy();
-      expect(screen.getByRole("region", { name: "Career" })).toBeTruthy();
       expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
+      // Its folders, one level at a time, each with the trail from its space.
+      expect(screen.queryByRole("link", { name: "Calm" })).toBeNull();
+      fireEvent.click(screen.getByRole("link", { name: "Built in" }));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("link", { name: "Career" }));
+      await act(async () => {});
+      expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Templates/Built in/Career");
+      expect(screen.queryByText("SHARED FOLDER")).toBeNull();
       // Use goes through sign-up, and comes back to the panel.
-      fireEvent.click(screen.getByRole("button", { name: "Use this template" }));
+      const cv = screen.getByRole("link", { name: "CV" }).closest(".doc-card") as HTMLElement;
+      expect(within(cv).getByRole("button", { name: "Send CV to your agent" })).toBeTruthy();
+      fireEvent.click(within(cv).getByRole("button", { name: "Use this template" }));
       expect(screen.getByText("SIGN-IN SCREEN")).toBeTruthy();
       unmount();
 
@@ -179,12 +204,39 @@ describe("who gets the landing page", () => {
     }
   });
 
-  it("hands a signed-out visitor at /folder/f1 to the shared-folder page, which decides", () => {
-    auth.gate = "signed_out";
-    renderAt("/folder/f1?k=key");
-    expect(screen.getByText("SHARED FOLDER")).toBeDefined();
-    expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
-    expect(hero()).toBeNull();
+  it("shows a signed-out visitor at /designs the public design systems the same way, with no Use", async () => {
+    answerListing();
+    try {
+      auth.gate = "signed_out";
+      renderAt("/designs");
+      await act(async () => {});
+      expect(screen.getByRole("heading", { level: 1, name: "Design systems" })).toBeTruthy();
+      expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
+      fireEvent.click(screen.getByRole("link", { name: "Built in" }));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("link", { name: "Calm" }));
+      await act(async () => {});
+      expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Design systems/Built in/Calm");
+      expect(screen.getByRole("link", { name: "Editorial" }).getAttribute("href")).toBe("/d/editorial");
+      expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hands a signed-out visitor at /folder/f1 to the shared-folder page once the platform folders say it is none of theirs", async () => {
+    answerListing();
+    try {
+      auth.gate = "signed_out";
+      renderAt("/folder/f1?k=key");
+      expect(screen.queryByText("SHARED FOLDER")).toBeNull();
+      await act(async () => {});
+      expect(screen.getByText("SHARED FOLDER")).toBeDefined();
+      expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
+      expect(hero()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows the spinner, not the landing page, while the gate is loading", () => {
@@ -436,6 +488,24 @@ describe("Start from a template", () => {
     expect(within(section).getByRole("link", { name: "See all templates" }).getAttribute("href")).toBe("/templates");
     fireEvent.click(within(section).getAllByRole("button", { name: "Make it here" })[0]);
     expect(screen.getByTestId("where").textContent).toBe(`/signup?next=${encodeURIComponent("/templates?use=template-invoice")}`);
+  });
+
+  it("picks the four by their catalogue ids, so a rename in its folder keeps one and a namesake is not taken", async () => {
+    answer([
+      builtIn("Bill a client", "template-invoice"),
+      builtIn("Invoice", "someone-elses-invoice"),
+      builtIn("Pitch deck"),
+      builtIn("Client proposal"),
+      builtIn("Agent work report"),
+    ]);
+    mountLanding();
+    await act(async () => {});
+    expect(Array.from(row()!.querySelectorAll(".doc-card-title")).map((e) => e.textContent)).toEqual([
+      "Bill a client",
+      "Client proposal",
+      "Pitch deck",
+      "Agent work report",
+    ]);
   });
 });
 
