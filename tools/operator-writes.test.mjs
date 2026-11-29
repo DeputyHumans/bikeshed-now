@@ -117,6 +117,28 @@ test('operator replacement advances its live epoch, clears the captured draft an
   assert.deepEqual(store.get('public/d'), { currentVersion: 'v2', liveEpoch: current.liveEpoch, title: 'document', slug: 'd', trusted: true, entry: 'index.html', format: 'markdown', sourceEntry: 'index.md', fileCount: 2, publishedAt: null, marking: { enabled: true, label: 'Internal', footer: '' } });
 });
 
+test('an operator publish keeps the mirror a public folder gives a private document, and repoints it', async () => {
+  // Built-ins live in public platform folders (SPEC §26): deleting this row
+  // would take a template out of every reader's reach on its next publish.
+  const { db, store } = fakeFirestore({
+    'docs/d': { ...node, visibility: 'private', folderId: 'f', liveEpoch: 'old-epoch' },
+    'docs/d/versions/v1': { contentHash: 'old' },
+    'public/d': { currentVersion: 'v1', liveEpoch: 'old-epoch', visibility: 'public', viaFolder: true },
+  });
+  await commitOperatorVersion(db, db.doc('docs/d'), input('new', 'new'), null);
+  const mirror = store.get('public/d');
+  assert.ok(mirror, 'the folder\'s mirror was deleted');
+  assert.deepEqual([mirror.currentVersion, mirror.viaFolder, mirror.liveEpoch], ['v2', true, store.get('docs/d').liveEpoch]);
+  // A row left behind by a document that is no longer public at all still goes.
+  const stale = fakeFirestore({
+    'docs/d': { ...node, visibility: 'private' },
+    'docs/d/versions/v1': { contentHash: 'old' },
+    'public/d': { currentVersion: 'v1', visibility: 'public' },
+  });
+  await commitOperatorVersion(stale.db, stale.db.doc('docs/d'), input('new', 'new'), null);
+  assert.equal(stale.store.get('public/d'), undefined);
+});
+
 test('operator retry captures the epoch and draft of the transaction that actually wins', async () => {
   const { db, store } = fakeFirestore({ 'docs/d': { ...node, liveEpoch: 'before', draft: { storagePrefix: 'docs/d/bundles/before' } }, 'docs/d/versions/v1': { contentHash: 'old' } });
   const transaction = db.runTransaction.bind(db);

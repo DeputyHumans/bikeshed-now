@@ -117,7 +117,10 @@ export async function commitOperatorVersion(db, docRef, input, timestamp, delete
       ...input.version, versionId, label: input.label ?? versionId,
       parentVersion: current.currentVersion ?? null, publishedAt: timestamp,
     });
-    if (current.visibility === 'public') {
+    // Public on its own, or through a public folder above it (SPEC §13): either
+    // way readers follow the row to the new version. Only a row that neither
+    // explains any more is stale, and goes.
+    if (current.visibility === 'public' || (projection.exists && projection.data()?.viaFolder === true)) {
       tx.update(publicRef, {
         title: input.title, slug: input.slug, trusted: true, currentVersion: versionId, liveEpoch,
         entry: input.version.entry ?? 'index.html', format: input.version.format === 'markdown' ? 'markdown' : 'html',

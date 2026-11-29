@@ -27,6 +27,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Fixed
 
 - **A "Make private after" date can be typed.** Typing its year, the field sent a date in year 2 at the first digit, the server refused it, and the field emptied before the year was finished. It now waits until the date is in the future; the calendar picker worked all along.
+- **An operator publish keeps a public folder's reach.** `scripts/publish.mjs` deleted the public row of a document that is public only through its folder, so its next version was out of reach of readers outside the folder until something else rewrote it. The row now follows the new version.
 - **Enter makes a paragraph in a Markdown document.** In Chrome, a line typed after Enter in the editor was a `<div>`, which reached the saved Markdown as a line of raw HTML. On a Markdown document, and on any file edited as Markdown, Enter now makes a paragraph. HTML documents are edited as before.
 
 ### Changed
