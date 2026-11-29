@@ -356,7 +356,7 @@ scenario("A22.2 connect: DCR gives a bsdcr_ id; /connect opened signed out strip
 
     assert.deepEqual(await card.locator(".connect-list:not(.connect-list-not) li").allTextContents(), [
       "Read what you can read", "Publish, revise and rename documents", "Comment, reply, suggest edits and resolve threads",
-      "Accept or reject suggested edits where you can, and save them as a new version", "Create folders and file documents in them",
+      "Accept or reject suggested edits where you can, and save them as a new version", "Create folders and file documents in them, and set the design of folders you can edit",
       "Manage sharing on documents and folders you own, sending invitations to new readers",
       "Change visibility, open editing and expiry on documents you own, and visibility and expiry on folders you own",
       "Rename folders you can edit, and move documents and folders you own", "Move documents and folders you own to the Trash, and restore them",

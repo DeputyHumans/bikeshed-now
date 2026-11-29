@@ -68,7 +68,7 @@ const SPEC_TOOLS = Object.freeze([
   "list_documents", "list_versions", "get_document", "publish_document", "fork_document", "get_lineage", "update_document", "commit_draft",
   "suggest_edit", "revise_suggestion", "withdraw_suggestion", "accept_suggestion", "reject_suggestion", "list_folders",
   "get_folder", "create_folder", "move_document", "rename_document", "get_comments", "get_changes", "add_comment",
-  "reply_to_comment", "resolve_thread", "reopen_thread",
+  "reply_to_comment", "resolve_thread", "reopen_thread", "list_templates", "set_folder_design",
 ]);
 /** Required argument names are the public protocol, independent of tools/list's own declarations. */
 const REQUIRED_ARGS = Object.freeze({
@@ -89,9 +89,9 @@ const REQUIRED_ARGS = Object.freeze({
   "get_document": [
     "id"
   ],
+  // content is optional: with `template` and no content it is the template's unpublished copy (SPEC §26).
   "publish_document": [
-    "title",
-    "content"
+    "title"
   ],
   "fork_document": [
     "id"
@@ -163,7 +163,9 @@ const REQUIRED_ARGS = Object.freeze({
   "reopen_thread": [
     "id",
     "threadId"
-  ]
+  ],
+  list_templates: [],
+  set_folder_design: ["folder", "design"],
 });
 const EXTRA_KEY_TOOLS = ["fork_document", "get_lineage", "revise_suggestion", "withdraw_suggestion"];
 
@@ -412,7 +414,7 @@ function filler(n, title) {
   return head + body.slice(0, room) + tail;
 }
 
-const ROW_KEYS = ["expiresAt", "filedIn", "forked", "forks", "format", "id", "owner", "title", "updatedAt", "version", "visibility"];
+const ROW_KEYS = ["expiresAt", "filedIn", "forked", "forks", "format", "id", "owner", "space", "title", "updatedAt", "version", "visibility"];
 
 scenario("A20.2.list_documents lists the caller's documents newest first as metadata only, pages by nextCursor to a null cursor, and never lists a document of somebody else's", {
   tiers: BOTH,
@@ -432,7 +434,7 @@ scenario("A20.2.list_documents lists the caller's documents newest first as meta
   const row = (id) => all.documents.find((r) => r.id === id);
   assert.deepEqual(
     { ...row(d2.id), updatedAt: typeof row(d2.id).updatedAt },
-    { id: d2.id, title: d2.title, version: "v1", format: "markdown", visibility: "private", expiresAt: null, owner: o.email, forked: false, forks: 0, filedIn: null, updatedAt: "string" },
+    { id: d2.id, title: d2.title, space: "Documents", version: "v1", format: "markdown", visibility: "private", expiresAt: null, owner: o.email, forked: false, forks: 0, filedIn: null, updatedAt: "string" },
     "a Markdown document's row",
   );
   assert.equal(row(d1.id).format, "html", "an HTML document's row says html");
@@ -881,8 +883,8 @@ scenario("A20.2.list_folders lists every folder the caller can see with its whol
     r,
     {
       folders: [
-        { id: parent, name: pn, parent: null, path: pn, canWrite: true, readers: 1, shared: false },
-        { id: child, name: "Child", parent, path: `${pn}/Child`, canWrite: true, readers: 1, shared: false },
+        { id: parent, name: pn, parent: null, path: pn, canWrite: true, readers: 1, shared: false, space: "Documents" },
+        { id: child, name: "Child", parent, path: `${pn}/Child`, canWrite: true, readers: 1, shared: false, space: "Documents" },
       ],
       truncated: false,
     },
@@ -1230,7 +1232,7 @@ scenario("A20.3 a missing or empty required argument is a tool error naming exac
   const unprobed = requiring.filter((n) => !sent.some((x) => x.startsWith(`${n} `)));
   if (target.kind === "local") assert.deepEqual(unprobed, [], "every tool that requires an argument was probed");
   else ctx.step(`not probed on ${target.kind} (the guard needs a run document's id): ${unprobed.join(", ")}`);
-  assert.equal(requiring.length, 33, `tools that require an argument: ${requiring.join(", ")}`);
+  assert.equal(requiring.length, 34, `tools that require an argument: ${requiring.join(", ")}`);
   const doc = await record(d.id);
   assert.deepEqual({ version: doc?.currentVersion, title: doc?.title }, { version: "v1", title: d.title }, "no probe changed the document");
 
