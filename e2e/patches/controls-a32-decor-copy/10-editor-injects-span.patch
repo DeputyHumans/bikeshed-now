@@ -1,0 +1,10 @@
+--- a/app/src/viewer/useInlineEditor.ts
++++ b/app/src/viewer/useInlineEditor.ts
+@@ -230,6 +230,7 @@
+     bodyAttributes.current = authored;
+     body.setAttribute("contenteditable", readyRef.current ? "true" : "false");
+     body.setAttribute("spellcheck", "true");
++    body.querySelector("h1")?.insertAdjacentHTML("beforeend", '<span class="bshd-control" contenteditable="false"></span>');
+     markGeneratedContainers(doc);
+     if (sourceLabelRef.current) markSourceLabel(doc, sourceLabelRef.current);
+     // A shared-document join can adopt the body after this effect ran. Keep

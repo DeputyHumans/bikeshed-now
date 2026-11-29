@@ -1,0 +1,13 @@
+{
+  "oracle": "DECOR on a copy's first publish from the browser",
+  "what": "the editor puts a span of ours (a bshd- class, contenteditable) into the page it edits, unmarked, so it reaches the copy's v1",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.1 the Use panel's preview runs nothing; Use with a title and a shared Documents folder opens the editor on a copy only its owner can see (the member's folder never draws it, its address is Not here); typed and published it is v1, labelled so, passes DECOR, BODYATTR and REHASH, and the member reads it; Details tells the owner Made from, the member nothing",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^DECOR: decoration in v1"
+  }
+}

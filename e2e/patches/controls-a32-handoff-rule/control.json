@@ -1,0 +1,13 @@
+{
+  "oracle": "A32.7 a hand-off ends with AGENTS_RULE",
+  "what": "agentHandoff leaves out the AGENTS.md rule, so an agent handed a document is not told to read its instructions first",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.7 Send to your agent on a document the person can only read copies its address, a reader's instructions and the AGENTS.md rule word for word, and says it was copied",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the hand-off text"
+  }
+}

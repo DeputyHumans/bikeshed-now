@@ -1,0 +1,13 @@
+{
+  "oracle": "A32.2 Use signed out comes back to the Use panel",
+  "what": "signUpToUse sends a signed-out visitor to /signup with no next, so signing in forgets the template",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.2 signed out, /templates lists a built-in template, and its Use goes through sign-up and comes back to the Use panel for that template",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^Use travels through /signup\\?next= to the panel for this template"
+  }
+}

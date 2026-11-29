@@ -1,0 +1,13 @@
+{
+  "oracle": "A32.3 an open thread holds Design…'s Apply",
+  "what": "the Design… dialog's Apply ignores what the review holds, so a restyle can be pressed while a thread on the current version is open",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.3 Design… on a Markdown document previews it in the owner's design system in a frame that runs nothing; Apply publishes v2 noted Design: <title> v1; an open thread on the current version disables Apply and the dialog says the review is waiting",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^an open thread holds the restyle"
+  }
+}

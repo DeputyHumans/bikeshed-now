@@ -1,0 +1,11 @@
+--- a/app/src/pages/DocViewer.tsx
++++ b/app/src/pages/DocViewer.tsx
+@@ -398,7 +398,7 @@
+   const pageWearsDesign = useMemo(() => wearsDesign(frame.doc), [frame.doc, frame.epoch]);
+   const binding = useBinding(
+     docId,
+-    signedIn && isDocEditor && kind !== "design" && (pageWearsDesign || dialog === "details" || dialog === "design"),
++    signedIn && kind !== "design" && (pageWearsDesign || dialog === "details" || dialog === "design"),
+     headVersion,
+   );
+   const madeFrom = useMadeFrom(binding?.template, dialog === "details" && isOwner);

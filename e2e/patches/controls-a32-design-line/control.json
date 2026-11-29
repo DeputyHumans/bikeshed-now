@@ -1,0 +1,13 @@
+{
+  "oracle": "A32.6 a one-token save of DESIGN.md changes that line alone",
+  "what": "htmlToSource writes a blank line of its own after the front matter, so saving a one-token change rewrites more of DESIGN.md than the edit",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.6 instructions for agents added in the source editor are a new version whose AGENTS.md holds what was typed and nothing of ours, which a reader sees read-only; a design's DESIGN.md opens with its Tokens label on screen, and a one-token change saved changes that line and nothing else",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^a one-token save changed more of DESIGN.md than its line"
+  }
+}

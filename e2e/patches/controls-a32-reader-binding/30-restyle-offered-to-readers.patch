@@ -1,0 +1,11 @@
+--- a/app/src/designs.ts
++++ b/app/src/designs.ts
+@@ -151,7 +151,7 @@
+   unpublished: boolean;
+   reading: boolean;
+ }): boolean {
+-  return Boolean(r.design?.outOfDate && r.design.available && r.editor && r.canWrite && !r.unpublished && r.reading);
++  return Boolean(r.design?.outOfDate && r.design.available && r.canWrite && !r.unpublished && r.reading);
+ }
+ 
+ // --- What wears one -----------------------------------------------------------------

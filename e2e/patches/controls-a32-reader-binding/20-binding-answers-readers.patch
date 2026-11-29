@@ -1,0 +1,11 @@
+--- a/functions/src/endpoints/design.ts
++++ b/functions/src/endpoints/design.ts
+@@ -57,7 +57,7 @@
+ 
+   if (op === "binding") {
+     // The design is its owner's and editors' to see; the template it came from, its owner's alone (§26).
+-    if (!isDocEditor(data, caller.uid, caller.emailLower)) {
++    if (!(await loadReadAccess(db(), data, caller, proof))) {
+       res.status(refusal(data, caller, proof)).end();
+       return;
+     }

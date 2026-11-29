@@ -1,0 +1,11 @@
+--- a/functions/src/lib/design/sourcefile.ts
++++ b/functions/src/lib/design/sourcefile.ts
+@@ -57,7 +57,7 @@
+   if (!edited || !untouched) return markdown;
+   const yaml = edited.yaml === untouched.yaml ? frontMatter : edited.yaml;
+   const body = edited.body === untouched.body ? originalBody : `\n${edited.body}`;
+-  return `---\n${yaml}\n---\n${body}`;
++  return `---\n${yaml}\n---\n\n${body}`;
+ }
+ 
+ /** The YAML block the front matter was shown as, and the Markdown after it. */

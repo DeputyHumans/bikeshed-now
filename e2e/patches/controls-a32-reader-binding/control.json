@@ -1,0 +1,13 @@
+{
+  "oracle": "A32.4 the restyle notice is its editors' alone",
+  "what": "the viewer asks what a document wears for any signed-in reader, POST /design op binding answers anyone who can read it, and the restyle offer forgets it is an editor's, so a reader is told the design was updated",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.4 a design system's new version with a note: an editor of a document wearing it sees <title> design updated: <note>. with Restyle; a reader of it never does",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the restyle notice is its editors' alone"
+  }
+}

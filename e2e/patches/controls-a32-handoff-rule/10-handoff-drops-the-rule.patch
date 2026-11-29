@@ -1,0 +1,11 @@
+--- a/app/src/agent/handoff.ts
++++ b/app/src/agent/handoff.ts
+@@ -109,8 +109,6 @@
+     "",
+     "To connect to Bikeshed:",
+     ...connectLines(origin),
+-    "",
+-    AGENTS_RULE,
+   ].join("\n");
+ }
+ 

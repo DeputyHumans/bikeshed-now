@@ -1,0 +1,11 @@
+--- a/app/src/components/DesignDialog.tsx
++++ b/app/src/components/DesignDialog.tsx
+@@ -148,7 +148,7 @@
+             <button
+               type="button"
+               className="btn btn-primary"
+-              disabled={busy || chosen === undefined || unchanged || held !== null}
++              disabled={busy || chosen === undefined || unchanged}
+               aria-busy={busy}
+               onClick={() => void apply()}
+             >

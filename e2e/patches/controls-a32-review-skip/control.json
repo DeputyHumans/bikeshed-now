@@ -1,0 +1,13 @@
+{
+  "oracle": "A32.5 Folder design…'s restyle names what the review holds",
+  "what": "restyleDocument counts open threads on v0 instead of the version it restyles, so the folder's restyle runs on the document under review too",
+  "target": {
+    "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
+    "case": "A32.5 Folder design… on a Documents folder of two Markdown documents, one with an open thread: the restyle runs on one and names the other as skipped for the review",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the restyle runs on one, and the one held by its review is named"
+  }
+}
