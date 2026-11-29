@@ -130,6 +130,15 @@ test("a superadmin manages a platform folder and what is in it as its owner does
   await assert.rejects(trashDocument(ctx(db, SUPER), "theirs"), { status: 403 });
 });
 
+test("a built-in is listed once, under Built in, even to the keeper who owns it", async () => {
+  // A superadmin owns and keeps the catalogue: it came back under Yours too,
+  // so an agent saw every built-in twice.
+  const { db } = world();
+  const c = await listCatalogue(db, OP);
+  assert.deepEqual(c.builtIn.map((i) => i.id).sort(), ["cv", "house", "letter"]);
+  assert.deepEqual([...c.yours, ...c.shared].map((i) => i.id).filter((id) => ["cv", "house", "letter"].includes(id)), []);
+});
+
 test("what the platform folders hold is listed whole, past the 50 each other list stops at", async () => {
   // The app draws the Built in folders from this list: a cut would hide a
   // built-in from everyone but its keepers, and say nothing.

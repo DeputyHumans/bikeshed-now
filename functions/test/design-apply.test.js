@@ -374,7 +374,7 @@ test("a design whose effects or graphics fail their checks cannot be applied, as
     files: [{ path: "effects.css", content: ':root { --pattern: url("https://evil.example/p.svg"); }' }],
   });
   assert.ok(effects.checks.findings.some((f) => f.rule === "bikeshed/effects" && f.severity === "error"), JSON.stringify(effects.checks));
-  await assert.rejects(w.call("publish_document", { title: "Q3", content: MEMO, design: "leaky" }), /must be fixed before it can be applied/);
+  await assert.rejects(w.call("publish_document", { title: "Q3", content: MEMO, design: "leaky" }), /must be fixed before it can be applied\. Its page, \/d\/leaky, lists them under Checks/);
   const graphics = await w.call("publish_document", {
     title: "Scripted",
     content: GLOSSY.replace("name: Glossy", "name: Scripted"),

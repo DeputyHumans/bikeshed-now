@@ -95,7 +95,9 @@ export async function listCatalogue(
     const mine = await Promise.all(
       kinds.map((k) => db.collection("docs").where("members", "array-contains", caller.emailLower).where("kind", "==", k).get()),
     );
-    own = mine.flatMap((q) => q.docs).filter(keep);
+    // A built-in is listed once, under Built in, even to the keeper who owns it (§26).
+    const builtInIds = new Set(builtIn.map((s) => s.id));
+    own = mine.flatMap((q) => q.docs).filter((s) => keep(s) && !builtInIds.has(s.id));
     const account = (await db.collection("users").doc(caller.uid).get()).data();
     const ids = Array.isArray(account?.templatesUsed) ? (account.templatesUsed as unknown[]).filter((x): x is string => typeof x === "string").slice(-CATALOGUE_LIMIT) : [];
     const seen = new Set([...own, ...builtIn].map((s) => s.id));

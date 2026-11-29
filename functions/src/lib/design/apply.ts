@@ -61,7 +61,7 @@ export async function readDesign(db: Db, caller: Caller, id: unknown, k: string 
   if (!v || !isDesignVersion(v)) return { status: 409, error: `"${String(data.title ?? designId)}" has no compiled version` };
   const made = v.design as { errors?: unknown; name?: unknown };
   if (typeof made.errors === "number" && made.errors > 0) {
-    return { status: 409, error: `${String(data.title ?? designId)} has ${made.errors} check${made.errors === 1 ? "" : "s"} that must be fixed before it can be applied: open it to see them` };
+    return { status: 409, error: `${String(data.title ?? designId)} has ${made.errors} check${made.errors === 1 ? "" : "s"} that must be fixed before it can be applied. Its page, /d/${designId}, lists them under Checks, and get_document with path "index.html" reads that page; its editor fixes them and publishes again, and that result's checks say what is left` };
   }
   const files = storedFiles(designId, v).filter((f) => f.rel.startsWith(`${DESIGN_DIR}/`));
   if (!files.some((f) => f.rel === DESIGN_STYLESHEET)) return { status: 409, error: `"${String(data.title ?? designId)}" has no compiled stylesheet` };
