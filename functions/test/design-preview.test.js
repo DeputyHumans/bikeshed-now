@@ -134,14 +134,16 @@ test("the page keeps a pattern off the words, an ornament off the rule, a drop c
   assert.match(css, /@media \(prefers-color-scheme: dark\) \{ #scheme-auto:checked ~ main \.hero:not\(\.paper\) \{ box-shadow: inset 0 0 0 1px /);
 });
 
-test("without a logo the specimen draws none; with one for its brand ground it draws that; an ornament only when set", async () => {
+test("without a logo the specimen draws none; with one for its brand ground it draws that; an ornament once, under the title", async () => {
   const none = await preview({ "logo/acme.svg": null });
   assert.doesNotMatch(specimenOf(none.html), /class="mark/);
   assert.doesNotMatch(specimenOf(none.html), /class="ornament"/);
   const onPrimary = await preview({ "logo/acme-white.svg": "<svg/>", "effects.css": ':root { --logo-on-primary: url("logo/acme-white.svg"); --ornament: url("logo/acme.svg"); }' });
   assert.deepEqual(onPrimary.compiled.findings.filter((f) => f.severity === "error"), []);
   assert.match(specimenOf(onPrimary.html), /<div class="mark on-primary" role="img" aria-label="Acme sample logo"><\/div>/);
-  assert.match(specimenOf(onPrimary.html), /<div class="ornament" role="presentation"><\/div>/);
+  // The ornament is drawn under the title, and never a second time at the foot of the figure card, where it read as one more bar.
+  assert.doesNotMatch(specimenOf(onPrimary.html), /class="ornament"/);
+  assert.match(styleOf(onPrimary.html), /\.hero h1::after \{[^}]*background: var\(--ornament\)/);
   assert.match(onPrimary.html, /<td><code>--logo-on-primary<\/code><\/td><td><code>url\("graphics\/logo\/acme-white\.svg"\)<\/code>/, "the effects it sets are listed");
   assert.match(none.html, /No effects layer: flat surfaces/);
 });

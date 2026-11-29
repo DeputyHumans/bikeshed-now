@@ -78,7 +78,6 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 /* A glow lights the figure's own letters, as a template's does, never a pill round it; and one edge to a card, never a border and a ring. */
 @container not style(--shadow-2: none) { .card { border-color: transparent; } }
 .card p { margin: 0; }
-.ornament { height: 24px; margin: 16px 0 0; background: var(--ornament) center / contain no-repeat; }
 .problems { margin: 16px 0 0; padding: 12px 16px; border-left: 3px solid var(--color-error); background: var(--color-surface-variant); }
 .uses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 20px; align-items: start; }
 .use { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -358,7 +357,7 @@ function hero(c: CompiledDesign, name: string, purpose: string | null, problems:
   return [
     `<section id="design-specimen" class="specimen">`,
     `<div class="hero${paper ? " paper" : ""}"><div>${opening}<h1>${escapeText(name)}</h1>${lead ? `<p class="lead">${escapeText(lead)}</p>` : ""}</div>`,
-    `<div class="card"><p class="label">${escapeText(s.figureLabel)}</p><p class="figure">${escapeText(s.figure)}</p><p>${escapeText(s.tagline)}</p>${set("--ornament") ? `<div class="ornament" role="presentation"></div>` : ""}</div></div>`,
+    `<div class="card"><p class="label">${escapeText(s.figureLabel)}</p><p class="figure">${escapeText(s.figure)}</p><p>${escapeText(s.tagline)}</p></div></div>`,
     problems ? `<p class="problems" role="note"><a href="#checks">This design has ${problems} ${problems === 1 ? "problem" : "problems"} to fix before it can be applied.</a> The details are below.</p>` : "",
     `</section>`,
   ].join("");
