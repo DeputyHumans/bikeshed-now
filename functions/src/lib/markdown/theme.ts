@@ -58,7 +58,16 @@ h1, h2, h3, h4, h5, h6 {
   text-wrap: balance;
 }
 section > :first-child { margin-top: 0; }
-h1 { font: var(--type-headline-lg, 650 2.1rem/1.25 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); letter-spacing: var(--tracking-headline-lg, -0.021em); }
+h1 { font: var(--type-headline-lg, 650 2.1rem/1.25 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); letter-spacing: var(--tracking-headline-lg, -0.021em); text-transform: var(--display-case, none); }
+main > section:first-child > h1:first-child::after {
+  content: "";
+  display: block;
+  width: 3.5rem;
+  height: max(3px, var(--rule-weight, 1px));
+  margin-top: 0.4em;
+  border-radius: var(--radius-full, 9999px);
+  background: var(--gradient-brand, var(--color-primary, #3c30b0));
+}
 h2 { font-size: var(--text-headline-md, 1.55rem); line-height: var(--leading-headline-md, 1.25); }
 h3 { font-size: var(--text-title-lg, 1.25rem); line-height: var(--leading-title-lg, 1.3); }
 h4, h5, h6 { font-size: var(--text-title-md, 1.05rem); }
@@ -72,9 +81,14 @@ li > ul, li > ol { margin: 0.3em 0; }
 li.task-list-item { list-style: none; margin-left: -1.4em; }
 li.task-list-item input { margin-right: 0.5em; accent-color: var(--color-primary, auto); }
 blockquote {
-  padding: 0.1em 0 0.1em 1.1em;
-  border-left: 3px solid var(--color-outline, rgba(26, 26, 38, 0.18));
+  padding: 0.7em 1.1em;
+  border-left: 3px solid var(--color-primary, #3c30b0);
+  border-radius: var(--radius-sm, 4px);
   color: var(--color-on-surface-variant, #55526b);
+  background: var(--surface-raised, var(--color-surface, #ffffff));
+  box-shadow: var(--shadow-1, none);
+  -webkit-backdrop-filter: var(--backdrop, none);
+  backdrop-filter: var(--backdrop, none);
 }
 blockquote > :last-child { margin-bottom: 0; }
 code, kbd, samp, pre {
@@ -94,9 +108,16 @@ pre {
   background: var(--color-surface-variant, #f4f3f8);
   border: 1px solid var(--color-outline, rgba(26, 26, 38, 0.1));
   line-height: 1.5;
+  box-shadow: var(--shadow-1, none);
 }
 pre code { background: none; border: 0; padding: 0; }
-hr { border: 0; border-top: 1px solid var(--color-outline, rgba(26, 26, 38, 0.14)); margin: 2.2em 0; }
+/* A rule is the design's ornament, when it has one, over a line of the design's weight and style. */
+hr {
+  height: 1.4em;
+  border: 0;
+  margin: 1.8em 0;
+  background: var(--ornament, none) center / auto 100% no-repeat, linear-gradient(var(--color-outline, rgba(26, 26, 38, 0.14)), var(--color-outline, rgba(26, 26, 38, 0.14))) center / 100% var(--rule-weight, 1px) no-repeat;
+}
 table { border-collapse: collapse; width: 100%; font-size: 0.95em; font-variant-numeric: tabular-nums; }
 th, td {
   padding: 0.5em 0.7em;
@@ -104,20 +125,37 @@ th, td {
   text-align: left;
   vertical-align: top;
 }
-th { background: var(--color-surface-variant, #f4f3f8); font-weight: 650; }
+th { background: var(--gradient-surface, var(--color-surface-variant, #f4f3f8)); font-weight: 650; }
 img { max-width: 100%; height: auto; }
 del { color: var(--color-on-surface-variant, #55526b); }
 
+/* A page carries its own margin, so the dialog's margin setting does not
+   matter, and the browser's own URL and date lines have no room (SPEC §25). */
+@page { size: letter; margin: 0; }
 @media print {
-  body { padding: 0; font-size: 11pt; }
+  body {
+    padding: 0.75in 0.8in;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  main { max-width: none; }
+  main > section { animation: none; }
   a { color: inherit; }
-  pre, blockquote, table { break-inside: avoid; }
-  /* A code block scrolls on screen; on paper whatever overflows is cut off, so it wraps. */
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  blockquote, tr { break-inside: avoid; }
+  /* A long table or code block breaks where the page does, a table between its rows with its header on each page, rather than jumping whole to the next page and leaving this one half empty. */
+  thead { display: table-header-group; }
+  /* A code block scrolls on screen; on paper whatever overflows is cut off, so it wraps, and keeps four lines together at either end of a break. */
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; orphans: 4; widows: 4; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
 }
 
-@media (max-width: 600px) {
+/* Sections come in with the design's motion, on screen, for those who have not asked for less. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  main > section { animation: var(--motion-enter, none); }
+}
+
+/* Screen only: Chrome lays a printed Letter page out at about 740px wide. */
+@media screen and (max-width: 600px) {
   body { padding: 28px 18px 64px; font-size: 16px; }
   h1 { font-size: calc(var(--text-headline-lg, 2.1rem) * 0.82); }
   h2 { font-size: calc(var(--text-headline-md, 1.55rem) * 0.87); }

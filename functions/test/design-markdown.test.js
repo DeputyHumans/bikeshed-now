@@ -90,8 +90,35 @@ test("a designed page prints from its first page", () => {
   // pushed whole past page one, which prints blank (measured in Chromium).
   const print = /@media print \{([\s\S]*?)\n\}/.exec(MARKDOWN_DESIGN_THEME_CSS)[1];
   const avoided = [...print.matchAll(/([^{}]+)\{[^}]*break-inside:\s*avoid/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
-  assert.ok(avoided.includes("table") && avoided.includes("pre"), "tables and code still stay whole");
+  assert.ok(avoided.includes("tr") && !avoided.includes("table") && !avoided.includes("pre"), "rows stay whole; a long table or code block breaks with the page (a whole one left half a page empty, measured)");
+  assert.match(print, /pre \{[^}]*orphans: 4; widows: 4;/, "a code block keeps four lines at either end of a break");
+  assert.match(print, /thead \{ display: table-header-group; \}/, "its header repeats on each page");
   assert.ok(!avoided.includes("section"), "but never a section");
   // On paper an overflowing code block is cut off: a command lost its last flag.
   assert.match(print, /pre\s*\{[^}]*white-space:\s*pre-wrap/, "code wraps on paper");
+});
+
+test("a designed page is the templates' page on paper: its own margin on every page, the design's type, no motion", () => {
+  // The margin is the body's padding, repeated on each page it breaks across
+  // (measured in Chromium: 0.07in at the top of page two without it), so the
+  // print dialog's margin setting does not matter and its URL and date lines
+  // have no room.
+  assert.match(MARKDOWN_DESIGN_THEME_CSS, /^@page \{ size: letter; margin: 0; \}$/m);
+  const print = /@media print \{([\s\S]*?)\n\}/.exec(MARKDOWN_DESIGN_THEME_CSS)[1];
+  assert.match(print, /body \{[^}]*padding: 0\.75in 0\.8in;[^}]*box-decoration-break: clone;/);
+  // The design's print block sets the type in points: a fixed size here would
+  // shrink Accessible's large type on paper.
+  assert.doesNotMatch(print, /font-size:\s*\d/, "a fixed print size overrides the design's");
+  assert.match(print, /main > section \{ animation: none; \}/);
+  // Motion only on screen, for those who have not asked for less.
+  assert.match(MARKDOWN_DESIGN_THEME_CSS, /@media screen and \(prefers-reduced-motion: no-preference\) \{\s*main > section \{ animation: var\(--motion-enter, none\); \}/);
+  // Every width rule says screen: Chrome lays a printed Letter page out about 740px wide.
+  for (const m of MARKDOWN_DESIGN_THEME_CSS.matchAll(/@media ([^{]*width[^{]*)\{/g)) assert.match(m[1], /\bscreen\b/, m[1]);
+});
+
+test("the default theme, for a page that wears no design, is unchanged by any of it", () => {
+  const { MARKDOWN_THEME_CSS } = require("../lib/lib/markdown/theme.js");
+  for (const added of ["@page", "box-decoration-break", "--motion-enter", "--gradient-brand", "--ornament", "--surface-raised"]) {
+    assert.ok(!MARKDOWN_THEME_CSS.includes(added), `${added} reached the default theme`);
+  }
 });
