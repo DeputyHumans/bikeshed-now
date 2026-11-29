@@ -259,21 +259,52 @@ export const E2E_SUPERADMIN = "superadmin@example.com";
 
 /**
  * The stack's superadmin as an account, signed up on first use and reused by
- * every run after: its password is set to this run's passwordFor(), and it is
- * marked verified, through the Auth emulator's admin endpoints. Local only:
- * production's superadmins are its deployment's people, never e2e accounts,
- * so a case that needs one runs that part locally. Ledgered like any cast.
+ * every run after: its password is set to this run's passwordFor() (or
+ * `o.password`), and it is marked verified, through the Auth emulator's admin
+ * endpoints. Local only: production's superadmins are its deployment's
+ * people, never e2e accounts, so a case that needs one runs that part
+ * locally. Ledgered like any cast.
  *
  * Concurrent invocations on one stack each set the password to their own;
  * a session already made is unaffected, and each signs in right after.
  */
 export async function castSuperadmin(target, o = {}) {
   if (target.kind !== "local") throw new Error("castSuperadmin is local-only: a production deployment's superadmins are never e2e accounts");
+  return castFixed(target, { role: "superadmin", email: E2E_SUPERADMIN, password: o.password ?? passwordFor(E2E_SUPERADMIN) }, o);
+}
+
+/**
+ * The password every review stack's fixed accounts share (`stack up
+ * --review`), so a person reviewing one can sign in without reading a seed's
+ * output: E2E_REVIEW_PASSWORD when set, otherwise this default. It is
+ * committed on purpose: these accounts exist only in a loopback emulator
+ * under a demo- project, which Firebase refuses to point at a real backend.
+ */
+export const REVIEW_PASSWORD_DEFAULT = "Review-stack-1!";
+
+/** The review accounts' password: E2E_REVIEW_PASSWORD, at least 8 characters with no spaces, or the default. */
+export function reviewPassword(env = process.env) {
+  const p = env.E2E_REVIEW_PASSWORD ?? REVIEW_PASSWORD_DEFAULT;
+  if (typeof p !== "string" || p.length < 8 || /\s/.test(p)) throw new Error("E2E_REVIEW_PASSWORD is at least 8 characters with no spaces");
+  return p;
+}
+
+/**
+ * A local account at a fixed `@example.com` address with a given password:
+ * signed up, or found and given that password, and marked verified, through
+ * the Auth emulator's admin endpoints. Local only, and ledgered like any
+ * cast. The review seed's people and the superadmin are made this way, so
+ * their logins are known before the seed runs.
+ */
+export async function castFixed(target, { role, email, password }, o = {}) {
+  if (target.kind !== "local") throw new Error("castFixed is local-only: a fixed address with a known password never exists on a real deployment");
+  if (!/^[a-z0-9][a-z0-9._+-]*@example\.com$/.test(String(email))) throw new Error(`castFixed: ${JSON.stringify(email)} is not an @example.com address`);
+  if (typeof password !== "string" || password.length < 8) throw new Error("castFixed: the password is at least 8 characters");
+  roleSlug(role);
+  optOutRecord({ uid: "check", email: "check" }, o); // a malformed option is refused before any account exists
   const http = o.http ?? createHttp(target, { actor: "harness", evidence: o.evidence });
   const key = encodeURIComponent(target.webApiKey);
   const admin = { headers: { authorization: "Bearer owner" }, expect: 200 };
-  const email = E2E_SUPERADMIN;
-  const password = passwordFor(email);
   let uid;
   try {
     const r = await http.postJson(`${target.authRestBase}/accounts:signUp?key=${key}`, { email, password, returnSecureToken: true }, { expect: 200 });
@@ -283,9 +314,9 @@ export async function castSuperadmin(target, o = {}) {
     const r = await http.postJson(`${target.authRestBase}/accounts:lookup?key=${key}`, { email: [email] }, admin);
     uid = r.json?.users?.[0]?.localId;
   }
-  if (!uid) throw new Error(`castSuperadmin: no account for ${email}`);
+  if (!uid) throw new Error(`castFixed: no account for ${email}`);
   await http.postJson(`${target.authRestBase}/accounts:update?key=${key}`, { localId: uid, password, emailVerified: true }, admin);
-  const acct = Object.freeze({ role: "superadmin", email, password, uid });
+  const acct = Object.freeze({ role, email, password, uid });
   appendLedger(target, { kind: "account", role: acct.role, email, uid, tier: target.kind, via: "rest" });
   const record = optOutRecord(acct, o);
   if (record) {

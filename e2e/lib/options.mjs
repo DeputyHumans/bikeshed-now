@@ -125,7 +125,21 @@ export const APP_ENV_ALLOWLIST = Object.freeze({
   },
   VITE_EXPORT_MARK_LABEL: { inBundle: "recorded", resolve: markingText("VITE_EXPORT_MARK_LABEL", 40) },
   VITE_EXPORT_MARK_FOOTER: { inBundle: "recorded", resolve: markingText("VITE_EXPORT_MARK_FOOTER", 300) },
+  // The landing story, served by the stack itself: `stack up --landing-media
+  // <dir>` copies the three files into the build under this path. A real
+  // media revision is a deployment's bucket, so it never goes into a stack.
+  VITE_LANDING_MEDIA_BASE_URL: {
+    capability: "landing-media",
+    resolve(value) {
+      if (value === "" || value === undefined || value === E2E_LANDING_MEDIA_PATH) return E2E_LANDING_MEDIA_PATH;
+      throw new Error(`VITE_LANDING_MEDIA_BASE_URL on a stack is only ${E2E_LANDING_MEDIA_PATH}, the stack's own copy of what --landing-media names; a deployment's media revision never goes into a stack`);
+    },
+  },
 });
+
+/** Where a stack serves the landing story from, and the files it must hold (app/src/pages/LandingVideo.tsx). */
+export const E2E_LANDING_MEDIA_PATH = "/e2e-media";
+export const LANDING_MEDIA_FILES = Object.freeze(["bikeshed-explainer.mp4", "bikeshed-explainer.vtt", "poster.webp"]);
 
 /** Whether verifyBuild must find this key's value in the bundle ("required", also for a key no rule names) or only records it ("recorded"). */
 export function appEnvBundleRule(key) {

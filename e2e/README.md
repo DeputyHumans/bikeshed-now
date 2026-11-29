@@ -153,6 +153,8 @@ Every stack records the original and derived identities, a byte-level attestatio
 | `--rtdb-proxy` | the app bundle dials the Database emulator through the aux process's TCP proxy (block role `rtdbProxy`); `rtdbLatency(target).set({up, down})` delays it at runtime (lib/proxy.mjs) | `rtdb-proxy` |
 | `--gates` | the aux process runs the gate service (block role `gate`); the functions get `E2E_GATE_URL` and the app build `VITE_E2E_GATE_URL`. Implied by any `--patches amplify-<name>` | `gates` |
 | `--storage-shim` | the aux process runs the Storage shim (block role `storageShim`) in front of the Storage emulator, and every function worker dials it: a write or copy with `ifGenerationMatch` is judged under one lock per object, so a second create-only one is refused with 412 as Cloud Storage refuses it (`lib/storage-shim.mjs`). The harness's own Admin client and `target.storageUrl` keep the emulator's port | `storage-shim`, and through the readiness probe `storage-preconditions` |
+| `--landing-media <dir>` | `stack up` only. Copies `bikeshed-explainer.mp4`, `bikeshed-explainer.vtt` and `poster.webp` from `<dir>` into the build under `/e2e-media/` and builds the app with `VITE_LANDING_MEDIA_BASE_URL=/e2e-media`, so the landing page plays the story from the stack itself. Readiness fetches each file through Hosting and compares its length. The variable takes no other value: a deployment's media revision never goes into a stack | `landing-media` |
+| `--review` | `stack up` only. Seeds the stack for a person to look around in (Review stacks, below) and prints the logins | — |
 | `--patches amplify-<name>` | an amplify set: pause points and client gates (lib/gates.mjs), with its `amplify.json`; implies `--gates`. Several may be named: the gate helpers they share go in once (see Several amplify sets on one stack) | `patch:amplify-<name>`, `gates` |
 
 Every stack this harness builds also has `resource-caps` (JVM caps, capped debug logs, an owner, a lease and a watchdog), which the smoke canary `specs/smoke/resources.spec.mjs` checks on the live stack.
@@ -174,6 +176,20 @@ The memory and lifetime limits are environment variables, read by whatever start
 | `E2E_WATCHDOG_POLL_MS` | 15000 | the watchdog's poll |
 
 Only keys in `APP_ENV_ALLOWLIST` (`lib/options.mjs`) are accepted. A key's value must reach the app bundle, or the build fails (the option would silently do nothing), except the `VITE_EXPORT_MARK_*` keys: whether the app uses them is what a case tests, so `verifyBuild` only records it, as `build.appEnvInBundle` in `stack.json` (`appEnvBundleRule(key)` → `"required"` or `"recorded"`).
+
+## Review stacks
+
+A review stack is a kept stack seeded for a person, not a run. Start one with:
+
+```bash
+npm run test:e2e -- stack up --tree HEAD --ttl 8 --review --landing-media <dir>
+```
+
+- **Logins are known before it starts.** The seed makes `superadmin@example.com`, `pat@example.com` and `sam@example.com` with one password: `E2E_REVIEW_PASSWORD` when set, otherwise `REVIEW_PASSWORD_DEFAULT` in `lib/accounts.mjs`. The default is committed on purpose: these accounts exist only in a loopback emulator under a `demo-` project. `castFixed` refuses any other target, and any address outside `example.com`.
+- **What the seed leaves.** `specs/review/seed.spec.mjs` publishes the built-in catalogue into its Built in folders as the superadmin, makes it public, captures its covers, shares Sam's Team templates with Pat, and gives Pat an invoice in a design and a Markdown note. No suite runs it: `--review` stages a copy under the stack's directory with its lib imports made absolute (`lib/review.mjs`) and runs it with `run --attach … --spec-file`, so its evidence is an ordinary run's.
+- **The table.** The seed writes `review.json` beside `stack.json` (gitignored, like all of `e2e/.out/`, with Pat's and the superadmin's tokens). `stack up --review` prints the table when the seed finishes, and `node e2e/run.mjs stack logins <runId>` prints it again: the origin, the sign-in page, Mailpit, the Auth emulator's reset mail, every account and its password, and links to the sample documents.
+- **Signing up somebody new.** Go to `<origin>/signup` with any address. The verification code is sent through the app's own mail path, the Resend shim, into the stack's Mailpit (its block's `mailpit` port, printed as Mail), so open Mailpit and read it there. Password-reset mail is the exception: Firebase's Auth emulator keeps it and sends nothing; its links are at `/emulator/v1/projects/demo-bikeshed/oobCodes` on the `auth` port, printed as Reset mail.
+- **The landing story.** `--landing-media <dir>` (Stack options) serves the explainer from the stack, so the landing page shows the player as a deployment would.
 
 ## For spec authors
 

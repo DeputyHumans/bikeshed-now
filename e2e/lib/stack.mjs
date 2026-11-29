@@ -115,7 +115,7 @@
  * probes the preconditions through the shim. Capability `storage-shim`.
  */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { createRequire } from "node:module";
@@ -132,7 +132,7 @@ import { captureRtdbRuntime, prepareRtdbRuntime } from "./rtdb-runtime.mjs";
 import { tailLog } from "./logs.mjs";
 import { localTarget, writeTarget } from "./target.mjs";
 import { describeGuard, egressEnv, installEgressGuard } from "./egress.mjs";
-import { appEnvBundleRule, normalizeStackOptions, stackGates, viteEnvFor } from "./options.mjs";
+import { E2E_LANDING_MEDIA_PATH, LANDING_MEDIA_FILES, appEnvBundleRule, normalizeStackOptions, stackGates, viteEnvFor } from "./options.mjs";
 import { amplifyClientGates } from "./gates.mjs";
 import { installJavaWrapper, jvmEvents, jvmFailures, jvmPaths, normalizeJvmHeap } from "./jvm.mjs";
 import { DATABASE_LOG, databaseLogPaths, debugLogMaxBytes, drainDatabaseLog, pinDebugLog, prepareDebugLogs, unpinDebugLog } from "./debuglogs.mjs";
@@ -292,6 +292,12 @@ async function buildTree(rec, { nodeBin, log }) {
   const gateRequired = Boolean(gateUrl) && amplifyClientGates((rec.patches ?? []).map((p) => p.set)).length > 0;
   const verified = verifyBuild(tree, rec.origin, rec.ports, { appEnv: rec.options?.appEnv ?? {}, databasePort, gateUrl, gateRequired });
   rec.webApiKey = example.VITE_FIREBASE_API_KEY;
+  if (rec.landingMedia) {
+    const into = join(tree, "app", "dist", E2E_LANDING_MEDIA_PATH.slice(1));
+    mkdirSync(into, { recursive: true });
+    for (const f of rec.landingMedia.files) copyFileSync(join(rec.landingMedia.dir, f.name), join(into, f.name));
+    say(log, `build: landing media copied to ${E2E_LANDING_MEDIA_PATH}/ (${rec.landingMedia.files.map((f) => f.name).join(", ")})`);
+  }
   return { ms: Date.now() - t0, ...verified };
 }
 
@@ -524,6 +530,17 @@ export async function waitReady(rec, { timeoutMs = READY_TIMEOUT_MS, log } = {})
   marks.config = Date.now() - t0;
   say(log, `ready: /config 200 (${marks.config} ms)`);
 
+  // The landing story must be served whole, as a file, not the app shell the
+  // catch-all rewrite answers for a path Hosting does not hold.
+  if (rec.landingMedia) {
+    for (const f of rec.landingMedia.files) {
+      const r = await fetch(u(p.hosting, `${E2E_LANDING_MEDIA_PATH}/${f.name}`));
+      const bytes = Buffer.from(await r.arrayBuffer());
+      if (r.status !== 200 || bytes.length !== f.bytes) throw new Error(`${E2E_LANDING_MEDIA_PATH}/${f.name} answered ${r.status} with ${bytes.length} bytes; the file has ${f.bytes}`);
+    }
+    say(log, `ready: landing media served from ${E2E_LANDING_MEDIA_PATH}/`);
+  }
+
   // /config started a function worker: under the shim's preload, its Storage
   // emulator host must now be the shim, or the shim judges nothing.
   if (rec.aux?.storageShim) {
@@ -583,6 +600,27 @@ function readShimKey(rec) {
 }
 
 /**
+ * The files `--landing-media <dir>` names, checked before anything starts:
+ * all three the landing player loads, each a regular non-empty file, and the
+ * build variable that points the player at the stack's copy. Null without.
+ */
+export function landingMediaFiles(dir, appEnv = {}) {
+  if (!dir) {
+    if (appEnv.VITE_LANDING_MEDIA_BASE_URL) throw new Error(`VITE_LANDING_MEDIA_BASE_URL needs --landing-media <dir>: without the files the player would load nothing`);
+    return null;
+  }
+  if (appEnv.VITE_LANDING_MEDIA_BASE_URL !== E2E_LANDING_MEDIA_PATH) throw new Error(`--landing-media needs VITE_LANDING_MEDIA_BASE_URL=${E2E_LANDING_MEDIA_PATH} in the build`);
+  const files = LANDING_MEDIA_FILES.map((name) => {
+    const path = join(dir, name);
+    let st;
+    try { st = statSync(path); } catch { throw new Error(`--landing-media ${dir}: ${name} is missing`); }
+    if (!st.isFile() || st.size === 0) throw new Error(`--landing-media ${dir}: ${name} is not a non-empty file`);
+    return { name, bytes: st.size, sha256: createHash("sha256").update(readFileSync(path)).digest("hex") };
+  });
+  return { dir, files };
+}
+
+/**
  * Start a stack and wait until it is ready.
  * @param {object} o
  * @param {string} [o.runId]
@@ -605,9 +643,10 @@ function readShimKey(rec) {
  * @returns {Promise<{record:object, target:object, targetFile:string}>}
  *   Rejects with code E2E_ADMISSION when memory or a stack slot never came (admission.mjs).
  */
-export async function startStack({ runId = newRunId(), tree = "HEAD", install = false, keep = false, keepUi = false, patchSets = [], emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, jvmHeap = null, ttlHours = null, log, signal = null, onRecord = null } = {}) {
+export async function startStack({ runId = newRunId(), tree = "HEAD", install = false, keep = false, keepUi = false, patchSets = [], emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, jvmHeap = null, ttlHours = null, landingMedia = null, log, signal = null, onRecord = null } = {}) {
   signal?.throwIfAborted();
   const options = normalizeStackOptions({ emailOff, appEnv, rtdbProxy, gates, storageShim });
+  const media = landingMediaFiles(landingMedia, options.appEnv);
   // What the stack runs: the gate service is asked for, or an amplify set needs it.
   options.gates = stackGates({ gates: options.gates, patchSets });
   const heap = normalizeJvmHeap(jvmHeap);
@@ -695,6 +734,8 @@ export async function startStack({ runId = newRunId(), tree = "HEAD", install = 
       ...(options.storageShim ? { storageShim: join(ld, "storage-shim.jsonl") } : {}),
     },
     options,
+    // The landing story's files, copied into the build (--landing-media); null without.
+    landingMedia: media,
     // The aux process's ports and what it serves (lib/stackaux.mjs); null without --gates/--rtdb-proxy/--storage-shim.
     aux: auxed ? { url: `http://127.0.0.1:${ports.gate}`, control: ports.gate, gates: options.gates, proxy: options.rtdbProxy ? ports.rtdbProxy : null, storageShim: options.storageShim ? ports.storageShim : null } : null,
     jvm: { heapMb: heap, ...jvmPaths(sd) },

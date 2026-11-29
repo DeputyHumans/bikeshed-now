@@ -49,7 +49,7 @@ const record = (over = {}) => ({
 });
 
 test("--app-env: only allowlisted keys; the measurement id only as `dummy`, generated in its shape at stack start", () => {
-  assert.deepEqual(Object.keys(APP_ENV_ALLOWLIST), [M, "VITE_EXPORT_MARK_ENABLED", "VITE_EXPORT_MARK_LABEL", "VITE_EXPORT_MARK_FOOTER"]);
+  assert.deepEqual(Object.keys(APP_ENV_ALLOWLIST), [M, "VITE_EXPORT_MARK_ENABLED", "VITE_EXPORT_MARK_LABEL", "VITE_EXPORT_MARK_FOOTER", "VITE_LANDING_MEDIA_BASE_URL"]);
   assert.deepEqual(parseAppEnvArgs([`${M}=dummy`]), { [M]: "dummy" });
   assert.deepEqual(parseAppEnvArgs([M]), { [M]: "" });
   assert.throws(() => parseAppEnvArgs(["VITE_FIREBASE_API_KEY=x"]), /not allowlisted/);

@@ -14,7 +14,9 @@
  *   node e2e/run.mjs stack up [--tree …] [--install] [--keep-ui] [--patches <set>]...
  *                             [--email-off] [--app-env KEY=VALUE]... [--rtdb-proxy] [--gates] [--storage-shim]
  *                             [--jvm-heap <role>=<size>]... [--ttl <hours>]
+ *                             [--landing-media <dir>] [--review]
  *   node e2e/run.mjs stack down <runId> [--keep-tree]
+ *   node e2e/run.mjs stack logins <runId>
  *   node e2e/run.mjs stack status [--json]
  *   node e2e/run.mjs reap [--all] [<runId>...]
  *   node e2e/run.mjs report <ref> [--merge] | compare <a> <b>
@@ -85,14 +87,14 @@
  * never let the stack start.
  */
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { E2E_DIR, OUT_DIR, REPO_ROOT, SELFTEST_DIR, SPECS_DIR, assertRunId, runDir as runDirFor } from "./lib/paths.mjs";
+import { E2E_DIR, OUT_DIR, REPO_ROOT, SELFTEST_DIR, SPECS_DIR, assertRunId, runDir as runDirFor, stackDir as stackDirFor } from "./lib/paths.mjs";
 import { acquireTierLock, tierLockMode } from "./lib/locks.mjs";
 import { DEFAULT_MAX_LOAD, GIB, startLoadSampler, waitForLoad } from "./lib/load.mjs";
-import { listStacks, readRecord, reap, saveRecord, stackFailures, startStack, stopStack } from "./lib/stack.mjs";
+import { landingMediaFiles, listStacks, readRecord, reap, saveRecord, stackFailures, startStack, stopStack } from "./lib/stack.mjs";
 import { ADMISSION_CODE } from "./lib/admission.mjs";
 import { coverageMaintenanceEligible } from "./lib/rtdb-coverage.mjs";
 import { beginRtdbInvocationChild, captureRtdbRuntime, writeRtdbInvocationEvidence } from "./lib/rtdb-runtime.mjs";
@@ -104,7 +106,8 @@ import { groupAlive } from "./lib/proc.mjs";
 import { MERGED_MD, classify, classifyMerged, compareMarkdown, compareRuns, countsLine, mergeInvocations, mergeRun, rateLine, tierLocksLine } from "./lib/report.mjs";
 import { INVOCATIONS_DIR, SCRATCH_INVOCATIONS_DIR, createInvocation, nodeTestArgs, updateInvocationMeta } from "./lib/invocation.mjs";
 import { assertTargetDeclared, controlVerdict, findTarget, greenGroups, greenRunArgs, listControlSets, makeControlsDir, readControl, redRunArgs } from "./lib/controls.mjs";
-import { parseAppEnvArgs } from "./lib/options.mjs";
+import { normalizeStackOptions, parseAppEnvArgs } from "./lib/options.mjs";
+import { REVIEW_FILE, readReview, reviewTable, stageReviewSeed } from "./lib/review.mjs";
 import { CASE_TIMEOUT_ENV, tierTimeouts } from "./lib/budget.mjs";
 import { assertSpecsParse, specFilePlan } from "./lib/specfile.mjs";
 import { node24, selfTestToolchain } from "./lib/prerequisites.mjs";
@@ -621,14 +624,22 @@ async function cmdStack(argv) {
         "rtdb-proxy": { type: "boolean", default: false },
         gates: { type: "boolean", default: false },
         "storage-shim": { type: "boolean", default: false },
+        "landing-media": { type: "string" },
+        review: { type: "boolean", default: false },
       },
     });
     if (values.target !== "local") fail(values.target === "prod" ? PROD_NOT_IMPLEMENTED : `unknown target ${values.target}`);
     let appEnv;
     let jvmHeap;
+    let landingMedia = null;
     try {
       appEnv = parseAppEnvArgs(values["app-env"]);
       jvmHeap = jvmHeapConfig(values["jvm-heap"]);
+      if (values["landing-media"] !== undefined) {
+        landingMedia = resolve(values["landing-media"]);
+        if (!("VITE_LANDING_MEDIA_BASE_URL" in appEnv)) appEnv.VITE_LANDING_MEDIA_BASE_URL = "";
+        landingMediaFiles(landingMedia, normalizeStackOptions({ appEnv }).appEnv);
+      }
     } catch (err) {
       fail(err.message);
     }
@@ -656,6 +667,7 @@ async function cmdStack(argv) {
         storageShim: values["storage-shim"],
         jvmHeap,
         ttlHours,
+        landingMedia,
         log,
         signal: ac.signal,
       });
@@ -665,7 +677,27 @@ async function cmdStack(argv) {
     }
     const { target, targetFile, record } = started;
     const lease = readLease(record.stackDir);
-    process.stdout.write(JSON.stringify({ runId: target.runId, origin: target.origin, ports: target.stack.ports, targetFile, mailpitUrl: target.mail.mailpitUrl, shimUrl: target.mail.shimUrl, capabilities: [...target.capabilities].sort(), options: target.options, jvmHeapMb: record.jvm.heapMb, owner: record.owner, expiresAt: lease?.expiresAt ?? null, hardExpiresAt: lease?.hardExpiresAt ?? null }, null, 2) + "\n");
+    let review = null;
+    if (values.review) {
+      // The seed runs as its own attached run, so its evidence and verdict are a run's like any other.
+      const seed = stageReviewSeed(record.stackDir);
+      log(`review: seeding stack ${target.runId} (${relative(REPO_ROOT, seed)})`);
+      const r = spawnSync(process.execPath, [join(E2E_DIR, "run.mjs"), "run", "--attach", target.runId, "--spec-file", seed], { stdio: ["ignore", "inherit", "inherit"], env: process.env });
+      review = readReview(record.stackDir);
+      if (r.status !== 0 || !review) fail(`review: the seed did not finish (exit ${r.status}); the stack is up, stop it with: node e2e/run.mjs stack down ${target.runId}`, 1);
+      process.stderr.write("\n" + reviewTable(review, { expiresAt: lease?.expiresAt ?? null }) + "\n");
+    }
+    process.stdout.write(JSON.stringify({ runId: target.runId, origin: target.origin, ports: target.stack.ports, targetFile, mailpitUrl: target.mail.mailpitUrl, shimUrl: target.mail.shimUrl, capabilities: [...target.capabilities].sort(), options: target.options, jvmHeapMb: record.jvm.heapMb, owner: record.owner, expiresAt: lease?.expiresAt ?? null, hardExpiresAt: lease?.hardExpiresAt ?? null, ...(review ? { review: { accounts: review.accounts, links: review.links } } : {}) }, null, 2) + "\n");
+    process.exit(0);
+  }
+  if (sub === "logins") {
+    const { positionals } = parseArgs({ args: rest, allowPositionals: true, options: {} });
+    if (positionals.length !== 1) fail("usage: stack logins <runId>");
+    const runId = assertRunId(positionals[0]);
+    const dir = stackDirFor(runId);
+    const review = readReview(dir);
+    if (!review) fail(`stack ${runId} was not seeded for review (no ${REVIEW_FILE}); start one with: node e2e/run.mjs stack up --review`);
+    process.stdout.write(reviewTable(review, { expiresAt: readLease(dir)?.expiresAt ?? null }));
     process.exit(0);
   }
   if (sub === "down") {
@@ -703,7 +735,7 @@ async function cmdStack(argv) {
     }
     process.exit(0);
   }
-  fail("usage: stack up|down <runId>|status");
+  fail("usage: stack up|down <runId>|logins <runId>|status");
 }
 
 async function cmdReap(argv) {
