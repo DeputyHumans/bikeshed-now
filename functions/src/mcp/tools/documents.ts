@@ -269,7 +269,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "it opens with front matter saying it is a reading, what it left out (styling, scripts, figures drawn in code) and where the original is. " +
       "Read it to understand or comment on the document; never send it back through update_document. " +
       'To revise an HTML document, read its source with as: "source", which returns the HTML exactly as published, under `source`. ' +
-      "A Markdown-authored document always returns its Markdown source under `source`. " +
+      "A Markdown-authored document always returns its Markdown source under `source`, and a design system its DESIGN.md. " +
       `Content comes in pages of ${SOURCE_LIMIT.toLocaleString("en-US")} characters: \`truncated\` says there is more, ` +
       "and you read the rest by calling again with `offset` set to `nextOffset` and the same `version`. " +
       "Never send a cut source back through update_document: the new version would lose everything after the cut. " +
