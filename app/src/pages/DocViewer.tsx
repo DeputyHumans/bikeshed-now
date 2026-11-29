@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The document viewer: composition only (SPEC §6, §6a, §6c, §16, §17).
 
+import { TryDesignDialog } from "../components/TryDesignDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -170,6 +171,7 @@ type Dialog =
   | "use"
   | "make-template"
   | "design"
+  | "try-design"
   | "agents"
   | "source";
 
@@ -1253,6 +1255,10 @@ export function DocViewer() {
         },
       });
     }
+    // A design system's page: try it on one of your own documents (SPEC §25).
+    if (kind === "design" && signedIn && doc.meta && !unpublished) {
+      entries.push({ id: "try-design", label: "Try it on a document…", onSelect: () => setDialog("try-design") });
+    }
     // What its readers' agents are told (SPEC §26).
     if (offersInstructions({ signedIn, editor: isDocEditor, version: doc.version })) {
       entries.push({ id: "agents", label: "Instructions for agents…", onSelect: () => setDialog("agents") });
@@ -1825,6 +1831,9 @@ export function DocViewer() {
         />
       ) : null}
 
+      {dialog === "try-design" && kind === "design" ? (
+        <TryDesignDialog design={{ id: docId, title: doc.title }} emailLower={emailLower} onClose={() => setDialog(null)} />
+      ) : null}
       {dialog === "design" && kind !== "design" && doc.format ? (
         <DesignDialog
           docId={docId}

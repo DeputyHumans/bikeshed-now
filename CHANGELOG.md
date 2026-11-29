@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Try a design on a document.** A design system's page offers Try it on a document…: pick one of your recent documents, see it wearing the design, and use it there in one step.
 - **Public galleries for templates and design systems.** Signed out, `/templates` and `/designs` are galleries of what Built in holds:
   - a chip for each folder, with its count, and a second row inside one;
   - a search, kept in the address;

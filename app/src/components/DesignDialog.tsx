@@ -44,7 +44,7 @@ function useBox(el: HTMLElement | null): { width: number; height: number } {
  * and scaled down to its column, so its whole width shows however narrow the
  * column is: a page cropped at its side is not the page. Never scaled up.
  */
-function Stage({ title, html, error, waiting }: { title: string; html?: string; error?: string; waiting: boolean }) {
+export function Stage({ title, html, error, waiting }: { title: string; html?: string; error?: string; waiting: boolean }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const box = useBox(el);
   const scale = box.width > 0 ? Math.min(1, box.width / THUMB_STAGE.width) : null;
