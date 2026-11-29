@@ -540,8 +540,8 @@ scenario("A31.4 an agent with no connection reads a public template's .md with a
       designSignedIn: { status: designIn.status, cache: cacheOf(designIn) },
     },
     {
-      signedOut: { status: 200, cache: "public, max-age=300", keys: ["builtIn"] },
-      signedIn: { status: 200, cache: "private, no-store", keys: ["yours", "shared", "usedBefore", "builtIn"], yours: true },
+      signedOut: { status: 200, cache: "public, max-age=300", keys: ["builtIn", "folders", "maintains"] },
+      signedIn: { status: 200, cache: "private, no-store", keys: ["yours", "shared", "usedBefore", "builtIn", "folders", "maintains"], yours: true },
       catalogueMd: { status: 200, cache: "public, max-age=300" },
       designSignedOut: { status: 401, cache: "private, no-store" },
       designSignedIn: { status: 200, cache: "private, no-store" },

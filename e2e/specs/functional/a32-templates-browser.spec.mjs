@@ -18,15 +18,16 @@
  *          v0 bytes, REHASH; the member then reads it and lists it. Details
  *          tells the owner "Made from" the template, and the member nothing of
  *          it (and the member's page never asked for the binding)
- *   A32.2  signed out, /templates lists a built-in template (seeded: kind
- *          template, public, `builtin: true` and a category through Admin), and
+ *   A32.2  signed out, /templates lists a built-in template (seeded through
+ *          Admin: a public platform folder of Templates, and a public template
+ *          filed in a folder beneath it), and
  *          its Use goes through /signup?next=/templates?use=<id> and comes back,
  *          signed in, to the Use panel for that template
  *   A32.3  Design… on a Markdown document: choosing the owner's design system
  *          previews the document in it, in a frame with no allow-scripts, its
  *          page linking the design's own stylesheet and its colour in force;
- *          Apply publishes v2, noted "Design: <title> v1" in list_versions.
- *          With an unresolved thread on the current version, Apply is disabled
+ *          Use <title> publishes v2, noted "Design: <title> v1" in list_versions.
+ *          With an unresolved thread on the current version, the action is disabled
  *          for another choice and the dialog says the review is waiting, and
  *          nothing is minted
  *   A32.4  the design system gets v2 with a note: an editor of a document
@@ -475,7 +476,7 @@ scenario("A32.1 the Use panel's preview runs nothing; Use with a title and a sha
 
 // --- A32.2 ----------------------------------------------------------------------
 
-scenario("A32.2 signed out, /templates lists a built-in template, and its Use goes through sign-up and comes back to the Use panel for that template", {
+scenario("A32.2 signed out, a Built in folder lists its template, and its Use goes through sign-up and comes back to the Use panel for that template", {
   ...LOCAL,
 }, async (ctx) => {
   const { owner: O } = await sessions(ctx, ["owner"]);
@@ -483,21 +484,29 @@ scenario("A32.2 signed out, /templates lists a built-in template, and its Use go
   const tag = caseTag();
   const om = await agentOf(ctx, O, "owner");
 
-  ctx.step("seed a built-in template: kind template, public, builtin with a category (as scripts/publish.mjs writes one)");
+  ctx.step("seed a built-in template: a public platform folder of Templates, as scripts/publish-catalogue.mjs makes one, and a public template filed in it (SPEC §26 Built in)");
   const title = `A32.2 Packing list ${tag}`;
   const category = `A32.2 Examples ${tag}`;
   const T = await mustPublish(om, O, { title, kind: "template", format: "html", content: templatePage(title, tag) }, "publish the template");
   await setVisibility(target, { owner: O, doc: T.docId, visibility: "public", timeoutMs: 150 * SECOND });
-  await adminFor(target).db.collection("docs").doc(T.docId).update({ builtin: true, category });
+  const db = adminFor(target).db;
+  const root = db.collection("folders").doc();
+  const shelf = db.collection("folders").doc();
+  const reach = [{ folderId: root.id, visibility: "public", expiresAt: null }];
+  const sets = { members: [O.account.email], suggesterMembers: [O.account.email], editorMembers: [O.account.email], approverMembers: [O.account.email] };
+  const grants = { viewers: [], suggesters: [], editors: [], approvers: [] };
+  await root.set({ folderId: root.id, name: `A32.2 Built in ${tag}`, slug: "built-in", kind: "template", parentId: null, platform: true, ownerUid: null, ownerEmail: O.account.email, ...grants, ...sets, ancestors: [], depth: 0, visibility: "public", reach });
+  await shelf.set({ folderId: shelf.id, name: category, slug: "examples", kind: "template", parentId: root.id, ownerUid: null, ownerEmail: O.account.email, ...grants, ...sets, ancestors: [root.id], depth: 1, reach });
+  await db.collection("docs").doc(T.docId).update({ folderId: shelf.id });
   const anon = ctx.http({ actor: "anon", cutoffError: true });
   const listed = await anon.get("/template", { query: { space: "templates" } });
-  precondition(listed.status === 200 && (listed.json?.builtIn ?? []).some((i) => i.id === T.docId && i.folder === category), `GET /template signed out lists the built-in: ${listed.status} ${JSON.stringify((listed.json?.builtIn ?? []).map((i) => i.id))}`);
+  precondition(listed.status === 200 && (listed.json?.builtIn ?? []).some((i) => i.id === T.docId && i.folderId === shelf.id), `GET /template signed out lists the built-in: ${listed.status} ${JSON.stringify((listed.json?.builtIn ?? []).map((i) => i.id))}`);
 
-  ctx.step("signed out, /templates shows it under its category, with Use this template");
+  ctx.step("signed out, its Built in folder's page shows it, with Use this template");
   const v = await ctx.users.user({ name: "visitor" });
-  await v.goto("/templates");
-  const group = v.page.getByRole("region", { name: category });
-  const card = group.locator(".template-card", { has: v.page.locator(`a.doc-card-title[href="/d/${T.docId}"]`) });
+  await v.goto(`/folder/${shelf.id}`);
+  await v.page.getByRole("heading", { name: category, exact: true }).waitFor({ timeout: UI_MS });
+  const card = v.page.locator(".template-card", { has: v.page.locator(`a.doc-card-title[href="/d/${T.docId}"]`) });
   await card.waitFor({ state: "visible", timeout: UI_MS });
   precondition(!(await v.sessionCookie()), "the visitor is signed out");
   await card.getByRole("button", { name: "Use this template", exact: true }).click();
@@ -535,7 +544,7 @@ scenario("A32.3 Design… on a Markdown document previews it in the owner's desi
   const dlg = await dialogNamed(o, `Design of “${title}”`);
   await eventually(async () => (await dlg.getByTestId("design-now").innerText()).trim() === "No design", { timeout: UI_MS, message: "the dialog says it wears none" });
   await dlg.getByRole("listbox", { name: "Design" }).getByRole("option", { name: D.name, exact: true }).click();
-  const frame = dlg.locator("iframe.use-preview-frame");
+  const frame = dlg.locator("iframe.design-stage-frame");
   const shown = await eventually(async () => {
     const r = await frame.evaluate((f, sheet) => {
       const d = f.contentDocument;
@@ -553,15 +562,16 @@ scenario("A32.3 Design… on a Markdown document previews it in the owner's desi
     "the preview is this document, in the design's own stylesheet",
   );
 
-  ctx.step("Apply publishes v2 in the design, noted with its title and version");
+  ctx.step("Use <design> publishes v2 in the design, noted with its title and version, and said so before it is pressed");
+  assert.equal((await dlg.locator(".design-consequence").innerText()).trim(), "Publishes v2; its readers see the new look.", "the dialog says what Use will do");
   const since = o.toastMark();
   await o.dismissToasts();
-  await dlg.getByRole("button", { name: "Apply", exact: true }).click();
+  await dlg.getByRole("button", { name: `Use ${D.name}`, exact: true }).click();
   await o.waitForToast(`Published v2 in ${D.name}.`, { since, timeout: UI_MS });
   const listed = await om.ok("list_versions", { id });
   assert.deepEqual(listed.versions.map((v) => [v.version, v.note ?? null]), [["v2", `Design: ${D.name} v1`], ["v1", null]], "list_versions notes the design");
 
-  ctx.step("an open thread on v2: Apply is disabled for another choice, and the dialog says the review is waiting");
+  ctx.step("an open thread on v2: Remove the design is disabled, and the dialog says the review is waiting");
   const thread = await om.call("add_comment", { id, exact: "quarterly figures", body: "Which quarter is this?" });
   precondition(!thread.isError, `add_comment: ${thread.text}`);
   await o.open(id, { timeout: UI_MS });
@@ -570,11 +580,11 @@ scenario("A32.3 Design… on a Markdown document previews it in the owner's desi
   await eventually(async () => (await again.getByTestId("design-now").innerText()).trim().startsWith(D.name), { timeout: UI_MS, message: "the dialog says it wears the design" });
   await again.getByRole("listbox", { name: "Design" }).getByRole("option", { name: "No design", exact: true }).click();
   const held = await eventually(async () => {
-    const hint = again.locator(".field-hint", { hasText: "You can restyle it" });
+    const hint = again.locator(".design-consequence > span", { hasText: "You can restyle it" });
     return (await hint.count()) ? (await hint.innerText()).trim() : false;
   }, { timeout: UI_MS, message: "the dialog says the review is waiting" });
   assert.deepEqual(
-    { disabled: await again.getByRole("button", { name: "Apply", exact: true }).isDisabled(), held },
+    { disabled: await again.getByRole("button", { name: "Remove the design", exact: true }).isDisabled(), held },
     { disabled: true, held: "You can restyle it after the review: 1 open thread." },
     "an open thread holds the restyle",
   );
