@@ -10,7 +10,7 @@
  * does, through the compiled functions (run `npm --prefix functions run build`
  * first), and prints every finding. With --out it writes the design's own page
  * and files there, so a browser can open <dir>/index.html. With --template it
- * writes that template wearing the design instead: its files, the design's
+ * writes that template (its folder, or its bundle) wearing the design instead: its files, the design's
  * `_design/` files, and a Markdown page rendered as the server would render it.
  * Exits 1 when the design has an error, so a script can gate on it.
  */
@@ -79,7 +79,9 @@ async function main() {
   if (values.out && values.template) {
     const { renderMarkdown } = await import(join(LIB, "markdown", "render.js"));
     const { designHref } = await import(join(LIB, "markdown", "theme.js"));
-    const template = read(values.template).filter((f) => !f.rel.startsWith("_design/"));
+    // A template's folder (manifest.json beside bundle/) or its bundle itself.
+    const bundleDir = existsSync(join(values.template, "manifest.json")) && existsSync(join(values.template, "bundle")) ? join(values.template, "bundle") : values.template;
+    const template = read(bundleDir).filter((f) => !f.rel.startsWith("_design/"));
     const page = template.find((f) => /^index\.(md|markdown)$/i.test(f.rel));
     const files = [...template, ...made.compiled.output];
     if (page) {

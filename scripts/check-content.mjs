@@ -21,6 +21,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { IMAGE_BUDGET, IMAGE_FILE, imageProblems } from "./lib/images.mjs";
 import { catalogueCategories, strays } from "./lib/catalogue-tree.mjs";
+import { buildDecks } from "../tools/build-decks.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -332,6 +333,8 @@ for (const space of ["designs", "templates"]) {
     }
   }
 }
+// A deck's page is written by the deck kit from its deck.json; a page edited by hand drifts from it, as a policy file would.
+for (const path of buildDecks(join(CONTENT, "templates"))) check(false, `${path}: differs from what its deck.json makes; change deck.json and run node tools/build-decks.mjs`);
 check(imageBytes <= IMAGE_BUDGET.total, `content: ${(imageBytes / 1048576).toFixed(1)} MB of images in all, over ${IMAGE_BUDGET.total / 1048576} MB`);
 
 if (problems.length > 0) {

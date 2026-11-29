@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+// The deck kit: one slide model for every built-in deck, written from its deck.json (SPEC §26).
+
+import { strict as assert } from "node:assert";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { DECK_CSS, buildDecks, chartSvg, deckSources, renderDeck } from "./build-decks.mjs";
+
+const require = createRequire(import.meta.url);
+const { deriveVocabulary, vocabularyDeclarations } = require("../functions/lib/lib/design/vocabulary.js");
+const VOCABULARY = new Set(
+  vocabularyDeclarations(deriveVocabulary({ colors: new Map(), typography: new Map(), rounded: new Map(), spacing: new Map(), components: new Map(), symbolTable: new Map() })).map(([n]) => n),
+);
+
+const DECK = {
+  title: "A <deck> & more",
+  description: "For a test.",
+  slides: [
+    { type: "title", title: "Opening <b>line</b>", notes: "Say hello." },
+    { type: "points", title: "Points", points: ["one", "two"] },
+    { type: "chart", title: "Growth", categories: ["A", "B"], series: [{ label: "Sales", values: [3, 7] }] },
+    { type: "close", ask: "The ask." },
+  ],
+};
+
+test("a deck is sibling 16:9 slides, each with an id and a rail title, its speaker notes after it", () => {
+  const html = renderDeck(DECK);
+  const slides = [...html.matchAll(/<section class="slide slide-(\w+)" id="([^"]+)" data-title="([^"]*)"><div class="slide-body">/g)];
+  assert.deepEqual(slides.map((m) => [m[1], m[2]]), [["title", "slide-1"], ["points", "slide-2"], ["chart", "slide-3"], ["close", "slide-4"]]);
+  assert.equal(slides[0][3], "Opening &lt;b&gt;line&lt;/b&gt;", "words are escaped, never markup");
+  assert.match(html, /<\/section>\n<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Say hello\.<\/p><\/aside>/);
+  assert.match(html, /<title>A &lt;deck&gt; &amp; more<\/title>/);
+  assert.match(html, /<link rel="stylesheet" href="_design\/design\.css">/);
+  assert.doesNotMatch(html, /<script|\son[a-z]+\s*=/i);
+});
+
+test("its stylesheet holds the template bar: the vocabulary only, no literal colour, width rules for screens", () => {
+  const own = new Set([...DECK_CSS.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((x) => x[1]));
+  const unknown = [...new Set([...DECK_CSS.matchAll(/var\((--[a-z0-9-]+)/g)].map((x) => x[1]))].filter((n) => !VOCABULARY.has(n) && !own.has(n));
+  assert.deepEqual(unknown, []);
+  assert.doesNotMatch(DECK_CSS, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/);
+  assert.deepEqual(DECK_CSS.match(/@media\s*\((?:max|min)-width[^)]*\)/g) ?? [], []);
+  assert.match(DECK_CSS, /(^|[\s,}])a\s*\{[^}]*color:\s*var\(--color-/m);
+  // A container cannot size itself by its own units: the slide declares the unit, its body uses it.
+  assert.match(DECK_CSS, /\.slide \{ --u: 1cqh;[^}]*container-type: size;/);
+  assert.doesNotMatch(DECK_CSS.replace(/--u: 1cqh/, ""), /cq[hw]/, "every other size is a multiple of --u");
+  // Paper: one slide to a 13.333 × 7.5 in page, notes left off, nothing moving.
+  assert.match(DECK_CSS, /@page \{ size: 13\.333in 7\.5in; margin: 0; \}/);
+  const print = DECK_CSS.slice(DECK_CSS.indexOf("@media print"));
+  assert.match(print, /\.speaker-notes \{ display: none; \}/);
+  assert.match(print, /animation: none/);
+  assert.match(print, /break-after: page/);
+});
+
+test("a slide missing what its type needs, an unknown type or a short deck is refused before anything is written", () => {
+  assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "points", title: "b" }, { type: "close", ask: "c" }] }), /slide 2 \(points\): needs "points"/);
+  assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "carousel" }, { type: "close", ask: "c" }] }), /no slide type "carousel"/);
+  assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "close", ask: "c" }] }), /at least three slides/);
+  const uneven = { type: "chart", title: "c", categories: ["A", "B", "C"], series: [{ label: "s", values: [1, 2] }] };
+  assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, uneven, { type: "close", ask: "c" }] }), /every series has a value per category/);
+});
+
+test("a chart's scale comes from its data, its colours from the design, and its words say every value", () => {
+  const svg = chartSvg({ title: "Revenue", categories: ["Sep", "Oct"], series: [{ label: "Revenue", values: [9800, 41200] }, { label: "Costs", values: [5000, 6000] }], prefix: "$" });
+  assert.equal((svg.match(/<rect /g) ?? []).length, 4, "a bar per category per series");
+  assert.match(svg, />\$50,000</, "the axis tops out at the next round step above the largest value");
+  assert.match(svg, /aria-label="Revenue: Revenue 9800, 41200; Costs 5000, 6000"/);
+  assert.match(svg, /class="s1"[\s\S]*class="s2"/);
+  assert.doesNotMatch(svg, /preserveAspectRatio="none"/, "a stretched chart stretches its words");
+  assert.match(chartSvg({ title: "t", kind: "line", categories: ["a", "b"], series: [{ label: "l", values: [1, 2] }] }), /<polyline class="l1"/);
+});
+
+test("a page edited by hand, or missing, is drift; writing makes it what its deck.json makes", () => {
+  const root = mkdtempSync(join(tmpdir(), "decks-"));
+  try {
+    const dir = join(root, "pitch", "seed");
+    mkdirSync(join(dir, "bundle"), { recursive: true });
+    writeFileSync(join(dir, "manifest.json"), "{}");
+    writeFileSync(join(dir, "deck.json"), JSON.stringify(DECK));
+    mkdirSync(join(root, "loose"), { recursive: true });
+    writeFileSync(join(root, "loose", "deck.json"), JSON.stringify(DECK));
+    assert.deepEqual(deckSources(root), [dir], "only a deck.json beside a manifest is a deck");
+    assert.equal(buildDecks(root).length, 1, "missing is drift");
+    assert.equal(buildDecks(root, { write: true }).length, 1);
+    assert.equal(readFileSync(join(dir, "bundle", "index.html"), "utf8"), renderDeck(DECK));
+    assert.deepEqual(buildDecks(root), []);
+    writeFileSync(join(dir, "bundle", "index.html"), renderDeck(DECK).replace("The ask.", "An ask edited by hand."));
+    assert.equal(buildDecks(root).length, 1, "a hand edit is drift");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
