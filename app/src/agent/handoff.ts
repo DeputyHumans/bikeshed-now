@@ -147,3 +147,32 @@ export function templateFromHandoff({ origin, item }: { origin: string; item: Ha
     AGENTS_RULE,
   ].join("\n");
 }
+
+/**
+ * "Use with your agent" on a public gallery's template: make a document from
+ * it, asking first and inventing nothing, as its instructions say (SPEC §26).
+ */
+export function makeFromTemplateHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "title"> }): string {
+  return [
+    `Make me a document from the Bikeshed template "${item.title}", at ${origin}/d/${item.id} (id ${item.id}).`,
+    `Read it with get_document and follow its instructions for agents: ask me what they say to ask first, never invent a figure, name or quote, then publish it with publish_document and template: "${item.id}", and give me the link.`,
+    "",
+    "To connect to Bikeshed:",
+    ...connectLines(origin),
+    "",
+    AGENTS_RULE,
+  ].join("\n");
+}
+
+/** "Use with your agent" on a public gallery's design system: dress what it makes for me in it (SPEC §25). */
+export function wearDesignHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "title"> }): string {
+  return [
+    `Dress my Bikeshed documents in the design system "${item.title}", at ${origin}/d/${item.id} (id ${item.id}).`,
+    `For a new document, publish it with publish_document and design: "${item.id}"; for one I already have, restyle it with update_document and design: "${item.id}". Tell me which documents you changed, with their links.`,
+    "",
+    "To connect to Bikeshed:",
+    ...connectLines(origin),
+    "",
+    AGENTS_RULE,
+  ].join("\n");
+}

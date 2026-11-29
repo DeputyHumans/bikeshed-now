@@ -106,6 +106,10 @@ export const ENDPOINTS = [
   // function to fill it, so it stays out of the dev proxy too: an embed is
   // checked on the emulators, where Hosting rewrites it.
   { path: "/embed", fn: "docShell", match: "prefix", devProxy: false },
+  // The public galleries are client routes too, whose shells carry what Built
+  // in holds as words a crawler can read (SPEC §26); the dev server keeps its own.
+  { path: "/templates", fn: "docShell", match: "exact", devProxy: false },
+  { path: "/designs", fn: "docShell", match: "exact", devProxy: false },
 ];
 
 /**

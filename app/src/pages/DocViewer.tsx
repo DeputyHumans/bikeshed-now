@@ -88,7 +88,7 @@ import { Loading } from "../components/Spinner";
 import { NotHere } from "../components/NotHere";
 import { useToast } from "../components/Toast";
 import { visibilityStateOf } from "../visibility";
-import { agentHandoff, handoffRole } from "../agent/handoff";
+import { agentHandoff, handoffRole, wearDesignHandoff } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
@@ -301,6 +301,14 @@ export function DocViewer() {
     back.set(USE_INTENT, "1");
     navigate(`/signup?next=${encodeURIComponent(`/d/${docId}?${back.toString()}`)}`);
   }, [signedIn, linkKey, docId, navigate]);
+  // A public design read signed out: its prompt for an agent, and sign-up back here to keep what it makes (SPEC §26).
+  const useThisDesign = useCallback(() => {
+    send(wearDesignHandoff({ origin: window.location.origin, item: { id: docId, title: doc.title } }));
+    toast.show("To keep what your agent makes, sign up.", {
+      label: "Sign up",
+      onSelect: () => navigate(`/signup?next=${encodeURIComponent(`/d/${docId}`)}`),
+    });
+  }, [send, toast, docId, doc.title, navigate]);
   const useIntent = params.get(USE_INTENT) === "1";
   const editIntent = params.get("edit") === "1";
   // Finished once the document is resolved as this account, and taken out of
@@ -1486,6 +1494,7 @@ export function DocViewer() {
           onFork={unpublished ? undefined : fork}
           forkLabel={isTemplate ? "Copy the template" : "Fork"}
           onUseTemplate={isTemplate ? useThisTemplate : undefined}
+          onUseDesign={kind === "design" && !signedIn ? useThisDesign : undefined}
           onSendToAgent={sendToAgent}
           forking={forking}
           forked={forked}

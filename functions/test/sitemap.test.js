@@ -14,6 +14,8 @@ function urls(xml) {
 test("the site's own pages come first, with no date nobody can vouch for", () => {
   assert.deepEqual(urls(sitemapXml("https://h.example", [])), [
     ["https://h.example/", null],
+    ["https://h.example/templates", null],
+    ["https://h.example/designs", null],
     ["https://h.example/terms", null],
     ["https://h.example/privacy", null],
   ]);
@@ -30,7 +32,7 @@ test("documents follow, in the order given, each with its date", () => {
     { id: "newer", lastmod: "2026-11-05" },
     { id: "older", lastmod: "2026-09-18" },
   ]);
-  assert.deepEqual(urls(xml).slice(3), [
+  assert.deepEqual(urls(xml).slice(5), [
     ["https://h.example/d/newer", "2026-11-05"],
     ["https://h.example/d/older", "2026-09-18"],
   ]);

@@ -12,6 +12,7 @@ import type { FolderMeta } from "../types";
 import { usePlatform } from "../workspace/platform";
 import { SPACE } from "../workspace/spaces";
 import { SharedFolder } from "./SharedFolder";
+import { PublicGalleryPage } from "./PublicGallery";
 
 /** Where Use takes somebody who has no account yet: sign-up, then back to the panel for this template. */
 export function signUpToUse(item: Pick<CatalogueItem, "id">): string {
@@ -94,13 +95,12 @@ function PublicLevel({
 }
 
 /**
- * A public page: it reads nothing but `GET /template`, whose signed-out
- * answer is the public platform folders and what they hold, the same for
- * everybody and cacheable.
+ * `/templates` and `/designs` signed out: the gallery of what Built in holds
+ * (PublicGallery.tsx). A platform folder opened by its own link is still
+ * drawn a level at a time, below.
  */
 export function Templates({ space = "templates" }: { space?: "templates" | "designs" }) {
-  const { catalogue, platform } = usePlatform(true);
-  return <PublicLevel kind={space === "designs" ? "design" : "template"} folderId={null} catalogue={catalogue} trail={platform.folders} />;
+  return <PublicGalleryPage space={space} />;
 }
 
 /**

@@ -143,6 +143,36 @@ export function composeFolderPage(input: {
   };
 }
 
+/**
+ * `/templates` or `/designs`: the public gallery's page, with what Built in
+ * holds as its words, one line each, for a crawler that runs no script (ADR
+ * 0028). The same for everybody, so it may be cached; a few minutes stale is
+ * the catalogue's own allowance.
+ */
+export function composeCataloguePage(input: {
+  origin: string;
+  space: "templates" | "designs";
+  items: ReadonlyArray<{ id: string; title: string; description: string | null; folder: string | null }>;
+}): ShellPage {
+  const { origin, space } = input;
+  const templates = space === "templates";
+  return {
+    title: templates ? "Templates" : "Design systems",
+    description: templates
+      ? "Built-in templates for documents worth starting from: decks, meeting notes, invoices, plans and reports, each with instructions an agent follows."
+      : "Built-in design systems any document can wear: colours, type, logo and voice, the same on screen, on a slide and on paper.",
+    keywords: null,
+    url: `${origin}/${space}`,
+    image: `${origin}${DEFAULT_CARD.path}`,
+    imageIsDefault: true,
+    noindex: false,
+    text: input.items.length
+      ? input.items.map((i) => `${i.title}${i.folder ? ` (${i.folder.replace(/^Built in ▸ /, "")})` : ""}: ${i.description ?? ""} ${origin}/d/${i.id}`.replace(/: {2}/, ": ").trim())
+      : null,
+    markdown: null,
+  };
+}
+
 /* ------------------------------------------------------------------------ */
 /* The image                                                                 */
 

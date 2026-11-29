@@ -27,6 +27,8 @@ export interface CatalogueItem {
   mine: boolean;
   /** A template's own design. */
   design?: { id: string; title: string } | null;
+  /** How a template is written: an HTML page or Markdown. */
+  format?: "html" | "markdown";
   updatedAt: string | null;
   /** Its stored cover, when the answer carries one. */
   thumb?: DocThumb;

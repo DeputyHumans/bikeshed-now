@@ -9,7 +9,7 @@
  * `/docs` is not here. It redirects to `/d/docs`, which is listed as a document
  * once a deployment has published it.
  */
-const PAGES = ["/", "/terms", "/privacy"] as const;
+const PAGES = ["/", "/templates", "/designs", "/terms", "/privacy"] as const;
 
 export interface SitemapDocument {
   id: string;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a stranger or a crawler can reach: the sitemap, the document shell, its Markdown, the embed (SPEC §2, §17).
 
+import { listCatalogue } from "../lib/catalogue";
+import { CATALOGUE_CACHE_SECONDS } from "./template";
 import { isDesignVersion } from "../lib/design/bundle";
 import { designBrief, instructionsBrief, templateBrief } from "../lib/brief";
 import { kindOf } from "../lib/folders";
@@ -24,6 +26,7 @@ import { HEAD_SCAN_BYTES, readHead } from "../lib/head";
 import {
   collectPrefix,
   composeFolderPage,
+  composeCataloguePage,
   composePage,
   decideFolderShell,
   decideShell,
@@ -132,6 +135,40 @@ async function serveFolderShell(
     console.warn("docShell: generic fallback at folder", (err as { code?: unknown })?.code ?? (err as Error)?.name);
     noStore(res);
     res.removeHeader("X-Robots-Tag");
+    serveGeneric();
+  }
+}
+
+/** Which public gallery a path is, if either. */
+function galleryOf(path: string): "templates" | "designs" | null {
+  const p = path.replace(/\/$/, "");
+  return p === "/templates" ? "templates" : p === "/designs" ? "designs" : null;
+}
+
+/**
+ * `GET /templates`, `GET /designs` — the shell, with what Built in holds as
+ * its words, one line an item, the same for everybody and cached as the
+ * catalogue's own answer is. If the listing fails, the generic shell,
+ * uncacheable.
+ */
+async function serveGalleryShell(
+  req: Request,
+  res: import("express").Response,
+  space: "templates" | "designs",
+  template: string,
+  serveGeneric: () => void,
+): Promise<void> {
+  try {
+    const { builtIn } = await listCatalogue(db(), null, { kinds: [space === "templates" ? "template" : "design"] });
+    const html = renderShell(template, composeCataloguePage({ origin: publicOrigin(), space, items: builtIn }));
+    // ONLY NOW, as for a document: the page is built, so this URL may be cached with it.
+    res.setHeader("Cache-Control", `public, max-age=${CATALOGUE_CACHE_SECONDS}`);
+    res.status(200);
+    if (req.method === "HEAD") res.end();
+    else res.send(html);
+  } catch (err) {
+    console.warn("docShell: generic fallback at a gallery", (err as { code?: unknown })?.code ?? (err as Error)?.name);
+    noStore(res);
     serveGeneric();
   }
 }
@@ -271,6 +308,13 @@ export const docShell = onRequest(WARM, async (req, res) => {
     if (isHead) res.end();
     else res.send(template);
   };
+
+  // The public galleries: what Built in holds, as words a crawler can read (SPEC §26).
+  const gallery = galleryOf(req.path);
+  if (gallery) {
+    await serveGalleryShell(req, res, gallery, template, serveGeneric);
+    return;
+  }
 
   // A folder's page: its name for a pasted link (SPEC §17 "A folder's reach").
   const folderSegments = pathSegments(req, "folder");

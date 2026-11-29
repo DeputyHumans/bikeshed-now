@@ -11,6 +11,12 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Public galleries for templates and design systems.** Signed out, `/templates` and `/designs` are galleries of what Built in holds:
+  - a chip for each folder, with its count, and a second row inside one;
+  - a search, kept in the address;
+  - large cards with a cover or a design's swatch, Preview, and Use with your agent, which copies a prompt and offers sign-up back to it.
+
+  Both pages carry their items as words a crawler can read, robots.txt opens `/designs` to crawlers, and the sitemap lists both. The landing shows six designs beside the templates, and a public design read signed out offers Use this design. `publish-catalogue.mjs --public` opens the Built in folders and every item through the deployment, as a superadmin would, instead of printing a command for each.
 - **Twenty decks in Pitch and present.** Each is ten to sixteen slides with speaker notes, built from the deck kit, and sits in a folder by occasion:
   - Fundraising: the pitch deck, a Series A, an investor update.
   - Sales: a sales pitch, a demo's frame, a business review, a proposal.

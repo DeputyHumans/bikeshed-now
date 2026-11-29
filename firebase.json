@@ -45,6 +45,8 @@
       { "source": "/oauth/token", "function": "oauth" },
       { "source": "/oauth/consent", "function": "oauthConsent" },
       { "source": "/sitemap.xml", "function": "sitemap" },
+      { "source": "/templates", "function": "docShell" },
+      { "source": "/designs", "function": "docShell" },
       { "source": "/d/*.md", "function": "docMarkdown" },
       { "source": "/d/*/*.md", "function": "docMarkdown" },
       { "source": "/verify/**", "function": "verifyEmail" },

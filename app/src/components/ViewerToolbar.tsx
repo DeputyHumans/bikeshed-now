@@ -170,12 +170,15 @@ export function ViewerToolbar({
   singleColumn,
   onSendToAgent,
   onUseTemplate,
+  onUseDesign,
   forkLabel = "Fork",
 }: {
   /** "Send to your agent", for every reader: a button here, a menu entry on a phone (SPEC §26). */
   onSendToAgent?: () => void;
   /** On a template's page: its chip, and Use as the labelled primary action. */
   onUseTemplate?: () => void;
+  /** A public design system read signed out: hand it to an agent, and sign up to keep what it makes (SPEC §26). */
+  onUseDesign?: () => void;
   /** What Fork is called here: "Copy the template" on a template's page. */
   forkLabel?: string;
   title: string;
@@ -250,7 +253,7 @@ export function ViewerToolbar({
     canShare,
     canFork: Boolean(onFork),
     hasSlides,
-    canUse: Boolean(onUseTemplate),
+    canUse: Boolean(onUseTemplate ?? onUseDesign),
   });
   // Signed out there is no Documents to go to, but Templates and Design
   // systems are public pages of their own (SPEC §26).
@@ -291,6 +294,11 @@ export function ViewerToolbar({
     <button type="button" className="btn btn-primary btn-sm btn-keep-label" aria-label="Use this template" onClick={onUseTemplate}>
       <Icon name="template" size={15} />
       <span className="btn-label">Use this template</span>
+    </button>
+  ) : onUseDesign ? (
+    <button type="button" className="btn btn-primary btn-sm btn-keep-label" aria-label="Use this design" onClick={onUseDesign}>
+      <Icon name="design" size={15} />
+      <span className="btn-label">Use this design</span>
     </button>
   ) : null;
   const sendAction = onSendToAgent ? (
@@ -333,7 +341,7 @@ export function ViewerToolbar({
     const expiry = expiryWords(expiresAt ?? null, expiryOf, onExpiry !== undefined, expiryLevel);
     const urgent = isExpired(expiresAt ?? null) || expiringSoon(expiresAt ?? null);
     const onMenu: Partial<Record<PhoneAction, MenuEntry>> = {
-      ...(onUseTemplate ? { use: { id: "m-use", label: "Use this template", onSelect: onUseTemplate } } : {}),
+      ...(onUseTemplate ? { use: { id: "m-use", label: "Use this template", onSelect: onUseTemplate } } : onUseDesign ? { use: { id: "m-use", label: "Use this design", onSelect: onUseDesign } } : {}),
       edit: { id: "m-edit", label: editing ? "Stop editing" : "Edit", onSelect: onToggleEdit },
       slides: { id: "m-slides", label: railOpen ? "Hide the slide list" : "Show the slide list", onSelect: onToggleRail },
       present: { id: "m-present", label: "Present", onSelect: onPresent },

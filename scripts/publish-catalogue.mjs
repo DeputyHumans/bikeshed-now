@@ -28,9 +28,14 @@ import { catalogueCategories } from "./lib/catalogue-tree.mjs";
 
 const USAGE = `publish-catalogue.mjs — publish the built-in design systems and templates into their platform folders
 
-  node scripts/publish-catalogue.mjs --account <email> --owner <email> [--superadmins <list>] [--project <id>] [--bucket <name>] [--dry-run]
+  node scripts/publish-catalogue.mjs --account <email> --owner <email> [--superadmins <list>] [--project <id>] [--bucket <name>] [--public --origin <url> [--token-file <path>]] [--dry-run]
 
   --owner <email>        who owns the platform folders and the items made in them
+  --public               then make the Built in folders and every item in them
+                         public, through the deployment as a superadmin would
+  --origin <url>         with --public: the deployment
+  --token-file <path>    with --public: a maintainer's personal access token
+                         (or BIKESHED_TOKEN); a dry run needs neither
   --superadmins <list>   comma-separated addresses made approvers of each Built
                          in root when it is made (BIKESHED_SUPERADMINS; pass it
                          here, never commit it). Later changes are made in the
@@ -46,6 +51,9 @@ const { values } = parse({
   project: { type: "string" },
   bucket: { type: "string" },
   "dry-run": { type: "boolean", default: false },
+  public: { type: "boolean", default: false },
+  origin: { type: "string" },
+  "token-file": { type: "string" },
 }, { usage: USAGE, allowPositionals: false });
 const dry = values["dry-run"];
 if (!values.owner) fail("--owner <email> is required: the platform folders are made in someone's name");
@@ -94,11 +102,38 @@ if (failed.length) {
   process.exit(1);
 }
 
-console.log("\nThen, as their owner or a superadmin, open them to every account (SPEC §26):");
-for (const { noun, id } of made) console.log(`  bikeshed visibility folder ${id} public      # ${noun} ▸ Built in`);
-console.log("and make each item public on its own, so anyone signed in can comment on it:");
-for (const { space } of spaces) {
-  for (const category of categoriesOf(space)) {
-    for (const dir of category.items) console.log(`  bikeshed visibility ${JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slug} public`);
+// Every item's id, as publish.mjs files it: its manifest's slug.
+const itemIds = spaces.flatMap(({ space }) => categoriesOf(space).flatMap((c) => c.items.map((dir) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slug)));
+
+if (!values.public) {
+  console.log("\nThen, as their owner or a superadmin, open them to every account (SPEC §26), or run again with --public:");
+  for (const { noun, id } of made) console.log(`  bikeshed visibility folder ${id} public      # ${noun} ▸ Built in`);
+  console.log("and make each item public on its own, so anyone signed in can comment on it:");
+  for (const id of itemIds) console.log(`  bikeshed visibility ${id} public`);
+} else {
+  // Through the deployment, as its owner or a superadmin would: the server fans a
+  // folder's visibility out to everything in it, which no direct write here should copy.
+  const targets = [...made.map(({ noun, id }) => ({ label: `${noun} ▸ Built in`, body: { folderId: id } })), ...itemIds.map((id) => ({ label: id, body: { docId: id } }))];
+  if (dry) {
+    console.log(`\nWith --public, would make public through the deployment: ${targets.length} (${made.length} Built in folders and ${itemIds.length} items).`);
+  } else {
+    const origin = (values.origin ?? "").replace(/\/+$/, "");
+    if (!/^https?:\/\//.test(origin)) fail("--public needs --origin <url>, the deployment to make them public on");
+    const token = values["token-file"] ? readFileSync(values["token-file"], "utf8").trim() : (process.env.BIKESHED_TOKEN ?? "").trim();
+    if (!token) fail("--public needs a maintainer's token: BIKESHED_TOKEN, or --token-file <path>");
+    const refused = [];
+    for (const t of targets) {
+      const res = await fetch(`${origin}/visibility`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ ...t.body, visibility: "public" }),
+      });
+      if (!res.ok) refused.push(`${t.label} (${res.status})`);
+    }
+    console.log(`\nMade public: ${targets.length - refused.length} of ${targets.length}.`);
+    if (refused.length) {
+      console.error(`publish-catalogue: not made public: ${refused.join(", ")}`);
+      process.exit(1);
+    }
   }
 }

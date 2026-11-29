@@ -172,7 +172,7 @@ describe("who gets the landing page", () => {
     );
 
   /** A folder's link opens what it reaches without an account (SPEC §17). */
-  it("shows a signed-out visitor at /templates the public platform tree, as the workspace draws it, and a member their workspace", async () => {
+  it("shows a signed-out visitor at /templates the gallery of what Built in holds, and a member their workspace", async () => {
     answerListing();
     try {
       auth.gate = "signed_out";
@@ -180,19 +180,11 @@ describe("who gets the landing page", () => {
       await act(async () => {});
       expect(screen.getByRole("heading", { level: 1, name: "Templates" })).toBeTruthy();
       expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
-      // Its folders, one level at a time, each with the trail from its space.
-      expect(screen.queryByRole("link", { name: "Calm" })).toBeNull();
-      fireEvent.click(screen.getByRole("link", { name: "Built in" }));
-      await act(async () => {});
-      fireEvent.click(screen.getByRole("link", { name: "Career" }));
-      await act(async () => {});
-      expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Templates/Built in/Career");
-      expect(screen.queryByText("SHARED FOLDER")).toBeNull();
-      // Use goes through sign-up, and comes back to the panel.
-      const cv = screen.getByRole("link", { name: "CV" }).closest(".doc-card") as HTMLElement;
-      expect(within(cv).getByRole("button", { name: "Send CV to your agent" })).toBeTruthy();
-      fireEvent.click(within(cv).getByRole("button", { name: "Use this template" }));
-      expect(screen.getByText("SIGN-IN SCREEN")).toBeTruthy();
+      // Its Built in folders as chips with their counts, not a folder to open first.
+      expect(within(screen.getByRole("navigation", { name: "Folders" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["All 1", "Career 1"]);
+      const cv = screen.getByRole("link", { name: "CV" }).closest("article") as HTMLElement;
+      expect(within(cv).getByRole("link", { name: "Preview" }).getAttribute("href")).toBe("/d/template-cv");
+      expect(within(cv).getByRole("button", { name: "Use CV with your agent" })).toBeTruthy();
       unmount();
 
       auth.gate = "ready";
@@ -204,7 +196,7 @@ describe("who gets the landing page", () => {
     }
   });
 
-  it("shows a signed-out visitor at /designs the public design systems the same way, with no Use", async () => {
+  it("shows a signed-out visitor at /designs the public design systems the same way", async () => {
     answerListing();
     try {
       auth.gate = "signed_out";
@@ -212,13 +204,9 @@ describe("who gets the landing page", () => {
       await act(async () => {});
       expect(screen.getByRole("heading", { level: 1, name: "Design systems" })).toBeTruthy();
       expect(screen.queryByText("SIGN-IN SCREEN")).toBeNull();
-      fireEvent.click(screen.getByRole("link", { name: "Built in" }));
-      await act(async () => {});
-      fireEvent.click(screen.getByRole("link", { name: "Calm" }));
-      await act(async () => {});
-      expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Design systems/Built in/Calm");
+      expect(within(screen.getByRole("navigation", { name: "Folders" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["All 1", "Calm 1"]);
       expect(screen.getByRole("link", { name: "Editorial" }).getAttribute("href")).toBe("/d/editorial");
-      expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Templates" }).getAttribute("href")).toBe("/templates");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -561,5 +549,15 @@ describe("what a crawler reads in place of this page", () => {
   it("links to what a crawler that stops here should read next", () => {
     const links = Array.from(block?.querySelectorAll("a") ?? []).map((a) => a.getAttribute("href"));
     expect(links).toEqual(["/docs", "/docs/developers", "/llms.txt", "/terms", "/privacy", REPOSITORY]);
+  });
+});
+
+describe("the landing's design systems", () => {
+  it("picks one from each Built in folder, in the catalogue's order, at most six", async () => {
+    const { designPicks } = await import("./Landing");
+    const d = (id: string, folderId: string) => ({ id, title: id, kind: "design" as const, description: null, folder: null, folderId, mine: false, updatedAt: null });
+    const many = ["a", "b", "c", "d", "e", "f", "g"].flatMap((f) => [d(`${f}1`, f), d(`${f}2`, f)]);
+    expect(designPicks(many).map((i) => i.id)).toEqual(["a1", "b1", "c1", "d1", "e1", "f1"]);
+    expect(designPicks([{ ...d("t", "x"), kind: "template" as const }])).toEqual([]);
   });
 });

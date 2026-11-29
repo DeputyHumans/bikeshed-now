@@ -466,3 +466,11 @@ test("draws no design chip for a reader, who is given none", () => {
   renderToolbar({ design: null });
   expect(screen.queryByRole("button", { name: /^Design:/ })).toBeNull();
 });
+
+test("offers a design system's signed-out reader Use this design, in its place where Use this template would be", () => {
+  const onUseDesign = vi.fn();
+  renderToolbar({ onUseDesign });
+  fireEvent.click(screen.getByRole("button", { name: "Use this design" }));
+  expect(onUseDesign).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
+});
