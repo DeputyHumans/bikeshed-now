@@ -1,0 +1,10 @@
+{
+  "title": "Budget summary",
+  "slug": "template-budget-summary",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For a board or funder checking the money part way through the year: income and spending by category, plan against actual, each real difference explained, and totals that add up."
+}

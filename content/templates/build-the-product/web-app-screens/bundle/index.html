@@ -1,0 +1,651 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brightrow: five web app screens</title>
+<meta name="description" content="For a product team reviewing a web app before it is built: five desktop screens at 1440 × 900 (a dashboard, a list, a detail view, settings and an empty state), each downloadable as an image.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: each screen on a page of its own, at its own size, so nothing is scaled or cut. */
+  @page { size: 1440px 900px; margin: 0; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, h4, p, ul, ol, table, figure { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The page around the screens: what they are, for whom, and where each goes */
+  .intro, .notes { max-width: 46rem; margin: 0 auto; padding: 0 var(--spacing-lg); }
+  .intro { padding-top: var(--spacing-xl); }
+  .intro h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); }
+  .intro p { margin-top: var(--spacing-sm); color: var(--color-on-surface-variant); }
+  .notes { padding-top: var(--spacing-lg); padding-bottom: var(--spacing-xl); }
+  .notes h2 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); margin-bottom: var(--spacing-xs); }
+  .notes ol { padding-left: 1.4em; }
+  .notes li + li { margin-top: var(--spacing-xs); }
+  .notes .aside { margin-top: var(--spacing-md); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* The screens: siblings in one parent, each drawn at exactly its size. A window narrower
+     than a screen scrolls this strip sideways rather than shrinking anything. */
+  .boards {
+    display: flex;
+    flex-direction: column;
+    align-items: safe center;
+    gap: var(--spacing-xl);
+    padding: 0 var(--spacing-lg) var(--spacing-xl);
+    overflow-x: auto;
+  }
+
+  /* One screen of the app. Its type is set in pixels of the screen, never of the window. */
+  .board {
+    --side: 232px;
+    flex: none;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 1fr);
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    box-shadow: var(--shadow-2, none);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: var(--font-weight-body-md);
+    line-height: 20px;
+    letter-spacing: 0;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .board h2, .board h3, .board h4 { font-family: var(--font-headline); font-weight: var(--font-weight-title-md); }
+  .board b, .board strong { font-weight: var(--font-weight-title-md); }
+  .i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .mono { font-family: var(--font-mono); font-size: 13px; }
+  .muted { color: var(--color-on-surface-variant); }
+  .small { font-size: 12px; line-height: 16px; }
+
+  /* The app's own navigation */
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px 12px 16px;
+    background: var(--color-surface-variant);
+    border-right: 1px solid var(--color-outline);
+  }
+  .product { display: flex; align-items: center; gap: 10px; padding: 0 8px; height: 32px; }
+  .product-name { font-family: var(--font-headline); font-size: 17px; font-weight: var(--font-weight-title-md); }
+  .brand-logo { display: block; width: 28px; height: 28px; background: var(--logo, none) center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .workspace {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 12px 0 16px; padding: 8px 10px;
+    border: 1px solid var(--color-outline); border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .workspace .small { display: block; }
+  .nav { display: flex; flex-direction: column; gap: 2px; padding: 0; list-style: none; }
+  .nav li { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--radius-md); color: var(--color-on-surface-variant); }
+  .nav li.current { background: var(--color-surface); color: var(--color-primary); box-shadow: inset 3px 0 0 var(--color-primary); font-weight: var(--font-weight-title-md); }
+  .nav .count { margin-left: auto; font-size: 12px; }
+  .nav-end { margin-top: auto; }
+  .me { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 12px 10px 0; border-top: 1px solid var(--color-outline); }
+  .me b, .me .small { display: block; }
+  .avatar {
+    display: grid; place-items: center; flex: none;
+    width: 32px; height: 32px; border-radius: var(--radius-full);
+    background: var(--color-secondary); color: var(--color-on-secondary);
+    font-size: 12px; font-weight: var(--font-weight-title-md);
+  }
+
+  /* The bar above every page */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .top {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    flex: none; height: 60px; padding: 0 32px;
+    border-bottom: 1px solid var(--color-outline);
+  }
+  .search {
+    display: flex; align-items: center; gap: 10px;
+    width: 420px; height: 36px; padding: 0 12px;
+    border: 1px solid var(--color-neutral); border-radius: var(--radius-md);
+    color: var(--color-on-surface-variant);
+  }
+  .key { margin-left: auto; padding: 0 6px; border: 1px solid var(--color-outline); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
+  .top-actions { display: flex; align-items: center; gap: 12px; }
+  .icon-btn { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--color-outline); border-radius: var(--radius-md); }
+  .badge-dot { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-full); background: var(--color-error); color: var(--color-surface); font-size: 12px; line-height: 18px; text-align: center; font-weight: var(--font-weight-title-md); }
+
+  .content { flex: 1; min-height: 0; padding: 24px 32px 24px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  .page-title { font-size: 24px; line-height: 32px; letter-spacing: -0.01em; }
+  .crumb { margin-bottom: 2px; }
+  .actions { display: flex; gap: 8px; }
+
+  /* Controls, drawn: a picture of the app, so nothing here can be clicked */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 36px; padding: 0 14px;
+    border: 1px solid var(--color-neutral); border-radius: var(--radius-md);
+    background: var(--color-surface); color: var(--color-on-surface);
+    font-weight: var(--font-weight-title-md); white-space: nowrap;
+  }
+  .btn-primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+  .btn-quiet { border-color: transparent; background: none; color: var(--color-primary); padding: 0 8px; }
+  .btn-off { border-color: var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); }
+  .seg { display: inline-flex; border: 1px solid var(--color-neutral); border-radius: var(--radius-md); overflow: hidden; }
+  .seg span { padding: 7px 14px; }
+  .seg span + span { border-left: 1px solid var(--color-neutral); }
+  .seg .on { background: var(--color-secondary); color: var(--color-on-secondary); font-weight: var(--font-weight-title-md); }
+
+  /* A panel of the app: one border, no shadow */
+  .card { border: 1px solid var(--color-outline); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 18px 10px; }
+  .card-head h3 { font-size: 16px; line-height: 24px; }
+  .card-body { padding: 0 18px 16px; }
+
+  .stage { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border: 1px solid var(--color-outline); border-radius: var(--radius-sm); font-size: 12px; line-height: 18px; white-space: nowrap; }
+  .stage::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--color-primary); }
+  .stage-install { border-color: var(--color-primary); color: var(--color-primary); font-weight: var(--font-weight-title-md); }
+
+  /* 1 Dashboard */
+  .dash { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; }
+  .dash .wide { grid-column: 1 / -1; }
+  .bars { --max: 14; display: grid; gap: 12px; padding: 0; list-style: none; }
+  .bars li { display: grid; grid-template-columns: 128px minmax(0, 1fr) 32px; align-items: center; gap: 12px; }
+  .bar { height: 20px; border-radius: var(--radius-sm); background: var(--color-surface-variant); }
+  .bar span { --n: 0; display: block; height: 100%; width: calc(var(--n) / var(--max) * 100%); border-radius: var(--radius-sm); background: var(--color-primary); }
+  .bars .num { text-align: right; font-weight: var(--font-weight-title-md); }
+  .total-line { display: flex; justify-content: space-between; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--color-outline); }
+  .attention { padding: 0; list-style: none; }
+  .attention li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--color-outline); }
+  .attention li:first-child { border-top: 0; padding-top: 0; }
+  .attention .bad { color: var(--color-error); }
+  .week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .day h4 { margin-bottom: 8px; font-size: 13px; line-height: 20px; color: var(--color-on-surface-variant); }
+  .day.today h4 { color: var(--color-primary); }
+  .slot { display: block; padding: 10px 12px; border-left: 3px solid var(--color-primary); border-radius: var(--radius-sm); background: var(--color-surface-variant); }
+  .slot + .slot { margin-top: 8px; }
+  .slot b, .slot > span { display: block; }
+  .slot .mono { margin-right: 6px; }
+  .slot-other { border-left-color: var(--color-neutral); background: none; box-shadow: inset 0 0 0 1px var(--color-outline); }
+
+  /* 2 Jobs */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-outline); margin-bottom: 14px; }
+  .tabs span { padding: 8px 12px 10px; color: var(--color-on-surface-variant); }
+  .tabs .on { color: var(--color-on-surface); font-weight: var(--font-weight-title-md); box-shadow: inset 0 -2px 0 var(--color-primary); }
+  .tabs b { margin-left: 4px; font-weight: var(--font-weight-body-md); color: var(--color-on-surface-variant); }
+  .filters { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .filters .search { width: 340px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--color-neutral); border-radius: var(--radius-md); }
+  .filters .muted { margin-left: auto; }
+  .rows { width: 100%; border-collapse: collapse; }
+  .rows th { padding: 0 12px; height: 36px; text-align: left; font-family: var(--font-mono); font-size: 12px; font-weight: var(--font-weight-title-md); color: var(--color-on-surface-variant); background: var(--color-surface-variant); border-bottom: 1px solid var(--color-outline); }
+  .rows td { padding: 0 12px; height: 40px; border-bottom: 1px solid var(--color-outline); white-space: nowrap; }
+  .rows .r { text-align: right; }
+  .rows tr.picked td { background: var(--color-surface-variant); }
+  .rows tr.picked td:first-child { box-shadow: inset 3px 0 0 var(--color-primary); }
+  .rows .id { font-family: var(--font-mono); font-size: 13px; color: var(--color-primary); }
+  .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+
+  /* 3 Job detail */
+  .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 20px; padding: 0; list-style: none; }
+  .steps li { position: relative; padding-top: 22px; }
+  .steps li::before { content: ""; position: absolute; top: 6px; left: 0; right: 0; height: 2px; background: var(--color-outline); }
+  .steps li::after { content: ""; position: absolute; top: 0; left: 0; width: 14px; height: 14px; border: 2px solid var(--color-neutral); border-radius: var(--radius-full); background: var(--color-surface); }
+  .steps li.done::before, .steps li.now::before { background: var(--color-primary); }
+  .steps li.done::after { border-color: var(--color-primary); background: var(--color-primary); }
+  .steps li.now::after { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-primary); }
+  .steps b, .steps span { display: block; }
+  .detail { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .col { display: grid; gap: 20px; }
+  .facts { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 6px 12px; }
+  .facts dt { color: var(--color-on-surface-variant); }
+  .facts dd { margin: 0; }
+  .checks { padding: 0; list-style: none; margin-top: 12px; border-top: 1px solid var(--color-outline); }
+  .checks li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--color-outline); }
+  .box { display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--color-neutral); border-radius: var(--radius-sm); flex: none; }
+  .box.ticked { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+  .box .i { width: 14px; height: 14px; stroke-width: 2.5; }
+  .checks .when { margin-left: auto; }
+  .photos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ph {
+    display: grid; place-items: center; height: 96px; padding: 8px;
+    border: 1px dashed var(--color-neutral); border-radius: var(--radius-md);
+    background: var(--color-surface-variant); color: var(--color-on-surface-variant);
+    font-size: 12px; line-height: 16px; text-align: center;
+  }
+  .log { padding: 0; list-style: none; }
+  .log li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 6px 0; }
+
+  /* 4 Settings */
+  .set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; }
+  .subnav { padding: 0; list-style: none; }
+  .subnav li { padding: 8px 12px; border-radius: var(--radius-md); color: var(--color-on-surface-variant); }
+  .subnav li.current { background: var(--color-surface-variant); color: var(--color-on-surface); font-weight: var(--font-weight-title-md); }
+  .form { max-width: 760px; }
+  .form h3 { font-size: 16px; line-height: 24px; }
+  .form .lead { margin: 2px 0 14px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+  .field label, .field .label { display: block; margin-bottom: 4px; font-weight: var(--font-weight-title-md); }
+  .input { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border: 1px solid var(--color-neutral); border-radius: var(--radius-md); background: var(--color-surface); }
+  .input.focus { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-primary); }
+  .input.error { border: 2px solid var(--color-error); }
+  .help { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--color-on-surface-variant); }
+  .help.error { color: var(--color-error); font-weight: var(--font-weight-title-md); }
+  .help .i { width: 14px; height: 14px; }
+  .days { display: flex; gap: 6px; }
+  .days span { display: grid; place-items: center; width: 44px; height: 38px; border: 1px solid var(--color-neutral); border-radius: var(--radius-md); }
+  .days .on { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); font-weight: var(--font-weight-title-md); }
+  .divider { height: 1px; margin: 22px 0; background: var(--color-outline); }
+  .toggles { padding: 0; list-style: none; }
+  .toggles li { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--color-outline); }
+  .toggles li:last-child { border-bottom: 0; }
+  .toggles .what { flex: 1; }
+  .toggles .what b, .toggles .what span { display: block; }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; border: 2px solid var(--color-neutral); border-radius: var(--radius-full); background: var(--color-surface); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--color-neutral); }
+  .switch.on { border-color: var(--color-primary); background: var(--color-primary); }
+  .switch.on::after { left: 20px; background: var(--color-on-primary); }
+  .state { width: 28px; font-size: 12px; color: var(--color-on-surface-variant); }
+  .savebar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-outline); }
+  .savebar .help { margin: 0 auto 0 0; }
+
+  /* 5 Empty state */
+  .empty { display: grid; justify-items: center; gap: 12px; max-width: 520px; margin: 56px auto 0; text-align: center; }
+  .empty svg.art { width: 200px; height: 148px; fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .empty svg.art .paper { fill: var(--color-surface-variant); stroke: var(--color-neutral); }
+  .empty svg.art .grid-line { stroke: var(--color-outline); stroke-width: 1; }
+  .empty h3 { font-size: 20px; line-height: 28px; }
+  .empty .actions { margin-top: 8px; }
+  .empty .hint { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-outline); }
+
+  /* Phones and small windows: the notes read at any width; the screens keep their size and scroll */
+  @media screen and (max-width: 520px) {
+    .intro, .notes { padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
+    .boards { padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
+  }
+
+  /* Paper: only the screens, each one page at its own size */
+  @media print {
+    body { background: none; }
+    .intro, .notes { display: none; }
+    .boards { display: block; padding: 0; overflow: visible; }
+    .board { box-shadow: none; break-inside: avoid; break-after: page; }
+    .board:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="intro" id="about">
+  <h1>Brightrow: five web app screens</h1>
+  <p>Brightrow is the web app Halden Solar Co-op's office uses to run each rooftop install from site survey to grid connection. These five screens are drawn at 1440 × 900 for the design review on Thursday, December 10, 2026. Comment on anything you would change before it is built.</p>
+</header>
+
+<section class="notes" id="what-each-is-for">
+  <h2>What each screen is for</h2>
+  <ol>
+    <li><strong>Dashboard:</strong> what the operations lead checks first on a Monday: where the active jobs are, who is on which roof this week, and what is stuck.</li>
+    <li><strong>Jobs:</strong> every active job, by stage, sorted by its next date, for the office to find one and see what happens next.</li>
+    <li><strong>Job detail:</strong> one install, its stage, install day checklist, customer and history, for the person who calls the customer or the crew.</li>
+    <li><strong>Settings:</strong> the company's details and who is told what, shown with one field the app refuses, to settle how errors read.</li>
+    <li><strong>Empty state:</strong> warranty claims before the first one, so the page explains itself and offers the first step.</li>
+  </ol>
+  <p class="aside">Every customer, address and job in these screens is made up. Download the screens as images from ⋮ → Download images, for the review deck or the build ticket.</p>
+</section>
+
+<div class="boards">
+
+  <!-- 1 Dashboard -->
+  <section class="board" id="dashboard" data-artboard="1440x900" data-title="Dashboard" aria-label="Screen 1 of 5: dashboard">
+    <div class="side">
+      <div class="product"><span class="brand-logo" role="img" aria-label="Brightrow logo"></span><span class="product-name">Brightrow</span></div>
+      <div class="workspace"><span><b>Halden Solar Co-op</b><span class="small muted">Workspace</span></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
+      <ul class="nav">
+        <li class="current"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Jobs<span class="count">48</span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Schedule</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-6.7"/></svg>Customers</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Claims</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>Reports</li>
+      </ul>
+      <ul class="nav nav-end">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</li>
+      </ul>
+      <div class="me"><span class="avatar">LH</span><span><b>Leila Haddad</b><span class="small muted">Operations lead</span></span></div>
+    </div>
+    <div class="main">
+      <div class="top">
+        <div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search jobs, customers and addresses<span class="key">/</span></div>
+        <div class="top-actions"><span class="btn btn-primary">New job</span><span class="icon-btn" role="img" aria-label="Notifications, 3 new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></svg><span class="badge-dot">3</span></span></div>
+      </div>
+      <div class="content">
+        <div class="page-head">
+          <div><h2 class="page-title">This week</h2><p class="muted">Monday, December 7 to Friday, December 11, 2026 · Updated 8:05 AM</p></div>
+          <div class="seg"><span>Last week</span><span class="on">This week</span><span>Next week</span></div>
+        </div>
+        <div class="dash">
+          <section class="card">
+            <div class="card-head"><h3>Active jobs by stage</h3><span class="muted">Today, 8:05 AM</span></div>
+            <div class="card-body">
+              <ul class="bars">
+                <li><span>Site survey</span><span class="bar"><span style="--n: 9"></span></span><span class="num">9</span></li>
+                <li><span>Permit</span><span class="bar"><span style="--n: 14"></span></span><span class="num">14</span></li>
+                <li><span>Install</span><span class="bar"><span style="--n: 11"></span></span><span class="num">11</span></li>
+                <li><span>Inspection</span><span class="bar"><span style="--n: 8"></span></span><span class="num">8</span></li>
+                <li><span>Grid connection</span><span class="bar"><span style="--n: 6"></span></span><span class="num">6</span></li>
+              </ul>
+              <div class="total-line"><span class="muted">All active jobs</span><b>48</b></div>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-head"><h3>Needs attention</h3><span class="muted">5 jobs</span></div>
+            <div class="card-body">
+              <ul class="attention">
+                <li><svg class="i bad" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg><span><b>RT-1027 failed inspection</b> on Dec 3: conduit not secured. Re-inspection not booked.</span></li>
+                <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></svg><span><b>RT-1031 permit waiting 39 days</b>, submitted Oct 29</span></li>
+                <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></svg><span><b>RT-1036 permit waiting 35 days</b>, submitted Nov 2</span></li>
+                <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></svg><span><b>RT-1038 permit waiting 32 days</b>, submitted Nov 5</span></li>
+                <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg><span><b>RT-1046 survey has no roof photos</b></span></li>
+              </ul>
+            </div>
+          </section>
+          <section class="card wide">
+            <div class="card-head"><h3>On site this week</h3><span class="muted">6 installs, 2 inspections, 1 survey</span></div>
+            <div class="card-body">
+              <div class="week">
+                <div class="day today"><h4>Today, Mon Dec 7</h4><span class="slot"><b><span class="mono">RT-1039</span> Install</b><span>Tomás Herrera</span><span class="small muted">5.6 kW · Crew A</span></span><span class="slot slot-other"><b><span class="mono">RT-1047</span> Survey</b><span>Kenji Watanabe</span><span class="small muted">Yusuf Demir</span></span></div>
+                <div class="day"><h4>Tue Dec 8</h4><span class="slot"><b><span class="mono">RT-1040</span> Install</b><span>Mei-Lin Chou</span><span class="small muted">9.2 kW · Crew B</span></span><span class="slot slot-other"><b><span class="mono">RT-1033</span> Inspection</b><span>Dariusz Nowak</span><span class="small muted">City inspector · Crew A</span></span></div>
+                <div class="day"><h4>Wed Dec 9</h4><span class="slot"><b><span class="mono">RT-1042</span> Install</b><span>Amara Nwosu</span><span class="small muted">7.2 kW · Crew A</span></span><span class="slot"><b><span class="mono">RT-1043</span> Install</b><span>Rahul Iyer</span><span class="small muted">4.8 kW · Crew B</span></span></div>
+                <div class="day"><h4>Thu Dec 10</h4><span class="slot"><b><span class="mono">RT-1041</span> Install</b><span>Siobhán Kelly</span><span class="small muted">6.4 kW · Crew A</span></span><span class="slot slot-other"><b><span class="mono">RT-1035</span> Inspection</b><span>Fatima Zahra Benali</span><span class="small muted">City inspector · Crew B</span></span></div>
+                <div class="day"><h4>Fri Dec 11</h4><span class="slot"><b><span class="mono">RT-1045</span> Install</b><span>Kwame Asante</span><span class="small muted">8.0 kW · Crew B</span></span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 Jobs -->
+  <section class="board" id="jobs" data-artboard="1440x900" data-title="Jobs" aria-label="Screen 2 of 5: jobs">
+    <div class="side">
+      <div class="product"><span class="brand-logo" role="img" aria-label="Brightrow logo"></span><span class="product-name">Brightrow</span></div>
+      <div class="workspace"><span><b>Halden Solar Co-op</b><span class="small muted">Workspace</span></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
+      <ul class="nav">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</li>
+        <li class="current"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Jobs<span class="count">48</span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Schedule</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-6.7"/></svg>Customers</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Claims</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>Reports</li>
+      </ul>
+      <ul class="nav nav-end">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</li>
+      </ul>
+      <div class="me"><span class="avatar">LH</span><span><b>Leila Haddad</b><span class="small muted">Operations lead</span></span></div>
+    </div>
+    <div class="main">
+      <div class="top">
+        <div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search jobs, customers and addresses<span class="key">/</span></div>
+        <div class="top-actions"><span class="btn btn-primary">New job</span><span class="icon-btn" role="img" aria-label="Notifications, 3 new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></svg><span class="badge-dot">3</span></span></div>
+      </div>
+      <div class="content">
+        <div class="page-head">
+          <div><h2 class="page-title">Jobs</h2><p class="muted">Active jobs, from survey to grid connection</p></div>
+          <div class="actions"><span class="btn">Export as CSV</span><span class="btn btn-primary">New job</span></div>
+        </div>
+        <div class="tabs"><span class="on">All<b>48</b></span><span>Site survey<b>9</b></span><span>Permit<b>14</b></span><span>Install<b>11</b></span><span>Inspection<b>8</b></span><span>Grid connection<b>6</b></span></div>
+        <div class="filters">
+          <span class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Filter by name, address or job</span>
+          <span class="chip">Crew: any<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+          <span class="chip">System size: any<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+          <span class="muted">Sorted by next date, soonest first</span>
+        </div>
+        <table class="rows">
+          <thead>
+            <tr><th scope="col">Job</th><th scope="col">Customer</th><th scope="col">Address</th><th scope="col" class="r">System</th><th scope="col">Stage</th><th scope="col">Crew</th><th scope="col">Next step</th><th scope="col">Date ↑</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="id">RT-1039</td><td>Tomás Herrera</td><td>88 Linden Court</td><td class="r">5.6 kW</td><td><span class="stage stage-install">Install</span></td><td>Crew A</td><td>Install</td><td>Mon, Dec 7</td></tr>
+            <tr><td class="id">RT-1047</td><td>Kenji Watanabe</td><td>503 Orchard Way</td><td class="r">7.6 kW</td><td><span class="stage">Site survey</span></td><td>Yusuf Demir</td><td>Site survey</td><td>Mon, Dec 7</td></tr>
+            <tr><td class="id">RT-1040</td><td>Mei-Lin Chou</td><td>1207 Cedar Bluff</td><td class="r">9.2 kW</td><td><span class="stage stage-install">Install</span></td><td>Crew B</td><td>Install</td><td>Tue, Dec 8</td></tr>
+            <tr><td class="id">RT-1033</td><td>Dariusz Nowak</td><td>7 Elm Terrace</td><td class="r">6.8 kW</td><td><span class="stage">Inspection</span></td><td>Crew A</td><td>City inspection</td><td>Tue, Dec 8</td></tr>
+            <tr class="picked"><td class="id">RT-1042</td><td>Amara Nwosu</td><td>2219 Wren Hollow Road</td><td class="r">7.2 kW</td><td><span class="stage stage-install">Install</span></td><td>Crew A</td><td>Install</td><td>Wed, Dec 9</td></tr>
+            <tr><td class="id">RT-1043</td><td>Rahul Iyer</td><td>15 Quarry Lane</td><td class="r">4.8 kW</td><td><span class="stage stage-install">Install</span></td><td>Crew B</td><td>Install</td><td>Wed, Dec 9</td></tr>
+            <tr><td class="id">RT-1041</td><td>Siobhán Kelly</td><td>342 Birch Row</td><td class="r">6.4 kW</td><td><span class="stage stage-install">Install</span></td><td>Crew A</td><td>Install</td><td>Thu, Dec 10</td></tr>
+            <tr><td class="id">RT-1035</td><td>Fatima Zahra Benali</td><td>76 Millrace Drive</td><td class="r">5.2 kW</td><td><span class="stage">Inspection</span></td><td>Crew B</td><td>City inspection</td><td>Thu, Dec 10</td></tr>
+            <tr><td class="id">RT-1045</td><td>Kwame Asante</td><td>930 Hilltop Road</td><td class="r">8.0 kW</td><td><span class="stage stage-install">Install</span></td><td>Crew B</td><td>Install</td><td>Fri, Dec 11</td></tr>
+            <tr><td class="id">RT-1029</td><td>Hana Novák</td><td>18 Saltmarsh Lane</td><td class="r">6.0 kW</td><td><span class="stage">Grid connection</span></td><td>Office</td><td>Utility meter swap</td><td>Mon, Dec 14</td></tr>
+            <tr><td class="id">RT-1048</td><td>Thandiwe Mokoena</td><td>44 Kestrel Close</td><td class="r">5.6 kW</td><td><span class="stage">Site survey</span></td><td>Yusuf Demir</td><td>Site survey</td><td>Mon, Dec 14</td></tr>
+            <tr><td class="id">RT-1034</td><td>Arjun Mehta</td><td>250 Ridge Avenue</td><td class="r">7.2 kW</td><td><span class="stage">Inspection</span></td><td>Crew A</td><td>City inspection</td><td>Tue, Dec 15</td></tr>
+          </tbody>
+        </table>
+        <div class="pager"><span class="muted">Showing 1 to 12 of 48 jobs</span><span class="actions"><span class="btn btn-off">Previous page</span><span class="btn">Next page</span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 Job detail -->
+  <section class="board" id="job-detail" data-artboard="1440x900" data-title="Job detail" aria-label="Screen 3 of 5: job detail">
+    <div class="side">
+      <div class="product"><span class="brand-logo" role="img" aria-label="Brightrow logo"></span><span class="product-name">Brightrow</span></div>
+      <div class="workspace"><span><b>Halden Solar Co-op</b><span class="small muted">Workspace</span></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
+      <ul class="nav">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</li>
+        <li class="current"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Jobs<span class="count">48</span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Schedule</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-6.7"/></svg>Customers</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Claims</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>Reports</li>
+      </ul>
+      <ul class="nav nav-end">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</li>
+      </ul>
+      <div class="me"><span class="avatar">LH</span><span><b>Leila Haddad</b><span class="small muted">Operations lead</span></span></div>
+    </div>
+    <div class="main">
+      <div class="top">
+        <div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search jobs, customers and addresses<span class="key">/</span></div>
+        <div class="top-actions"><span class="btn btn-primary">New job</span><span class="icon-btn" role="img" aria-label="Notifications, 3 new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></svg><span class="badge-dot">3</span></span></div>
+      </div>
+      <div class="content">
+        <div class="page-head">
+          <div><p class="crumb muted">Jobs / <span class="mono">RT-1042</span></p><h2 class="page-title">Amara Nwosu, 7.2 kW <span class="stage stage-install">Install</span></h2></div>
+          <div class="actions"><span class="btn">Message the crew</span><span class="btn">Move the install</span><span class="btn btn-primary">Mark install done</span></div>
+        </div>
+        <ol class="steps">
+          <li class="done"><b>Site survey</b><span class="small muted">Done Nov 12, Yusuf Demir</span></li>
+          <li class="done"><b>Permit</b><span class="small muted">Approved Dec 1, after 15 days</span></li>
+          <li class="now"><b>Install</b><span class="small muted">Wednesday, Dec 9</span></li>
+          <li><b>Inspection</b><span class="small muted">Booked after install</span></li>
+          <li><b>Grid connection</b><span class="small muted">Utility books it</span></li>
+        </ol>
+        <div class="detail">
+          <div class="col">
+            <section class="card">
+              <div class="card-head"><h3>Install day</h3><span class="btn-quiet">Edit</span></div>
+              <div class="card-body">
+                <dl class="facts">
+                  <dt>Date</dt><dd>Wednesday, December 9, 2026, from 8:00 AM</dd>
+                  <dt>Crew A</dt><dd>Diego Martín (lead), Priya Nair</dd>
+                  <dt>Van</dt><dd>Van 2, loaded the night before</dd>
+                </dl>
+                <ul class="checks">
+                  <li><span class="box ticked"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></span>18 panels delivered to the yard<span class="when small muted">Done Dec 4</span></li>
+                  <li><span class="box ticked"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></span>Inverter delivered to the yard<span class="when small muted">Done Dec 4</span></li>
+                  <li><span class="box ticked"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></span>Scaffold booked<span class="when small muted">Done Dec 2</span></li>
+                  <li><span class="box"></span>Roof access confirmed with the customer<span class="when small muted">Due Dec 8</span></li>
+                </ul>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><h3>System</h3><span class="muted">From the approved permit</span></div>
+              <div class="card-body">
+                <dl class="facts">
+                  <dt>Panels</dt><dd>18 × 400 W, 7.2 kW in all</dd>
+                  <dt>Inverter</dt><dd>One 7.6 kW string inverter, in the garage</dd>
+                  <dt>Roof</dt><dd>South face, 27° pitch, composition shingle</dd>
+                  <dt>Permit</dt><dd class="mono">P-26-0884</dd>
+                </dl>
+              </div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card">
+              <div class="card-head"><h3>Customer</h3><span class="btn-quiet">Call</span></div>
+              <div class="card-body">
+                <dl class="facts">
+                  <dt>Name</dt><dd>Amara Nwosu</dd>
+                  <dt>Address</dt><dd>2219 Wren Hollow Road</dd>
+                  <dt>Phone</dt><dd>(555) 010-0118</dd>
+                  <dt>Email</dt><dd>amara.nwosu@example.com</dd>
+                </dl>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><h3>Survey photos</h3><span class="muted">2 of 6</span></div>
+              <div class="card-body photos">
+                <span class="ph">[Photo: the south roof face, from the survey]</span>
+                <span class="ph">[Photo: the main electrical panel]</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><h3>History</h3></div>
+              <div class="card-body">
+                <ul class="log">
+                  <li><span class="muted">Dec 4</span><span>Panels and inverter delivered</span></li>
+                  <li><span class="muted">Dec 1</span><span>Permit approved by the city</span></li>
+                  <li><span class="muted">Nov 16</span><span>Permit submitted by Leila Haddad</span></li>
+                </ul>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 Settings -->
+  <section class="board" id="settings" data-artboard="1440x900" data-title="Settings" aria-label="Screen 4 of 5: settings">
+    <div class="side">
+      <div class="product"><span class="brand-logo" role="img" aria-label="Brightrow logo"></span><span class="product-name">Brightrow</span></div>
+      <div class="workspace"><span><b>Halden Solar Co-op</b><span class="small muted">Workspace</span></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
+      <ul class="nav">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Jobs<span class="count">48</span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Schedule</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-6.7"/></svg>Customers</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Claims</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>Reports</li>
+      </ul>
+      <ul class="nav nav-end">
+        <li class="current"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</li>
+      </ul>
+      <div class="me"><span class="avatar">LH</span><span><b>Leila Haddad</b><span class="small muted">Operations lead</span></span></div>
+    </div>
+    <div class="main">
+      <div class="top">
+        <div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search jobs, customers and addresses<span class="key">/</span></div>
+        <div class="top-actions"><span class="btn btn-primary">New job</span><span class="icon-btn" role="img" aria-label="Notifications, 3 new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></svg><span class="badge-dot">3</span></span></div>
+      </div>
+      <div class="content">
+        <div class="page-head"><div><h2 class="page-title">Settings</h2><p class="muted">For everyone in Halden Solar Co-op. Only owners can change them.</p></div></div>
+        <div class="set">
+          <ul class="subnav">
+            <li class="current">Company</li>
+            <li>Team and roles</li>
+            <li>Notifications</li>
+            <li>Job stages</li>
+            <li>Billing</li>
+          </ul>
+          <div class="form">
+            <h3>Company details</h3>
+            <p class="lead muted">These go on every quote, permit pack and customer email.</p>
+            <div class="fields">
+              <div class="field"><span class="label">Company name</span><span class="input">Halden Solar Co-op</span></div>
+              <div class="field"><span class="label">Contractor licence number</span><span class="input mono">000000</span></div>
+              <div class="field"><span class="label">Office phone</span><span class="input error">(555) 010-01</span><span class="help error"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>Enter all 10 digits of the phone number</span></div>
+              <div class="field"><span class="label">Office email</span><span class="input focus">office@example.com</span><span class="help">Customers' replies come here</span></div>
+              <div class="field"><span class="label">Time zone</span><span class="input">Pacific Time (UTC−8)<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div>
+              <div class="field"><span class="label">Install days</span><span class="days"><span class="on">Mon</span><span class="on">Tue</span><span class="on">Wed</span><span class="on">Thu</span><span class="on">Fri</span><span>Sat</span><span>Sun</span></span></div>
+            </div>
+            <div class="divider"></div>
+            <h3>Who is told what</h3>
+            <ul class="toggles">
+              <li><span class="what"><b>Text the crew lead the evening before an install</b><span class="small muted">At 6:00 PM, with the address, the time and the customer's phone</span></span><span class="switch on"></span><span class="state">On</span></li>
+              <li><span class="what"><b>Email the customer when their permit is approved</b><span class="small muted">With the install date, once one is booked</span></span><span class="switch on"></span><span class="state">On</span></li>
+              <li><span class="what"><b>A weekly summary to owners</b><span class="small muted">Monday at 7:00 AM: jobs by stage and anything stuck</span></span><span class="switch"></span><span class="state">Off</span></li>
+            </ul>
+            <div class="savebar"><span class="help error"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>Fix the phone number to save</span><span class="btn">Discard changes</span><span class="btn btn-off">Save changes</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 Empty state -->
+  <section class="board" id="empty-state" data-artboard="1440x900" data-title="Empty state" aria-label="Screen 5 of 5: an empty list of warranty claims">
+    <div class="side">
+      <div class="product"><span class="brand-logo" role="img" aria-label="Brightrow logo"></span><span class="product-name">Brightrow</span></div>
+      <div class="workspace"><span><b>Halden Solar Co-op</b><span class="small muted">Workspace</span></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
+      <ul class="nav">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Jobs<span class="count">48</span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Schedule</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-6.7"/></svg>Customers</li>
+        <li class="current"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Claims</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>Reports</li>
+      </ul>
+      <ul class="nav nav-end">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</li>
+      </ul>
+      <div class="me"><span class="avatar">LH</span><span><b>Leila Haddad</b><span class="small muted">Operations lead</span></span></div>
+    </div>
+    <div class="main">
+      <div class="top">
+        <div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search jobs, customers and addresses<span class="key">/</span></div>
+        <div class="top-actions"><span class="btn btn-primary">New job</span><span class="icon-btn" role="img" aria-label="Notifications, 3 new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"/></svg><span class="badge-dot">3</span></span></div>
+      </div>
+      <div class="content">
+        <div class="page-head">
+          <div><h2 class="page-title">Warranty claims</h2><p class="muted">Faults reported on finished systems, until each one is closed</p></div>
+          <div class="actions"><span class="btn btn-primary">Log a claim</span></div>
+        </div>
+        <div class="empty">
+          <svg class="art" viewBox="0 0 200 148" role="img" aria-label="A blank claim form beside a rooftop panel">
+            <rect class="paper" x="56" y="10" width="88" height="116" rx="4"/>
+            <path class="grid-line" d="M68 34h64M68 48h64M68 62h40M68 76h56M68 90h32"/>
+            <path d="M16 132l40-34h40"/>
+            <path d="M24 126l26-22M36 126l24-20M48 126l22-18"/>
+            <rect x="120" y="92" width="64" height="40" rx="3" transform="rotate(-8 152 112)"/>
+            <path d="M126 104l52-7M131 116l52-7M141 92l5 37M158 90l5 37" />
+            <path d="M8 138h184"/>
+          </svg>
+          <h3>No warranty claims yet</h3>
+          <p class="muted">When a customer reports a fault on a finished system, log it here with photos. Brightrow keeps it with the job, sends it to the panel or inverter maker, and reminds you until it is closed.</p>
+          <div class="actions"><span class="btn btn-primary">Log a claim</span><span class="btn">Import past claims from a spreadsheet</span></div>
+          <p class="hint small muted">Importing: one row per claim, with the job number, the date reported and what failed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+</body>
+</html>

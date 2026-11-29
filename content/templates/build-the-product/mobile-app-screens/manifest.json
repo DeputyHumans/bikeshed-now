@@ -1,0 +1,10 @@
+{
+  "title": "Mobile app screens",
+  "slug": "template-mobile-app-screens",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "nightglow",
+  "description": "For a product team reviewing a phone app before it is built: four screens at 390 × 844 (onboarding, home, a detail view and checkout), with platform-sized type and 44-pixel targets, each downloadable as an image."
+}

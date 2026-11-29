@@ -1,0 +1,205 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dara Okonkwo: speaker one-sheet</title>
+<meta name="description" content="For event organisers choosing a speaker: the talks on offer, a short bio in two lengths ready to paste, past talks, what the speaker needs on the day, and how to book, on one printed page.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page on a backdrop on screen, the page itself on paper */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  /* The name on the brand's band, in the band's own ink */
+  .band {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.6in;
+    gap: var(--spacing-lg);
+    align-items: end;
+    padding: 0.6in 0.65in 0.45in;
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .brand-logo { display: block; width: 2.5rem; height: 2.5rem; margin-bottom: var(--spacing-md); background: var(--logo-on-primary, var(--logo, none)) left center / contain no-repeat; }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .role { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  h1 { margin-top: var(--spacing-xs); font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case, none); }
+  .speaks { max-width: 30rem; margin-top: var(--spacing-sm); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .photo {
+    display: grid; place-items: center;
+    aspect-ratio: 4 / 5;
+    padding: var(--spacing-sm);
+    border: 2px dashed var(--color-on-band);
+    background: var(--color-band);
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    text-align: center;
+  }
+
+  .body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--spacing-lg) var(--spacing-xl); padding: 0.4in 0.65in 0.55in; }
+  h2 {
+    margin-bottom: var(--spacing-sm);
+    padding-bottom: var(--spacing-xs);
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    text-transform: var(--display-case, none);
+  }
+  h3 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+
+  /* The talks: what each is, for whom, and what people leave with */
+  .talks { padding: 0; list-style: none; }
+  .talks > li + li { margin-top: var(--spacing-md); padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .format { margin-top: 2px; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); }
+  .talks p { margin-top: var(--spacing-xs); }
+  .talks ul { margin-top: var(--spacing-xs); padding-left: 1.1em; }
+
+  .side > section + section { margin-top: var(--spacing-lg); }
+  .bio p + p { margin-top: var(--spacing-xs); }
+  .words { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .past { padding: 0; list-style: none; }
+  .past li { padding: var(--spacing-xs) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); color: var(--color-on-surface-variant); }
+
+  /* Booking: the one thing to do next, set apart by a heavy rule */
+  #booking { padding: var(--spacing-md); border: 3px solid var(--color-on-surface); }
+  #booking h2 { border: 0; padding: 0; }
+  #booking dl { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #booking dd + dt { margin-top: var(--spacing-xs); }
+  #booking dd { min-width: 0; margin: 0; overflow-wrap: break-word; }
+  #booking dt { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+
+  .main-col > section + section { margin-top: var(--spacing-lg); }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; box-shadow: none; }
+    .band { padding: var(--spacing-xl) var(--spacing-md) var(--spacing-lg); }
+    .body { padding: var(--spacing-lg) var(--spacing-md); }
+  }
+  @media screen and (max-width: 640px) {
+    .band, .body { grid-template-columns: minmax(0, 1fr); }
+    .photo { max-width: 12rem; }
+    h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+  }
+
+  /* Paper: one page, in the design's print sizes */
+  @media print {
+    body { background: none; }
+    .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); background: none; box-shadow: none; }
+    a { color: inherit; text-decoration: none; }
+    .band { padding: 0.5in 0.6in 0.3in; gap: 0.3in; grid-template-columns: minmax(0, 1fr) 1.25in; }
+    .brand-logo { width: 1.75rem; height: 1.75rem; margin-bottom: 0.15in; }
+    h1 { font: var(--type-display-sm); }
+    .speaks { font: var(--type-title-md); }
+    .body { padding: 0.28in 0.6in 0.5in; gap: 0.22in 0.35in; font: var(--type-body-sm); font-size: max(var(--text-body-sm), 9pt); line-height: var(--leading-label-md); }
+    h2 { margin-bottom: 0.08in; font: var(--type-title-lg); }
+    .talks > li + li { margin-top: 0.1in; padding-top: 0.1in; }
+    .side > section + section { margin-top: 0.18in; }
+    #booking { padding: 0.12in 0.15in; }
+    .main-col > section + section { margin-top: 0.18in; }
+    .talks > li, .side > section, #long-bio { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header class="band">
+    <div>
+      <span class="brand-logo" role="img" aria-label="Dara Okonkwo's mark"></span>
+      <p class="role">Speaker · Night market organiser</p>
+      <h1>Dara Okonkwo</h1>
+      <p class="speaks">On night markets, street trading, and bringing a high street back after six.</p>
+    </div>
+    <div class="photo" role="img" aria-label="Placeholder for a portrait of the speaker">[Photo: Dara at the market at dusk, portrait]</div>
+  </header>
+
+  <div class="body">
+    <div class="main-col">
+      <section id="talks">
+        <h2>Talks</h2>
+        <ol class="talks">
+          <li>
+            <h3>Lights on after six: what a night market does for a high street</h3>
+            <p class="format">Keynote · 40 minutes and questions · for councils, town centre managers and business districts</p>
+            <p>How a street that empties at 5:30 fills again on a Friday night, what it costs, and what it asks of the shops already there.</p>
+            <ul><li>A checklist of what a first market needs from the council</li><li>The three questions shopkeepers ask first, with answers</li></ul>
+          </li>
+          <li>
+            <h3>Your first market, from permit to pack-down</h3>
+            <p class="format">Workshop · 90 minutes · for community groups, up to 30 people</p>
+            <p>Each group plans a real market on paper: a site, a stall layout, a permit timeline and a budget, with the mistakes the speaker made first.</p>
+            <ul><li>A plan they can take to their council the next week</li></ul>
+          </li>
+          <li>
+            <h3>Who gets a stall? Running a fair waiting list</h3>
+            <p class="format">Talk · 25 minutes and questions · for market and festival organisers</p>
+            <p>How to choose traders when ten apply for every pitch, so newcomers get a turn and regulars stay.</p>
+          </li>
+        </ol>
+      </section>
+      <section id="long-bio" class="bio">
+        <h2>Longer bio</h2>
+        <p class="words">About 120 words, for an introduction or a website</p>
+        <p>Dara Okonkwo started the Canal Street night market in 2019 with eleven stalls and a borrowed generator. It now has 62 stalls every Friday, a waiting list run by lottery, and a rule that a third of pitches go to first-time traders.</p>
+        <p>Since 2022 she has helped community groups open markets in nine towns, from permits and insurance to the first night's pack-down. She wrote the guidance her city now gives to new market organisers.</p>
+        <p>Before markets, Dara spent ten years in street maintenance for the city, which is why her talks start with bins, lights and toilets. She speaks to councils, business districts and community groups, and still helps sweep Canal Street on Saturday mornings.</p>
+      </section>
+    </div>
+
+    <div class="side">
+      <section id="booking">
+        <h2>Book Dara</h2>
+        <dl>
+          <dt>Contact</dt><dd>Ruth Abernathy, bookings</dd>
+          <dt>Email</dt><dd><a href="mailto:talks@example.com">talks@example.com</a></dd>
+          <dt>Phone</dt><dd>(555) 010-0162</dd>
+          <dt>Fees</dt><dd>On request, lower for community groups</dd>
+          <dt>Travels</dt><dd>Anywhere by train; online for the rest</dd>
+          <dt>Needs</dt><dd>A microphone, a screen that takes a laptop, and ten minutes to set up; for the workshop, tables for groups of five</dd>
+        </dl>
+      </section>
+      <section id="short-bio" class="bio">
+        <h2>Short bio</h2>
+        <p class="words">About 50 words, for a programme</p>
+        <p>Dara Okonkwo runs the Canal Street night market, 62 stalls every Friday since 2019. She has helped community groups open markets in nine towns, and wrote the guidance her city gives new market organisers. She talks to councils and community groups about what happens to a street when the lights stay on.</p>
+      </section>
+      <section id="past-talks">
+        <h2>Past talks</h2>
+        <ul class="past">
+          <li>[Event, city, month and year: the talk given]</li>
+          <li>[Event, city, month and year: the talk given]</li>
+          <li>[Event, city, month and year: the talk given]</li>
+          <li>[An organiser's words about a talk, with their name and permission]</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+</main>
+</body>
+</html>

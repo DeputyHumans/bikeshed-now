@@ -1,0 +1,10 @@
+{
+  "title": "Roadmap",
+  "slug": "template-roadmap",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "plain",
+  "description": "For a product team and the people who depend on it, before the plan is committed: what is being built now, next and later, the problem each item solves and how we will know, and what we are not doing and why."
+}

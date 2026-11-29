@@ -1,0 +1,10 @@
+{
+  "title": "Research synthesis",
+  "slug": "template-research-synthesis",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For the team deciding what to build after a round of interviews: the method and who was asked, each theme with its quotes and how many said it, what it means, and what to do next."
+}

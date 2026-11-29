@@ -11,6 +11,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Build the product, and more for planning, teams and careers.**
+  - Web and phone app screens drawn as artboards.
+  - Release notes, a feature brief, a research synthesis and a roadmap.
+  - A budget summary, an interview scorecard, a portfolio and a speaker one-sheet.
 - **Market and grow.** Fourteen templates:
   - landing pages for a product, a service and a waitlist, an event page and a fair comparison page;
   - a newsletter issue and an announcement email, each with an email-safe copy the agent makes on request;

@@ -1,0 +1,10 @@
+{
+  "title": "Interview scorecard",
+  "slug": "template-interview-scorecard",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "accessible",
+  "description": "For a hiring panel's debrief, written by one interviewer before hearing the others: each criterion with the evidence seen, a rating whose levels are defined, and a recommendation."
+}

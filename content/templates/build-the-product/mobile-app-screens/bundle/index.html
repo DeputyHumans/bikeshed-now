@@ -1,0 +1,332 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duskwalk: four phone screens</title>
+<meta name="description" content="For a product team reviewing a phone app before it is built: four screens at 390 × 844 (onboarding, home, a detail view and checkout), with platform-sized type and 44-pixel targets, each downloadable as an image.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: each screen on a page of its own, at its own size, so nothing is scaled or cut. */
+  @page { size: 390px 844px; margin: 0; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The page around the screens: what they are, for whom, and where each goes */
+  .intro, .notes { max-width: 46rem; margin: 0 auto; padding: 0 var(--spacing-lg); }
+  .intro { padding-top: var(--spacing-xl); }
+  .intro h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); }
+  .intro p { margin-top: var(--spacing-sm); color: var(--color-on-surface-variant); }
+  .notes { padding-top: var(--spacing-lg); padding-bottom: var(--spacing-xl); }
+  .notes h2 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); margin-bottom: var(--spacing-xs); }
+  .notes ol { padding-left: 1.4em; }
+  .notes li + li { margin-top: var(--spacing-xs); }
+  .notes .aside { margin-top: var(--spacing-md); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* The screens: siblings in one parent, each drawn at exactly its size. A window narrower
+     than a screen scrolls this strip sideways rather than shrinking anything. */
+  .boards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: var(--spacing-xl) var(--spacing-lg);
+    padding: 0 var(--spacing-lg) var(--spacing-xl);
+    overflow-x: auto;
+  }
+
+  /* One phone screen. Type in pixels of the screen: body 16 px, nothing under 12 px,
+     and every target at least 44 px. The top 47 px and the bottom 34 px are the phone's. */
+  .board {
+    flex: none;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    box-shadow: var(--shadow-2, none);
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: var(--font-weight-body-md);
+    line-height: 22px;
+    letter-spacing: 0;
+  }
+  .board h2, .board h3 { font-family: var(--font-headline); font-weight: var(--font-weight-headline-md); letter-spacing: -0.01em; }
+  .board b, .board strong { font-weight: var(--font-weight-title-md); }
+  .i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .muted { color: var(--color-on-surface-variant); }
+  .small { font-size: 13px; line-height: 18px; }
+  .num { font-variant-numeric: lining-nums tabular-nums; }
+
+  /* The phone's own bar: the time and three plain marks */
+  .status { flex: none; display: flex; align-items: center; justify-content: space-between; height: 47px; padding: 0 28px 0 32px; font-size: 15px; font-weight: var(--font-weight-title-md); }
+  .status svg { width: 64px; height: 12px; fill: currentColor; }
+
+  .bar-title { flex: none; display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 8px; }
+  .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-full); color: var(--color-on-surface); }
+  .scroll { flex: 1; min-height: 0; overflow: hidden; padding: 0 20px; }
+  .large { font-size: 32px; line-height: 38px; }
+  .h { font-size: 20px; line-height: 26px; }
+  .title { font-size: 26px; line-height: 32px; }
+
+  /* Controls, drawn: a picture of the app, so nothing here can be tapped */
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 52px; padding: 0 20px;
+    border-radius: var(--radius-md);
+    font-size: 17px; font-weight: var(--font-weight-title-md); white-space: nowrap;
+  }
+  .btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+  .btn-plain { min-height: 44px; color: var(--color-primary); }
+  .card { border: 1px solid var(--color-outline); border-radius: var(--radius-lg); background: var(--surface-raised, var(--color-surface)); }
+
+  /* The tab bar, its targets 44 px and more, above the phone's own 34 px */
+  .tabbar {
+    flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 4px 8px 34px;
+    border-top: 1px solid var(--color-outline);
+    background: var(--color-surface);
+  }
+  .tabbar span { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 50px; font-size: 12px; line-height: 16px; color: var(--color-on-surface-variant); }
+  .tabbar .on { color: var(--color-primary); font-weight: var(--font-weight-title-md); }
+
+  /* 1 Onboarding: the brand's band behind the night sky, the words below it */
+  .hero {
+    position: relative; flex: none; height: 452px;
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .brand-logo { display: block; width: 44px; height: 44px; background: var(--logo, none) center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  .hero .brand-logo { margin: 16px 0 0 24px; background-image: var(--logo-on-primary, var(--logo, none)); }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .sky { position: absolute; left: 0; right: 0; bottom: 0; width: 390px; height: 300px; }
+  .sky .star { fill: var(--color-on-band); }
+  .sky .hill { fill: var(--color-surface); }
+  .sky .hill-far { fill: color-mix(in oklab, var(--color-on-band) 14%, transparent); }
+  .sky .path { fill: none; stroke: var(--color-on-band); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; opacity: 0.8; }
+  .onboard { flex: 1; display: flex; flex-direction: column; padding: 12px 24px 34px; }
+  .dots { display: flex; align-items: center; gap: 6px; margin-bottom: 16px; }
+  .dots span { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1.5px solid var(--color-on-surface-variant); }
+  .dots .on { width: 24px; border-color: var(--color-primary); background: var(--color-primary); }
+  .dots small { margin-left: 8px; font-size: 13px; color: var(--color-on-surface-variant); }
+  .onboard p { margin-top: 12px; }
+  .onboard .push { margin-top: auto; display: grid; gap: 4px; }
+
+  /* 2 Home */
+  .greet { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 0 16px; }
+  .region { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-outline); border-radius: var(--radius-full); font-size: 15px; font-weight: var(--font-weight-title-md); }
+  .region .i { width: 18px; height: 18px; }
+  .tonight { padding: 16px; background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); border-radius: var(--radius-lg); }
+  .tonight .small { opacity: 0.9; }
+  .tonight dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .tonight dt { font-size: 12px; line-height: 16px; }
+  .tonight dd { font-size: 17px; line-height: 22px; font-weight: var(--font-weight-title-md); }
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 4px; }
+  .walks { display: grid; gap: 10px; padding: 0; list-style: none; }
+  .walk { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 84px; padding: 10px 12px; }
+  .date { display: grid; justify-items: center; align-content: center; height: 64px; border-radius: var(--radius-md); background: var(--color-surface-variant); }
+  .date small { font-size: 12px; line-height: 16px; color: var(--color-on-surface-variant); }
+  .date b { font-size: 22px; line-height: 26px; font-variant-numeric: lining-nums proportional-nums; }
+  .walk b { display: block; }
+  .walk .meta { display: block; font-size: 14px; line-height: 20px; color: var(--color-on-surface-variant); }
+  .left { color: var(--color-primary); font-weight: var(--font-weight-title-md); }
+  .link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: var(--font-weight-title-md); color: var(--color-primary); }
+
+  /* 3 Walk detail */
+  .ph {
+    display: grid; place-items: center; flex: none; height: 220px; padding: 0 32px;
+    background: var(--color-surface-variant); color: var(--color-on-surface-variant);
+    border-bottom: 1px dashed var(--color-neutral);
+    font-size: 14px; line-height: 20px; text-align: center;
+  }
+  .over { position: absolute; top: 47px; left: 8px; right: 8px; display: flex; justify-content: space-between; }
+  .over .icon-btn { background: var(--color-surface); box-shadow: var(--shadow-1, none); }
+  .detail { flex: 1; min-height: 0; overflow: hidden; padding: 18px 20px 0; }
+  .facts { display: grid; gap: 12px; margin-top: 16px; padding: 0; list-style: none; }
+  .facts li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
+  .facts .i { color: var(--color-primary); }
+  .facts .small { display: block; }
+  .bring { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-outline); }
+  .bring ul { margin-top: 6px; padding-left: 1.2em; }
+  .buybar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px 34px; border-top: 1px solid var(--color-outline); background: var(--color-surface); }
+  .buybar b { display: block; font-size: 20px; line-height: 26px; font-variant-numeric: lining-nums proportional-nums; }
+
+  /* 4 Checkout */
+  .lines { margin-top: 8px; padding: 4px 16px; }
+  .line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; min-height: 64px; border-bottom: 1px solid var(--color-outline); }
+  .line:last-child { border-bottom: 0; }
+  .line .small { display: block; }
+  .stepper { display: inline-grid; grid-template-columns: 44px 28px 44px; align-items: center; height: 44px; border: 1px solid var(--color-neutral); border-radius: var(--radius-full); font-weight: var(--font-weight-title-md); text-align: center; }
+  .stepper span { display: grid; place-items: center; height: 42px; color: var(--color-primary); font-size: 20px; }
+  .amt { min-width: 58px; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 4px 0; font-size: 20px; line-height: 26px; font-weight: var(--font-weight-title-md); font-variant-numeric: lining-nums tabular-nums; }
+  .field { margin-top: 18px; }
+  .field .label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: var(--font-weight-title-md); }
+  .input { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 14px; border: 1px solid var(--color-neutral); border-radius: var(--radius-md); background: var(--color-surface); }
+  .check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 10px; }
+  .box { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--color-primary); color: var(--color-on-primary); }
+  .box .i { width: 16px; height: 16px; stroke-width: 2.5; }
+  .pay { flex: none; padding: 12px 20px 34px; border-top: 1px solid var(--color-outline); background: var(--color-surface); }
+  .pay .small { display: block; margin-top: 8px; text-align: center; }
+
+  /* Phones and small windows: the notes read at any width; the screens keep their size */
+  @media screen and (max-width: 520px) {
+    .intro, .notes { padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
+    .boards { justify-content: flex-start; padding-left: 0; padding-right: 0; }
+  }
+
+  /* Paper: only the screens, each one page at its own size */
+  @media print {
+    body { background: none; }
+    .intro, .notes { display: none; }
+    .boards { display: block; padding: 0; overflow: visible; }
+    .board { box-shadow: none; break-inside: avoid; break-after: page; }
+    .board:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="intro" id="about">
+  <h1>Duskwalk: four phone screens</h1>
+  <p>Duskwalk sells places on guided night-sky walks in the Fenn Valley. These four screens take a first-time visitor from opening the app to a paid booking, drawn at 390 × 844 for the review with the guides on Tuesday, December 1, 2026. Comment on anything you would change before it is built.</p>
+</header>
+
+<section class="notes" id="what-each-is-for">
+  <h2>What each screen is for</h2>
+  <ol>
+    <li><strong>Onboarding:</strong> the first of three opening screens, saying what a walk is before asking for anything.</li>
+    <li><strong>Home:</strong> tonight's sky and this week's walks, for someone deciding whether to go out.</li>
+    <li><strong>Walk detail:</strong> everything a walker needs to say yes: when, where to meet, how far, what to bring, and what happens if cloud comes in.</li>
+    <li><strong>Checkout:</strong> tickets, a torch to hire, the total, and paying, with the cancellation terms beside the button.</li>
+  </ol>
+  <p class="aside">The walks, prices, people and forecast here are made up. Download the screens as images from ⋮ → Download images, for the review deck or the build ticket.</p>
+</section>
+
+<div class="boards">
+
+  <!-- 1 Onboarding -->
+  <section class="board" id="onboarding" data-artboard="390x844" data-title="Onboarding" aria-label="Screen 1 of 4: onboarding">
+    <div class="hero">
+      <div class="status"><span>8:15</span><svg viewBox="0 0 64 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M30 4a9 9 0 0 1 12 0l-1.6 1.7a6.6 6.6 0 0 0-8.8 0zM33 7.3a5 5 0 0 1 6 0L36 11z"/><rect x="46" y="1" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="48" y="3" width="10" height="6" rx="1"/></svg></div>
+      <span class="brand-logo" role="img" aria-label="Duskwalk logo"></span>
+      <svg class="sky" viewBox="0 0 390 300" aria-hidden="true">
+        <circle class="star" cx="40" cy="40" r="1.6"/><circle class="star" cx="96" cy="18" r="1.2"/><circle class="star" cx="150" cy="58" r="2"/><circle class="star" cx="214" cy="22" r="1.4"/><circle class="star" cx="262" cy="70" r="1.2"/><circle class="star" cx="318" cy="34" r="2.2"/><circle class="star" cx="352" cy="92" r="1.3"/><circle class="star" cx="72" cy="104" r="1.2"/><circle class="star" cx="190" cy="112" r="1.5"/><circle class="star" cx="300" cy="128" r="1.1"/>
+        <path class="hill-far" d="M0 214 C70 170 130 178 190 204 C250 230 320 168 390 190 L390 300 L0 300 Z"/>
+        <path class="hill" d="M0 250 C80 214 150 226 210 246 C270 266 330 232 390 238 L390 300 L0 300 Z"/>
+        <path class="path" d="M196 300 C190 280 214 266 236 254 C252 246 262 236 270 228"/>
+      </svg>
+    </div>
+    <div class="onboard">
+      <div class="dots" role="img" aria-label="Screen 1 of 3"><span class="on"></span><span></span><span></span><small>1 of 3</small></div>
+      <h2 class="large">Guided walks under a dark sky</h2>
+      <p>An hour's drive from the city lights, in groups of 12 at most, with a guide who knows the sky and a red torch that keeps your night vision.</p>
+      <div class="push">
+        <span class="btn btn-primary">Choose your region</span>
+        <span class="btn btn-plain">I have an account: sign in</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 Home -->
+  <section class="board" id="home" data-artboard="390x844" data-title="Home" aria-label="Screen 2 of 4: home">
+    <div class="status"><span>8:15</span><svg viewBox="0 0 64 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M30 4a9 9 0 0 1 12 0l-1.6 1.7a6.6 6.6 0 0 0-8.8 0zM33 7.3a5 5 0 0 1 6 0L36 11z"/><rect x="46" y="1" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="48" y="3" width="10" height="6" rx="1"/></svg></div>
+    <div class="scroll">
+      <div class="greet">
+        <div><p class="muted small">Wednesday, December 9</p><h2 class="large">Tonight</h2></div>
+        <span class="region"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Fenn Valley</span>
+      </div>
+      <div class="tonight">
+        <b>Clear from 9 PM, a good night to go out</b>
+        <p class="small">Forecast for Fenn Lake, updated 4:00 PM</p>
+        <dl>
+          <div><dt>Cloud</dt><dd class="num">10%</dd></div>
+          <div><dt>Moon sets</dt><dd class="num">11:42 PM</dd></div>
+          <div><dt>Low</dt><dd class="num">29°F</dd></div>
+        </dl>
+      </div>
+      <div class="section-head"><h3 class="h">Walks this week</h3><span class="link">See all 9 walks</span></div>
+      <ul class="walks">
+        <li class="card walk"><span class="date"><small>Fri</small><b>11</b></span><span><b>Moonset over Fenn Lake</b><span class="meta">9:30 PM · 2 h 15 min · $32</span><span class="small left">7 places left</span></span></li>
+        <li class="card walk"><span class="date"><small>Sat</small><b>12</b></span><span><b>The winter stars from Crane Hill</b><span class="meta">8:00 PM · 2 h · $28</span><span class="small left">3 places left</span></span></li>
+        <li class="card walk"><span class="date"><small>Sun</small><b>13</b></span><span><b>First night out, for families</b><span class="meta">6:30 PM · 1 h 30 min · $20</span><span class="small left">10 places left</span></span></li>
+      </ul>
+    </div>
+    <div class="tabbar">
+      <span class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.4 6.6 19.4l1.3-6L3.4 9.3l6-.7z"/></svg>Walks</span>
+      <span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v5h18v-5a2 2 0 0 1 0-4V5H3zM14 5v14"/></svg>Tickets</span>
+      <span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Saved</span>
+      <span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>Account</span>
+    </div>
+  </section>
+
+  <!-- 3 Walk detail -->
+  <section class="board" id="walk-detail" data-artboard="390x844" data-title="Walk detail" aria-label="Screen 3 of 4: walk detail">
+    <div class="status"><span>8:15</span><svg viewBox="0 0 64 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M30 4a9 9 0 0 1 12 0l-1.6 1.7a6.6 6.6 0 0 0-8.8 0zM33 7.3a5 5 0 0 1 6 0L36 11z"/><rect x="46" y="1" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="48" y="3" width="10" height="6" rx="1"/></svg></div>
+    <div class="ph">[Photo: Fenn Lake's shore at dusk, from the meeting point]</div>
+    <div class="over">
+      <span class="icon-btn" role="img" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span>
+      <span class="icon-btn" role="img" aria-label="Save this walk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></span>
+    </div>
+    <div class="detail">
+      <h2 class="title">Moonset over Fenn Lake</h2>
+      <p class="muted small">With Mateus Oliveira, who has guided here for nine winters</p>
+      <ul class="facts">
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>Friday, December 11, 9:30 to 11:45 PM<span class="small muted">Called off by 5:00 PM if cloud is forecast; you get every dollar back</span></span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>North car park, Fenn Lake<span class="small muted">Directions are in your ticket</span></span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-14 4 8 3-4 4 10z"/></svg><span>3.2 miles on level gravel<span class="small muted">Step-free, with two benches on the way</span></span></li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 8M22 21c0-3-2-6-5-6.7"/></svg><span>12 walkers at most<span class="small left">7 places left</span></span></li>
+      </ul>
+      <div class="bring">
+        <b>Bring</b>
+        <ul class="small"><li>Warm layers: it may be 29°F by the lake</li><li>Boots you can walk in for two hours</li><li>A red torch, or hire one with your ticket</li></ul>
+      </div>
+    </div>
+    <div class="buybar"><span><b>$32</b><span class="small muted">a walker, $16 for ages 8 to 15</span></span><span class="btn btn-primary">Choose tickets</span></div>
+  </section>
+
+  <!-- 4 Checkout -->
+  <section class="board" id="checkout" data-artboard="390x844" data-title="Checkout" aria-label="Screen 4 of 4: checkout">
+    <div class="status"><span>8:15</span><svg viewBox="0 0 64 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M30 4a9 9 0 0 1 12 0l-1.6 1.7a6.6 6.6 0 0 0-8.8 0zM33 7.3a5 5 0 0 1 6 0L36 11z"/><rect x="46" y="1" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="48" y="3" width="10" height="6" rx="1"/></svg></div>
+    <div class="bar-title"><span class="icon-btn" role="img" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><b>Your tickets</b><span class="icon-btn" aria-hidden="true"></span></div>
+    <div class="scroll">
+      <p class="muted small">Moonset over Fenn Lake · Friday, December 11, 9:30 PM</p>
+      <div class="card lines">
+        <div class="line"><span>Walker<span class="small muted">$32.00 each</span></span><span class="stepper"><span>−</span>2<span>+</span></span><span class="amt">$64.00</span></div>
+        <div class="line"><span>Age 8 to 15<span class="small muted">$16.00 each</span></span><span class="stepper"><span>−</span>1<span>+</span></span><span class="amt">$16.00</span></div>
+        <div class="line"><span>Torch hire<span class="small muted">$4.00 each, red light</span></span><span class="stepper"><span>−</span>1<span>+</span></span><span class="amt">$4.00</span></div>
+      </div>
+      <div class="total"><span>Total</span><span>$84.00</span></div>
+      <div class="field"><span class="label">Send the tickets to</span><span class="input">kofi.mensah@example.com</span></div>
+      <div class="field"><span class="label">Pay with</span><span class="input">Card ending 4410<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span></div>
+      <div class="check"><span class="box"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></span><span>Text me by 5:00 PM if cloud calls it off</span></div>
+    </div>
+    <div class="pay">
+      <span class="btn btn-primary">Pay $84.00</span>
+      <span class="small muted">Free to cancel until Thursday, December 10, 9:30 PM</span>
+    </div>
+  </section>
+
+</div>
+
+</body>
+</html>

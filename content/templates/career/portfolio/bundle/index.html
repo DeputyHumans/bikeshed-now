@@ -1,0 +1,302 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leonie Achebe: portfolio</title>
+<meta name="description" content="For a prospective client or employer judging a designer's or consultant's work: three case studies told as problem, approach and result, with pictures and results only as the person gives them.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter, one sheet to a page. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    padding: var(--spacing-lg) 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, figcaption { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* Each sheet is a page: on screen, pages on a backdrop; on paper, the pages themselves */
+  .sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: 0 auto var(--spacing-lg);
+    padding: 0.7in 0.75in 0.6in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+  .sheet-foot {
+    display: flex;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: var(--spacing-md);
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* The cover: the brand's band, the name on it in the band's own ink */
+  #cover { padding: 0; overflow: hidden; }
+  .band {
+    padding: 0.75in 0.75in 0.6in;
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .brand-logo { display: block; width: 3rem; height: 3rem; margin-bottom: var(--spacing-lg); background: var(--logo-on-primary, var(--logo, none)) left center / contain no-repeat; }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  h1 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case, none); }
+  .discipline { margin-top: var(--spacing-xs); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .statement { max-width: 32rem; margin-top: var(--spacing-lg); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
+  .cover-body { display: flex; flex-direction: column; flex: 1; padding: 0.5in 0.75in 0.6in; }
+
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-on-surface-variant); }
+  h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case, none); }
+  h3 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-primary); }
+
+  /* The index of the work, with the page each piece is on */
+  .index { padding: 0; list-style: none; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .index li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .index b { display: block; font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-on-surface); }
+  .index span { color: var(--color-on-surface-variant); }
+  .index .page { font-variant-numeric: lining-nums tabular-nums; }
+  .cover-cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
+  .cover-cols p + p { margin-top: var(--spacing-sm); }
+  .contact { padding: 0; list-style: none; }
+  .contact li + li { margin-top: var(--spacing-xs); }
+  section > h3 { margin-bottom: var(--spacing-xs); }
+
+  /* A case study */
+  .case-head { margin-bottom: var(--spacing-md); }
+  .case-head h2 { margin-top: var(--spacing-xs); }
+  .for { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
+  .ph {
+    display: grid; place-items: center;
+    padding: var(--spacing-md);
+    border: var(--rule-weight, 1px) dashed var(--color-neutral);
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface-variant);
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    text-align: center;
+  }
+  .wide { aspect-ratio: 16 / 9; }
+  .tall { aspect-ratio: 3 / 4; }
+  .square { aspect-ratio: 1; }
+  figcaption { margin-top: var(--spacing-xs); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .story p + p { margin-top: var(--spacing-xs); }
+  .story > section + section, .story > section + figure { margin-top: var(--spacing-md); }
+  .stated { margin-top: var(--spacing-sm); padding-left: var(--spacing-md); border-left: 2px solid var(--color-outline); color: var(--color-on-surface-variant); }
+
+  /* Three arrangements, so the three stories do not read as one form filled in three times */
+  .case-a .pics { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--spacing-md); margin-bottom: var(--spacing-lg); }
+  .case-a .pics .side { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-md); }
+  .case-a .pics .side .ph { aspect-ratio: auto; min-height: 6rem; }
+  .case-a .story { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); }
+  .case-a .story > section + section { margin-top: 0; }
+  .case-b .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--spacing-lg); align-items: start; }
+  .case-c .pics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-md); margin-bottom: var(--spacing-lg); }
+  .case-c .story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-md) var(--spacing-lg); }
+  .case-c .story > section + section { margin-top: 0; }
+  .case-c .story .result { grid-column: 1 / -1; }
+
+  /* Motion, on screen only */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet { animation: var(--motion-enter, none); }
+  }
+
+  /* Narrower than the sheet: plain full-width cards */
+  @media screen and (max-width: 8.9in) {
+    body { padding: 0; }
+    .sheet { width: auto; min-height: 0; margin: 0 0 var(--spacing-md); padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+    #cover { padding: 0; }
+    .band { padding: var(--spacing-xl) var(--spacing-md) var(--spacing-lg); }
+    .cover-body { padding: var(--spacing-lg) var(--spacing-md); }
+  }
+  @media screen and (max-width: 640px) {
+    h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    .cover-cols, .case-a .pics, .case-a .story, .case-b .split, .case-c .pics, .case-c .story { grid-template-columns: minmax(0, 1fr); }
+    .case-a .story > section + section, .case-c .story > section + section { margin-top: 0; }
+    .sheet-foot { flex-direction: column; gap: var(--spacing-xs); }
+  }
+
+  /* Paper: one sheet to a page, each whole, in the design's print sizes */
+  @media print {
+    body { padding: 0; background: none; }
+    .sheet {
+      width: var(--page-width);
+      height: calc(var(--page-height) - 0.02in);
+      min-height: 0;
+      margin: 0;
+      padding: 0.65in 0.7in 0.55in;
+      background: none;
+      box-shadow: none;
+      overflow: hidden;
+      break-after: page;
+    }
+    .sheet:last-child { break-after: auto; }
+    #cover { padding: 0; }
+    .band { padding: 0.65in 0.7in 0.5in; }
+    .cover-body { padding: 0.45in 0.7in 0.55in; }
+    a { color: inherit; text-decoration: none; }
+    h1 { font: var(--type-display-sm); }
+    .statement { font: var(--type-body-md); }
+    .story, .cover-cols { font: var(--type-body-sm); font-size: max(var(--text-body-sm), 9pt); line-height: var(--leading-body-sm); }
+    figure, .story section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<article class="sheet" id="cover">
+  <header class="band">
+    <span class="brand-logo" role="img" aria-label="Leonie Achebe's mark"></span>
+    <h1>Leonie Achebe</h1>
+    <p class="discipline">Brand and packaging designer</p>
+    <p class="statement">I design the labels, signs and printed things that small, particular businesses hand to their customers, and I start by standing where those customers stand.</p>
+  </header>
+  <div class="cover-body">
+    <section id="selected-work">
+      <h3>Selected work</h3>
+      <ol class="index">
+        <li><span><b>Labels that lead with the harvest</b>Packaging for a family olive oil producer, 2025 to 2026</span><span class="page">2</span></li>
+        <li><span><b>Signs a first-time visitor can follow</b>Wayfinding for a rebuilt city library branch, 2026</span><span class="page">3</span></li>
+        <li><span><b>One house style for three hotels</b>Print and stationery for a family-run hotel group, 2025</span><span class="page">4</span></li>
+      </ol>
+    </section>
+    <div class="cover-cols">
+      <section id="about">
+        <h3>About</h3>
+        <p>Eleven years designing packaging and print, the last five in my own studio. I work alone or with a copywriter and a printer I trust, so the person you meet is the person who does the work.</p>
+        <p>Clients are described here by what they do. I can name them, and put you in touch, where they agree.</p>
+      </section>
+      <section id="contact">
+        <h3>Work with me</h3>
+        <ul class="contact">
+          <li>Taking on new work from February 2027</li>
+          <li><a href="mailto:leonie@example.com">leonie@example.com</a></li>
+          <li>(555) 010-0147</li>
+          <li>example.com/leonie-achebe</li>
+        </ul>
+      </section>
+    </div>
+    <footer class="sheet-foot"><span>Leonie Achebe · Portfolio, December 2026</span><span>1 / 4</span></footer>
+  </div>
+</article>
+
+<article class="sheet case-a" id="harvest-labels">
+  <header class="case-head">
+    <p class="kicker">Case study 1 of 3 · Packaging · October 2025 to March 2026</p>
+    <h2>Labels that lead with the harvest</h2>
+    <p class="for">For a family olive oil producer: four people, three oils, sold through delicatessens.</p>
+  </header>
+  <div class="pics">
+    <figure>
+      <div class="ph wide" role="img" aria-label="Placeholder for a photograph of the three bottles on a delicatessen shelf">[Photo: the three bottles on a delicatessen shelf, new labels facing]</div>
+      <figcaption>The range on a shop shelf, spring 2026.</figcaption>
+    </figure>
+    <div class="side">
+      <div class="ph square" role="img" aria-label="Placeholder for the label system">[Image: the label system, front and neck tag]</div>
+      <div class="ph square" role="img" aria-label="Placeholder for a photograph of the harvest">[Photo: the harvest at the grove, October 2025]</div>
+    </div>
+  </div>
+  <div class="story">
+    <section>
+      <h3>The problem</h3>
+      <p>The oils sat in clear bottles with small cream labels, beside imported oils at half the price. The harvest date, which the producer's buyers asked about first, was on the back in 7-point type.</p>
+    </section>
+    <section>
+      <h3>What I did</h3>
+      <p>Two days at the press during harvest, and an hour with each of four buyers. The new labels put the harvest month and the grove first, set large, with one colour for each oil taken from the grove's soil, and a neck tag the shop can write the opening date on.</p>
+    </section>
+    <section class="result">
+      <h3>The result</h3>
+      <p>Printed since March 2026 on all three oils, at the same label cost per bottle as before.</p>
+      <p class="stated">[What the producer reports about the new labels, in their words, with their permission and the period it covers]</p>
+    </section>
+  </div>
+  <footer class="sheet-foot"><span>Leonie Achebe · Portfolio, December 2026</span><span>2 / 4</span></footer>
+</article>
+
+<article class="sheet case-b" id="library-signs">
+  <header class="case-head">
+    <p class="kicker">Case study 2 of 3 · Wayfinding · January to September 2026</p>
+    <h2>Signs a first-time visitor can follow</h2>
+    <p class="for">For a city library service, reopening a branch after a two-year rebuild.</p>
+  </header>
+  <div class="split">
+    <figure>
+      <div class="ph tall" role="img" aria-label="Placeholder for a photograph of the floor sign by the lift">[Photo: the floor sign by the lift, seen from a seated height]</div>
+      <figcaption>Every floor has a number and a colour that can be read from the lift door.</figcaption>
+    </figure>
+    <div class="story">
+      <section>
+        <h3>The problem</h3>
+        <p>The rebuilt branch had four floors, two entrances and a children's library on a mezzanine out of sight of both doors. The old signs named rooms by their catalogue codes.</p>
+      </section>
+      <section>
+        <h3>What I did</h3>
+        <p>I walked the building with eight first-time visitors, among them children with their parents and people using wheelchairs and pushchairs, and noted every place they stopped to ask.</p>
+        <p>Then I named each space in plain words, gave each floor a number and a colour, and set every sign where a seated reader and a child can read it, in the two languages the branch serves.</p>
+      </section>
+      <section class="result">
+        <h3>The result</h3>
+        <p>The branch reopened on September 12, 2026, with 140 signs.</p>
+        <p class="stated">[What the library found after reopening, as the library reports it, with the period it covers]</p>
+      </section>
+      <figure>
+        <div class="ph wide" role="img" aria-label="Placeholder for the sign family">[Image: the sign family, from floor directory to room plate]</div>
+      </figure>
+    </div>
+  </div>
+  <footer class="sheet-foot"><span>Leonie Achebe · Portfolio, December 2026</span><span>3 / 4</span></footer>
+</article>
+
+<article class="sheet case-c" id="hotel-print">
+  <header class="case-head">
+    <p class="kicker">Case study 3 of 3 · Print and stationery · February to June 2025</p>
+    <h2>One house style for three hotels</h2>
+    <p class="for">For a family-run group of three small hotels, each with its own restaurant.</p>
+  </header>
+  <div class="pics">
+    <figure>
+      <div class="ph square" role="img" aria-label="Placeholder for the room cards">[Photo: room cards from the three hotels, side by side]</div>
+    </figure>
+    <figure>
+      <div class="ph square" role="img" aria-label="Placeholder for a menu on a restaurant table">[Photo: a dinner menu on a restaurant table]</div>
+    </figure>
+  </div>
+  <div class="story">
+    <section>
+      <h3>The problem</h3>
+      <p>Three hotels had three looks, from three printers. Guests who booked a second hotel did not know it belonged to the same family, and every menu change meant a reprint ordered by email.</p>
+    </section>
+    <section>
+      <h3>What I did</h3>
+      <p>One type system and frame for all three, with a monogram for each hotel inside it. Menus became templates the front desks edit themselves, and all print moved to one printer.</p>
+    </section>
+    <section class="result">
+      <h3>The result</h3>
+      <p>Room cards, menus and stationery have been in use in all three hotels since June 2025, and the front desks now change the menus themselves.</p>
+      <p class="stated">[The group's own figures, if they agree to share them: print costs or reprints, before and after]</p>
+    </section>
+  </div>
+  <footer class="sheet-foot"><span>Leonie Achebe · Portfolio, December 2026</span><span>4 / 4</span></footer>
+</article>
+
+</body>
+</html>

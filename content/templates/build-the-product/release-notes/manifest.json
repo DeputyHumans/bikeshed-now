@@ -1,0 +1,10 @@
+{
+  "title": "Release notes",
+  "slug": "template-release-notes",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "bikeshed",
+  "description": "For the people who use a product, when a release goes out: what they can now do, what works differently, what was fixed, and anything they must do first."
+}

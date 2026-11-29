@@ -1,0 +1,10 @@
+{
+  "title": "Feature brief",
+  "slug": "template-feature-brief",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For the people deciding whether to build a feature, before anyone designs it: the problem and its evidence, who it is for, what success looks like, the smallest version, what is out, risks and open questions."
+}

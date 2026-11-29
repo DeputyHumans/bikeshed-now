@@ -1,0 +1,10 @@
+{
+  "title": "Speaker one-sheet",
+  "slug": "template-speaker-sheet",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For event organisers choosing a speaker: the talks on offer, a short bio in two lengths ready to paste, past talks, what the speaker needs on the day, and how to book, on one printed page."
+}

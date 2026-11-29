@@ -1,0 +1,10 @@
+{
+  "title": "Portfolio",
+  "slug": "template-portfolio",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "silverpoint",
+  "description": "For a prospective client or employer judging a designer's or consultant's work: three case studies told as problem, approach and result, with pictures and results only as the person gives them."
+}

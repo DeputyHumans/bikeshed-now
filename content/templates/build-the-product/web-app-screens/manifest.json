@@ -1,0 +1,10 @@
+{
+  "title": "Web app screens",
+  "slug": "template-web-app-screens",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For a product team reviewing a web app before it is built: five desktop screens at 1440 × 900 (a dashboard, a list, a detail view, settings and an empty state), each downloadable as an image."
+}
