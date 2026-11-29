@@ -30,6 +30,12 @@ export interface CatalogueItem {
   updatedAt: string | null;
   /** Its stored cover, when the answer carries one. */
   thumb?: DocThumb;
+  /**
+   * A design's colours, primary, secondary, tertiary, surface and on-surface,
+   * as `#rrggbb`, and its heading family: kept on its record at publish, so a
+   * picker draws it without loading anything (SPEC §25).
+   */
+  swatch?: { colors: string[]; font: string | null };
 }
 
 /**

@@ -201,9 +201,6 @@ export function DocViewer() {
   // document has no folders and gets a trail of one, which is correct:
   // its space's root is still where the workspace is if they sign in.
   const [folders, setFolders] = useState<FolderMeta[]>([]);
-  // The wordmark, in the header or the phone's toolbar, leads to where this
-  // document is filed while it is open, and to Recent again once it is left.
-  useClaimHome(homeFrom(doc.meta, folders, signedIn ? emailLower : null));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   // A file dropped onto the document, waiting in the upload dialog.
@@ -275,6 +272,11 @@ export function DocViewer() {
     () => viewerTrail({ docId, record: doc.meta, projection: doc.publicDoc, folders, platform }),
     [docId, doc.meta, doc.publicDoc, folders, platform],
   );
+  // The wordmark, in the header or the phone's toolbar, leads to where this
+  // document is filed while it is open, and to Recent again once it is left.
+  // A built-in's reader who is no member is led to its Built in folder.
+  const listedIn = !doc.meta && trail.folderId && platform.folders.some((f) => f.folderId === trail.folderId) ? trail.folderId : null;
+  useClaimHome(homeFrom(doc.meta, folders, signedIn ? emailLower : null, listedIn));
   const send = useSendToAgent();
   const sendToAgent = useCallback(
     () =>
@@ -1815,6 +1817,12 @@ export function DocViewer() {
           runsScripts={trust.trusted && Boolean(frame.doc?.querySelector("script"))}
           initial={designStart}
           onClose={() => setDialog(null)}
+          // The threads a review holds it back with, where they are read.
+          onShowReview={() => {
+            setDialog(null);
+            setCommentsOpen(true);
+            setPane("comments");
+          }}
           onApplied={() => {
             setDialog(null);
             navigate(`/d/${docId}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`);

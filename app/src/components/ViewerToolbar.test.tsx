@@ -196,8 +196,14 @@ describe("the trail back out of a document", () => {
     const design = renderToolbar({ kind: "design" });
     expect(screen.getByRole("link", { name: "Design systems" }).getAttribute("href")).toBe("/designs");
     design.unmount();
-    renderToolbar({ kind: "template", signedIn: false });
-    expect(screen.getByRole("link", { name: "Templates" }).getAttribute("href")).toBe("/");
+  });
+
+  test("goes signed out to the public Templates and Design systems pages, which need no account (SPEC §26)", () => {
+    const template = renderToolbar({ kind: "template", signedIn: false });
+    expect(screen.getByRole("link", { name: "Templates" }).getAttribute("href")).toBe("/templates");
+    template.unmount();
+    renderToolbar({ kind: "design", signedIn: false });
+    expect(screen.getByRole("link", { name: "Design systems" }).getAttribute("href")).toBe("/designs");
   });
 });
 

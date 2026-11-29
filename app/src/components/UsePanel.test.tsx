@@ -183,7 +183,7 @@ describe("the Use panel", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await settle();
-    const designs = () => within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.textContent);
+    const designs = () => within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
     expect(designs()).toEqual(["Mine", "Plain", "No design"]);
     fireEvent.click(screen.getByRole("option", { name: "Mine" }));
     expect(line()).toBe("Mine · chosen here");
@@ -199,7 +199,28 @@ describe("the Use panel", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await settle();
-    const designs = within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.textContent);
+    const designs = within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
     expect(designs).toEqual(["Mine", "Plain"]);
+  });
+
+  it("shares the picker: the folder's design in its own group, the arrows preview one, and Enter picks it", async () => {
+    mount({ fromFolderId: "clients" });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await settle();
+    const list = screen.getByRole("listbox", { name: "Design" });
+    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual(["This folder's", "Yours", "Built in"]);
+    const house = screen.getByRole("option", { name: "House" });
+    expect(house.getAttribute("aria-selected")).toBe("true");
+    house.focus();
+    fireEvent.keyDown(house, { key: "ArrowDown" });
+    await settle();
+    // Previewed, and still open to look further.
+    expect(line()).toBe("Mine · chosen here");
+    expect(asked()).toEqual(["house", "mine"]);
+    expect(screen.getByRole("listbox", { name: "Design" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("option", { name: "Mine" }), { key: "Enter" });
+    expect(screen.queryByRole("listbox", { name: "Design" })).toBeNull();
+    expect(line()).toBe("Mine · chosen here");
   });
 });

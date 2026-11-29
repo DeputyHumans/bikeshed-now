@@ -342,13 +342,6 @@
   align-items: center;
   gap: var(--s-2);
 }
-.use-designs { margin-top: var(--s-2); }
-.use-designs-heading {
-  padding: var(--s-2) var(--s-2) var(--s-1);
-  font-size: var(--fs-caption);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-}
 .use-put-in { justify-content: flex-start; }
 .use-instructions { margin-top: var(--s-3); }
 .use-instructions summary { cursor: pointer; font-weight: 600; }
@@ -378,6 +371,128 @@
   text-align: center;
   color: var(--color-ink-muted);
 }
+/* The one design picker (SPEC §25): a card per design, its cover or swatch,
+   its name, what it is for in one line, and what it is to this page. */
+.design-picker { display: flex; flex-direction: column; gap: var(--s-2); min-height: 0; margin-top: var(--s-2); }
+.design-filter { flex: none; }
+/* Padded, so a card's focus ring is not cut off where the list scrolls. */
+.design-cards { display: grid; align-content: start; gap: var(--s-1); min-height: 0; padding: 3px; }
+.design-group { display: grid; gap: var(--s-1); }
+.design-group + .design-group,
+.design-group + .design-card { margin-top: var(--s-2); }
+.design-group-title {
+  padding: 0 var(--s-1);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+.design-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-1);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  cursor: pointer;
+}
+.design-card:hover { border-color: var(--color-ink-muted); }
+.design-card[aria-selected="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.design-card-visual {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-accent-strong);
+}
+.design-card-visual > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.design-swatch { display: grid; grid-template-rows: minmax(0, 1fr) 34%; width: 100%; height: 100%; }
+.design-swatch-type { display: grid; place-items: center; font-size: 1.2rem; font-weight: 600; line-height: 1; }
+.design-swatch-stripes { display: flex; }
+.design-swatch-stripes > span { flex: 1; }
+.design-card-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.design-card-name,
+.design-card-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-card-name { font-weight: 600; }
+.design-card-description { font-size: var(--fs-small); color: var(--color-ink-muted); }
+.design-card-badges { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.design-card-badges .chip { font-size: var(--fs-caption); }
+
+/* Design…: the page on the left, laid out at the stage's width and scaled to
+   its column, so its whole width shows; the cards on the right, scrolling on
+   their own; one button, and what it does, under it. In one column (the
+   860px tier), the page above and the cards under it. */
+.modal-design {
+  width: min(1180px, 100%);
+  height: min(88vh, 860px);
+  height: min(88dvh, 860px);
+  max-height: none;
+}
+.modal-design .modal-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: var(--s-3);
+  overflow: hidden;
+}
+.design-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.design-stage-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--color-bg);
+  transform-origin: 0 0;
+}
+.design-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.design-side .design-now { margin: 0; }
+.design-side .design-picker { flex: 1; }
+.design-side .design-cards { flex: 1; overflow-y: auto; }
+.design-note-toggle { align-self: flex-start; margin-top: var(--s-2); }
+.design-note { margin: var(--s-2) 0 0; }
+.design-side .banner { margin: var(--s-2) 0 0; }
+.design-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); min-width: 0; }
+.design-consequence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-1);
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--color-ink-muted);
+}
+@media (max-width: 860px) {
+  .modal-design .modal-body { display: flex; flex-direction: column; gap: var(--s-2); }
+  /* Well under 40vh, so the cards below it have room to be chosen from. */
+  .design-stage { flex: none; height: min(30vh, 300px); }
+  .design-side { flex: 1; }
+}
+@media (max-width: 600px) {
+  .modal-design { height: 94vh; height: 94dvh; }
+  .modal-design .modal-body { padding: var(--s-2) var(--s-3); }
+  .modal-design .modal-foot { padding: var(--s-2) var(--s-3); }
+  .design-card-visual { width: 72px; }
+}
+
 .restyle-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); }
 .restyle-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
 .restyle-list label { display: inline-flex; align-items: center; gap: var(--s-2); }

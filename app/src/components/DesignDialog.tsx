@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Design…: what a document or a template wears and why, any other design previewed on it, and Apply (SPEC §25).
+// Design…: what a document or a template wears, any other design previewed on the whole page, and one button that says what it will do (SPEC §25).
 
 import { useEffect, useRef, useState } from "react";
 
@@ -7,11 +7,68 @@ import { designAwareHandoff } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
 import { previewDesign, refusalWords, restyle, type VersionResult } from "../designs";
 import { detailsDesignLine, type Binding, type DesignRef } from "../templates";
+import { THUMB_STAGE } from "../thumbs";
 import type { SourceFormat } from "../types";
-import { DesignChoices } from "./DesignChoices";
+import { DesignPicker } from "./DesignPicker";
 import { Modal } from "./Modal";
 import { useCatalogue } from "./TemplateGallery";
 import { useToast } from "./Toast";
+
+/** The version a restyle of `base` makes, in the words a person reads: v4 makes v5. */
+function nextVersion(base: string): string {
+  const n = /^v(\d+)$/.exec(base);
+  return n ? `v${Number(n[1]) + 1}` : "a new version";
+}
+
+/** An element's content box, kept as it is resized. Without a ResizeObserver, measured once. */
+function useBox(el: HTMLElement | null): { width: number; height: number } {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!el) return;
+    if (typeof ResizeObserver === "undefined") {
+      setBox({ width: el.clientWidth, height: el.clientHeight });
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) setBox({ width: rect.width, height: rect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return box;
+}
+
+/**
+ * The page, laid out at the stage's width every preview uses (`THUMB_STAGE`)
+ * and scaled down to its column, so its whole width shows however narrow the
+ * column is: a page cropped at its side is not the page. Never scaled up.
+ */
+function Stage({ title, html, error, waiting }: { title: string; html?: string; error?: string; waiting: boolean }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const box = useBox(el);
+  const scale = box.width > 0 ? Math.min(1, box.width / THUMB_STAGE.width) : null;
+  return (
+    <div ref={setEl} className="design-stage">
+      {html ? (
+        <iframe
+          className="design-stage-frame"
+          title={`Preview of ${title}`}
+          sandbox="allow-same-origin"
+          tabIndex={-1}
+          srcDoc={html}
+          style={scale ? { width: `${THUMB_STAGE.width}px`, height: `${box.height / scale}px`, transform: `scale(${scale})` } : undefined}
+        />
+      ) : error ? (
+        <p className="design-preview-note">{error}</p>
+      ) : waiting ? (
+        <p className="design-preview-note">Choose a design to see it here.</p>
+      ) : (
+        <span className="skeleton use-preview-skeleton" aria-hidden="true" />
+      )}
+    </div>
+  );
+}
 
 /**
  * One dialog for a document and a template alike; on a template it changes
@@ -20,8 +77,10 @@ import { useToast } from "./Toast";
  * (`wearRefusal`, `lib/design/apply.ts`): a Markdown page any design or none,
  * an HTML page that links the design's stylesheet any design but not none,
  * and an HTML page that sets its own styles nothing, with the way to change
- * that. Apply is a restyle of the version on screen; the server decides, and
- * a refusal is said in words.
+ * that. It opens on what it wears, marked; a card previews a design on the
+ * whole page, and the one button says what it will do and, under it, what
+ * that does. Using one is a restyle of the version on screen; the server
+ * decides, and a refusal is said in words.
  */
 export function DesignDialog({
   docId,
@@ -39,6 +98,7 @@ export function DesignDialog({
   initial,
   onClose,
   onApplied,
+  onShowReview,
 }: {
   docId: string;
   title: string;
@@ -63,6 +123,8 @@ export function DesignDialog({
   initial?: DesignRef;
   onClose: () => void;
   onApplied: (result: VersionResult) => void;
+  /** Where the open threads a review holds it back with are read. */
+  onShowReview?: () => void;
 }) {
   const toast = useToast();
   const send = useSendToAgent();
@@ -84,6 +146,7 @@ export function DesignDialog({
   }, [binding]);
   const [preview, setPreview] = useState<{ key: string; html?: string; error?: string } | null>(null);
   const [note, setNote] = useState("");
+  const [noting, setNoting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -106,9 +169,11 @@ export function DesignDialog({
     binding !== undefined &&
     chosen !== undefined &&
     (chosen ? chosen.id === current?.id && !binding?.outOfDate : !binding && format === "markdown");
+  const updating = Boolean(chosen && current && chosen.id === current.id && binding?.outOfDate);
+  const blocked = busy || chosen === undefined || unchanged || held !== null;
 
   const apply = async () => {
-    if (chosen === undefined) return;
+    if (chosen === undefined || blocked) return;
     setBusy(true);
     setRefused(null);
     try {
@@ -132,84 +197,106 @@ export function DesignDialog({
     binding === undefined
       ? "…"
       : binding
-        ? `${detailsDesignLine(binding)}${binding.outOfDate && binding.available ? " · updated since" : ""}`
+        ? detailsDesignLine(binding)
         : wearsDesign && format === "html"
           ? "No design chosen yet"
           : "No design";
+
+  // What the one button will do, in its own words.
+  const action =
+    chosen === undefined ? "Choose a design" : unchanged ? "Current design" : updating ? `Update to ${chosen!.title}` : chosen ? `Use ${chosen.title}` : "Remove the design";
+
+  if (!choosing) {
+    return (
+      <Modal title={`Design of “${title}”`} wide onClose={onClose}>
+        <p className="design-now">
+          <span className="field-label">Now</span> <span data-testid="design-now">{wears}</span>
+        </p>
+        {selfStyled ? (
+          <div className="design-self-styled">
+            <p>This page sets its own styles.</p>
+            <p className="field-hint">A design can dress it once the page is styled only through a design's custom properties. Your agent can do that and keep every word.</p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                send(designAwareHandoff({ origin: window.location.origin, item: { id: docId, title, kind, version: baseVersion, linkKey } }));
+                onClose();
+              }}
+            >
+              Have your agent make it design-aware
+            </button>
+          </div>
+        ) : (
+          <p className="field-hint">You can change its design once it's published.</p>
+        )}
+      </Modal>
+    );
+  }
 
   return (
     <Modal
       title={`Design of “${title}”`}
       wide
+      className="modal-design"
       onClose={onClose}
       footer={
-        choosing ? (
-          <>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || chosen === undefined || unchanged || held !== null}
-              aria-busy={busy}
-              onClick={() => void apply()}
-            >
-              Apply
-            </button>
-            {held ? (
-              <span className="field-hint">You can restyle it {held}.</span>
-            ) : unchanged ? (
-              <span className="field-hint">{chosen ? "It already wears this design." : "It wears no design now."}</span>
-            ) : null}
-          </>
-        ) : undefined
-      }
-    >
-      <p className="design-now">
-        <span className="field-label">Now</span> <span data-testid="design-now">{wears}</span>
-      </p>
-
-      {selfStyled ? (
-        <div className="design-self-styled">
-          <p>This page sets its own styles.</p>
-          <p className="field-hint">A design can dress it once the page is styled only through a design's custom properties. Your agent can do that and keep every word.</p>
+        <div className="design-foot">
           <button
             type="button"
-            className="btn"
-            onClick={() => {
-              send(designAwareHandoff({ origin: window.location.origin, item: { id: docId, title, kind, version: baseVersion, linkKey } }));
-              onClose();
-            }}
+            className="btn btn-primary"
+            disabled={blocked}
+            aria-busy={busy}
+            aria-describedby="design-consequence"
+            onClick={() => void apply()}
           >
-            Have your agent make it design-aware
+            {action}
           </button>
-        </div>
-      ) : unpublished ? (
-        <p className="field-hint">You can change its design once it's published.</p>
-      ) : (
-        <>
-          <div className="use-preview">
-            {shown?.html ? (
-              <iframe className="use-preview-frame" title={`Preview of ${title}`} sandbox="allow-same-origin" tabIndex={-1} srcDoc={shown.html} />
-            ) : shown?.error ? (
-              <p className="design-preview-note">{shown.error}</p>
+          <p className="design-consequence" id="design-consequence">
+            {held ? (
+              <>
+                <span>You can restyle it {held}.</span>
+                {onShowReview ? (
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={onShowReview}>
+                    See the open threads
+                  </button>
+                ) : null}
+              </>
             ) : chosen === undefined ? (
-              <p className="design-preview-note">Choose a design to see it here.</p>
+              <span>Choose a design to see it on this page.</span>
+            ) : unchanged ? (
+              <span>Choose another design to see it on this page.</span>
             ) : (
-              <span className="skeleton use-preview-skeleton" aria-hidden="true" />
+              <>
+                <span>Publishes {nextVersion(baseVersion)}; its readers see the new look.</span>
+                {kind === "template" ? <span> Documents already made from it don't change.</span> : null}
+                {runsScripts ? <span> Its scripts stop until someone trusts it again.</span> : null}
+              </>
             )}
-          </div>
-          {kind === "template" ? <p className="field-hint">Documents already made from it don't change.</p> : null}
-          {runsScripts ? <p className="field-hint">Applying it stops its scripts until someone trusts it again.</p> : null}
-          <DesignChoices
-            catalogue={catalogue}
-            value={chosen}
-            folder={folder}
-            noneLabel={format === "markdown" ? "No design" : undefined}
-            onChoose={(next) => {
-              setChosen(next);
-              setRefused(null);
-            }}
-          />
-          <div className="field" style={{ marginTop: "var(--s-3)" }}>
+          </p>
+        </div>
+      }
+    >
+      <Stage title={title} html={shown?.html} error={shown?.error} waiting={chosen === undefined} />
+      <div className="design-side">
+        <p className="design-now">
+          <span className="field-label">Now</span> <span data-testid="design-now">{wears}</span>
+        </p>
+        <DesignPicker
+          catalogue={catalogue}
+          value={chosen}
+          folder={folder}
+          current={binding === undefined ? undefined : binding ? (current ?? undefined) : format === "markdown" ? null : undefined}
+          updateAvailable={Boolean(binding?.outOfDate && binding.available)}
+          none={format === "markdown" ? { label: "No design", description: "Bikeshed's own look for Markdown" } : null}
+          onChoose={(next) => {
+            setChosen(next);
+            setRefused(null);
+          }}
+          onSubmit={() => void apply()}
+        />
+        {noting ? (
+          <div className="field design-note">
             <label className="field-label" htmlFor="design-note">
               Note
             </label>
@@ -218,17 +305,22 @@ export function DesignDialog({
               className="input"
               value={note}
               maxLength={200}
+              autoFocus
               placeholder="What changed, in one line (optional)"
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
-          {refused ? (
-            <p className="banner banner-warn" role="alert">
-              {refused}
-            </p>
-          ) : null}
-        </>
-      )}
+        ) : (
+          <button type="button" className="btn btn-quiet btn-sm design-note-toggle" aria-expanded={false} onClick={() => setNoting(true)}>
+            Add a note
+          </button>
+        )}
+        {refused ? (
+          <p className="banner banner-warn" role="alert">
+            {refused}
+          </p>
+        ) : null}
+      </div>
     </Modal>
   );
 }

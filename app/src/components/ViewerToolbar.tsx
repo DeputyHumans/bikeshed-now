@@ -249,7 +249,9 @@ export function ViewerToolbar({
     hasSlides,
     canUse: Boolean(onUseTemplate),
   });
-  const rootTo = signedIn ? SPACE[kind].root : "/";
+  // Signed out there is no Documents to go to, but Templates and Design
+  // systems are public pages of their own (SPEC §26).
+  const rootTo = signedIn || kind !== "document" ? SPACE[kind].root : "/";
   // The mark stands in for the header's wordmark on a phone, and leads where it does (SPEC §13).
   const home = useHomeTo();
 

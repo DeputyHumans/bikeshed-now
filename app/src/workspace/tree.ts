@@ -136,13 +136,20 @@ export function locationOf(
  * without the folder it is in. "In the workspace" is what `listMyDocs` returns
  * (`members`, and not in the Trash), and a folder can be opened when
  * `listMyFolders` returned it, which is also when the breadcrumb links it.
+ *
+ * Built in is the one place a reader who is no member can open: the platform
+ * folder the catalogue lists an item in (`builtIn`), signed in or out, since
+ * that folder is listed to them (SPEC §26).
  */
 export function homeFrom(
   meta: Pick<DocMeta, "members" | "folderId" | "trashed" | "kind"> | null | undefined,
   folders: readonly FolderMeta[],
   me: string | null | undefined,
+  builtIn: string | null = null,
 ): string {
-  if (!meta || !me || !meta.members?.includes(me) || isTrashed(meta)) return "/";
+  const member = Boolean(meta && me && meta.members?.includes(me));
+  if (!member && builtIn) return `/folder/${builtIn}`;
+  if (!meta || !me || !member || isTrashed(meta)) return "/";
   const folderId = meta.folderId ?? null;
   if (!folderId) return SPACE[kindOf(meta)].root;
   return folders.some((f) => f.folderId === folderId) ? `/folder/${folderId}` : "/";

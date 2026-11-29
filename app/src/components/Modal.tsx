@@ -23,6 +23,7 @@ export function Modal({
   footer,
   wide,
   full,
+  className,
 }: {
   title: string;
   onClose: () => void;
@@ -31,6 +32,8 @@ export function Modal({
   wide?: boolean;
   /** Nearly the whole window, for an editor: its body is the editor's, and does not scroll itself. */
   full?: boolean;
+  /** A layout of the dialog's own, beside the sizes above. */
+  className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -72,7 +75,7 @@ export function Modal({
     >
       <div
         ref={panel}
-        className={full ? "modal modal-full" : wide ? "modal modal-wide" : "modal"}
+        className={[full ? "modal modal-full" : wide ? "modal modal-wide" : "modal", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-label={title}

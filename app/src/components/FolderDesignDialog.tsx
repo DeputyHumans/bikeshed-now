@@ -12,7 +12,7 @@ import { isTrashed } from "../trash";
 import { breadcrumbFor } from "../workspace/tree";
 import { kindOf } from "../workspace/spaces";
 import type { DocMeta, FolderMeta } from "../types";
-import { DesignChoices } from "./DesignChoices";
+import { DesignPicker } from "./DesignPicker";
 import { Modal } from "./Modal";
 import { useCatalogue } from "./TemplateGallery";
 import { useToast } from "./Toast";
@@ -186,6 +186,10 @@ export function FolderDesignDialog({
   const target = wears?.design ?? null;
   const nowLabel = !wears ? "No design" : wears.from.folderId === folder.folderId ? wears.design.title : `${wears.design.title}, from “${wears.from.name}”`;
   const changed = chosen !== undefined && (chosen?.id ?? null) !== (own?.id ?? null);
+  // What it would wear with none of its own: the nearest folder above's design, if any.
+  const parent = folder.parentId ? folders.find((f) => f.folderId === folder.parentId) : undefined;
+  const above = parent ? effectiveDesign(parent, folders) : null;
+  const withoutOwn = above ? `Documents published into it wear ${above.design.title}, from “${above.from.name}”` : "Documents published into it wear no design";
 
   // The run and its summary.
   if (result || progress) {
@@ -318,14 +322,19 @@ export function FolderDesignDialog({
           Documents published into it from now on wear its design, in its subfolders too unless they choose their own. Those already in it keep theirs until they're restyled.
         </p>
       )}
-      <DesignChoices
+      <DesignPicker
         catalogue={catalogue}
         value={chosen}
+        folder={own}
+        current={own ?? undefined}
+        none={own ? { label: "No design of its own", description: withoutOwn } : null}
         onChoose={(next) => {
           setChosen(next);
           setSaved(false);
         }}
-        noneLabel={own ? "No design of its own" : undefined}
+        onSubmit={() => {
+          if (changed && !saving) void save();
+        }}
       />
     </Modal>
   );

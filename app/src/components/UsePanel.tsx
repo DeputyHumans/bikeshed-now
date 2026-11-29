@@ -24,7 +24,7 @@ import { contentBase } from "../viewer/frameMode";
 import { breadcrumbFor } from "../workspace/tree";
 import { kindOf, SPACE } from "../workspace/spaces";
 import { AgentsInstructions, useAgentsFile } from "./AgentsPanel";
-import { DesignChoices } from "./DesignChoices";
+import { DesignPicker } from "./DesignPicker";
 import { FolderPicker } from "./FolderPicker";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
@@ -256,16 +256,19 @@ export function UsePanel({
         </dd>
       </dl>
       {choosing ? (
-        <DesignChoices
+        <DesignPicker
           catalogue={designs}
-          value={chosen}
+          // The one the rule picked is the one chosen until another is.
+          value={chosen !== undefined ? chosen : design}
           folder={folderDesign(folderId, documentFolders)}
           // Only a Markdown page can be without one: an HTML template's page links the design's stylesheet.
-          noneLabel={preview.head?.format === "markdown" ? "No design" : undefined}
-          onChoose={(next) => {
+          none={preview.head?.format === "markdown" ? { label: "No design", description: "Bikeshed's own look for Markdown" } : null}
+          onChoose={(next, how) => {
+            // An arrow previews it; a click or Enter picks it, and the list has done its job.
             setChosen(next);
-            setChoosing(false);
+            if (how.commit) setChoosing(false);
           }}
+          onSubmit={() => void use()}
         />
       ) : null}
 

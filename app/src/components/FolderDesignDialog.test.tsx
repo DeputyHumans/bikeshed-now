@@ -143,6 +143,22 @@ describe("Folder design…", () => {
     ]);
   });
 
+  it("chooses with the one picker: its own design selected and marked, and none of its own last, saying what that means", async () => {
+    mount(DESIGNED, [DESIGNED, NORTH, OTHER]);
+    await settle();
+    const list = screen.getByRole("listbox", { name: "Design" });
+    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual(["This folder's", "Built in"]);
+    const acme = screen.getByRole("option", { name: "Acme" });
+    expect(acme.getAttribute("aria-selected")).toBe("true");
+    expect(Array.from(acme.querySelectorAll(".chip")).map((c) => c.textContent)).toEqual(["Current", "This folder's"]);
+    expect(within(list).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Acme", "Plain", "No design of its own"]);
+    expect(screen.getByRole("option", { name: "No design of its own" }).textContent).toContain("Documents published into it wear no design");
+    // Ctrl or ⌘ + Enter saves, as the primary button does.
+    fireEvent.click(screen.getByRole("option", { name: "Plain" }));
+    await act(async () => fireEvent.keyDown(screen.getByRole("option", { name: "Plain" }), { key: "Enter", metaKey: true }));
+    expect(posted).toEqual([{ op: "folder", folderId: "clients", design: "plain" }]);
+  });
+
   it("offers no restyle where the folder wears no design", async () => {
     mount();
     await settle();

@@ -226,6 +226,16 @@ describe("homeFrom", () => {
     expect(homeFrom(theirs("child"), FOLDERS, null)).toBe("/");
     expect(homeFrom(theirs(null), FOLDERS, "")).toBe("/");
   });
+
+  it("opens the Built in folder a built-in is listed in, for a reader who is no member of it, signed in or out (SPEC §13, §26)", () => {
+    // Everybody may open a platform folder that is listed to them; nobody but its keepers holds its record.
+    expect(homeFrom(null, FOLDERS, me, "calm")).toBe("/folder/calm");
+    expect(homeFrom(undefined, [], null, "calm")).toBe("/folder/calm");
+    // Not listed under Built in: Recent, as for any document read through its link.
+    expect(homeFrom(null, FOLDERS, me, null)).toBe("/");
+    // A member, a superadmin, goes by their own records as anywhere.
+    expect(homeFrom(theirs("child"), FOLDERS, me, "calm")).toBe("/folder/child");
+  });
 });
 
 describe("isSortKey", () => {
