@@ -132,6 +132,7 @@ export function ViewerToolbar({
   kind = "document",
   signedIn = true,
   versionLabel,
+  design,
   onDetails,
   expiresAt,
   expiryOf = "document",
@@ -186,6 +187,8 @@ export function ViewerToolbar({
   /** Signed out, the trail's root is the landing page: there is no workspace to go back to. */
   signedIn?: boolean;
   versionLabel: string;
+  /** The design it wears, for its editors: a chip that opens Design… on what it suggests (SPEC §25). */
+  design?: { title: string; onOpen: () => void } | null;
   /** The chip's tap: the document's details. Absent, the chip is only a label. */
   onDetails?: () => void;
   /** When the content stops being served; null or absent for never. */
@@ -435,6 +438,11 @@ export function ViewerToolbar({
         />
       ) : null}
       {templateChip}
+      {design ? (
+        <button type="button" className="chip design-chip" onClick={design.onOpen} aria-haspopup="dialog" title="Change the design it wears">
+          Design: {design.title} <span aria-hidden="true">▾</span>
+        </button>
+      ) : null}
 
       <PresenceBar peers={peers} following={following} onToggleFollow={onToggleFollow} othersShown={othersShown} onToggleOthers={onToggleOthers} />
 

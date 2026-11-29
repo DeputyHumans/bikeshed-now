@@ -1451,6 +1451,17 @@ export function DocViewer() {
           folders={trail.folders}
           kind={trail.kind}
           signedIn={signedIn}
+          design={
+            worn && doc.meta && offersDesign({ signedIn, editor: isDocEditor, kind, writable: canWrite })
+              ? {
+                  title: worn.title,
+                  onOpen: () => {
+                    setDesignStart(undefined);
+                    setDialog("design");
+                  },
+                }
+              : null
+          }
           versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
           onDetails={() => setDialog("details")}
           // The member record, or the projection: a reader of a public document

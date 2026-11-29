@@ -452,3 +452,17 @@ describe("the explorer's toggle", () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 });
+
+test("shows the design it wears as a chip that opens Design…, and nothing where it is given none", () => {
+  const onOpen = vi.fn();
+  renderToolbar({ design: { title: "Editorial", onOpen } });
+  const chip = screen.getByRole("button", { name: /Design: Editorial/ });
+  expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
+  fireEvent.click(chip);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+});
+
+test("draws no design chip for a reader, who is given none", () => {
+  renderToolbar({ design: null });
+  expect(screen.queryByRole("button", { name: /^Design:/ })).toBeNull();
+});
