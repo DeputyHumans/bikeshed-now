@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 ## What this is
 
-Classic, a design system for CVs, cover letters and anything printed: one text serif (Bikeshed Classic Serif), black ink on white, a single oxblood accent.
+Classic, a design system for CVs, cover letters and anything printed: Bikeshed Classic Serif (Charis SIL) for the name and headings, Bikeshed Classic Sans (Nunito Sans) for text, ink and one navy on white, fine rules, Letter sheets.
 
 ## Who reads it
 
@@ -9,10 +9,10 @@ People choosing a design for a CV, a letter or a printed pack, and agents stylin
 
 ## Rules
 
-- Style documents only through the vocabulary (`--color-*`, `--type-*`, `--spacing-*`, `--radius-*`), never a literal colour, family or size, except a print-only `pt` size.
-- Keep every vocabulary pair at WCAG AA (4.5:1) in light and dark; the design's page shows the checks, and they stay at 0 errors and 0 warnings.
-- Keep the vocabulary's roles and names; add a token rather than rename or remove one a template may use.
-- Keep it print-first: check A4 and US Letter, and keep anything that must survive black-and-white printing out of colour alone.
+- Style documents only through the vocabulary (`--color-*`, `--type-*`, `--spacing-*`, `--radius-*`, `--rule-weight`), never a literal colour, family or size.
+- Keep every vocabulary pair at WCAG AA (4.5:1) in light and dark; the checks stay at 0 errors and 0 warnings.
+- Keep it print-first: check US Letter and A4, and keep anything that must survive black-and-white printing out of colour alone. Shadows and motion are for the screen; print drops them.
+- Keep `effects.css` to its grammar: effect properties, `bs-` keyframes, `url()` only to this design's own SVGs. `logo/classic.svg` is a sample seal with no letters.
 - Never load a font, image or stylesheet from another site; ship every file in the bundle, with its licence.
 - Write any text in this design as `VOICE.md` says.
 

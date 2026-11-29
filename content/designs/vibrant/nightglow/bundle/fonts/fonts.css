@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Nightglow Display, Text and Mono, renamed subsets of Space Grotesk, Manrope and JetBrains Mono. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Nightglow Display";
+  src: url("nightglow-display.woff2") format("woff2");
+  font-weight: 500 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Nightglow Text";
+  src: url("nightglow-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Nightglow Mono";
+  src: url("nightglow-mono.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+}

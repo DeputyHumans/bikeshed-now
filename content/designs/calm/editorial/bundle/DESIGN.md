@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Editorial
-description: A display serif over a reading serif on warm paper, set for long reading. For articles, case studies, research and announcements.
+description: A display serif over a reading serif on warm paper, an asterism between sections and a rust opener, set for long reading. For articles, case studies, research and announcements.
 colors:
   primary: "#a2361d"
   on-primary: "#ffffff"
@@ -218,6 +218,8 @@ Use it for documents meant to be read through and remembered: an article, a case
 
 Bikeshed Editorial Display is a renamed subset of Fraunces, fixed at a moderate optical size and without its wonky and soft variants, so headlines are confident rather than quirky. Bikeshed Editorial Text is a renamed subset of Newsreader, drawn for reading on screens, with a true italic for quotes and emphasis.
 
+It has the furniture of a good magazine: an asterism between sections, a rust opener with an engraved hatch for a new chapter or a deck's divider, and pages that sit on the desk with a soft shadow on screen. The sample logo is two quarter discs, rust and green, meeting point to point like an opened folio, with an ochre dot; it has no letters, so it never contradicts the name a document carries.
+
 ## Colors
 
 The page is warm off-white, like uncoated paper, and the ink is a warm near-black. One rust accent leads the eye; a deep green is held in reserve.
@@ -263,15 +265,19 @@ Keep body text to about 66 characters a line (roughly 680 px at 19 px). Figures,
 
 ## Elevation & Depth
 
-Flat, like print. A sidebar or fact box is a surface-variant panel; a figure is framed by an outline hairline; nothing casts a shadow.
+On paper, flat, as print is. On screen, a page-like document sits on the surface-variant like a page on a desk, with a soft paper shadow (`--shadow-2`: a 1 px contact shade and a 32 px fall pulled 16 px in); a card or a pull quote gets the faintest contact shade (`--shadow-1`). A sidebar or fact box is still a surface-variant panel and a figure is still framed by a hairline. Print drops every shadow.
+
+A **section opener** is the brand ground: rust deepening to oxblood (`--gradient-brand`) with the engraved hatch (`--pattern`) over it, white text, and the sample mark or the company's own. Use it for a deck's divider slides, a report's part titles or the band at the top of an announcement, never behind body text.
 
 ## Shapes
 
 Mostly square, as a magazine is: sm 2 px for badges, md 4 px for buttons and panels, lg 8 px for photographs and cards, full for an author's portrait. Rules are hairlines, not boxes.
 
+The **ornament** is an asterism, three small six-spoked stars between two fine rules, in rust: the typographer's sign for a break in the story. Put it between the parts of a long read, or under a section opener's headline. The **pattern** is a fine diagonal hatch in a warm grey, like the ground of an engraving, faint enough for a heading to sit on.
+
 ## Motion & Micro-interaction
 
-Quiet. Links change colour in 120 ms; a panel that opens takes 240 ms and settles. A long read never animates its text in as the reader scrolls. Durations become zero under reduced motion.
+Quiet. A page settles in once, with a 500 ms fade (`--motion-enter`), and nothing slides: a long read never moves its text about as the reader scrolls. Links change colour in 120 ms; a panel that opens takes 240 ms and settles. Print is still, and under reduced motion the fade and every duration are gone.
 
 ## Voice & Content Strategy
 
@@ -307,5 +313,6 @@ Editorial writes the way a good feature writer does: a story with a point, told 
 - Don't set body text in the display face, or headlines in the text face.
 - Don't use the accent for more than links, a kicker and one highlighted figure.
 - Don't publish a number or a quote the source has not approved.
-- Don't animate text into view as the reader scrolls.
+- Don't slide or scale text into view; the design's one motion is a fade, once.
+- Don't use the asterism more than once between two sections, or the opener behind body text.
 - Don't use clickbait, exclamation marks or superlatives in headlines.

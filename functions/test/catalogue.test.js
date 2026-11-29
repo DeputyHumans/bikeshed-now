@@ -36,8 +36,11 @@ const vocabulary = new Set(
   vocabularyDeclarations(deriveVocabulary({ colors: new Map(), typography: new Map(), rounded: new Map(), spacing: new Map(), components: new Map(), symbolTable: new Map() })).map(([n]) => n),
 );
 
-test("there are six built-in design systems, and each compiles with no error and no warning", async () => {
-  assert.deepEqual(designDirs.map((d) => manifestOf(d).slug).sort(), ["design-accessible", "design-bikeshed", "design-classic", "design-editorial", "design-plain", "design-technical"]);
+test("there are ten built-in design systems, and each compiles with no error and no warning", async () => {
+  const slugs = (dirs) => dirs.map((d) => manifestOf(d).slug).sort();
+  assert.deepEqual(slugs(designDirs.filter((d) => folderName(d) === "Calm")), ["design-accessible", "design-bikeshed", "design-classic", "design-editorial", "design-plain", "design-technical"]);
+  assert.deepEqual(slugs(designDirs.filter((d) => folderName(d) === "Vibrant")), ["design-broadside", "design-earthen", "design-nightglow", "design-silverpoint"]);
+  assert.equal(designDirs.length, 10);
   for (const dir of designDirs) {
     const m = manifestOf(dir);
     assert.equal(m.kind, "design", m.slug);
@@ -73,6 +76,28 @@ test("the Bikeshed design's mark reaches every document it dresses, as --logo", 
   assert.match(made.compiled.css, /\n  --logo: url\("graphics\/logo\/bikeshed-mark\.svg"\);\n/);
   // What a document wearing it is given is every _design/ file of the version, the mark among them.
   assert.ok(made.files.some((f) => f.rel === "_design/graphics/logo/bikeshed-mark.svg"));
+});
+
+test("every other built-in design brings an effects layer and a sample logo for each ground, and Accessible moves nothing", async () => {
+  for (const dir of designDirs.filter((d) => manifestOf(d).slug !== "design-bikeshed")) {
+    const m = manifestOf(dir);
+    assert.ok(existsSync(join(dir, "bundle", "effects.css")), `${m.slug}: no effects.css`);
+    const made = await compileDesignBundle({ files: bundleOf(dir), fallbackTitle: m.title });
+    const css = made.compiled.css;
+    // A template draws the logo on the page, on a dark page and on the brand ground.
+    for (const p of ["--logo", "--logo-dark", "--logo-on-primary"]) {
+      assert.match(css, new RegExp(`\\n  ${p}: url\\("graphics/[^"]+\\.svg"\\);\\n`), `${m.slug}: ${p}`);
+    }
+    // Every graphic design.css names, in either scheme, is a file the document is given.
+    for (const [, rel] of css.matchAll(/url\("graphics\/([^"]+)"\)/g)) {
+      assert.ok(made.files.some((f) => f.rel === `_design/graphics/${rel}`), `${m.slug}: ${rel} is named but not given`);
+    }
+  }
+  const accessible = designDirs.find((d) => manifestOf(d).slug === "design-accessible");
+  const { compiled } = await compileDesignBundle({ files: bundleOf(accessible), fallbackTitle: "Accessible" });
+  assert.match(compiled.css, /\n  --motion-enter: none;\n  --motion-ambient: none;\n/);
+  assert.match(compiled.css, /\n  --duration-fast: 0ms;\n  --duration-normal: 0ms;\n/);
+  assert.doesNotMatch(compiled.css, /@keyframes/, "Accessible animates nothing");
 });
 
 test("every built-in template meets the bar", () => {

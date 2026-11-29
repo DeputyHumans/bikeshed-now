@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 ## What this is
 
-Plain, a design system for everyday reports, notes and updates: the reader's own system fonts, near-black on white, one blue for links. Nothing to download.
+Plain, a design system for everyday reports, notes and updates: the reader's own system fonts, near-black on white, one blue for links, soft depth. No font to download.
 
 ## Who reads it
 
@@ -12,7 +12,7 @@ People choosing a design for routine documents, and agents styling the reports a
 - Style documents only through the vocabulary (`--color-*`, `--type-*`, `--spacing-*`, `--radius-*`), never a literal colour, family or size.
 - Keep every vocabulary pair at WCAG AA (4.5:1) in light and dark; the design's page shows the checks, and they stay at 0 errors and 0 warnings.
 - Keep the vocabulary's roles and names; add a token rather than rename or remove one a template may use.
-- Keep it fileless: system fonts only, no font, image or stylesheet from this bundle or from another site.
+- Keep it on system fonts: no font file, and nothing from another site. Its only files are its sample logo and its three-dot ornament, and `effects.css` keeps to its grammar.
 - Write any text in this design as `VOICE.md` says.
 
 ## When you change it

@@ -1,16 +1,30 @@
 /* SPDX-License-Identifier: Apache-2.0
- * Bikeshed Classic Serif, a renamed subset of Source Serif 4. OFL 1.1: see OFL.txt. */
+ * Bikeshed Classic Serif and Sans, renamed subsets of Charis SIL and Nunito Sans. OFL 1.1: see OFL.txt. */
 
 @font-face {
   font-family: "Bikeshed Classic Serif";
   src: url("classic-serif.woff2") format("woff2");
-  font-weight: 400 700;
+  font-weight: 400;
   font-style: normal;
 }
 
 @font-face {
   font-family: "Bikeshed Classic Serif";
-  src: url("classic-serif-italic.woff2") format("woff2");
+  src: url("classic-serif-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Classic Sans";
+  src: url("classic-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Classic Sans";
+  src: url("classic-sans-italic.woff2") format("woff2");
   font-weight: 400 700;
   font-style: italic;
 }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 12" width="60" height="12">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Plain's ornament: three small dots, the plainest section break, in a grey that reads on light and dark grounds. -->
+  <g fill="#8a8f98">
+    <circle cx="18" cy="6" r="2.2"/>
+    <circle cx="30" cy="6" r="2.2"/>
+    <circle cx="42" cy="6" r="2.2"/>
+  </g>
+</svg>

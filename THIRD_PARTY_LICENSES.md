@@ -25,13 +25,23 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 
 | Design | Shipped as | Derivative of | Upstream copyright | Reserved Font Name |
 |---|---|---|---|---|
-| Classic | Bikeshed Classic Serif (roman, italic; 400–700) | Source Serif 4, version 4.004 | © 2014–2021 Adobe | "Source" |
+| Classic | Bikeshed Classic Serif (400, 700) | Charis SIL, version 6.101 | © 1997–2022 SIL International | "Charis" and "SIL" |
+| Classic | Bikeshed Classic Sans (roman, italic; 400–700) | Nunito Sans, version 3.101 | © 2016 The Nunito Sans Project Authors | none |
 | Technical | Bikeshed Technical Sans (roman, italic; 400–600) | IBM Plex Sans, version 3.201 | © 2017 IBM Corp. | "Plex" |
 | Technical | Bikeshed Technical Mono (400, 600) | IBM Plex Mono, version 2.3 | © 2017 IBM Corp. | "Plex" |
 | Editorial | Bikeshed Editorial Display (500–700) | Fraunces, version 1.000 | © 2018 The Fraunces Project Authors | none |
 | Editorial | Bikeshed Editorial Text (roman, italic; 400–700) | Newsreader, version 1.003 | © 2020 The Newsreader Project Authors | none |
 | Accessible | Bikeshed Accessible Sans (roman, italic; 400–700) | Atkinson Hyperlegible Next, version 2.001 | © 2020–2024 The Atkinson Hyperlegible Next Project Authors | none |
 | Accessible | Bikeshed Accessible Mono (400–700) | Atkinson Hyperlegible Mono, version 2.001 | © 2020–2024 The Atkinson Hyperlegible Mono Project Authors | none |
+| Nightglow | Bikeshed Nightglow Display (500–700) | Space Grotesk, version 2.000 | © 2020 The Space Grotesk Project Authors | none |
+| Nightglow | Bikeshed Nightglow Text (400–700) | Manrope, version 4.505 | © 2019 The Manrope Project Authors | none |
+| Nightglow | Bikeshed Nightglow Mono (400–600) | JetBrains Mono, version 2.211 | © 2020 The JetBrains Mono Project Authors | none |
+| Broadside | Bikeshed Broadside Display (800–900, extra condensed) | Archivo, version 2.001 | © 2020 The Archivo Project Authors | none |
+| Broadside | Bikeshed Broadside Text (roman 400–800, italic 400–700) | Archivo, version 2.001 | © 2020 The Archivo Project Authors | none |
+| Earthen | Bikeshed Earthen Display (400) | Young Serif, version 3.003 | © 2023 The Young Serif Project Authors | none |
+| Earthen | Bikeshed Earthen Text (roman 400–800, italic 400–700) | Nunito, version 3.602 | © 2014 The Nunito Project Authors | none |
+| Silverpoint | Bikeshed Silverpoint Display (roman 300–600, italic 300–500) | Cormorant Garamond, version 4.001 | © 2015 The Cormorant Project Authors | none |
+| Silverpoint | Bikeshed Silverpoint Text (roman 300–600, italic 300–500) | Jost, version 3.710 | © 2020 The Jost Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

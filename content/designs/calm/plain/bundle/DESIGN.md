@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Plain
-description: The reader's own system fonts and quiet colour, with nothing to download. For the everyday reports, notes and updates agents write.
+description: The reader's own system fonts, quiet colour and soft depth, with no font to download. For the everyday reports, notes and updates agents write.
 colors:
   primary: "#1f55c8"
   on-primary: "#ffffff"
@@ -216,7 +216,7 @@ Plain is the design that gets out of the way. It uses the fonts already on the r
 
 Use it for the documents that are read once and acted on: an agent's work report, meeting notes, a weekly update, an investor update, an invoice or a quote, quarterly goals, an onboarding plan. It is the right default when the content matters and the look should not be noticed. When a document must carry a brand, use the company's own design; when it must look printed and personal, Classic.
 
-The character is a well-kept internal page: clear hierarchy, comfortable reading size, generous white space, tables that line up, nothing ornamental.
+The character is a well-kept internal page: clear hierarchy, comfortable reading size, generous white space, tables that line up. Its only graphics are quiet ones: a soft shadow that lifts a page or a card off its backdrop, three dots as a section break, and a sample logo, a rounded square with two lines, which has no letters and so never contradicts the name a document carries. It still downloads no font.
 
 ## Colors
 
@@ -261,7 +261,9 @@ Keep prose to about 70 characters a line (roughly 680 px) and let tables use the
 
 ## Elevation & Depth
 
-Flat. Group with surface-variant panels and outline rules, never shadows, so a page prints cleanly and looks the same in the dark scheme.
+Soft and neutral. Group with surface-variant panels and outline rules first; depth only lifts a whole thing off its backdrop. `--shadow-1` is a close, faint shade for a card or a code block; `--shadow-2` lifts a page-like document or a slide off the backdrop, a 2 px contact shade under a 28 px fall pulled 8 px in; `--shadow-3` is for the one element that floats. The shadows are grey, never tinted, and deepen in the dark scheme. The backdrop fades from surface-variant at the top to surface (`--gradient-surface`), and the brand ground is a quiet blue band, deeper blue to the primary. Print drops every shadow, so a page prints cleanly.
+
+The **ornament** is three small grey dots, the plainest section break. There is no pattern.
 
 ## Shapes
 
@@ -269,7 +271,7 @@ Small, even corners: sm 4 px for badges and code, md 6 px for buttons and callou
 
 ## Motion & Micro-interaction
 
-Minimal and functional: 100 ms for hover and press, 160 ms for something that opens. Documents themselves do not animate, and durations become zero under reduced motion.
+Minimal and functional: 100 ms for hover and press, 160 ms for something that opens. A section or slide comes in once with `--motion-enter`, a 6 px lift and a fade in 280 ms; nothing loops. Print is still, and under reduced motion the entrance and every duration are gone.
 
 ## Voice & Content Strategy
 
@@ -305,6 +307,6 @@ Plain writes the way a good colleague reports back: the outcome first, then the 
 - Do use tabular figures in columns of numbers.
 - Don't add a font file; this design's point is that it needs none.
 - Don't use colour as the only signal of status.
-- Don't add shadows, gradients or decorative icons.
+- Don't add tinted shadows, a pattern or decorative icons; the lift, the blue band and the three dots are all the decoration it has.
 - Don't use more than one saturated colour on a page.
 - Don't call anything done that has not been checked.

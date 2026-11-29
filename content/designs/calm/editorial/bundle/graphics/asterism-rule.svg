@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 20" width="200" height="20">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Editorial's ornament: a section break, an asterism of three six-spoked stars between two fine rules, in rust. -->
+  <g stroke="#b8502f" fill="none" stroke-linecap="round">
+    <path d="M8 11h74M118 11h74" stroke-width="0.9"/>
+    <path d="M100 2.9L100 10.1M103.12 4.7L96.88 8.3M103.12 8.3L96.88 4.7" stroke-width="1.4"/>
+    <path d="M94 10.4L94 17.6M97.12 12.2L90.88 15.8M97.12 15.8L90.88 12.2" stroke-width="1.4"/>
+    <path d="M106 10.4L106 17.6M109.12 12.2L102.88 15.8M109.12 15.8L102.88 12.2" stroke-width="1.4"/>
+  </g>
+</svg>

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Accessible
-description: Large, highly legible type, AAA contrast, underlined links and no motion. For public services, education and readers with low vision.
+description: Large, highly legible type, AAA contrast, underlined links, clear shapes and no motion. For public services, education and readers with low vision.
 colors:
   primary: "#0b4a9e"
   on-primary: "#ffffff"
@@ -218,6 +218,8 @@ Use it for public information, education and anything a wide public must be able
 
 The faces are Bikeshed Accessible Sans and Bikeshed Accessible Mono, renamed subsets of Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, designed with the Braille Institute so that easily confused letters and figures (I, l and 1; O and 0; b and d) stay distinct. Some rarer Latin Extended-A letters, such as those of Esperanto and Maltese, are not in the upstream faces and fall back to the reader's system font.
 
+Its graphics are chosen to be seen, not admired: 2 px rules, solid rings around raised things, a solid diamond between thick bars as the section marker, and a sample logo of a bold rounded square around a solid circle, which has no letters and so never contradicts the name a document carries. Nothing is ever laid behind text.
+
 ## Colors
 
 Every text colour reaches at least 7:1 against the surface it sits on, in both schemes. No colour carries meaning on its own: a status always has a word, a link always has an underline, an error always has a heading.
@@ -263,15 +265,17 @@ Keep lines to about 60 characters (roughly 640 px at 19 px), because long lines 
 
 ## Elevation & Depth
 
-Flat. Boundaries are drawn with a visible outline, never implied by a shadow or a faint tint, because a shadow is invisible to many low-vision readers and in high-contrast modes.
+Flat. Boundaries are drawn with a visible outline, never implied by a soft shadow or a faint tint, because a shadow is invisible to many low-vision readers and in high-contrast modes. Where a template asks for depth, this design answers with a drawn edge instead: `--shadow-1` is a 1 px ring of the outline colour, `--shadow-2` a 2 px ring, as round a page on its backdrop, and `--shadow-3` a 3 px ring of the text colour for the one thing that must stand out. There is no glow, no glass, no gradient behind text and no pattern; the brand ground is the plain primary.
 
 ## Shapes
 
-Modest corners that keep shapes recognisable: sm 4 px for code and badges, md 6 px for buttons and callouts, lg 10 px for cards, full for pills. Every shape that can be clicked has a visible border or fill, not just a hover state.
+Modest corners that keep shapes recognisable: sm 4 px for code and badges, md 6 px for buttons and callouts, lg 10 px for cards, full for pills. Every shape that can be clicked has a visible border or fill, not just a hover state. Rules are 2 px (`--rule-weight`), solid, so a divider survives low vision, a dim screen and a grey printout.
+
+The **ornament** is a clear marker: a solid diamond between two thick bars, in a grey that keeps at least 3:1 on light and dark grounds, for the break between major parts. Use it in place of a blank line, never as decoration.
 
 ## Motion & Micro-interaction
 
-None. Both durations are 0 ms, so nothing fades, slides or animates, whatever the reader's settings. State changes are shown by a change of colour and text together, instantly. Focus is shown by a 3 px ring in on-surface with a 2 px offset, on every element that can take focus.
+None. Both durations are 0 ms, and `effects.css` sets both `--motion-enter` and `--motion-ambient` to `none`, so nothing fades, slides or animates, whatever the reader's settings and whatever a template asks for. State changes are shown by a change of colour and text together, instantly. Focus is shown by a 3 px ring in on-surface with a 2 px offset, on every element that can take focus.
 
 ## Voice & Content Strategy
 

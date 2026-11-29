@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Technical
-description: A precise sans with a matching monospace for code and ids, dense but calm. For design docs, decision records, procedures and incident reviews.
+description: A precise sans with a matching monospace for code, ids and labels, and a blueprint grid, dense but calm. For design docs, decision records, procedures and incident reviews.
 colors:
   primary: "#0b5bb5"
   on-primary: "#ffffff"
@@ -103,23 +103,23 @@ typography:
     lineHeight: 1.5
     letterSpacing: 0em
   label-lg:
-    fontFamily: Bikeshed Technical Sans, sans-serif
-    fontSize: 14px
-    fontWeight: 600
-    lineHeight: 1.4
-    letterSpacing: 0.005em
-  label-md:
-    fontFamily: Bikeshed Technical Sans, sans-serif
+    fontFamily: Bikeshed Technical Mono, monospace
     fontSize: 13px
     fontWeight: 600
     lineHeight: 1.4
     letterSpacing: 0.01em
-  label-sm:
-    fontFamily: Bikeshed Technical Sans, sans-serif
+  label-md:
+    fontFamily: Bikeshed Technical Mono, monospace
     fontSize: 12px
     fontWeight: 600
-    lineHeight: 1.35
+    lineHeight: 1.4
     letterSpacing: 0.02em
+  label-sm:
+    fontFamily: Bikeshed Technical Mono, monospace
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.35
+    letterSpacing: 0.03em
   code-md:
     fontFamily: Bikeshed Technical Mono, monospace
     fontSize: 14px
@@ -222,7 +222,9 @@ Technical is an engineer's notebook made legible: a precise sans for prose, a ma
 
 Use it for documents engineers write and others must act on: design docs, architecture and decision records, runbooks and operating procedures, post-incident reviews, API notes and migration plans. For a report that non-engineers read first, Plain is friendlier; for a document that should look like the company, use its own design.
 
-The faces are Bikeshed Technical Sans and Bikeshed Technical Mono, renamed subsets of IBM Plex Sans and IBM Plex Mono. They were drawn as a pair, so code sits in a sentence without a jump in size or colour, and the monospace keeps 0 and O, 1, l and I apart, which matters when someone types an id from the page.
+The faces are Bikeshed Technical Sans and Bikeshed Technical Mono, renamed subsets of IBM Plex Sans and IBM Plex Mono. They were drawn as a pair, so code sits in a sentence without a jump in size or colour, and the monospace keeps 0 and O, 1, l and I apart, which matters when someone types an id from the page. The monospace also sets every label, so table headers, field names and status words read like the annotations on a drawing.
+
+Its graphics come from the drawing office: a blueprint grid behind a title or a key figure, a dimension line as the ornament between parts, and a registration mark, a ring with crosshairs, as the sample logo. The mark has no letters, so it never contradicts the name a document carries.
 
 ## Colors
 
@@ -257,7 +259,7 @@ Two faces, one family. Bikeshed Technical Sans, weights 400 to 600 with a true i
 - **Headline, 28, 22 and 18 px at 600:** the document's title and its sections. Number them (1, 1.1) in long specifications so a reviewer can cite them.
 - **Title, 17, 15 and 14 px at 600:** a step in a procedure, an option in a comparison, a table's caption.
 - **Body, 18, 16 and 14 px at 400:** 16 px at 1.6 for reading; 14 px for dense tables and footnotes.
-- **Label, 14, 13 and 12 px at 600:** table headers, status badges, field names.
+- **Label, 13 and 12 px in the monospace at 600, and 12 px at 400:** table headers, status badges, field names, the kicker above a heading. Mono labels are a little wider than sans, so they are set a size smaller and lightly tracked.
 - **Code, 14 and 13 px at 400:** blocks at 14 px, inline code and table cells at 13 px. The `code-md` and `code-sm` tokens set the mono family the vocabulary calls `--font-mono`.
 
 Both faces have tabular figures by default, so latencies, counts and timestamps align in columns without extra settings. Use semibold monospace only to mark what a reader must type, never for emphasis in prose.
@@ -270,15 +272,19 @@ Prose keeps a measure of about 75 characters (roughly 720 px); code blocks and t
 
 ## Elevation & Depth
 
-Flat. A code block is a surface-variant box with an outline; a callout is the same with a coloured word inside it. Shadows are not used, because a document like this is printed, diffed and pasted, and shadows survive none of those.
+Shallow, and only on screen. A code block is a surface-variant box with an outline; a callout is the same with a coloured word inside it. A page-like document or a slide lifts off the backdrop with a small, crisp shadow (`--shadow-2`: a 1 px contact shade and a 20 px fall pulled 10 px in), and a card takes only the contact shade (`--shadow-1`). Nothing depends on a shadow to be understood, because a document like this is printed, diffed and pasted; print drops every shadow.
+
+The brand ground is blueprint blue (`--gradient-brand`, from a deeper blue to the primary) with the grid over it, for a title slide, a divider or a report's cover band.
 
 ## Shapes
 
 Tight corners for a precise feel: sm 2 px for inline code and badges, md 4 px for code blocks, buttons and callouts, lg 6 px for cards, full for status pills. Tables are square.
 
+The **pattern** is a blueprint grid: fine lines every 24 px and a heavier line every 96 px, in a mid blue that reads both on white and on the blue ground. The **ornament** is a dimension line, a measured span with ticks and arrowheads, for the break between a document's major parts.
+
 ## Motion & Micro-interaction
 
-Functional only: 100 ms for hover and press, 150 ms for something that opens. Documents do not animate; durations become zero under reduced motion.
+Functional only: 100 ms for hover and press, 150 ms for something that opens. A section or slide comes in once with `--motion-enter`, 4 px up and from transparent in 260 ms, as fast as a page redraw; nothing loops. Print is still, and under reduced motion the entrance and every duration are gone.
 
 ## Voice & Content Strategy
 
@@ -317,4 +323,5 @@ Technical writes like a careful reviewer: exact, neutral and testable. `VOICE.md
 - Don't use colour as the only signal of status.
 - Don't use semibold monospace for emphasis in prose.
 - Don't paste a credential, a token or a customer's data into a document, even redacted badly.
-- Don't use rounded corners above 6 px or any shadow.
+- Don't use rounded corners above 6 px, or a shadow anything depends on to be read.
+- Don't put the blueprint grid behind body text or code; it belongs behind a title or a single figure.

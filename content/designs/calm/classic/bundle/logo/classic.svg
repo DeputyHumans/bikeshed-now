@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Classic's sample logo: a navy seal, a fine double ring around a small lozenge.
+       No letters, so it never contradicts the name on a letterhead. -->
+  <g fill="none" stroke="#23466b">
+    <circle cx="24" cy="24" r="19" stroke-width="2"/>
+    <circle cx="24" cy="24" r="15.5" stroke-width="0.8"/>
+  </g>
+  <path d="M24 15.5L30 24L24 32.5L18 24Z" fill="#23466b"/>
+</svg>

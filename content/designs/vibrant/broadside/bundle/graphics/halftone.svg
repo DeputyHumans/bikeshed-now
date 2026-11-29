@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Broadside's pattern: a halftone of ink dots on a 10 px diagonal grid, faint enough for text to sit on. -->
+  <g fill="#151310" fill-opacity="0.13">
+    <circle cx="2.5" cy="2.5" r="1.1"/>
+    <circle cx="7.5" cy="7.5" r="1.1"/>
+  </g>
+</svg>

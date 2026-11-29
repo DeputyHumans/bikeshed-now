@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Silverpoint's sample logo: a point inside a ring, a hairline circle with a silver lozenge at its centre.
+       No letters, so it never contradicts a document's own name. Mid-tone silver reads on light and dark grounds. -->
+  <defs>
+    <linearGradient id="sp-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a3a5ac"/>
+      <stop offset="0.5" stop-color="#6c6e76"/>
+      <stop offset="1" stop-color="#9a9ca3"/>
+    </linearGradient>
+  </defs>
+  <circle cx="24" cy="24" r="18.5" fill="none" stroke="url(#sp-silver)" stroke-width="1.4"/>
+  <circle cx="24" cy="24" r="15" fill="none" stroke="#83858c" stroke-opacity="0.55" stroke-width="0.6"/>
+  <path d="M24 13.5L29.2 24L24 34.5L18.8 24Z" fill="url(#sp-silver)"/>
+</svg>

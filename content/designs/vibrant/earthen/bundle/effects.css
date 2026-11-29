@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Earthen's effects: warm, soft shadows, a clay-to-moss brand ground, ochre light pooling on the
+   backdrop, a sunlit halo, a terrazzo of pebbles, a hand-drawn sprig and a slow bloom (SPEC §25). */
+
+:root {
+  /* Depth as paper on a wooden table: soft, and tinted toward clay rather than grey */
+  --shadow-1: 0 1px 2px rgb(74 48 24 / 0.08), 0 4px 12px -4px rgb(120 72 32 / 0.16);
+  --shadow-2: 0 2px 6px rgb(74 48 24 / 0.06), 0 18px 40px -16px rgb(120 72 32 / 0.32);
+  --shadow-3: 0 4px 10px rgb(74 48 24 / 0.08), 0 32px 64px -24px rgb(120 72 32 / 0.38);
+
+  /* Clay to moss, with warm ochre light from the top right */
+  --gradient-brand:
+    radial-gradient(circle at 86% 12%, color-mix(in oklab, #9a6420 75%, transparent), transparent 50%),
+    linear-gradient(150deg, #8e3b20 0%, var(--color-primary) 42%, #6e5a2a 78%, var(--color-secondary) 100%);
+  --gradient-surface:
+    radial-gradient(ellipse at 0% 0%, color-mix(in oklab, var(--color-tertiary) 13%, transparent), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, color-mix(in oklab, var(--color-secondary) 12%, transparent), transparent 55%),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  --gradient-accent: linear-gradient(90deg, var(--color-primary), var(--color-tertiary));
+
+  --surface-raised: var(--color-surface);
+  --glow: 0 0 18px color-mix(in oklab, var(--color-tertiary) 38%, transparent);
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/earthen.svg");
+  --logo-dark: url("logo/earthen.svg");
+  --logo-on-primary: url("graphics/earthen-on-primary.svg");
+  --pattern: url("graphics/terrazzo.svg");
+  --ornament: url("graphics/sprig-rule.svg");
+
+  --motion-enter: bs-bloom 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --motion-ambient: bs-terrazzo 90s linear infinite;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+    --shadow-2: 0 2px 6px rgb(0 0 0 / 0.35), 0 20px 44px -16px rgb(0 0 0 / 0.7);
+    --shadow-3: 0 4px 10px rgb(0 0 0 / 0.4), 0 36px 70px -24px rgb(0 0 0 / 0.75);
+    /* The brand ground by lamplight: light clay to sage, carrying the soil ink */
+    --gradient-brand:
+      radial-gradient(circle at 86% 12%, color-mix(in oklab, #e8b46a 80%, transparent), transparent 50%),
+      linear-gradient(150deg, #e89a78 0%, var(--color-primary) 42%, #d9c07a 78%, #c9d9a8 100%);
+    --gradient-surface:
+      radial-gradient(ellipse at 0% 0%, color-mix(in oklab, #b38a3a 16%, transparent), transparent 55%),
+      radial-gradient(ellipse at 100% 100%, color-mix(in oklab, #6b8a4e 16%, transparent), transparent 55%),
+      linear-gradient(var(--color-surface), var(--color-surface-variant));
+    --surface-raised: var(--color-surface-variant);
+    --glow: 0 0 20px color-mix(in oklab, var(--color-tertiary) 34%, transparent);
+    --logo-on-primary: url("graphics/earthen-on-primary-dark.svg");
+  }
+}
+
+/* A sheet settling on the table: up, a touch larger, and there */
+@keyframes bs-bloom {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The terrazzo drifts one tile sideways, so the loop has no seam */
+@keyframes bs-terrazzo {
+  from { background-position: 0 0; }
+  to { background-position: 180px 0; }
+}

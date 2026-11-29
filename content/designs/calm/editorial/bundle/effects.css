@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Editorial's effects: paper shadows on screen, a rust ground for section openers with an engraved hatch,
+   an asterism between sections, and a page that settles in once (SPEC §25). */
+
+:root {
+  /* A page on a desk: a contact shade and a soft fall, gone in print */
+  --shadow-1: 0 1px 2px rgb(33 29 24 / 0.06);
+  --shadow-2: 0 1px 2px rgb(33 29 24 / 0.06), 0 14px 32px -16px rgb(33 29 24 / 0.24);
+  --shadow-3: 0 2px 4px rgb(33 29 24 / 0.07), 0 28px 56px -22px rgb(33 29 24 / 0.3);
+
+  /* The opener's ground: rust deepening to oxblood, with the engraved hatch over it */
+  --gradient-brand: linear-gradient(160deg, var(--color-primary) 0%, #8a2d17 55%, #6e2412 100%);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/editorial.svg");
+  --logo-dark: url("logo/editorial.svg");
+  --logo-on-primary: url("graphics/editorial-on-primary.svg");
+  --pattern: url("graphics/engraving.svg");
+  --ornament: url("graphics/asterism-rule.svg");
+
+  --motion-enter: bs-settle 500ms ease-out both;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 16px 36px -16px rgb(0 0 0 / 0.7);
+    --gradient-brand: linear-gradient(160deg, var(--color-primary) 0%, #e9b08f 55%, #f4b9a4 100%);
+    --logo-on-primary: url("graphics/editorial-on-primary-dark.svg");
+  }
+}
+
+/* A page settles once, by fading: a long read never slides its text about */
+@keyframes bs-settle {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 16" width="200" height="16">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Classic's ornament: a fine rule with a small open lozenge at its centre, in a steel navy that reads on light and dark paper. -->
+  <g stroke="#4f78a8" fill="none">
+    <path d="M10 8h80M110 8h80" stroke-width="0.9"/>
+    <path d="M100 3L104.5 8L100 13L95.5 8Z" stroke-width="1.1"/>
+  </g>
+</svg>

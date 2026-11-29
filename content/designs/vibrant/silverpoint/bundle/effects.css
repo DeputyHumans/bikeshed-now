@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Silverpoint's effects: distant, very soft depth, a black satin brand ground with a slow silver sheen,
+   hairline rules, a champagne halo, a lozenge ornament and an unhurried unveil (SPEC §25). */
+
+:root {
+  /* Depth read as distance, not darkness */
+  --shadow-1: 0 1px 0 rgb(23 23 27 / 0.05), 0 2px 8px -4px rgb(23 23 27 / 0.08);
+  --shadow-2: 0 1px 2px rgb(23 23 27 / 0.04), 0 30px 60px -36px rgb(23 23 27 / 0.3);
+  --shadow-3: 0 2px 4px rgb(23 23 27 / 0.05), 0 48px 90px -48px rgb(23 23 27 / 0.38);
+
+  /* Black satin with one soft band of light across it */
+  --gradient-brand: linear-gradient(115deg, #141417 0%, #2c2c32 38%, #4a4a52 50%, #2c2c32 62%, #141417 100%);
+  --gradient-surface: linear-gradient(160deg, var(--color-surface) 0%, var(--color-surface-variant) 100%);
+  --gradient-accent: linear-gradient(90deg, #8a7a5c, #cdb48a 50%, #8a7a5c);
+
+  --surface-raised: var(--color-surface);
+  --glow: 0 0 22px color-mix(in oklab, var(--color-secondary) 28%, transparent);
+
+  --rule-weight: 0.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/silverpoint.svg");
+  --logo-dark: url("logo/silverpoint.svg");
+  --logo-on-primary: url("graphics/silverpoint-on-primary.svg");
+  --pattern: url("graphics/sheen.svg");
+  --ornament: url("graphics/lozenge-rule.svg");
+
+  --motion-enter: bs-unveil 900ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
+  --motion-ambient: bs-sheen 24s linear infinite;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 0 rgb(0 0 0 / 0.5), 0 2px 8px -4px rgb(0 0 0 / 0.6);
+    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.5), 0 24px 48px -28px rgb(0 0 0 / 0.85);
+    --shadow-3: 0 2px 4px rgb(0 0 0 / 0.5), 0 40px 80px -40px rgb(0 0 0 / 0.9);
+    /* By night the satin is silver, and the ink sits on it */
+    --gradient-brand: linear-gradient(115deg, #a8a7a4 0%, #c9c8c4 38%, #e9e8e4 50%, #c9c8c4 62%, #a8a7a4 100%);
+    --gradient-surface: linear-gradient(160deg, var(--color-surface) 0%, var(--color-surface-variant) 100%);
+    --glow: 0 0 24px color-mix(in oklab, var(--color-secondary) 32%, transparent);
+    --logo-on-primary: url("graphics/silverpoint-on-primary-dark.svg");
+  }
+}
+
+/* Unveiled: up a little, and slowly there */
+@keyframes bs-unveil {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The sheen drifts one tile sideways, so the loop has no seam */
+@keyframes bs-sheen {
+  from { background-position: 0 0; }
+  to { background-position: 360px 0; }
+}

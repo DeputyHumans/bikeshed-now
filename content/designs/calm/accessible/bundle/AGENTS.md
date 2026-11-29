@@ -11,7 +11,8 @@ People choosing a design for documents a wide public must be able to read, and a
 
 - Style documents only through the vocabulary (`--color-*`, `--type-*`, `--spacing-*`, `--radius-*`), never a literal colour, family or size.
 - Keep every vocabulary pair at WCAG AAA (7:1) in light and dark, and never below AA (4.5:1); the design's page shows the checks, and they stay at 0 errors and 0 warnings.
-- Keep body text at 18 px or more, links underlined and both motion durations at 0 ms.
+- Keep body text at 18 px or more, links underlined, both motion durations at 0 ms and both motion effects `none`.
+- Keep `effects.css` to its grammar, with rings rather than soft shadows and no pattern behind text. `logo/accessible.svg` is a sample mark with no letters.
 - Keep the vocabulary's roles and names; add a token rather than rename or remove one a template may use.
 - Never load a font, image or stylesheet from another site; ship every file in the bundle, with its licence.
 - Write any text in this design as `VOICE.md` says: plain language, alt text for every image.

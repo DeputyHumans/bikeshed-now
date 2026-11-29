@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Silverpoint Display and Text, renamed subsets of Cormorant Garamond and Jost. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Silverpoint Display";
+  src: url("silverpoint-display.woff2") format("woff2");
+  font-weight: 300 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Silverpoint Display";
+  src: url("silverpoint-display-italic.woff2") format("woff2");
+  font-weight: 300 500;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Silverpoint Text";
+  src: url("silverpoint-text.woff2") format("woff2");
+  font-weight: 300 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Silverpoint Text";
+  src: url("silverpoint-text-italic.woff2") format("woff2");
+  font-weight: 300 500;
+  font-style: italic;
+}

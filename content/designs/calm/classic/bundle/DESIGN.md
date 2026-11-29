@@ -2,127 +2,127 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Classic
-description: A text serif in black ink on white, set for paper. For CVs, cover letters and anything that will be printed or read as a PDF.
+description: A sturdy serif for headings over a clean geometric sans, navy and ink on white, fine rules, set for paper. For CVs, cover letters and anything that will be printed or read as a PDF.
 colors:
-  primary: "#7a2418"
+  primary: "#23466b"
   on-primary: "#ffffff"
-  secondary: "#3d3a35"
+  secondary: "#3a4250"
   on-secondary: "#ffffff"
-  tertiary: "#7a5c1e"
-  neutral: "#857f75"
+  tertiary: "#2b6460"
+  neutral: "#8a929c"
   surface: "#ffffff"
-  on-surface: "#1c1a17"
-  surface-variant: "#f6f3ec"
-  on-surface-variant: "#58534b"
-  outline: "#d8d2c6"
+  on-surface: "#1a1e24"
+  surface-variant: "#f3f5f8"
+  on-surface-variant: "#5f6873"
+  outline: "#d3dae3"
   error: "#a3261c"
   dark:
-    primary: "#eba596"
-    on-primary: "#1c1a17"
-    secondary: "#d9d3c7"
-    on-secondary: "#1c1a17"
-    tertiary: "#d8b773"
-    neutral: "#8f897e"
-    surface: "#1c1a17"
-    on-surface: "#ede8df"
-    surface-variant: "#27241f"
-    on-surface-variant: "#b8b1a4"
-    outline: "#413c34"
+    primary: "#9dbbe0"
+    on-primary: "#14171c"
+    secondary: "#c9d1dc"
+    on-secondary: "#14171c"
+    tertiary: "#8fcdc5"
+    neutral: "#7d8692"
+    surface: "#14171c"
+    on-surface: "#e8ebef"
+    surface-variant: "#1d2128"
+    on-surface-variant: "#aab3bf"
+    outline: "#333a44"
     error: "#f4a497"
 typography:
   display-lg:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 42px
-    fontWeight: 600
+    fontSize: 40px
+    fontWeight: 700
     lineHeight: 1.1
     letterSpacing: -0.01em
   display-md:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 36px
-    fontWeight: 600
+    fontSize: 34px
+    fontWeight: 700
     lineHeight: 1.12
     letterSpacing: -0.008em
   display-sm:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 31px
-    fontWeight: 600
+    fontSize: 30px
+    fontWeight: 700
     lineHeight: 1.15
     letterSpacing: -0.005em
   headline-lg:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 28px
-    fontWeight: 600
+    fontSize: 26px
+    fontWeight: 700
     lineHeight: 1.2
     letterSpacing: -0.005em
   headline-md:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 22px
-    fontWeight: 600
+    fontSize: 21px
+    fontWeight: 700
     lineHeight: 1.25
     letterSpacing: 0em
   headline-sm:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 18px
+    fontSize: 17px
     fontWeight: 700
     lineHeight: 1.3
     letterSpacing: 0em
   title-lg:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 18px
-    fontWeight: 600
-    lineHeight: 1.35
+    fontSize: 17px
+    fontWeight: 700
+    lineHeight: 1.3
     letterSpacing: 0em
   title-md:
     fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 16px
+    fontSize: 15px
     fontWeight: 700
     lineHeight: 1.35
     letterSpacing: 0em
   title-sm:
-    fontFamily: Bikeshed Classic Serif, serif
+    fontFamily: Bikeshed Classic Sans, sans-serif
     fontSize: 14px
     fontWeight: 700
     lineHeight: 1.4
-    letterSpacing: 0.01em
+    letterSpacing: 0.005em
   body-lg:
-    fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 18px
+    fontFamily: Bikeshed Classic Sans, sans-serif
+    fontSize: 17px
     fontWeight: 400
     lineHeight: 1.55
     letterSpacing: 0em
   body-md:
-    fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 16px
+    fontFamily: Bikeshed Classic Sans, sans-serif
+    fontSize: 15px
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: 1.55
     letterSpacing: 0em
   body-sm:
-    fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 14px
+    fontFamily: Bikeshed Classic Sans, sans-serif
+    fontSize: 13.5px
     fontWeight: 400
-    lineHeight: 1.45
-    letterSpacing: 0em
+    lineHeight: 1.5
+    letterSpacing: 0.005em
   label-lg:
-    fontFamily: Bikeshed Classic Serif, serif
-    fontSize: 15px
-    fontWeight: 600
-    lineHeight: 1.35
-    letterSpacing: 0.01em
-  label-md:
-    fontFamily: Bikeshed Classic Serif, serif
+    fontFamily: Bikeshed Classic Sans, sans-serif
     fontSize: 13px
-    fontWeight: 600
+    fontWeight: 700
     lineHeight: 1.35
-    letterSpacing: 0.05em
+    letterSpacing: 0.06em
+  label-md:
+    fontFamily: Bikeshed Classic Sans, sans-serif
+    fontSize: 12px
+    fontWeight: 700
+    lineHeight: 1.35
+    letterSpacing: 0.08em
   label-sm:
-    fontFamily: Bikeshed Classic Serif, serif
+    fontFamily: Bikeshed Classic Sans, sans-serif
     fontSize: 12px
     fontWeight: 600
     lineHeight: 1.3
-    letterSpacing: 0.06em
+    letterSpacing: 0.04em
   code-md:
     fontFamily: ui-monospace, monospace
-    fontSize: 14px
+    fontSize: 13.5px
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: 0em
@@ -188,7 +188,7 @@ components:
     typography: "{typography.body-sm}"
   badge:
     backgroundColor: "{colors.surface-variant}"
-    textColor: "{colors.on-surface-variant}"
+    textColor: "{colors.primary}"
     typography: "{typography.label-sm}"
     rounded: "{rounded.full}"
     padding: 4px
@@ -212,70 +212,70 @@ components:
 
 ## Overview
 
-Classic is a well-made letter on good paper: black ink, one text serif at book sizes, generous margins and a single dark red accent used the way a signature is. It is set for print first, A4 and US Letter alike, and the screen shows the same page.
+Classic is a well-made CV on good paper: a sturdy, open serif for the name and the headings, a clean geometric sans for everything read, ink and one navy on white, and fine rules that organise the page without boxing it in. It is set for print first, as fixed Letter sheets with their margins built in, and the screen shows the same sheets.
 
 Use it for documents a reader judges partly by how they look and often prints: a CV, a cover letter, a reference, a formal letter, a certificate or a one-page summary that goes into a pack of papers. Do not use it for dense technical material or for decks; Technical and Bikeshed suit those.
 
-The design has one face, Bikeshed Classic Serif, a renamed subset of Source Serif 4, with a real italic. Everything that would decorate, such as boxes, tints, icons and shadows, is left out, because on paper they cost ink and in a reader's hand they look like a template.
+Two faces share the page. Bikeshed Classic Serif, a renamed subset of Charis SIL (itself drawn from Bitstream Charter), sets the name, headings and roles at 700, with its regular weight for a quieter title. Bikeshed Classic Sans, a renamed subset of Nunito Sans, a geometric sans in the spirit of the classic Swiss and Parisian faces, sets body text, contact lines and the small tracked labels, with a true italic.
+
+The sample logo is a navy seal: a fine double ring around a small lozenge. It has no letters, so it never contradicts the name on a letterhead; most CVs leave it out, and a firm's letter replaces it with its own mark.
 
 ## Colors
 
 Colour is used as a printer would use a second ink: rarely, and so that the page still works in black and white.
 
-- **Primary, oxblood `#7a2418`:** links on screen, the name on a CV or letterhead, and the rule under it. Nothing else.
-- **On-primary, white:** text on primary, which in this design means only a button on screen.
-- **Secondary, warm charcoal `#3d3a35`:** a heading band or a secondary button, when a page needs a second dark tone that is not the accent.
-- **Tertiary, bronze `#7a5c1e`:** a small mark of distinction, such as a dated award or a "current" role. One per page at most.
-- **Neutral `#857f75`:** list markers, icons and the dots between dates and places.
-- **Surface, white, and on-surface `#1c1a17`:** paper and a warm near-black ink. Print backgrounds are usually off, so the surface stays white.
-- **Surface-variant `#f6f3ec` and on-surface-variant `#58534b`:** a cream panel for an aside on screen; secondary text such as dates, places and captions.
-- **Outline `#d8d2c6`:** hairline rules between sections and under headings.
+- **Primary, navy `#23466b`:** the name on a CV or letterhead, section labels, links on screen. Nothing else.
+- **On-primary, white:** text on navy, which in this design means a button on screen or a cover band.
+- **Secondary, slate `#3a4250`:** a secondary button, or a second dark tone that is not the accent.
+- **Tertiary, deep teal `#2b6460`:** a small mark of distinction, such as a "current" role or a dated award. One per page at most.
+- **Neutral `#8a929c`:** list markers and the dots between dates and places.
+- **Surface, white, and on-surface `#1a1e24`:** paper and a cool near-black ink.
+- **Surface-variant `#f3f5f8` and on-surface-variant `#5f6873`:** a pale panel for an aside on screen; dates, places, captions and the page footer.
+- **Outline `#d3dae3`:** the fine rules between sections, under headings and between rows.
 - **Error `#a3261c`:** an error on screen. A printed CV or letter has none.
 
-In the dark scheme the paper becomes `#1c1a17` and the ink `#ede8df`, and the oxblood lightens to `#eba596` so links stay legible. Printing always uses the light scheme.
+In the dark scheme the paper becomes `#14171c` and the ink `#e8ebef`, and the navy lightens to `#9dbbe0` so links stay legible. Printing always uses the light scheme.
 
 | Pair | Light | Dark |
 |---|---|---|
-| on-surface on surface | 17.4:1 | 14.2:1 |
-| on-surface-variant on surface | 7.6:1 | 8.2:1 |
-| primary on surface (links) | 10.0:1 | 8.6:1 |
-| on-primary on primary | 10.0:1 | 8.6:1 |
-| on-secondary on secondary | 11.3:1 | 11.7:1 |
-| error on surface | 7.4:1 | 8.8:1 |
+| on-surface on surface | 16.7:1 | 15.0:1 |
+| on-surface-variant on surface | 5.7:1 | 8.5:1 |
+| primary on surface (links) | 9.7:1 | 9.1:1 |
+| on-primary on primary | 9.7:1 | 9.1:1 |
+| on-secondary on secondary | 10.1:1 | 11.7:1 |
+| error on surface | 7.4:1 | 9.1:1 |
 
 ## Typography
 
-One family carries the whole page: Bikeshed Classic Serif, weights 400 to 700 with a true italic, optical size fixed for text. Code, rare in this design, uses the reader's monospace.
+In print, sizes are set in points from the design's own: 15 px body is 9.75 pt, 13.5 px is 8.75 pt, and a 40 px name is 26.25 pt.
 
-In print, 16 px is 12 pt, 14 px is 10.5 pt and 28 px is 21 pt.
+- **Display, 40, 34 and 30 px at 700:** a name on a CV or a letterhead, a certificate's title. Once per document.
+- **Headline, 26, 21 and 17 px at 700:** a document's title and its section headings.
+- **Title, 17 and 15 px in the serif at 700, 14 px in the sans:** a role and employer, a degree and school, a referee's name; the sans title for a sub-group inside a role.
+- **Body, 17, 15 and 13.5 px at 400:** 15 px at 1.55 is the reading size, the size of a printed CV; 13.5 px for dense entries, dates and the page footer; 17 px for the opening paragraph of a letter.
+- **Label, 13 and 12 px at 700, tracked 0.06 to 0.08 em:** section labels such as Experience, in navy, over a fine rule; dates in a margin; contact lines.
 
-- **Display, 42, 36 and 31 px at 600:** a name on a CV or a letterhead, a certificate's title. Once per document.
-- **Headline, 28, 22 and 18 px:** a document's title and its section headings. The smallest is bold, so a section heading holds its own beside 16 px text.
-- **Title, 18, 16 and 14 px:** a role and employer, a degree and school, a referee's name.
-- **Body, 18, 16 and 14 px at 400:** 16 px at 1.5 line height is the reading size; 14 px for dense CV entries and footnotes; 18 px for the opening paragraph of a letter.
-- **Label, 15, 13 and 12 px at 600:** section labels set in capitals with the tracking given here, dates in a margin, contact lines.
-
-Use the italic for titles of works, publications and foreign words, and for nothing that a reader must find quickly. The figures are tabular by default, so dates and amounts line up without help. There are no small capitals in the shipped subset: a label in capitals at label-md, tracked out, stands in for them.
+Use the sans italic for titles of works, publications and foreign words. Both faces have tabular figures by default, so dates and amounts line up without help.
 
 ## Layout
 
-Margins are wide and the measure is short. On paper use 16 mm margins on A4 and on US Letter, and keep text to about 62 characters a line; on screen, the same measure, centred.
+Each page is a fixed US Letter sheet; its padding is the margin, about 0.6 in, so the page looks the same whatever the print dialog's margin setting. A CV runs to two sheets at most and breaks between entries, never inside one; each sheet carries a small footer with the name and the page, "1 / 2". A letter keeps the sender, the date, the recipient and the salutation in their customary places. Switching to A4 is a single line in the document, as its `AGENTS.md` says.
 
-Spacing: xs 4 px between a role and its dates, sm 8 px between lines of an entry, md 16 px between entries and paragraphs, lg 24 px before a section heading, xl 40 px between the letterhead and the body of a letter. A CV fits one page where it can and breaks only between entries, never inside one. A letter keeps the sender, the date, the recipient and the salutation in their customary places, each separated by md.
-
-On a phone at 320 px the page becomes one column, a side column folds under the main one, and margins fall to md.
+Spacing: xs 4 px between a role and its dates, sm 8 px between lines of an entry, md 16 px between entries and paragraphs, lg 24 px before a section label, xl 40 px between the letterhead and the body of a letter. On screen, below the sheet's width, the sheets become plain full-width cards; at 320 px a side column folds under the main one.
 
 ## Elevation & Depth
 
-None. Paper is flat, and so is this design: no shadows, no raised cards, no tinted bands in print. Structure comes from type, space and the hairline outline rule.
+On paper, none: shadows and tints cost ink and look like a template in a reader's hand. On screen, a sheet sits on a pale backdrop with a gentle paper shadow (`--shadow-2`: a 1 px contact shade and a soft 24 px fall), so it reads as a page. `--shadow-1` is the faintest contact shade, for a card. Print drops both, and the sheet is the page.
 
 ## Shapes
 
-Corners are nearly square, because printed matter is: sm 2 px, md 3 px, lg 4 px, and full only for a small round marker. Buttons, which exist only on screen, use md.
+Corners are nearly square, because printed matter is: sm 2 px, md 3 px, lg 4 px, and full only for a small round marker. Rules are fine: 0.75 px in the outline colour, with a 1.5 px navy rule under the name.
+
+The **ornament** is a fine rule with a small open lozenge at its centre, in navy, for the break between a letter's body and its enclosures, or under a certificate's title. Use it at most once a document.
 
 ## Motion & Micro-interaction
 
-Almost none. Links and buttons change colour in 100 ms on screen; nothing else moves. Durations become zero when a reader asks for reduced motion.
+Almost none. On screen, a sheet fades in over 360 ms when the page opens, and links and buttons change colour in 100 ms. Print is still, and a reader who asks for reduced motion sees nothing move.
 
 ## Voice & Content Strategy
 
@@ -290,28 +290,28 @@ Classic writes as a careful professional writes to someone they respect. `VOICE.
 
 ## Components
 
-- **Buttons:** on screen only, oxblood `button-primary` and charcoal `button-secondary`, label-lg, md corners. A printed page has none.
-- **Link:** oxblood in the body size, underlined. In print, write the address out in full, since a reader cannot click paper.
-- **Card:** white with an outline and lg corners, for a referee or a project on screen.
-- **Callout:** cream with md corners, for an aside such as "Available from June 2026". Prints as plain text inside a hairline rule.
-- **Table:** `table-header` in label-md on cream, hairline `divider` rules, tabular figures. Use one for a publication list or a schedule, never to lay out a CV.
-- **Divider:** the outline, 1 px, under the name and between sections.
+- **Buttons:** on screen only, navy `button-primary` and slate `button-secondary`, label-lg, md corners. A printed page has none.
+- **Link:** navy in the body size, underlined. In print, write the address out in full, since a reader cannot click paper.
+- **Card:** white with a fine outline and lg corners, for a referee or a project on screen.
+- **Callout:** pale with md corners, for an aside such as "Available from June 2026". Prints as plain text inside a fine rule.
+- **Table:** `table-header` in label-md on the pale variant, fine `divider` rules, tabular figures. Use one for a publication list or a schedule, never to lay out a CV.
+- **Divider:** the outline, 0.75 px, between sections; the 1.5 px navy rule only under the name.
 - **Caption:** body-sm in on-surface-variant, for dates, places and notes.
-- **Badge:** label-sm on cream with full corners, for a status such as "Current".
-- **Status done:** label-md in bronze, for a distinction or a completed qualification.
+- **Badge:** label-sm in navy on the pale variant with full corners, for a status such as "Current".
+- **Status done:** label-md in teal, for a distinction or a completed qualification.
 - **Icon:** neutral, small, beside a contact line at most.
 - **Error text:** error, on screen only.
-- **Code:** monospace on cream, sm corners.
+- **Code:** monospace on the pale variant, sm corners.
 
 ## Do's and Don'ts
 
-- Do check every page on A4 and on US Letter before sending it.
-- Do keep a CV to one page where the career allows, and break pages between entries.
-- Do let the name be the only thing in colour on a printed page.
-- Do use the italic for titles of works, and tabular figures for dates and amounts.
+- Do check every page on US Letter and on A4 before sending it.
+- Do keep a CV to two sheets at most, and break pages between entries.
+- Do let the name and the section labels be the only things in colour on a printed page.
+- Do use the serif for the name, headings and roles, and the sans for everything read.
 - Do write a web address out in full on anything that may be printed.
-- Don't set body text below 14 px (10.5 pt).
+- Don't set body text below 13.5 px (8.75 pt).
 - Don't add a photo, a skills bar, a rating out of five or an icon per section.
 - Don't use colour as the only way to tell two things apart; a printout may be black and white.
-- Don't fake small capitals by shrinking capital letters.
+- Don't fake small capitals by shrinking capital letters; use a tracked label.
 - Don't use a second accent colour, a shadow or a tinted background in print.
