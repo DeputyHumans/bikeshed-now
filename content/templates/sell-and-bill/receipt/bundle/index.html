@@ -102,8 +102,8 @@
   }
   address { font-style: normal; }
   .party-name { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
-  #details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); }
-  #details dt { padding-top: 0.15em; }
+  #details dl { display: grid; grid-template-columns: auto minmax(min-content, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); }
+  #details dt { padding-top: 0.15em; white-space: nowrap; }
   #details dd { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 
   /* Items */
