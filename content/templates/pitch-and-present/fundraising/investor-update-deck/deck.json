@@ -1,0 +1,241 @@
+{
+  "title": "Kettlewick: investor update, Q3 2027",
+  "description": "For the investors already in the company, reviewing a quarter together: highlights, key metrics against plan, what went wrong, cash and runway, hires and specific asks.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Investor update · Q3 2027",
+      "title": "Kettlewick",
+      "subtitle": "July to September 2027",
+      "presenter": "Nadia Rahman, CEO · nadia@kettlewick.example.com",
+      "notes": "Send this a week before the call, so the call can be spent on the asks rather than the numbers."
+    },
+    {
+      "type": "points",
+      "id": "highlights",
+      "title": "We sold less than planned this quarter, at a better margin.",
+      "points": [
+        "Revenue $1.84M, 12% under plan",
+        "Gross margin 34%, two points over plan",
+        "First restaurant group: 14 sites in one order",
+        "$3.9M in the bank, 12.6 months of runway"
+      ],
+      "notes": "Lead with the miss. Everything after this slide is the detail behind these four lines. Kettlewick buys used commercial kitchen equipment, refurbishes it in our workshop, and sells it with a year's warranty to independent restaurants."
+    },
+    {
+      "type": "comparison",
+      "id": "against-plan",
+      "title": "Margin and repeat buyers beat plan; revenue and units did not.",
+      "columns": [
+        "Plan",
+        "Actual",
+        "Against plan"
+      ],
+      "rows": [
+        {
+          "label": "Revenue",
+          "cells": [
+            "$2,100,000",
+            "$1,840,000",
+            "$260,000 under"
+          ]
+        },
+        {
+          "label": "Units sold",
+          "cells": [
+            "470",
+            "412",
+            "58 under"
+          ]
+        },
+        {
+          "label": "Gross margin",
+          "cells": [
+            "32%",
+            "34%",
+            "2 points over"
+          ]
+        },
+        {
+          "label": "Repeat buyers",
+          "cells": [
+            "25%",
+            "29%",
+            "4 points over"
+          ]
+        },
+        {
+          "label": "Net burn a month",
+          "cells": [
+            "$330,000",
+            "$310,000",
+            "$20,000 lower"
+          ]
+        }
+      ],
+      "notes": "Plan is the 2027 plan the board approved in January. Revenue per unit was $4,466 against $4,468 planned, so the miss is volume, not price. Repeat buyers is the share of the quarter's orders from restaurants that had bought from us before."
+    },
+    {
+      "type": "chart",
+      "id": "revenue",
+      "title": "August's warehouse move cost us most of the shortfall.",
+      "kind": "bar",
+      "categories": [
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep"
+      ],
+      "series": [
+        {
+          "label": "Revenue shipped, $ thousands",
+          "values": [
+            571,
+            612,
+            655,
+            648,
+            498,
+            694
+          ]
+        }
+      ],
+      "prefix": "$",
+      "unit": "k",
+      "takeaway": "August was $202,000 under its plan: 78% of the quarter's miss.",
+      "notes": "Revenue by the month an order shipped, in thousands of dollars, from the ledger. Plan for July, August and September was $660,000, $700,000 and $740,000: $2,100,000 in all, against $1,840,000 shipped. The second quarter, for comparison, finished 2% over plan, $1,838,000 against $1,800,000."
+    },
+    {
+      "type": "columns",
+      "id": "what-went-wrong",
+      "title": "What went wrong, and what we changed.",
+      "left": {
+        "heading": "The warehouse move",
+        "points": [
+          "Took five weeks, not two: a permit came late",
+          "31 orders waited over ten days; 4 cancelled",
+          "Now: permits before we sign a lease"
+        ]
+      },
+      "right": {
+        "heading": "Fryer returns",
+        "points": [
+          "6.1% of fryers came back, against 1.8% overall",
+          "One model's thermostats failed; we dropped it",
+          "Every fryer now runs 48 hours before it ships"
+        ]
+      },
+      "notes": "We moved because the old site held 300 units and the new one holds 900; the racking permit came three weeks after we were promised it. The fryer returns cost $38,000 in refunds and freight this quarter, already counted in the 34% margin, and we stopped buying that model in August. Be plain about both: investors would rather hear it from us now than find it in the accounts."
+    },
+    {
+      "type": "statement",
+      "id": "what-went-right",
+      "kicker": "What went right",
+      "text": "A restaurant group refitted all 14 of its sites with us: $286,000 in one order.",
+      "support": "Our first order from a group. Two more groups are trying us at one site each.",
+      "notes": "The group came to us through a kitchen designer who has bought from us since 2025. It is 16% of the quarter's revenue, so next quarter will not repeat it unless another group signs. Name the group only if they have agreed to it."
+    },
+    {
+      "type": "figures",
+      "id": "cash",
+      "title": "We have 12.6 months of cash at this quarter's burn.",
+      "figures": [
+        {
+          "value": "$3.9M",
+          "label": "in the bank",
+          "note": "September 30, 2027"
+        },
+        {
+          "value": "$310,000",
+          "label": "net burn a month",
+          "note": "Q3 average"
+        },
+        {
+          "value": "12.6",
+          "label": "months of runway",
+          "note": "To mid-October 2028"
+        }
+      ],
+      "notes": "Runway is cash divided by Q3's average net burn: $3.9M divided by $310,000 is 12.6 months. We plan to raise in Q2 2028 with at least six months of cash left. A $1M inventory line would add about three months, which is why it is one of our asks."
+    },
+    {
+      "type": "team",
+      "id": "hires",
+      "title": "Three people joined, among them the operations lead we needed most.",
+      "people": [
+        {
+          "name": "Tomás Herrera",
+          "role": "Head of operations",
+          "note": "Joined July 12; ran a regional distribution centre"
+        },
+        {
+          "name": "Lerato Dlamini",
+          "role": "Refurbishment technician",
+          "note": "Joined August 2"
+        },
+        {
+          "name": "Bogdan Petrov",
+          "role": "Refurbishment technician",
+          "note": "Joined September 7"
+        }
+      ],
+      "notes": "We are 23 people. Still open: a controller, which is one of our asks. Nobody left this quarter."
+    },
+    {
+      "type": "timeline",
+      "id": "next-quarter",
+      "title": "Next quarter: $2.3M in revenue, with fryer returns under 3%.",
+      "steps": [
+        {
+          "when": "October",
+          "what": "Every fryer burned in",
+          "detail": "48 hours on the bench before it ships"
+        },
+        {
+          "when": "November",
+          "what": "Both group trials decide",
+          "detail": "Worth $410,000 if both buy"
+        },
+        {
+          "when": "December",
+          "what": "Controller starts",
+          "detail": "Search open since September"
+        }
+      ],
+      "notes": "$2.3M is 510 units at about $4,500 each, close to this year's average. It does not count either group trial; if both buy, the quarter is $2.7M."
+    },
+    {
+      "type": "points",
+      "id": "asks",
+      "title": "Four ways you can help before December.",
+      "points": [
+        "Restaurant groups of 10 or more sites in Texas or Georgia",
+        "A lender for a $1M inventory line",
+        "A controller who has run inventory-heavy books",
+        "Your view: raise in Q2 2028, or sooner"
+      ],
+      "notes": "An introduction is most useful with a line on why the person might want to talk to us. Reply in the comments on this slide, or email Nadia."
+    },
+    {
+      "type": "close",
+      "id": "thanks",
+      "ask": "Thank you. Reply here with any introduction you can make.",
+      "contact": "Nadia Rahman · nadia@kettlewick.example.com"
+    },
+    {
+      "type": "appendix",
+      "id": "definitions",
+      "title": "How we count",
+      "points": [
+        "Revenue: by the month an order ships",
+        "Gross margin: after parts, labour, freight and returns",
+        "Repeat buyers: orders from earlier customers",
+        "Net burn: cash out less cash in, before financing",
+        "Runway: cash ÷ the quarter's average net burn"
+      ],
+      "notes": "Every figure is from the ledger at September 30, 2027, before the quarter's accounts are reviewed. If the review moves a figure, the next update says so."
+    }
+  ]
+}

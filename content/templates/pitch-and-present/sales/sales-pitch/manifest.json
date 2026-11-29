@@ -1,0 +1,10 @@
+{
+  "title": "Sales pitch",
+  "slug": "template-sales-pitch",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "silverpoint",
+  "description": "For a first meeting with a buyer: their situation and what it costs them, how the product works, what changes for them, room for real proof, pricing, and a next step with dates."
+}

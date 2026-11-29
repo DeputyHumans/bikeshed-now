@@ -1,0 +1,129 @@
+{
+  "title": "Brennan Hollow and Tallis Rowe: project kickoff",
+  "description": "For a consultant opening an engagement with the client's team: the objectives and how each is measured, scope in and out, who does what on both sides, the plan, ways of working, the risks and the first decisions needed.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "opening",
+      "kicker": "Project kickoff · Tuesday, April 6, 2027",
+      "title": "One booking system for nine clinics",
+      "subtitle": "Brennan Hollow Veterinary Group, with Tallis Rowe",
+      "presenter": "Lina Sørensen, engagement manager, and Hana Kowalczyk, chief operating officer",
+      "notes": "Hana opens with two minutes on why the group is doing this now. Lina takes the rest. Before the next slide, everyone in the room gives their name and role; with fourteen people that takes five minutes, and it is worth it."
+    },
+    {
+      "type": "agenda",
+      "id": "agenda",
+      "title": "The next 90 minutes",
+      "items": ["Why we are doing this, 5 min", "What success looks like, 15 min", "What is in scope, and what is not, 10 min", "Who does what, 10 min", "The plan and the first two weeks, 20 min", "How we work, and the risks, 15 min", "Decisions we need from you, 15 min"],
+      "notes": "Five, fifteen, ten, ten, twenty, fifteen and fifteen make ninety. If anything runs long, the decisions keep their fifteen minutes."
+    },
+    {
+      "type": "statement",
+      "id": "why",
+      "kicker": "Why we are doing this",
+      "text": "A client who calls Eastgate cannot book at Millbrook, because the two clinics use different booking systems.",
+      "support": "Nine clinics, three booking systems, and one phone number that rings wherever someone picks up.",
+      "notes": "Hana's words from the scoping call in March, used with her agreement. Every clinic manager we spoke to described the same thing: staff rebooking clients between clinics by phone, by hand. A week of tallies at the front desks in March counted about forty a day across the group."
+    },
+    {
+      "type": "figures",
+      "id": "success",
+      "title": "Three numbers move by September 30",
+      "figures": [
+        { "value": "9 of 9", "label": "clinics on one booking system", "note": "today: three systems" },
+        { "value": "80%", "label": "of calls answered within a minute", "note": "today: 54%" },
+        { "value": "6%", "label": "or fewer appointments missed", "note": "today: 9.2%" }
+      ],
+      "notes": "Each number is measured the same way before and after. Clinics on the system: counted at each go-live. Calls answered within 60 seconds: from the phone system's call log, January and February 2027 for the 54%, September 2027 for the result. Missed appointments: no-shows as a share of booked appointments across all nine clinics, 2026 for the 9.2%, September 2027 for the result. If any of these cannot be measured the same way at the end, we say so now, not then."
+    },
+    {
+      "type": "columns",
+      "id": "scope",
+      "title": "We change how clients book, not the clinical record",
+      "left": {
+        "heading": "In scope",
+        "points": ["Booking and reminders, all nine clinics", "Calls routed to the right clinic", "Five years of appointments moved", "Training for 64 front-desk staff"]
+      },
+      "right": {
+        "heading": "Not in scope",
+        "points": ["The clinical records system", "Billing and payments", "The new website", "Hiring and rotas"]
+      },
+      "notes": "Anything not on the left is out, including things that sit close to it. Linking booking to billing is the request we expect most often; it is a good idea and a separate project. A change of scope goes to the steering group with its cost in time and fees before anyone starts on it."
+    },
+    {
+      "type": "comparison",
+      "id": "who",
+      "title": "Each role, named on both sides",
+      "columns": ["Brennan Hollow", "Tallis Rowe"],
+      "rows": [
+        { "label": "Decides", "cells": ["Hana Kowalczyk", "Priya Abernathy"] },
+        { "label": "Runs it day to day", "cells": ["Marcus Oyelaran", "Lina Sørensen"] },
+        { "label": "Systems and data", "cells": ["Dev Raman", "Tomás Ilunga"] },
+        { "label": "Clinics and training", "cells": ["The nine clinic managers", "Grace Nakamura"] }
+      ],
+      "notes": "Hana is the group's chief operating officer, Marcus its operations manager and Dev its IT lead; Priya is the Tallis Rowe partner, Lina the engagement manager, Tomás the systems lead and Grace the change lead. The two people on each row talk to each other directly, without going through anyone. Hana and Priya are the steering group and meet monthly; Marcus and Lina speak every day the project is busy. Each clinic manager gives two hours a week from May to September, which their rotas already allow for."
+    },
+    {
+      "type": "timeline",
+      "id": "plan",
+      "title": "Six months, with the first clinic live in June",
+      "steps": [
+        { "when": "April 6 to 23", "what": "Listen", "detail": "Every front desk, the call logs" },
+        { "when": "May 14", "what": "System chosen", "detail": "By the steering group" },
+        { "when": "June 22", "what": "Eastgate live", "detail": "The pilot clinic, four weeks" },
+        { "when": "August 24", "what": "Five more live", "detail": "From August 2, two a week" },
+        { "when": "September 30", "what": "All nine live", "detail": "Handover, and the three numbers" }
+      ],
+      "notes": "Each date ends a stage. The pilot runs four weeks at Eastgate before any other clinic moves, and no clinic changes anything in July, its busiest month. One, then five, then the last three makes nine. If the pilot shows a problem, the August date moves; the August work does not get rushed."
+    },
+    {
+      "type": "columns",
+      "id": "first-two-weeks",
+      "title": "In the first two weeks we sit at every front desk",
+      "left": {
+        "heading": "What we will do",
+        "points": ["Half a day at each clinic", "45 minutes with each manager", "Read the 2026 calls and bookings", "A first read-out on April 23"]
+      },
+      "right": {
+        "heading": "What we need from you",
+        "points": ["A named host at each clinic", "Exports from all three systems", "Call logs from the phone provider", "A room at Eastgate for two weeks"]
+      },
+      "notes": "Nothing is decided in these two weeks: we are learning how each desk works today. The read-out on Friday, April 23 says what we saw, clinic by clinic, and which of our early assumptions were wrong."
+    },
+    {
+      "type": "points",
+      "id": "ways-of-working",
+      "title": "One meeting a week, and every decision written down within a day",
+      "points": ["Tuesdays at 9:00, 30 minutes, Marcus and Lina", "Decisions in one shared log, with who made them", "Steering group monthly, Hana and Priya", "One shared inbox, answered within a day"],
+      "notes": "The decision log is one shared document: the date, the decision, who made it and what it changes. If a decision is not in the log, it has not been made. The shared inbox is booking-project@brennanhollow.example.com, and both teams read it. Clinic visits are arranged a week ahead through each clinic's host."
+    },
+    {
+      "type": "comparison",
+      "id": "risks",
+      "title": "Four risks we can see now, and what we will do about each",
+      "columns": ["Likelihood", "What we will do"],
+      "rows": [
+        { "label": "Summer is the clinics' busiest time", "cells": ["High", "Pilot in June; no clinic moves in July"] },
+        { "label": "The old appointment data is messy", "cells": ["High", "Clean a sample in April; allow two weeks"] },
+        { "label": "Staff see it as extra work", "cells": ["Medium", "Two staff per clinic help choose the system"] },
+        { "label": "The phone contract ends in August", "cells": ["Medium", "Decide by May 14 whether to renew"] }
+      ],
+      "notes": "Each risk will have an owner on both sides, named in the decision log by Friday. We will add risks as we find them; this is where the list starts, not a claim that there are only four."
+    },
+    {
+      "type": "points",
+      "id": "decisions",
+      "title": "Three decisions we need from you by April 26",
+      "points": ["Who signs off the system: Hana, or the board", "Which clinic pilots it; we suggest Eastgate", "Reminders by text, by email, or both"],
+      "notes": "Each one moves the plan if it comes late. Board sign-off adds three weeks before May 14; a different pilot clinic needs its own two weeks of preparation; and the reminder channel decides which systems can be on the shortlist."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "First weekly check-in: Tuesday, April 13 at 9:00, at Eastgate.",
+      "contact": "Lina Sørensen · lina@tallisrowe.example.com · (503) 555-0142",
+      "notes": "Close by reading the three decisions and their date aloud once more, and say who will send the notes of this meeting, and by when."
+    }
+  ]
+}

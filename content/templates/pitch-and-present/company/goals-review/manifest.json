@@ -1,0 +1,10 @@
+{
+  "title": "Goals review",
+  "slug": "template-goals-review",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "plain",
+  "description": "For a team closing a quarter: each goal scored honestly with its evidence, what was learned, and next quarter's goals with their owners."
+}

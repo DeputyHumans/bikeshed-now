@@ -1,0 +1,10 @@
+{
+  "title": "Proposal deck",
+  "slug": "template-proposal-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For presenting a proposal to a client: what we understood, the approach, a sample of the work, the timeline, the team, the price and its terms, and how to say yes."
+}

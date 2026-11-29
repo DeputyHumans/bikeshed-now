@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gablework for Brackenmoor Housing Co-operative: the demo</title>
+<meta name="description" content="For the slides around a live product demo: the buyer's three jobs in their own numbers, a screenshot for each moment of the demo, what the product does not do yet, questions both ways, and a dated next step.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Repairs at Brackenmoor, from report to fixed"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Live demo · Brackenmoor Housing Co-operative · March 2, 2027</p><h1>Repairs at Brackenmoor, from report to fixed</h1><p class="muted">Thirty minutes: your three jobs, shown live in Gablework</p><p>Bilal Haddad, Gablework</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>In the room: Rosa Lindqvist, repairs manager, two of her coordinators, and a board member, Kwame Asante. Have the live product open in another window on Brackenmoor's own sample homes, and these slides as the fallback if the connection fails.</p></aside>
+<section class="slide slide-agenda" id="agenda" data-title="The next thirty minutes"><div class="slide-body"><h2>The next thirty minutes</h2><ol><li>Your three jobs, in your numbers: 3 minutes</li><li>The demo, one job at a time: 20 minutes</li><li>What Gablework does not do yet: 2 minutes</li><li>Questions, and the next step: 5 minutes</li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>Say the timings out loud, and keep to them. If the demo runs long, cut questions, never the slide on what it does not do.</p></aside>
+<section class="slide slide-figures" id="your-numbers" data-title="Three in ten repairs at Brackenmoor need a second visit."><div class="slide-body"><h2>Three in ten repairs at Brackenmoor need a second visit.</h2><div class="figures" style="--count:4"><p class="figure"><span class="value">2,310</span><span class="label">repair requests in 2026</span><span class="note">Across 1,240 homes</span></p><p class="figure"><span class="value">74%</span><span class="label">came in by phone</span><span class="note">1,709 of 2,310</span></p><p class="figure"><span class="value">29%</span><span class="label">needed a second visit</span><span class="note">670 of 2,310</span></p><p class="figure"><span class="value">9</span><span class="label">days from report to fixed, the median</span><span class="note">Half took longer</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>All from Brackenmoor's 2026 repair log, which Rosa shared on February 16, 2027. Second visits are mostly a contractor arriving without the right part or without knowing what they would find; that is the job the middle of the demo is about.</p></aside>
+<section class="slide slide-points" id="jobs" data-title="Three jobs matter most, so the demo follows them in order."><div class="slide-body"><p class="kicker">What you told us</p><h2>Three jobs matter most, so the demo follows them in order.</h2><ul><li>Take a repair request without a phone call</li><li>Send the right contractor with the right part</li><li>Show tenants and the board where each repair stands</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>These are Rosa's words from February 16, nearly unchanged. Ask whether the order is right before starting the demo; if they would put the board report first, show it first.</p></aside>
+<section class="slide slide-image" id="demo-report" data-title="A tenant reports a leak from their phone, with a photograph."><div class="slide-body"><h2>A tenant reports a leak from their phone, with a photograph.</h2><figure><p class="placeholder">[Screenshot: the tenant's report form on a phone, with a photograph of the leak attached]</p><figcaption class="muted">Watch for: no account to make, the home found from the address, and a reference sent at once.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>Live: report the kitchen leak at 14 Fernside Row from a phone, with a photograph, then switch to the coordinator's screen where it has already arrived. Let the room time it; say nothing about how fast it is.</p></aside>
+<section class="slide slide-image" id="demo-dispatch" data-title="The coordinator sends a plumber who knows what to bring."><div class="slide-body"><h2>The coordinator sends a plumber who knows what to bring.</h2><figure><p class="placeholder">[Screenshot: the coordinator's queue, the leak triaged, a plumber assigned and the part listed on the job]</p><figcaption class="muted">Watch for: the photograph beside the request, the contractor's next free slot, and the part ordered with the job.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>Live: triage the leak as urgent, pick the plumber with the earliest slot, add the compression fitting from the photograph, and show the job sheet arriving on the plumber's phone. This is the job behind the 29 per cent.</p></aside>
+<section class="slide slide-image" id="demo-status" data-title="Tenants and the board see where every repair stands."><div class="slide-body"><h2>Tenants and the board see where every repair stands.</h2><figure><p class="placeholder">[Screenshot: the tenant's status page for the leak, beside the board's report of open repairs by age]</p><figcaption class="muted">Watch for: the tenant's page changing as the plumber works, and repairs open over 14 days counted and listed.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Live: mark the job done on the plumber's phone and refresh the tenant's page. Then open the board report for February, built from Brackenmoor's own log, and ask Kwame whether it answers what the board asks each month.</p></aside>
+<section class="slide slide-columns" id="not-yet" data-title="What Gablework does not do yet, and what you do meanwhile."><div class="slide-body"><h2>What Gablework does not do yet, and what you do meanwhile.</h2><div class="columns"><div><h3>Not yet</h3><ul><li>Invoicing</li><li>An app that works offline</li><li>Languages beyond English and Spanish</li><li>A live link to your housing system</li></ul></div><div><h3>Until then</h3><ul><li>Contractors invoice you as today</li><li>Job sheets load with a signal</li><li>Tenants can still phone</li><li>A nightly file keeps both in step</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Say this before they ask. Offline job sheets are planned for the third quarter of 2027; give no date for the others, because there is none. If any of these rules Gablework out, it is better to know today.</p></aside>
+<section class="slide slide-points" id="questions" data-title="Before we plan a trial, four questions for you."><div class="slide-body"><p class="kicker">Questions</p><h2>Before we plan a trial, four questions for you.</h2><ul><li>Who approves a repair over $500 today?</li><li>Which contractors would try the job sheet first?</li><li>How do tenants without a smartphone report?</li><li>What does the board want to see each month?</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>Take their questions first, then ask these. Write the answers into these notes; they decide how the trial is set up.</p></aside>
+<section class="slide slide-timeline" id="next-step" data-title="A two-week trial on your own repairs, decided by March 30."><div class="slide-body"><h2>A two-week trial on your own repairs, decided by March 30.</h2><ol class="timeline" style="--count:4"><li><span class="when">March 5</span><span class="what">You send last year's repair log</span><span class="detail">A spreadsheet export is enough</span></li><li><span class="when">March 12</span><span class="what">You see your own repairs in it</span><span class="detail">Loaded and checked with Rosa</span></li><li><span class="when">March 15 to 26</span><span class="what">Two coordinators use it for real</span><span class="detail">Phone requests taken as now</span></li><li><span class="when">March 30</span><span class="what">You decide</span><span class="detail">With the trial's counts beside 2026's</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>The trial is free and needs no contract. The counts we compare are the ones on the third slide: how requests arrive, second visits, and days from report to fixed.</p></aside>
+<section class="slide slide-close" id="close" data-title="Send us last year's repair log by March 5, and the trial starts March 15."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Send us last year's repair log by March 5, and the trial starts March 15.</p><p class="contact">Bilal Haddad · bilal@gablework.example.com · 555-0177</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 11"><p>Send the slides, with these notes, to everyone in the room the same afternoon, and a recording of the demo if they agreed to one.</p></aside>
+</main>
+</body>
+</html>

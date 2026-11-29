@@ -1,0 +1,149 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ochre Hill: planting service workshop</title>
+<meta name="description" content="For a facilitator running a half-day workshop: the goals, the agenda to the minute, ground rules, each exercise as instructions with its time box and what to hand in, and what happens to the outputs.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="opening" data-title="A planting service we can start in March"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Workshop · Thursday, January 28, 2027 · 9:00 to 13:00</p><h1>A planting service we can start in March</h1><p class="muted">Ochre Hill Garden Centres, in the Westfield potting shed</p><p>Facilitated by Ines Achterberg, Pebblewick &amp; Co.</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>On screen as people arrive, with tea. Start at 9:00 even if two people are missing; the first quarter of an hour can absorb them. Fourteen people at four tables, three or four to a table, each with someone from the tills, someone from the plant floor and someone who has never worked a spring Saturday.</p></aside>
+<section class="slide slide-statement" id="why" data-title="Last spring our staff answered 2,300 planting questions, and we charged for none of them."><div class="slide-body"><p class="big">Last spring our staff answered 2,300 planting questions, and we charged for none of them.</p><p class="muted">This morning we design the service that answers them properly, and pays for the time.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>Counted from the tills' ‘advice given’ button at all three centres, March 1 to May 31, 2026. It undercounts, because nobody presses it on a busy Saturday. Ask the room for one question from last spring that took more than five minutes to answer.</p></aside>
+<section class="slide slide-figures" id="goals" data-title="On the wall by 13:00"><div class="slide-body"><h2>On the wall by 13:00</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">7</span><span class="label">maps of real customers' springs</span><span class="note">one from each pair</span></p><p class="figure"><span class="value">3</span><span class="label">service ideas, chosen and priced</span><span class="note">from every card written today</span></p><p class="figure"><span class="value">3</span><span class="label">pilots, each on one page</span><span class="note">the owners pick one by February 5</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>These are the morning's outputs and nothing else. If they are on the wall at one o'clock, the morning worked, even if we argued. Anything else that comes up goes on the orange sheet for later.</p></aside>
+<section class="slide slide-agenda" id="agenda" data-title="The morning, to the minute"><div class="slide-body"><h2>The morning, to the minute</h2><ol><li>9:00 · Welcome, goals and ground rules</li><li>9:15 · Exercise 1: one customer's spring</li><li>9:55 · Exercise 2: where we lose them</li><li>10:25 · Break</li><li>10:45 · Exercise 3: ideas, written alone</li><li>11:20 · Exercise 4: choose three</li><li>11:45 · Exercise 5: a pilot on one page</li><li>12:30 · What happens next</li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>Each time is a start time, and we finish at 13:00. If an exercise runs long, take the minutes from the break, never from Exercise 5.</p></aside>
+<section class="slide slide-points" id="ground-rules" data-title="Everyone writes before anyone talks"><div class="slide-body"><h2>Everyone writes before anyone talks</h2><ul><li>Write alone first, then share</li><li>Nothing is priced before 11:20</li><li>Whoever is nearest the customer speaks first</li><li>Phones down, except to photograph the walls</li><li>Questions for later go on the orange sheet</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>Read them out once and leave a printed copy on each table. The second rule matters most: an idea priced too early dies before anyone has improved it. 11:20 is when Exercise 4 starts, and from then on, cost is the point.</p></aside>
+<section class="slide slide-points" id="exercise-1" data-title="Map one real customer's spring, step by step"><div class="slide-body"><p class="kicker">Exercise 1 · 9:15 to 9:55 · 40 minutes</p><h2>Map one real customer's spring, step by step</h2><ul><li>In pairs, pick a customer you served last spring</li><li>One note for each thing they did, in order</li><li>A red dot on each moment they needed help</li><li>Hand in one map per pair, on the wall by 9:55</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>Brown paper along the long wall, one strip per pair. A real customer, not an imagined one: what they bought, what they asked, what happened to the plants. Go round at 9:35 and say there are twenty minutes left. A pair that finishes early maps a second customer, one who never came back.</p></aside>
+<section class="slide slide-columns" id="exercise-2" data-title="Find the three moments where we lose people"><div class="slide-body"><h2>Find the three moments where we lose people</h2><div class="columns"><div><h3>Exercise 2 · 9:55 to 10:25</h3><ul><li>Walk the wall and read every map</li><li>A sticker on each red dot that matters</li><li>Group the stickers that match</li></ul></div><div><h3>Hand in by 10:25</h3><p>The three moments with the most stickers, each on a card in the customer's own words, on the board marked ‘where we lose them’.</p></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Six stickers each. Ten minutes of silence while people walk the wall; talk only once the stickers are on. Group them as a whole room, standing at the wall, not table by table.</p></aside>
+<section class="slide slide-statement" id="break" data-title="Break. Tea in the shop, and the walls stay up."><div class="slide-body"><p class="kicker">10:25 to 10:45</p><p class="big">Break. Tea in the shop, and the walls stay up.</p><p class="muted">Read another pair's map on the way back.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Twenty minutes. Photograph every wall now, before anything is moved.</p></aside>
+<section class="slide slide-points" id="exercise-3" data-title="Write ideas for one of the three moments, alone"><div class="slide-body"><p class="kicker">Exercise 3 · 10:45 to 11:20 · 35 minutes</p><h2>Write ideas for one of the three moments, alone</h2><ul><li>Each table takes one moment from the board</li><li>Ten minutes in silence, one idea per card</li><li>Read them out; build on them, no judging</li><li>Hand in every card, on the ideas wall</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>The fourth table takes whichever moment had the most stickers. Ten minutes of silent writing, then twenty of reading out and building on each other's cards, then five to put every card on the wall. Rule two still holds: no prices yet.</p></aside>
+<section class="slide slide-statement" id="exercise-4" data-title="Three dots each. Put them on the ideas a customer would pay for."><div class="slide-body"><p class="kicker">Exercise 4 · 11:20 to 11:45 · 25 minutes</p><p class="big">Three dots each. Put them on the ideas a customer would pay for.</p><p class="muted">Hand in the three ideas with the most dots, moved to the board marked ‘chosen’, with a price and the staff time beside each.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>From here on, cost is the point. Ten minutes for dots, then fifteen on the three that won: what a customer would pay, and how much staff time each would take. If two ideas tie for third, the owners in the room choose between them.</p></aside>
+<section class="slide slide-columns" id="exercise-5" data-title="Write each chosen idea as a pilot on one page"><div class="slide-body"><h2>Write each chosen idea as a pilot on one page</h2><div class="columns"><div><h3>Exercise 5 · 11:45 to 12:30</h3><ul><li>Who it is for, in one sentence</li><li>What we do, and what we don't</li><li>The price, and who does the work</li><li>How we will know it worked</li></ul></div><div><h3>Hand in by 12:30</h3><p>One page for each chosen idea, signed by the table that wrote it and left on the owners' table.</p></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 11"><p>Three tables write, one chosen idea each; the fourth table reviews. At 12:10 the fourth table reads all three pages and writes one question on each. The last twenty minutes are for answering those questions on the page.</p></aside>
+<section class="slide slide-timeline" id="outputs" data-title="What happens to everything on the walls"><div class="slide-body"><h2>What happens to everything on the walls</h2><ol class="timeline" style="--count:5"><li><span class="when">Today, 13:00</span><span class="what">Every wall photographed</span><span class="detail">Ines keeps the originals</span></li><li><span class="when">Friday, January 29</span><span class="what">Typed up, sent to you</span><span class="detail">Maps, cards and the three pages</span></li><li><span class="when">Friday, February 5</span><span class="what">The owners choose</span><span class="detail">One pilot, and why, in writing</span></li><li><span class="when">Saturday, March 20</span><span class="what">First planting visits</span><span class="detail">From the Westfield centre</span></li><li><span class="when">June 2027</span><span class="what">Back to this group</span><span class="detail">What worked, and what to change</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>Say who does each step: Ines types up the walls; Rosa and Tomasz Petrakis, the owners, choose; the Westfield team runs the pilot. Nothing written this morning is thrown away; the cards that were not chosen are in the typed-up notes too.</p></aside>
+<section class="slide slide-close" id="close" data-title="Thank you. Everything on the walls reaches you by Friday."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Thank you. Everything on the walls reaches you by Friday.</p><p class="contact">Ines Achterberg · ines@pebblewick.example.com · (412) 555-0187</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 13"><p>Before people leave, ask each of them for one sentence: what they will do differently this spring, whichever pilot the owners choose.</p></aside>
+</main>
+</body>
+</html>

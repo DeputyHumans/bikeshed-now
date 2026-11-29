@@ -1,0 +1,10 @@
+{
+  "title": "Onboarding deck",
+  "slug": "template-onboarding-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "accessible",
+  "description": "For a new starter's first day: who we are and what we do, how work flows, the tools, who to ask, the first two weeks, and what good looks like."
+}

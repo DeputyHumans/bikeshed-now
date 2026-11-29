@@ -1,0 +1,148 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cragmoor Climbing: board meeting, December 2027</title>
+<meta name="description" content="For the board at its meeting: the summary and the decisions needed up front, then KPIs, financials against budget, risks with owners, and an appendix.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Cragmoor Climbing"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Board meeting · December 9, 2027</p><h1>Cragmoor Climbing</h1><p class="muted">The year to November 30, and the 2028 budget</p><p>Tobias Lindqvist, CEO, and Marguerite Dubois, CFO</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>The board pack went out on December 2. Take it as read, and spend the meeting on the three decisions.</p></aside>
+<section class="slide slide-statement" id="summary" data-title="A strong year for members and a weak one for day passes: EBITDA is $110,000 under budget."><div class="slide-body"><p class="kicker">Summary</p><p class="big">A strong year for members and a weak one for day passes: EBITDA is $110,000 under budget.</p><p class="muted">We recommend the seventh gym, and a 2028 budget that assumes day passes do not recover.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>Cragmoor runs six climbing gyms. Members are 340 ahead of budget because fewer have left. Day passes fell after a free public bouldering wall opened near Riverside and Northgate in April. Revenue is on budget; costs are $90,000 over, most of it insurance.</p></aside>
+<section class="slide slide-points" id="decisions" data-title="We ask the board for three decisions today."><div class="slide-body"><h2>We ask the board for three decisions today.</h2><ul><li>Sign a 15-year lease at Tanner Street, $38,000 a month</li><li>Approve the 2028 budget: $14.6M revenue, $2.3M EBITDA</li><li>Add 300,000 options for gym managers, 3% dilution</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>The resolutions are on pages 4 to 6 of the pack. The lease has a break at year ten and starts in October 2028. The options vest over four years and go to the six gym managers and the seventh gym's manager when hired.</p></aside>
+<section class="slide slide-figures" id="kpis" data-title="Members and retention are ahead of budget; day passes are not."><div class="slide-body"><h2>Members and retention are ahead of budget; day passes are not.</h2><div class="figures" style="--count:4"><p class="figure"><span class="value">9,840</span><span class="label">members</span><span class="note">November 30; budget 9,500</span></p><p class="figure"><span class="value">2.9%</span><span class="label">of members leave a month</span><span class="note">Budget 3.2%</span></p><p class="figure"><span class="value">$96</span><span class="label">average membership a month</span><span class="note">Budget $95</span></p><p class="figure"><span class="value">4,120</span><span class="label">day passes in November</span><span class="note">Budget 5,000</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>From the membership system at November 30, 2027. Day passes have run 15% to 20% under budget every month since April; November was 18% under.</p></aside>
+<section class="slide slide-chart" id="members" data-title="Members have run ahead of budget every month since March."><div class="slide-body"><h2>Members have run ahead of budget every month since March.</h2><svg class="chart" viewBox="0 0 1200 440" role="img" aria-label="Members have run ahead of budget every month since March.: Members over budget at the month's end 80, 140, 190, 230, 240, 280, 310, 340, 340"><line class="axis" x1="132" x2="1184" y1="392.0" y2="392.0" opacity="1"/><text x="118" y="401.0" text-anchor="end">0</text><line class="axis" x1="132" x2="1184" y1="204.0" y2="204.0" opacity="0.35"/><text x="118" y="213.0" text-anchor="end">200</text><line class="axis" x1="132" x2="1184" y1="16.0" y2="16.0" opacity="0.35"/><text x="118" y="25.0" text-anchor="end">400</text><text x="190.4" y="428" text-anchor="middle">Mar</text><text x="307.3" y="428" text-anchor="middle">Apr</text><text x="424.2" y="428" text-anchor="middle">May</text><text x="541.1" y="428" text-anchor="middle">Jun</text><text x="658.0" y="428" text-anchor="middle">Jul</text><text x="774.9" y="428" text-anchor="middle">Aug</text><text x="891.8" y="428" text-anchor="middle">Sep</text><text x="1008.7" y="428" text-anchor="middle">Oct</text><text x="1125.6" y="428" text-anchor="middle">Nov</text><rect class="s1" x="143.7" y="316.8" width="91.5" height="75.2" rx="2"/><rect class="s1" x="260.6" y="260.4" width="91.5" height="131.6" rx="2"/><rect class="s1" x="377.5" y="213.4" width="91.5" height="178.6" rx="2"/><rect class="s1" x="494.4" y="175.8" width="91.5" height="216.2" rx="2"/><rect class="s1" x="611.2" y="166.4" width="91.5" height="225.6" rx="2"/><rect class="s1" x="728.1" y="128.8" width="91.5" height="263.2" rx="2"/><rect class="s1" x="845.0" y="100.6" width="91.5" height="291.4" rx="2"/><rect class="s1" x="961.9" y="72.4" width="91.5" height="319.6" rx="2"/><rect class="s1" x="1078.8" y="72.4" width="91.5" height="319.6" rx="2"/></svg><ul class="legend"><li style="--swatch:var(--color-primary)">Members over budget at the month's end</li></ul><p class="takeaway">The gap comes from fewer members leaving, not more joining.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>January and February were each 10 under budget. Members at the end of each month against the budget's line, which rose by 80 a month from 8,700 in January to 9,500 in November. Joiners ran at budget all year; leavers ran below it from March, when the new booking app and the members' evenings started.</p></aside>
+<section class="slide slide-comparison" id="financials" data-title="Revenue is on budget for the year; EBITDA is $110,000 short."><div class="slide-body"><h2>Revenue is on budget for the year; EBITDA is $110,000 short.</h2><table><thead><tr><th scope="col"></th><th scope="col">Budget</th><th scope="col">Actual</th><th scope="col">Against budget</th></tr></thead><tbody><tr><th scope="row">Memberships</th><td>$9,510,000</td><td>$9,810,000</td><td>$300,000 over</td></tr><tr><th scope="row">Day passes and classes</th><td>$2,320,000</td><td>$1,980,000</td><td>$340,000 under</td></tr><tr><th scope="row">Shop and café</th><td>$600,000</td><td>$620,000</td><td>$20,000 over</td></tr><tr><th scope="row">Operating costs</th><td>$10,390,000</td><td>$10,480,000</td><td>$90,000 over</td></tr><tr><th scope="row">EBITDA</th><td>$2,040,000</td><td>$1,930,000</td><td>$110,000 under</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>January to November 2027, from the management accounts. Revenue in all: budget $12,430,000, actual $12,410,000, $20,000 under. Costs were over because insurance renewed in June at 22% more than budgeted, $70,000 so far, and route-setting holds cost $20,000 more. Cash at November 30 was $5.2M, with no debt drawn.</p></aside>
+<section class="slide slide-comparison" id="risks" data-title="Four risks, each with an owner."><div class="slide-body"><h2>Four risks, each with an owner.</h2><table><thead><tr><th scope="col"></th><th scope="col">Likelihood</th><th scope="col">Owner</th><th scope="col">Next step</th></tr></thead><tbody><tr><th scope="row">Insurance up 30% at renewal</th><td>High</td><td>CFO</td><td>Broker quotes by January 14</td></tr><tr><th scope="row">Tanner Street fit-out over budget</th><td>Medium</td><td>Head of build</td><td>Fixed price, 8% contingency</td></tr><tr><th scope="row">Day passes keep falling</th><td>Medium</td><td>Head of gyms</td><td>Ten-visit pass from January 3</td></tr><tr><th scope="row">Losing our head route setter</th><td>Low</td><td>CEO</td><td>Second setter trained by March</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Owners: Marguerite Dubois, CFO; Rohan Iyer, head of build; Kai Nakamura, head of gyms; Tobias Lindqvist, CEO. The 2028 budget already assumes insurance up 30%. Each risk comes back to the board with its next step done or explained.</p></aside>
+<section class="slide slide-figures" id="tanner-street" data-title="Tanner Street pays back its fit-out in under five years."><div class="slide-body"><h2>Tanner Street pays back its fit-out in under five years.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">$4.2M</span><span class="label">to fit out</span><span class="note">Fixed-price contract</span></p><p class="figure"><span class="value">920</span><span class="label">members to cover its costs</span><span class="note">Rent and running, $90,000 a month</span></p><p class="figure"><span class="value">4.8</span><span class="label">years to pay back</span><span class="note">At 1,400 members</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Payback at 1,400 members: $137,200 a month in memberships at $98, plus $25,000 in day passes and classes, less $90,000 in rent and running costs, is $72,200 a month, $866,400 a year; $4.2M divided by that is 4.8 years. 1,400 is below the median of our six gyms, 1,630, though Linden Park, our newest, has 1,180 after two and a half years; Tanner Street's catchment is about twice Linden Park's. Day passes are assumed below our gyms' average of $30,000 a month, and running costs are Linden Park's plus 10%.</p></aside>
+<section class="slide slide-columns" id="budget-2028" data-title="The 2028 budget grows revenue 7% and opens the seventh gym."><div class="slide-body"><h2>The 2028 budget grows revenue 7% and opens the seventh gym.</h2><div class="columns"><div><h3>What it holds</h3><ul><li>Revenue $14.6M, up 7% on 2027</li><li>EBITDA $2.3M, 16% of revenue</li><li>Capital spending $4.6M</li><li>Cash at December 31, 2028: $3.1M</li></ul></div><div><h3>What it assumes</h3><ul><li>Day passes flat at 4,120 a month</li><li>Members up 6%, half of 2027's growth</li><li>Membership $98 a month, from $96</li><li>Tanner Street opens October 2, 2028</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>2027 revenue is forecast at $13.6M: $12.41M to November plus December's forecast $1.19M. Capital spending is $4.2M for Tanner Street and $0.4M for walls and mats elsewhere. Cash: $5.2M now, plus $2.5M of EBITDA from December 2027 to the end of 2028, less $4.6M, is $3.1M. The lowest point is $2.4M, in September 2028, just before Tanner Street opens.</p></aside>
+<section class="slide slide-close" id="votes" data-title="Three votes today: the lease, the budget and the options."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Three votes today: the lease, the budget and the options.</p><p class="contact">Resolutions: pages 4 to 6 of the board pack</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>Take each vote separately, in the order on the decisions slide, and minute any abstention with its reason.</p></aside>
+<section class="slide slide-section" id="appendix" data-title="Appendix"><div class="slide-body"><p class="number">A</p><h2>Appendix</h2><p class="muted">Members by gym, and how we count</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<section class="slide slide-comparison" id="by-gym" data-title="Members by gym, November 30"><div class="slide-body"><h2>Members by gym, November 30</h2><table><thead><tr><th scope="col"></th><th scope="col">Members</th><th scope="col">Leave a month</th><th scope="col">Opened</th></tr></thead><tbody><tr><th scope="row">Riverside</th><td>2,110</td><td>2.6%</td><td>2015</td></tr><tr><th scope="row">Northgate</th><td>1,860</td><td>2.8%</td><td>2017</td></tr><tr><th scope="row">Old Mill</th><td>1,740</td><td>2.7%</td><td>2018</td></tr><tr><th scope="row">Eastfield</th><td>1,520</td><td>3.1%</td><td>2020</td></tr><tr><th scope="row">Harbour Street</th><td>1,430</td><td>3.2%</td><td>2022</td></tr><tr><th scope="row">Linden Park</th><td>1,180</td><td>3.4%</td><td>2025</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>In all, 9,840 members, of whom 2.9% leave a month, weighted by members. The median gym has 1,630.</p></aside>
+<section class="slide slide-appendix" id="definitions" data-title="How we count"><div class="slide-body"><p class="kicker">Appendix</p><h2>How we count</h2><ul><li>Members: paying on the last day of the month</li><li>Leaving: cancellations in a month ÷ members at its start</li><li>Day passes: single visits sold, not ten-visit passes</li><li>Revenue: in the month a visit or membership is used</li><li>Figures: management accounts, not yet audited</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 13"><p>The 2027 accounts are audited in March 2028; if the audit moves a figure, the March meeting says so.</p></aside>
+</main>
+</body>
+</html>

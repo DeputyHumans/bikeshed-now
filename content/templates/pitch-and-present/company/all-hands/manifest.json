@@ -1,0 +1,10 @@
+{
+  "title": "All-hands",
+  "slug": "template-all-hands",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For everyone in the company, meeting once a month: the wins, the numbers that matter, one deep dive, the people who joined, what is next, and questions."
+}

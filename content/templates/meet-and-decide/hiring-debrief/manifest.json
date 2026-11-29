@@ -1,0 +1,10 @@
+{
+  "title": "Hiring debrief",
+  "slug": "template-hiring-debrief",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "accessible",
+  "description": "For an interview panel and the hiring manager after a debrief: the decision and its reason, each interviewer's view as given before discussion, and job-related evidence against each agreed criterion, nothing else."
+}

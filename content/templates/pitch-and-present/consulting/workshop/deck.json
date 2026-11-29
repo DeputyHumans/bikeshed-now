@@ -1,0 +1,127 @@
+{
+  "title": "Ochre Hill: planting service workshop",
+  "description": "For a facilitator running a half-day workshop: the goals, the agenda to the minute, ground rules, each exercise as instructions with its time box and what to hand in, and what happens to the outputs.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "opening",
+      "kicker": "Workshop · Thursday, January 28, 2027 · 9:00 to 13:00",
+      "title": "A planting service we can start in March",
+      "subtitle": "Ochre Hill Garden Centres, in the Westfield potting shed",
+      "presenter": "Facilitated by Ines Achterberg, Pebblewick & Co.",
+      "notes": "On screen as people arrive, with tea. Start at 9:00 even if two people are missing; the first quarter of an hour can absorb them. Fourteen people at four tables, three or four to a table, each with someone from the tills, someone from the plant floor and someone who has never worked a spring Saturday."
+    },
+    {
+      "type": "statement",
+      "id": "why",
+      "text": "Last spring our staff answered 2,300 planting questions, and we charged for none of them.",
+      "support": "This morning we design the service that answers them properly, and pays for the time.",
+      "notes": "Counted from the tills' ‘advice given’ button at all three centres, March 1 to May 31, 2026. It undercounts, because nobody presses it on a busy Saturday. Ask the room for one question from last spring that took more than five minutes to answer."
+    },
+    {
+      "type": "figures",
+      "id": "goals",
+      "title": "On the wall by 13:00",
+      "figures": [
+        { "value": "7", "label": "maps of real customers' springs", "note": "one from each pair" },
+        { "value": "3", "label": "service ideas, chosen and priced", "note": "from every card written today" },
+        { "value": "3", "label": "pilots, each on one page", "note": "the owners pick one by February 5" }
+      ],
+      "notes": "These are the morning's outputs and nothing else. If they are on the wall at one o'clock, the morning worked, even if we argued. Anything else that comes up goes on the orange sheet for later."
+    },
+    {
+      "type": "agenda",
+      "id": "agenda",
+      "title": "The morning, to the minute",
+      "items": ["9:00 · Welcome, goals and ground rules", "9:15 · Exercise 1: one customer's spring", "9:55 · Exercise 2: where we lose them", "10:25 · Break", "10:45 · Exercise 3: ideas, written alone", "11:20 · Exercise 4: choose three", "11:45 · Exercise 5: a pilot on one page", "12:30 · What happens next"],
+      "notes": "Each time is a start time, and we finish at 13:00. If an exercise runs long, take the minutes from the break, never from Exercise 5."
+    },
+    {
+      "type": "points",
+      "id": "ground-rules",
+      "title": "Everyone writes before anyone talks",
+      "points": ["Write alone first, then share", "Nothing is priced before 11:20", "Whoever is nearest the customer speaks first", "Phones down, except to photograph the walls", "Questions for later go on the orange sheet"],
+      "notes": "Read them out once and leave a printed copy on each table. The second rule matters most: an idea priced too early dies before anyone has improved it. 11:20 is when Exercise 4 starts, and from then on, cost is the point."
+    },
+    {
+      "type": "points",
+      "id": "exercise-1",
+      "kicker": "Exercise 1 · 9:15 to 9:55 · 40 minutes",
+      "title": "Map one real customer's spring, step by step",
+      "points": ["In pairs, pick a customer you served last spring", "One note for each thing they did, in order", "A red dot on each moment they needed help", "Hand in one map per pair, on the wall by 9:55"],
+      "notes": "Brown paper along the long wall, one strip per pair. A real customer, not an imagined one: what they bought, what they asked, what happened to the plants. Go round at 9:35 and say there are twenty minutes left. A pair that finishes early maps a second customer, one who never came back."
+    },
+    {
+      "type": "columns",
+      "id": "exercise-2",
+      "title": "Find the three moments where we lose people",
+      "left": {
+        "heading": "Exercise 2 · 9:55 to 10:25",
+        "points": ["Walk the wall and read every map", "A sticker on each red dot that matters", "Group the stickers that match"]
+      },
+      "right": {
+        "heading": "Hand in by 10:25",
+        "body": "The three moments with the most stickers, each on a card in the customer's own words, on the board marked ‘where we lose them’."
+      },
+      "notes": "Six stickers each. Ten minutes of silence while people walk the wall; talk only once the stickers are on. Group them as a whole room, standing at the wall, not table by table."
+    },
+    {
+      "type": "statement",
+      "id": "break",
+      "kicker": "10:25 to 10:45",
+      "text": "Break. Tea in the shop, and the walls stay up.",
+      "support": "Read another pair's map on the way back.",
+      "notes": "Twenty minutes. Photograph every wall now, before anything is moved."
+    },
+    {
+      "type": "points",
+      "id": "exercise-3",
+      "kicker": "Exercise 3 · 10:45 to 11:20 · 35 minutes",
+      "title": "Write ideas for one of the three moments, alone",
+      "points": ["Each table takes one moment from the board", "Ten minutes in silence, one idea per card", "Read them out; build on them, no judging", "Hand in every card, on the ideas wall"],
+      "notes": "The fourth table takes whichever moment had the most stickers. Ten minutes of silent writing, then twenty of reading out and building on each other's cards, then five to put every card on the wall. Rule two still holds: no prices yet."
+    },
+    {
+      "type": "statement",
+      "id": "exercise-4",
+      "kicker": "Exercise 4 · 11:20 to 11:45 · 25 minutes",
+      "text": "Three dots each. Put them on the ideas a customer would pay for.",
+      "support": "Hand in the three ideas with the most dots, moved to the board marked ‘chosen’, with a price and the staff time beside each.",
+      "notes": "From here on, cost is the point. Ten minutes for dots, then fifteen on the three that won: what a customer would pay, and how much staff time each would take. If two ideas tie for third, the owners in the room choose between them."
+    },
+    {
+      "type": "columns",
+      "id": "exercise-5",
+      "title": "Write each chosen idea as a pilot on one page",
+      "left": {
+        "heading": "Exercise 5 · 11:45 to 12:30",
+        "points": ["Who it is for, in one sentence", "What we do, and what we don't", "The price, and who does the work", "How we will know it worked"]
+      },
+      "right": {
+        "heading": "Hand in by 12:30",
+        "body": "One page for each chosen idea, signed by the table that wrote it and left on the owners' table."
+      },
+      "notes": "Three tables write, one chosen idea each; the fourth table reviews. At 12:10 the fourth table reads all three pages and writes one question on each. The last twenty minutes are for answering those questions on the page."
+    },
+    {
+      "type": "timeline",
+      "id": "outputs",
+      "title": "What happens to everything on the walls",
+      "steps": [
+        { "when": "Today, 13:00", "what": "Every wall photographed", "detail": "Ines keeps the originals" },
+        { "when": "Friday, January 29", "what": "Typed up, sent to you", "detail": "Maps, cards and the three pages" },
+        { "when": "Friday, February 5", "what": "The owners choose", "detail": "One pilot, and why, in writing" },
+        { "when": "Saturday, March 20", "what": "First planting visits", "detail": "From the Westfield centre" },
+        { "when": "June 2027", "what": "Back to this group", "detail": "What worked, and what to change" }
+      ],
+      "notes": "Say who does each step: Ines types up the walls; Rosa and Tomasz Petrakis, the owners, choose; the Westfield team runs the pilot. Nothing written this morning is thrown away; the cards that were not chosen are in the typed-up notes too."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Thank you. Everything on the walls reaches you by Friday.",
+      "contact": "Ines Achterberg · ines@pebblewick.example.com · (412) 555-0187",
+      "notes": "Before people leave, ask each of them for one sentence: what they will do differently this spring, whichever pilot the owners choose."
+    }
+  ]
+}

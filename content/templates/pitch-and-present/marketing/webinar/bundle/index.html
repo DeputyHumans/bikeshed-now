@@ -1,0 +1,151 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidegate webinar: changing a busy table without taking it down</title>
+<meta name="description" content="For a team teaching a method in an hour online: the agenda, the speakers, the method in clear steps, one worked example, an honest word on when not to use it, and time for questions.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="opening" data-title="Changing a busy table without taking it down"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Webinar · Thursday, February 11, 2027 · 10:00 PT · 60 minutes</p><h1>Changing a busy table without taking it down</h1><p class="muted">The expand and contract pattern in six steps, with one real migration</p><p>Ifeoma Brandt and Rahul Lindqvist, Tidegate</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Start at 10:02 to let people join. Say three things before the next slide: the session is recorded, and the recording goes to everyone who registered; questions go in the Q&amp;A panel rather than the chat, and Mei reads them out from 10:45; the slides and the checklist are linked at the end.</p></aside>
+<section class="slide slide-agenda" id="agenda" data-title="The next 60 minutes"><div class="slide-body"><h2>The next 60 minutes</h2><ol><li>Why a simple change can lock a table, 5 min</li><li>The pattern in six steps, 20 min</li><li>Worked example: splitting a name column, 15 min</li><li>When not to use it, 5 min</li><li>Your questions, 15 min</li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>Five, twenty, fifteen, five and fifteen make sixty. If the teaching runs long, take the time from questions, never from the worked example.</p></aside>
+<section class="slide slide-team" id="speakers" data-title="Who you will hear from"><div class="slide-body"><h2>Who you will hear from</h2><ul class="people" style="--count:3"><li><span class="initials" aria-hidden="true">IB</span><span class="name">Ifeoma Brandt</span><span class="role">Staff engineer, Tidegate</span><span class="note">Teaches the six steps</span></li><li><span class="initials" aria-hidden="true">RL</span><span class="name">Rahul Lindqvist</span><span class="role">Database reliability lead</span><span class="note">Ran the worked example</span></li><li><span class="initials" aria-hidden="true">MT</span><span class="name">Mei Takahashi</span><span class="role">Developer education</span><span class="note">Reads out your questions</span></li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>One sentence each, no more: the audience came for the method, not for us.</p></aside>
+<section class="slide slide-chart" id="why" data-title="A rewrite locks the table for as long as the copy takes"><div class="slide-body"><h2>A rewrite locks the table for as long as the copy takes</h2><svg class="chart" viewBox="0 0 1200 440" role="img" aria-label="A rewrite locks the table for as long as the copy takes: Seconds the table was locked, on our test database 4, 38, 152, 380"><line class="axis" x1="132" x2="1184" y1="392.0" y2="392.0" opacity="1"/><text x="118" y="401.0" text-anchor="end">0 s</text><line class="axis" x1="132" x2="1184" y1="204.0" y2="204.0" opacity="0.35"/><text x="118" y="213.0" text-anchor="end">200 s</text><line class="axis" x1="132" x2="1184" y1="16.0" y2="16.0" opacity="0.35"/><text x="118" y="25.0" text-anchor="end">400 s</text><text x="263.5" y="428" text-anchor="middle">1M rows</text><text x="526.5" y="428" text-anchor="middle">10M rows</text><text x="789.5" y="428" text-anchor="middle">40M rows</text><text x="1052.5" y="428" text-anchor="middle">100M rows</text><rect class="s1" x="158.3" y="388.2" width="208.4" height="3.8" rx="2"/><rect class="s1" x="421.3" y="356.3" width="208.4" height="35.7" rx="2"/><rect class="s1" x="684.3" y="249.1" width="208.4" height="142.9" rx="2"/><rect class="s1" x="947.3" y="34.8" width="208.4" height="357.2" rx="2"/></svg><ul class="legend"><li style="--swatch:var(--color-primary)">Seconds the table was locked, on our test database</li></ul><p class="takeaway">At 40 million rows, every write waits two and a half minutes.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>Measured on our 8-core test database in January 2027, adding a column with a default on a database version that rewrites the table to do it. Newer versions add some columns without a rewrite, so check what yours does before you trust either number. The point holds for any change that rewrites: the lock lasts as long as the copy, and every write queues behind it.</p></aside>
+<section class="slide slide-comparison" id="six-steps" data-title="Six steps, and only the last cannot be undone"><div class="slide-body"><h2>Six steps, and only the last cannot be undone</h2><table><thead><tr><th scope="col"></th><th scope="col">What you do</th><th scope="col">To undo it</th></tr></thead><tbody><tr><th scope="row">1. Expand</th><td>Add new columns, empty</td><td>Drop them</td></tr><tr><th scope="row">2. Write both</th><td>App writes old and new</td><td>Deploy the old app</td></tr><tr><th scope="row">3. Backfill</th><td>Copy rows in batches</td><td>Nothing to undo</td></tr><tr><th scope="row">4. Switch reads</th><td>Read new, check old</td><td>Read old again</td></tr><tr><th scope="row">5. Stop old writes</th><td>Old column goes quiet</td><td>Write it, backfill it</td></tr><tr><th scope="row">6. Contract</th><td>Drop the old column</td><td>Cannot be undone</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>This is the whole method on one slide. Until step 6, you can roll back by deploying the previous version of the app, because the old column is still complete and still read. Undoing step 5 means writing full_name again and backfilling the rows written while it was quiet. Step 6 is the only one that cannot be undone, which is why it gets a slide of its own.</p></aside>
+<section class="slide slide-columns" id="steps-1-2" data-title="Steps 1 and 2 build the new path beside the old one"><div class="slide-body"><h2>Steps 1 and 2 build the new path beside the old one</h2><div class="columns"><div><h3>1. Expand</h3><ul><li>Add given_name and family_name</li><li>Nullable, with no default</li><li>No rewrite, so the lock is brief</li></ul></div><div><h3>2. Write both</h3><ul><li>Deploy code that writes all three</li><li>Reads still use full_name</li><li>To undo, deploy the old code</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>Adding a nullable column with no default changes only the table's definition, so it takes milliseconds; ours held its lock for 12 ms. Set a lock timeout on the session first, 2 seconds is ours, so that if something else holds the table the change gives up instead of queueing every write behind it. In step 2 the new code writes all three columns on every insert and update. Nothing reads the new ones yet, so a bug there cannot reach a user.</p></aside>
+<section class="slide slide-columns" id="steps-3-4" data-title="Steps 3 and 4 move the data, then the readers"><div class="slide-body"><h2>Steps 3 and 4 move the data, then the readers</h2><div class="columns"><div><h3>3. Backfill</h3><ul><li>Batches of 10,000 rows</li><li>A pause of 1 s between them</li><li>Stop if replica lag passes 2 s</li></ul></div><div><h3>4. Switch reads</h3><ul><li>One service at a time</li><li>Compare with full_name, log any difference</li><li>Next service only at zero</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Run the backfill as a job you can stop and restart: each batch updates only rows where given_name is still empty, so a restart picks up where it left off. Watch replica lag, not the primary, because the replicas serve your readers. For step 4, put the comparison behind a flag you can turn off per service. A difference is a bug in step 2 or step 3, never something to wave through.</p></aside>
+<section class="slide slide-statement" id="steps-5-6" data-title="Stop writing the old column, wait a full week, and only then drop it."><div class="slide-body"><p class="kicker">Steps 5 and 6</p><p class="big">Stop writing the old column, wait a full week, and only then drop it.</p><p class="muted">Step 6 is the one you cannot take back. The week catches the reader that runs once a month.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Step 5 is a deploy that stops writing full_name. Then wait a week, longer if anything reads the table monthly, such as a billing run or an export. Before step 6, check the database's own statistics for any reads of the column; if there are none for the week, drop it. Keep a copy of the column's values first, even though you will probably never need it.</p></aside>
+<section class="slide slide-figures" id="example" data-title="Our example: one name column on a busy table"><div class="slide-body"><h2>Our example: one name column on a busy table</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">41.6M</span><span class="label">rows in customers</span><span class="note">about 38 GB with its indexes</span></p><p class="figure"><span class="value">2,300</span><span class="label">writes a minute in the busiest hour</span><span class="note">weekdays, 12:00 to 13:00 UTC</span></p><p class="figure"><span class="value">9</span><span class="label">services reading full_name</span><span class="note">we had listed 8</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>A real migration on our own platform in January 2027, told with its own numbers. The aim: replace customers.full_name with given_name and family_name, because people with one name, or with their family name first, were being greeted wrongly in emails. We had listed eight services that read the column. The database's read statistics showed a ninth, a monthly export, on day 6.</p></aside>
+<section class="slide slide-comparison" id="the-run" data-title="Sixteen days, and no lock longer than 40 ms"><div class="slide-body"><h2>Sixteen days, and no lock longer than 40 ms</h2><table><thead><tr><th scope="col"></th><th scope="col">When</th><th scope="col">How long</th><th scope="col">Longest lock</th></tr></thead><tbody><tr><th scope="row">1. Expand</th><td>Day 1</td><td>3 s</td><td>12 ms</td></tr><tr><th scope="row">2. Write both</th><td>Day 1</td><td>1 deploy</td><td>None</td></tr><tr><th scope="row">3. Backfill</th><td>Day 2</td><td>6 h 49 min</td><td>38 ms</td></tr><tr><th scope="row">4. Switch reads</th><td>Days 3 to 8</td><td>9 deploys</td><td>None</td></tr><tr><th scope="row">5. Stop old writes</th><td>Day 9</td><td>1 deploy</td><td>None</td></tr><tr><th scope="row">6. Contract</th><td>Day 16</td><td>2 s</td><td>40 ms</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>Day 1 was Monday, January 4, 2027, and day 16 Tuesday, January 19. The backfill was 4,160 batches of 10,000 rows, about 5.9 seconds a batch with its 1-second pause, 6 hours 49 minutes in all. Locks are the longest any statement held one on customers, from the database's lock log. None means the step changed only the application.</p></aside>
+<section class="slide slide-chart" id="differences" data-title="Every read matched by day 7"><div class="slide-body"><h2>Every read matched by day 7</h2><svg class="chart" viewBox="0 0 1200 440" role="img" aria-label="Every read matched by day 7: Reads where the new columns disagreed with full_name 1204, 311, 42, 7, 0, 0"><line class="axis" x1="132" x2="1184" y1="392.0" y2="392.0" opacity="1"/><text x="118" y="401.0" text-anchor="end">0</text><line class="axis" x1="132" x2="1184" y1="204.0" y2="204.0" opacity="0.35"/><text x="118" y="213.0" text-anchor="end">1,000</text><line class="axis" x1="132" x2="1184" y1="16.0" y2="16.0" opacity="0.35"/><text x="118" y="25.0" text-anchor="end">2,000</text><text x="219.7" y="428" text-anchor="middle">Day 3</text><text x="395.0" y="428" text-anchor="middle">Day 4</text><text x="570.3" y="428" text-anchor="middle">Day 5</text><text x="745.7" y="428" text-anchor="middle">Day 6</text><text x="921.0" y="428" text-anchor="middle">Day 7</text><text x="1096.3" y="428" text-anchor="middle">Day 8</text><rect class="s1" x="149.5" y="165.6" width="138.3" height="226.4" rx="2"/><rect class="s1" x="324.9" y="333.5" width="138.3" height="58.5" rx="2"/><rect class="s1" x="500.2" y="384.1" width="138.3" height="7.9" rx="2"/><rect class="s1" x="675.5" y="390.7" width="138.3" height="1.3" rx="2"/><rect class="s1" x="850.9" y="392.0" width="138.3" height="0.0" rx="2"/><rect class="s1" x="1026.2" y="392.0" width="138.3" height="0.0" rx="2"/></svg><ul class="legend"><li style="--swatch:var(--color-primary)">Reads where the new columns disagreed with full_name</li></ul><p class="takeaway">Most of day 3's were one service trimming spaces. We fixed step 2, not the reads.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 11"><p>Every difference was logged with its row and its service. On day 3 nearly all of them came from one service that trimmed trailing spaces before writing, so its full_name and the new columns disagreed. We fixed that write path, ran the backfill again for the 18,000 rows it had touched, and the count fell. Day 6's seven were names with a comma in them, split the wrong way round.</p></aside>
+<section class="slide slide-points" id="when-not" data-title="Skip it when a short lock costs less than two weeks of care"><div class="slide-body"><h2>Skip it when a short lock costs less than two weeks of care</h2><ul><li>A table small enough to rewrite in a second</li><li>A quiet hour your users already accept</li><li>A column that nothing reads yet</li><li>Deploys that need a week's notice each</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>Be honest here; it is the slide people remember. The pattern trades one short, sharp outage for two weeks of extra code, extra writes and someone watching. Under about a million rows, most databases rewrite in seconds: schedule it for a quiet hour and move on. If nothing reads the column yet, change it directly. And if every deploy needs a week's notice, the app changes alone take a month or more; plan a maintenance window instead.</p></aside>
+<section class="slide slide-statement" id="questions" data-title="Ask in the Q&amp;A panel, and Mei will read them out."><div class="slide-body"><p class="kicker">Questions, until 11:00</p><p class="big">Ask in the Q&amp;A panel, and Mei will read them out.</p><p class="muted">Any we cannot reach, we answer by email this week, with the recording.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 13"><p>Mei reads each question as written, with the asker's first name if they gave one. Answer the question asked; if it needs a long answer, say so and move it to the email. Questions we expect: whether it works for an index (yes, the same steps, building the index without a lock if your database can); for a foreign key (add it unchecked, then check existing rows separately); and for code that selects every column (step 6 breaks it, so remove the column from the model in step 5).</p></aside>
+<section class="slide slide-close" id="close" data-title="Try the six steps on your next rename, and tell us what broke."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Try the six steps on your next rename, and tell us what broke.</p><p class="contact">Slides, recording and checklist: tidegate.example.com/webinars/expand-contract. Tidegate runs steps 3 and 4 for you, if you would rather not script them.</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 14"><p>This is the only slide that mentions what Tidegate sells, and it gets one sentence. Leave it up while you say goodbye.</p></aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,226 @@
+{
+  "title": "Copperleaf Bikes: Q3 goals review",
+  "description": "For a team closing a quarter: each goal scored honestly with its evidence, what was learned, and next quarter's goals with their owners.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Copperleaf Bikes · October 6, 2028",
+      "title": "Q3 goals review",
+      "subtitle": "Five goals, each scored with its evidence",
+      "presenter": "Rafael Mendes, head of operations",
+      "notes": "Copperleaf runs four bike workshops and two service vans. This is the review of the five goals we set on July 3. Score first, explain second."
+    },
+    {
+      "type": "comparison",
+      "id": "scorecard",
+      "title": "We met two goals, partly met two and missed one.",
+      "columns": [
+        "Target",
+        "Result",
+        "Score"
+      ],
+      "rows": [
+        {
+          "label": "Repair turnaround",
+          "cells": [
+            "3 days",
+            "3.4 days",
+            "Partly"
+          ]
+        },
+        {
+          "label": "Mobile servicing",
+          "cells": [
+            "2 areas live",
+            "2 areas, 236 jobs",
+            "Met"
+          ]
+        },
+        {
+          "label": "Battery service revenue",
+          "cells": [
+            "$120,000",
+            "$84,000",
+            "Missed"
+          ]
+        },
+        {
+          "label": "Mechanics staying",
+          "cells": [
+            "None leave",
+            "1 of 22 left",
+            "Partly"
+          ]
+        },
+        {
+          "label": "Jobs booked online",
+          "cells": [
+            "60%",
+            "64%",
+            "Met"
+          ]
+        }
+      ],
+      "notes": "The targets are the ones we wrote down in July, unchanged. A goal is Met only if the result reaches the target; anything short of it is Partly or Missed, however close."
+    },
+    {
+      "type": "chart",
+      "id": "turnaround",
+      "title": "Turnaround fell from 5.8 days to 3.4: close, not there.",
+      "kind": "bar",
+      "categories": [
+        "June",
+        "July",
+        "August",
+        "September"
+      ],
+      "series": [
+        {
+          "label": "Median days from drop-off to ready",
+          "values": [
+            5.8,
+            4.6,
+            3.9,
+            3.4
+          ]
+        }
+      ],
+      "takeaway": "Waiting for parts caused 61% of September's slow repairs.",
+      "notes": "Median of every workshop repair, from the booking system; June is the baseline before the goal. A slow repair is one over three days: 188 in September, 115 of them waiting for a part. We scored it Partly because the target was three days."
+    },
+    {
+      "type": "figures",
+      "id": "mobile",
+      "title": "Mobile servicing is live in both areas, and busier than planned.",
+      "figures": [
+        {
+          "value": "236",
+          "label": "jobs in the quarter",
+          "note": "Plan: 150"
+        },
+        {
+          "value": "$27,100",
+          "label": "revenue",
+          "note": "$115 a job on average"
+        },
+        {
+          "value": "2",
+          "label": "vans out five days a week",
+          "note": "Northside from July 10, Riverbend from August 7"
+        }
+      ],
+      "notes": "From the booking system. Both vans were fully booked most weeks in September, so the limit now is vans and mechanics, not demand."
+    },
+    {
+      "type": "columns",
+      "id": "battery",
+      "title": "Battery service made $84,000 of $120,000, because we started late.",
+      "left": {
+        "heading": "What we planned",
+        "points": [
+          "Certified to service batteries by July 1",
+          "$40,000 a month from July"
+        ]
+      },
+      "right": {
+        "heading": "What happened",
+        "points": [
+          "Certified on August 2",
+          "July $0, August $38,000, September $46,000",
+          "41 people still on the waiting list"
+        ]
+      },
+      "notes": "Revenue from the till system, by month. Certification took six weeks, not the two we were told, and we applied in June. Once we were certified, demand was there: September alone beat the monthly plan. We scored it Missed: $84,000 is 70% of the target."
+    },
+    {
+      "type": "statement",
+      "id": "retention",
+      "text": "One of our 22 mechanics left this quarter, so retention is Partly, not Met.",
+      "support": "They left to move cities, and said so in their exit interview. We count it anyway.",
+      "notes": "The goal was that no mechanic leaves; one did. Nothing they told us points at something we could have changed, which is worth knowing, and it is still a miss against what we wrote down."
+    },
+    {
+      "type": "figures",
+      "id": "online",
+      "title": "Online bookings beat the goal, but miss twice as often.",
+      "figures": [
+        {
+          "value": "64%",
+          "label": "of jobs booked online",
+          "note": "September; 47% in June"
+        },
+        {
+          "value": "6%",
+          "label": "of online bookings never arrive",
+          "note": "3% of bookings by phone"
+        },
+        {
+          "value": "11 min",
+          "label": "of front-desk time saved a job",
+          "note": "Timed at two workshops for a week"
+        }
+      ],
+      "notes": "Bookings and no-shows from the booking system, July to September. The goal is met; the no-shows are the cost we did not plan for, and they are one of next quarter's goals."
+    },
+    {
+      "type": "points",
+      "id": "learned",
+      "title": "Most of what slowed us down was waiting.",
+      "points": [
+        "Parts we wait on cause most slow repairs",
+        "Certification takes six weeks; apply a quarter ahead",
+        "Mobile demand is real; vans are the limit",
+        "A text reminder halves no-shows; email does not"
+      ],
+      "notes": "Each lesson comes from a slide before this one. The last is from a two-week trial at Northside in September: no-shows on online bookings fell from 6% to 3% with a text the evening before. An email reminder made no difference."
+    },
+    {
+      "type": "comparison",
+      "id": "next-quarter",
+      "title": "Four goals for Q4, each with a target and an owner.",
+      "columns": [
+        "Target",
+        "Owner"
+      ],
+      "rows": [
+        {
+          "label": "Repair turnaround",
+          "cells": [
+            "3 days, median",
+            "Yusuf Kaya"
+          ]
+        },
+        {
+          "label": "Top 50 repairs' parts in stock",
+          "cells": [
+            "95% of days",
+            "Sunita Rao"
+          ]
+        },
+        {
+          "label": "Battery service revenue",
+          "cells": [
+            "$130,000",
+            "Greta Novak"
+          ]
+        },
+        {
+          "label": "No-shows on online bookings",
+          "cells": [
+            "Under 3%",
+            "Malia Fonoti"
+          ]
+        }
+      ],
+      "notes": "Turnaround carries over, with its cause as a goal of its own. $130,000 is below three times September's $46,000, because winter is slower for bikes. A third van waits until the January review."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Next review January 12, 2029. Bring the evidence, not the adjectives.",
+      "contact": "Questions to Rafael Mendes, rafael@copperleaf.example.com",
+      "notes": "Send the scored sheet to the whole team the same day, with this deck."
+    }
+  ]
+}

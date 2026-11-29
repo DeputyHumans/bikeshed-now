@@ -1,0 +1,10 @@
+{
+  "title": "Conference talk",
+  "slug": "template-conference-talk",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For a practitioner speaking at an industry conference: a question worth the room's time, the evidence, the turn that changes the answer, three takeaways and where to read more."
+}

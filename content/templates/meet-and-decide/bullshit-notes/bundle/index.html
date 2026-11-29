@@ -1,0 +1,442 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bullshit notes: Paid social budget review</title>
+<meta name="description" content="For the person weighing what a meeting told them, privately: a budget proposal's claims, figures and arguments checked and rated, a speaker scoreboard, a charitable reading for every finding, and what held up.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0.6in 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Each printed page numbers itself at its foot */
+  @page {
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font: var(--type-label-sm);
+      letter-spacing: var(--tracking-label-sm);
+      color: var(--color-on-surface-variant);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, h4, p, dl, dd, ol, ul, blockquote, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page set off the wall on screen, and on paper as many pages as the notes need */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.7in 0.8in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  .label, .facts dt, th, h4 {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .ts { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-on-surface-variant); }
+  .who { font-weight: var(--font-weight-title-sm); }
+  .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* The masthead */
+  .kicker {
+    font: var(--type-label-lg);
+    letter-spacing: var(--tracking-label-lg);
+    color: var(--color-primary);
+  }
+  h1 {
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+  }
+  .standfirst {
+    margin-top: var(--spacing-md);
+    font: var(--type-body-lg);
+    letter-spacing: var(--tracking-body-lg);
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--spacing-xs) var(--spacing-md);
+    margin-top: var(--spacing-lg);
+    padding-top: var(--spacing-md);
+    border-top: calc(var(--rule-weight, 1px) * 1) var(--rule-style, solid) var(--color-on-surface);
+  }
+  .facts dt { padding-top: 0.2em; }
+
+  section { margin-top: var(--spacing-xl); }
+  h2 {
+    margin-bottom: var(--spacing-md);
+    padding-bottom: var(--spacing-xs);
+    border-bottom: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+  }
+  section > p + p, section > p + ul, section > ul + p, section > table + p, section > p + ol { margin-top: var(--spacing-md); }
+
+  /* The verdict: the meeting's rating on the design's two-ink split, the reasons beside it */
+  #verdict {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    border: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-variant);
+    box-shadow: var(--shadow-2, none);
+  }
+  .verdict-mark {
+    padding: var(--spacing-lg) var(--spacing-md);
+    background: var(--gradient-brand, var(--color-primary));
+    color: var(--color-on-primary);
+  }
+  #verdict h2 { margin: 0 0 var(--spacing-md); padding: 0; border: 0; font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-on-primary); }
+  .rating-of { display: block; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
+  .rating-word {
+    display: block;
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+  }
+  #verdict p { align-self: center; padding: var(--spacing-lg); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
+
+  .plain { padding-left: 1.2em; display: grid; gap: var(--spacing-xs); }
+  .plain li::marker { color: var(--color-neutral); }
+
+  /* Severity: a mark, a word and a fill, never colour alone */
+  .sev, .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: 0.1em var(--spacing-sm);
+    border: 2px solid var(--color-on-surface);
+    border-radius: var(--radius-sm);
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    white-space: nowrap;
+  }
+  .sev-major { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+  .sev-moderate { background: var(--color-surface); color: var(--color-on-surface); }
+  .sev-minor { border-color: var(--color-outline); color: var(--color-on-surface-variant); }
+  .tag { border-width: 1px; color: var(--color-on-surface-variant); border-color: var(--color-outline); }
+  .tag-compelled { border-style: dashed; border-color: var(--color-secondary); color: var(--color-secondary); }
+
+  /* Scoreboard */
+  .scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .scores caption { caption-side: top; padding-bottom: var(--spacing-sm); text-align: left; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .scores th, .scores td { padding: var(--spacing-sm); text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-outline); }
+  .scores thead th { border-bottom: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface); }
+  .scores .num { text-align: right; }
+  .scores tbody th { font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); color: var(--color-on-surface); }
+  .rating { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  .rating-high { color: var(--color-primary); }
+
+  /* Findings: printed cards */
+  .findings { display: grid; gap: var(--spacing-lg); padding: 0; list-style: none; counter-reset: finding; }
+  .finding {
+    padding: var(--spacing-md) var(--spacing-lg) var(--spacing-lg);
+    border: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-1, none);
+  }
+  .finding-tags { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-sm); align-items: center; }
+  .finding h3 { margin-top: var(--spacing-sm); font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
+  .speaker { margin-top: var(--spacing-xs); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .said { display: grid; gap: var(--spacing-xs); margin-top: var(--spacing-md); padding: 0 0 0 var(--spacing-md); list-style: none; border-left: 4px solid var(--color-primary); }
+  .said q { font-style: italic; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-md); margin-top: var(--spacing-md); }
+  .pair > div { padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md); }
+  .pair .wrong { border: 1px solid var(--color-outline); }
+  .pair .charitable { background: var(--color-surface-variant); }
+  .pair h4 { margin-bottom: var(--spacing-xs); color: var(--color-on-surface); }
+  .settle { margin-top: var(--spacing-md); }
+  .settle .label { margin-right: var(--spacing-xs); color: var(--color-on-surface); }
+
+  /* What held up */
+  .held { display: grid; gap: var(--spacing-md); padding: 0; list-style: none; }
+  .held li { padding-left: var(--spacing-md); border-left: 4px solid var(--color-tertiary); }
+  .held-mark { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-tertiary); }
+  .held q { font-style: italic; }
+  .held .why { display: block; margin-top: var(--spacing-xs); }
+
+  .colophon { margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface); }
+
+  /* Motion, on screen only: the verdict arrives once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    #verdict { animation: var(--motion-enter, none); }
+  }
+
+  /* Narrower than the sheet: a plain full-width page */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 640px) {
+    h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    h2 { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
+    section { margin-top: var(--spacing-lg); }
+    .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .facts dd + dt { margin-top: var(--spacing-xs); }
+    #verdict { grid-template-columns: minmax(0, 1fr); }
+    .verdict-mark, #verdict p { padding: var(--spacing-md); }
+    .rating-word { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    .finding { padding: var(--spacing-md); }
+    .pair { grid-template-columns: minmax(0, 1fr); }
+    /* Each speaker's row becomes a small card, each count labelled */
+    .scores, .scores tbody, .scores caption { display: block; }
+    .scores thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .scores tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-xs) var(--spacing-sm); padding: var(--spacing-sm) 0; border-bottom: 1px solid var(--color-outline); }
+    .scores th, .scores td { padding: 0; border: 0; text-align: left; }
+    .scores tbody th { grid-column: 1 / -1; }
+    .scores .num { text-align: left; }
+    .scores td::before { content: attr(data-label); display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); color: var(--color-on-surface-variant); }
+  }
+
+  /* Paper: the margins come from @page, so every page keeps them; cards and rows stay whole */
+  @media print {
+    body { background: none; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0 0.75in; background: none; box-shadow: none; }
+    a { color: inherit; text-decoration: none; }
+    .note { font-size: max(var(--text-body-sm), 9pt); }
+    h2, h3, .finding-tags { break-after: avoid; }
+    #verdict, .scores, tr, .finding, .held li { break-inside: avoid; }
+    .finding { box-shadow: none; background: none; }
+    section { margin-top: var(--spacing-lg); }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="masthead">
+    <p class="kicker">Bullshit notes · Private to Sofia Marchetti</p>
+    <h1>Paid social budget review</h1>
+    <p class="standfirst">Quillory's proposal to double Hollin Outdoor's paid social budget, checked claim by claim: five findings, each with its charitable reading, and four moments that held up.</p>
+    <dl class="facts">
+      <dt>When</dt><dd>Tuesday, November 24, 2026, 2:00 to 2:46 pm Eastern</dd>
+      <dt>Who spoke</dt><dd>Sofia Marchetti (chair), Amara Nwosu and Joon-ho Park of Quillory, Lukas Becker, Rahul Iyer</dd>
+      <dt>Deciding</dt><dd>Whether to double paid social spend from January</dd>
+      <dt>Made from</dt><dd>The call's transcript, Hollin's Q3 order report, and Sofia's notes of the October 14 planning meeting</dd>
+    </dl>
+  </header>
+
+  <section id="verdict" aria-labelledby="verdict-title">
+    <div class="verdict-mark">
+      <h2 id="verdict-title">The verdict</h2>
+      <span class="rating-of">Meeting rating</span>
+      <span class="rating-word">High</span>
+    </div>
+    <p>One figure carried the proposal: a 212 percent return, by the ad platform's own count, with no stated base, used to argue that doubling the spend doubles the result. Around it stood a deadline nobody sourced and an industry nobody named. Challenged, Quillory conceded where the figure came from, and Hollin's own order data was the best evidence in the room. Before deciding, ask for the figure's definition and the rate notice in writing.</p>
+  </section>
+
+  <section id="input-notes" aria-labelledby="input-notes-title">
+    <h2 id="input-notes-title">Notes on the input</h2>
+    <ul class="plain">
+      <li>Every label is a name from the call platform; none was changed.</li>
+      <li>One word at <span class="ts">[00:26:02]</span> may be misheard, “fourteen” or “forty”. Nothing in these notes rests on it.</li>
+    </ul>
+  </section>
+
+  <section id="scoreboard" aria-labelledby="scoreboard-title">
+    <h2 id="scoreboard-title">Scoreboard</h2>
+    <table class="scores">
+      <caption>What each speaker said in this meeting, rated by the method's counts</caption>
+      <thead>
+        <tr>
+          <th scope="col">Speaker</th>
+          <th scope="col" class="num">Claims audited</th>
+          <th scope="col" class="num"><span aria-hidden="true">🔴</span> Major</th>
+          <th scope="col" class="num"><span aria-hidden="true">🟡</span> Moderate</th>
+          <th scope="col" class="num"><span aria-hidden="true">🟢</span> Minor</th>
+          <th scope="col" class="num">Held up</th>
+          <th scope="col">Rating</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Amara Nwosu</th><td class="num" data-label="Claims">8</td><td class="num" data-label="🔴 Major">1</td><td class="num" data-label="🟡 Moderate">4</td><td class="num" data-label="🟢 Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating rating-high">High</span></td></tr>
+        <tr><th scope="row">Joon-ho Park</th><td class="num" data-label="Claims">3</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">1</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Lukas Becker</th><td class="num" data-label="Claims">2</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Rahul Iyer</th><td class="num" data-label="Claims">2</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Sofia Marchetti (you)</th><td class="num" data-label="Claims">2</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">1</td><td class="num" data-label="Held up">0</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">Amara's fourth Moderate is the changed measure, under Against earlier meetings. Joon-ho's Minor is compelled and counted at its lowered severity. A rating describes what was said in this meeting, never the speaker.</p>
+  </section>
+
+  <section id="findings" aria-labelledby="findings-title">
+    <h2 id="findings-title">Findings</h2>
+    <ol class="findings">
+
+      <li class="finding" id="finding-1">
+        <div class="finding-tags"><span class="sev sev-major"><span aria-hidden="true">🔴</span> Major</span><span class="tag">Numbers</span></div>
+        <h3>A 212 percent return, with no base, used to justify doubling the budget</h3>
+        <p class="speaker">Amara Nwosu</p>
+        <ul class="said">
+          <li><span class="ts">[00:07:18]</span> <q>Paid social returned 212 percent last quarter, so doubling the budget roughly doubles that.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="wrong">
+            <h4>What is wrong with it</h4>
+            <p>The figure has no stated base or attribution window, and it is the ad platform's own count, as Amara agreed at <span class="ts">[00:17:05]</span>. “Roughly doubles” assumes the return grows in step with spend, which nothing in the meeting supported. The decision rests on it. Unverified, and checkable later.</p>
+          </div>
+          <div class="charitable">
+            <h4>The charitable reading</h4>
+            <p>Platform figures are commonly quoted this way, and “roughly doubles” may be shorthand for “more of the same”. Amara conceded the source as soon as it was questioned.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> The figure's definition and window, and what happened to first orders the last time spend rose.</p>
+      </li>
+
+      <li class="finding" id="finding-2">
+        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Persuasion</span></div>
+        <h3>A deadline for today, with nothing to show for it</h3>
+        <p class="speaker">Amara Nwosu</p>
+        <ul class="said">
+          <li><span class="ts">[00:28:40]</span> <q>The rates lock on December 1, so we really need a yes today.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="wrong">
+            <h4>What is wrong with it</h4>
+            <p>The deadline was the reason given for deciding in the meeting, and no notice or source came with it. Unverified, and easy to check.</p>
+          </div>
+          <div class="charitable">
+            <h4>The charitable reading</h4>
+            <p>Platforms do change rates at the turn of a quarter, and Amara may be passing on a real notice.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> The platform's notice, in writing, before anyone decides.</p>
+      </li>
+
+      <li class="finding" id="finding-3">
+        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Argument</span></div>
+        <h3>Who paused the October campaign went unanswered, twice</h3>
+        <p class="speaker">Amara Nwosu, asked by Lukas Becker</p>
+        <ul class="said">
+          <li><span class="ts">[00:12:50]</span> <span class="who">Lukas Becker:</span> <q>Why did October underspend by a third?</q></li>
+          <li><span class="ts">[00:13:05]</span> <span class="who">Amara Nwosu:</span> <q>There were some delivery challenges on the platform side.</q></li>
+          <li><span class="ts">[00:13:40]</span> <span class="who">Lukas Becker:</span> <q>But who paused it?</q></li>
+          <li><span class="ts">[00:13:52]</span> <span class="who">Amara Nwosu:</span> <q>It was paused for a bit, yes.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="wrong">
+            <h4>What is wrong with it</h4>
+            <p>A direct question, asked twice, got a cause with no owner and then a passive with no one in it. Whether October's budget could be spent bears on whether twice as much can be.</p>
+          </div>
+          <div class="charitable">
+            <h4>The charitable reading</h4>
+            <p>Amara may not have known who paused it, and the platform may well have had delivery problems.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> The campaign's change history, which shows who paused it and when.</p>
+      </li>
+
+      <li class="finding" id="finding-4">
+        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Persuasion</span></div>
+        <h3>The whole industry, with nobody in it named</h3>
+        <p class="speaker">Amara Nwosu</p>
+        <ul class="said">
+          <li><span class="ts">[00:09:02]</span> <q>Everyone in outdoor retail is moving budget into social this winter.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="wrong">
+            <h4>What is wrong with it</h4>
+            <p>A consensus nobody can check, offered as a reason to join it: no retailer, share or source. Unverified.</p>
+          </div>
+          <div class="charitable">
+            <h4>The charitable reading</h4>
+            <p>Quillory works with other retailers and may be reporting what it sees; client confidentiality may rule out names.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> The share of Quillory's comparable clients raising social spend, without names.</p>
+      </li>
+
+      <li class="finding" id="finding-5">
+        <div class="finding-tags"><span class="sev sev-minor"><span aria-hidden="true">🟢</span> Minor</span><span class="tag tag-compelled">Compelled</span><span class="tag">Numbers</span></div>
+        <h3>An estimate made on the spot, lowered because it was asked for</h3>
+        <p class="speaker">Joon-ho Park, asked by Lukas Becker</p>
+        <ul class="said">
+          <li><span class="ts">[00:19:20]</span> <span class="who">Lukas Becker:</span> <q>Joon-ho, what would the return be at one and a half times the spend?</q></li>
+          <li><span class="ts">[00:19:33]</span> <span class="who">Joon-ho Park:</span> <q>I'd say still well above 150 percent.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="wrong">
+            <h4>What is wrong with it</h4>
+            <p>A figure with no model behind it, given as if it had one. Volunteered, it would be Moderate; it answers a question put without notice, so it drops to Minor.</p>
+          </div>
+          <div class="charitable">
+            <h4>The charitable reading</h4>
+            <p>An honest try at a direct question, which Joon-ho qualified within two minutes, at <span class="ts">[00:21:15]</span>.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> Joon-ho's own figure, once the attribution window is checked.</p>
+      </li>
+
+    </ol>
+  </section>
+
+  <section id="patterns" aria-labelledby="patterns-title">
+    <h2 id="patterns-title">Patterns</h2>
+    <p>The pressure came from outside the evidence: a dashboard, a deadline, an industry. Each time Lukas or Rahul brought the talk back to Hollin's own numbers, the claim in question softened, as at <span class="ts">[00:17:05]</span>. The meeting's shape added to it: a figure was asked for that nobody had prepared, at <span class="ts">[00:19:20]</span>, and a decision was sought in the room.</p>
+    <p><strong>Also noted:</strong> <span class="ts">[00:05:40]</span> <span class="who">Sofia Marchetti:</span> <q>Our customers basically live on Instagram.</q> A Minor generalisation, with no figure behind it.</p>
+  </section>
+
+  <section id="earlier" aria-labelledby="earlier-title">
+    <h2 id="earlier-title">Against earlier meetings</h2>
+    <p>Compared with Sofia's notes of the planning meeting on October 14, 2026: positions and promises only, never wording.</p>
+    <ol class="findings">
+      <li class="finding" id="earlier-1">
+        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Consistency</span></div>
+        <h3>The measure of success changed without a word</h3>
+        <p class="speaker">Amara Nwosu</p>
+        <ul class="said">
+          <li><span class="ts">[00:08:10]</span> <q>Honestly the measure that matters now is return on ad spend.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="wrong">
+            <h4>What is wrong with it</h4>
+            <p>The October notes record Amara setting the target as cost per first order under $40. Inconsistent with the notes of the planning meeting, October 14, 2026, and the change was not explained.</p>
+          </div>
+          <div class="charitable">
+            <h4>The charitable reading</h4>
+            <p>Return on spend may be what Quillory always reports, and October's target may not have been meant as the only measure.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> Agreement, in writing, on which measure the new budget will be judged by.</p>
+      </li>
+      <li class="finding" id="earlier-2">
+        <div class="finding-tags"><span class="tag">Consistency</span><span class="tag">Not counted against a speaker</span></div>
+        <h3>A promised November video test was not mentioned</h3>
+        <p class="speaker">Quillory, as the October notes record it</p>
+        <p class="settle">The October notes give the test to Quillory, not to a person, so it counts against no one on the scoreboard. Its absence today may only mean it ran and nobody raised it.</p>
+        <p class="settle"><span class="label">What would settle it</span> Ask whether the test ran, and what it showed.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="held-up" aria-labelledby="held-up-title">
+    <h2 id="held-up-title">What held up</h2>
+    <ul class="held">
+      <li><span class="held-mark">Held up</span> <span class="ts">[00:16:02]</span> <span class="who">Rahul Iyer:</span> <q>From our order system, not the platform: 1,140 first orders from social in Q3, against 1,310 in Q2.</q> <span class="why note">A sourced figure, with the quarter it is compared against, though it cut against the proposal.</span></li>
+      <li><span class="held-mark">Held up</span> <span class="ts">[00:17:05]</span> <span class="who">Amara Nwosu:</span> <q>Fair. The 212 is the platform's number, not yours.</q> <span class="why note">A plain concession under challenge, on the meeting's central figure.</span></li>
+      <li><span class="held-mark">Held up</span> <span class="ts">[00:21:15]</span> <span class="who">Joon-ho Park:</span> <q>I don't know yet. I'd need to check the attribution window first.</q> <span class="why note">An honest “I don’t know”, with what it would take to know.</span></li>
+      <li><span class="held-mark">Held up</span> <span class="ts">[00:24:30]</span> <span class="who">Lukas Becker:</span> <q>I'm not against more spend. I want to see it against our own order data.</q> <span class="why note">A position, and the condition that would change it.</span></li>
+    </ul>
+  </section>
+
+  <p class="colophon note">Private to Sofia Marchetti. Every quote is verbatim from the transcript, timed as the transcript prints it. These notes judge what was said, never the people who said it.</p>
+
+</main>
+</body>
+</html>

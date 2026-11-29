@@ -1,0 +1,10 @@
+{
+  "title": "Workshop",
+  "slug": "template-workshop",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "earthen",
+  "description": "For a facilitator running a half-day workshop: the goals, the agenda to the minute, ground rules, each exercise as instructions with its time box and what to hand in, and what happens to the outputs."
+}

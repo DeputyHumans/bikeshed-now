@@ -1,0 +1,10 @@
+{
+  "title": "Board deck",
+  "slug": "template-board-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For the board at its meeting: the summary and the decisions needed up front, then KPIs, financials against budget, risks with owners, and an appendix."
+}

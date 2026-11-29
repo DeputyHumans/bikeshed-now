@@ -1,0 +1,10 @@
+{
+  "title": "Board minutes",
+  "slug": "template-board-minutes",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For a board's directors to approve at their next meeting, and for the company's records: attendance and quorum, conflicts declared, each resolution as moved, seconded and voted, and actions. What was decided, not the debate."
+}

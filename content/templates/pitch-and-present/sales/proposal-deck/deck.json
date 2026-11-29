@@ -1,0 +1,131 @@
+{
+  "title": "Hollin Studio for the Tarrow Valley Water Board: a proposal",
+  "description": "For presenting a proposal to a client: what we understood, the approach, a sample of the work, the timeline, the team, the price and its terms, and how to say yes.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "A proposal for the Tarrow Valley Water Board · May 4, 2027",
+      "title": "Letters your customers can act on the first time",
+      "subtitle": "Your 38 letters and the bill, rewritten and tested with your customers",
+      "presenter": "Ama Boateng and Felix Andersson, Hollin Studio",
+      "notes": "Forty minutes with Sione Latu, head of customer contact, and two of his team leads. The written proposal, sent on April 28, holds everything here in full; these slides are for the conversation. Leave fifteen minutes for questions."
+    },
+    {
+      "type": "points",
+      "id": "understood",
+      "kicker": "What we understood",
+      "title": "Your letters make people call to ask what they mean.",
+      "points": [
+        "38 letters and a bill, written over fifteen years",
+        "Every one checked by counsel, none by a customer",
+        "Customers call to ask what a letter wants",
+        "You want fewer of those calls, and no complaints"
+      ],
+      "notes": "Our reading of the brief of April 2, 2027 and of the call with Sione on April 9. Ask whether we have it right before going on; if not, the rest of the proposal changes with it."
+    },
+    {
+      "type": "figures",
+      "id": "calls",
+      "title": "Four in ten calls are about your letters.",
+      "figures": [
+        { "value": "41%", "label": "of calls from January to March were about a letter or the bill", "note": "25,420 of 62,000" },
+        { "value": "2,900", "label": "calls in 2026 about the late-payment letter alone", "note": "The most of any letter" },
+        { "value": "6", "label": "complaints to the regulator about wording in 2026", "note": "From your brief" }
+      ],
+      "notes": "All three figures are the Water Board's own, from the brief and its call log. We will measure the first two again, the same way, three months after the new letters go out; we promise no number before then."
+    },
+    {
+      "type": "columns",
+      "id": "approach",
+      "title": "We start from the calls, not the letters.",
+      "left": {
+        "heading": "What we do",
+        "points": ["Listen to 600 calls first", "Rewrite the five that cause most calls", "Test each with people who get it", "Keep wording your counsel approves"]
+      },
+      "right": {
+        "heading": "What you get",
+        "points": ["Every letter and the bill, rewritten", "Test notes for the first five", "A twelve-page style guide", "Two sessions for your writers"]
+      },
+      "notes": "The calls tell us which sentences confuse people, in their own words, before we change anything. Counsel sees every change to wording that carries a legal meaning, and nothing goes out that counsel has not approved."
+    },
+    {
+      "type": "timeline",
+      "id": "timeline",
+      "title": "Twelve weeks, from June 7 to August 27.",
+      "steps": [
+        { "when": "Weeks 1 and 2", "what": "Read the letters and 600 calls", "detail": "From June 7" },
+        { "when": "Weeks 3 to 6", "what": "Rewrite the five that cause most calls", "detail": "From June 21" },
+        { "when": "Weeks 5 to 8", "what": "Test with 24 customers, then revise", "detail": "From July 6" },
+        { "when": "Weeks 9 to 12", "what": "The rest, the guide and training", "detail": "Handover August 27" }
+      ],
+      "notes": "Testing overlaps the rewriting on purpose: the first letter is in front of customers while the fifth is still being written. July 5 is the public holiday, so week 5 starts on the Tuesday."
+    },
+    {
+      "type": "columns",
+      "id": "sample",
+      "title": "One paragraph, rewritten, so you can judge the approach.",
+      "left": {
+        "heading": "Your late-payment letter today",
+        "body": "Our records indicate that the balance on your account remains outstanding. Failure to remit payment may result in further action."
+      },
+      "right": {
+        "heading": "Our first draft",
+        "body": "You owe $142.60 for water from January to March. Please pay by June 15. If you can't, call 555-0123 and we'll agree smaller payments."
+      },
+      "notes": "A first draft, not tested yet, and counsel has not seen it. It shows three habits: the amount and the date first, one thing to do, and a way out for someone who cannot pay."
+    },
+    {
+      "type": "team",
+      "id": "team",
+      "title": "Four people, on your project from the first week to the last.",
+      "people": [
+        { "name": "Ama Boateng", "role": "Lead writer", "note": "Writes and edits every letter" },
+        { "name": "Felix Andersson", "role": "Research lead", "note": "Recruits and runs the tests" },
+        { "name": "Ruth Mendel", "role": "Editor", "note": "Works each change through with counsel" },
+        { "name": "Kenji Watanabe", "role": "Designer", "note": "Sets the letters in your templates" }
+      ],
+      "notes": "Nobody is swapped in after the proposal is signed. Ama is the one contact for the whole project."
+    },
+    {
+      "type": "pricing",
+      "id": "price",
+      "title": "Two ways to start, each at a fixed price.",
+      "plans": [
+        { "name": "The five letters", "price": "$28,600", "period": "fixed, eight weeks", "points": ["The five that cause most calls", "Each tested with 24 customers", "One session for your writers"] },
+        { "name": "Every letter", "price": "$64,800", "period": "fixed, twelve weeks", "points": ["All 38 letters and the bill", "The first five tested", "The style guide", "Two sessions for your writers"] }
+      ],
+      "notes": "The five letters run June 7 to July 30. Every letter is the full twelve weeks. Choosing the five now and the rest later costs more in all, because the reading of the calls is done twice; say so if asked."
+    },
+    {
+      "type": "figures",
+      "id": "terms",
+      "title": "A fixed price, paid in three parts.",
+      "figures": [
+        { "value": "$25,920", "label": "on signing", "note": "40%" },
+        { "value": "$25,920", "label": "after the customer tests", "note": "40%" },
+        { "value": "$12,960", "label": "on handover", "note": "20%" }
+      ],
+      "notes": "For every letter, $64,800 in all. For the five letters the same split is $11,440, $11,440 and $5,720, $28,600 in all. Invoices are due in 30 days. The 24 testers' $50 thank-you and our travel to the test sessions are included. Any change of scope is priced in writing before work on it starts."
+    },
+    {
+      "type": "points",
+      "id": "from-you",
+      "title": "Four things we need from you.",
+      "points": [
+        "One person who approves wording each week",
+        "600 recorded calls about letters, names removed",
+        "Counsel's review within five working days",
+        "Help finding 24 customers who get these letters"
+      ],
+      "notes": "The dates depend on the second and third points most. If counsel needs longer than five working days, the handover moves by the same amount, and we would say so the week it happens."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Choose an option and sign by May 21, and we start on June 7.",
+      "contact": "Ama Boateng · ama@hollinstudio.example.com · 555-0167",
+      "notes": "Saying yes is three things: choose the five letters or every letter, sign the letter of engagement sent with the proposal, and name the person who approves wording. Offer to take questions by phone before May 21."
+    }
+  ]
+}

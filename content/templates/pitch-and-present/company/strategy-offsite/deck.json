@@ -1,0 +1,288 @@
+{
+  "title": "Bramblecote Nursery: leadership offsite, March 2028",
+  "description": "For a leadership team at an offsite, choosing where to go next: where we are, the three choices in front of us, the bets we make, what we stop doing, and how we will know.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Bramblecote Nursery · leadership offsite",
+      "title": "Where we grow next",
+      "subtitle": "March 16 and 17, 2028, in the old potting shed",
+      "presenter": "Ingrid Solberg, managing director",
+      "notes": "Five of us, two days. The aim is to leave with one choice we all hold, not a list of everything we might do."
+    },
+    {
+      "type": "agenda",
+      "id": "agenda",
+      "title": "Two days, five conversations",
+      "items": [
+        "Where we are",
+        "The three choices in front of us",
+        "The bets we make",
+        "What we stop doing",
+        "How we will know"
+      ],
+      "notes": "Day one is the first two; day two the last three. Phones go in the seed tray by the door."
+    },
+    {
+      "type": "section",
+      "id": "day-one",
+      "number": "1",
+      "title": "Where we are, and the choices in front of us",
+      "subtitle": "Thursday, March 16"
+    },
+    {
+      "type": "figures",
+      "id": "where-we-are",
+      "title": "We sold more plants, and kept less of each sale.",
+      "figures": [
+        {
+          "value": "$6.8M",
+          "label": "revenue in 2027",
+          "note": "Up 9% on 2026"
+        },
+        {
+          "value": "41%",
+          "label": "gross margin",
+          "note": "47% in 2025"
+        },
+        {
+          "value": "1.9M",
+          "label": "plants grown",
+          "note": "On 14 acres of beds and glass"
+        }
+      ],
+      "notes": "From the 2027 accounts, closed February 20, 2028. Margin fell because garden centres have paid the same wholesale prices for two years while peat-free compost, heating and wages all rose."
+    },
+    {
+      "type": "chart",
+      "id": "channels",
+      "title": "Online has doubled; wholesale has stood still.",
+      "kind": "bar",
+      "categories": [
+        "2025",
+        "2026",
+        "2027"
+      ],
+      "series": [
+        {
+          "label": "Wholesale to garden centres",
+          "values": [
+            4.4,
+            4.5,
+            4.5
+          ]
+        },
+        {
+          "label": "Online, to gardeners",
+          "values": [
+            0.7,
+            1.0,
+            1.4
+          ]
+        }
+      ],
+      "prefix": "$",
+      "unit": "M",
+      "takeaway": "Wholesale is still two thirds of revenue, at the lowest margin.",
+      "notes": "Revenue by channel, from the accounts. Planting contracts are the third channel, not drawn here: $0.6M, $0.74M and $0.9M. Totals: $5.7M in 2025, $6.24M in 2026 and $6.8M in 2027."
+    },
+    {
+      "type": "columns",
+      "id": "working",
+      "title": "Buyers come back; our costs ate the margin.",
+      "left": {
+        "heading": "What is working",
+        "points": [
+          "38% of online buyers order again within a year",
+          "The peat-free range sells out by June",
+          "Planting contracts pay on time, at 52% margin"
+        ]
+      },
+      "right": {
+        "heading": "What is not",
+        "points": [
+          "Garden centres have not taken a rise since 2025",
+          "Bedding plants use 18% of beds for 6% of margin",
+          "We drive 300 miles to deliver a $400 order"
+        ]
+      },
+      "notes": "The reorder rate is from the online shop's records for everyone who first bought in 2027. Bedding plants were $820,000 of revenue in 2027 at 20% gross margin: $164,000 of our $2.77M gross profit. The 300-mile run is real: two accounts on the coast, delivered weekly in season."
+    },
+    {
+      "type": "comparison",
+      "id": "choices",
+      "title": "Three ways to grow; we can fund one properly.",
+      "columns": [
+        "Wholesale",
+        "Online",
+        "Planting contracts"
+      ],
+      "rows": [
+        {
+          "label": "Revenue in 2027",
+          "cells": [
+            "$4.5M",
+            "$1.4M",
+            "$0.9M"
+          ]
+        },
+        {
+          "label": "Gross margin",
+          "cells": [
+            "36%",
+            "49%",
+            "52%"
+          ]
+        },
+        {
+          "label": "Growth since 2025",
+          "cells": [
+            "2%",
+            "100%",
+            "50%"
+          ]
+        },
+        {
+          "label": "What it needs",
+          "cells": [
+            "A price rise",
+            "A packing hall",
+            "Crews and a van"
+          ]
+        }
+      ],
+      "notes": "Three real choices, so three columns. Blended margin: 36% of $4.5M, 49% of $1.4M and 52% of $0.9M is $2.77M, 41% of $6.8M. The packing hall is $380,000; two crews and a van are $240,000 a year. Ask each person which they would choose before anyone argues for one."
+    },
+    {
+      "type": "section",
+      "id": "day-two",
+      "number": "2",
+      "title": "What we bet on, stop and measure",
+      "subtitle": "Friday, March 17"
+    },
+    {
+      "type": "statement",
+      "id": "the-choice",
+      "kicker": "What we propose",
+      "text": "Grow online, keep wholesale where it pays, and take planting work only within 40 miles.",
+      "support": "Every bet and every stop that follows comes from this one choice.",
+      "notes": "This is the proposal going in, not the decision. If the room chose differently on day one, change this slide before day two starts."
+    },
+    {
+      "type": "points",
+      "id": "bets",
+      "title": "Three bets for 2028, and what each costs us.",
+      "points": [
+        "A packing hall for 2,000 orders a week: $380,000",
+        "The peat-free range doubled, on the beds bedding frees",
+        "Wholesale prices up 8%, at the cost of some accounts"
+      ],
+      "notes": "Owners: the packing hall, Lucía Navarro; the peat-free range, from 60 plants to 120, Femi Adebayo; prices, Callum Fraser. The hall is paid for from cash, $520,000 at February 29, and a $250,000 equipment loan. We expect to lose up to 16 of our 186 garden centres to the price rise, which is why the measure allows for it."
+    },
+    {
+      "type": "columns",
+      "id": "stop",
+      "title": "What we stop doing, and what that frees.",
+      "left": {
+        "heading": "We stop",
+        "points": [
+          "Bedding plants, after this May",
+          "The Saturday market stall",
+          "Deliveries over 150 miles",
+          "Own-label potting for one retailer"
+        ]
+      },
+      "right": {
+        "heading": "It frees",
+        "points": [
+          "18% of our beds, for perennials",
+          "Two people every weekend",
+          "$61,000 a year in freight",
+          "A greenhouse, and our worst-paid work"
+        ]
+      },
+      "notes": "Stopping is the hardest part of the two days. We tell the garden centres that buy bedding from us by March 31, so they have a full year to find another grower."
+    },
+    {
+      "type": "comparison",
+      "id": "measures",
+      "title": "How we will know, by December 31, 2028.",
+      "columns": [
+        "Today",
+        "Target",
+        "Owner"
+      ],
+      "rows": [
+        {
+          "label": "Online revenue",
+          "cells": [
+            "$1.4M",
+            "$2.1M",
+            "Lucía Navarro"
+          ]
+        },
+        {
+          "label": "Online buyers who order again",
+          "cells": [
+            "38%",
+            "45%",
+            "Lucía Navarro"
+          ]
+        },
+        {
+          "label": "Gross margin",
+          "cells": [
+            "41%",
+            "45%",
+            "Thandiwe Moyo"
+          ]
+        },
+        {
+          "label": "Garden centres still buying",
+          "cells": [
+            "186",
+            "170 or more",
+            "Callum Fraser"
+          ]
+        }
+      ],
+      "notes": "Each owner reports their line at the monthly leadership meeting. If a measure is off track by June 15, we say so and change the bet, not the measure."
+    },
+    {
+      "type": "timeline",
+      "id": "next-90-days",
+      "title": "The next 90 days, so this plan is real by the summer.",
+      "steps": [
+        {
+          "when": "March 31",
+          "what": "Garden centres told",
+          "detail": "About bedding and the new prices"
+        },
+        {
+          "when": "April 28",
+          "what": "Packing hall quotes in",
+          "detail": "Three builders, fixed prices"
+        },
+        {
+          "when": "May 31",
+          "what": "Last bedding plants sold",
+          "detail": "Beds cleared for perennials"
+        },
+        {
+          "when": "June 15",
+          "what": "First review of the measures",
+          "detail": "All five of us, half a day"
+        }
+      ],
+      "notes": "Owners: Callum Fraser for the garden centres, Lucía Navarro for the hall, Femi Adebayo for the beds, Ingrid Solberg for the review."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "We leave with one choice, three bets and four things we stop.",
+      "contact": "Notes from both days go to everyone at Bramblecote by March 24.",
+      "notes": "Before anyone leaves, read the choice aloud and ask each person whether they can hold it in front of their team. A quiet no now is cheaper than one in June."
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "title": "Larchmere: spring launch",
+  "description": "For a founder or product lead launching a product on stage: the problem in one story, the reveal, three moments on screen, the price and when it ships, and what the room does next.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "opening",
+      "kicker": "Spring launch · Chicago · March 9, 2027",
+      "title": "Larchmere spring launch",
+      "subtitle": "One new thing for independent jewellers, and it starts at the counter.",
+      "presenter": "Noor Haddad, founder",
+      "notes": "Walk on to this slide and say nothing about the product yet. Thank the room, say who you are in one sentence, and go straight into the story. The product's name stays off the screen until the reveal, so the room hears the problem before the answer."
+    },
+    {
+      "type": "statement",
+      "id": "the-story",
+      "kicker": "A Tuesday in October, at our own counter",
+      "text": "A woman left her mother's ring with us for a new shank. When she came back, she said the diamond was smaller.",
+      "support": "We were sure it was the same stone. We could not prove it.",
+      "notes": "Tell it slowly: this is the whole talk in one minute. Before Larchmere, I ran the counter at my family's shop. The ring came in on a Tuesday, went to the bench on the Thursday and came back eleven days later. We refunded the repair and paid for an independent appraisal, $1,240 in all, and she never came back. Replace this with your own story, told as it happened, and ask permission of anyone in it."
+    },
+    {
+      "type": "columns",
+      "id": "the-envelope",
+      "title": "The envelope could not say what came in",
+      "left": {
+        "heading": "What the envelope said",
+        "points": ["‘YG ring, 1 stone, new shank’", "A signature in pencil", "Nothing else"]
+      },
+      "right": {
+        "heading": "What would have settled it",
+        "points": ["A photograph, taken in front of her", "The stone, measured: 5.2 mm", "Her signature beside both"]
+      },
+      "notes": "This is the problem in one picture. The record of what came in is made in a hurry, on paper, and then leaves the customer's sight. YG is the bench's shorthand for yellow gold. Everything after this slide is about that one moment at the counter."
+    },
+    {
+      "type": "figures",
+      "id": "how-often",
+      "title": "It is common, and it costs more than the repair",
+      "figures": [
+        { "value": "26%", "label": "of shops had a disputed repair in 2026", "note": "81 of 312 shops surveyed" },
+        { "value": "$1,860", "label": "median cost of settling one", "note": "refund, appraisal and goodwill" },
+        { "value": "6", "label": "calls a day asking if a repair is ready", "note": "median shop" }
+      ],
+      "notes": "From our survey of 312 independent jewellers in the US and Canada, January 2027. 81 of the 312 had at least one disputed repair in 2026, which is 26%. The $1,860 is the median of what those 81 said settling one cost them; the median repair in the same survey was billed at $145. The six calls a day is the median across all 312 shops. Replace these with your own research, and say where each figure comes from."
+    },
+    {
+      "type": "statement",
+      "id": "the-reveal",
+      "kicker": "Today",
+      "text": "Larchmere Intake",
+      "support": "A record of every repair, made at the counter, that follows the piece to the bench and back. In every Larchmere shop from tonight.",
+      "notes": "Pause before you move to this slide, and again after it. Say the name once, then the sentence, then: ‘Let me show you the three moments it is for.’"
+    },
+    {
+      "type": "image",
+      "id": "at-the-counter",
+      "title": "At the counter, photographed and signed for",
+      "placeholder": "[Screenshot: the intake screen, with four photographs of a ring, the stone measured at 5.2 mm and the customer's signature]",
+      "caption": "Four photographs on the shop's tablet, each stone measured, and a signature on the glass. About two minutes.",
+      "notes": "Demonstrate it live if there is a tablet on the lectern; otherwise use the screenshot. Do it in real time and let the room watch the clock: the median intake in the pilot took 2 minutes 10 seconds. The customer has a copy by text before she leaves the counter."
+    },
+    {
+      "type": "image",
+      "id": "on-the-bench",
+      "title": "On the bench, the jeweller sees what came in",
+      "placeholder": "[Screenshot: the bench view of one job, the counter's photographs beside the work order]",
+      "caption": "The work order opens with the counter's photographs and measurements, so the bench checks the piece before touching it.",
+      "notes": "This is where the envelope used to fail: the piece changes hands, and the record stays at the front of the shop. Show a jeweller opening the job and comparing the stone with its photograph. If the bench finds something the counter missed, a worn claw, say, it is added to the record and the customer is told the same day."
+    },
+    {
+      "type": "image",
+      "id": "at-collection",
+      "title": "At collection, the customer sees before and after",
+      "placeholder": "[Screenshot: the collection screen, with before and after photographs side by side and a space for a second signature]",
+      "caption": "A text when the piece is ready, the two sets of photographs side by side, and a second signature. The record stays on her account.",
+      "notes": "End the demonstration here. The text goes the moment the bench marks the job done, which is why the calls asking whether a repair is ready fell in the pilot."
+    },
+    {
+      "type": "figures",
+      "id": "the-pilot",
+      "title": "Thirty-eight shops used it for five months before today",
+      "figures": [
+        { "value": "4,120", "label": "repairs taken in", "note": "October 2026 to February 2027" },
+        { "value": "2 min", "label": "median time to take a piece in", "note": "2 min 10 s, across all 4,120" },
+        { "value": "2", "label": "calls a day asking if a repair is ready", "note": "down from 6, median shop" }
+      ],
+      "notes": "The pilot's own figures, from the 38 shops' Larchmere accounts and their phone logs, October 1, 2026 to February 28, 2027. Three repairs were disputed during the pilot, and the photographs settled all three. Use your own pilot or beta figures here, or leave the slide out."
+    },
+    {
+      "type": "quote",
+      "id": "in-their-words",
+      "quote": "[A pilot jeweller's words about the first month, with their permission]",
+      "source": "[Name, role, shop and city]",
+      "notes": "Use the words of a jeweller from your pilot, exactly as they said or wrote them, and only with their written permission. If you have none yet, leave this slide out rather than paraphrase anyone."
+    },
+    {
+      "type": "pricing",
+      "id": "price",
+      "title": "Included for Larchmere shops, and $49 a month on its own",
+      "plans": [
+        {
+          "name": "With Larchmere Counter",
+          "price": "Included",
+          "period": "in every Counter plan, from tonight",
+          "points": ["Unlimited intakes", "Texts and email to customers", "Records kept for seven years"]
+        },
+        {
+          "name": "Intake on its own",
+          "price": "$49",
+          "period": "a month per shop, or $490 a year",
+          "points": ["Works beside the till you have", "The same counter, bench and collection", "Your open repairs imported free"]
+        }
+      ],
+      "notes": "$490 a year is ten months' price for twelve. Say the price plainly, once, and do not do the arithmetic for the room."
+    },
+    {
+      "type": "timeline",
+      "id": "availability",
+      "title": "Who can have it, and when",
+      "steps": [
+        { "when": "Tonight", "what": "Larchmere shops", "detail": "Every Counter plan, in the US and Canada" },
+        { "when": "April 13, 2027", "what": "Any till", "detail": "Intake on its own, $49 a month" },
+        { "when": "June 2027", "what": "UK and Ireland", "detail": "Priced in pounds and euros" },
+        { "when": "Autumn 2027", "what": "Valuations", "detail": "For insurance, from the same record" }
+      ],
+      "notes": "Only show dates the team has agreed in writing. The autumn item is a plan, not a date, and say it that way."
+    },
+    {
+      "type": "points",
+      "id": "next",
+      "title": "Three things to do before you leave Chicago",
+      "points": ["Larchmere shops: turn it on in Settings, then Intake", "Any other till: join the April list on our site", "See it take in a real ring at stand 1140, until Thursday"],
+      "notes": "Say each one as an instruction. Two of the bench team are on the stand with a tray of rings to take in, until the show closes on Thursday, March 11."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Take tomorrow's first repair with it.",
+      "contact": "Noor Haddad · noor@larchmere.example.com · larchmere.example.com/intake",
+      "notes": "Leave this slide up through the applause and any questions."
+    }
+  ]
+}

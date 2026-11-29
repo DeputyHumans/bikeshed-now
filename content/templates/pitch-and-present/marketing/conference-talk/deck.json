@@ -1,0 +1,127 @@
+{
+  "title": "Fennimore & Daughters: why sofas come back",
+  "description": "For a practitioner speaking at an industry conference: a question worth the room's time, the evidence, the turn that changes the answer, three takeaways and where to read more.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "opening",
+      "kicker": "Furniture retail conference · Denver · April 21, 2027",
+      "title": "Why do one in nine sofas come back?",
+      "subtitle": "What 2,840 returns told us, once we stopped reading the form",
+      "presenter": "Aiyana Moreau, head of customer operations, Fennimore & Daughters",
+      "notes": "Open with the question and nothing else. Ask the room to raise a hand if more than one in ten of their large items comes back. Most hands go up, and that is the room's reason to listen for the next twenty minutes."
+    },
+    {
+      "type": "figures",
+      "id": "the-cost",
+      "title": "Every returned sofa costs us more than we made selling it",
+      "figures": [
+        { "value": "2,840", "label": "sofas came back in 2026", "note": "of 25,560 delivered" },
+        { "value": "$436", "label": "average cost of one return", "note": "collection, cleaning, resale discount" },
+        { "value": "$1.24M", "label": "the year's returns, all in", "note": "2,840 × $436 = $1,238,240" }
+      ],
+      "notes": "From our own delivery and returns records for 2026. 2,840 of 25,560 is 11.1%, one in nine. Our average margin on a sofa is $390, so a return costs more than the sale made. That is why two of us spent eleven weeks on this."
+    },
+    {
+      "type": "chart",
+      "id": "what-the-form-said",
+      "title": "Asked why, most customers said they had changed their mind",
+      "categories": ["Changed mind", "Colour", "Too big", "Comfort", "Damaged"],
+      "series": [{ "label": "Reason ticked on the return form, 2026", "values": [1164, 653, 398, 341, 284] }],
+      "takeaway": "41% said they had changed their mind, which is not a reason anyone can fix.",
+      "notes": "The five boxes on our return form, as customers ticked them, for all 2,840 returns: 1,164 is 41%, 653 is 23%, 398 is 14%, 341 is 12% and 284 is 10%. For three years we treated this chart as the answer, and spent our effort on colour swatches."
+    },
+    {
+      "type": "statement",
+      "id": "the-notes",
+      "text": "So we read every driver's note and looked at every photograph.",
+      "support": "Two of us, eleven weeks, 2,840 returns. Each coded by both of us, and argued over where we differed.",
+      "notes": "Our drivers write a short note at every collection and photograph the sofa where it stands, or where it stopped. Nobody had read them in bulk. We wrote our list of fourteen reasons before we read a single note, so we could not invent a category to suit what we found. Our two codes differed 212 times, and we talked each one through."
+    },
+    {
+      "type": "quote",
+      "id": "a-drivers-note",
+      "quote": "[A driver's note from one return, word for word, with the driver's permission]",
+      "source": "[The driver's first name, and the date of the collection]",
+      "notes": "Use one real note, exactly as written, spelling and all, with the driver's permission. Choose an ordinary one, not the funniest. The room should recognise it from their own vans."
+    },
+    {
+      "type": "statement",
+      "id": "the-turn",
+      "kicker": "The turn",
+      "text": "37% of the sofas that came back never got through the front door.",
+      "support": "The form had no box for it, so customers ticked ‘changed my mind’.",
+      "notes": "1,051 of 2,840 returns, 37%. In the drivers' notes and photographs these sofas stopped at a door, a turning stair, a lift or the corner of a hall, and the customer sent them back from the doorstep. Pause here, and let the room do the arithmetic for their own business."
+    },
+    {
+      "type": "comparison",
+      "id": "form-and-notes",
+      "title": "What the form said, beside what the drivers saw",
+      "columns": ["Return form", "Drivers' notes"],
+      "rows": [
+        { "label": "Would not fit the way in", "cells": ["No box", "1,051"] },
+        { "label": "Changed my mind, or unclear", "cells": ["1,164", "262"] },
+        { "label": "Colour", "cells": ["653", "590"] },
+        { "label": "Comfort", "cells": ["341", "412"] },
+        { "label": "Too big for the room", "cells": ["398", "241"] },
+        { "label": "Damaged", "cells": ["284", "284"] }
+      ],
+      "notes": "Both columns count the same 2,840 returns, each once; our fourteen codes are rolled up into these six rows. Damage matches exactly, because the driver records it at collection either way. Comfort rises, because some sofas that did go in were sent back after a night on them, and the form called that a change of mind too."
+    },
+    {
+      "type": "chart",
+      "id": "where-they-stopped",
+      "title": "Most of them stuck on a turning stair, not a narrow door",
+      "categories": ["Stair turn", "Front door", "Lift", "Hall corner"],
+      "series": [{ "label": "Returns that would not fit the way in, by where they stopped", "values": [448, 302, 167, 134] }],
+      "takeaway": "Customers measure the room. Nobody measures the turn of the stair.",
+      "notes": "Of the 1,051 that would not fit: 448 stopped at a turning stair, 302 at the front door, 167 at a lift and 134 at a corner in a hall. A sofa that clears a door straight on can still jam where a stair turns, because it has to be tipped on end, and its diagonal is what matters there."
+    },
+    {
+      "type": "columns",
+      "id": "what-we-changed",
+      "title": "In January we started asking about the way in, not the room",
+      "left": {
+        "heading": "At checkout",
+        "points": ["Two measurements: door and stair", "A drawing of where to measure", "A warning if it will not fit"]
+      },
+      "right": {
+        "heading": "Before we make it",
+        "points": ["A five-minute call, on video", "Feet and back that come off", "A smaller model, if it helps"]
+      },
+      "notes": "The checkout asks for the narrowest door and the width of the stair at its turn, with a drawing of where to put the tape. If the numbers say the sofa will not go in, the page says so and suggests the models that will. Every order over $2,000 is offered a video call, in which the customer walks us from the street to the room."
+    },
+    {
+      "type": "figures",
+      "id": "first-quarter",
+      "title": "In the first quarter, returns fell by a third",
+      "figures": [
+        { "value": "11.1%", "label": "of sofas came back in 2026", "note": "2,840 of 25,560" },
+        { "value": "7.4%", "label": "came back from January to March", "note": "457 of 6,180, in 2027" },
+        { "value": "312", "label": "orders changed before we made them", "note": "to a model that fits" }
+      ],
+      "notes": "One quarter is not a year, and the first quarter is usually our quietest for returns, so treat the third as a first reading, not a result. 457 of 6,180 is 7.4%, and 11.1% to 7.4% is a fall of a third. The 312 are orders where the checkout warned that the sofa would not fit and the customer chose another model."
+    },
+    {
+      "type": "points",
+      "id": "takeaways",
+      "title": "Three things I would tell anyone who delivers furniture",
+      "points": ["A return form only finds the reasons it lists", "The people at the door know why. Read their notes", "Ask about the way in, not the room"],
+      "notes": "Say each one and stop. If there is time for one more story, tell the one about the stair."
+    },
+    {
+      "type": "points",
+      "id": "read-more",
+      "title": "Everything we used is yours to copy",
+      "points": ["Our fourteen reasons, each with an example", "The checkout drawing, to print", "The figures by month, as a spreadsheet", "All three at fennimore.example.com/returns-study"],
+      "notes": "The list of reasons is the most useful of the three. Write yours before you read a single note, or you will find what you expected to find."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Read one week of your drivers' notes, and tell me what you find.",
+      "contact": "Aiyana Moreau · aiyana@fennimore.example.com · fennimore.example.com/returns-study",
+      "notes": "Leave this up for questions. If nobody asks one, ask the room how many of them have a box on their return form for ‘would not fit the way in’."
+    }
+  ]
+}

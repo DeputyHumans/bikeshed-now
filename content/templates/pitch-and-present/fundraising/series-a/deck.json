@@ -1,0 +1,360 @@
+{
+  "title": "Riserline: Series A",
+  "description": "For investors deciding on a Series A, led by the metrics: growth, retention by cohort, unit economics, how the team and sales scale, the plan for the round and a use of funds that adds up.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Series A · April 2027",
+      "title": "Riserline",
+      "subtitle": "Inspection software for fire-protection contractors",
+      "presenter": "Ifeoma Chukwu, co-founder and CEO · ifeoma@riserline.example.com",
+      "notes": "One sentence on who you are, then straight to the numbers. An investor at this stage has read the summary before the meeting and has come to test it."
+    },
+    {
+      "type": "statement",
+      "id": "summary",
+      "text": "212 fire-protection contractors schedule, run and file their inspections in Riserline.",
+      "support": "We are raising $16M to take annual recurring revenue from $4.2M to $14M by December 2028.",
+      "notes": "Contractors inspect the sprinklers, alarms and extinguishers in commercial buildings on a schedule the fire code sets, and file each report with the local fire marshal. Riserline is the app the technician carries and the screen the office schedules from. At March 31, 2027 it covers 58,300 buildings. The market: about 8,600 contractors in the US do this work, by a trade association's 2026 census; at our average of $19,800 a year that is about $170M."
+    },
+    {
+      "type": "figures",
+      "id": "where-we-are",
+      "title": "$4.2M in recurring revenue, two and a half times a year ago.",
+      "figures": [
+        {
+          "value": "$4.2M",
+          "label": "annual recurring revenue",
+          "note": "March 31, 2027"
+        },
+        {
+          "value": "2.5×",
+          "label": "growth in a year",
+          "note": "From $1.68M, March 31, 2026"
+        },
+        {
+          "value": "124%",
+          "label": "net revenue retention",
+          "note": "Trailing 12 months"
+        },
+        {
+          "value": "212",
+          "label": "contractors paying",
+          "note": "6 have left since 2024"
+        }
+      ],
+      "notes": "All from our billing system at March 31, 2027; the appendix says how each is counted. 124% means the contractors we had a year ago now pay us 24% more, after those who left. Of 218 contractors ever signed, 6 have left, 4 of them because they were bought by a contractor on other software."
+    },
+    {
+      "type": "chart",
+      "id": "growth",
+      "title": "Recurring revenue has grown every quarter for two years.",
+      "kind": "bar",
+      "categories": [
+        "Q1 ’25",
+        "Q2 ’25",
+        "Q3 ’25",
+        "Q4 ’25",
+        "Q1 ’26",
+        "Q2 ’26",
+        "Q3 ’26",
+        "Q4 ’26",
+        "Q1 ’27"
+      ],
+      "series": [
+        {
+          "label": "Annual recurring revenue at quarter end, $M",
+          "values": [
+            0.62,
+            0.81,
+            1.04,
+            1.33,
+            1.68,
+            2.12,
+            2.66,
+            3.36,
+            4.2
+          ]
+        }
+      ],
+      "prefix": "$",
+      "unit": "M",
+      "takeaway": "New contractors brought $2.12M of the last year's $2.52M.",
+      "notes": "Annual recurring revenue at each quarter's end, from our billing system. Of the last year's $2.52M of growth, existing contractors brought $1.68M × 24%, which is $0.40M; the other $2.12M is the 125 contractors who joined from April 2026 to March 2027."
+    },
+    {
+      "type": "comparison",
+      "id": "cohorts",
+      "title": "Every cohort pays a quarter more after its first year.",
+      "columns": [
+        "First month",
+        "Month 6",
+        "Month 12",
+        "Month 24"
+      ],
+      "rows": [
+        {
+          "label": "2024, 20 contractors",
+          "cells": [
+            "100%",
+            "112%",
+            "126%",
+            "152%"
+          ]
+        },
+        {
+          "label": "2025 H1, 22 contractors",
+          "cells": [
+            "100%",
+            "113%",
+            "125%",
+            "Not yet"
+          ]
+        },
+        {
+          "label": "2025 H2, 31 contractors",
+          "cells": [
+            "100%",
+            "114%",
+            "127%",
+            "Not yet"
+          ]
+        },
+        {
+          "label": "2026 H1, 45 contractors",
+          "cells": [
+            "100%",
+            "116%",
+            "Not yet",
+            "Not yet"
+          ]
+        }
+      ],
+      "notes": "Each row is the revenue from the contractors who joined in that period, as a share of their first month's revenue, after any who left. The 2024 cohort pays half as much again after two years. Cohorts are from our billing system at March 31, 2027; the 62 contractors of 2026 H2 and the 38 of Q1 2027 are too new to show. Revenue grows because contractors bring more buildings, never because we raise the price."
+    },
+    {
+      "type": "figures",
+      "id": "unit-economics",
+      "title": "Payback on a new contractor fell from 20 months to 14.",
+      "figures": [
+        {
+          "value": "78%",
+          "label": "gross margin",
+          "note": "Q1 2027; 71% a year earlier"
+        },
+        {
+          "value": "$14,700",
+          "label": "to win a contractor",
+          "note": "Sales and marketing cost per contractor won"
+        },
+        {
+          "value": "14",
+          "label": "months to pay that back",
+          "note": "20 months a year earlier"
+        }
+      ],
+      "notes": "Payback is the cost to win divided by a new contractor's first monthly margin. Its first contract averages $16,200 a year, $1,350 a month, which at 78% is $1,053; $14,700 divided by $1,053 is 14.0 months. A year earlier: $16,300 to win, a $13,800 first contract and 71% margin, which is 20 months. Margin rose as reports moved off paper and hosting moved to reserved capacity."
+    },
+    {
+      "type": "columns",
+      "id": "expansion",
+      "title": "Contractors start small and bring the rest over.",
+      "left": {
+        "heading": "How a contractor starts",
+        "points": [
+          "Sprinkler and alarm inspections first",
+          "$6 a building a month, every inspection type",
+          "Live in nine days, median"
+        ]
+      },
+      "right": {
+        "heading": "Why each one pays more",
+        "points": [
+          "It moves its other buildings within 18 months",
+          "It wins new contracts with cleaner reports",
+          "It adds offices as it opens them"
+        ]
+      },
+      "notes": "A new contractor starts with 225 buildings on average, $16,200 a year. The average across all 212 is 275 buildings, $19,800 a year. The price has not changed since launch, so all of the 124% comes from buildings."
+    },
+    {
+      "type": "comparison",
+      "id": "go-to-market",
+      "title": "Four reps won 38 contractors last quarter; the plan needs 16.",
+      "columns": [
+        "Q1 2027",
+        "Q4 2028, plan"
+      ],
+      "rows": [
+        {
+          "label": "Ramped account executives",
+          "cells": [
+            "4",
+            "16"
+          ]
+        },
+        {
+          "label": "Contractors won a quarter",
+          "cells": [
+            "38",
+            "104"
+          ]
+        },
+        {
+          "label": "Won per ramped rep a quarter",
+          "cells": [
+            "9.5",
+            "6.5"
+          ]
+        },
+        {
+          "label": "States with a field rep",
+          "cells": [
+            "9",
+            "24"
+          ]
+        }
+      ],
+      "notes": "The plan assumes each rep closes about a third fewer contractors than today's four, because the next contractors are further from our first states and less likely to have heard of us. A rep takes four months to ramp, so reps hired after August 2028 count from 2029."
+    },
+    {
+      "type": "team",
+      "id": "team",
+      "title": "We have run inspections, built field software and sold it.",
+      "people": [
+        {
+          "name": "Ifeoma Chukwu",
+          "role": "CEO",
+          "note": "Nine years running inspections at a regional contractor"
+        },
+        {
+          "name": "Mateus Albuquerque",
+          "role": "CTO",
+          "note": "Built offline field apps for a water utility"
+        },
+        {
+          "name": "Hana Kobayashi",
+          "role": "VP of sales",
+          "note": "Grew a trades software sales team from 3 to 40"
+        },
+        {
+          "name": "Soraya Haddad",
+          "role": "Finance and operations",
+          "note": "Controller at two software companies through Series B"
+        }
+      ],
+      "notes": "41 people today. The round hires a VP of customer success and a VP of marketing first; both searches start the week it closes."
+    },
+    {
+      "type": "chart",
+      "id": "headcount",
+      "title": "41 people today, 96 by the end of 2028.",
+      "kind": "bar",
+      "categories": [
+        "Engineering",
+        "Sales",
+        "Success",
+        "Operations"
+      ],
+      "series": [
+        {
+          "label": "Today",
+          "values": [
+            15,
+            11,
+            8,
+            7
+          ]
+        },
+        {
+          "label": "End of 2028",
+          "values": [
+            30,
+            34,
+            20,
+            12
+          ]
+        }
+      ],
+      "takeaway": "Of the 55 people we add, 35 sell to or support contractors.",
+      "notes": "Sales includes marketing; engineering includes product and design; operations includes finance and people. On the way, 72 people at the end of 2027: 24 in engineering, 24 in sales, 14 in customer success and 10 in operations."
+    },
+    {
+      "type": "timeline",
+      "id": "plan",
+      "title": "Our plan: $14M in recurring revenue by December 2028.",
+      "steps": [
+        {
+          "when": "Q3 2027",
+          "what": "16 states with a field rep",
+          "detail": "8 account executives ramped"
+        },
+        {
+          "when": "Q4 2027",
+          "what": "$7.5M recurring revenue",
+          "detail": "72 people"
+        },
+        {
+          "when": "Q2 2028",
+          "what": "Reports filed straight to fire marshals",
+          "detail": "In the 12 states that accept them online"
+        },
+        {
+          "when": "Q4 2028",
+          "what": "$14M recurring revenue",
+          "detail": "96 people, 12 months of cash left"
+        }
+      ],
+      "notes": "Each step is in the operating model in the data room, with its assumptions on one sheet. Cash after the round is $19.1M: $3.1M today and $16M raised. Planned net burn from April 2027 to December 2028 is $11.8M, which leaves $7.3M, 12 months at December 2028's planned burn of $610,000 a month."
+    },
+    {
+      "type": "figures",
+      "id": "use-of-funds",
+      "title": "We are raising $16M, mostly to win and keep contractors.",
+      "figures": [
+        {
+          "value": "45%",
+          "label": "Sales and marketing",
+          "note": "$7,200,000"
+        },
+        {
+          "value": "35%",
+          "label": "Product and engineering",
+          "note": "$5,600,000"
+        },
+        {
+          "value": "12%",
+          "label": "Customer success",
+          "note": "$1,920,000"
+        },
+        {
+          "value": "8%",
+          "label": "Finance and operations",
+          "note": "$1,280,000"
+        }
+      ],
+      "notes": "The four add up to $16,000,000. Sales, marketing and customer success together are 57%, which is where the headcount grows."
+    },
+    {
+      "type": "close",
+      "id": "ask",
+      "ask": "$16M to take Riserline from $4.2M to $14M in recurring revenue.",
+      "contact": "Ifeoma Chukwu · ifeoma@riserline.example.com",
+      "notes": "Say what you want from this meeting: a partner meeting, or a term sheet by a date. Leave the room with the next step agreed."
+    },
+    {
+      "type": "appendix",
+      "id": "definitions",
+      "title": "How we count each figure",
+      "points": [
+        "Recurring revenue: contracted monthly fees × 12",
+        "Retention: revenue now from a year-ago base",
+        "Cost to win: sales and marketing ÷ contractors won",
+        "Payback: cost to win ÷ first monthly gross margin",
+        "Gross margin: after hosting, support and payment fees"
+      ],
+      "notes": "Every figure is from our billing system and the monthly finance close, the last at March 31, 2027. Nothing is annualised from a part month or adjusted."
+    }
+  ]
+}

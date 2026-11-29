@@ -1,0 +1,300 @@
+{
+  "title": "Aisle Nine: seed round",
+  "description": "For investors deciding whether to take a meeting: twelve slides in the order they expect, from the problem to the ask.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Seed round · December 2026",
+      "title": "Aisle Nine",
+      "subtitle": "Daily ordering for independent grocers: order what will sell, and stop throwing away what won't.",
+      "presenter": "Ana Ruiz, co-founder and CEO · ana@aislenine.example.com",
+      "notes": "Say who you are and what Aisle Nine does in one breath, then move on. The next slide carries the argument."
+    },
+    {
+      "type": "figures",
+      "id": "problem",
+      "title": "Grocers order fresh food by guesswork, and pay for it twice.",
+      "figures": [
+        {
+          "value": "$41,000",
+          "label": "of fresh food spoiled a year at a two-store grocer",
+          "note": "Waste logs, median of 64 grocers"
+        },
+        {
+          "value": "1 in 12",
+          "label": "shelf checks finds a best-seller out of stock",
+          "note": "Shelf checks at 18 of those stores"
+        },
+        {
+          "value": "6 hours",
+          "label": "a week a manager spends writing orders",
+          "note": "Interviews with the 64 grocers"
+        }
+      ],
+      "notes": "From our interviews and till data with 64 grocers, June to October 2026. The $41,000 is spoiled produce, dairy and bakery at a typical two-store grocer. They pay twice: once in food thrown away, again in sales lost to an empty shelf. Pause on the second number, because a shopper who finds the shelf empty may not come back."
+    },
+    {
+      "type": "timeline",
+      "id": "how-it-works",
+      "title": "Each morning the order writes itself, and the manager sends it.",
+      "steps": [
+        {
+          "when": "Overnight",
+          "what": "Reads the till",
+          "detail": "Sales by item and hour, from the till the store already uses"
+        },
+        {
+          "when": "By 5:30",
+          "what": "Forecasts each item",
+          "detail": "Day by day, with the weather, holidays and local events"
+        },
+        {
+          "when": "6:00",
+          "what": "Drafts the order",
+          "detail": "One per supplier, waiting for the manager"
+        },
+        {
+          "when": "On approval",
+          "what": "Sends it",
+          "detail": "To every supplier at once"
+        }
+      ],
+      "notes": "The manager stays in charge: nothing is sent until they approve it, and they can change any line. Most change two or three lines a morning, and the forecast learns from what they change."
+    },
+    {
+      "type": "points",
+      "id": "why-now",
+      "title": "Three changes since 2021 make this cheap enough for a single store.",
+      "points": [
+        "58% of independent grocers use a cloud till, up from 11%",
+        "The four largest regional wholesalers take orders by API",
+        "A daily forecast of 3,000 items costs us $0.40 a store"
+      ],
+      "notes": "Till adoption: our survey of 210 stores, September 2026, against a trade association's technology survey of 2021. The wholesalers opened ordering to partners in 2025. The forecast cost is our cloud bill for November divided by the stores we forecast for. Four years ago each of these would have needed a project of its own."
+    },
+    {
+      "type": "figures",
+      "id": "market",
+      "title": "38,000 independent grocery stores in the US, at $3,600 a store a year.",
+      "figures": [
+        {
+          "value": "$136.8M",
+          "label": "Every independent store",
+          "note": "38,000 stores × $3,600"
+        },
+        {
+          "value": "$75.6M",
+          "label": "On a till we connect to",
+          "note": "21,000 stores × $3,600"
+        },
+        {
+          "value": "$5.4M",
+          "label": "Our goal for 2028",
+          "note": "1,500 stores × $3,600"
+        }
+      ],
+      "notes": "Store count from a trade association's 2025 census. $3,600 is our list price of $300 a month. We count stores, never shoppers or grocery spend, so every figure here is a number of stores times our price."
+    },
+    {
+      "type": "image",
+      "id": "product",
+      "title": "The morning order, ready for the manager at 6:00.",
+      "placeholder": "[Screenshot: tomorrow's order for one supplier, with on hand, forecast and order for each item]",
+      "caption": "Each line shows what is on hand, the forecast and the order, with a note where something unusual drove it.",
+      "notes": "Use a real screen from a real store, with the store's permission, or a clean demo account. Point at one line that tells a story: strawberries ordered up for a warm weekend, or the sourdough that sold out by 2 pm."
+    },
+    {
+      "type": "chart",
+      "id": "traction",
+      "title": "46 stores pay us today, every one of them from a pilot that converted.",
+      "kind": "bar",
+      "categories": [
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov"
+      ],
+      "series": [
+        {
+          "label": "Monthly recurring revenue, US dollars, 2026",
+          "values": [
+            4200,
+            5700,
+            7500,
+            9300,
+            11400,
+            13800
+          ]
+        }
+      ],
+      "prefix": "$",
+      "takeaway": "46 of 65 pilots converted; none has left; waste fell 23%.",
+      "notes": "Monthly recurring revenue at each month's end, from our billing system: November is 46 stores at $300. 71% of pilots converted, 46 of 65. The 23% is the median fall in fresh waste by value, the first 90 days against the 90 before, across the 31 stores with 90 days of data."
+    },
+    {
+      "type": "columns",
+      "id": "business-model",
+      "title": "A monthly subscription per store, paid back in under five months.",
+      "left": {
+        "heading": "What a store pays",
+        "points": [
+          "$300 a month, one to four stores",
+          "$260 a month, five stores or more",
+          "Set-up and till connection free"
+        ]
+      },
+      "right": {
+        "heading": "What a store is worth to us",
+        "points": [
+          "82% gross margin",
+          "$1,100 to win a store",
+          "4.5 months to pay that back"
+        ]
+      },
+      "notes": "Unit economics are November's. A store brings $300 a month at 82% gross margin, which is $246 a month; $1,100 divided by $246 is 4.5 months."
+    },
+    {
+      "type": "comparison",
+      "id": "competition",
+      "title": "Each alternative is slow, costly or blind to fresh food.",
+      "columns": [
+        "Aisle Nine",
+        "Spreadsheets",
+        "Enterprise suites",
+        "Till add-ons"
+      ],
+      "rows": [
+        {
+          "label": "Forecasts fresh food daily",
+          "cells": [
+            "Yes",
+            "No",
+            "Yes",
+            "No"
+          ]
+        },
+        {
+          "label": "Drafts each order",
+          "cells": [
+            "Yes",
+            "By hand",
+            "Yes",
+            "Partly"
+          ]
+        },
+        {
+          "label": "Running in a day",
+          "cells": [
+            "Yes",
+            "Yes",
+            "3 to 6 months",
+            "Yes"
+          ]
+        },
+        {
+          "label": "Price per store, a month",
+          "cells": [
+            "$300",
+            "Staff time",
+            "$2,000 or more",
+            "$60 to $150"
+          ]
+        }
+      ],
+      "notes": "Prices are published list prices, or what grocers we interviewed were quoted, as of November 2026. Describe each fairly: enterprise suites forecast well, and are built and priced for chains of fifty stores or more. Till add-ons count stock well and stop there."
+    },
+    {
+      "type": "team",
+      "id": "team",
+      "title": "We have ordered for grocers, forecast for them and sold to them.",
+      "people": [
+        {
+          "name": "Ana Ruiz",
+          "role": "CEO",
+          "note": "Ran ordering for an eight-store grocer for six years"
+        },
+        {
+          "name": "Sam Okafor",
+          "role": "CTO",
+          "note": "Built demand forecasting at a grocery delivery company"
+        },
+        {
+          "name": "Lee Park",
+          "role": "Sales",
+          "note": "Sold till systems to 300 independent retailers"
+        }
+      ],
+      "notes": "Six people today. Advisors: a former head of fresh at a regional chain, and the owner of a three-store co-op."
+    },
+    {
+      "type": "comparison",
+      "id": "financials",
+      "title": "The plan: 400 stores by the end of 2027, and 1,500 by the end of 2028.",
+      "columns": [
+        "2026, expected",
+        "2027, plan",
+        "2028, plan"
+      ],
+      "rows": [
+        {
+          "label": "Paying stores",
+          "cells": [
+            "60",
+            "400",
+            "1,500"
+          ]
+        },
+        {
+          "label": "Annual recurring revenue",
+          "cells": [
+            "$216,000",
+            "$1,440,000",
+            "$5,400,000"
+          ]
+        },
+        {
+          "label": "Net burn in the year",
+          "cells": [
+            "$740,000",
+            "$1,650,000",
+            "$1,100,000"
+          ]
+        },
+        {
+          "label": "People",
+          "cells": [
+            "6",
+            "14",
+            "24"
+          ]
+        }
+      ],
+      "notes": "Annual recurring revenue is stores × $3,600. 2026 is November's 46 paying stores plus the 14 pilots signed to start paying in December. Burn falls in 2028 because revenue grows faster than the team."
+    },
+    {
+      "type": "columns",
+      "id": "ask",
+      "title": "We are raising $2.5M to reach 400 stores by December 2027.",
+      "left": {
+        "heading": "What it buys",
+        "points": [
+          "400 paying stores, $1.44M in recurring revenue",
+          "Ordering through all four regional wholesalers",
+          "Nine months of runway left at the end of 2027"
+        ]
+      },
+      "right": {
+        "heading": "Use of funds",
+        "points": [
+          "Product and forecasting: $1,125,000, 45%",
+          "Sales and onboarding: $875,000, 35%",
+          "Operations and support: $500,000, 20%"
+        ]
+      },
+      "notes": "The three uses add up to $2.5M. Runway: $2.5M less 2027's net burn of $1.65M leaves $850,000, nine months at 2028's planned burn of $1.1M a year. End with the contact on the title slide: Ana Ruiz, ana@aislenine.example.com, example.com/aisle-nine."
+    }
+  ]
+}

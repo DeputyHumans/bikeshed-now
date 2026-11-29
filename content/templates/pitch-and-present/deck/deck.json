@@ -1,0 +1,156 @@
+{
+  "title": "Smaller releases, fewer surprises",
+  "description": "For any audience you present to: fifteen 16:9 slides that show each main kind, from title, agenda and section to chart, figures, comparison, quote, timeline, picture and close.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "All-hands · January 14, 2027",
+      "title": "Smaller releases, fewer surprises",
+      "subtitle": "What a year of weekly releases did to our incidents, and what we change next.",
+      "presenter": "Morgan Ellis, engineering · morgan@halcyra.example.com",
+      "notes": "Twenty minutes, then questions. Halcyra makes the booking and records software veterinary clinics run their day on, so a bad release lands in a waiting room. Every number in this deck comes from the incident log or from support's ticket tags, January to December 2026."
+    },
+    {
+      "type": "agenda",
+      "id": "agenda",
+      "title": "What we will cover in twenty minutes",
+      "items": [
+        "Where we started: one big release a month",
+        "What we changed in April, and what it cost",
+        "What happened to incidents and to support",
+        "What changes next, and your decision"
+      ],
+      "notes": "About five minutes on each part. Questions can wait for the end, or go in a comment on the slide they are about."
+    },
+    {
+      "type": "section",
+      "id": "part-one",
+      "number": "01",
+      "title": "Where we started",
+      "subtitle": "One release a month, with everything in it at once"
+    },
+    {
+      "type": "points",
+      "id": "march-release",
+      "title": "Our last monthly release took eleven days to settle.",
+      "points": [
+        "146 changes went out together on March 11",
+        "Three incidents in its first week, one in billing",
+        "Two people watched dashboards all release day",
+        "Clinics told support before we did"
+      ],
+      "notes": "This is the release most of you remember. The billing fault charged 31 clinics twice for February, and we had refunded every one by March 15. It took a day and a half to find which of the 146 changes caused it. The last fix went out on March 22. From the release record and the incident log for March 2026."
+    },
+    {
+      "type": "columns",
+      "id": "april",
+      "title": "Weekly releases cost us six slow weeks to set up.",
+      "left": {
+        "heading": "What we changed",
+        "points": ["A release every Wednesday", "Unfinished work ships switched off", "Big changes split in two", "Checks on every change"]
+      },
+      "right": {
+        "heading": "What it cost",
+        "points": ["Six weeks of one engineer", "Nine features in two months, not 14", "One bad week in May"]
+      },
+      "notes": "Adaeze Okafor built the release pipeline from April 1 to May 12. Fourteen features is what we shipped in a typical two months in 2025. In May a switch was left on and showed a half-built invoice screen to 18 clinics for two hours; it is one of May's five incidents on the next chart. A change is split when it runs to more than 400 lines."
+    },
+    {
+      "type": "chart",
+      "id": "incidents",
+      "title": "Incidents fell from nine a month to two once releases got smaller.",
+      "categories": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+      "series": [{ "label": "Customer-facing incidents, 2026", "values": [9, 8, 8, 6, 5, 5, 4, 3, 3, 2, 3, 2] }],
+      "alt": "Customer-facing incidents per month in 2026: January 9, February 8, March 8, April 6, May 5, June 5, July 4, August 3, September 3, October 2, November 3, December 2. Weekly releases began in April.",
+      "takeaway": "Weekly releases began in April: about eight a month before, about two by the end of the year.",
+      "notes": "From the incident log, counting every incident a clinic could see, whatever caused it. January to March was 25 incidents, just over eight a month; October to December was 7, just over two. 58 for the year."
+    },
+    {
+      "type": "comparison",
+      "id": "rhythm",
+      "title": "The same team and the same product, on a different rhythm.",
+      "columns": ["Monthly, to March", "Weekly, from April"],
+      "rows": [
+        { "label": "Changes in a release", "cells": ["About 140", "About 30"] },
+        { "label": "Time to find what broke", "cells": ["About a day", "47 minutes"] },
+        { "label": "People on release-day watch", "cells": ["Two", "None"] },
+        { "label": "Support hears of a change", "cells": ["From clinics", "From the changelog"] }
+      ],
+      "notes": "47 minutes is December's median time from an incident being opened to the change behind it being named, from the incident log. About a day is the median for January to March: seven and a half working hours. Nobody has watched dashboards on a release day since June; alerts page whoever is on call."
+    },
+    {
+      "type": "figures",
+      "id": "support",
+      "title": "Support stopped hearing about our changes from clinics.",
+      "figures": [
+        { "value": "41", "label": "tickets asking what changed, October to December", "note": "212 from January to March" },
+        { "value": "3", "label": "release-day escalations to engineering, last quarter", "note": "19 in the first quarter" },
+        { "value": "1 day", "label": "notice support gets of every release", "note": "The changelog is out the day before" }
+      ],
+      "notes": "Ticket counts are support's 'what changed' tag, by quarter of 2026: 212 is down to 41, a fall of 81 per cent. An escalation is a ticket support hands to engineering on the day of a release."
+    },
+    {
+      "type": "quote",
+      "id": "support-words",
+      "quote": "[A colleague in support on what release day feels like now, in their words and with their permission]",
+      "source": "[Name, role]",
+      "notes": "Ask someone in support for this before the talk, and use their exact words. If nobody wants to be quoted, delete the slide."
+    },
+    {
+      "type": "statement",
+      "id": "lesson",
+      "kicker": "What we learned",
+      "text": "A change small enough to read is small enough to find, undo and explain.",
+      "notes": "Pause here. Everything in the second part follows from this one sentence."
+    },
+    {
+      "type": "section",
+      "id": "part-two",
+      "number": "02",
+      "title": "What we change next",
+      "subtitle": "Three changes this year, and one decision for you"
+    },
+    {
+      "type": "timeline",
+      "id": "this-year",
+      "title": "Three changes this year, and a decision before them.",
+      "steps": [
+        { "when": "By January 22", "what": "Your vote on the Friday freeze", "detail": "The case for and against follows" },
+        { "when": "From March 2", "what": "Releases twice a week", "detail": "Tuesday and Thursday at 10 am" },
+        { "when": "From April 6", "what": "Changes say who notices them", "detail": "A line for clinics in the changelog" },
+        { "when": "From May 4", "what": "Support reads the changelog first", "detail": "The day before it goes out" }
+      ],
+      "notes": "One change at a time, so we can tell which one helped. Each date is the first release it applies to."
+    },
+    {
+      "type": "image",
+      "id": "who-notices",
+      "title": "Every changelog entry will say which clinics notice it.",
+      "placeholder": "[Screenshot: a changelog entry with its new line saying who will notice the change]",
+      "caption": "Support asked for this line. The draft is on the release page for comments until March 26.",
+      "notes": "Show one real entry from December rewritten with the new line, so people can see how short it is."
+    },
+    {
+      "type": "columns",
+      "id": "friday-freeze",
+      "title": "We propose ending the Friday freeze, and you decide.",
+      "left": {
+        "heading": "Why end it",
+        "points": ["Small changes are as safe on Fridays", "11 fixes waited a weekend since April", "Saturday clinics get them late"]
+      },
+      "right": {
+        "heading": "Why keep it",
+        "points": ["Fewer of us are around on Friday", "Saturday is clinics' busiest morning", "What is not urgent can wait"]
+      },
+      "notes": "Since April, eleven urgent fixes were ready on a Friday and held until Monday by the freeze. Ending it would let a fix, never a new feature, go out on a Friday before 2 pm. Both columns are arguments people made in the engineering channel."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Vote on the Friday freeze by January 22.",
+      "contact": "Comment on the slide your question is about · Morgan Ellis, morgan@halcyra.example.com",
+      "notes": "Read the date out twice. Questions now, and any left over go in a comment on their slide, so the answer stays beside it."
+    }
+  ]
+}

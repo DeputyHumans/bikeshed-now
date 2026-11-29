@@ -1,0 +1,138 @@
+{
+  "title": "Welcome to Corriebeck Seeds",
+  "description": "For a new starter's first day: who we are and what we do, how work flows, the tools, who to ask, the first two weeks, and what good looks like.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Your first day · Monday, February 1, 2027",
+      "title": "Welcome to Corriebeck Seeds",
+      "subtitle": "What we do, how an order moves, and your first two weeks",
+      "presenter": "Grace Mwangi, head of customer care",
+      "notes": "Thirty minutes, at the care desks, with coffee. Send these slides to the new starter afterwards so they can come back to them; everything they need on day one is here or in the notes."
+    },
+    {
+      "type": "agenda",
+      "id": "today",
+      "title": "Your first day",
+      "items": [
+        "9:30 am: this welcome, with Grace",
+        "10:15 am: laptop and accounts, with Dev",
+        "11:30 am: round the warehouse, with Marisol",
+        "12:30 pm: lunch with the care team",
+        "2:00 pm: sit with Dev on the helpdesk",
+        "4:00 pm: the post leaves; ask Grace anything"
+      ],
+      "notes": "Nobody expects you to answer a customer today. The only goal for day one is to know where things are and who to ask."
+    },
+    {
+      "type": "figures",
+      "id": "who-we-are",
+      "title": "We send seed to about 61,000 gardeners a year.",
+      "figures": [
+        { "value": "1,400", "label": "varieties of vegetable, herb and flower seed", "note": "Most grown and tested on our own beds" },
+        { "value": "61,000", "label": "customers in 2026", "note": "Almost all home gardeners" },
+        { "value": "68%", "label": "of orders arrive January to April", "note": "So February is busy, and that is normal" }
+      ],
+      "notes": "38 of us work here: care, the warehouse, the growers and the office. Figures are from the order system for 2026."
+    },
+    {
+      "type": "statement",
+      "id": "one-rule",
+      "kicker": "The one rule",
+      "text": "We would rather lose a sale than sell a seed that will not grow where you live.",
+      "support": "Every answer you give starts from the customer's garden, not from our stock.",
+      "notes": "This is why care checks the seed list before advising, and why you may talk someone out of an order. Nobody here will ever mind that you did."
+    },
+    {
+      "type": "timeline",
+      "id": "an-order",
+      "title": "An order placed by midnight leaves the building by 4 pm.",
+      "steps": [
+        { "when": "By 8 am", "what": "Overnight orders printed", "detail": "Sorted by aisle for picking" },
+        { "when": "By 1 pm", "what": "Picked, packed, checked", "detail": "Each packet scanned to the order" },
+        { "when": "4 pm", "what": "The post collects", "detail": "Tracked, two to four days" },
+        { "when": "After", "what": "Questions reach care", "detail": "By email or phone" }
+      ],
+      "notes": "Most questions you will answer start at one of these steps: an order not printed, a packet missing from a parcel, or a parcel the post has not delivered. Knowing which step it stopped at is half the answer."
+    },
+    {
+      "type": "image",
+      "id": "where-things-are",
+      "title": "Where things are, and the way out in a fire.",
+      "placeholder": "[Floor plan: the care desks, the packing hall, the kitchen and both fire exits]",
+      "caption": "The assembly point is the car park by the greenhouse. The alarm is tested every Wednesday at 10 am.",
+      "notes": "Marisol walks you round at 11:30. The packing hall has a marked walkway; stay in it, because the trolleys move fast in February."
+    },
+    {
+      "type": "comparison",
+      "id": "tools",
+      "title": "The four tools you will use.",
+      "columns": ["What it holds", "What you do in it"],
+      "rows": [
+        { "label": "The helpdesk", "cells": ["Every email and call", "Answer, tag, hand over"] },
+        { "label": "The order system", "cells": ["Every order and parcel", "Look up, refund, resend"] },
+        { "label": "The seed list", "cells": ["Every variety and its notes", "Check before you advise"] },
+        { "label": "Team chat", "cells": ["Everyone, by team", "Ask in #care-help"] }
+      ],
+      "notes": "Dev sets up all four with you at 10:15. Your sign-ins come by email to your new address; nobody will ever ask you for your password, in chat or anywhere else."
+    },
+    {
+      "type": "team",
+      "id": "who-to-ask",
+      "title": "Who to ask, and about what.",
+      "people": [
+        { "name": "Grace Mwangi", "role": "Head of customer care", "note": "Leave, rotas, anything" },
+        { "name": "Dev Kapoor", "role": "Care team lead", "note": "Your buddy: any ticket" },
+        { "name": "Marisol Ortega", "role": "Warehouse lead", "note": "Where a parcel is" },
+        { "name": "Henrik Olsen", "role": "Grower", "note": "Whether a seed suits a garden" }
+      ],
+      "notes": "If you are not sure who to ask, ask in #care-help; somebody will answer within the hour. Grace's door is open, and so is her calendar."
+    },
+    {
+      "type": "timeline",
+      "id": "two-weeks",
+      "title": "Two weeks, one step at a time.",
+      "steps": [
+        { "when": "February 1", "what": "Sit with Dev", "detail": "Watch, ask, take notes" },
+        { "when": "February 2 to 5", "what": "Answer with Dev beside you", "detail": "Dev checks each reply first" },
+        { "when": "February 8", "what": "Your first emails on your own", "detail": "Dev reads them after" },
+        { "when": "February 12", "what": "A review with Grace", "detail": "What went well, what to change" }
+      ],
+      "notes": "Phone calls come later, once you are sure of the email replies; most people start them in the third or fourth week. The review on Friday, February 12 is thirty minutes and nothing to prepare for."
+    },
+    {
+      "type": "columns",
+      "id": "good",
+      "title": "What good looks like, and when.",
+      "left": {
+        "heading": "By February 12",
+        "points": ["About 25 emails a day", "Each answered within a working day", "The seed list checked first", "Questions asked, not guessed"]
+      },
+      "right": {
+        "heading": "By the end of April",
+        "points": ["About 40 emails a day", "Phone shifts on your own", "Helping the next new starter"]
+      },
+      "notes": "40 a day is what the care team averaged in February and March 2026, from the helpdesk. Twenty-five in week two is a good week two, not a target to chase. Speed comes from knowing the seed list, and that takes a season."
+    },
+    {
+      "type": "points",
+      "id": "never",
+      "title": "Four things we never do, however busy it gets.",
+      "points": [
+        "Promise a date the post has not given",
+        "Advise on a seed without looking it up",
+        "Refund more than $40 without asking Dev",
+        "Share an address outside the order system"
+      ],
+      "notes": "Everything else is your judgement, and you will be backed. Refunds up to $40 are yours to give from your first day on your own."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Your first ticket is waiting in the helpdesk, with Dev beside you.",
+      "contact": "Grace Mwangi · grace@corriebeck.example.com · desk 4, by the window",
+      "notes": "End on time, and walk them to Dev's desk yourself."
+    }
+  ]
+}

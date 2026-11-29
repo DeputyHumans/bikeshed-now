@@ -1,0 +1,136 @@
+{
+  "title": "Tamsett Valley Credit Union: small-business lending findings",
+  "description": "For a consultant closing an engagement with the client's leaders: the answer first, what was found and the evidence for it, recommendations ranked by value and effort, a roadmap, and what the client decides now.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "opening",
+      "kicker": "Findings and recommendations · Tuesday, May 18, 2027",
+      "title": "Small-business loans in 12 days, not 31",
+      "subtitle": "For the executive team of Tamsett Valley Credit Union",
+      "presenter": "Elif Marchetti and Daniel Osei, Quarrystone Advisory",
+      "notes": "Say the answer in the first minute and spend the rest proving it. The executive team has had the written report for a week; this meeting is for the decisions near the end, so keep the findings to twenty minutes."
+    },
+    {
+      "type": "statement",
+      "id": "the-answer",
+      "kicker": "The answer",
+      "text": "You can decide small-business loans in 12 days instead of 31, with the loan system you have.",
+      "support": "Four of the 31 days are work. Four changes remove 19 days of waiting.",
+      "notes": "Everything after this slide is the evidence for it and what to do about it. The 12 days is an average across all small-business loans, the same measure as the 31; loans under $50,000 would be faster still."
+    },
+    {
+      "type": "figures",
+      "id": "evidence-base",
+      "title": "The answer rests on every loan file from 2026",
+      "figures": [
+        { "value": "1,148", "label": "loan files read end to end", "note": "every small-business decision in 2026" },
+        { "value": "38", "label": "people interviewed", "note": "22 staff and 16 members" },
+        { "value": "4 weeks", "label": "trial of one owner per loan", "note": "two branches, March 2027" }
+      ],
+      "notes": "Days are counted from the loan system's own timestamps, from the date an application was complete to the date the member was told; the appendix says how. The trial ran at the Riverside and Hollins branches from March 1 to March 26, 2027."
+    },
+    {
+      "type": "chart",
+      "id": "where-the-days-go",
+      "title": "Of the 31 days, four are spent working on the loan",
+      "categories": ["Documents", "Queues", "Work", "Committee"],
+      "series": [{ "label": "Average days per loan, 2026", "values": [6, 15, 4, 6] }],
+      "unit": " days",
+      "takeaway": "The other 27 are waiting, most of it between one desk and the next.",
+      "notes": "Averages over all 1,148 loans; the four parts add to 31. Documents is time waiting for the member to send something missing. Queues is time an application sat complete with nobody working on it: between the branch and underwriting, underwriting and credit review, and credit review and the committee. The committee meets every other Thursday, so a file that just misses one waits fourteen days; six is the average."
+    },
+    {
+      "type": "comparison",
+      "id": "same-reviews",
+      "title": "Every loan gets three reviews, whatever its size",
+      "columns": ["Loans in 2026", "Reviews", "Average days", "Written off"],
+      "rows": [
+        { "label": "Under $50,000", "cells": ["612", "3", "29", "1.1%"] },
+        { "label": "$50,000 to $250,000", "cells": ["388", "3", "31", "1.8%"] },
+        { "label": "Over $250,000", "cells": ["148", "3", "38", "2.7%"] }
+      ],
+      "notes": "Every small-business loan, whatever its size, goes from the branch to underwriting, to credit review and to the committee. Loans under $50,000 are 53% of the count, 612 of 1,148, and 9% of the money lent. Written off is the share of loans made from 2022 to 2026 that were written off by April 2027; the smallest loans have the lowest rate. The risk sits in the large loans, but the reviews are spread evenly."
+    },
+    {
+      "type": "figures",
+      "id": "sent-back",
+      "title": "Four in ten applications go back for a missing document",
+      "figures": [
+        { "value": "41%", "label": "sent back at least once", "note": "471 of 1,148 applications" },
+        { "value": "15 days", "label": "longer to decide, on average", "note": "for those sent back" },
+        { "value": "62%", "label": "of send-backs are for three documents", "note": "tax return, lease, owner's ID" }
+      ],
+      "notes": "The application form lists what is needed in one paragraph on its last page. Three documents cause 62% of send-backs: the business's tax return, the lease on its premises and the owner's identification. 471 send-backs at 15 extra days each average out at 6 days across all 1,148 loans, the documents bar on the chart two slides back."
+    },
+    {
+      "type": "statement",
+      "id": "the-cost",
+      "kicker": "What the wait costs",
+      "text": "163 businesses withdrew their application in 2026. 131 of them had waited more than three weeks.",
+      "support": "Together they had asked for $13.7 million.",
+      "notes": "Withdrawals are recorded in the loan system with a date and sometimes a reason; ‘went elsewhere’ or ‘found other funding’ is given for 94 of the 163. 131 of 163 is 80%. The $13.7 million is 163 requests at an average of $84,000. We cannot say how many would have been approved."
+    },
+    {
+      "type": "comparison",
+      "id": "recommendations",
+      "title": "Four changes save 19 days; a new system saves under one",
+      "columns": ["Value", "Effort", "Days saved"],
+      "rows": [
+        { "label": "1. One owner per loan", "cells": ["High", "Medium", "10"] },
+        { "label": "2. A checklist up front", "cells": ["Medium", "Low", "4"] },
+        { "label": "3. Branches decide under $50,000", "cells": ["Medium", "Low", "3"] },
+        { "label": "4. Committee every week", "cells": ["Low", "Low", "2"] },
+        { "label": "Not now: a new loan system", "cells": ["Low", "High", "Under 1"] }
+      ],
+      "notes": "Ranked by value first, then by effort. Days saved are averages across all loans, measured the same way as the 31. One owner: in the two-branch trial, queue time fell from 15 days to 5. The checklist: sent with the application, it should cut send-backs from 41% to about 15%. Branch decisions: they take 53% of loans out of the committee's six days. A weekly committee, with papers due two days before, cuts the wait for the other 47% from six days to two. The four add to 19 days, which takes 31 to 12. A new system would save under a day, because the time is not spent in the system."
+    },
+    {
+      "type": "timeline",
+      "id": "roadmap",
+      "title": "All four changes in place by November",
+      "steps": [
+        { "when": "June 1", "what": "Checklist", "detail": "And a weekly committee, with no policy change" },
+        { "when": "July 15", "what": "Branch limit", "detail": "Set by the board; 22 lenders trained by August 31" },
+        { "when": "September to November", "what": "One owner per loan", "detail": "Riverside and Hollins first, then every branch" },
+        { "when": "January 2028", "what": "Measure again", "detail": "The same way as the 31" }
+      ],
+      "notes": "The first two changes need no approval beyond this room, so they can start on June 1. The branch limit changes the credit policy, which the board approves; its meeting on July 15 is the first that can take it. The 22 branch lenders are trained in the six weeks after it, so branches decide loans under $50,000 from September. The loan owner role starts at the two trial branches in September and reaches every branch by November. In January 2028 we measure the files from October to December 2027, the same way as the 31."
+    },
+    {
+      "type": "columns",
+      "id": "what-it-takes",
+      "title": "It takes four owners and a policy change, not new hires",
+      "left": {
+        "heading": "What it takes",
+        "points": ["Four loan owners, from staff", "A branch limit from the board", "Two days' training, 22 lenders", "A member-tested checklist"]
+      },
+      "right": {
+        "heading": "What it does not need",
+        "points": ["A new loan system", "New hires", "Any change to who qualifies"]
+      },
+      "notes": "The four owners come from underwriting, where the trial showed one person can own about 30 open loans at a time. Who qualifies for a loan does not change: the branch limit changes who decides small loans, not the criteria they decide by."
+    },
+    {
+      "type": "points",
+      "id": "decisions",
+      "title": "Three decisions for today, and one to put off",
+      "points": ["Checklist and weekly committee from June 1", "Four loan owners named by June 15", "Branch limit to the board on July 15", "No new loan system until loans take 12 days"],
+      "notes": "Each of the first three has a date because the roadmap depends on it. The fourth is a decision too: the system replacement is in next year's budget, and our advice is to hold that money until loans are decided in 12 days, then see what is left to fix."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Decide the first three today, and the checklist starts on June 1.",
+      "contact": "Elif Marchetti · elif@quarrystone.example.com · (617) 555-0163",
+      "notes": "Close by reading the decisions back as the room made them, and say when the written record of them will arrive."
+    },
+    {
+      "type": "appendix",
+      "id": "method",
+      "title": "How we counted the days",
+      "points": ["From a complete application to the answer", "Calendar days, weekends included", "Timestamps checked by hand on 120 files", "Withdrawn applications counted apart"],
+      "notes": "Calendar days rather than working days, because that is what a member waits. We checked the loan system's timestamps against the paper file for 120 loans chosen at random; 7 were out by more than a day, and we corrected those by hand."
+    }
+  ]
+}

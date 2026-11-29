@@ -1,0 +1,10 @@
+{
+  "title": "Product demo",
+  "slug": "template-product-demo",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "nightglow",
+  "description": "For the slides around a live product demo: the buyer's three jobs in their own numbers, a screenshot for each moment of the demo, what the product does not do yet, questions both ways, and a dated next step."
+}

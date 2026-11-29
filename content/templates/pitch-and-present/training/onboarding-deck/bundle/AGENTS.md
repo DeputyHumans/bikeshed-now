@@ -1,0 +1,35 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+## Making a document from this template
+
+- **Ask first:** the new starter's role, team and start date; who presents; the first day's timetable; what the organisation does, in a sentence, with two or three figures and their source; how work flows through the team; the tools they will use; who they should ask about what; the plan for the first two weeks; what good looks like and by when; the rules that are never bent; and a floor plan, if there is one.
+- **Never invent:** a person, a name, a role, a figure, a tool, a rule, a date or an expectation. A target someone has not set stays out; a picture the person has not supplied stays a bracketed placeholder.
+- **Structure:** title; today's timetable, so the first hour is calm; who we are, in figures; the one idea the organisation runs on; how work flows; where things are; the tools; who to ask; the first two weeks; what good looks like, early and later; the few things never done; the close, which says what happens next. Each slide is a sibling `<section class="slide slide-<type>" id="…" data-title="…"><div class="slide-body">…</div></section>` at 16:9; its speaker notes are an `<aside class="speaker-notes">` straight after it. Keep one idea per slide, and move detail to the notes.
+- **Write each slide so:** a new starter can act on it without asking; names are names, not job titles alone; every date and time is exact; expectations say what good looks like, not how fast to go.
+- **Check:** the first day's times run in order; the two weeks' dates fall on working days and match the start date; each person on the "who to ask" slide is named the same wherever they appear; a figure for what good looks like has its source.
+- **Replace every example detail:** Corriebeck Seeds, Grace Mwangi, Dev Kapoor, Marisol Ortega, Henrik Olsen, the timetable, the 1,400 varieties, 61,000 customers and 68%, the tools and the channel name, the dates, the targets and the $40 refund limit.
+- **Offer next:** a one-page first-week checklist for the new starter, with each item's owner.
+- **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
+- **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
+
+## Working on a document made from it
+
+### What this is
+
+A first-day deck for a new starter: what the organisation does, how work flows, the tools, who to ask, the first two weeks and what good looks like.
+
+### Who reads it
+
+The new starter, on their first day and again in their first weeks, and the colleagues who welcome them; it is often read alone, without anyone presenting.
+
+### Rules
+
+- Write for someone who knows nothing yet: no team jargon or abbreviation left unexplained.
+- Expectations are the ones the manager set, with their source; never raise a target in the deck.
+- Names, roles and channels change with the team; check them before every new starter.
+- A floor plan or photograph is the person's own, or a bracketed placeholder.
+- Keep slide ids stable, because comments and links point at them.
+
+### When you change it
+
+Say which people, dates or expectations changed, and publish with a note.

@@ -11,6 +11,20 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Twenty decks in Pitch and present.** Each is ten to sixteen slides with speaker notes, built from the deck kit, and sits in a folder by occasion:
+  - Fundraising: the pitch deck, a Series A, an investor update.
+  - Sales: a sales pitch, a demo's frame, a business review, a proposal.
+  - Company: an all-hands, a board meeting, a strategy offsite, a goals review.
+  - Marketing: a launch keynote, a webinar, a conference talk.
+  - Consulting: a kickoff, a workshop, findings and recommendations.
+  - Training: a first day, a lightning talk.
+
+  The general deck sits at the top of Pitch and present. Each deck is for a made-up business with figures that add up, and the quotes and screenshots are bracketed places for the person's own.
+- **Meeting notes for every kind of meeting, in Meet and decide.** Two of them analyse a meeting's transcript, each with a method an agent follows, kept with the template:
+  - **Deep notes** reads relationships, subtext and each person's position, with confidence tiers and an innocent reading beside every interpretation.
+  - **Bullshit notes** audits claims, arguments, numbers and persuasion, rated by severity, with a charitable reading for each and a section on what held up.
+
+  Both quote the transcript word for word, never infer anyone's gender or health, and stay private to whoever asked. Eleven more are notes an agent writes from a transcript: distilled, detailed, an executive summary, a one-to-one, a standup, a discovery call, an investor meeting, a hiring debrief, a vendor negotiation, board minutes and a retrospective. The meeting notes template moves here too.
 - **Built-in designs in ten families.** Design systems ▸ Built in now holds ten folders instead of Calm and Vibrant, each a kind of look: Quiet and classic; Editorial and print; Tech and product; Bold and loud; Warm and crafted; Luxe and fashion; Playful; Retro and period; Nature; Experimental.
 - **The ten existing designs reworked to the design rules.** Each states its purpose, temperament, stance and calling card, and records its decisions. Each carries the words its page shows documents saying, has a real italic, and passes the quality check, which now runs in `verify`. Changed faces:
   - Classic: Hanken Grotesk;

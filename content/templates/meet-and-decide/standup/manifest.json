@@ -1,0 +1,10 @@
+{
+  "title": "Standup",
+  "slug": "template-standup",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For a team after its daily standup, and anyone waiting on it: blockers first with who is helping, then each person's done, next and blocked, one line each."
+}

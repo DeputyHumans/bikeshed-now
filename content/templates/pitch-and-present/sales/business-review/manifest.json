@@ -1,0 +1,10 @@
+{
+  "title": "Business review",
+  "slug": "template-business-review",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For a quarterly review with a customer: the goals agreed last time, usage and results against them, what went wrong and what changed, what comes next, and the decisions and renewal steps needed."
+}

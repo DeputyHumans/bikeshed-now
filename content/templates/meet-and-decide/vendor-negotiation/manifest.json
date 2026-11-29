@@ -1,0 +1,10 @@
+{
+  "title": "Vendor negotiation",
+  "slug": "template-vendor-negotiation",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For our negotiating team after each round with a vendor or partner: where every term stands, what each side offered and gave, what is open, next steps, and our limits kept apart from anything shared."
+}

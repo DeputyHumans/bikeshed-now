@@ -1,0 +1,10 @@
+{
+  "title": "Launch keynote",
+  "slug": "template-launch-keynote",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "silverpoint",
+  "description": "For a founder or product lead launching a product on stage: the problem in one story, the reveal, three moments on screen, the price and when it ships, and what the room does next."
+}

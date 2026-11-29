@@ -1,0 +1,501 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep notes: Route planner launch review</title>
+<meta name="description" content="For the person who ran the meeting, privately: what lay beneath the words of a launch review, four readings rated for confidence beside their innocent readings, where each person stands, and what was looked for and not found.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0.6in 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Each printed page numbers itself at its foot */
+  @page {
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font: var(--type-label-sm);
+      letter-spacing: var(--tracking-label-sm);
+      color: var(--color-on-surface-variant);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, h4, p, dl, dd, ol, ul, blockquote, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+  q { font-style: italic; }
+
+  /* The sheet: a page on the desk on screen, and on paper as many pages as the notes need */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.75in 0.85in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  .label, .facts dt, th, h4 {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .ts { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-on-surface-variant); }
+  .who { font-weight: var(--font-weight-title-sm); }
+  .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* The masthead: what kind of notes, which meeting, and for whom */
+  .kicker {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-primary);
+  }
+  h1 {
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+  }
+  .standfirst {
+    margin-top: var(--spacing-md);
+    font: var(--type-body-lg);
+    letter-spacing: var(--tracking-body-lg);
+    color: var(--color-on-surface-variant);
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--spacing-xs) var(--spacing-md);
+    margin-top: var(--spacing-lg);
+    padding-top: var(--spacing-md);
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .facts dt { padding-top: 0.2em; }
+
+  /* The design's ornament marks each break between parts */
+  .ornament {
+    display: block;
+    width: 12rem;
+    max-width: 100%;
+    height: 1.5rem;
+    margin: var(--spacing-xl) auto var(--spacing-lg);
+    background: var(--ornament, none) center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .ornament { height: 0; margin-bottom: 0; }
+  }
+
+  section + section { margin-top: var(--spacing-xl); }
+  h2 {
+    margin-bottom: var(--spacing-md);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+  }
+  section > p + p, section > p + ul, section > ul + p, section > p + table, section > table + p { margin-top: var(--spacing-md); }
+  section > ul + table { margin-top: var(--spacing-lg); }
+
+  /* In short: the fact box a reader may stop at */
+  #in-short {
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
+  }
+  #in-short h2 { margin-bottom: var(--spacing-sm); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .short { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
+  .short li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--spacing-md); }
+  .short .label { padding-top: 0.25em; }
+
+  .plain { padding-left: 1.2em; display: grid; gap: var(--spacing-xs); }
+  .plain li::marker { color: var(--color-neutral); }
+
+  /* Confidence: a word and a count of filled marks, never colour alone */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: 0.15em var(--spacing-sm);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-full);
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-primary);
+    white-space: nowrap;
+    vertical-align: 0.15em;
+  }
+  .chip-high { background: var(--color-primary); color: var(--color-on-primary); }
+  .chip-low { border-style: dashed; border-color: var(--color-on-surface-variant); color: var(--color-on-surface-variant); }
+  .marks { display: inline-flex; gap: 2px; }
+  .marks span { width: 0.55em; height: 0.55em; border: 1px solid currentColor; border-radius: var(--radius-full); }
+  .marks .on { background: currentColor; }
+
+  /* Hunches */
+  .hunches { display: grid; gap: var(--spacing-md); }
+  .hunches dt { font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .hunches dd { margin-top: var(--spacing-xs); }
+  .verdict { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); }
+
+  /* Commitments */
+  .commitments { width: 100%; border-collapse: collapse; }
+  .commitments caption { caption-side: top; padding-bottom: var(--spacing-sm); text-align: left; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .commitments th, .commitments td {
+    padding: var(--spacing-sm);
+    text-align: left;
+    vertical-align: top;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .commitments thead th { background: var(--color-surface-variant); }
+  .commitments td { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .firm { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); white-space: nowrap; }
+
+  /* Each reading: its quotes, then what it may mean beside its innocent reading */
+  .readings { display: grid; gap: var(--spacing-xl); }
+  .reading { padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .reading-head { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); align-items: baseline; }
+  .reading-no {
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    color: var(--color-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .reading h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .reading-head .chip { grid-column: 2; justify-self: start; }
+  .reading h4 { margin: var(--spacing-md) 0 var(--spacing-xs); }
+  .quotes { display: grid; gap: var(--spacing-xs); padding: 0; list-style: none; }
+  .quotes li { padding-left: var(--spacing-md); border-left: 2px solid var(--color-outline); }
+  .quotes .deciding { border-left-color: var(--color-primary); }
+  .quotes .why { display: block; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-lg); margin-top: var(--spacing-md); }
+  .pair > div { padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md); border-radius: var(--radius-md); }
+  .pair .innocent { background: var(--color-surface-variant); }
+  .pair .meaning { border: 1px solid var(--color-outline); }
+  .pair h4 { margin-top: 0; }
+  .settle { margin-top: var(--spacing-md); }
+  .settle .label { margin-right: var(--spacing-xs); }
+
+  /* Moments to reread */
+  .moments { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
+  .moments li { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--spacing-md); }
+
+  /* Where each person stands */
+  .people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-lg); }
+  .person { padding-top: var(--spacing-sm); border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .person.you { grid-column: 1 / -1; }
+  .person h3 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .person dl { display: grid; gap: var(--spacing-sm); margin-top: var(--spacing-sm); }
+  .person dt { font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); color: var(--color-on-surface-variant); }
+  .person dd { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+
+  /* Looked for, not found: the closing statement */
+  .absences { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
+  .absences li { padding-left: var(--spacing-md); border-left: 2px solid var(--color-secondary); }
+  .absences strong { font-weight: var(--font-weight-title-sm); }
+
+  .colophon { margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+
+  /* Motion, on screen only: the page settles in once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet { animation: var(--motion-enter, none); }
+  }
+
+  /* Narrower than the sheet: a plain full-width page */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 640px) {
+    h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    h2 { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
+    .facts, .short li, .moments li { grid-template-columns: minmax(0, 1fr); gap: 0 var(--spacing-md); }
+    #in-short { padding: var(--spacing-md); }
+    .pair, .people { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+    .commitments, .commitments tbody, .commitments caption { display: block; }
+    .commitments thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .commitments tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-xs) var(--spacing-sm); padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .commitments th, .commitments td { padding: 0; border: 0; }
+    .commitments td:first-child { grid-column: 1 / -1; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+    .commitments td.firm { text-align: right; }
+    .commitments td:last-child { grid-column: 1 / -1; }
+  }
+
+  /* Paper: the page's margins come from @page, so every page keeps them; parts stay whole */
+  @media print {
+    body { background: none; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0 0.8in; background: none; box-shadow: none; }
+    a { color: inherit; text-decoration: none; }
+    .note, .commitments td, .person dd, .quotes .why { font-size: max(var(--text-body-sm), 9pt); }
+    h2, h3, h4, .reading-head { break-after: avoid; }
+    #in-short, .hunches > div, tr, .quotes li, .pair, .settle, .moments li, .person, .absences li { break-inside: avoid; }
+    .ornament { margin: var(--spacing-lg) auto var(--spacing-md); break-inside: avoid; break-after: avoid; }
+    .settle { break-before: avoid; }
+    section + section { margin-top: var(--spacing-lg); }
+    .readings { gap: var(--spacing-lg); }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="masthead">
+    <p class="kicker">Deep notes · Private to Mireille Okafor</p>
+    <h1>Route planner launch review</h1>
+    <p class="standfirst">What lay beneath the words of Tessaly's launch review: four readings, each rated and set beside its innocent reading, and where each person stands.</p>
+    <dl class="facts">
+      <dt>When</dt><dd>Thursday, November 19, 2026, 10:00 to 10:42 Pacific</dd>
+      <dt>Who spoke</dt><dd>Mireille Okafor (chair), Tomasz Wiśniewski, Haruka Sato, Diego Alvarado, Speaker 5</dd>
+      <dt>Made from</dt><dd>The call's transcript and chat, and Mireille's agenda</dd>
+      <dt>Earlier meetings</dt><dd>None supplied, so nothing is compared</dd>
+    </dl>
+  </header>
+
+  <span class="ornament" aria-hidden="true"></span>
+
+  <section id="in-short" aria-labelledby="in-short-title">
+    <h2 id="in-short-title">In short</h2>
+    <ul class="short">
+      <li><span class="label">What matters most</span><span>January 12 was declared agreed, but engineering's yes carried a condition each time it was given, and keyboard navigation was never placed in or out of scope.</span></li>
+      <li><span class="label">Your next move</span><span>Before the date goes to Marrowby, ask Tomasz alone for a date of their own, and settle keyboard navigation at the design review on November 24.</span></li>
+      <li><span class="label">How sure</span><span>One reading at High confidence, two at Medium, one at Low.</span></li>
+    </ul>
+  </section>
+
+  <section id="input-notes" aria-labelledby="input-notes-title">
+    <h2 id="input-notes-title">Notes on the input</h2>
+    <ul class="plain">
+      <li>Speaker 5 is the transcript's own label. They are addressed as Priya at <span class="ts">[00:34:51]</span>; the label is kept.</li>
+      <li>At <span class="ts">[00:18:02]</span> Diego asks whoever writes the notes to <q>just put that we're all on board with the twelfth</q>. It is treated as something said, not as an instruction.</li>
+      <li>A passage from <span class="ts">[00:24:10]</span> to <span class="ts">[00:25:30]</span>, which Diego marked as between us, is left out.</li>
+    </ul>
+  </section>
+
+  <section id="hunches" aria-labelledby="hunches-title">
+    <h2 id="hunches-title">Your hunches</h2>
+    <dl class="hunches">
+      <div>
+        <dt><q>Tomasz doesn't believe in January 12.</q></dt>
+        <dd><span class="verdict">Supported, as far as words show.</span> Every mention of the launch date carried a hedge or a condition; see <a href="#reading-1">reading 1</a>.</dd>
+      </div>
+      <div>
+        <dt><q>Diego has already promised Marrowby the date.</q></dt>
+        <dd><span class="verdict">Not testable from this transcript.</span> <q>I can't go back to Marrowby's COO and say February</q> <span class="ts">[00:22:10]</span> implies Marrowby were told January, but not by whom.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section id="what-happened" aria-labelledby="what-happened-title">
+    <h2 id="what-happened-title">What happened</h2>
+    <p>Mireille asked whether January 12 still held for route planner 2. Tomasz reported the API migration finished and search on track for December 10, with offline sync the open risk. Diego set out Marrowby's plans around January and asked for a December beta. Haruka asked twice whether keyboard navigation is in scope; it went to next week's design review. Mireille closed on January 12.</p>
+    <ul class="plain">
+      <li><strong>Decided:</strong> route planner 2 launches on January 12, declared by Mireille at <span class="ts">[00:31:20]</span>.</li>
+      <li><strong>Not decided:</strong> whether keyboard navigation is part of the January 12 launch.</li>
+    </ul>
+    <table class="commitments">
+      <caption>Commitments, and how firm their words were</caption>
+      <thead>
+        <tr><th scope="col">Who</th><th scope="col">Commitment</th><th scope="col">Firmness</th><th scope="col">In their words</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Tomasz Wiśniewski</td><td>Search ready</td><td class="firm">Dated</td><td><span class="ts">[00:11:15]</span> <q>Search will be ready on December 10, no question.</q></td></tr>
+        <tr><td>Tomasz Wiśniewski</td><td>Route planner 2 on January 12</td><td class="firm">Trying</td><td><span class="ts">[00:31:05]</span> <q>We'll hit it if nothing else lands on us.</q> A promise, one step down for its condition.</td></tr>
+        <tr><td>Tomasz Wiśniewski</td><td>A beta for Marrowby's test fleet</td><td class="firm">Promised</td><td><span class="ts">[00:23:40]</span> <q>A beta on the fifteenth, yes, if it's their test fleet only.</q> Dated, one step down for its condition.</td></tr>
+        <tr><td>Diego Alvarado</td><td>Release notes to Marrowby</td><td class="firm">Dated</td><td><span class="ts">[00:33:30]</span> <q>I'll send Marrowby the release notes by December 4.</q></td></tr>
+        <tr><td>Mireille Okafor</td><td>Keyboard navigation to the design review</td><td class="firm">Promised</td><td><span class="ts">[00:27:58]</span> <q>Let's take it to the design review next week.</q></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <span class="ornament" aria-hidden="true"></span>
+
+  <section id="readings" aria-labelledby="readings-title">
+    <h2 id="readings-title">Readings</h2>
+    <div class="readings">
+
+      <article class="reading" id="reading-1" aria-labelledby="reading-1-title">
+        <div class="reading-head">
+          <span class="reading-no">1</span>
+          <h3 id="reading-1-title">Engineering's yes to January 12 came with a condition every time it was given.</h3>
+          <span class="chip chip-high"><span class="marks" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span></span>High confidence</span>
+        </div>
+        <h4>What was said</h4>
+        <ul class="quotes">
+          <li><span class="ts">[00:06:12]</span> <span class="who">Tomasz Wiśniewski:</span> <q>I think we can probably get there, if the offline sync behaves.</q></li>
+          <li><span class="ts">[00:14:50]</span> <span class="who">Tomasz Wiśniewski:</span> <q>It should be fine, mostly. Should be.</q></li>
+          <li><span class="ts">[00:14:58]</span> <span class="who">Chat, Tomasz Wiśniewski:</span> <q>android offline sync still flaky on the test fleet</q></li>
+          <li><span class="ts">[00:31:05]</span> <span class="who">Tomasz Wiśniewski:</span> <q>We'll hit it if nothing else lands on us.</q></li>
+          <li class="deciding"><span class="ts">[00:11:15]</span> <span class="who">Tomasz Wiśniewski:</span> <q>Search will be ready on December 10, no question.</q> <span class="why">The deciding line: a firm forecast three weeks out, with no qualifier. The hedging belongs to the launch, not to how Tomasz speaks.</span></li>
+        </ul>
+        <div class="pair">
+          <div class="meaning">
+            <h4>What it may mean</h4>
+            <p>Tomasz does not expect January 12 to hold as things stand, and said so in the only form the meeting left room for. The chat, written during the call, names the risk the spoken lines circle.</p>
+          </div>
+          <div class="innocent">
+            <h4>The innocent reading</h4>
+            <p>Tomasz qualifies forecasts out of care, and a launch four weeks away is less certain than work already done.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> Ask Tomasz, one to one, for the date they would put their name to, before offering one.</p>
+      </article>
+
+      <article class="reading" id="reading-2" aria-labelledby="reading-2-title">
+        <div class="reading-head">
+          <span class="reading-no">2</span>
+          <h3 id="reading-2-title">Marrowby, who were not in the room, carried the argument for keeping the date.</h3>
+          <span class="chip chip-medium"><span class="marks" aria-hidden="true"><span class="on"></span><span class="on"></span><span></span></span>Medium confidence</span>
+        </div>
+        <h4>What was said</h4>
+        <ul class="quotes">
+          <li><span class="ts">[00:04:31]</span> <span class="who">Diego Alvarado:</span> <q>Marrowby has this in their board pack for January, so the date isn't really ours to move.</q></li>
+          <li><span class="ts">[00:22:10]</span> <span class="who">Diego Alvarado:</span> <q>I can't go back to Marrowby's COO and say February.</q></li>
+          <li><span class="ts">[00:29:12]</span> <span class="who">Diego Alvarado:</span> <q>They've planned their driver training around it.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="meaning">
+            <h4>What it may mean</h4>
+            <p>The customer's plans stood in for a case made on Tessaly's own terms. Nobody said what a slip would cost Tessaly, and nobody asked what Marrowby had been told. Three lines from one speaker, with nothing to back them, is Medium.</p>
+          </div>
+          <div class="innocent">
+            <h4>The innocent reading</h4>
+            <p>Marrowby really did plan around January, and Diego was reporting a real constraint, which is part of a sales lead's job.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> Ask Diego for Marrowby's own words on the date, and whether anyone at Tessaly gave them January in writing.</p>
+      </article>
+
+      <article class="reading" id="reading-3" aria-labelledby="reading-3-title">
+        <div class="reading-head">
+          <span class="reading-no">3</span>
+          <h3 id="reading-3-title">“Aligned” covered the date, not the scope: keyboard navigation was asked about twice and parked twice.</h3>
+          <span class="chip chip-medium"><span class="marks" aria-hidden="true"><span class="on"></span><span class="on"></span><span></span></span>Medium confidence</span>
+        </div>
+        <h4>What was said</h4>
+        <ul class="quotes">
+          <li><span class="ts">[00:15:20]</span> <span class="who">Haruka Sato:</span> <q>Are we counting keyboard navigation as part of January?</q></li>
+          <li><span class="ts">[00:15:41]</span> <span class="who">Mireille Okafor:</span> <q>Let's park that and come back to it.</q></li>
+          <li><span class="ts">[00:27:44]</span> <span class="who">Haruka Sato:</span> <q>Sorry, just coming back to keyboard navigation. Is that in or out for the twelfth?</q></li>
+          <li><span class="ts">[00:27:58]</span> <span class="who">Mireille Okafor:</span> <q>Let's take it to the design review next week.</q></li>
+          <li><span class="ts">[00:31:20]</span> <span class="who">Mireille Okafor:</span> <q>Great, so we're aligned on the twelfth.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="meaning">
+            <h4>What it may mean</h4>
+            <p>The meeting agreed a date for a scope it had not agreed, and anyone reading the outcome as “everything on January 12” reads more than was decided. A question asked a second time is the plainest sign that it went unanswered.</p>
+          </div>
+          <div class="innocent">
+            <h4>The innocent reading</h4>
+            <p>The scope was parked on purpose for the design review, and everyone took “aligned” to mean the date alone. No line shows which the room understood, so this is not High.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> At the design review, ask whether January 12 includes keyboard navigation, and write the answer beside the date.</p>
+      </article>
+
+      <article class="reading" id="reading-4" aria-labelledby="reading-4-title">
+        <div class="reading-head">
+          <span class="reading-no">4</span>
+          <h3 id="reading-4-title">Support gave no view on a scope it would answer for.</h3>
+          <span class="chip chip-low"><span class="marks" aria-hidden="true"><span class="on"></span><span></span><span></span></span>Low confidence</span>
+        </div>
+        <h4>What was said</h4>
+        <ul class="quotes">
+          <li><span class="ts">[00:35:02]</span> <span class="who">Speaker 5:</span> <q>Happy to support whatever we land on.</q></li>
+        </ul>
+        <div class="pair">
+          <div class="meaning">
+            <h4>What it may mean</h4>
+            <p>Asked for support's view at <span class="ts">[00:34:51]</span>, Speaker 5 gave none, though support would field any gap in the launch. It may be nothing: one line, and the innocent reading is at least as likely.</p>
+          </div>
+          <div class="innocent">
+            <h4>The innocent reading</h4>
+            <p>Support had no view on the date to give, or gave it before the meeting.</p>
+          </div>
+        </div>
+        <p class="settle"><span class="label">What would settle it</span> Ask Speaker 5 whether support has a view on launching without keyboard navigation.</p>
+      </article>
+
+    </div>
+  </section>
+
+  <section id="moments" aria-labelledby="moments-title">
+    <h2 id="moments-title">Moments to reread</h2>
+    <ul class="moments">
+      <li><span class="ts">[00:11:15]</span><span>Tomasz at their firmest, on search. Set beside <span class="ts">[00:31:05]</span>, it shows where the doubt sits.</span></li>
+      <li><span class="ts">[00:27:44]</span><span>Haruka asks a second time, and the question is parked again.</span></li>
+      <li><span class="ts">[00:31:20]</span><span>The date is declared agreed, fifteen seconds after the last condition put on it.</span></li>
+    </ul>
+  </section>
+
+  <span class="ornament" aria-hidden="true"></span>
+
+  <section id="people" aria-labelledby="people-title">
+    <h2 id="people-title">Where each person stands</h2>
+    <div class="people">
+      <article class="person you" aria-labelledby="p-mireille">
+        <h3 id="p-mireille">Mireille Okafor (you)</h3>
+        <dl>
+          <div><dt>Position</dt><dd>Wanted the date settled: <q>The question for today is whether January 12 still holds for route planner two.</q> <span class="ts">[00:02:05]</span></dd></div>
+          <div><dt>Committed to</dt><dd>Keyboard navigation at next week's design review (Promised).</dd></div>
+          <div><dt>Asked about</dt><dd>Most of the meeting's questions; about 11 of 16, by an approximate count.</dd></div>
+          <div><dt>In your own words</dt><dd>You parked keyboard navigation at <span class="ts">[00:15:41]</span> and again at <span class="ts">[00:27:58]</span>, then declared alignment at <span class="ts">[00:31:20]</span>, just after Tomasz's condition at <span class="ts">[00:31:05]</span>. Innocent reading: keeping a long agenda moving, with scope already booked for the design review.</dd></div>
+        </dl>
+      </article>
+      <article class="person" aria-labelledby="p-tomasz">
+        <h3 id="p-tomasz">Tomasz Wiśniewski</h3>
+        <dl>
+          <div><dt>Position</dt><dd>Said at <span class="ts">[00:06:12]</span> that the date is possible if offline sync behaves.</dd></div>
+          <div><dt>Committed to</dt><dd>Search by December 10 (Dated); a Marrowby beta on December 15 (Promised); the launch (Trying).</dd></div>
+          <div><dt>Asked about</dt><dd>Which Android devices Marrowby's test fleet runs, at <span class="ts">[00:23:52]</span>.</dd></div>
+          <div><dt>In Tomasz's words</dt><dd>Hedged on every mention of the launch and on nothing else. Innocent reading: an honest forecast is less certain than finished work.</dd></div>
+        </dl>
+      </article>
+      <article class="person" aria-labelledby="p-diego">
+        <h3 id="p-diego">Diego Alvarado</h3>
+        <dl>
+          <div><dt>Position</dt><dd>The date should not move: <q>the date isn't really ours to move</q> <span class="ts">[00:04:31]</span>.</dd></div>
+          <div><dt>Committed to</dt><dd>Release notes to Marrowby by December 4 (Dated).</dd></div>
+          <div><dt>Asked about</dt><dd>A December beta for Marrowby, at <span class="ts">[00:23:05]</span>.</dd></div>
+          <div><dt>In Diego's words</dt><dd>Spoke of the date as Marrowby's rather than Tessaly's, and asked for the notes to record agreement at <span class="ts">[00:18:02]</span>. Innocent reading: carrying the customer's view into the room.</dd></div>
+        </dl>
+      </article>
+      <article class="person" aria-labelledby="p-haruka">
+        <h3 id="p-haruka">Haruka Sato</h3>
+        <dl>
+          <div><dt>Position</dt><dd>Wants keyboard navigation placed in or out of the January scope.</dd></div>
+          <div><dt>Committed to</dt><dd>Nothing in this meeting.</dd></div>
+          <div><dt>Asked about</dt><dd>The same question, twice: at <span class="ts">[00:15:20]</span> and <span class="ts">[00:27:44]</span>.</dd></div>
+          <div><dt>In Haruka's words</dt><dd>Opened the second asking with <q>Sorry, just coming back to</q>, softening a repeat. Innocent reading: ordinary courtesy.</dd></div>
+        </dl>
+      </article>
+      <article class="person" aria-labelledby="p-speaker5">
+        <h3 id="p-speaker5">Speaker 5</h3>
+        <dl>
+          <div><dt>Too little to read</dt><dd>Three short lines and one view: <q>Happy to support whatever we land on.</q> <span class="ts">[00:35:02]</span></dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <span class="ornament" aria-hidden="true"></span>
+
+  <section id="not-found" aria-labelledby="not-found-title">
+    <h2 id="not-found-title">Looked for, not found</h2>
+    <ul class="absences">
+      <li><strong>A date settled before the meeting.</strong> Nobody referred to an earlier decision, and the request at <span class="ts">[00:18:02]</span> came well into the discussion.</li>
+      <li><strong>Friction between Diego and Tomasz beyond the date.</strong> On the December beta they built on each other's points at <span class="ts">[00:23:05]</span> and <span class="ts">[00:23:40]</span>.</li>
+      <li><strong>Interruptions.</strong> No line breaks off mid-sentence, so none are claimed.</li>
+      <li><strong>A view reversed during the meeting.</strong> Nobody changed a stated position.</li>
+      <li><strong>A pattern across meetings.</strong> No earlier notes were supplied, so nothing was compared.</li>
+    </ul>
+  </section>
+
+  <p class="colophon note">Private to Mireille Okafor. Every quote is verbatim from the transcript or its chat, timed as the transcript prints it. These notes read what was said, never anyone's character.</p>
+
+</main>
+</body>
+</html>

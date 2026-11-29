@@ -1,0 +1,10 @@
+{
+  "title": "Discovery call",
+  "slug": "template-discovery-call",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "nightglow",
+  "description": "For an account team after a first sales call, before the next one: the agreed next step, their situation, the problem and its cost in their words, how and when they decide, and only what we actually committed to."
+}

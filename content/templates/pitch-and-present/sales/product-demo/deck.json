@@ -1,0 +1,121 @@
+{
+  "title": "Gablework for Brackenmoor Housing Co-operative: the demo",
+  "description": "For the slides around a live product demo: the buyer's three jobs in their own numbers, a screenshot for each moment of the demo, what the product does not do yet, questions both ways, and a dated next step.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Live demo · Brackenmoor Housing Co-operative · March 2, 2027",
+      "title": "Repairs at Brackenmoor, from report to fixed",
+      "subtitle": "Thirty minutes: your three jobs, shown live in Gablework",
+      "presenter": "Bilal Haddad, Gablework",
+      "notes": "In the room: Rosa Lindqvist, repairs manager, two of her coordinators, and a board member, Kwame Asante. Have the live product open in another window on Brackenmoor's own sample homes, and these slides as the fallback if the connection fails."
+    },
+    {
+      "type": "agenda",
+      "id": "agenda",
+      "title": "The next thirty minutes",
+      "items": [
+        "Your three jobs, in your numbers: 3 minutes",
+        "The demo, one job at a time: 20 minutes",
+        "What Gablework does not do yet: 2 minutes",
+        "Questions, and the next step: 5 minutes"
+      ],
+      "notes": "Say the timings out loud, and keep to them. If the demo runs long, cut questions, never the slide on what it does not do."
+    },
+    {
+      "type": "figures",
+      "id": "your-numbers",
+      "title": "Three in ten repairs at Brackenmoor need a second visit.",
+      "figures": [
+        { "value": "2,310", "label": "repair requests in 2026", "note": "Across 1,240 homes" },
+        { "value": "74%", "label": "came in by phone", "note": "1,709 of 2,310" },
+        { "value": "29%", "label": "needed a second visit", "note": "670 of 2,310" },
+        { "value": "9", "label": "days from report to fixed, the median", "note": "Half took longer" }
+      ],
+      "notes": "All from Brackenmoor's 2026 repair log, which Rosa shared on February 16, 2027. Second visits are mostly a contractor arriving without the right part or without knowing what they would find; that is the job the middle of the demo is about."
+    },
+    {
+      "type": "points",
+      "id": "jobs",
+      "kicker": "What you told us",
+      "title": "Three jobs matter most, so the demo follows them in order.",
+      "points": [
+        "Take a repair request without a phone call",
+        "Send the right contractor with the right part",
+        "Show tenants and the board where each repair stands"
+      ],
+      "notes": "These are Rosa's words from February 16, nearly unchanged. Ask whether the order is right before starting the demo; if they would put the board report first, show it first."
+    },
+    {
+      "type": "image",
+      "id": "demo-report",
+      "title": "A tenant reports a leak from their phone, with a photograph.",
+      "placeholder": "[Screenshot: the tenant's report form on a phone, with a photograph of the leak attached]",
+      "caption": "Watch for: no account to make, the home found from the address, and a reference sent at once.",
+      "notes": "Live: report the kitchen leak at 14 Fernside Row from a phone, with a photograph, then switch to the coordinator's screen where it has already arrived. Let the room time it; say nothing about how fast it is."
+    },
+    {
+      "type": "image",
+      "id": "demo-dispatch",
+      "title": "The coordinator sends a plumber who knows what to bring.",
+      "placeholder": "[Screenshot: the coordinator's queue, the leak triaged, a plumber assigned and the part listed on the job]",
+      "caption": "Watch for: the photograph beside the request, the contractor's next free slot, and the part ordered with the job.",
+      "notes": "Live: triage the leak as urgent, pick the plumber with the earliest slot, add the compression fitting from the photograph, and show the job sheet arriving on the plumber's phone. This is the job behind the 29 per cent."
+    },
+    {
+      "type": "image",
+      "id": "demo-status",
+      "title": "Tenants and the board see where every repair stands.",
+      "placeholder": "[Screenshot: the tenant's status page for the leak, beside the board's report of open repairs by age]",
+      "caption": "Watch for: the tenant's page changing as the plumber works, and repairs open over 14 days counted and listed.",
+      "notes": "Live: mark the job done on the plumber's phone and refresh the tenant's page. Then open the board report for February, built from Brackenmoor's own log, and ask Kwame whether it answers what the board asks each month."
+    },
+    {
+      "type": "columns",
+      "id": "not-yet",
+      "title": "What Gablework does not do yet, and what you do meanwhile.",
+      "left": {
+        "heading": "Not yet",
+        "points": ["Invoicing", "An app that works offline", "Languages beyond English and Spanish", "A live link to your housing system"]
+      },
+      "right": {
+        "heading": "Until then",
+        "points": ["Contractors invoice you as today", "Job sheets load with a signal", "Tenants can still phone", "A nightly file keeps both in step"]
+      },
+      "notes": "Say this before they ask. Offline job sheets are planned for the third quarter of 2027; give no date for the others, because there is none. If any of these rules Gablework out, it is better to know today."
+    },
+    {
+      "type": "points",
+      "id": "questions",
+      "kicker": "Questions",
+      "title": "Before we plan a trial, four questions for you.",
+      "points": [
+        "Who approves a repair over $500 today?",
+        "Which contractors would try the job sheet first?",
+        "How do tenants without a smartphone report?",
+        "What does the board want to see each month?"
+      ],
+      "notes": "Take their questions first, then ask these. Write the answers into these notes; they decide how the trial is set up."
+    },
+    {
+      "type": "timeline",
+      "id": "next-step",
+      "title": "A two-week trial on your own repairs, decided by March 30.",
+      "steps": [
+        { "when": "March 5", "what": "You send last year's repair log", "detail": "A spreadsheet export is enough" },
+        { "when": "March 12", "what": "You see your own repairs in it", "detail": "Loaded and checked with Rosa" },
+        { "when": "March 15 to 26", "what": "Two coordinators use it for real", "detail": "Phone requests taken as now" },
+        { "when": "March 30", "what": "You decide", "detail": "With the trial's counts beside 2026's" }
+      ],
+      "notes": "The trial is free and needs no contract. The counts we compare are the ones on the third slide: how requests arrive, second visits, and days from report to fixed."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Send us last year's repair log by March 5, and the trial starts March 15.",
+      "contact": "Bilal Haddad · bilal@gablework.example.com · 555-0177",
+      "notes": "Send the slides, with these notes, to everyone in the room the same afternoon, and a recording of the demo if they agreed to one."
+    }
+  ]
+}

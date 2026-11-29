@@ -1,0 +1,10 @@
+{
+  "title": "Lightning talk",
+  "slug": "template-lightning-talk",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For a five-minute lightning talk: one idea, told as a story with one striking figure, in nine slides."
+}

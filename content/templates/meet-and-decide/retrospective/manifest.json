@@ -1,0 +1,10 @@
+{
+  "title": "Retrospective",
+  "slug": "template-retrospective",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "bikeshed",
+  "description": "For a team after its retrospective, and for the next one, which starts from it: last time's changes checked, what went well, what did not and why, and the few changes the team commits to, each with an owner."
+}

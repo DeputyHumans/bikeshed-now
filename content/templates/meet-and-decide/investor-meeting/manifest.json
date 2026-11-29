@@ -1,0 +1,10 @@
+{
+  "title": "Investor meeting",
+  "slug": "template-investor-meeting",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For founders after a meeting with an investor, while the follow-up is written: their questions word for word, our answers, the concerns they raised, what they asked for, and what we owe them by when."
+}

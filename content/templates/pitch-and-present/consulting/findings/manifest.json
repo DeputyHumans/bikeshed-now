@@ -1,0 +1,10 @@
+{
+  "title": "Findings and recommendations",
+  "slug": "template-findings",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For a consultant closing an engagement with the client's leaders: the answer first, what was found and the evidence for it, recommendations ranked by value and effort, a roadmap, and what the client decides now."
+}

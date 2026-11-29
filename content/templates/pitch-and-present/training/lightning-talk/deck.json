@@ -1,0 +1,84 @@
+{
+  "title": "The chart nobody opened",
+  "description": "For a five-minute lightning talk: one idea, told as a story with one striking figure, in nine slides.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Lightning talk · five minutes",
+      "title": "The chart nobody opened",
+      "subtitle": "What happened when I checked who reads our dashboards",
+      "presenter": "Leilani Kahale, data team, Merrow Sound Ferries",
+      "notes": "Five minutes is about thirty seconds a slide. Do not explain what a dashboard is; start the story at once."
+    },
+    {
+      "type": "statement",
+      "id": "four-days",
+      "kicker": "March 2027",
+      "text": "I spent four days fixing one chart.",
+      "support": "Sailings by berth, by hour. Every summer its times were an hour out.",
+      "notes": "Tell it straight. The bug was the change to summer time, which nobody had handled since the chart was built. I was proud of the fix, and I said so in the team channel."
+    },
+    {
+      "type": "image",
+      "id": "view-log",
+      "title": "Then I checked who had opened it.",
+      "placeholder": "[Screenshot: the chart's view log, empty since January 2026]",
+      "caption": "Its last viewer had looked at it fourteen months before.",
+      "notes": "Pause on the empty log. Let the room laugh; they will. Then say: so I looked at the rest."
+    },
+    {
+      "type": "section",
+      "id": "fifty-eight",
+      "number": "58 of 63",
+      "title": "Charts nobody had opened in a year",
+      "subtitle": "Our dashboard's view log, April 2026 to March 2027",
+      "notes": "Say first: so I checked the other 62. This is the one number in the talk; say it, then say nothing for a second. Five charts were opened at all, and three of those by the data team checking them."
+    },
+    {
+      "type": "points",
+      "id": "who-asked",
+      "title": "Each one was asked for by someone.",
+      "points": [
+        "A question in a meeting, asked once",
+        "A director who has since left",
+        "A board pack that changed its format",
+        "Me, just in case"
+      ],
+      "notes": "Nobody did anything wrong. Each chart answered a real question on the day it was made; the question just never came back. The last line gets the laugh, and it is true."
+    },
+    {
+      "type": "statement",
+      "id": "idea",
+      "kicker": "The idea",
+      "text": "A chart earns its place only when someone decides something with it.",
+      "notes": "This is the whole talk. If they remember one sentence, it is this one."
+    },
+    {
+      "type": "columns",
+      "id": "two-questions",
+      "title": "Every new chart answers two questions.",
+      "left": { "heading": "Who decides with it?", "body": "A person's name, not a team's." },
+      "right": { "heading": "What would they do differently?", "body": "If the line goes up, what changes on Monday?" },
+      "notes": "Both answers go in the chart's description, where anyone who opens it can read them. If nobody can answer the second question, we do not build the chart; we answer the question once, in a message."
+    },
+    {
+      "type": "points",
+      "id": "archived",
+      "title": "We archived all 58 in an afternoon.",
+      "points": [
+        "One came back, asked for by two people",
+        "Restoring it took five minutes",
+        "The other 57 are still in the archive"
+      ],
+      "notes": "Archived, not deleted, which is why nobody was nervous. The one that came back is the fuel report, and it now has a name on it: the fleet manager's."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Pick one chart you own, and ask who decides with it.",
+      "contact": "Leilani Kahale · leilani@merrowsound.example.com",
+      "notes": "Stop on the ask. No thank-you slide, no questions slide; it is a lightning talk."
+    }
+  ]
+}

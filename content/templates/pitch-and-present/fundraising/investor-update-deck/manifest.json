@@ -1,0 +1,10 @@
+{
+  "title": "Investor update deck",
+  "slug": "template-investor-update-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For the investors already in the company, reviewing a quarter together: highlights, key metrics against plan, what went wrong, cash and runway, hires and specific asks."
+}

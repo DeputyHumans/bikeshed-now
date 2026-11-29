@@ -1,0 +1,10 @@
+{
+  "title": "Distilled notes",
+  "slug": "template-distilled",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "plain",
+  "description": "For people who need a meeting's result and not the meeting, in a two-minute read: the outcome in one line, decisions, actions, and only what changes for them."
+}

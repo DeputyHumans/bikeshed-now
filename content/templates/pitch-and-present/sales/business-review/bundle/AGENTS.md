@@ -1,0 +1,35 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+## Making a document from this template
+
+- **Ask first:** the customer, the quarter, and who will be in the room; the goals agreed at the last review, word for word; this quarter's figures and last quarter's, from the system of record, with how each is counted; what went wrong and what was changed after it; what is planned next quarter; the decisions you need and when; and the contract's end date and renewal terms.
+- **Never invent:** a figure, a goal, a reason for a miss, a fix that was not made, a date, a price or a customer's words. A goal missed is shown as missed; a figure you do not have is asked for, not estimated.
+- **Structure:** title; agenda; the goals agreed last time; the scorecard against them, so the customer sees the result before the detail; usage; the measure that moved most, as a chart; one finding worth deciding on; what went wrong and what changed; next quarter; the decisions with their dates; the renewal terms; the close; how each figure is counted, as an appendix. Each slide is a sibling `<section class="slide slide-<type>" id="…" data-title="…"><div class="slide-body">…</div></section>` at 16:9; its speaker notes are an `<aside class="speaker-notes">` straight after it. Keep one idea per slide, and move detail to the notes.
+- **Write each slide so:** its heading is the result, as a sentence, good or bad; a miss is called a miss; each issue says what happened and what changed after it; every figure's counts are in the notes, so a percentage can be checked.
+- **Check:** each percentage from its counts; months add up to the quarter; the scorecard, the chart and the figures agree; a price change is worked from today's price; the timeline's dates follow from the decision dates.
+- **Replace every example detail:** Pellwood Linen, Alder Quay Hotels and its four hotels, Rafael Sousa, Wanjiru Kamau, Lena Fischer, Ayesha Siddiqui, every count and percentage, the incidents, the prices and every date.
+- **Offer next:** a written summary of the review for the customer, with the decisions, their owners and their dates, to send the same day.
+- **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
+- **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
+
+## Working on a document made from it
+
+### What this is
+
+A quarterly business review with one customer: the goals agreed last time, the results against them, what went wrong, what comes next and what needs deciding.
+
+### Who reads it
+
+The customer's team in the review, and afterwards their managers and procurement, who read it without anyone presenting and judge the supplier by it.
+
+### Rules
+
+- Goals stay word for word as agreed; a goal is changed only at a review, and the change is recorded.
+- Every figure has its counts and source in the notes, and is counted the way the appendix says, the same as last quarter.
+- A miss stays on the scorecard as a miss; never soften it by changing the measure.
+- A figure changed on one slide is changed on every slide and note that repeats it.
+- Keep slide ids stable, because comments and links point at them.
+
+### When you change it
+
+Say which figures, goals or dates changed and why, and publish with a note.

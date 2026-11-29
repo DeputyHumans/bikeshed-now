@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kettlewick: investor update, Q3 2027</title>
+<meta name="description" content="For the investors already in the company, reviewing a quarter together: highlights, key metrics against plan, what went wrong, cash and runway, hires and specific asks.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Kettlewick"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Investor update · Q3 2027</p><h1>Kettlewick</h1><p class="muted">July to September 2027</p><p>Nadia Rahman, CEO · nadia@kettlewick.example.com</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Send this a week before the call, so the call can be spent on the asks rather than the numbers.</p></aside>
+<section class="slide slide-points" id="highlights" data-title="We sold less than planned this quarter, at a better margin."><div class="slide-body"><h2>We sold less than planned this quarter, at a better margin.</h2><ul><li>Revenue $1.84M, 12% under plan</li><li>Gross margin 34%, two points over plan</li><li>First restaurant group: 14 sites in one order</li><li>$3.9M in the bank, 12.6 months of runway</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>Lead with the miss. Everything after this slide is the detail behind these four lines. Kettlewick buys used commercial kitchen equipment, refurbishes it in our workshop, and sells it with a year's warranty to independent restaurants.</p></aside>
+<section class="slide slide-comparison" id="against-plan" data-title="Margin and repeat buyers beat plan; revenue and units did not."><div class="slide-body"><h2>Margin and repeat buyers beat plan; revenue and units did not.</h2><table><thead><tr><th scope="col"></th><th scope="col">Plan</th><th scope="col">Actual</th><th scope="col">Against plan</th></tr></thead><tbody><tr><th scope="row">Revenue</th><td>$2,100,000</td><td>$1,840,000</td><td>$260,000 under</td></tr><tr><th scope="row">Units sold</th><td>470</td><td>412</td><td>58 under</td></tr><tr><th scope="row">Gross margin</th><td>32%</td><td>34%</td><td>2 points over</td></tr><tr><th scope="row">Repeat buyers</th><td>25%</td><td>29%</td><td>4 points over</td></tr><tr><th scope="row">Net burn a month</th><td>$330,000</td><td>$310,000</td><td>$20,000 lower</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>Plan is the 2027 plan the board approved in January. Revenue per unit was $4,466 against $4,468 planned, so the miss is volume, not price. Repeat buyers is the share of the quarter's orders from restaurants that had bought from us before.</p></aside>
+<section class="slide slide-chart" id="revenue" data-title="August's warehouse move cost us most of the shortfall."><div class="slide-body"><h2>August's warehouse move cost us most of the shortfall.</h2><svg class="chart" viewBox="0 0 1200 440" role="img" aria-label="August's warehouse move cost us most of the shortfall.: Revenue shipped, $ thousands 571, 612, 655, 648, 498, 694"><line class="axis" x1="132" x2="1184" y1="392.0" y2="392.0" opacity="1"/><text x="118" y="401.0" text-anchor="end">$0k</text><line class="axis" x1="132" x2="1184" y1="204.0" y2="204.0" opacity="0.35"/><text x="118" y="213.0" text-anchor="end">$350k</text><line class="axis" x1="132" x2="1184" y1="16.0" y2="16.0" opacity="0.35"/><text x="118" y="25.0" text-anchor="end">$700k</text><text x="219.7" y="428" text-anchor="middle">Apr</text><text x="395.0" y="428" text-anchor="middle">May</text><text x="570.3" y="428" text-anchor="middle">Jun</text><text x="745.7" y="428" text-anchor="middle">Jul</text><text x="921.0" y="428" text-anchor="middle">Aug</text><text x="1096.3" y="428" text-anchor="middle">Sep</text><rect class="s1" x="149.5" y="85.3" width="138.3" height="306.7" rx="2"/><rect class="s1" x="324.9" y="63.3" width="138.3" height="328.7" rx="2"/><rect class="s1" x="500.2" y="40.2" width="138.3" height="351.8" rx="2"/><rect class="s1" x="675.5" y="43.9" width="138.3" height="348.1" rx="2"/><rect class="s1" x="850.9" y="124.5" width="138.3" height="267.5" rx="2"/><rect class="s1" x="1026.2" y="19.2" width="138.3" height="372.8" rx="2"/></svg><ul class="legend"><li style="--swatch:var(--color-primary)">Revenue shipped, $ thousands</li></ul><p class="takeaway">August was $202,000 under its plan: 78% of the quarter's miss.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>Revenue by the month an order shipped, in thousands of dollars, from the ledger. Plan for July, August and September was $660,000, $700,000 and $740,000: $2,100,000 in all, against $1,840,000 shipped. The second quarter, for comparison, finished 2% over plan, $1,838,000 against $1,800,000.</p></aside>
+<section class="slide slide-columns" id="what-went-wrong" data-title="What went wrong, and what we changed."><div class="slide-body"><h2>What went wrong, and what we changed.</h2><div class="columns"><div><h3>The warehouse move</h3><ul><li>Took five weeks, not two: a permit came late</li><li>31 orders waited over ten days; 4 cancelled</li><li>Now: permits before we sign a lease</li></ul></div><div><h3>Fryer returns</h3><ul><li>6.1% of fryers came back, against 1.8% overall</li><li>One model's thermostats failed; we dropped it</li><li>Every fryer now runs 48 hours before it ships</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>We moved because the old site held 300 units and the new one holds 900; the racking permit came three weeks after we were promised it. The fryer returns cost $38,000 in refunds and freight this quarter, already counted in the 34% margin, and we stopped buying that model in August. Be plain about both: investors would rather hear it from us now than find it in the accounts.</p></aside>
+<section class="slide slide-statement" id="what-went-right" data-title="A restaurant group refitted all 14 of its sites with us: $286,000 in one order."><div class="slide-body"><p class="kicker">What went right</p><p class="big">A restaurant group refitted all 14 of its sites with us: $286,000 in one order.</p><p class="muted">Our first order from a group. Two more groups are trying us at one site each.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>The group came to us through a kitchen designer who has bought from us since 2025. It is 16% of the quarter's revenue, so next quarter will not repeat it unless another group signs. Name the group only if they have agreed to it.</p></aside>
+<section class="slide slide-figures" id="cash" data-title="We have 12.6 months of cash at this quarter's burn."><div class="slide-body"><h2>We have 12.6 months of cash at this quarter's burn.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">$3.9M</span><span class="label">in the bank</span><span class="note">September 30, 2027</span></p><p class="figure"><span class="value">$310,000</span><span class="label">net burn a month</span><span class="note">Q3 average</span></p><p class="figure"><span class="value">12.6</span><span class="label">months of runway</span><span class="note">To mid-October 2028</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Runway is cash divided by Q3's average net burn: $3.9M divided by $310,000 is 12.6 months. We plan to raise in Q2 2028 with at least six months of cash left. A $1M inventory line would add about three months, which is why it is one of our asks.</p></aside>
+<section class="slide slide-team" id="hires" data-title="Three people joined, among them the operations lead we needed most."><div class="slide-body"><h2>Three people joined, among them the operations lead we needed most.</h2><ul class="people" style="--count:3"><li><span class="initials" aria-hidden="true">TH</span><span class="name">Tomás Herrera</span><span class="role">Head of operations</span><span class="note">Joined July 12; ran a regional distribution centre</span></li><li><span class="initials" aria-hidden="true">LD</span><span class="name">Lerato Dlamini</span><span class="role">Refurbishment technician</span><span class="note">Joined August 2</span></li><li><span class="initials" aria-hidden="true">BP</span><span class="name">Bogdan Petrov</span><span class="role">Refurbishment technician</span><span class="note">Joined September 7</span></li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>We are 23 people. Still open: a controller, which is one of our asks. Nobody left this quarter.</p></aside>
+<section class="slide slide-timeline" id="next-quarter" data-title="Next quarter: $2.3M in revenue, with fryer returns under 3%."><div class="slide-body"><h2>Next quarter: $2.3M in revenue, with fryer returns under 3%.</h2><ol class="timeline" style="--count:3"><li><span class="when">October</span><span class="what">Every fryer burned in</span><span class="detail">48 hours on the bench before it ships</span></li><li><span class="when">November</span><span class="what">Both group trials decide</span><span class="detail">Worth $410,000 if both buy</span></li><li><span class="when">December</span><span class="what">Controller starts</span><span class="detail">Search open since September</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>$2.3M is 510 units at about $4,500 each, close to this year's average. It does not count either group trial; if both buy, the quarter is $2.7M.</p></aside>
+<section class="slide slide-points" id="asks" data-title="Four ways you can help before December."><div class="slide-body"><h2>Four ways you can help before December.</h2><ul><li>Restaurant groups of 10 or more sites in Texas or Georgia</li><li>A lender for a $1M inventory line</li><li>A controller who has run inventory-heavy books</li><li>Your view: raise in Q2 2028, or sooner</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>An introduction is most useful with a line on why the person might want to talk to us. Reply in the comments on this slide, or email Nadia.</p></aside>
+<section class="slide slide-close" id="thanks" data-title="Thank you. Reply here with any introduction you can make."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Thank you. Reply here with any introduction you can make.</p><p class="contact">Nadia Rahman · nadia@kettlewick.example.com</p></div></section>
+<section class="slide slide-appendix" id="definitions" data-title="How we count"><div class="slide-body"><p class="kicker">Appendix</p><h2>How we count</h2><ul><li>Revenue: by the month an order ships</li><li>Gross margin: after parts, labour, freight and returns</li><li>Repeat buyers: orders from earlier customers</li><li>Net burn: cash out less cash in, before financing</li><li>Runway: cash ÷ the quarter's average net burn</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>Every figure is from the ledger at September 30, 2027, before the quarter's accounts are reviewed. If the review moves a figure, the next update says so.</p></aside>
+</main>
+</body>
+</html>

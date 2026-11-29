@@ -1,0 +1,10 @@
+{
+  "title": "Executive summary",
+  "slug": "template-executive-summary",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "silverpoint",
+  "description": "For a leader who was not at the meeting, the morning after: the answer first, what it means for them, the decisions only they can make, and the risks."
+}

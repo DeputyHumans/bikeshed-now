@@ -1,0 +1,10 @@
+{
+  "title": "Project kickoff",
+  "slug": "template-project-kickoff",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "plain",
+  "description": "For a consultant opening an engagement with the client's team: the objectives and how each is measured, scope in and out, who does what on both sides, the plan, ways of working, the risks and the first decisions needed."
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Series A deck",
+  "slug": "template-series-a",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For investors deciding on a Series A, led by the metrics: growth, retention by cohort, unit economics, how the team and sales scale, the plan for the round and a use of funds that adds up."
+}

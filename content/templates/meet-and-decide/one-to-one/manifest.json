@@ -1,0 +1,10 @@
+{
+  "title": "One-to-one",
+  "slug": "template-one-to-one",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "earthen",
+  "description": "For a manager and the person they manage, after each regular one-to-one, private to the two of them: the report's topics first, progress, blockers, feedback both ways, agreed actions, and what carries to next time."
+}

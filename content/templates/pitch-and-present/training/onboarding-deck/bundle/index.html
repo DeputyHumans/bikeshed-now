@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to Corriebeck Seeds</title>
+<meta name="description" content="For a new starter's first day: who we are and what we do, how work flows, the tools, who to ask, the first two weeks, and what good looks like.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Welcome to Corriebeck Seeds"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Your first day · Monday, February 1, 2027</p><h1>Welcome to Corriebeck Seeds</h1><p class="muted">What we do, how an order moves, and your first two weeks</p><p>Grace Mwangi, head of customer care</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Thirty minutes, at the care desks, with coffee. Send these slides to the new starter afterwards so they can come back to them; everything they need on day one is here or in the notes.</p></aside>
+<section class="slide slide-agenda" id="today" data-title="Your first day"><div class="slide-body"><h2>Your first day</h2><ol><li>9:30 am: this welcome, with Grace</li><li>10:15 am: laptop and accounts, with Dev</li><li>11:30 am: round the warehouse, with Marisol</li><li>12:30 pm: lunch with the care team</li><li>2:00 pm: sit with Dev on the helpdesk</li><li>4:00 pm: the post leaves; ask Grace anything</li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>Nobody expects you to answer a customer today. The only goal for day one is to know where things are and who to ask.</p></aside>
+<section class="slide slide-figures" id="who-we-are" data-title="We send seed to about 61,000 gardeners a year."><div class="slide-body"><h2>We send seed to about 61,000 gardeners a year.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">1,400</span><span class="label">varieties of vegetable, herb and flower seed</span><span class="note">Most grown and tested on our own beds</span></p><p class="figure"><span class="value">61,000</span><span class="label">customers in 2026</span><span class="note">Almost all home gardeners</span></p><p class="figure"><span class="value">68%</span><span class="label">of orders arrive January to April</span><span class="note">So February is busy, and that is normal</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>38 of us work here: care, the warehouse, the growers and the office. Figures are from the order system for 2026.</p></aside>
+<section class="slide slide-statement" id="one-rule" data-title="We would rather lose a sale than sell a seed that will not grow where you live."><div class="slide-body"><p class="kicker">The one rule</p><p class="big">We would rather lose a sale than sell a seed that will not grow where you live.</p><p class="muted">Every answer you give starts from the customer's garden, not from our stock.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>This is why care checks the seed list before advising, and why you may talk someone out of an order. Nobody here will ever mind that you did.</p></aside>
+<section class="slide slide-timeline" id="an-order" data-title="An order placed by midnight leaves the building by 4 pm."><div class="slide-body"><h2>An order placed by midnight leaves the building by 4 pm.</h2><ol class="timeline" style="--count:4"><li><span class="when">By 8 am</span><span class="what">Overnight orders printed</span><span class="detail">Sorted by aisle for picking</span></li><li><span class="when">By 1 pm</span><span class="what">Picked, packed, checked</span><span class="detail">Each packet scanned to the order</span></li><li><span class="when">4 pm</span><span class="what">The post collects</span><span class="detail">Tracked, two to four days</span></li><li><span class="when">After</span><span class="what">Questions reach care</span><span class="detail">By email or phone</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>Most questions you will answer start at one of these steps: an order not printed, a packet missing from a parcel, or a parcel the post has not delivered. Knowing which step it stopped at is half the answer.</p></aside>
+<section class="slide slide-image" id="where-things-are" data-title="Where things are, and the way out in a fire."><div class="slide-body"><h2>Where things are, and the way out in a fire.</h2><figure><p class="placeholder">[Floor plan: the care desks, the packing hall, the kitchen and both fire exits]</p><figcaption class="muted">The assembly point is the car park by the greenhouse. The alarm is tested every Wednesday at 10 am.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>Marisol walks you round at 11:30. The packing hall has a marked walkway; stay in it, because the trolleys move fast in February.</p></aside>
+<section class="slide slide-comparison" id="tools" data-title="The four tools you will use."><div class="slide-body"><h2>The four tools you will use.</h2><table><thead><tr><th scope="col"></th><th scope="col">What it holds</th><th scope="col">What you do in it</th></tr></thead><tbody><tr><th scope="row">The helpdesk</th><td>Every email and call</td><td>Answer, tag, hand over</td></tr><tr><th scope="row">The order system</th><td>Every order and parcel</td><td>Look up, refund, resend</td></tr><tr><th scope="row">The seed list</th><td>Every variety and its notes</td><td>Check before you advise</td></tr><tr><th scope="row">Team chat</th><td>Everyone, by team</td><td>Ask in #care-help</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Dev sets up all four with you at 10:15. Your sign-ins come by email to your new address; nobody will ever ask you for your password, in chat or anywhere else.</p></aside>
+<section class="slide slide-team" id="who-to-ask" data-title="Who to ask, and about what."><div class="slide-body"><h2>Who to ask, and about what.</h2><ul class="people" style="--count:4"><li><span class="initials" aria-hidden="true">GM</span><span class="name">Grace Mwangi</span><span class="role">Head of customer care</span><span class="note">Leave, rotas, anything</span></li><li><span class="initials" aria-hidden="true">DK</span><span class="name">Dev Kapoor</span><span class="role">Care team lead</span><span class="note">Your buddy: any ticket</span></li><li><span class="initials" aria-hidden="true">MO</span><span class="name">Marisol Ortega</span><span class="role">Warehouse lead</span><span class="note">Where a parcel is</span></li><li><span class="initials" aria-hidden="true">HO</span><span class="name">Henrik Olsen</span><span class="role">Grower</span><span class="note">Whether a seed suits a garden</span></li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>If you are not sure who to ask, ask in #care-help; somebody will answer within the hour. Grace's door is open, and so is her calendar.</p></aside>
+<section class="slide slide-timeline" id="two-weeks" data-title="Two weeks, one step at a time."><div class="slide-body"><h2>Two weeks, one step at a time.</h2><ol class="timeline" style="--count:4"><li><span class="when">February 1</span><span class="what">Sit with Dev</span><span class="detail">Watch, ask, take notes</span></li><li><span class="when">February 2 to 5</span><span class="what">Answer with Dev beside you</span><span class="detail">Dev checks each reply first</span></li><li><span class="when">February 8</span><span class="what">Your first emails on your own</span><span class="detail">Dev reads them after</span></li><li><span class="when">February 12</span><span class="what">A review with Grace</span><span class="detail">What went well, what to change</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>Phone calls come later, once you are sure of the email replies; most people start them in the third or fourth week. The review on Friday, February 12 is thirty minutes and nothing to prepare for.</p></aside>
+<section class="slide slide-columns" id="good" data-title="What good looks like, and when."><div class="slide-body"><h2>What good looks like, and when.</h2><div class="columns"><div><h3>By February 12</h3><ul><li>About 25 emails a day</li><li>Each answered within a working day</li><li>The seed list checked first</li><li>Questions asked, not guessed</li></ul></div><div><h3>By the end of April</h3><ul><li>About 40 emails a day</li><li>Phone shifts on your own</li><li>Helping the next new starter</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>40 a day is what the care team averaged in February and March 2026, from the helpdesk. Twenty-five in week two is a good week two, not a target to chase. Speed comes from knowing the seed list, and that takes a season.</p></aside>
+<section class="slide slide-points" id="never" data-title="Four things we never do, however busy it gets."><div class="slide-body"><h2>Four things we never do, however busy it gets.</h2><ul><li>Promise a date the post has not given</li><li>Advise on a seed without looking it up</li><li>Refund more than $40 without asking Dev</li><li>Share an address outside the order system</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 11"><p>Everything else is your judgement, and you will be backed. Refunds up to $40 are yours to give from your first day on your own.</p></aside>
+<section class="slide slide-close" id="close" data-title="Your first ticket is waiting in the helpdesk, with Dev beside you."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Your first ticket is waiting in the helpdesk, with Dev beside you.</p><p class="contact">Grace Mwangi · grace@corriebeck.example.com · desk 4, by the window</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>End on time, and walk them to Dev's desk yourself.</p></aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smaller releases, fewer surprises</title>
+<meta name="description" content="For any audience you present to: fifteen 16:9 slides that show each main kind, from title, agenda and section to chart, figures, comparison, quote, timeline, picture and close.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Smaller releases, fewer surprises"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">All-hands · January 14, 2027</p><h1>Smaller releases, fewer surprises</h1><p class="muted">What a year of weekly releases did to our incidents, and what we change next.</p><p>Morgan Ellis, engineering · morgan@halcyra.example.com</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Twenty minutes, then questions. Halcyra makes the booking and records software veterinary clinics run their day on, so a bad release lands in a waiting room. Every number in this deck comes from the incident log or from support's ticket tags, January to December 2026.</p></aside>
+<section class="slide slide-agenda" id="agenda" data-title="What we will cover in twenty minutes"><div class="slide-body"><h2>What we will cover in twenty minutes</h2><ol><li>Where we started: one big release a month</li><li>What we changed in April, and what it cost</li><li>What happened to incidents and to support</li><li>What changes next, and your decision</li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>About five minutes on each part. Questions can wait for the end, or go in a comment on the slide they are about.</p></aside>
+<section class="slide slide-section" id="part-one" data-title="Where we started"><div class="slide-body"><p class="number">01</p><h2>Where we started</h2><p class="muted">One release a month, with everything in it at once</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<section class="slide slide-points" id="march-release" data-title="Our last monthly release took eleven days to settle."><div class="slide-body"><h2>Our last monthly release took eleven days to settle.</h2><ul><li>146 changes went out together on March 11</li><li>Three incidents in its first week, one in billing</li><li>Two people watched dashboards all release day</li><li>Clinics told support before we did</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>This is the release most of you remember. The billing fault charged 31 clinics twice for February, and we had refunded every one by March 15. It took a day and a half to find which of the 146 changes caused it. The last fix went out on March 22. From the release record and the incident log for March 2026.</p></aside>
+<section class="slide slide-columns" id="april" data-title="Weekly releases cost us six slow weeks to set up."><div class="slide-body"><h2>Weekly releases cost us six slow weeks to set up.</h2><div class="columns"><div><h3>What we changed</h3><ul><li>A release every Wednesday</li><li>Unfinished work ships switched off</li><li>Big changes split in two</li><li>Checks on every change</li></ul></div><div><h3>What it cost</h3><ul><li>Six weeks of one engineer</li><li>Nine features in two months, not 14</li><li>One bad week in May</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>Adaeze Okafor built the release pipeline from April 1 to May 12. Fourteen features is what we shipped in a typical two months in 2025. In May a switch was left on and showed a half-built invoice screen to 18 clinics for two hours; it is one of May's five incidents on the next chart. A change is split when it runs to more than 400 lines.</p></aside>
+<section class="slide slide-chart" id="incidents" data-title="Incidents fell from nine a month to two once releases got smaller."><div class="slide-body"><h2>Incidents fell from nine a month to two once releases got smaller.</h2><svg class="chart" viewBox="0 0 1200 440" role="img" aria-label="Customer-facing incidents per month in 2026: January 9, February 8, March 8, April 6, May 5, June 5, July 4, August 3, September 3, October 2, November 3, December 2. Weekly releases began in April."><line class="axis" x1="132" x2="1184" y1="392.0" y2="392.0" opacity="1"/><text x="118" y="401.0" text-anchor="end">0</text><line class="axis" x1="132" x2="1184" y1="204.0" y2="204.0" opacity="0.35"/><text x="118" y="213.0" text-anchor="end">5</text><line class="axis" x1="132" x2="1184" y1="16.0" y2="16.0" opacity="0.35"/><text x="118" y="25.0" text-anchor="end">10</text><text x="175.8" y="428" text-anchor="middle">Jan</text><text x="263.5" y="428" text-anchor="middle">Feb</text><text x="351.2" y="428" text-anchor="middle">Mar</text><text x="438.8" y="428" text-anchor="middle">Apr</text><text x="526.5" y="428" text-anchor="middle">May</text><text x="614.2" y="428" text-anchor="middle">Jun</text><text x="701.8" y="428" text-anchor="middle">Jul</text><text x="789.5" y="428" text-anchor="middle">Aug</text><text x="877.2" y="428" text-anchor="middle">Sep</text><text x="964.8" y="428" text-anchor="middle">Oct</text><text x="1052.5" y="428" text-anchor="middle">Nov</text><text x="1140.2" y="428" text-anchor="middle">Dec</text><rect class="s1" x="140.8" y="53.6" width="68.1" height="338.4" rx="2"/><rect class="s1" x="228.4" y="91.2" width="68.1" height="300.8" rx="2"/><rect class="s1" x="316.1" y="91.2" width="68.1" height="300.8" rx="2"/><rect class="s1" x="403.8" y="166.4" width="68.1" height="225.6" rx="2"/><rect class="s1" x="491.4" y="204.0" width="68.1" height="188.0" rx="2"/><rect class="s1" x="579.1" y="204.0" width="68.1" height="188.0" rx="2"/><rect class="s1" x="666.8" y="241.6" width="68.1" height="150.4" rx="2"/><rect class="s1" x="754.4" y="279.2" width="68.1" height="112.8" rx="2"/><rect class="s1" x="842.1" y="279.2" width="68.1" height="112.8" rx="2"/><rect class="s1" x="929.8" y="316.8" width="68.1" height="75.2" rx="2"/><rect class="s1" x="1017.4" y="279.2" width="68.1" height="112.8" rx="2"/><rect class="s1" x="1105.1" y="316.8" width="68.1" height="75.2" rx="2"/></svg><ul class="legend"><li style="--swatch:var(--color-primary)">Customer-facing incidents, 2026</li></ul><p class="takeaway">Weekly releases began in April: about eight a month before, about two by the end of the year.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>From the incident log, counting every incident a clinic could see, whatever caused it. January to March was 25 incidents, just over eight a month; October to December was 7, just over two. 58 for the year.</p></aside>
+<section class="slide slide-comparison" id="rhythm" data-title="The same team and the same product, on a different rhythm."><div class="slide-body"><h2>The same team and the same product, on a different rhythm.</h2><table><thead><tr><th scope="col"></th><th scope="col">Monthly, to March</th><th scope="col">Weekly, from April</th></tr></thead><tbody><tr><th scope="row">Changes in a release</th><td>About 140</td><td>About 30</td></tr><tr><th scope="row">Time to find what broke</th><td>About a day</td><td>47 minutes</td></tr><tr><th scope="row">People on release-day watch</th><td>Two</td><td>None</td></tr><tr><th scope="row">Support hears of a change</th><td>From clinics</td><td>From the changelog</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>47 minutes is December's median time from an incident being opened to the change behind it being named, from the incident log. About a day is the median for January to March: seven and a half working hours. Nobody has watched dashboards on a release day since June; alerts page whoever is on call.</p></aside>
+<section class="slide slide-figures" id="support" data-title="Support stopped hearing about our changes from clinics."><div class="slide-body"><h2>Support stopped hearing about our changes from clinics.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">41</span><span class="label">tickets asking what changed, October to December</span><span class="note">212 from January to March</span></p><p class="figure"><span class="value">3</span><span class="label">release-day escalations to engineering, last quarter</span><span class="note">19 in the first quarter</span></p><p class="figure"><span class="value">1 day</span><span class="label">notice support gets of every release</span><span class="note">The changelog is out the day before</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Ticket counts are support's 'what changed' tag, by quarter of 2026: 212 is down to 41, a fall of 81 per cent. An escalation is a ticket support hands to engineering on the day of a release.</p></aside>
+<section class="slide slide-quote" id="support-words" data-title="[A colleague in support on what release day feels like now, in their words and with their permission]"><div class="slide-body"><figure><blockquote><p>[A colleague in support on what release day feels like now, in their words and with their permission]</p></blockquote><figcaption>[Name, role]</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>Ask someone in support for this before the talk, and use their exact words. If nobody wants to be quoted, delete the slide.</p></aside>
+<section class="slide slide-statement" id="lesson" data-title="A change small enough to read is small enough to find, undo and explain."><div class="slide-body"><p class="kicker">What we learned</p><p class="big">A change small enough to read is small enough to find, undo and explain.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>Pause here. Everything in the second part follows from this one sentence.</p></aside>
+<section class="slide slide-section" id="part-two" data-title="What we change next"><div class="slide-body"><p class="number">02</p><h2>What we change next</h2><p class="muted">Three changes this year, and one decision for you</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<section class="slide slide-timeline" id="this-year" data-title="Three changes this year, and a decision before them."><div class="slide-body"><h2>Three changes this year, and a decision before them.</h2><ol class="timeline" style="--count:4"><li><span class="when">By January 22</span><span class="what">Your vote on the Friday freeze</span><span class="detail">The case for and against follows</span></li><li><span class="when">From March 2</span><span class="what">Releases twice a week</span><span class="detail">Tuesday and Thursday at 10 am</span></li><li><span class="when">From April 6</span><span class="what">Changes say who notices them</span><span class="detail">A line for clinics in the changelog</span></li><li><span class="when">From May 4</span><span class="what">Support reads the changelog first</span><span class="detail">The day before it goes out</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>One change at a time, so we can tell which one helped. Each date is the first release it applies to.</p></aside>
+<section class="slide slide-image" id="who-notices" data-title="Every changelog entry will say which clinics notice it."><div class="slide-body"><h2>Every changelog entry will say which clinics notice it.</h2><figure><p class="placeholder">[Screenshot: a changelog entry with its new line saying who will notice the change]</p><figcaption class="muted">Support asked for this line. The draft is on the release page for comments until March 26.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 13"><p>Show one real entry from December rewritten with the new line, so people can see how short it is.</p></aside>
+<section class="slide slide-columns" id="friday-freeze" data-title="We propose ending the Friday freeze, and you decide."><div class="slide-body"><h2>We propose ending the Friday freeze, and you decide.</h2><div class="columns"><div><h3>Why end it</h3><ul><li>Small changes are as safe on Fridays</li><li>11 fixes waited a weekend since April</li><li>Saturday clinics get them late</li></ul></div><div><h3>Why keep it</h3><ul><li>Fewer of us are around on Friday</li><li>Saturday is clinics' busiest morning</li><li>What is not urgent can wait</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 14"><p>Since April, eleven urgent fixes were ready on a Friday and held until Monday by the freeze. Ending it would let a fix, never a new feature, go out on a Friday before 2 pm. Both columns are arguments people made in the engineering channel.</p></aside>
+<section class="slide slide-close" id="close" data-title="Vote on the Friday freeze by January 22."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Vote on the Friday freeze by January 22.</p><p class="contact">Comment on the slide your question is about · Morgan Ellis, morgan@halcyra.example.com</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 15"><p>Read the date out twice. Questions now, and any left over go in a comment on their slide, so the answer stays beside it.</p></aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "title": "Deck",
+  "slug": "template-deck",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "bikeshed",
+  "description": "For any audience you present to: fifteen 16:9 slides that show each main kind, from title, agenda and section to chart, figures, comparison, quote, timeline, picture and close."
+}

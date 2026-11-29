@@ -1,0 +1,10 @@
+{
+  "title": "Strategy offsite",
+  "slug": "template-strategy-offsite",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "earthen",
+  "description": "For a leadership team at an offsite, choosing where to go next: where we are, the three choices in front of us, the bets we make, what we stop doing, and how we will know."
+}

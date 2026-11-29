@@ -1,0 +1,130 @@
+{
+  "title": "Claspwork for Ashdown & Mori Jewellers",
+  "description": "For a first meeting with a buyer: their situation and what it costs them, how the product works, what changes for them, room for real proof, pricing, and a next step with dates.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "For Ashdown & Mori Jewellers · February 23, 2027",
+      "title": "Every piece in for repair, accounted for",
+      "subtitle": "A first conversation about repairs at your three shops",
+      "presenter": "Ines Carvalho, Claspwork",
+      "notes": "Forty-five minutes with Priya Raman, operations director, and the manager of the Fairfax Street shop. Spend the first ten minutes on the next two slides: they are the buyer's own numbers, from the call on February 18, and they will correct them. A correction is worth more than anything we say after it."
+    },
+    {
+      "type": "points",
+      "id": "what-we-heard",
+      "kicker": "What we heard on February 18",
+      "title": "Your repairs run on envelopes and memory.",
+      "points": [
+        "About 140 repairs a week across three shops",
+        "Each one in a paper envelope in the safe",
+        "A spreadsheet brought up to date at closing",
+        "Customers phone to ask whether it is ready",
+        "Six pieces mislaid in 2026"
+      ],
+      "notes": "All from the discovery call with Priya Raman on February 18, 2027. Ask whether anything here is wrong or missing, and write the corrections into these notes before the deck is shared."
+    },
+    {
+      "type": "figures",
+      "id": "cost",
+      "title": "The envelope costs you about $18,800 a year.",
+      "figures": [
+        { "value": "55", "label": "calls a week asking whether a piece is ready", "note": "About 6 minutes each: 5.5 hours a week" },
+        { "value": "$7,436", "label": "a year of staff time on those calls", "note": "5.5 hours × $26 an hour × 52 weeks" },
+        { "value": "$11,400", "label": "settled in 2026 for six mislaid pieces", "note": "Insurance excess and goodwill payments" }
+      ],
+      "notes": "The calls are the shops' own tally, February 1 to 12, 2027; $26 an hour is the staff cost Priya gave us, with employer's taxes. $7,436 plus $11,400 is $18,836. It leaves out the customer who never comes back after a ring was late; nobody can count that, so do not put a figure on it."
+    },
+    {
+      "type": "statement",
+      "id": "idea",
+      "text": "Nobody should have to phone to ask whether their ring is ready.",
+      "support": "Claspwork tells them at each step, so the people at your counter can serve the customer in front of them.",
+      "notes": "This is the whole idea. Say it, then stop and let them answer."
+    },
+    {
+      "type": "image",
+      "id": "counter",
+      "title": "It starts at the counter, with photographs and a tag.",
+      "placeholder": "[Screenshot: the intake screen, with the piece's photographs, its tag number and the promised date]",
+      "caption": "The piece and its maker's marks are photographed at intake, and the photographs stay with the repair until it is collected.",
+      "notes": "Intake takes about as long as writing an envelope. The tag prints on the counter's label printer, and the customer gets a text with the tag number and the promised date before they leave."
+    },
+    {
+      "type": "points",
+      "id": "steps",
+      "title": "Each step after the counter tells the customer.",
+      "points": [
+        "Work starts: a scan at the bench texts them",
+        "Estimate over $150: approved by a reply",
+        "Ready: a text names the shop and its hours",
+        "Collected: signed for on the counter screen"
+      ],
+      "notes": "The $150 level for asking approval is the shop's to set. Texts go out in the shop's name, not ours, and a customer can reply to any of them; the reply lands with the shop that holds the piece."
+    },
+    {
+      "type": "comparison",
+      "id": "changes",
+      "title": "What changes at your counter, and what stays.",
+      "columns": ["Today", "With Claspwork"],
+      "rows": [
+        { "label": "Finding a piece", "cells": ["Search the safe", "Search or scan"] },
+        { "label": "Is it ready?", "cells": ["55 calls a week", "A text at each step"] },
+        { "label": "Condition at intake", "cells": ["On the envelope", "Dated photographs"] },
+        { "label": "Where pieces are kept", "cells": ["The safe", "The safe"] }
+      ],
+      "notes": "The last row matters to jewellers: nothing about how the pieces are stored changes. The envelope stays in the safe and gains a tag. Estimates approved by text are on the slide before."
+    },
+    {
+      "type": "quote",
+      "id": "proof",
+      "quote": "[A jeweller's words about their first months with Claspwork, with their permission]",
+      "source": "[Name, role, shop]",
+      "notes": "Only a real customer's own words, with their written permission, ideally from a shop of a similar size. If you have none yet, delete this slide. Never paraphrase a customer or put words in one's mouth."
+    },
+    {
+      "type": "pricing",
+      "id": "pricing",
+      "title": "Two plans, priced by the shop, with nothing to install.",
+      "plans": [
+        { "name": "Counter", "price": "$89", "period": "a shop a month", "points": ["Intake photographs and tags", "Texts at intake and when ready", "Up to 300 repairs a month"] },
+        { "name": "Workshop", "price": "$149", "period": "a shop a month", "points": ["Everything in Counter", "The bench app", "Estimates approved by text", "No limit on repairs"] }
+      ],
+      "notes": "From the price list dated January 4, 2027. Billed monthly, ended with 30 days' notice. The shop supplies a tablet for the counter; any from the last four years will do. Ashdown & Mori's 140 repairs a week is about 200 a shop a month, inside Counter's limit, so recommend Workshop only for the estimates by text, and say why."
+    },
+    {
+      "type": "columns",
+      "id": "for-you",
+      "title": "Workshop at three shops: $5,364 a year.",
+      "left": {
+        "heading": "What you would pay",
+        "points": ["$149 a shop: $447 a month", "$5,364 a year, billed monthly", "Set-up and training included", "30 days' notice to stop"]
+      },
+      "right": {
+        "heading": "What the pilot measures",
+        "points": ["Calls asking if a piece is ready", "Pieces past their promised date", "Minutes to find a piece", "Any piece mislaid"]
+      },
+      "notes": "Three shops at $149 is $447 a month, $5,364 a year. Set it beside the $18,836 on the cost slide, and say plainly that what it saves will be known only after the pilot, from their counts, not ours."
+    },
+    {
+      "type": "timeline",
+      "id": "next-step",
+      "title": "A 30-day pilot at Fairfax Street, starting March 8.",
+      "steps": [
+        { "when": "February 26", "what": "You sign the pilot letter", "detail": "One page, and the pilot is free" },
+        { "when": "March 8", "what": "Set-up and training", "detail": "Two hours, before opening" },
+        { "when": "March 8 to April 7", "what": "The pilot runs", "detail": "Staff tally calls as in February" },
+        { "when": "April 9", "what": "We review the counts together", "detail": "Then you decide on all three shops" }
+      ],
+      "notes": "One shop, so the other two carry on as a comparison. The tally is the same sheet the shops used from February 1 to 12, so the before and after are counted the same way."
+    },
+    {
+      "type": "close",
+      "id": "close",
+      "ask": "Sign the pilot letter by February 26, and we start on March 8.",
+      "contact": "Ines Carvalho · ines@claspwork.example.com · 555-0142",
+      "notes": "Leave the pilot letter with them on paper, and send it by email the same afternoon with these slides."
+    }
+  ]
+}

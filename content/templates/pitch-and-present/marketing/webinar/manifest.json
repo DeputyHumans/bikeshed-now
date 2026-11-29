@@ -1,0 +1,10 @@
+{
+  "title": "Webinar",
+  "slug": "template-webinar",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For a team teaching a method in an hour online: the agenda, the speakers, the method in clear steps, one worked example, an honest word on when not to use it, and time for questions."
+}

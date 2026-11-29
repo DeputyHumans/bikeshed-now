@@ -1,0 +1,219 @@
+{
+  "title": "Gingerkite Games: October all-hands",
+  "description": "For everyone in the company, meeting once a month: the wins, the numbers that matter, one deep dive, the people who joined, what is next, and questions.",
+  "slides": [
+    {
+      "type": "title",
+      "id": "title",
+      "kicker": "Gingerkite Games · November 4, 2027",
+      "title": "October all-hands",
+      "subtitle": "Wins, numbers, one purple wizard, new faces and your questions",
+      "presenter": "Hosted by Mira Kovač",
+      "notes": "Start on time. The warehouse night shift joins from the break room, so check the sound before you begin. Forty-five minutes, with the last fifteen kept for questions."
+    },
+    {
+      "type": "agenda",
+      "id": "agenda",
+      "items": [
+        "October's wins",
+        "The numbers that matter",
+        "Deep dive: the purple wizard",
+        "New faces",
+        "What is next",
+        "Your questions"
+      ],
+      "notes": "If we run long, the deep dive gives up time, never the questions."
+    },
+    {
+      "type": "points",
+      "id": "wins",
+      "title": "October's wins, big and small.",
+      "points": [
+        "Lanternfall passed 20,000 copies sold",
+        "Players hear back from support in 3 hours, not 19",
+        "1,140 demo games played at the autumn fair",
+        "Tidecaller's rulebook passed its blind playtest",
+        "Three Fridays in a row with no meetings at all"
+      ],
+      "notes": "Copies sold and demo games from the sales system and the fair's own count, at October 31. Name the people behind each win as you read it out, and ask them first whether they are happy to be named. The last one is a win too: keep Fridays clear."
+    },
+    {
+      "type": "figures",
+      "id": "numbers",
+      "title": "Our biggest shipping month yet, and support kept up.",
+      "figures": [
+        {
+          "value": "31,400",
+          "label": "copies shipped",
+          "note": "22,800 in September"
+        },
+        {
+          "value": "0.8%",
+          "label": "of orders had a problem",
+          "note": "Target: under 1%"
+        },
+        {
+          "value": "3 hours",
+          "label": "to a player's first reply",
+          "note": "19 hours in July"
+        }
+      ],
+      "notes": "Copies and orders from the warehouse system: 214 of 26,700 orders were missing something, damaged or wrong, most of them corners dented by one courier. Reply time is the support inbox's October average."
+    },
+    {
+      "type": "chart",
+      "id": "shipping",
+      "title": "Shipping has grown every month since June.",
+      "kind": "bar",
+      "categories": [
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct"
+      ],
+      "series": [
+        {
+          "label": "Copies shipped from our own warehouse",
+          "values": [
+            9800,
+            14200,
+            18600,
+            22800,
+            31400
+          ]
+        }
+      ],
+      "takeaway": "October's jump is the late reprint; expect November lower.",
+      "notes": "We brought shipping in-house in June. About 6,000 of October's copies were the reprinted Lanternfall: 1,900 preorders that should have gone out in September, and the rest stock for shops. That is the deep dive next."
+    },
+    {
+      "type": "statement",
+      "id": "deep-dive",
+      "kicker": "Deep dive",
+      "text": "Lanternfall's wizard came out purple, and 6,000 copies came five weeks late.",
+      "support": "What happened, what it cost, and what we do differently now.",
+      "notes": "Tell this as it happened. Nobody here did anything careless; a sensible decision under time pressure went wrong, and we changed the process rather than looking for someone to blame."
+    },
+    {
+      "type": "timeline",
+      "id": "what-happened",
+      "title": "One sold-out card stock cost us five weeks.",
+      "steps": [
+        {
+          "when": "August 4",
+          "what": "Our card stock sells out",
+          "detail": "The mill's next run is mid-September"
+        },
+        {
+          "when": "August 18",
+          "what": "We approve a substitute",
+          "detail": "Proofed on screen, not on the stock"
+        },
+        {
+          "when": "September 8",
+          "what": "The wizard prints purple",
+          "detail": "Blue ink on a pinker card"
+        },
+        {
+          "when": "October 13",
+          "what": "6,000 good copies land",
+          "detail": "Reprinted on the usual stock"
+        }
+      ],
+      "notes": "The printer did what we approved. The substitute stock looked identical on screen; on paper its warmer tint turned the wizard's blue robe purple. We caught it in the first box we opened."
+    },
+    {
+      "type": "columns",
+      "id": "what-changed",
+      "title": "It cost $61,000 and some patience, and we proof differently now.",
+      "left": {
+        "heading": "What it cost",
+        "points": [
+          "$61,000 to reprint and ship again",
+          "1,900 preorders waited five weeks",
+          "112 refunds, every one granted"
+        ]
+      },
+      "right": {
+        "heading": "What we do now",
+        "points": [
+          "Proof on the real stock, every time",
+          "Keep a second mill approved",
+          "Tell preorders the day we know"
+        ]
+      },
+      "notes": "The purple copies were not all wasted: 400 went to schools and libraries as demo copies, and one is framed in the kitchen. The rest were pulped and the card recycled."
+    },
+    {
+      "type": "team",
+      "id": "new-faces",
+      "title": "Four people joined us in October.",
+      "people": [
+        {
+          "name": "Arjun Mehta",
+          "role": "Player support",
+          "note": "Joined October 4"
+        },
+        {
+          "name": "Elif Demir",
+          "role": "Graphic designer",
+          "note": "Joined October 11"
+        },
+        {
+          "name": "Oluwaseun Adeyemi",
+          "role": "Warehouse lead, nights",
+          "note": "Joined October 18"
+        },
+        {
+          "name": "Wei Ling Tan",
+          "role": "Game developer",
+          "note": "Joined October 25"
+        }
+      ],
+      "notes": "Ask each of them beforehand what they would like said, and say only that. Nothing personal they have not offered. We are 48 people now."
+    },
+    {
+      "type": "quote",
+      "id": "player",
+      "quote": "[A player's words about one of our games, with their permission]",
+      "source": "[Name, and where they wrote it]",
+      "notes": "Read one message from a player that the whole company can be proud of, from the support inbox or a review. Ask the player first, and use only the name they agree to."
+    },
+    {
+      "type": "timeline",
+      "id": "whats-next",
+      "title": "November is about getting every preorder out before the holidays.",
+      "steps": [
+        {
+          "when": "November 10",
+          "what": "Last Lanternfall preorders ship",
+          "detail": "About 400 left, all outside the US"
+        },
+        {
+          "when": "November 24",
+          "what": "Holiday orders open",
+          "detail": "The warehouse adds a Saturday shift"
+        },
+        {
+          "when": "December 6",
+          "what": "Tidecaller goes to print",
+          "detail": "Proofed on the real stock"
+        },
+        {
+          "when": "December 20",
+          "what": "Office closes until January 3",
+          "detail": "The warehouse keeps a small crew"
+        }
+      ],
+      "notes": "Saturday shifts are paid at time and a half and are voluntary; sign up with Oluwaseun by November 17."
+    },
+    {
+      "type": "close",
+      "id": "questions",
+      "ask": "Your questions. Anything goes, and anonymous ones count too.",
+      "contact": "Anonymous questions: ask.gingerkite.example.com, open until Monday",
+      "notes": "Read the anonymous questions out word for word, the awkward ones first. If you do not know an answer, say so and say when you will."
+    }
+  ]
+}

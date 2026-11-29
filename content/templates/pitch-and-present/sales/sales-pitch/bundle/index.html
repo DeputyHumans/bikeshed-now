@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claspwork for Ashdown &amp; Mori Jewellers</title>
+<meta name="description" content="For a first meeting with a buyer: their situation and what it costs them, how the product works, what changes for them, room for real proof, pricing, and a next step with dates.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Every piece in for repair, accounted for"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">For Ashdown &amp; Mori Jewellers · February 23, 2027</p><h1>Every piece in for repair, accounted for</h1><p class="muted">A first conversation about repairs at your three shops</p><p>Ines Carvalho, Claspwork</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Forty-five minutes with Priya Raman, operations director, and the manager of the Fairfax Street shop. Spend the first ten minutes on the next two slides: they are the buyer's own numbers, from the call on February 18, and they will correct them. A correction is worth more than anything we say after it.</p></aside>
+<section class="slide slide-points" id="what-we-heard" data-title="Your repairs run on envelopes and memory."><div class="slide-body"><p class="kicker">What we heard on February 18</p><h2>Your repairs run on envelopes and memory.</h2><ul><li>About 140 repairs a week across three shops</li><li>Each one in a paper envelope in the safe</li><li>A spreadsheet brought up to date at closing</li><li>Customers phone to ask whether it is ready</li><li>Six pieces mislaid in 2026</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>All from the discovery call with Priya Raman on February 18, 2027. Ask whether anything here is wrong or missing, and write the corrections into these notes before the deck is shared.</p></aside>
+<section class="slide slide-figures" id="cost" data-title="The envelope costs you about $18,800 a year."><div class="slide-body"><h2>The envelope costs you about $18,800 a year.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">55</span><span class="label">calls a week asking whether a piece is ready</span><span class="note">About 6 minutes each: 5.5 hours a week</span></p><p class="figure"><span class="value">$7,436</span><span class="label">a year of staff time on those calls</span><span class="note">5.5 hours × $26 an hour × 52 weeks</span></p><p class="figure"><span class="value">$11,400</span><span class="label">settled in 2026 for six mislaid pieces</span><span class="note">Insurance excess and goodwill payments</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>The calls are the shops' own tally, February 1 to 12, 2027; $26 an hour is the staff cost Priya gave us, with employer's taxes. $7,436 plus $11,400 is $18,836. It leaves out the customer who never comes back after a ring was late; nobody can count that, so do not put a figure on it.</p></aside>
+<section class="slide slide-statement" id="idea" data-title="Nobody should have to phone to ask whether their ring is ready."><div class="slide-body"><p class="big">Nobody should have to phone to ask whether their ring is ready.</p><p class="muted">Claspwork tells them at each step, so the people at your counter can serve the customer in front of them.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>This is the whole idea. Say it, then stop and let them answer.</p></aside>
+<section class="slide slide-image" id="counter" data-title="It starts at the counter, with photographs and a tag."><div class="slide-body"><h2>It starts at the counter, with photographs and a tag.</h2><figure><p class="placeholder">[Screenshot: the intake screen, with the piece's photographs, its tag number and the promised date]</p><figcaption class="muted">The piece and its maker's marks are photographed at intake, and the photographs stay with the repair until it is collected.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>Intake takes about as long as writing an envelope. The tag prints on the counter's label printer, and the customer gets a text with the tag number and the promised date before they leave.</p></aside>
+<section class="slide slide-points" id="steps" data-title="Each step after the counter tells the customer."><div class="slide-body"><h2>Each step after the counter tells the customer.</h2><ul><li>Work starts: a scan at the bench texts them</li><li>Estimate over $150: approved by a reply</li><li>Ready: a text names the shop and its hours</li><li>Collected: signed for on the counter screen</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>The $150 level for asking approval is the shop's to set. Texts go out in the shop's name, not ours, and a customer can reply to any of them; the reply lands with the shop that holds the piece.</p></aside>
+<section class="slide slide-comparison" id="changes" data-title="What changes at your counter, and what stays."><div class="slide-body"><h2>What changes at your counter, and what stays.</h2><table><thead><tr><th scope="col"></th><th scope="col">Today</th><th scope="col">With Claspwork</th></tr></thead><tbody><tr><th scope="row">Finding a piece</th><td>Search the safe</td><td>Search or scan</td></tr><tr><th scope="row">Is it ready?</th><td>55 calls a week</td><td>A text at each step</td></tr><tr><th scope="row">Condition at intake</th><td>On the envelope</td><td>Dated photographs</td></tr><tr><th scope="row">Where pieces are kept</th><td>The safe</td><td>The safe</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>The last row matters to jewellers: nothing about how the pieces are stored changes. The envelope stays in the safe and gains a tag. Estimates approved by text are on the slide before.</p></aside>
+<section class="slide slide-quote" id="proof" data-title="[A jeweller's words about their first months with Claspwork, with their permission]"><div class="slide-body"><figure><blockquote><p>[A jeweller's words about their first months with Claspwork, with their permission]</p></blockquote><figcaption>[Name, role, shop]</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Only a real customer's own words, with their written permission, ideally from a shop of a similar size. If you have none yet, delete this slide. Never paraphrase a customer or put words in one's mouth.</p></aside>
+<section class="slide slide-pricing" id="pricing" data-title="Two plans, priced by the shop, with nothing to install."><div class="slide-body"><h2>Two plans, priced by the shop, with nothing to install.</h2><div class="plans" style="--count:2"><div class="plan"><h3>Counter</h3><span class="price">$89</span><span class="muted">a shop a month</span><ul><li>Intake photographs and tags</li><li>Texts at intake and when ready</li><li>Up to 300 repairs a month</li></ul></div><div class="plan"><h3>Workshop</h3><span class="price">$149</span><span class="muted">a shop a month</span><ul><li>Everything in Counter</li><li>The bench app</li><li>Estimates approved by text</li><li>No limit on repairs</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>From the price list dated January 4, 2027. Billed monthly, ended with 30 days' notice. The shop supplies a tablet for the counter; any from the last four years will do. Ashdown &amp; Mori's 140 repairs a week is about 200 a shop a month, inside Counter's limit, so recommend Workshop only for the estimates by text, and say why.</p></aside>
+<section class="slide slide-columns" id="for-you" data-title="Workshop at three shops: $5,364 a year."><div class="slide-body"><h2>Workshop at three shops: $5,364 a year.</h2><div class="columns"><div><h3>What you would pay</h3><ul><li>$149 a shop: $447 a month</li><li>$5,364 a year, billed monthly</li><li>Set-up and training included</li><li>30 days' notice to stop</li></ul></div><div><h3>What the pilot measures</h3><ul><li>Calls asking if a piece is ready</li><li>Pieces past their promised date</li><li>Minutes to find a piece</li><li>Any piece mislaid</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>Three shops at $149 is $447 a month, $5,364 a year. Set it beside the $18,836 on the cost slide, and say plainly that what it saves will be known only after the pilot, from their counts, not ours.</p></aside>
+<section class="slide slide-timeline" id="next-step" data-title="A 30-day pilot at Fairfax Street, starting March 8."><div class="slide-body"><h2>A 30-day pilot at Fairfax Street, starting March 8.</h2><ol class="timeline" style="--count:4"><li><span class="when">February 26</span><span class="what">You sign the pilot letter</span><span class="detail">One page, and the pilot is free</span></li><li><span class="when">March 8</span><span class="what">Set-up and training</span><span class="detail">Two hours, before opening</span></li><li><span class="when">March 8 to April 7</span><span class="what">The pilot runs</span><span class="detail">Staff tally calls as in February</span></li><li><span class="when">April 9</span><span class="what">We review the counts together</span><span class="detail">Then you decide on all three shops</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 11"><p>One shop, so the other two carry on as a comparison. The tally is the same sheet the shops used from February 1 to 12, so the before and after are counted the same way.</p></aside>
+<section class="slide slide-close" id="close" data-title="Sign the pilot letter by February 26, and we start on March 8."><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">Sign the pilot letter by February 26, and we start on March 8.</p><p class="contact">Ines Carvalho · ines@claspwork.example.com · 555-0142</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>Leave the pilot letter with them on paper, and send it by email the same afternoon with these slides.</p></aside>
+</main>
+</body>
+</html>

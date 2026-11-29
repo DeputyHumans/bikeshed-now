@@ -1,0 +1,10 @@
+{
+  "title": "Detailed notes",
+  "slug": "template-detailed-notes",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For a team that needs the full record of a working meeting, and anyone who later asks why: the discussion by topic, who said what where it mattered, and each decision with its reasons."
+}

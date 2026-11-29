@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Written by tools/build-decks.mjs from deck.json beside this template's manifest; change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aisle Nine: seed round</title>
+<meta name="description" content="For investors deciding whether to take a meeting: twelve slides in the order they expect, from the problem to the ask.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+a { color: var(--color-primary); text-underline-offset: 2px; }
+.slide li::marker { color: var(--color-primary); }
+.slide .timeline, .slide .people, .slide .legend, .plan ul { max-width: none; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
+.slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
+/* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
+.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+.muted { color: var(--color-on-surface-variant); }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .brand-logo { display: none; } }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+.slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+.slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
+.slide-title::before { content: ""; position: absolute; inset: 0; background-image: var(--pattern, none); opacity: 0.5; pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); mask-image: linear-gradient(100deg, transparent 0 45%, black 80%); }
+.slide-section { background: var(--surface-raised, var(--color-surface)); }
+.slide-section::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(2.4 * var(--u)); background: var(--gradient-brand, var(--color-band)); }
+.slide-section h2::after { content: ""; display: block; width: calc(40 * var(--u)); height: calc(4.4 * var(--u)); margin-top: calc(2.4 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+@container style(--ornament: none) { .slide-section h2::after { display: none; } }
+/* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
+@container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
+.slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
+@media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
+@container style(--logo: none) { .foot-mark { display: none; } }
+.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: var(--display-case, none); max-width: 22ch; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
+.figures, .timeline, .people, .plans { --count: 3; }
+.legend li { --swatch: var(--color-primary); }
+.figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
+.figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+.chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
+.chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
+.chart polyline { fill: none; stroke-width: 3; }
+.slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
+.legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
+.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
+.timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
+.people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
+.slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
+.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide td.yes { color: var(--color-primary); font-weight: 700; }
+.plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
+.plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
+.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .contact { font-size: calc(4.6 * var(--u)); }
+.slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
+@media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
+/* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */
+@media screen and (max-width: 640px) {
+  .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
+  .slide { --u: 0.25rem; container-type: normal; aspect-ratio: auto; min-height: 56vw; }
+  .slide-body { height: auto; min-height: 56vw; padding: var(--spacing-lg) var(--spacing-md) calc(10 * var(--u)); }
+  .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
+  .brand-logo { inset-inline-start: var(--spacing-md); }
+  .chart { height: auto; aspect-ratio: 12 / 5; }
+}
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body { background: none; }
+  .deck { display: block; padding: 0; }
+  .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  .slide:last-of-type { break-after: auto; }
+  .slide, .slide * { animation: none; }
+  .speaker-notes { display: none; }
+  a { color: inherit; text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main class="deck">
+<section class="slide slide-title" id="title" data-title="Aisle Nine"><div class="slide-body"><span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="kicker">Seed round · December 2026</p><h1>Aisle Nine</h1><p class="muted">Daily ordering for independent grocers: order what will sell, and stop throwing away what won't.</p><p>Ana Ruiz, co-founder and CEO · ana@aislenine.example.com</p></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Say who you are and what Aisle Nine does in one breath, then move on. The next slide carries the argument.</p></aside>
+<section class="slide slide-figures" id="problem" data-title="Grocers order fresh food by guesswork, and pay for it twice."><div class="slide-body"><h2>Grocers order fresh food by guesswork, and pay for it twice.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">$41,000</span><span class="label">of fresh food spoiled a year at a two-store grocer</span><span class="note">Waste logs, median of 64 grocers</span></p><p class="figure"><span class="value">1 in 12</span><span class="label">shelf checks finds a best-seller out of stock</span><span class="note">Shelf checks at 18 of those stores</span></p><p class="figure"><span class="value">6 hours</span><span class="label">a week a manager spends writing orders</span><span class="note">Interviews with the 64 grocers</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 2"><p>From our interviews and till data with 64 grocers, June to October 2026. The $41,000 is spoiled produce, dairy and bakery at a typical two-store grocer. They pay twice: once in food thrown away, again in sales lost to an empty shelf. Pause on the second number, because a shopper who finds the shelf empty may not come back.</p></aside>
+<section class="slide slide-timeline" id="how-it-works" data-title="Each morning the order writes itself, and the manager sends it."><div class="slide-body"><h2>Each morning the order writes itself, and the manager sends it.</h2><ol class="timeline" style="--count:4"><li><span class="when">Overnight</span><span class="what">Reads the till</span><span class="detail">Sales by item and hour, from the till the store already uses</span></li><li><span class="when">By 5:30</span><span class="what">Forecasts each item</span><span class="detail">Day by day, with the weather, holidays and local events</span></li><li><span class="when">6:00</span><span class="what">Drafts the order</span><span class="detail">One per supplier, waiting for the manager</span></li><li><span class="when">On approval</span><span class="what">Sends it</span><span class="detail">To every supplier at once</span></li></ol><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 3"><p>The manager stays in charge: nothing is sent until they approve it, and they can change any line. Most change two or three lines a morning, and the forecast learns from what they change.</p></aside>
+<section class="slide slide-points" id="why-now" data-title="Three changes since 2021 make this cheap enough for a single store."><div class="slide-body"><h2>Three changes since 2021 make this cheap enough for a single store.</h2><ul><li>58% of independent grocers use a cloud till, up from 11%</li><li>The four largest regional wholesalers take orders by API</li><li>A daily forecast of 3,000 items costs us $0.40 a store</li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 4"><p>Till adoption: our survey of 210 stores, September 2026, against a trade association's technology survey of 2021. The wholesalers opened ordering to partners in 2025. The forecast cost is our cloud bill for November divided by the stores we forecast for. Four years ago each of these would have needed a project of its own.</p></aside>
+<section class="slide slide-figures" id="market" data-title="38,000 independent grocery stores in the US, at $3,600 a store a year."><div class="slide-body"><h2>38,000 independent grocery stores in the US, at $3,600 a store a year.</h2><div class="figures" style="--count:3"><p class="figure"><span class="value">$136.8M</span><span class="label">Every independent store</span><span class="note">38,000 stores × $3,600</span></p><p class="figure"><span class="value">$75.6M</span><span class="label">On a till we connect to</span><span class="note">21,000 stores × $3,600</span></p><p class="figure"><span class="value">$5.4M</span><span class="label">Our goal for 2028</span><span class="note">1,500 stores × $3,600</span></p></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 5"><p>Store count from a trade association's 2025 census. $3,600 is our list price of $300 a month. We count stores, never shoppers or grocery spend, so every figure here is a number of stores times our price.</p></aside>
+<section class="slide slide-image" id="product" data-title="The morning order, ready for the manager at 6:00."><div class="slide-body"><h2>The morning order, ready for the manager at 6:00.</h2><figure><p class="placeholder">[Screenshot: tomorrow's order for one supplier, with on hand, forecast and order for each item]</p><figcaption class="muted">Each line shows what is on hand, the forecast and the order, with a note where something unusual drove it.</figcaption></figure><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 6"><p>Use a real screen from a real store, with the store's permission, or a clean demo account. Point at one line that tells a story: strawberries ordered up for a warm weekend, or the sourdough that sold out by 2 pm.</p></aside>
+<section class="slide slide-chart" id="traction" data-title="46 stores pay us today, every one of them from a pilot that converted."><div class="slide-body"><h2>46 stores pay us today, every one of them from a pilot that converted.</h2><svg class="chart" viewBox="0 0 1200 440" role="img" aria-label="46 stores pay us today, every one of them from a pilot that converted.: Monthly recurring revenue, US dollars, 2026 4200, 5700, 7500, 9300, 11400, 13800"><line class="axis" x1="132" x2="1184" y1="392.0" y2="392.0" opacity="1"/><text x="118" y="401.0" text-anchor="end">$0</text><line class="axis" x1="132" x2="1184" y1="204.0" y2="204.0" opacity="0.35"/><text x="118" y="213.0" text-anchor="end">$10,000</text><line class="axis" x1="132" x2="1184" y1="16.0" y2="16.0" opacity="0.35"/><text x="118" y="25.0" text-anchor="end">$20,000</text><text x="219.7" y="428" text-anchor="middle">Jun</text><text x="395.0" y="428" text-anchor="middle">Jul</text><text x="570.3" y="428" text-anchor="middle">Aug</text><text x="745.7" y="428" text-anchor="middle">Sep</text><text x="921.0" y="428" text-anchor="middle">Oct</text><text x="1096.3" y="428" text-anchor="middle">Nov</text><rect class="s1" x="149.5" y="313.0" width="138.3" height="79.0" rx="2"/><rect class="s1" x="324.9" y="284.8" width="138.3" height="107.2" rx="2"/><rect class="s1" x="500.2" y="251.0" width="138.3" height="141.0" rx="2"/><rect class="s1" x="675.5" y="217.2" width="138.3" height="174.8" rx="2"/><rect class="s1" x="850.9" y="177.7" width="138.3" height="214.3" rx="2"/><rect class="s1" x="1026.2" y="132.6" width="138.3" height="259.4" rx="2"/></svg><ul class="legend"><li style="--swatch:var(--color-primary)">Monthly recurring revenue, US dollars, 2026</li></ul><p class="takeaway">46 of 65 pilots converted; none has left; waste fell 23%.</p><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 7"><p>Monthly recurring revenue at each month's end, from our billing system: November is 46 stores at $300. 71% of pilots converted, 46 of 65. The 23% is the median fall in fresh waste by value, the first 90 days against the 90 before, across the 31 stores with 90 days of data.</p></aside>
+<section class="slide slide-columns" id="business-model" data-title="A monthly subscription per store, paid back in under five months."><div class="slide-body"><h2>A monthly subscription per store, paid back in under five months.</h2><div class="columns"><div><h3>What a store pays</h3><ul><li>$300 a month, one to four stores</li><li>$260 a month, five stores or more</li><li>Set-up and till connection free</li></ul></div><div><h3>What a store is worth to us</h3><ul><li>82% gross margin</li><li>$1,100 to win a store</li><li>4.5 months to pay that back</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 8"><p>Unit economics are November's. A store brings $300 a month at 82% gross margin, which is $246 a month; $1,100 divided by $246 is 4.5 months.</p></aside>
+<section class="slide slide-comparison" id="competition" data-title="Each alternative is slow, costly or blind to fresh food."><div class="slide-body"><h2>Each alternative is slow, costly or blind to fresh food.</h2><table><thead><tr><th scope="col"></th><th scope="col">Aisle Nine</th><th scope="col">Spreadsheets</th><th scope="col">Enterprise suites</th><th scope="col">Till add-ons</th></tr></thead><tbody><tr><th scope="row">Forecasts fresh food daily</th><td class="yes">Yes</td><td>No</td><td class="yes">Yes</td><td>No</td></tr><tr><th scope="row">Drafts each order</th><td class="yes">Yes</td><td>By hand</td><td class="yes">Yes</td><td>Partly</td></tr><tr><th scope="row">Running in a day</th><td class="yes">Yes</td><td class="yes">Yes</td><td>3 to 6 months</td><td class="yes">Yes</td></tr><tr><th scope="row">Price per store, a month</th><td>$300</td><td>Staff time</td><td>$2,000 or more</td><td>$60 to $150</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 9"><p>Prices are published list prices, or what grocers we interviewed were quoted, as of November 2026. Describe each fairly: enterprise suites forecast well, and are built and priced for chains of fifty stores or more. Till add-ons count stock well and stop there.</p></aside>
+<section class="slide slide-team" id="team" data-title="We have ordered for grocers, forecast for them and sold to them."><div class="slide-body"><h2>We have ordered for grocers, forecast for them and sold to them.</h2><ul class="people" style="--count:3"><li><span class="initials" aria-hidden="true">AR</span><span class="name">Ana Ruiz</span><span class="role">CEO</span><span class="note">Ran ordering for an eight-store grocer for six years</span></li><li><span class="initials" aria-hidden="true">SO</span><span class="name">Sam Okafor</span><span class="role">CTO</span><span class="note">Built demand forecasting at a grocery delivery company</span></li><li><span class="initials" aria-hidden="true">LP</span><span class="name">Lee Park</span><span class="role">Sales</span><span class="note">Sold till systems to 300 independent retailers</span></li></ul><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 10"><p>Six people today. Advisors: a former head of fresh at a regional chain, and the owner of a three-store co-op.</p></aside>
+<section class="slide slide-comparison" id="financials" data-title="The plan: 400 stores by the end of 2027, and 1,500 by the end of 2028."><div class="slide-body"><h2>The plan: 400 stores by the end of 2027, and 1,500 by the end of 2028.</h2><table><thead><tr><th scope="col"></th><th scope="col">2026, expected</th><th scope="col">2027, plan</th><th scope="col">2028, plan</th></tr></thead><tbody><tr><th scope="row">Paying stores</th><td>60</td><td>400</td><td>1,500</td></tr><tr><th scope="row">Annual recurring revenue</th><td>$216,000</td><td>$1,440,000</td><td>$5,400,000</td></tr><tr><th scope="row">Net burn in the year</th><td>$740,000</td><td>$1,650,000</td><td>$1,100,000</td></tr><tr><th scope="row">People</th><td>6</td><td>14</td><td>24</td></tr></tbody></table><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 11"><p>Annual recurring revenue is stores × $3,600. 2026 is November's 46 paying stores plus the 14 pilots signed to start paying in December. Burn falls in 2028 because revenue grows faster than the team.</p></aside>
+<section class="slide slide-columns" id="ask" data-title="We are raising $2.5M to reach 400 stores by December 2027."><div class="slide-body"><h2>We are raising $2.5M to reach 400 stores by December 2027.</h2><div class="columns"><div><h3>What it buys</h3><ul><li>400 paying stores, $1.44M in recurring revenue</li><li>Ordering through all four regional wholesalers</li><li>Nine months of runway left at the end of 2027</li></ul></div><div><h3>Use of funds</h3><ul><li>Product and forecasting: $1,125,000, 45%</li><li>Sales and onboarding: $875,000, 35%</li><li>Operations and support: $500,000, 20%</li></ul></div></div><span class="foot-mark" aria-hidden="true"></span></div></section>
+<aside class="speaker-notes" aria-label="Speaker notes for slide 12"><p>The three uses add up to $2.5M. Runway: $2.5M less 2027's net burn of $1.65M leaves $850,000, nine months at 2028's planned burn of $1.1M a year. End with the contact on the title slide: Ana Ruiz, ana@aislenine.example.com, example.com/aisle-nine.</p></aside>
+</main>
+</body>
+</html>
