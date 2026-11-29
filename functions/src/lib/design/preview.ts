@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A design's own page: its brand and voice laid out in the design itself, script-free (SPEC §25).
+// A design's own page: documents worn in it first, in plain words, its tokens and checks folded away below, script-free (SPEC §25).
 
 import { escapeAttr, escapeText } from "../html";
 import { renderMarkdownFragment } from "../markdown/render";
@@ -7,34 +7,137 @@ import { COLOR_ROLES, type ColorRole, EFFECT_DEFAULTS, EFFECT_PROPERTIES, resolv
 import { logoFiles } from "./graphics";
 import { splitFrontMatter } from "./voice";
 import type { CompiledDesign } from "./compile";
+import type { Specimen } from "./specimen";
 import type { ResolvedValue } from "./types";
 
 /**
- * Everyone who opens a design sees this page, never the raw DESIGN.md: what
- * the design looks like, how it sounds, and what its checks found. It is
- * written by Bikeshed from the compiled design, styled only through the
- * vocabulary so it renders in the design it describes, light and dark, and it
- * runs nothing: the author's prose is rendered with raw HTML shown as text.
- * Its sections carry ids, so a comment anchors to the part it is about.
+ * Everyone who opens a design sees this page, never the raw DESIGN.md. Most
+ * of them want to know what a document looks like in it, not what its
+ * tokens are called, so the page opens on the design itself and on seven
+ * documents worn in it (a landing hero, a page, a slide, an invoice, a social
+ * post, a phone screen, a newsletter), then its colours, type and voice in
+ * plain words. Everything a designer or developer inspects (checks, every
+ * token and its value, contrast, the scales, effects, components, the
+ * guidelines and the full voice) is folded into one closed section below.
+ *
+ * It is written by Bikeshed from the compiled design, styled only through
+ * the vocabulary so it renders in the design it describes, and it runs
+ * nothing: a Light and Dark switch is two radio buttons and CSS, and the
+ * author's prose is rendered with raw HTML shown as text. Its sections carry
+ * ids, so a comment anchors to the part it is about.
  */
 
 export const PREVIEW_STYLE_ID = "bshd-design-preview";
+export const SCHEME_STYLE_ID = "bshd-design-schemes";
 
 const PREVIEW_CSS = `
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--color-surface); color: var(--color-on-surface); font: var(--type-body-md); }
-main { max-width: 62rem; margin: 0 auto; padding: 48px 24px 96px; }
+main { display: block; max-width: 72rem; margin: 0 auto; padding: 32px 24px 96px; background: var(--color-surface); color: var(--color-on-surface); }
 h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); margin: 0 0 8px; }
-h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); margin: 56px 0 16px; padding-top: 16px; border-top: 1px solid var(--color-outline); }
+h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); margin: 56px 0 8px; }
 h3 { font: var(--type-title-lg); margin: 32px 0 12px; }
 p, ul, ol, table { margin: 0 0 1em; }
 a { color: var(--color-primary); text-underline-offset: 2px; }
 code { font-family: var(--font-mono); font-size: 0.9em; }
 .lead { font: var(--type-body-lg); color: var(--color-on-surface-variant); max-width: 44rem; }
+.intro { color: var(--color-on-surface-variant); max-width: 44rem; margin: 0 0 24px; }
 .meta { font: var(--type-label-md); color: var(--color-on-surface-variant); }
-.logos { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; margin: 0 0 24px; }
-.logos img { max-height: 64px; max-width: 220px; }
+.scheme-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.schemes { display: flex; gap: 4px; justify-content: flex-end; margin: 0 0 12px; font: var(--type-label-md); }
+.schemes label { padding: 6px 12px; border: 1px solid var(--color-outline); border-radius: var(--radius-full); cursor: pointer; color: var(--color-on-surface-variant); }
+#scheme-auto:checked ~ main .schemes label[for="scheme-auto"],
+#scheme-light:checked ~ main .schemes label[for="scheme-light"],
+#scheme-dark:checked ~ main .schemes label[for="scheme-dark"] { background: var(--color-on-surface); color: var(--color-surface); border-color: var(--color-on-surface); }
+#scheme-auto:focus-visible ~ main .schemes label[for="scheme-auto"],
+#scheme-light:focus-visible ~ main .schemes label[for="scheme-light"],
+#scheme-dark:focus-visible ~ main .schemes label[for="scheme-dark"] { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.specimen { margin: 0 0 8px; }
+.hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: center; padding: 48px 40px; border-radius: var(--radius-lg); color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-brand); background-size: cover; animation: var(--motion-enter); }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); animation: var(--motion-ambient); pointer-events: none; }
+.hero h1 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case); margin: 0 0 12px; overflow-wrap: anywhere; }
+.hero .lead { color: inherit; margin: 0; }
+.mark { width: 72px; height: 72px; margin: 0 0 24px; border-radius: var(--radius-md); background: var(--logo) center / 64% no-repeat var(--color-surface); box-shadow: var(--shadow-1); }
+.mark.on-primary { width: 168px; border-radius: 0; background: var(--logo-on-primary) left center / contain no-repeat; box-shadow: none; }
+.card { padding: 24px; border-radius: var(--radius-lg); color: var(--color-on-surface); background: var(--surface-raised); border: var(--rule-weight) var(--rule-style) var(--color-outline); box-shadow: var(--shadow-2); -webkit-backdrop-filter: var(--backdrop); backdrop-filter: var(--backdrop); animation: var(--motion-enter); }
+.card .label { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0 0 8px; }
+.card .figure { display: inline-block; margin: 0 0 12px; padding: 2px 14px; border-radius: var(--radius-full); font: var(--type-display-sm); color: var(--color-primary); box-shadow: var(--glow); font-variant-numeric: tabular-nums; }
+.card p { margin: 0; }
+.ornament { height: 24px; margin: 16px 0 0; background: var(--ornament) center / contain no-repeat; }
+.problems { margin: 16px 0 0; padding: 12px 16px; border-left: 3px solid var(--color-error); background: var(--color-surface-variant); }
+.uses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 20px; align-items: start; }
+.use { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.use figcaption { font: var(--type-label-md); color: var(--color-on-surface-variant); }
+.use-landing { grid-column: span 4; } .use-social { grid-column: span 2; }
+.use-slide { grid-column: span 4; } .use-phone { grid-column: span 2; }
+.use-page { grid-column: span 2; } .use-invoice { grid-column: span 2; } .use-newsletter { grid-column: span 2; }
+.frame { position: relative; overflow: hidden; container-type: inline-size; border: 1px solid var(--color-outline); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-on-surface); }
+.landing { position: relative; isolation: isolate; aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 6% 7%; color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-brand); }
+.landing::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); opacity: 0.6; }
+.landing .brand { position: absolute; top: 7%; left: 7%; display: flex; align-items: center; gap: 10px; font: var(--type-label-lg); margin: 0; }
+.logo-chip { width: 28px; height: 28px; flex: none; background: var(--logo-on-primary) center / contain no-repeat; }
+.landing .big { font: var(--type-headline-lg); font-size: 5.4cqw; line-height: 1.08; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0 0 12px; max-width: 18ch; }
+.landing p { margin: 0 0 20px; max-width: 40ch; }
+.button { display: inline-block; padding: 10px 18px; border-radius: var(--radius-md); font: var(--type-label-lg); background: var(--color-on-primary); color: var(--color-primary); }
+.button.solid { background: var(--color-primary); color: var(--color-on-primary); }
+.sheet { aspect-ratio: 8.5 / 11; padding: 9% 10%; font-size: 9px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; }
+.sheet .letterhead { display: flex; justify-content: space-between; align-items: center; font: var(--type-label-sm); color: var(--color-on-surface-variant); border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); padding-bottom: 6px; }
+.sheet .logo-small { width: 18px; height: 18px; background: var(--logo) center / contain no-repeat; }
+.sheet .h { font: var(--type-title-lg); font-size: 15px; line-height: 1.2; margin: 6px 0 0; }
+.sheet p { margin: 0; }
+.sheet blockquote { margin: 4px 0; padding: 0 0 0 8px; border-left: 2px solid var(--color-primary); font-style: italic; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 8px; font-variant-numeric: tabular-nums; }
+.sheet td { padding: 2px 0; border-bottom: 1px solid var(--color-outline); }
+.sheet td:last-child, .invoice .amount { text-align: right; }
+.sheet .foot { margin-top: auto; font-size: 7px; color: var(--color-on-surface-variant); display: flex; justify-content: space-between; }
+.slide { aspect-ratio: 16 / 9; display: grid; grid-template-columns: 3fr 2fr; align-items: center; gap: 6%; padding: 6% 7%; background: var(--color-surface); }
+.slide .num { font: var(--type-label-lg); font-size: 1.7cqw; color: var(--color-primary); margin: 0 0 8px; }
+.slide .big { font: var(--type-headline-lg); font-size: 5cqw; line-height: 1.08; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0; }
+.slide .stat { border-left: var(--rule-weight) var(--rule-style) var(--color-primary); padding-left: 16px; }
+.slide .stat .figure { font: var(--type-display-sm); font-size: 5.6cqw; line-height: 1.05; color: var(--color-primary); font-variant-numeric: tabular-nums; margin: 0; }
+.slide .stat p { font-size: 1.8cqw; }
+.slide .stat p { margin: 0; color: var(--color-on-surface-variant); }
+.invoice { padding: 20px; }
+.invoice .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-outline); font: var(--type-body-sm); font-variant-numeric: tabular-nums; }
+.invoice .row.total { border-bottom: 0; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font-weight: 700; }
+.social { aspect-ratio: 4 / 5; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; padding: 10%; color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-accent); }
+.social::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); }
+.social .big { font: var(--type-headline-md); font-size: 9.5cqw; line-height: 1.05; letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case); margin: 0; }
+.social .small { font: var(--type-label-md); margin: 0; }
+.phone { aspect-ratio: 9 / 19.5; max-width: 240px; width: 100%; margin: 0 auto; border-radius: 28px; padding: 18px 12px; display: flex; flex-direction: column; gap: 10px; }
+.phone .bar { display: flex; align-items: center; gap: 8px; font: var(--type-title-md); }
+.phone .bar .logo-small { width: 22px; height: 22px; background: var(--logo) center / contain no-repeat; }
+.phone .item { padding: 10px; border-radius: var(--radius-md); background: var(--color-surface-variant); font: var(--type-body-sm); display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.phone .item span:last-child { flex: none; }
+.phone .button { margin-top: auto; text-align: center; }
+.phone .due { padding: 14px; border-radius: var(--radius-lg); background: var(--color-primary); color: var(--color-on-primary); display: flex; flex-direction: column; gap: 2px; }
+.phone .due span { font: var(--type-label-md); }
+.phone .due strong { font: var(--type-headline-sm); font-variant-numeric: tabular-nums; }
+.newsletter { padding: 20px; }
+.newsletter .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); padding-bottom: 8px; margin: 0 0 12px; }
+.newsletter .title { font: var(--type-title-lg); margin: 0; }
+.newsletter .issue { font: var(--type-label-md); color: var(--color-on-surface-variant); }
+.newsletter .big { font: var(--type-headline-sm); margin: 0 0 8px; }
+.newsletter p { margin: 0; font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px; padding: 0; margin: 0 0 8px; list-style: none; }
+.chips li { display: flex; flex-direction: column; gap: 8px; font: var(--type-label-lg); }
+.chips .dot { height: 72px; border-radius: var(--radius-md); border: 1px solid var(--color-outline); }
+.chips .what { font: var(--type-label-md); color: var(--color-on-surface-variant); }
+.typeset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 16px 0 0; }
+.typeset .display { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case); margin: 0 0 8px; }
+.typeset .headline { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); margin: 0 0 8px; }
+.typeset .body { font: var(--type-body-lg); max-width: 40rem; margin: 0 0 8px; }
+.typeset .small { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0; }
+.faces { display: flex; flex-wrap: wrap; gap: 24px; padding: 0; margin: 0 0 8px; list-style: none; }
+.faces li { min-width: 12rem; }
+.faces .face { font: var(--type-headline-sm); margin: 4px 0 0; }
+.traits { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.traits li { padding: 6px 12px; border-radius: var(--radius-full); background: var(--color-surface-variant); font: var(--type-label-lg); }
+details.technical { margin: 64px 0 0; border-top: 1px solid var(--color-outline); }
+details.technical > summary { cursor: pointer; padding: 20px 0; font: var(--type-title-lg); list-style-position: inside; }
+details.technical > summary .meta { display: block; margin-top: 4px; }
+details.technical h2 { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--color-outline); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
 .swatch { border: 1px solid var(--color-outline); border-radius: var(--radius-md); overflow: hidden; font: var(--type-label-md); }
 .swatch .chip { height: 64px; display: flex; align-items: flex-end; padding: 8px 10px; font: var(--type-label-lg); }
@@ -62,8 +165,6 @@ th { font: var(--type-label-md); color: var(--color-on-surface-variant); }
 .axis .track span { height: 10px; border-radius: var(--radius-full); background: var(--color-surface-variant); border: 1px solid var(--color-outline); }
 .axis .track span.on { background: var(--color-primary); border-color: var(--color-primary); }
 .axis .right { text-align: right; }
-.traits { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
-.traits li { padding: 6px 12px; border-radius: var(--radius-full); background: var(--color-surface-variant); font: var(--type-label-lg); }
 .findings { list-style: none; padding: 0; }
 .findings li { padding: 10px 12px; border-left: 3px solid var(--color-outline); margin: 0 0 8px; background: var(--color-surface-variant); }
 .findings li.error { border-left-color: var(--color-error); }
@@ -72,36 +173,27 @@ th { font: var(--type-label-md); color: var(--color-on-surface-variant); }
 .prose h2 { border-top: 0; padding-top: 0; margin-top: 40px; }
 .prose table th { background: var(--color-surface-variant); }
 .prose pre { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-surface-variant); overflow-x: auto; }
-.specimen { margin: 0 0 40px; }
-.hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: center; padding: 48px 40px; border-radius: var(--radius-lg); color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-brand); background-size: cover; animation: var(--motion-enter); }
-.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); animation: var(--motion-ambient); pointer-events: none; }
-.hero h1 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case); margin: 0 0 12px; overflow-wrap: anywhere; }
-.hero .lead { color: inherit; margin: 0; }
-.mark { width: 72px; height: 72px; margin: 0 0 24px; border-radius: var(--radius-md); background: var(--logo) center / 64% no-repeat var(--color-surface); box-shadow: var(--shadow-1); }
-.mark.on-primary { width: 168px; border-radius: 0; background: var(--logo-on-primary) left center / contain no-repeat; box-shadow: none; }
-.card { padding: 24px; border-radius: var(--radius-lg); color: var(--color-on-surface); background: var(--surface-raised); border: var(--rule-weight) var(--rule-style) var(--color-outline); box-shadow: var(--shadow-2); -webkit-backdrop-filter: var(--backdrop); backdrop-filter: var(--backdrop); animation: var(--motion-enter); }
-.card .label { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0 0 8px; }
-.card .figure { display: inline-block; margin: 0 0 12px; padding: 2px 14px; border-radius: var(--radius-full); font: var(--type-display-sm); color: var(--color-primary); box-shadow: var(--glow); }
-.card p { margin: 0; }
-.ornament { height: 24px; margin: 16px 0 0; background: var(--ornament) center / contain no-repeat; }
-.chips { display: flex; flex-wrap: wrap; gap: 20px; padding: 0; margin: 28px 0; list-style: none; font: var(--type-label-md); color: var(--color-on-surface-variant); }
-.chips li { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.chips .dot { width: 48px; height: 48px; border-radius: var(--radius-full); border: var(--rule-weight) var(--rule-style) var(--color-outline); }
-.sample-type { padding: 24px 0 0; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
-.sample-type .display { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0 0 12px; }
-.sample-type .body { font: var(--type-body-lg); max-width: 40rem; margin: 0 0 12px; }
-.sample-type .small { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0; }
+@media (max-width: 900px) {
+  .uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .use-landing, .use-slide { grid-column: 1 / -1; }
+  .use-social, .use-page, .use-invoice, .use-phone, .use-newsletter { grid-column: span 1; }
+  .landing .big { font: var(--type-headline-sm); }
+}
 @media (max-width: 640px) {
-  main { padding: 28px 16px 64px; }
+  main { padding: 20px 16px 64px; }
+  .uses { grid-template-columns: minmax(0, 1fr); }
+  .use-social, .use-page, .use-invoice, .use-phone, .use-newsletter { grid-column: 1 / -1; }
   .type-row { grid-template-columns: 1fr; gap: 4px; }
   .axis { grid-template-columns: 1fr 1fr; }
   .axis .track { grid-column: 1 / -1; grid-row: 2; }
   .hero { grid-template-columns: 1fr; padding: 32px 20px; }
+  .slide { grid-template-columns: 1fr; }
 }
 @media print {
   main { padding: 0; }
+  .schemes, .scheme-input { display: none; }
   h2 { break-after: avoid; }
-  .hero, .card, .swatch, .type-row, .component { break-inside: avoid; }
+  .hero, .card, .use, .swatch, .type-row, .component { break-inside: avoid; }
 }
 `.trim();
 
@@ -116,6 +208,18 @@ const PAIRS: Array<[ColorRole, ColorRole, string]> = [
 
 const SEVERITY_WORD = { error: "Must fix", warning: "Worth fixing", info: "Note" } as const;
 const SAMPLE = "Sphinx of black quartz, judge my vow. 0123456789";
+
+/** The colours a reader names, in the order they meet them, with what each is for. */
+const PLAIN_COLOURS: ReadonlyArray<[ColorRole, string, string]> = [
+  ["surface", "Paper", "what every page is printed on"],
+  ["on-surface", "Ink", "the words"],
+  ["primary", "Accent", "links, the brand and one highlight"],
+  ["secondary", "Second colour", "a quieter companion"],
+  ["tertiary", "Third colour", "for the odd highlight or chart"],
+  ["surface-variant", "Raised paper", "cards and tables"],
+  ["outline", "Lines", "rules and borders"],
+  ["error", "Warnings", "what needs attention"],
+];
 
 function verdict(ratio: number): string {
   const r = `${ratio.toFixed(2)}:1`;
@@ -181,6 +285,12 @@ function prose(source: string): string {
   return body.replace(/^```ya?ml[^\n]*\n[\s\S]*?^```[ \t]*$/gm, "").trim();
 }
 
+/** A `**Label.** text` paragraph of the DESIGN.md's body, as plain text, or null. */
+function labelled(source: string, label: string): string | null {
+  const m = new RegExp(`^\\*\\*${label}\\.\\*\\*\\s*(.+)$`, "mi").exec(splitFrontMatter(source).body);
+  return m ? m[1].replace(/[*_`]/g, "").trim() : null;
+}
+
 export interface PreviewInput {
   compiled: CompiledDesign;
   source: string;
@@ -189,31 +299,87 @@ export interface PreviewInput {
   contrast?: Contrast;
 }
 
-const SPECIMEN_CHIPS: readonly ColorRole[] = ["primary", "secondary", "tertiary", "surface", "on-surface"];
-
 /**
- * The page's first screen, and so its cover: the design at a glance, drawn
- * only through the vocabulary, so it is the effects layer's showcase and
- * looks finished without one. The brand ground with its pattern, the logo,
- * the name in the display style, the colours, the type, and a card with the
- * design's surface, depth, glass and glow, coming in with its motion.
+ * The Light and Dark switch: each scheme's colours and effects as custom
+ * properties on `main` when its radio button is checked, so the page shows
+ * either whatever the reader's system prefers. Kept in a style of its own:
+ * the page's stylesheet names no colour, and this one names only the
+ * design's.
  */
-function specimen(c: CompiledDesign, name: string): string {
+function schemeStyle(c: CompiledDesign): string {
+  const v = c.vocabulary;
+  if (!v) return "";
+  const block = (colors: Record<ColorRole, string>, effects: Record<string, string>, scheme: "light" | "dark") =>
+    [`color-scheme: ${scheme}`, ...COLOR_ROLES.map((r) => `--color-${r}: ${color(colors[r])}`), ...Object.entries(effects).map(([k, val]) => `${k}: ${val}`)].join("; ");
+  const fx = v.effects;
+  const light = block(v.colors.light, fx?.light ?? {}, "light");
+  const dark = v.colors.dark ? block(v.colors.dark, { ...(fx?.light ?? {}), ...(fx?.dark ?? {}) }, "dark") : light;
+  return `#scheme-light:checked ~ main { ${light}; }\n#scheme-dark:checked ~ main { ${dark}; }`;
+}
+
+/** The page's first screen, and so its cover: the design itself, in its own words. */
+function hero(c: CompiledDesign, name: string, purpose: string | null, problems: number): string {
   const fx = c.vocabulary?.effects.light;
   const set = (p: "--logo" | "--logo-on-primary" | "--ornament") => !!fx && fx[p] !== "none";
   const mark = set("--logo-on-primary")
-    ? `<div class="mark on-primary" role="img" aria-label="${escapeAttr(`${name} logo`)}"></div>`
+    ? `<div class="mark on-primary" role="img" aria-label="${escapeAttr(`${name} sample logo`)}"></div>`
     : set("--logo")
-      ? `<div class="mark" role="img" aria-label="${escapeAttr(`${name} logo`)}"></div>`
+      ? `<div class="mark" role="img" aria-label="${escapeAttr(`${name} sample logo`)}"></div>`
       : "";
+  const s = c.specimen;
+  const lead = purpose ?? c.description;
   return [
     `<section id="design-specimen" class="specimen">`,
-    `<div class="hero"><div>${mark}<h1>${escapeText(name)}</h1>${c.description ? `<p class="lead">${escapeText(c.description)}</p>` : ""}</div>`,
-    `<div class="card"><p class="label">Signed this quarter</p><p class="figure">42</p><p>A card in this design: its raised surface, its depth and its glass, with the figure that matters in its glow.</p>${set("--ornament") ? `<div class="ornament" role="presentation"></div>` : ""}</div></div>`,
-    `<ul class="chips">${SPECIMEN_CHIPS.map((r) => `<li><span class="dot" style="background:var(--color-${r})"></span>${escapeText(r)}</li>`).join("")}</ul>`,
-    `<div class="sample-type"><p class="display">Calm work, clearly made</p><p class="body">${escapeText(SAMPLE)} Body text is set for reading at length, and every heading above it comes from the same design.</p><p class="small">Label · 12 March · 1,280.00</p></div>`,
+    `<div class="hero"><div>${mark}<h1>${escapeText(name)}</h1>${lead ? `<p class="lead">${escapeText(lead)}</p>` : ""}</div>`,
+    `<div class="card"><p class="label">${escapeText(s.figureLabel)}</p><p class="figure">${escapeText(s.figure)}</p><p>${escapeText(s.tagline)}</p>${set("--ornament") ? `<div class="ornament" role="presentation"></div>` : ""}</div></div>`,
+    problems ? `<p class="problems" role="note"><a href="#checks">This design has ${problems} ${problems === 1 ? "problem" : "problems"} to fix before it can be applied.</a> The details are below.</p>` : "",
     `</section>`,
   ].join("");
+}
+
+/** Seven documents worn in the design, each saying the design's own words. */
+function inUse(s: Specimen, name: string): string {
+  const items = s.items.map((i) => `<tr><td>${escapeText(i.label)}</td><td>${escapeText(i.amount)}</td></tr>`).join("");
+  const rows = s.items.map((i) => `<div class="row"><span>${escapeText(i.label)}</span><span class="amount">${escapeText(i.amount)}</span></div>`).join("");
+  const logo = `<span class="logo-chip" role="img" aria-label="${escapeAttr(`${s.business} sample logo`)}"></span>`;
+  const use = (id: string, caption: string, body: string) => `<figure id="in-use-${id}" class="use use-${id}"><div class="frame">${body}</div><figcaption>${escapeText(caption)}</figcaption></figure>`;
+  return [
+    `<section id="in-use"><h2>See it in use</h2><p class="intro">Documents worn in ${escapeText(name)}, as your readers will see them. Every one takes its colours, type and depth from the design, so a document made in it looks like these.</p><div class="uses">`,
+    use("landing", "A landing page", `<div class="landing"><p class="brand">${logo}${escapeText(s.business)}</p><p class="big">${escapeText(s.headline)}</p><p>${escapeText(s.tagline)}</p><span class="button">${escapeText(s.cta)}</span></div>`),
+    use("social", "A social post, 4:5", `<div class="social"><span class="logo-chip" role="img" aria-label="${escapeAttr(`${s.business} sample logo`)}"></span><p class="big">${escapeText(s.headline)}</p><p class="small">${escapeText(s.business)}</p></div>`),
+    use("slide", "A slide, 16:9", `<div class="slide"><div><p class="num">02</p><p class="big">${escapeText(s.headline)}</p></div><div class="stat"><p class="figure">${escapeText(s.figure)}</p><p>${escapeText(s.figureLabel)}</p></div></div>`),
+    use("phone", "A phone screen", `<div class="phone"><div class="bar"><span class="logo-small" role="img" aria-label="${escapeAttr(`${s.business} sample logo`)}"></span>${escapeText(s.business)}</div><div class="due"><span>${escapeText(s.figureLabel)}</span><strong>${escapeText(s.total)}</strong></div>${s.items.map((i) => `<div class="item"><span>${escapeText(i.label)}</span><span>${escapeText(i.amount)}</span></div>`).join("")}<span class="button solid">${escapeText(s.cta)}</span></div>`),
+    use("page", "A printed page", `<div class="sheet"><div class="letterhead"><span class="logo-small" role="img" aria-label="${escapeAttr(`${s.business} sample logo`)}"></span><span>${escapeText(s.business)}</span></div><p class="h">${escapeText(s.headline)}</p><p>${escapeText(s.paragraph)}</p><blockquote>${escapeText(s.quote)}</blockquote><table>${items}<tr><td><strong>Total</strong></td><td><strong>${escapeText(s.total)}</strong></td></tr></table><div class="foot"><span>${escapeText(s.business)}</span><span>1 / 1</span></div></div>`),
+    use("invoice", "An invoice", `<div class="invoice"><p class="meta">Invoice · ${escapeText(s.figureLabel)}</p>${rows}<div class="row total"><span>Total</span><span class="amount">${escapeText(s.total)}</span></div></div>`),
+    use("newsletter", "A newsletter", `<div class="newsletter"><div class="masthead"><p class="title">${escapeText(s.business)}</p><span class="issue">Issue 12</span></div><p class="big">${escapeText(s.headline)}</p><p>${escapeText(s.paragraph)}</p></div>`),
+    `</div></section>`,
+  ].join("");
+}
+
+/** The colours, type and voice in plain words: no codes, no values. */
+function plainWords(c: CompiledDesign): string {
+  const v = c.vocabulary;
+  const s = c.specimen;
+  const out: string[] = [];
+  if (v) {
+    out.push(`<section id="colours-plain"><h2>Colours</h2><ul class="chips">${PLAIN_COLOURS.map(([role, label, what]) => `<li><span class="dot" style="background:var(--color-${role})"></span>${escapeText(label)}<span class="what">${escapeText(what)}</span></li>`).join("")}</ul></section>`);
+    // The face as the DESIGN.md names it, not the custom property the vocabulary routes it through.
+    const fam = (...roles: string[]) => {
+      for (const role of roles) {
+        const named = c.system?.typography.get(role)?.fontFamily?.split(",")[0]?.replace(/["']/g, "").trim();
+        if (named) return named;
+      }
+      return "";
+    };
+    const faces = [...new Set([fam("display-lg", "headline-lg", "display-md"), fam("body-md", "body-lg")].filter(Boolean))];
+    const shown = (f: string) => f.replace(/^Bikeshed\s+/, "");
+    out.push(`<section id="type-plain"><h2>Type</h2>${faces.length ? `<ul class="faces">${faces.map((f, i) => `<li><span class="meta">${i === 0 ? "Headings" : "Text"}</span><p class="face" style="font-family:'${escapeAttr(f)}'">${escapeText(shown(f))}</p></li>`).join("")}</ul>` : ""}<div class="typeset"><p class="display">${escapeText(s.headline)}</p><p class="headline">${escapeText(s.tagline)}</p><p class="body">${escapeText(s.paragraph)}</p><p class="small">${escapeText(`${s.figureLabel} · ${s.total}`)}</p></div></section>`);
+  }
+  const voice = c.voice?.settings;
+  if (voice && (voice.reference || voice.traits.length)) {
+    out.push(`<section id="voice-plain"><h2>How it sounds</h2>${voice.reference ? `<p class="lead">${escapeText(voice.reference)}</p>` : ""}${voice.traits.length ? `<ul class="traits">${voice.traits.map((t) => `<li>${escapeText(t.trait)}${t.butNot ? `, but not ${escapeText(t.butNot)}` : ""}</li>`).join("")}</ul>` : ""}</section>`);
+  }
+  return out.join("");
 }
 
 /** The effects a design set, beside the flat defaults it leaves: listed, so an author sees what took. */
@@ -227,23 +393,15 @@ function effectsTable(c: CompiledDesign): string {
     .join("")}</table></div>`;
 }
 
-export function renderDesignPreview(input: PreviewInput): string {
-  const { compiled: c, files } = input;
-  const contrast = input.contrast ?? wcagContrast;
+/** Everything a designer or developer inspects, folded away: checks, tokens, scales, effects, components, guidelines, the full voice. */
+function technical(c: CompiledDesign, input: PreviewInput, contrast: Contrast): string {
   const v = c.vocabulary;
-  const name = c.name || "Untitled design";
   const derived = new Set(v?.derived ?? []);
-  const fileSet = new Set(files);
+  const fileSet = new Set(input.files);
   const out: string[] = [];
-
-  out.push(specimen(c, name));
-  const logos = logoFiles(files).slice(0, 6);
+  const logos = logoFiles(input.files).slice(0, 6);
   const counts = c.system
-    ? [
-        `${c.system.colors.size} colours`,
-        `${c.system.typography.size} type styles`,
-        `${c.system.components.size} components`,
-      ].join(" · ")
+    ? [`${c.system.colors.size} colours`, `${c.system.typography.size} type styles`, `${c.system.components.size} components`].join(" · ")
     : "";
   out.push(`<header id="design">`);
   out.push(`<p class="meta">Design system${counts ? ` · ${escapeText(counts)}` : ""} · read by ${escapeText(c.lib)}</p>`);
@@ -262,7 +420,7 @@ export function renderDesignPreview(input: PreviewInput): string {
   out.push(`</section>`);
 
   if (v) {
-    out.push(`<section id="colours"><h2>Colours</h2><h3>Light</h3>${swatches(v.colors.light, derived, "light")}`);
+    out.push(`<section id="colours"><h2>Colour tokens</h2><h3>Light</h3>${swatches(v.colors.light, derived, "light")}`);
     if (v.colors.dark) out.push(`<h3>Dark</h3>${swatches(v.colors.dark, derived, "dark")}`);
     out.push(`<h3>Contrast</h3>${contrastTable(c, contrast)}`);
     const own = [...(c.system?.colors ?? new Map()).entries()];
@@ -273,7 +431,7 @@ export function renderDesignPreview(input: PreviewInput): string {
     }
     out.push(`</section>`);
 
-    out.push(`<section id="typography"><h2>Typography</h2>`);
+    out.push(`<section id="typography"><h2>Type roles</h2>`);
     for (const role of TYPE_ROLES) {
       const t = v.type[role];
       const mark = derived.has(`type.${role}`) ? ` <span class="derived">derived</span>` : "";
@@ -329,6 +487,23 @@ export function renderDesignPreview(input: PreviewInput): string {
     out.push(`</section>`);
   }
 
+  return `<details id="details" class="technical"><summary>For designers and developers<span class="meta">Checks, every token and its value, contrast, the scales, effects, components, guidelines and the full voice</span></summary>${out.join("\n")}</details>`;
+}
+
+export function renderDesignPreview(input: PreviewInput): string {
+  const { compiled: c } = input;
+  const contrast = input.contrast ?? wcagContrast;
+  const name = c.name || "Untitled design";
+  const purpose = labelled(input.source, "Purpose");
+  const problems = c.findings.filter((f) => f.severity === "error").length;
+  const body = [
+    `<div class="schemes" role="radiogroup" aria-label="Show the design in"><label for="scheme-auto">As your system</label><label for="scheme-light">Light</label><label for="scheme-dark">Dark</label></div>`,
+    hero(c, name, purpose, problems),
+    inUse(c.specimen, name),
+    plainWords(c),
+    technical(c, input, contrast),
+  ];
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -339,10 +514,16 @@ ${c.description ? `<meta name="description" content="${escapeAttr(c.description)
 <style id="${PREVIEW_STYLE_ID}">
 ${PREVIEW_CSS}
 </style>
+<style id="${SCHEME_STYLE_ID}">
+${schemeStyle(c)}
+</style>
 </head>
 <body>
+<input class="scheme-input" type="radio" name="bshd-scheme" id="scheme-auto" checked aria-label="Show the design as your system shows it">
+<input class="scheme-input" type="radio" name="bshd-scheme" id="scheme-light" aria-label="Show the design in light">
+<input class="scheme-input" type="radio" name="bshd-scheme" id="scheme-dark" aria-label="Show the design in dark">
 <main>
-${out.join("\n")}
+${body.join("\n")}
 </main>
 </body>
 </html>

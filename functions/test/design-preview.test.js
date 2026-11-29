@@ -94,11 +94,12 @@ test("the page has no Files section and links none of its files, though its vers
 test("the specimen opens on the brand ground with its pattern, the logo, the name, colours, type and a card, through the vocabulary alone", async () => {
   const { html } = await preview();
   const s = specimenOf(html);
-  assert.match(s, /<div class="mark" role="img" aria-label="Acme logo"><\/div>/, "the logo found, on a plate of the surface");
+  assert.match(s, /<div class="mark" role="img" aria-label="Acme sample logo"><\/div>/, "the logo found, on a plate of the surface");
   assert.match(s, /<p class="lead">Calm, exact and warm\./);
-  for (const role of ["primary", "secondary", "tertiary", "surface", "on-surface"]) assert.match(s, new RegExp(`style="background:var\\(--color-${role}\\)"`), role);
-  assert.match(s, /<div class="card">[\s\S]*<p class="figure">42<\/p>/);
-  assert.match(s, /class="display"/);
+  assert.match(s, /<div class="card">[\s\S]*<p class="figure">1,280\.00<\/p>/, "the card's figure, in the design's own words or neutral ones");
+  const plain = /<section id="colours-plain">([\s\S]*?)<\/section>/.exec(html)[1];
+  for (const role of ["primary", "secondary", "tertiary", "surface", "on-surface"]) assert.match(plain, new RegExp(`style="background:var\\(--color-${role}\\)"`), role);
+  assert.match(html, /<section id="type-plain">[\s\S]*class="display"/);
   const css = styleOf(html);
   const rule = (sel) => new RegExp(`(?:^|\\n)${sel.replace(/[.()]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
   assert.match(rule(".hero"), /background-image: var\(--gradient-brand\)/);
@@ -120,7 +121,7 @@ test("without a logo the specimen draws none; with one for its brand ground it d
   assert.doesNotMatch(specimenOf(none.html), /class="ornament"/);
   const onPrimary = await preview({ "logo/acme-white.svg": "<svg/>", "effects.css": ':root { --logo-on-primary: url("logo/acme-white.svg"); --ornament: url("logo/acme.svg"); }' });
   assert.deepEqual(onPrimary.compiled.findings.filter((f) => f.severity === "error"), []);
-  assert.match(specimenOf(onPrimary.html), /<div class="mark on-primary" role="img" aria-label="Acme logo"><\/div>/);
+  assert.match(specimenOf(onPrimary.html), /<div class="mark on-primary" role="img" aria-label="Acme sample logo"><\/div>/);
   assert.match(specimenOf(onPrimary.html), /<div class="ornament" role="presentation"><\/div>/);
   assert.match(onPrimary.html, /<td><code>--logo-on-primary<\/code><\/td><td><code>url\("graphics\/logo\/acme-white\.svg"\)<\/code>/, "the effects it sets are listed");
   assert.match(none.html, /No effects layer: flat surfaces/);
@@ -150,4 +151,56 @@ test("downloads come from the library's emitters", async () => {
   const tokens = JSON.parse(compiled.exports.find((e) => e.rel === "exports/tokens.json").data.toString());
   assert.equal(tokens.color.primary.$value.hex, "#1a4d8f");
   assert.match(compiled.exports.find((e) => e.rel === "exports/tailwind.css").data.toString(), /--color-primary: #1a4d8f;/);
+});
+
+test("seven documents worn in the design, each a frame of its own, saying the design's own words", async () => {
+  const words = { business: "Harbor & Pine", tagline: "Bread for the week, baked at four.", headline: "Fresh on Friday", paragraph: "Every loaf on the list is baked the morning it ships.", quote: "Order by Wednesday noon.", figure: "$842.50", figureLabel: "Due March 14", cta: "Order for Friday", items: [{ label: "Sourdough, 12 loaves", amount: "96.00" }], total: "96.00" };
+  const { compiled, html } = await preview({ "specimen.json": JSON.stringify(words) });
+  assert.deepEqual(compiled.findings.filter((f) => f.rule === "bikeshed/specimen"), []);
+  for (const id of ["landing", "social", "page", "slide", "invoice", "phone", "newsletter"]) assert.match(html, new RegExp(`<figure id="in-use-${id}" class="use use-${id}">`), id);
+  const inUse = /<section id="in-use">([\s\S]*?)<\/section>/.exec(html)[1];
+  for (const w of ["Harbor &amp; Pine", "Fresh on Friday", "Order for Friday", "Sourdough, 12 loaves", "$842.50", "Order by Wednesday noon."]) assert.ok(inUse.includes(w), w);
+  assert.doesNotMatch(inUse, /<script|\son[a-z]+=|<a\s/i, "a composition is a picture of a document: nothing in it runs or goes anywhere");
+});
+
+test("a specimen.json that fails is a warning, and the page shows neutral words where it failed", async () => {
+  const bad = await preview({ "specimen.json": JSON.stringify({ headline: "<b>Loud</b>", cta: "x".repeat(40), mood: "warm", items: [{ label: "A" }] }) });
+  const problems = bad.compiled.findings.filter((f) => f.rule === "bikeshed/specimen");
+  assert.ok(problems.every((f) => f.severity === "warning"));
+  assert.deepEqual(problems.map((f) => f.message.split(" ")[0]).sort(), ["cta", "headline", "items[0].amount", "mood"]);
+  assert.match(bad.html, /Every document in one voice/, "the neutral headline stands in");
+  assert.doesNotMatch(bad.html, /&lt;b&gt;Loud/);
+  const broken = await preview({ "specimen.json": "{ not json" });
+  assert.match(broken.compiled.findings.find((f) => f.rule === "bikeshed/specimen").message, /not valid JSON/);
+});
+
+test("the technical detail is folded into one closed section, and nothing above it names a code or a value", async () => {
+  const { html } = await preview();
+  const details = /<details id="details" class="technical">([\s\S]*)<\/details>/.exec(html);
+  assert.ok(details, "one details section");
+  assert.doesNotMatch(/<details id="details"[^>]*>/.exec(html)[0], /\sopen\b/, "closed by default");
+  for (const id of ["design", "checks", "colours", "typography", "layout", "guidelines", "voice"]) assert.match(details[1], new RegExp(`id="${id}"`), id);
+  const above = html.slice(html.indexOf("<main>"), html.indexOf('<details id="details"'));
+  assert.doesNotMatch(above.replace(/style="[^"]*"/g, ""), /#[0-9a-f]{6}\b|colors\.|on-surface|--[a-z]/i, "no hex value, token path or role name before the details");
+  assert.ok(html.indexOf('id="design-specimen"') < html.indexOf('id="in-use"') && html.indexOf('id="in-use"') < html.indexOf('id="colours-plain"') && html.indexOf('id="colours-plain"') < html.indexOf('id="details"'));
+});
+
+test("a Light and Dark switch with no script: each scheme's colours from the design, in a style of their own", async () => {
+  const { html } = await preview();
+  for (const id of ["scheme-auto", "scheme-light", "scheme-dark"]) assert.match(html, new RegExp(`<input class="scheme-input" type="radio" name="bshd-scheme" id="${id}"`), id);
+  assert.match(html, /id="scheme-auto" checked/);
+  const schemes = /<style id="bshd-design-schemes">([\s\S]*?)<\/style>/.exec(html)[1];
+  assert.match(schemes, /#scheme-light:checked ~ main \{ color-scheme: light; --color-primary: #1a4d8f;/);
+  assert.match(schemes, /#scheme-dark:checked ~ main \{ color-scheme: dark; --color-primary: #[0-9a-f]{6};/);
+  assert.doesNotMatch(schemes, /<|expression|@import/i, "colours and checked effects only");
+  for (const [, href] of schemes.matchAll(/url\("([^"]*)"\)/g)) assert.match(href, /^graphics\//, "an image only from the design's own graphics");
+});
+
+test("a design with an error says so under its specimen, and links to the checks", async () => {
+  const { compiled, html } = await preview({ "effects.css": ":root { --pattern: url(https://elsewhere.example/p.svg); }" });
+  const errors = compiled.findings.filter((f) => f.severity === "error").length;
+  assert.ok(errors > 0);
+  assert.match(specimenOf(html), new RegExp(`<a href="#checks">This design has ${errors} problems? to fix before it can be applied\\.</a>`));
+  const clean = await preview();
+  assert.doesNotMatch(specimenOf(clean.html), /class="problems"/);
 });

@@ -8,6 +8,7 @@ import { FONT_SHEETS, fontFaceCss, readFontSheet, type ShippedFont } from "./fon
 import { looksLikeAddress } from "./fetches";
 import { bikeshedRules, EXTERNAL_URL, FONT_NOT_SHIPPED } from "./rules";
 import { readVoice, type Voice } from "./voice";
+import { readSpecimen, SPECIMEN_SOURCE, type Specimen } from "./specimen";
 import {
   COLOR_ROLES,
   deriveVocabulary,
@@ -67,6 +68,8 @@ export interface CompiledDesign {
   /** Downloads beside the design's own page, through the library's emitters: DTCG and Tailwind. */
   exports: Array<{ rel: string; data: Buffer }>;
   voice: Voice | null;
+  /** The sample words its page shows documents saying (specimen.json), neutral where it gives none. */
+  specimen: Specimen;
   documentSections: Array<{ heading: string; content: string }>;
   lib: string;
   compiler: number;
@@ -240,10 +243,13 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
   const voiceText = textOf(VOICE_SOURCE);
   const voice = voiceText === undefined ? null : readVoice(voiceText);
   for (const p of voice?.problems ?? []) findings.push({ severity: "warning", rule: "bikeshed/voice", path: VOICE_SOURCE, message: p });
+  const specimen = readSpecimen(textOf(SPECIMEN_SOURCE));
+  for (const p of specimen.problems) findings.push({ severity: "warning", rule: "bikeshed/specimen", path: SPECIMEN_SOURCE, message: p });
 
   const base = {
     fonts,
     voice,
+    specimen: specimen.specimen,
     lib: DESIGN_LIB_VERSION,
     compiler: DESIGN_COMPILER_VERSION,
   };

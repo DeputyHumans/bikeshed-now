@@ -13,6 +13,7 @@ import { EFFECTS_SOURCE } from "./effects";
 import { FONT_SHEETS } from "./fonts";
 import { GRAPHIC_MAX_BYTES, wantedGraphics } from "./graphics";
 import { renderDesignPreview } from "./preview";
+import { SPECIMEN_SOURCE } from "./specimen";
 import type { DesignSwatch } from "./vocabulary";
 import { splitFrontMatter } from "./voice";
 
@@ -37,7 +38,7 @@ export interface DesignVersion {
 const WRITTEN = (rel: string) => rel === "index.html" || rel.toLowerCase() === "index.html" || rel.startsWith(`${DESIGN_DIR}/`) || rel.startsWith("exports/");
 
 /** The text files the compiler reads, so a revision fetches only these from the store, and the graphics it checks. */
-const READ = new Set([DESIGN_SOURCE, VOICE_SOURCE, AGENTS_SOURCE, EFFECTS_SOURCE, ...FONT_SHEETS]);
+const READ = new Set([DESIGN_SOURCE, VOICE_SOURCE, AGENTS_SOURCE, EFFECTS_SOURCE, SPECIMEN_SOURCE, ...FONT_SHEETS]);
 
 export interface ReadBlob {
   file(name: string): { download(): Promise<[Buffer]> };
