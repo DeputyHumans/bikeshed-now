@@ -110,6 +110,8 @@ test("a designed page is the templates' page on paper: its own margin on every p
   // shrink Accessible's large type on paper.
   assert.doesNotMatch(print, /font-size:\s*\d/, "a fixed print size overrides the design's");
   assert.match(print, /main > section \{ animation: none; \}/);
+  // Paper is white: the design's surface would otherwise print edge to edge (Broadside's cream, measured).
+  assert.match(print, /html, body \{ background: none; \}/);
   // Motion only on screen, for those who have not asked for less.
   assert.match(MARKDOWN_DESIGN_THEME_CSS, /@media screen and \(prefers-reduced-motion: no-preference\) \{\s*main > section \{ animation: var\(--motion-enter, none\); \}/);
   // Every width rule says screen: Chrome lays a printed Letter page out about 740px wide.

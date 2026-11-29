@@ -133,6 +133,8 @@ del { color: var(--color-on-surface-variant, #55526b); }
    matter, and the browser's own URL and date lines have no room (SPEC §25). */
 @page { size: letter; margin: 0; }
 @media print {
+  /* Paper is the page: a design's surface colour would print edge to edge wherever background graphics are on. */
+  html, body { background: none; }
   body {
     padding: 0.75in 0.8in;
     -webkit-box-decoration-break: clone;
