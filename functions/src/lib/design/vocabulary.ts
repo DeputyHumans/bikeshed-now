@@ -76,6 +76,8 @@ export const EFFECT_KINDS = {
   "--ornament": "image",
   "--motion-enter": "animation",
   "--motion-ambient": "animation",
+  // A drop cap: the opening paragraph's first letter sunk this many lines deep, or normal for none.
+  "--initial-letter": "initial",
 } as const;
 export type EffectProperty = keyof typeof EFFECT_KINDS;
 export type EffectKind = (typeof EFFECT_KINDS)[EffectProperty];
@@ -110,6 +112,7 @@ export const EFFECT_DEFAULTS: Record<EffectProperty, string> = {
   "--rule-weight": "1px",
   "--rule-style": "solid",
   "--display-case": "none",
+  "--initial-letter": "normal",
   "--logo": "none",
   "--logo-on-primary": "none",
   "--logo-dark": "none",

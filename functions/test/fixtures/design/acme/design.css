@@ -175,6 +175,7 @@
   --ornament: none;
   --motion-enter: none;
   --motion-ambient: none;
+  --initial-letter: normal;
   --color-dark-primary: #9dc1ff;
   --color-dark-on-primary: #0b2547;
   --color-dark-surface: #10161e;
@@ -269,4 +270,11 @@
     --motion-enter: none;
     --motion-ambient: none;
   }
+}
+
+:where(h1, h2, h3, h4, h5, h6, caption) {
+  font-variant-numeric: lining-nums;
+}
+:where(table) {
+  font-variant-numeric: lining-nums tabular-nums;
 }

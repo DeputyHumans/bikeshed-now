@@ -369,3 +369,15 @@ test("the stylesheet's second lock drops an effect the effects layer could not h
   assert.match(css, /--motion-enter: bs-rise 480ms/, "and the rest stays");
   assert.match(designCss(v, [], []), /--pattern: url\("graphics\/graphics\/grid\.svg"\);/, "an address the compiler wrote passes");
 });
+
+test("a drop cap is normal, or two to four lines deep, and nothing else", () => {
+  const value = (v) => {
+    const p = parse(`:root { --initial-letter: ${v}; }`);
+    return errors(p).length ? null : p.light.get("--initial-letter")?.value;
+  };
+  assert.equal(value("3"), "3");
+  assert.equal(value("none"), "normal", "none is written as the property's own word for no drop cap");
+  assert.equal(value("normal"), "normal");
+  for (const bad of ["5", "1", "2.5", "3px", "drop"]) assert.equal(value(bad), null, bad);
+  assert.equal(EFFECT_DEFAULTS["--initial-letter"], "normal");
+});

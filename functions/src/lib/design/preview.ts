@@ -98,8 +98,10 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .sheet .logo-small { width: 18px; height: 18px; background: var(--logo) center / contain no-repeat; }
 .sheet .h { font: var(--type-title-lg); font-size: 15px; line-height: 1.2; margin: 6px 0 0; }
 .sheet p { margin: 0; }
+.sheet .h + p::first-letter { -webkit-initial-letter: var(--initial-letter); initial-letter: var(--initial-letter); }
+@container not style(--initial-letter: normal) { .sheet .h + p::first-letter { margin-inline-end: 0.08em; color: var(--color-primary); font-family: var(--font-display-lg); } }
 .sheet blockquote { margin: 4px 0; padding: 0 0 0 8px; border-left: 2px solid var(--color-primary); font-style: italic; }
-.sheet table { width: 100%; border-collapse: collapse; font-size: 8px; font-variant-numeric: tabular-nums; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 8px; font-variant-numeric: lining-nums tabular-nums; }
 .sheet td { padding: 2px 0; border-bottom: 1px solid var(--color-outline); }
 .sheet td:last-child, .invoice .amount { text-align: right; }
 .sheet .foot { margin-top: auto; font-size: 7px; color: var(--color-on-surface-variant); display: flex; justify-content: space-between; }
@@ -111,7 +113,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .slide .stat p { font-size: 1.8cqw; }
 .slide .stat p { margin: 0; color: var(--color-on-surface-variant); }
 .invoice { padding: 20px; }
-.invoice .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-outline); font: var(--type-body-sm); font-variant-numeric: tabular-nums; }
+.invoice .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-outline); font: var(--type-body-sm); font-variant-numeric: lining-nums tabular-nums; }
 .invoice .row.total { border-bottom: 0; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font-weight: 700; }
 .social { aspect-ratio: 4 / 5; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; padding: 10%; color: var(--color-on-band); background-color: var(--color-band); background-image: var(--gradient-accent); }
 .social::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); }
@@ -120,12 +122,12 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .phone { aspect-ratio: 9 / 19.5; max-width: 240px; width: 100%; margin: 0 auto; border-radius: 28px; padding: 18px 12px; display: flex; flex-direction: column; gap: 10px; }
 .phone .bar { display: flex; align-items: center; gap: 8px; font: var(--type-title-md); }
 .phone .bar .logo-small { width: 22px; height: 22px; background: var(--logo) center / contain no-repeat; }
-.phone .item { padding: 10px; border-radius: var(--radius-md); background: var(--color-surface-variant); font: var(--type-body-sm); display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.phone .item { padding: 10px; border-radius: var(--radius-md); background: var(--color-surface-variant); font: var(--type-body-sm); display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: lining-nums tabular-nums; }
 .phone .item span:last-child { flex: none; }
 .phone .button { margin-top: auto; text-align: center; }
 .phone .due { padding: 14px; border-radius: var(--radius-lg); background: var(--color-band); background-image: var(--gradient-brand); color: var(--color-on-band); display: flex; flex-direction: column; gap: 2px; }
 .phone .due span { font: var(--type-label-md); }
-.phone .due strong { font: var(--type-headline-sm); font-variant-numeric: tabular-nums; }
+.phone .due strong { font: var(--type-headline-sm); font-variant-numeric: lining-nums proportional-nums; }
 .newsletter { padding: 20px; }
 .newsletter .masthead { display: flex; justify-content: space-between; align-items: baseline; border-bottom: var(--rule-weight) var(--rule-style) var(--color-on-surface); padding-bottom: 8px; margin: 0 0 12px; }
 .newsletter .title { font: var(--type-title-lg); margin: 0; }

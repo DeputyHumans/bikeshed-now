@@ -156,6 +156,9 @@ export function designCss(
   parts.push(`@media print {\n${block(":root", print, "  ")}\n}`);
   const still: Array<[string, string]> = [["--duration-fast", "0ms"], ["--duration-normal", "0ms"], ...NONE_REDUCED.map((p): [string, string] => [p, "none"])];
   parts.push(`@media (prefers-reduced-motion: reduce) {\n${block(":root", still, "  ")}\n}`);
+  // Figures that read as figures in a face whose default is old-style: lining in headings and captions, lining and
+  // tabular in tables, so a 0 is never an O and a column of totals lines up (D-28). No specificity, so a page's own rule wins.
+  parts.push(":where(h1, h2, h3, h4, h5, h6, caption) {\n  font-variant-numeric: lining-nums;\n}\n:where(table) {\n  font-variant-numeric: lining-nums tabular-nums;\n}");
   return `${parts.join("\n\n")}\n`;
 }
 

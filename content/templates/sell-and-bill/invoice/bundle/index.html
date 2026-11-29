@@ -41,7 +41,7 @@
     color: var(--color-on-surface-variant);
   }
   h2 { margin-bottom: var(--spacing-xs); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .ref { white-space: nowrap; }
 
   /* The design's logo heads the letterhead; a design without one leaves the slot empty,
@@ -108,12 +108,13 @@
   .tax-id { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
   #details dl {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    /* A value is never wrapped, so its column is never narrower than it. */
+    grid-template-columns: auto minmax(min-content, 1fr);
     column-gap: var(--spacing-md);
     row-gap: var(--spacing-xs);
   }
   #details dt { padding-top: 0.15em; }
-  #details dd { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #details dd { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 
   /* Line items */
   .items { width: 100%; border-collapse: collapse; }
@@ -170,7 +171,7 @@
     letter-spacing: var(--tracking-body-md);
     color: var(--color-on-surface);
   }
-  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
   .totals .total th, .totals .total td { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
   .totals .due th, .totals .due td {
@@ -178,13 +179,13 @@
     border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
     font: var(--type-title-lg);
     letter-spacing: var(--tracking-title-lg);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
   .pay-block + .pay-block { margin-top: var(--spacing-md); }
   .pay-block p + p { margin-top: var(--spacing-xs); }
   .pay-block dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); }
   .pay-block dt { padding-top: 0.15em; }
-  .pay-block dd { font-variant-numeric: tabular-nums; }
+  .pay-block dd { font-variant-numeric: lining-nums tabular-nums; }
 
   #notes { margin-top: var(--spacing-lg); padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
   #notes ul { padding-left: 1.2em; }

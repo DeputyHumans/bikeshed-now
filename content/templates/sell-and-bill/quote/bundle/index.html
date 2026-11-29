@@ -41,7 +41,7 @@
     color: var(--color-on-surface-variant);
   }
   h2 { margin-bottom: var(--spacing-xs); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .ref { white-space: nowrap; }
 
   /* The design's logo heads the letterhead; a design without one leaves the slot empty,
@@ -91,7 +91,7 @@
     margin: var(--spacing-xs) 0;
     font: var(--type-headline-md);
     letter-spacing: var(--tracking-headline-md);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     text-shadow: var(--glow, none);
   }
 
@@ -112,7 +112,7 @@
     row-gap: var(--spacing-xs);
   }
   .facts dt { padding-top: 0.15em; }
-  .facts dd { font-variant-numeric: tabular-nums; }
+  .facts dd { font-variant-numeric: lining-nums tabular-nums; }
 
   #scope { padding-bottom: var(--spacing-lg); }
   #scope p { max-width: 46em; }
@@ -174,21 +174,21 @@
     letter-spacing: var(--tracking-body-md);
     color: var(--color-on-surface);
   }
-  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
   .totals .total th, .totals .total td {
     padding-top: var(--spacing-sm);
     border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
     font: var(--type-title-lg);
     letter-spacing: var(--tracking-title-lg);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
   .totals-note { margin-top: var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
   .schedule { width: 100%; border-collapse: collapse; }
   .schedule th, .schedule td { padding: var(--spacing-xs) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); text-align: left; vertical-align: top; }
   .schedule thead th { border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
   .schedule tbody th { font: var(--type-body-md); letter-spacing: var(--tracking-body-md); color: var(--color-on-surface); }
-  .schedule td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .schedule td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .schedule thead th.num { text-align: right; }
 
   /* Assumptions and exclusions, then how to accept */

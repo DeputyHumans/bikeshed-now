@@ -68,6 +68,11 @@ main > section:first-child > h1:first-child::after {
   border-radius: var(--radius-full, 9999px);
   background: var(--gradient-brand, var(--color-primary, #3c30b0));
 }
+/* A design's drop cap, when it sets one: the first letter of the paragraph under the title. */
+main > section:first-child > h1:first-child + p::first-letter { -webkit-initial-letter: var(--initial-letter, normal); initial-letter: var(--initial-letter, normal); }
+@container not style(--initial-letter: normal) {
+  main > section:first-child > h1:first-child + p::first-letter { margin-inline-end: 0.08em; color: var(--color-primary, #3c30b0); font-family: var(--font-display-lg, inherit); }
+}
 h2 { font-size: var(--text-headline-md, 1.55rem); line-height: var(--leading-headline-md, 1.25); }
 h3 { font-size: var(--text-title-lg, 1.25rem); line-height: var(--leading-title-lg, 1.3); }
 h4, h5, h6 { font-size: var(--text-title-md, 1.05rem); }
@@ -118,7 +123,7 @@ hr {
   margin: 1.8em 0;
   background: var(--ornament, none) center / auto 100% no-repeat, linear-gradient(var(--color-outline, rgba(26, 26, 38, 0.14)), var(--color-outline, rgba(26, 26, 38, 0.14))) center / 100% var(--rule-weight, 1px) no-repeat;
 }
-table { border-collapse: collapse; width: 100%; font-size: 0.95em; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95em; font-variant-numeric: lining-nums tabular-nums; }
 th, td {
   padding: 0.5em 0.7em;
   border: 1px solid var(--color-outline, rgba(26, 26, 38, 0.14));

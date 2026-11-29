@@ -19,9 +19,9 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
 .slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
 /* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
-.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
-.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
-.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 18ch; }
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)) calc(10 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: lining-nums tabular-nums; }
+.slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 15em; }
 .slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); max-width: 24ch; }
 .slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
 .kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
@@ -30,7 +30,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
 @media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
 @container style(--logo: none) { .brand-logo { display: none; } }
-.slide-title .brand-logo, .slide-close .brand-logo { position: static; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
+.slide-title .brand-logo, .slide-close .brand-logo { position: static; flex: none; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
 .slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
 .slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
 .slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
@@ -67,7 +67,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
 .takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
 .timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
-.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums tabular-nums; }
 .timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
 .timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
@@ -76,7 +76,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
 .slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
-.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.slide table { width: 100%; border-collapse: collapse; font-size: calc(4.6 * var(--u)); font-variant-numeric: lining-nums tabular-nums; }
 .slide th, .slide td { text-align: start; padding: calc(1.4 * var(--u)) calc(2.5 * var(--u)); border-bottom: 1px solid var(--color-outline); vertical-align: top; }
 .slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
 .slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }

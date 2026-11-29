@@ -51,7 +51,7 @@
     bottom: var(--spacing-md);
     font: var(--type-label-md);
     color: var(--color-on-surface-variant);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   /* The design's logo: large on the cover, a small mark at the foot of every other slide.
@@ -87,10 +87,10 @@
   .lede { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); font-weight: var(--font-weight-body-lg); color: var(--color-on-surface-variant); max-width: 30em; }
   .muted { color: var(--color-on-surface-variant); }
   .source { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .points { padding-left: 1.2em; display: grid; gap: var(--spacing-sm); max-width: 40em; }
   .points li::marker { color: var(--color-primary); }
-  ol.points { font-variant-numeric: tabular-nums; }
+  ol.points { font-variant-numeric: lining-nums tabular-nums; }
 
   .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); }
   .cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -108,7 +108,7 @@
     font: var(--type-display-md);
     letter-spacing: var(--tracking-display-md);
     color: var(--color-primary);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     text-shadow: var(--glow, none);
   }
 
@@ -148,7 +148,7 @@
   .chart { display: block; width: 100%; height: auto; }
   .chart .bar { fill: var(--color-primary); }
   .chart text { font: var(--type-label-lg); fill: var(--color-on-surface-variant); }
-  .chart .value { fill: var(--color-on-surface); font-variant-numeric: tabular-nums; }
+  .chart .value { fill: var(--color-on-surface); font-variant-numeric: lining-nums tabular-nums; }
   figcaption { margin-top: var(--spacing-sm); }
 
   /* Decisions: a question, the options, a recommendation, and room for the answer */

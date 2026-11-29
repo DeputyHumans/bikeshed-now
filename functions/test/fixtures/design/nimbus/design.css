@@ -166,6 +166,7 @@
   --ornament: url("graphics/graphics/rule.svg");
   --motion-enter: bs-rise 480ms cubic-bezier(0.2, 0, 0, 1) both;
   --motion-ambient: bs-drift 24s linear infinite alternate;
+  --initial-letter: normal;
   --color-dark-primary: #a9a2ff;
   --color-dark-on-primary: #14113d;
   --color-dark-secondary: #6fd3dc;
@@ -291,4 +292,11 @@
     --motion-enter: none;
     --motion-ambient: none;
   }
+}
+
+:where(h1, h2, h3, h4, h5, h6, caption) {
+  font-variant-numeric: lining-nums;
+}
+:where(table) {
+  font-variant-numeric: lining-nums tabular-nums;
 }

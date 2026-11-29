@@ -2084,7 +2084,10 @@ Every compiled design defines these custom properties, so a template styled thro
 | Gradients | `--gradient-brand`, `--gradient-surface`, `--gradient-accent` (gradient lists, no address); by default a solid of `primary`, `surface-variant` and `secondary`, `linear-gradient(var(--color-primary), var(--color-primary))` |
 | Surfaces and rules | `--surface-raised` (a colour, `var(--color-surface)` by default), `--rule-weight` (a length, `1px`), `--rule-style` (`solid`), `--display-case` (`none` or `uppercase`, `none`) |
 | Images | `--logo`, `--logo-on-primary`, `--logo-dark`, `--pattern`, `--ornament` (one address each, registered as `<url> \| none`); `none` by default |
+| Drop cap | `--initial-letter`: `normal`, or a drop cap 2, 3 or 4 lines deep. A Markdown document draws it on the paragraph under its title, and the design's page on its printed page; a template draws it with `initial-letter: var(--initial-letter)` |
 | Motions | `--motion-enter`, `--motion-ambient` (animations); `none` by default, in print and under reduced motion |
+
+Every compiled stylesheet ends with one rule of no specificity, so a page's own wins: lining figures in headings and captions, and lining, tabular figures in tables, because a face whose default figures are old-style sets a 0 as an O and a column of totals out of line (design rule D-28).
 
 The effect properties are set in `effects.css` (below), and every design defines all of them: their defaults are the flat look a design without one has. Fast is never slower than normal: a motion token whose name says `fast`, `quick`, `short` or `micro` is fast, one that says `normal`, `standard`, `medium`, `default` or `base` is normal, and otherwise the shortest is fast and the next normal, so upstream's own recommended names (`state-change`, `surface-enter`, `surface-exit`) read the right way round; one token alone is normal, and a default gives way to the design's own value rather than invert it.
 

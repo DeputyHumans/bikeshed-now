@@ -520,6 +520,12 @@ function effectValue(kind: Exclude<EffectKind, "animation">, terms: readonly Ter
       return ident(single(terms, "a rule's style"), ["solid", "double", "dotted", "dashed"]) ?? fail("a rule is solid, double, dotted or dashed");
     case "case":
       return ident(single(terms, "a case"), ["none", "uppercase"]) ?? fail("display case is none or uppercase");
+    case "initial": {
+      const t = single(terms, "a drop cap");
+      if (ident(t, ["normal", "none"])) return "normal";
+      if (t.k !== "num" || t.unit !== "" || !Number.isInteger(Number(t.v)) || Number(t.v) < 2 || Number(t.v) > 4) return fail("a drop cap is normal, or 2, 3 or 4 lines deep");
+      return emit(t);
+    }
   }
 }
 

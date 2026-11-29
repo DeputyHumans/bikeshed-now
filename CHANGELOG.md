@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **A drop cap a design can set.** `--initial-letter` in a design's `effects.css`, two to four lines deep, opens the first paragraph under a Markdown document's title and the design page's printed page; a template can draw it too. Sunday Supplement opens with one.
 - **Try a design on a document.** A design system's page offers Try it on a document…: pick one of your recent documents, see it wearing the design, and use it there in one step.
 - **Public galleries for templates and design systems.** Signed out, `/templates` and `/designs` are galleries of what Built in holds:
   - a chip for each folder, with its count, and a second row inside one;
@@ -71,6 +72,9 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Instructions for agents.** A document, template or design system can carry an `AGENTS.md`. `get_document` hands it out first, before anything else, and a version whose `AGENTS.md` holds what looks like a credential is refused.
 
 ### Fixed
+- **Figures that read as figures.** Every design's stylesheet now sets lining figures in headings and captions, and lining, tabular figures in tables, with no specificity, so a face whose default is old-style no longer turns a 0 into an O or a total's 1 into an I. Templates' tables ask for lining, tabular figures too.
+- **The deck kit:** a title's measure is set in em, not ch, so a wide display face no longer runs a title to four lines, and the title slide's logo never shrinks away. Every slide keeps room at its foot for the small logo and the slide number.
+- **The invoice:** its details column is never narrower than the longest value it will not wrap.
 - **The design page:**
   - A calm design opens on its paper, with its rule and ornament under its name, rather than on a slab of colour.
   - A pattern fades out under the words.
