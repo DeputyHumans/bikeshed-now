@@ -8,6 +8,7 @@ import { WORDS_SCAN_CHARS, countWords } from "./head";
 import { safeRelPath } from "./http";
 import { originOf } from "./versions";
 import { versionObjectKey } from "./storage";
+import { readSwatch, type DesignSwatch } from "./design/vocabulary";
 
 type Db = admin.firestore.Firestore;
 type Data = Record<string, unknown>;
@@ -42,11 +43,14 @@ interface Latest {
   words?: number;
   /** What the version says it is (lib/describe.ts): a template's card reads it here, with no bytes. */
   description?: string;
+  /** A design's colours and heading family, as its version recorded them: a picker draws it from here (§25). */
+  swatch?: DesignSwatch;
 }
 
 /** The summary of one version, as its record says. */
 function latestOf(versionId: string, v: Data): Latest {
   const by = v.publishedBy as { channel?: unknown; via?: unknown } | undefined;
+  const swatch = readSwatch((v.design as { swatch?: unknown } | undefined)?.swatch);
   return {
     version: versionId,
     at: (v.publishedAt as Timestamp | undefined) ?? null,
@@ -56,6 +60,8 @@ function latestOf(versionId: string, v: Data): Latest {
     origin: originOf(v),
     ...(typeof v.words === "number" ? { words: v.words } : {}),
     ...(typeof v.description === "string" && v.description ? { description: v.description } : {}),
+    // Only a design system's version records a design, so only a design's summary has a swatch.
+    ...(swatch ? { swatch } : {}),
   };
 }
 
@@ -71,7 +77,8 @@ function sameLatest(a: unknown, b: Latest): boolean {
     (x.via ?? undefined) === b.via &&
     (x.origin ?? null) === b.origin &&
     (x.words ?? undefined) === b.words &&
-    (x.description ?? undefined) === b.description
+    (x.description ?? undefined) === b.description &&
+    JSON.stringify(readSwatch(x.swatch)) === JSON.stringify(b.swatch ?? null)
   );
 }
 

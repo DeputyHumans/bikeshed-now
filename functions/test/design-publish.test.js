@@ -26,7 +26,15 @@ test("a DESIGN.md uploaded alone is a design system, and its page is written for
   assert.equal(c.format, "html");
   assert.equal(c.title, "Acme");
   const { warnings, ...made } = c.design;
-  assert.deepEqual(made, { source: "DESIGN.md", lib: "@google/design.md@0.4.1-db977b3c", compiler: 1, name: "Acme", errors: 0 });
+  assert.deepEqual(made, {
+    source: "DESIGN.md",
+    lib: "@google/design.md@0.4.1-db977b3c",
+    compiler: 1,
+    name: "Acme",
+    errors: 0,
+    // What a picker draws without loading the design (§25).
+    swatch: { colors: ["#1a4d8f", "#e4572e", "#e4572e", "#ffffff", "#17202b"], font: "Acme Sans" },
+  });
   assert.equal(typeof warnings, "number");
   assert.equal(isDesignVersion({ design: c.design }), true);
   assert.deepEqual(rels(c), ["DESIGN.md", "_design/design.css", "exports/tailwind.config.json", "exports/tailwind.css", "exports/tokens.json", "index.html"]);
@@ -95,6 +103,46 @@ test("a revision reads only the sources it compiles, and carries a stored font w
   const copied = c.files.find((f) => f.rel === "_design/fonts/A.woff2");
   assert.deepEqual(copied, { rel: "_design/fonts/A.woff2", size: font.length, sha256: sha(font) }, "the font is named, not read");
   assert.match(c.files.find((f) => f.rel === "_design/design.css").data.toString(), /url\("fonts\/A\.woff2"\)/);
+});
+
+test("a design's logo is stored once, though its source and its compiled copy both name it", async () => {
+  const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>';
+  const extracted = { files: [file("DESIGN.md", acme), file("logo/acme.svg", logo)], entry: "DESIGN.md", format: "design", archive: true };
+  const c = await compileUpload(extracted, "fallback");
+  assert.deepEqual(rels(c).filter((r) => r.includes("acme.svg")), ["_design/graphics/logo/acme.svg", "logo/acme.svg"]);
+  assert.match(c.files.find((f) => f.rel === "_design/design.css").data.toString(), /--logo: url\("graphics\/logo\/acme\.svg"\);/);
+  // The compiled copy is the source's bytes, untouched, so the two names share one blob.
+  assert.equal(new Set(c.files.filter((f) => f.rel.endsWith("acme.svg")).map((f) => sha(f.data))).size, 1);
+  const saved = [];
+  const bucket = { file: (name) => ({ save: async () => void saved.push(name) }) };
+  await storeFiles("acme", c.files, bucket);
+  assert.equal(saved.filter((k) => k.endsWith(sha(Buffer.from(logo)))).length, 1, "its bytes are written once");
+  assert.equal(saved.length, new Set(c.files.map((f) => sha(f.data))).size, "and nothing is written twice");
+});
+
+test("a revision reads the graphics it checks, as it reads the text it compiles, and still not a font", async () => {
+  const logo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>');
+  const grid = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>');
+  const effects = Buffer.from(':root { --pattern: url("graphics/grid.svg"); }');
+  const font = Buffer.from("wOF2 font bytes");
+  const sheet = Buffer.from('@font-face { font-family: "Acme Sans"; src: url("A.woff2") format("woff2"); }');
+  const blobs = new Map([acme, logo, grid, effects, sheet].map((b) => [sha(Buffer.from(b)), Buffer.from(b)]));
+  const read = [];
+  const bucket = { file: (name) => ({ async download() { read.push(name); return [blobs.get(name.split("/").pop())]; } }) };
+  const listed = (rel, b) => ({ rel, size: Buffer.from(b).length, sha256: sha(Buffer.from(b)) });
+  const base = [listed("DESIGN.md", acme), listed("logo/acme.svg", logo), listed("graphics/grid.svg", grid), listed("graphics/unused.svg", grid), listed("effects.css", effects), listed("fonts/fonts.css", sheet), listed("fonts/A.woff2", font)];
+  const c = await compileDesignBundle({ files: base, fallbackTitle: "x", docId: "acme", bucket });
+  assert.equal(c.design.errors, 0, JSON.stringify(c.compiled.findings));
+  const names = new Set(read.map((k) => k.split("/").pop()));
+  assert.ok(names.has(sha(logo)) && names.has(sha(grid)) && names.has(sha(effects)), "the logo, the pattern and effects.css are read");
+  assert.ok(!names.has(sha(font)), "the font is not");
+  assert.equal(read.length, 5, `read ${read.length}: the sources, effects.css and the two graphics, each once`);
+  assert.ok(c.files.some((f) => f.rel === "_design/graphics/graphics/grid.svg" && f.data.equals(grid)));
+  assert.ok(!c.files.some((f) => f.rel === "_design/graphics/graphics/unused.svg"), "a graphic nothing names is neither read nor copied");
+  // Negative control: a carried graphic the revision did not read cannot be checked, so it is refused.
+  const inHand = base.map((f) => (f.rel === "DESIGN.md" ? file("DESIGN.md", acme) : f.rel === "effects.css" ? { rel: f.rel, data: effects } : f));
+  const blind = await compileDesignBundle({ files: inHand, fallbackTitle: "x" });
+  assert.ok(blind.compiled.findings.some((f) => f.rule === "bikeshed/graphics" && /could not be read/.test(f.message)), JSON.stringify(blind.compiled.findings));
 });
 
 test("a version stores only what the document does not already hold", async () => {

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Nimbus">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       The Nimbus test design's mark in white, for its brand ground. -->
+  <g fill="#ffffff">
+    <circle cx="16" cy="28" r="10"/>
+    <circle cx="26" cy="20" r="10"/>
+    <circle cx="34" cy="30" r="10"/>
+  </g>
+</svg>

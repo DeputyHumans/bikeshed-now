@@ -238,7 +238,8 @@ test("a preview shows a document in a design, or a design with an unsaved edit, 
   const unsaved = await design("o", { op: "file-preview", docId: "acme", path: "DESIGN.md", html: edited });
   assert.equal(unsaved.status, 200, JSON.stringify(unsaved.body));
   assert.equal(unsaved.body.checks.errors, 0);
-  assert.match(unsaved.body.html, /<style>[^<]*--color-primary:\s*#0f3d78/i, "the unsaved stylesheet is in the page");
+  // Up to its own </style>: the stylesheet registers its addresses as "<url> | none", so it holds a '<' that closes nothing.
+  assert.match(unsaved.body.html, /<style>(?:(?!<\/style>)[\s\S])*--color-primary:\s*#0f3d78/i, "the unsaved stylesheet is in the page");
   assert.doesNotMatch(unsaved.body.html, /href="_design\/design\.css"/, "not the stored one");
   assert.equal((await design("x", { op: "file-preview", docId: "acme", path: "DESIGN.md", html: edited })).status, 404);
 
@@ -319,6 +320,74 @@ test("a design system uploaded as a new document says how its checks came out, a
   assert.equal(res.body.checks?.errors, 0, JSON.stringify(res.body));
   assert.equal(typeof res.body.checks?.warnings, "number");
   assert.ok(Array.isArray(res.body.checks?.findings));
+});
+
+const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>';
+const GLOSSY = ACME.replace("name: Acme", "name: Glossy");
+
+test("a design's graphics reach a document with its stylesheet, are written to it once, and go when its design does", async () => {
+  const w = await withAcme();
+  const glossy = await w.call("publish_document", {
+    title: "Glossy",
+    content: GLOSSY,
+    format: "design",
+    folder: "brands",
+    id: "glossy",
+    files: [{ path: "logo/glossy.svg", content: LOGO }, { path: "effects.css", content: ":root { --shadow-2: 0 8px 24px #00000033; }" }],
+  });
+  assert.equal(glossy.checks.errors, 0, JSON.stringify(glossy.checks));
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "glossy" });
+  assert.ok(filesOf(w, made.docId).includes("_design/graphics/logo/glossy.svg"), filesOf(w, made.docId).join(", "));
+  const { createHash } = require("node:crypto");
+  const logoKey = `docs/${made.docId}/blobs/${createHash("sha256").update(LOGO).digest("hex")}`;
+  assert.equal(w.objects.get(logoKey)?.toString(), LOGO, "the graphic is in the document's own store");
+  assert.equal(w.writes.filter((k) => k === logoKey).length, 1, "written once");
+
+  await w.call("update_document", { id: made.docId, design: "acme" });
+  assert.deepEqual(filesOf(w, made.docId).filter((f) => f.startsWith("_design/graphics/")), [], "restyled away, its graphics go with it");
+  w.writes.length = 0;
+  await w.call("update_document", { id: made.docId, design: "glossy" });
+  assert.ok(filesOf(w, made.docId).includes("_design/graphics/logo/glossy.svg"), "and come back with it");
+  assert.ok(!w.writes.includes(logoKey), "without writing the graphic's bytes a second time");
+
+  // An unsaved edit's preview puts the stylesheet in the page, so its graphics are addressed from the page.
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const design = (body) => withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: "__session=o" }, body })));
+  const source = await design({ op: "file", docId: "glossy", path: "DESIGN.md" });
+  const unsaved = await design({ op: "file-preview", docId: "glossy", path: "DESIGN.md", html: source.body.html.replace("#1A4D8F", "#0F3D78") });
+  assert.equal(unsaved.status, 200, JSON.stringify(unsaved.body));
+  const sheet = /<style>((?:(?!<\/style>)[\s\S])*--logo:(?:(?!<\/style>)[\s\S])*)<\/style>/.exec(unsaved.body.html)?.[1] ?? "";
+  assert.match(sheet, /--logo: url\("_design\/graphics\/logo\/glossy\.svg"\)/);
+  assert.doesNotMatch(sheet, /url\("graphics\//, "no address is left relative to a stylesheet that is no longer where it was");
+});
+
+test("a design whose effects or graphics fail their checks cannot be applied, as one that loads from another site cannot", async () => {
+  const w = await withAcme();
+  const effects = await w.call("publish_document", {
+    title: "Leaky",
+    content: GLOSSY.replace("name: Glossy", "name: Leaky"),
+    format: "design",
+    folder: "brands",
+    id: "leaky",
+    files: [{ path: "effects.css", content: ':root { --pattern: url("https://evil.example/p.svg"); }' }],
+  });
+  assert.ok(effects.checks.findings.some((f) => f.rule === "bikeshed/effects" && f.severity === "error"), JSON.stringify(effects.checks));
+  await assert.rejects(w.call("publish_document", { title: "Q3", content: MEMO, design: "leaky" }), /must be fixed before it can be applied/);
+  const graphics = await w.call("publish_document", {
+    title: "Scripted",
+    content: GLOSSY.replace("name: Glossy", "name: Scripted"),
+    format: "design",
+    folder: "brands",
+    id: "scripted",
+    files: [{ path: "logo.svg", content: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' }],
+  });
+  assert.ok(graphics.checks.findings.some((f) => f.rule === "bikeshed/graphics" && f.path === "logo.svg"), JSON.stringify(graphics.checks));
+  await assert.rejects(w.call("publish_document", { title: "Q3", content: MEMO, design: "scripted" }), /must be fixed before it can be applied/);
+  // Negative control: the same design without the bad file applies.
+  const fine = await w.call("publish_document", { title: "Q3", content: MEMO, design: "acme" });
+  assert.equal(fine.design.id, "acme");
 });
 
 test("a design system wears no design, and a restyle is sent alone", async () => {

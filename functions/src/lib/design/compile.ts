@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A DESIGN.md read, linted and compiled into the files a document wears: _design/design.css and its fonts (SPEC §25).
+// A DESIGN.md read, linted and compiled into the files a document wears: _design/design.css, its fonts and its graphics (SPEC §25).
 
 import { posix } from "node:path";
 import type { NextFile } from "../blobs";
@@ -8,7 +8,22 @@ import { FONT_SHEETS, fontFaceCss, readFontSheet, type ShippedFont } from "./fon
 import { looksLikeAddress } from "./fetches";
 import { bikeshedRules, EXTERNAL_URL, FONT_NOT_SHIPPED } from "./rules";
 import { readVoice, type Voice } from "./voice";
-import { deriveVocabulary, vocabularyDeclarations, type Vocabulary } from "./vocabulary";
+import {
+  COLOR_ROLES,
+  deriveVocabulary,
+  EFFECT_KINDS,
+  NONE_IN_PRINT,
+  NONE_REDUCED,
+  printTypeDeclarations,
+  swatchOf,
+  URL_EFFECTS,
+  vocabularyDeclarations,
+  type DesignSwatch,
+  type EffectProperty,
+  type Vocabulary,
+} from "./vocabulary";
+import { EFFECTS_RULE, EFFECTS_SOURCE, GRAPHICS_HREF, keyframesCss, parseEffects, type DeclaredEffect } from "./effects";
+import { GRAPHIC_MAX_BYTES, GRAPHICS_DIR, GRAPHICS_RULE, graphicProblem, logoCandidate } from "./graphics";
 import type { DesignSystemState, Finding } from "./types";
 
 /** Bumped when the bytes compiled from the same DESIGN.md change; recorded on every design version. */
@@ -45,8 +60,10 @@ export interface CompiledDesign {
   vocabulary: Vocabulary | null;
   fonts: ShippedFont[];
   css: string;
-  /** The files a document wearing this design carries: `_design/design.css` and `_design/fonts/*`. */
+  /** The files a document wearing this design carries: `_design/design.css`, `_design/fonts/*` and `_design/graphics/*`. */
   output: NextFile[];
+  /** Five colours and a family, kept on the version so a picker draws the design without loading it. */
+  swatch: DesignSwatch | null;
   /** Downloads beside the design's own page, through the library's emitters: DTCG and Tailwind. */
   exports: Array<{ rel: string; data: Buffer }>;
   voice: Voice | null;
@@ -73,6 +90,19 @@ function block(selector: string, declarations: ReadonlyArray<[string, string]>, 
   return `${indent}${selector} {\n${body}\n${indent}}`;
 }
 
+/** The design's own tokens, as the library's emitter names them, that may sit beside the vocabulary. */
+function ownDeclarations(libDeclarations: ReadonlyArray<{ name: string; value: string }>, taken: ReadonlySet<string>): Array<[string, string]> {
+  return libDeclarations
+    .filter((d) => LIB_NAME.test(d.name) && !taken.has(`--${d.name}`) && !UNSAFE.test(d.value) && !looksLikeAddress(d.value))
+    .map((d): [string, string] => [`--${d.name}`, d.value]);
+}
+
+/** An effect's value as the effects layer wrote it, where the only address is one the compiler wrote, to a graphic it copied. */
+const COPIED = /url\("graphics\/[A-Za-z0-9_][A-Za-z0-9._/-]*"\)/g;
+const isEffect = (name: string) => name in EFFECT_KINDS;
+const safeEffect = (value: string) => !UNSAFE.test(value) && !/url\(|["'@\\]|\/\/|expression|attr\(|env\(/i.test(value.replace(COPIED, ""));
+const safe = ([name, value]: [string, string]) => (isEffect(name) ? safeEffect(value) : !UNSAFE.test(value));
+
 /** The stylesheet. Every value in it was validated against its type; the guard below is the second lock. */
 export function designCss(
   vocabulary: Vocabulary,
@@ -80,32 +110,96 @@ export function designCss(
   libDeclarations: ReadonlyArray<{ name: string; value: string }>,
 ): string {
   const light = vocabularyDeclarations(vocabulary, "light");
-  const taken = new Set(light.map(([n]) => n));
-  const own = libDeclarations
-    .filter((d) => LIB_NAME.test(d.name) && !taken.has(`--${d.name}`) && !UNSAFE.test(d.value) && !looksLikeAddress(d.value))
-    .map((d): [string, string] => [`--${d.name}`, d.value]);
-  const all = [...light, ...own].filter(([, v]) => !UNSAFE.test(v));
+  const own = ownDeclarations(libDeclarations, new Set(light.map(([n]) => n)));
+  const all = [...light, ...own].filter(safe);
   const parts = [
     "/* Compiled by Bikeshed from a DESIGN.md. Change the design and restyle, rather than this file. */",
   ];
   if (fonts.length) parts.push(fontFaceCss(fonts));
+  // Registered as addresses, so each resolves beside this stylesheet, not beside the page that reads it (URL_EFFECTS).
+  parts.push(URL_EFFECTS.map((p) => block(`@property ${p}`, [["syntax", '"<url> | none"'], ["inherits", "true"], ["initial-value", "none"]])).join("\n"));
   parts.push(block(":root", [["color-scheme", vocabulary.colors.dark ? "light dark" : "light"], ...all]));
+  if (vocabulary.effects.keyframes.length) parts.push(keyframesCss(vocabulary.effects.keyframes));
   // A colour of the author's own beside the vocabulary, `--color-X`, has its dark
   // value as `--color-dark-X`: the dark scheme puts that in its place, as it does
   // for the vocabulary's, and print puts the light one back.
   const ownColors = own.filter(([n]) => n.startsWith("--color-") && !n.startsWith("--color-dark-"));
   const ownDark = new Map(own.filter(([n]) => n.startsWith("--color-dark-")).map(([n, v]) => [`--color-${n.slice("--color-dark-".length)}`, v]));
+  const scheme: Array<[string, string]> = [];
+  const printLight: Array<[string, string]> = [];
   if (vocabulary.colors.dark) {
     const dark = [
       ...vocabularyDeclarations(vocabulary, "dark"),
       ...ownColors.flatMap(([n]): Array<[string, string]> => (ownDark.has(n) ? [[n, ownDark.get(n) as string]] : [])),
-    ].filter(([, v]) => !UNSAFE.test(v));
+    ].filter(safe);
     parts.push(`@media (prefers-color-scheme: dark) {\n${block(":root", [["color-scheme", "dark"], ...dark], "  ")}\n}`);
-    const printLight = [...light.filter(([n]) => n.startsWith("--color-")), ...ownColors.filter(([n]) => ownDark.has(n))];
-    parts.push(`@media print {\n${block(":root", [["color-scheme", "light"], ...printLight], "  ")}\n}`);
+    // Paper is light: what the dark scheme changed goes back, but what paper has no use for stays off.
+    const darkened = new Set(Object.keys(vocabulary.effects.dark));
+    scheme.push(["color-scheme", "light"]);
+    printLight.push(
+      ...light.filter(([n]) => n.startsWith("--color-") || (darkened.has(n) && !NONE_IN_PRINT.includes(n as EffectProperty))),
+      ...ownColors.filter(([n]) => ownDark.has(n)),
+    );
   }
-  parts.push(`@media (prefers-reduced-motion: reduce) {\n${block(":root", [["--duration-fast", "0ms"], ["--duration-normal", "0ms"]], "  ")}\n}`);
+  // Every design prints: exactly the colours it shows, no depth or motion, and type in points from its own sizes.
+  const exact: Array<[string, string]> = [["-webkit-print-color-adjust", "exact"], ["print-color-adjust", "exact"]];
+  const flat = NONE_IN_PRINT.map((p): [string, string] => [p, "none"]);
+  const print = [...scheme, ...exact, ...printLight, ...flat, ...printTypeDeclarations(vocabulary)].filter(safe);
+  parts.push(`@media print {\n${block(":root", print, "  ")}\n}`);
+  const still: Array<[string, string]> = [["--duration-fast", "0ms"], ["--duration-normal", "0ms"], ...NONE_REDUCED.map((p): [string, string] => [p, "none"])];
+  parts.push(`@media (prefers-reduced-motion: reduce) {\n${block(":root", still, "  ")}\n}`);
   return `${parts.join("\n\n")}\n`;
+}
+
+/**
+ * The effects layer laid over the vocabulary's flat defaults, and the
+ * graphics it and the logo bring, each checked, as the files a document
+ * carries. A graphic that fails its check is an error, is not copied, and
+ * takes the declarations that name it with it.
+ */
+function applyEffects(
+  vocabulary: Vocabulary,
+  text: string | undefined,
+  files: DesignInput["files"],
+  colors: ReadonlySet<string>,
+  findings: Finding[],
+): NextFile[] {
+  const fileSet = new Set(files.keys());
+  const parsed = text === undefined ? null : parseEffects(text, { files: fileSet, colors });
+  if (parsed) findings.push(...parsed.findings);
+  const wanted = new Set(parsed?.images ?? []);
+  const logo = parsed?.namedLight.has("--logo") ? null : logoCandidate(fileSet);
+  if (logo) wanted.add(logo);
+
+  const failed = new Set<string>();
+  const output: NextFile[] = [];
+  for (const rel of [...wanted].sort()) {
+    const f = files.get(rel);
+    const problem = Buffer.isBuffer(f)
+      ? graphicProblem(rel, f)
+      : f && f.size > GRAPHIC_MAX_BYTES
+        ? `${rel} is ${Math.ceil(f.size / 1024)} KB; a design's graphic is at most ${GRAPHIC_MAX_BYTES / 1024} KB`
+        : `${rel} could not be read, so it could not be checked`;
+    if (problem || !Buffer.isBuffer(f)) {
+      failed.add(rel);
+      findings.push({ severity: "error", rule: GRAPHICS_RULE, path: rel, message: `${problem}. A design's graphics reach other people's documents, so each is checked before it does.` });
+      continue;
+    }
+    output.push({ rel: `${GRAPHICS_DIR}/${rel}`, data: f });
+  }
+
+  const kept = (d: DeclaredEffect) => d.images.every((i) => !failed.has(i));
+  for (const [p, d] of parsed?.light ?? []) if (kept(d)) vocabulary.effects.light[p] = d.value;
+  if (logo && !failed.has(logo)) vocabulary.effects.light["--logo"] = `url("${GRAPHICS_HREF}${logo}")`;
+  if (parsed?.dark.size) {
+    if (vocabulary.colors.dark) {
+      for (const [p, d] of parsed.dark) if (kept(d)) vocabulary.effects.dark[p] = d.value;
+    } else {
+      findings.push({ severity: "warning", rule: EFFECTS_RULE, path: EFFECTS_SOURCE, message: `${EFFECTS_SOURCE} has a dark block, but the DESIGN.md has no dark colours (colors.dark), so the design has no dark scheme to use it in.` });
+    }
+  }
+  vocabulary.effects.keyframes = parsed?.keyframes ?? [];
+  return output;
 }
 
 function hasAnyToken(ds: DesignSystemState): boolean {
@@ -153,7 +247,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     });
   } catch (e) {
     findings.unshift({ severity: "error", rule: "bikeshed/unreadable", path: DESIGN_SOURCE, message: `This DESIGN.md could not be read: ${(e as Error).message.split("\n")[0].slice(0, 300)}` });
-    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], exports: [], documentSections: [] };
+    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], swatch: null, exports: [], documentSections: [] };
   }
   const ds = report.designSystem;
   const vocabulary = deriveVocabulary(ds, lib.contrastRatio);
@@ -183,7 +277,14 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     findings.unshift({ severity: "error", rule: "bikeshed/no-tokens", path: DESIGN_SOURCE, message: `This DESIGN.md defines no tokens, so it is not a design system yet.${why ? ` Its front matter could not be read: ${why}` : ""}` });
   }
   const emitted = new lib.CssVarsEmitterHandler().execute(ds);
-  const css = designCss(vocabulary, fonts, emitted.success ? emitted.data.declarations : []);
+  const libDeclarations = emitted.success ? emitted.data.declarations : [];
+  // The colours a value in effects.css may name: the vocabulary's, and the design's own beside it.
+  const colors = new Set([
+    ...COLOR_ROLES.map((r) => `--color-${r}`),
+    ...ownDeclarations(libDeclarations, new Set()).map(([n]) => n).filter((n) => n.startsWith("--color-") && !n.startsWith("--color-dark-")),
+  ]);
+  const graphics = applyEffects(vocabulary, textOf(EFFECTS_SOURCE), input.files, colors, findings);
+  const css = designCss(vocabulary, fonts, libDeclarations);
   const output = [
     { rel: DESIGN_CSS, data: Buffer.from(css, "utf8") },
     ...fonts.map((f): NextFile => {
@@ -191,6 +292,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
       const rel = `${DESIGN_DIR}/fonts/${f.file}`;
       return Buffer.isBuffer(file) ? { rel, data: file } : { rel, size: file?.size ?? 0, sha256: file?.sha256 ?? "" };
     }),
+    ...graphics,
   ];
   const downloads: Array<{ rel: string; data: Buffer }> = [];
   if (hasTokens) {
@@ -215,6 +317,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     vocabulary,
     css,
     output,
+    swatch: swatchOf(vocabulary),
     documentSections: report.documentSections,
   };
 }

@@ -1,0 +1,288 @@
+/* Compiled by Bikeshed from a DESIGN.md. Change the design and restyle, rather than this file. */
+
+@property --logo {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --logo-on-primary {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --logo-dark {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --pattern {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --ornament {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+
+:root {
+  color-scheme: light dark;
+  --color-primary: #3b2fc9;
+  --color-on-primary: #ffffff;
+  --color-secondary: #0e7c86;
+  --color-on-secondary: #ffffff;
+  --color-tertiary: #b4237a;
+  --color-neutral: #7d7c8a;
+  --color-surface: #fbfbfe;
+  --color-on-surface: #16152b;
+  --color-surface-variant: #eeedf8;
+  --color-on-surface-variant: #4c4a66;
+  --color-outline: #cfcde3;
+  --color-error: #b3261e;
+  --font-body: "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-headline: "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display-lg: "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --text-display-lg: 3.5rem;
+  --leading-display-lg: 1.05;
+  --tracking-display-lg: -0.03em;
+  --font-weight-display-lg: 700;
+  --type-display-lg: 700 3.5rem/1.05 "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-display-md: var(--font-headline);
+  --text-display-md: 38px;
+  --leading-display-md: 1.15;
+  --tracking-display-md: -0.021em;
+  --font-weight-display-md: 650;
+  --type-display-md: 650 38px/1.15 var(--font-headline);
+  --font-display-sm: var(--font-headline);
+  --text-display-sm: 34px;
+  --leading-display-sm: 1.2;
+  --tracking-display-sm: -0.02em;
+  --font-weight-display-sm: 650;
+  --type-display-sm: 650 34px/1.2 var(--font-headline);
+  --font-headline-lg: "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --text-headline-lg: 32px;
+  --leading-headline-lg: 40px;
+  --tracking-headline-lg: -0.021em;
+  --font-weight-headline-lg: 700;
+  --type-headline-lg: 700 32px/40px "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-headline-md: var(--font-headline);
+  --text-headline-md: 24.8px;
+  --leading-headline-md: 1.25;
+  --tracking-headline-md: -0.011em;
+  --font-weight-headline-md: 650;
+  --type-headline-md: 650 24.8px/1.25 var(--font-headline);
+  --font-headline-sm: var(--font-headline);
+  --text-headline-sm: 20px;
+  --leading-headline-sm: 1.25;
+  --tracking-headline-sm: -0.011em;
+  --font-weight-headline-sm: 650;
+  --type-headline-sm: 650 20px/1.25 var(--font-headline);
+  --font-title-lg: var(--font-headline);
+  --text-title-lg: 20px;
+  --leading-title-lg: 1.3;
+  --tracking-title-lg: -0.005em;
+  --font-weight-title-lg: 650;
+  --type-title-lg: 650 20px/1.3 var(--font-headline);
+  --font-title-md: var(--font-headline);
+  --text-title-md: 17px;
+  --leading-title-md: 1.35;
+  --tracking-title-md: 0em;
+  --font-weight-title-md: 650;
+  --type-title-md: 650 17px/1.35 var(--font-headline);
+  --font-title-sm: var(--font-headline);
+  --text-title-sm: 15px;
+  --leading-title-sm: 1.35;
+  --tracking-title-sm: 0em;
+  --font-weight-title-sm: 650;
+  --type-title-sm: 650 15px/1.35 var(--font-headline);
+  --font-body-lg: var(--font-body);
+  --text-body-lg: 19px;
+  --leading-body-lg: 1.6;
+  --tracking-body-lg: 0em;
+  --font-weight-body-lg: 400;
+  --type-body-lg: 400 19px/1.6 var(--font-body);
+  --font-body-md: "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-body-md: 17px;
+  --leading-body-md: 1.6;
+  --tracking-body-md: 0em;
+  --font-weight-body-md: 400;
+  --type-body-md: 400 17px/1.6 "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-body-sm: var(--font-body);
+  --text-body-sm: 15px;
+  --leading-body-sm: 1.55;
+  --tracking-body-sm: 0em;
+  --font-weight-body-sm: 400;
+  --type-body-sm: 400 15px/1.55 var(--font-body);
+  --font-label-lg: var(--font-body);
+  --text-label-lg: 15px;
+  --leading-label-lg: 1.4;
+  --tracking-label-lg: 0.005em;
+  --font-weight-label-lg: 600;
+  --type-label-lg: 600 15px/1.4 var(--font-body);
+  --font-label-md: "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-label-md: 13px;
+  --leading-label-md: 1.4;
+  --tracking-label-md: 0.01em;
+  --font-weight-label-md: 600;
+  --type-label-md: 600 13px/1.4 "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-label-sm: var(--font-body);
+  --text-label-sm: 12px;
+  --leading-label-sm: 1.35;
+  --tracking-label-sm: 0.02em;
+  --font-weight-label-sm: 600;
+  --type-label-sm: 600 12px/1.35 var(--font-body);
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 9999px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 40px;
+  --duration-fast: 100ms;
+  --duration-normal: 200ms;
+  --ease-standard: ease-in;
+  --shadow-1: 0 1px 2px rgb(22 21 43 / 0.08);
+  --shadow-2: 0 8px 24px -6px rgba(22, 21, 43, 0.18), 0 2px 4px rgb(22 21 43 / 6%);
+  --shadow-3: inset 0 0 0 1px var(--color-outline), 0 24px 48px -12px color-mix(in oklab, var(--color-primary) 30%, transparent);
+  --gradient-brand: linear-gradient(135deg, var(--color-primary) 0%, var(--color-tertiary) 55%, var(--color-secondary) 100%);
+  --gradient-surface: radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)), var(--color-surface) 60%);
+  --gradient-accent: conic-gradient(from 90deg at 50% 50%, var(--color-secondary), var(--color-primary), var(--color-secondary));
+  --surface-raised: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  --backdrop: blur(14px) saturate(1.4);
+  --glow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 18%, transparent), 0 0 24px hsl(246 62% 48% / 0.45);
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+  --logo: url("graphics/logo/nimbus.svg");
+  --logo-on-primary: url("graphics/logo/nimbus-on-primary.svg");
+  --logo-dark: none;
+  --pattern: url("graphics/graphics/grid.svg");
+  --ornament: url("graphics/graphics/rule.svg");
+  --motion-enter: bs-rise 480ms cubic-bezier(0.2, 0, 0, 1) both;
+  --motion-ambient: bs-drift 24s linear infinite alternate;
+  --color-dark-primary: #a9a2ff;
+  --color-dark-on-primary: #14113d;
+  --color-dark-secondary: #6fd3dc;
+  --color-dark-on-secondary: #062a2e;
+  --color-dark-surface: #0d0c1d;
+  --color-dark-on-surface: #ecebfa;
+  --color-dark-surface-variant: #1a1932;
+  --color-dark-on-surface-variant: #b9b7d6;
+  --color-dark-outline: #34325a;
+  --rounded-sm: 6px;
+  --rounded-md: 12px;
+  --rounded-lg: 20px;
+}
+
+@keyframes bs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes bs-drift {
+  0%, 100% {
+    background-position: 0 0;
+    filter: hue-rotate(0deg);
+  }
+  50% {
+    background-position: 48px 24px;
+    filter: hue-rotate(20deg);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-primary: #a9a2ff;
+    --color-on-primary: #14113d;
+    --color-secondary: #6fd3dc;
+    --color-on-secondary: #062a2e;
+    --color-tertiary: #b4237a;
+    --color-neutral: #888797;
+    --color-surface: #0d0c1d;
+    --color-on-surface: #ecebfa;
+    --color-surface-variant: #1a1932;
+    --color-on-surface-variant: #b9b7d6;
+    --color-outline: #34325a;
+    --color-error: #f2b8b5;
+    --shadow-2: 0 12px 32px -8px #00000099;
+    --glow: 0 0 32px #a9a2ff80;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    --color-primary: #3b2fc9;
+    --color-on-primary: #ffffff;
+    --color-secondary: #0e7c86;
+    --color-on-secondary: #ffffff;
+    --color-tertiary: #b4237a;
+    --color-neutral: #7d7c8a;
+    --color-surface: #fbfbfe;
+    --color-on-surface: #16152b;
+    --color-surface-variant: #eeedf8;
+    --color-on-surface-variant: #4c4a66;
+    --color-outline: #cfcde3;
+    --color-error: #b3261e;
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: none;
+    --backdrop: none;
+    --glow: none;
+    --motion-enter: none;
+    --motion-ambient: none;
+    --text-display-lg: 36.75pt;
+    --type-display-lg: 700 36.75pt/1.05 "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+    --text-display-md: 25pt;
+    --type-display-md: 650 25pt/1.15 var(--font-headline);
+    --text-display-sm: 22.25pt;
+    --type-display-sm: 650 22.25pt/1.2 var(--font-headline);
+    --text-headline-lg: 21pt;
+    --leading-headline-lg: 26.25pt;
+    --type-headline-lg: 700 21pt/26.25pt "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+    --text-headline-md: 16.25pt;
+    --type-headline-md: 650 16.25pt/1.25 var(--font-headline);
+    --text-headline-sm: 13.25pt;
+    --type-headline-sm: 650 13.25pt/1.25 var(--font-headline);
+    --text-title-lg: 13.25pt;
+    --type-title-lg: 650 13.25pt/1.3 var(--font-headline);
+    --text-title-md: 11.25pt;
+    --type-title-md: 650 11.25pt/1.35 var(--font-headline);
+    --text-title-sm: 9.75pt;
+    --type-title-sm: 650 9.75pt/1.35 var(--font-headline);
+    --text-body-lg: 12.5pt;
+    --type-body-lg: 400 12.5pt/1.6 var(--font-body);
+    --text-body-md: 11.25pt;
+    --type-body-md: 400 11.25pt/1.6 "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --text-body-sm: 9.75pt;
+    --type-body-sm: 400 9.75pt/1.55 var(--font-body);
+    --text-label-lg: 9.75pt;
+    --type-label-lg: 600 9.75pt/1.4 var(--font-body);
+    --text-label-md: 8.5pt;
+    --type-label-md: 600 8.5pt/1.4 "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --text-label-sm: 8pt;
+    --type-label-sm: 600 8pt/1.35 var(--font-body);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --motion-enter: none;
+    --motion-ambient: none;
+  }
+}

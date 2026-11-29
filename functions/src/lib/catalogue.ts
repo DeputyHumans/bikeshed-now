@@ -9,6 +9,7 @@ import { kindOf } from "./folders";
 import { loadReadAccess } from "./reach";
 import { isSuperadmin, listPlatform, type PlatformFolder } from "./platform";
 import { readThumb, type DocThumb } from "./thumbs";
+import { readSwatch, type DesignSwatch } from "./design/vocabulary";
 import { NO_PROOF } from "./acl";
 
 type Db = admin.firestore.Firestore;
@@ -30,6 +31,8 @@ export interface CatalogueItem {
   format?: "html" | "markdown";
   /** Its stored cover, when it has one, as `docs/{docId}.thumb` holds it. */
   thumb?: DocThumb;
+  /** A design's five colours and heading family, from its summary, so a picker draws it loading nothing (§25). */
+  swatch?: DesignSwatch;
   updatedAt: string | null;
 }
 
@@ -105,6 +108,7 @@ export async function listCatalogue(
     const d = s.data() ?? {};
     const kind = kindOf(d) as Kind;
     const cover = readThumb(d.thumb);
+    const swatch = kind === "design" ? readSwatch(d.latest?.swatch) : null;
     return {
       id: s.id,
       title: String(d.title ?? s.id),
@@ -115,6 +119,7 @@ export async function listCatalogue(
       ...(kind === "template" ? { design: designs.get(s.id) ?? null } : {}),
       // Its stored cover, which /thumb serves to whoever may read the item.
       ...(cover ? { thumb: cover } : {}),
+      ...(swatch ? { swatch } : {}),
       updatedAt: iso(d.updatedAt),
     };
   };

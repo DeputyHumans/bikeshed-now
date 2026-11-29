@@ -4,18 +4,24 @@
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { inHand, type NextFile } from "../blobs";
+import type { ListedFile } from "../hash";
 import { compileBundle, type CompiledBundle } from "../publish";
 import { blobKey } from "../storage";
 import { resolveEntry, type ExtractedBundle } from "../bundle";
 import { AGENTS_SOURCE, compileDesign, DESIGN_DIR, DESIGN_SOURCE, VOICE_SOURCE, type CompiledDesign } from "./compile";
+import { EFFECTS_SOURCE } from "./effects";
 import { FONT_SHEETS } from "./fonts";
+import { GRAPHIC_MAX_BYTES, wantedGraphics } from "./graphics";
 import { renderDesignPreview } from "./preview";
+import type { DesignSwatch } from "./vocabulary";
 import { splitFrontMatter } from "./voice";
 
 /**
  * What a design's version records about itself: the source it was compiled
  * from, by which library and compiler, and how its checks came out. The
  * document's `kind` says it is a design; this says how this version was made.
+ * Its swatch is what a picker draws for it, carried to the document's summary
+ * (`latest.swatch`), so a list draws a design and reads none of its bytes.
  */
 export interface DesignVersion {
   source: string;
@@ -24,13 +30,14 @@ export interface DesignVersion {
   name: string;
   errors: number;
   warnings: number;
+  swatch?: DesignSwatch;
 }
 
 /** The files Bikeshed writes into a design's version, never the author's. */
 const WRITTEN = (rel: string) => rel === "index.html" || rel.toLowerCase() === "index.html" || rel.startsWith(`${DESIGN_DIR}/`) || rel.startsWith("exports/");
 
-/** The text files the compiler reads, so a revision fetches only these from the store. */
-const READ = new Set([DESIGN_SOURCE, VOICE_SOURCE, AGENTS_SOURCE, ...FONT_SHEETS]);
+/** The text files the compiler reads, so a revision fetches only these from the store, and the graphics it checks. */
+const READ = new Set([DESIGN_SOURCE, VOICE_SOURCE, AGENTS_SOURCE, EFFECTS_SOURCE, ...FONT_SHEETS]);
 
 export interface ReadBlob {
   file(name: string): { download(): Promise<[Buffer]> };
@@ -56,13 +63,21 @@ export async function compileDesignBundle(input: {
   // Only a revision, whose carried files are stored, reads the bucket.
   let bucket = input.bucket;
   const given = new Map<string, Buffer | { size: number; sha256: string }>();
+  const fetch = async (rel: string, f: ListedFile) => {
+    bucket ??= admin.storage().bucket(bucketName()) as unknown as ReadBlob;
+    const [data] = await bucket.file(blobKey(input.docId as string, f.sha256)).download();
+    given.set(rel, data);
+  };
   for (const [rel, f] of byRel) {
     if (inHand(f)) given.set(rel, f.data);
-    else if (READ.has(rel) && input.docId) {
-      bucket ??= admin.storage().bucket(bucketName()) as unknown as ReadBlob;
-      const [data] = await bucket.file(blobKey(input.docId, f.sha256)).download();
-      given.set(rel, data);
-    } else given.set(rel, { size: f.size, sha256: f.sha256 });
+    else if (READ.has(rel) && input.docId) await fetch(rel, f);
+    else given.set(rel, { size: f.size, sha256: f.sha256 });
+  }
+  // A graphic is checked byte by byte before it reaches a document, so a carried one is read too.
+  const effects = given.get(EFFECTS_SOURCE);
+  for (const rel of wantedGraphics(Buffer.isBuffer(effects) ? effects.toString("utf8") : undefined, byRel.keys())) {
+    const f = byRel.get(rel);
+    if (f && !inHand(f) && f.size <= GRAPHIC_MAX_BYTES && input.docId) await fetch(rel, f);
   }
   const sourceBytes = given.get(DESIGN_SOURCE);
   if (!Buffer.isBuffer(sourceBytes)) return { error: "the DESIGN.md could not be read" };
@@ -72,7 +87,7 @@ export async function compileDesignBundle(input: {
   if (!compiled.hasTokens) {
     return { error: compiled.findings.find((f) => f.rule === "bikeshed/no-tokens")?.message ?? "this DESIGN.md defines no tokens", findings: compiled.findings };
   }
-  const page = renderDesignPreview({ compiled, source, files: [...given.keys()], exports: compiled.exports.map((e) => e.rel) });
+  const page = renderDesignPreview({ compiled, source, files: [...given.keys()] });
   const files: NextFile[] = [...byRel.values(), ...compiled.output, ...compiled.exports, { rel: "index.html", data: Buffer.from(page, "utf8") }];
   return {
     files,
@@ -88,6 +103,7 @@ export async function compileDesignBundle(input: {
       name: compiled.name,
       errors: compiled.summary.errors,
       warnings: compiled.summary.warnings,
+      ...(compiled.swatch ? { swatch: compiled.swatch } : {}),
     },
     compiled,
   };

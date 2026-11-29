@@ -3,7 +3,8 @@
 
 import { escapeAttr, escapeText } from "../html";
 import { renderMarkdownFragment } from "../markdown/render";
-import { COLOR_ROLES, type ColorRole, resolved, SPACES, RADII, TYPE_ROLES, wcagContrast, type Contrast } from "./vocabulary";
+import { COLOR_ROLES, type ColorRole, EFFECT_DEFAULTS, EFFECT_PROPERTIES, resolved, SPACES, RADII, TYPE_ROLES, wcagContrast, type Contrast } from "./vocabulary";
+import { logoFiles } from "./graphics";
 import { splitFrontMatter } from "./voice";
 import type { CompiledDesign } from "./compile";
 import type { ResolvedValue } from "./types";
@@ -71,17 +72,36 @@ th { font: var(--type-label-md); color: var(--color-on-surface-variant); }
 .prose h2 { border-top: 0; padding-top: 0; margin-top: 40px; }
 .prose table th { background: var(--color-surface-variant); }
 .prose pre { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-surface-variant); overflow-x: auto; }
-.files { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 0; list-style: none; font: var(--type-label-lg); }
+.specimen { margin: 0 0 40px; }
+.hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: center; padding: 48px 40px; border-radius: var(--radius-lg); color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-brand); background-size: cover; animation: var(--motion-enter); }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); animation: var(--motion-ambient); pointer-events: none; }
+.hero h1 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case); margin: 0 0 12px; overflow-wrap: anywhere; }
+.hero .lead { color: inherit; margin: 0; }
+.mark { width: 72px; height: 72px; margin: 0 0 24px; border-radius: var(--radius-md); background: var(--logo) center / 64% no-repeat var(--color-surface); box-shadow: var(--shadow-1); }
+.mark.on-primary { width: 168px; border-radius: 0; background: var(--logo-on-primary) left center / contain no-repeat; box-shadow: none; }
+.card { padding: 24px; border-radius: var(--radius-lg); color: var(--color-on-surface); background: var(--surface-raised); border: var(--rule-weight) var(--rule-style) var(--color-outline); box-shadow: var(--shadow-2); -webkit-backdrop-filter: var(--backdrop); backdrop-filter: var(--backdrop); animation: var(--motion-enter); }
+.card .label { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0 0 8px; }
+.card .figure { display: inline-block; margin: 0 0 12px; padding: 2px 14px; border-radius: var(--radius-full); font: var(--type-display-sm); color: var(--color-primary); box-shadow: var(--glow); }
+.card p { margin: 0; }
+.ornament { height: 24px; margin: 16px 0 0; background: var(--ornament) center / contain no-repeat; }
+.chips { display: flex; flex-wrap: wrap; gap: 20px; padding: 0; margin: 28px 0; list-style: none; font: var(--type-label-md); color: var(--color-on-surface-variant); }
+.chips li { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.chips .dot { width: 48px; height: 48px; border-radius: var(--radius-full); border: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.sample-type { padding: 24px 0 0; border-top: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.sample-type .display { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0 0 12px; }
+.sample-type .body { font: var(--type-body-lg); max-width: 40rem; margin: 0 0 12px; }
+.sample-type .small { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0; }
 @media (max-width: 640px) {
   main { padding: 28px 16px 64px; }
   .type-row { grid-template-columns: 1fr; gap: 4px; }
   .axis { grid-template-columns: 1fr 1fr; }
   .axis .track { grid-column: 1 / -1; grid-row: 2; }
+  .hero { grid-template-columns: 1fr; padding: 32px 20px; }
 }
 @media print {
   main { padding: 0; }
   h2 { break-after: avoid; }
-  .swatch, .type-row, .component { break-inside: avoid; }
+  .hero, .card, .swatch, .type-row, .component { break-inside: avoid; }
 }
 `.trim();
 
@@ -164,11 +184,47 @@ function prose(source: string): string {
 export interface PreviewInput {
   compiled: CompiledDesign;
   source: string;
-  /** Every file of the design, for logos, component sheets and the file list. */
+  /** Every file of the design, for its logos and component sheets. */
   files: readonly string[];
-  /** Downloads written beside the page, by path. */
-  exports: readonly string[];
   contrast?: Contrast;
+}
+
+const SPECIMEN_CHIPS: readonly ColorRole[] = ["primary", "secondary", "tertiary", "surface", "on-surface"];
+
+/**
+ * The page's first screen, and so its cover: the design at a glance, drawn
+ * only through the vocabulary, so it is the effects layer's showcase and
+ * looks finished without one. The brand ground with its pattern, the logo,
+ * the name in the display style, the colours, the type, and a card with the
+ * design's surface, depth, glass and glow, coming in with its motion.
+ */
+function specimen(c: CompiledDesign, name: string): string {
+  const fx = c.vocabulary?.effects.light;
+  const set = (p: "--logo" | "--logo-on-primary" | "--ornament") => !!fx && fx[p] !== "none";
+  const mark = set("--logo-on-primary")
+    ? `<div class="mark on-primary" role="img" aria-label="${escapeAttr(`${name} logo`)}"></div>`
+    : set("--logo")
+      ? `<div class="mark" role="img" aria-label="${escapeAttr(`${name} logo`)}"></div>`
+      : "";
+  return [
+    `<section id="design-specimen" class="specimen">`,
+    `<div class="hero"><div>${mark}<h1>${escapeText(name)}</h1>${c.description ? `<p class="lead">${escapeText(c.description)}</p>` : ""}</div>`,
+    `<div class="card"><p class="label">Signed this quarter</p><p class="figure">42</p><p>A card in this design: its raised surface, its depth and its glass, with the figure that matters in its glow.</p>${set("--ornament") ? `<div class="ornament" role="presentation"></div>` : ""}</div></div>`,
+    `<ul class="chips">${SPECIMEN_CHIPS.map((r) => `<li><span class="dot" style="background:var(--color-${r})"></span>${escapeText(r)}</li>`).join("")}</ul>`,
+    `<div class="sample-type"><p class="display">Calm work, clearly made</p><p class="body">${escapeText(SAMPLE)} Body text is set for reading at length, and every heading above it comes from the same design.</p><p class="small">Label · 12 March · 1,280.00</p></div>`,
+    `</section>`,
+  ].join("");
+}
+
+/** The effects a design set, beside the flat defaults it leaves: listed, so an author sees what took. */
+function effectsTable(c: CompiledDesign): string {
+  const fx = c.vocabulary?.effects;
+  if (!fx) return "";
+  const own = EFFECT_PROPERTIES.filter((p) => fx.light[p] !== EFFECT_DEFAULTS[p] || fx.dark[p] !== undefined);
+  if (!own.length) return `<h3>Effects</h3><p class="meta">No effects layer: flat surfaces, no shadows, no images and no motion. A design adds them in an effects.css.</p>`;
+  return `<h3>Effects</h3><div class="wide"><table><tr><th>Property</th><th>Value</th>${c.vocabulary?.colors.dark ? "<th>Dark</th>" : ""}</tr>${own
+    .map((p) => `<tr><td><code>${escapeText(p)}</code></td><td><code>${escapeText(fx.light[p])}</code></td>${c.vocabulary?.colors.dark ? `<td>${fx.dark[p] ? `<code>${escapeText(fx.dark[p] as string)}</code>` : ""}</td>` : ""}</tr>`)
+    .join("")}</table></div>`;
 }
 
 export function renderDesignPreview(input: PreviewInput): string {
@@ -180,7 +236,8 @@ export function renderDesignPreview(input: PreviewInput): string {
   const fileSet = new Set(files);
   const out: string[] = [];
 
-  const logos = files.filter((f) => /^(?:logos?\/[^/]+|logo[^/]*)\.(?:svg|png|jpe?g|webp)$/i.test(f)).slice(0, 6);
+  out.push(specimen(c, name));
+  const logos = logoFiles(files).slice(0, 6);
   const counts = c.system
     ? [
         `${c.system.colors.size} colours`,
@@ -189,10 +246,8 @@ export function renderDesignPreview(input: PreviewInput): string {
       ].join(" · ")
     : "";
   out.push(`<header id="design">`);
-  if (logos.length) out.push(`<div class="logos">${logos.map((l) => `<img src="${escapeAttr(encodeURI(l))}" alt="">`).join("")}</div>`);
-  out.push(`<h1>${escapeText(name)}</h1>`);
-  if (c.description) out.push(`<p class="lead">${escapeText(c.description)}</p>`);
   out.push(`<p class="meta">Design system${counts ? ` · ${escapeText(counts)}` : ""} · read by ${escapeText(c.lib)}</p>`);
+  if (logos.length) out.push(`<div class="logos">${logos.map((l) => `<img src="${escapeAttr(encodeURI(l))}" alt="">`).join("")}</div>`);
   out.push(`</header>`);
 
   const notable = c.findings.filter((f) => f.severity !== "info");
@@ -230,7 +285,7 @@ export function renderDesignPreview(input: PreviewInput): string {
 
     out.push(`<section id="layout"><h2>Layout, shapes and motion</h2><h3>Spacing</h3><div class="scale">${SPACES.map(
       (s) => `<div class="type-row"><div>${s} · ${escapeText(v.spacing[s])}</div><div class="bar" style="width:var(--spacing-${s})"></div></div>`,
-    ).join("")}</div><h3>Corners</h3><div class="corners">${RADII.map((r) => `<div class="corner" style="border-radius:var(--radius-${r})">${r}</div>`).join("")}</div><h3>Motion</h3><table><tr><th>Name</th><th>Value</th></tr><tr><td>Fast</td><td>${escapeText(v.motion.fast)}</td></tr><tr><td>Normal</td><td>${escapeText(v.motion.normal)}</td></tr><tr><td>Easing</td><td><code>${escapeText(v.motion.ease)}</code></td></tr></table><p class="meta">A reader who asks for reduced motion gets none.</p></section>`);
+    ).join("")}</div><h3>Corners</h3><div class="corners">${RADII.map((r) => `<div class="corner" style="border-radius:var(--radius-${r})">${r}</div>`).join("")}</div><h3>Motion</h3><table><tr><th>Name</th><th>Value</th></tr><tr><td>Fast</td><td>${escapeText(v.motion.fast)}</td></tr><tr><td>Normal</td><td>${escapeText(v.motion.normal)}</td></tr><tr><td>Easing</td><td><code>${escapeText(v.motion.ease)}</code></td></tr></table><p class="meta">A reader who asks for reduced motion gets none, and nothing moves on paper.</p>${effectsTable(c)}</section>`);
   }
 
   const components = [...(c.system?.components ?? new Map()).entries()];
@@ -273,9 +328,6 @@ export function renderDesignPreview(input: PreviewInput): string {
     if (voice.body.trim()) out.push(`<div class="prose">${renderMarkdownFragment(voice.body, { idPrefix: "voice-" })}</div>`);
     out.push(`</section>`);
   }
-
-  const listed = ["DESIGN.md", "VOICE.md", "AGENTS.md", ...input.exports].filter((f) => fileSet.has(f) || input.exports.includes(f));
-  out.push(`<footer id="files"><h2>Files</h2><ul class="files">${listed.map((f) => `<li><a href="${escapeAttr(encodeURI(f))}" download>${escapeText(f)}</a></li>`).join("")}</ul></footer>`);
 
   return `<!DOCTYPE html>
 <html lang="en">

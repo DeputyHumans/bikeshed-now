@@ -138,6 +138,25 @@ test("list_folders marks a Built in folder, where filing publishes to every acco
   assert.deepEqual(flags, { "builtin-t": true, career: true, "team-only": true, mine: false, claims: false });
 });
 
+test("a design's swatch is on its catalogue item and in GET /template, from its summary; a template carries none", async () => {
+  const { db, store } = world();
+  const swatch = { colors: ["#1a4d8f", "#e4572e", "#e4572e", "#ffffff", "#17202b"], font: "Acme Sans" };
+  const root = [{ folderId: "builtin-d", visibility: "public", expiresAt: null }];
+  store.set("folders/builtin-d", folder("builtin-d", { name: "Built in", platform: true, visibility: "public", kind: "design", reach: root }));
+  store.set("docs/calm", item("calm", "builtin-d", { kind: "design", visibility: "public", latest: { description: "Calm.", swatch } }));
+  store.set("docs/bare", item("bare", "builtin-d", { kind: "design", visibility: "public", latest: { description: "No swatch yet." } }));
+  // A swatch on a template's summary, however it got there, is not passed on.
+  store.set("docs/cv", { ...store.get("docs/cv"), latest: { description: "The cv.", swatch } });
+  const c = await listCatalogue(db, null);
+  const byId = Object.fromEntries(c.builtIn.map((i) => [i.id, i]));
+  assert.deepEqual(byId.calm.swatch, swatch);
+  assert.equal(byId.bare.swatch, undefined, "a design not summarized since swatches were kept has none, and is drawn without");
+  assert.equal(byId.cv.swatch, undefined);
+  const res = await withFakeAdmin({ db }, () => invoke(createDoc, { method: "GET", path: "/template", query: { space: "designs" } }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.builtIn.find((i) => i.id === "calm").swatch, swatch);
+});
+
 test("GET /template signed out: the public platform tree, cacheable, and naming nobody", async () => {
   const { db } = world();
   const res = await withFakeAdmin({ db }, () => invoke(createDoc, { method: "GET", path: "/template" }));

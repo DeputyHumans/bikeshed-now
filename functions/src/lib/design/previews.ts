@@ -134,9 +134,9 @@ export async function previewDesignEdit(args: {
   const page = made.files.find((f) => f.rel === "index.html");
   const css = made.files.find((f) => f.rel === "_design/design.css");
   if (!page || !inHand(page) || !css || !inHand(css)) return { error: "the design's page could not be made" };
-  // In the page, the stylesheet's fonts are addressed from the page, not from _design/;
+  // In the page, the stylesheet's fonts and graphics are addressed from the page, not from _design/;
   // and nothing in it may close the element it now sits in.
-  const sheet = css.data.toString("utf8").replace(/url\("fonts\//g, 'url("_design/fonts/').replace(/<\//g, "<\\/");
+  const sheet = css.data.toString("utf8").replace(/url\("(fonts|graphics)\//g, 'url("_design/$1/').replace(/<\//g, "<\\/");
   const html = page.data.toString("utf8").replace(/<link\b[^>]*\bhref\s*=\s*["']?_design\/design\.css["']?[^>]*>/i, () => `<style>${sheet}</style>`);
   return { html: based(html, contentBase(docRef.id, current, "index.html")), checks: designResult(made).checks };
 }

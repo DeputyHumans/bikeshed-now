@@ -8,6 +8,32 @@
   font-display: swap;
 }
 
+@property --logo {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --logo-on-primary {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --logo-dark {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --pattern {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+@property --ornament {
+  syntax: "<url> | none";
+  inherits: true;
+  initial-value: none;
+}
+
 :root {
   color-scheme: light dark;
   --color-primary: #1a4d8f;
@@ -128,6 +154,25 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --ease-standard: ease-out;
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+  --gradient-brand: linear-gradient(var(--color-primary), var(--color-primary));
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  --gradient-accent: linear-gradient(var(--color-secondary), var(--color-secondary));
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  --glow: none;
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --logo: none;
+  --logo-on-primary: none;
+  --logo-dark: none;
+  --pattern: none;
+  --ornament: none;
+  --motion-enter: none;
+  --motion-ambient: none;
   --color-dark-primary: #9dc1ff;
   --color-dark-on-primary: #0b2547;
   --color-dark-surface: #10161e;
@@ -157,6 +202,8 @@
 @media print {
   :root {
     color-scheme: light;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
     --color-primary: #1a4d8f;
     --color-on-primary: #ffffff;
     --color-secondary: #e4572e;
@@ -169,6 +216,43 @@
     --color-on-surface-variant: #6f757c;
     --color-outline: #c9d1db;
     --color-error: #b3261e;
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: none;
+    --backdrop: none;
+    --glow: none;
+    --motion-enter: none;
+    --motion-ambient: none;
+    --text-display-lg: 29pt;
+    --type-display-lg: 650 29pt/1.15 var(--font-headline);
+    --text-display-md: 25pt;
+    --type-display-md: 650 25pt/1.15 var(--font-headline);
+    --text-display-sm: 22.25pt;
+    --type-display-sm: 650 22.25pt/1.2 var(--font-headline);
+    --text-headline-lg: 21pt;
+    --type-headline-lg: 650 21pt/1.2 "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --text-headline-md: 16.25pt;
+    --type-headline-md: 650 16.25pt/1.25 var(--font-headline);
+    --text-headline-sm: 13.25pt;
+    --type-headline-sm: 650 13.25pt/1.25 var(--font-headline);
+    --text-title-lg: 13.25pt;
+    --type-title-lg: 650 13.25pt/1.3 var(--font-headline);
+    --text-title-md: 11.25pt;
+    --type-title-md: 650 11.25pt/1.35 var(--font-headline);
+    --text-title-sm: 9.75pt;
+    --type-title-sm: 650 9.75pt/1.35 var(--font-headline);
+    --text-body-lg: 12.5pt;
+    --type-body-lg: 400 12.5pt/1.6 var(--font-body);
+    --text-body-md: 10.5pt;
+    --type-body-md: 400 10.5pt/1.55 "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --text-body-sm: 9.75pt;
+    --type-body-sm: 400 9.75pt/1.55 var(--font-body);
+    --text-label-lg: 9.75pt;
+    --type-label-lg: 600 9.75pt/1.4 var(--font-body);
+    --text-label-md: 8.5pt;
+    --type-label-md: 600 8.5pt/1.4 "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --text-label-sm: 8pt;
+    --type-label-sm: 600 8pt/1.35 var(--font-body);
   }
 }
 
@@ -176,5 +260,7 @@
   :root {
     --duration-fast: 0ms;
     --duration-normal: 0ms;
+    --motion-enter: none;
+    --motion-ambient: none;
   }
 }

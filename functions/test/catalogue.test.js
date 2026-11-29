@@ -64,6 +64,17 @@ test("the Bikeshed design is the app's own palette", () => {
   assert.equal(colour("outline"), token("line"));
 });
 
+test("the Bikeshed design's mark reaches every document it dresses, as --logo", async () => {
+  const dir = join(DESIGNS, "calm", "bikeshed");
+  const made = await compileDesignBundle({ files: bundleOf(dir), fallbackTitle: "Bikeshed" });
+  const mark = readFileSync(join(dir, "bundle", "logo", "bikeshed-mark.svg"));
+  const copied = made.compiled.output.find((f) => f.rel === "_design/graphics/logo/bikeshed-mark.svg");
+  assert.ok(copied && copied.data.equals(mark), made.compiled.output.map((f) => f.rel).join(", "));
+  assert.match(made.compiled.css, /\n  --logo: url\("graphics\/logo\/bikeshed-mark\.svg"\);\n/);
+  // What a document wearing it is given is every _design/ file of the version, the mark among them.
+  assert.ok(made.files.some((f) => f.rel === "_design/graphics/logo/bikeshed-mark.svg"));
+});
+
 test("every built-in template meets the bar", () => {
   assert.ok(templateDirs.length >= 6, `${templateDirs.length} templates`);
   const designs = new Set(designDirs.map((d) => d.split("/").pop()));

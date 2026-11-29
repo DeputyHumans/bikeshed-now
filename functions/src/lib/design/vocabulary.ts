@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The fixed custom properties every compiled design defines, derived from its DESIGN.md (SPEC §25).
 
-import type { DesignSystemState, ResolvedColor, ResolvedDimension, ResolvedTypography } from "./types";
+import type { DesignSystemState, ResolvedColor, ResolvedDimension, ResolvedMotion, ResolvedTypography } from "./types";
 
 /**
  * Templates are styled through these names and nothing else, so any template
@@ -43,6 +43,88 @@ export type TypeRole = (typeof TYPE_ROLES)[number];
 
 export const RADII = ["sm", "md", "lg", "full"] as const;
 export const SPACES = ["xs", "sm", "md", "lg", "xl"] as const;
+
+/**
+ * What a DESIGN.md cannot say: depth, gradients, glass, rules, images and
+ * motion. A design sets them in an optional `effects.css` beside its
+ * DESIGN.md (lib/design/effects.ts), and each is defined in every design,
+ * defaulting to the flat look a design without one has always had. Each has a
+ * kind, which is the grammar its value is checked against. Append-only, as the
+ * rest of the vocabulary is.
+ */
+export const EFFECT_KINDS = {
+  "--shadow-1": "shadow",
+  "--shadow-2": "shadow",
+  "--shadow-3": "shadow",
+  "--gradient-brand": "gradient",
+  "--gradient-surface": "gradient",
+  "--gradient-accent": "gradient",
+  "--surface-raised": "color",
+  "--backdrop": "filter",
+  "--glow": "shadow",
+  "--rule-weight": "length",
+  "--rule-style": "rule-style",
+  "--display-case": "case",
+  "--logo": "image",
+  "--logo-on-primary": "image",
+  "--logo-dark": "image",
+  "--pattern": "image",
+  "--ornament": "image",
+  "--motion-enter": "animation",
+  "--motion-ambient": "animation",
+} as const;
+export type EffectProperty = keyof typeof EFFECT_KINDS;
+export type EffectKind = (typeof EFFECT_KINDS)[EffectProperty];
+export const EFFECT_PROPERTIES = Object.keys(EFFECT_KINDS) as EffectProperty[];
+
+/**
+ * The effects that hold an address: `none` or one `url()` of the design's
+ * own. Every design.css registers them as `<url> | none`, because an address
+ * in an unregistered custom property is resolved against the page that reads
+ * it, so `url("graphics/logo.svg")` written beside `_design/design.css` would
+ * name `graphics/logo.svg` beside the page. Registered as a URL, it is
+ * resolved where it is declared, at any depth, in Chromium, WebKit and
+ * Firefox alike; registered as an `<image>`, Chromium still resolves it at the
+ * page (measured with each engine, 2026-11-28).
+ */
+export const URL_EFFECTS = EFFECT_PROPERTIES.filter((p) => EFFECT_KINDS[p] === "image");
+
+/** A solid "gradient" of one colour: a gradient property's default, so a template may layer it as an image. */
+const solid = (role: ColorRole) => `linear-gradient(var(--color-${role}), var(--color-${role}))`;
+
+/** Each effect as a design without `effects.css` has it: flat, as before there were effects. */
+export const EFFECT_DEFAULTS: Record<EffectProperty, string> = {
+  "--shadow-1": "none",
+  "--shadow-2": "none",
+  "--shadow-3": "none",
+  "--gradient-brand": solid("primary"),
+  "--gradient-surface": solid("surface-variant"),
+  "--gradient-accent": solid("secondary"),
+  "--surface-raised": "var(--color-surface)",
+  "--backdrop": "none",
+  "--glow": "none",
+  "--rule-weight": "1px",
+  "--rule-style": "solid",
+  "--display-case": "none",
+  "--logo": "none",
+  "--logo-on-primary": "none",
+  "--logo-dark": "none",
+  "--pattern": "none",
+  "--ornament": "none",
+  "--motion-enter": "none",
+  "--motion-ambient": "none",
+};
+
+/** What paper has no use for: depth and glass, which print as grey smudges, and motion. */
+export const NONE_IN_PRINT: readonly EffectProperty[] = ["--shadow-1", "--shadow-2", "--shadow-3", "--backdrop", "--glow", "--motion-enter", "--motion-ambient"];
+/** What a reader who asks for reduced motion is spared. */
+export const NONE_REDUCED: readonly EffectProperty[] = ["--motion-enter", "--motion-ambient"];
+
+/** One `@keyframes bs-…` of an effects.css, re-written from its checked parts. */
+export interface Keyframes {
+  name: string;
+  frames: Array<{ selectors: string[]; declarations: Array<[string, string]> }>;
+}
 
 /** Token names a design may use for a role, most specific first. */
 const COLOR_NAMES: Record<ColorRole, readonly string[]> = {
@@ -121,6 +203,12 @@ export interface Vocabulary {
   radius: Record<(typeof RADII)[number], string>;
   spacing: Record<(typeof SPACES)[number], string>;
   motion: { fast: string; normal: string; ease: string };
+  /**
+   * The effects, light, and those its dark scheme changes: the defaults until
+   * the compiler lays a design's checked `effects.css` over them, with the
+   * keyframes its motions name.
+   */
+  effects: { light: Record<EffectProperty, string>; dark: Partial<Record<EffectProperty, string>>; keyframes: Keyframes[] };
   /** Vocabulary names the design did not set, in the order derived, e.g. `color.light.on-primary`. */
   derived: string[];
   /** Family names the vocabulary uses, without fallbacks, for the font check. */
@@ -314,6 +402,43 @@ export function easingCss(raw: string | undefined): string | undefined {
 
 const FAMILY_OF = (role: TypeRole) => role.split("-")[0];
 
+/** A checked duration in milliseconds. */
+function millis(d: string): number {
+  const n = parseFloat(d);
+  return d.endsWith("ms") ? n : n * 1000;
+}
+
+const FAST_NAME = /fast|quick|short|micro/i;
+const NORMAL_NAME = /normal|standard|medium|default|base/i;
+
+/**
+ * Which motion tokens are fast and normal: by name when a name says so, and
+ * otherwise by duration, the shortest fast and the next normal. Upstream's own
+ * recommended names (`state-change`, `surface-enter`, `surface-exit`) say
+ * neither, and read by position they made a fast transition slower than a
+ * normal one. A single token that says neither is normal, as it always was.
+ */
+function pickMotion(tokens: Array<[string, ResolvedMotion]>): { fastToken?: ResolvedMotion; normalToken?: ResolvedMotion } {
+  let fastToken = tokens.find(([n]) => FAST_NAME.test(n))?.[1];
+  let normalToken = tokens.find(([n, t]) => t !== fastToken && NORMAL_NAME.test(n))?.[1];
+  const rest = tokens
+    .map(([, t]) => t)
+    .filter((t) => t !== fastToken && t !== normalToken && durationCss(t.duration) !== undefined)
+    .sort((a, b) => millis(durationCss(a.duration) as string) - millis(durationCss(b.duration) as string));
+  const ms = (t: ResolvedMotion) => millis(durationCss(t.duration) ?? "0ms");
+  if (!fastToken && !normalToken) {
+    if (rest.length >= 2) [fastToken, normalToken] = rest;
+    else normalToken = rest[0];
+  } else if (!fastToken && normalToken) {
+    const n = normalToken;
+    fastToken = durationCss(n.duration) ? rest.find((t) => ms(t) <= ms(n)) : undefined;
+  } else if (fastToken && !normalToken) {
+    const f = fastToken;
+    normalToken = rest.find((t) => !durationCss(f.duration) || ms(t) >= ms(f));
+  }
+  return { fastToken, normalToken };
+}
+
 function firstToken<T>(map: Map<string, T> | undefined, names: readonly string[], prefix = ""): T | undefined {
   if (!map) return undefined;
   for (const n of names) {
@@ -425,14 +550,18 @@ export function deriveVocabulary(ds: DesignSystemState, contrast: Contrast = wca
   };
   for (const k of SPACES) if (!s(k === "md" ? ["md", "base", "unit"] : [k])) derived.push(`spacing.${k}`);
 
-  const motionTokens = [...(ds.motion ?? new Map()).entries()];
-  const byName = (re: RegExp) => motionTokens.find(([n]) => re.test(n))?.[1];
-  const FAST = /fast|quick|short|micro/i;
-  const fastToken = byName(FAST);
-  const normalToken = byName(/normal|standard|medium|default|base/i) ?? motionTokens.find(([n]) => !FAST.test(n))?.[1];
+  const { fastToken, normalToken } = pickMotion([...(ds.motion ?? new Map<string, ResolvedMotion>()).entries()]);
+  let fast = durationCss(fastToken?.duration) ?? "120ms";
+  let normal = durationCss(normalToken?.duration) ?? "200ms";
+  // Fast is never slower than normal: a default gives way to the design's own value, and two of the design's own swap.
+  if (millis(fast) > millis(normal)) {
+    if (!fastToken) fast = normal;
+    else if (!normalToken) normal = fast;
+    else [fast, normal] = [normal, fast];
+  }
   const motion = {
-    fast: durationCss(fastToken?.duration) ?? "120ms",
-    normal: durationCss(normalToken?.duration) ?? "200ms",
+    fast,
+    normal,
     ease: easingCss(normalToken?.timingFunction) ?? easingCss(fastToken?.timingFunction) ?? "cubic-bezier(0.2, 0, 0, 1)",
   };
   if (!fastToken) derived.push("motion.fast");
@@ -442,7 +571,8 @@ export function deriveVocabulary(ds: DesignSystemState, contrast: Contrast = wca
     (n) => !GENERIC.has(n.toLowerCase()),
   );
 
-  return { colors: { light: lightScheme, dark: darkScheme }, fonts, type, radius, spacing, motion, derived, families, used: [...used] };
+  const effects = { light: { ...EFFECT_DEFAULTS }, dark: {}, keyframes: [] };
+  return { colors: { light: lightScheme, dark: darkScheme }, fonts, type, radius, spacing, motion, effects, derived, families, used: [...used] };
 }
 
 /** The vocabulary as `--name: value` pairs, for one colour scheme. */
@@ -450,7 +580,10 @@ export function vocabularyDeclarations(v: Vocabulary, scheme: "light" | "dark" =
   const out: Array<[string, string]> = [];
   const colors = scheme === "dark" && v.colors.dark ? v.colors.dark : v.colors.light;
   for (const role of COLOR_ROLES) out.push([`--color-${role}`, colors[role]]);
-  if (scheme === "dark") return out;
+  if (scheme === "dark") {
+    for (const p of EFFECT_PROPERTIES) if (v.effects.dark[p] !== undefined) out.push([p, v.effects.dark[p] as string]);
+    return out;
+  }
   out.push(["--font-body", v.fonts.body], ["--font-headline", v.fonts.headline], ["--font-mono", v.fonts.mono]);
   for (const role of TYPE_ROLES) {
     const t = v.type[role];
@@ -468,5 +601,70 @@ export function vocabularyDeclarations(v: Vocabulary, scheme: "light" | "dark" =
   for (const k of RADII) out.push([`--radius-${k}`, v.radius[k]]);
   for (const k of SPACES) out.push([`--spacing-${k}`, v.spacing[k]]);
   out.push(["--duration-fast", v.motion.fast], ["--duration-normal", v.motion.normal], ["--ease-standard", v.motion.ease]);
+  for (const p of EFFECT_PROPERTIES) out.push([p, v.effects.light[p]]);
   return out;
+}
+
+// ── Print ──────────────────────────────────────────────────────────────────
+
+/** Points per CSS pixel on paper, and the step a size is rounded to: 16px is 10.5pt. */
+const PT_PER_PX = 0.75 * 0.875;
+const PT_STEP = 0.25;
+
+/** A checked size in px, rem or em as points on paper, or null for anything else (a leading of 1.5 stays). */
+export function printPoints(size: string): string | null {
+  const m = /^(\d+(?:\.\d+)?)(px|rem|em)$/.exec(size);
+  if (!m) return null;
+  const px = Number(m[1]) * (m[2] === "px" ? 1 : 16);
+  const pt = Math.round((px * PT_PER_PX) / PT_STEP) * PT_STEP;
+  return `${Math.max(PT_STEP, pt)}pt`;
+}
+
+/**
+ * The type scale on paper: each role's size in points, derived from the
+ * design's own, so a design with larger type prints larger, and its `--type-*`
+ * shorthand with that size. A leading in px or rem is scaled with it; one
+ * relative to the size is kept.
+ */
+export function printTypeDeclarations(v: Vocabulary): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const role of TYPE_ROLES) {
+    const t = v.type[role];
+    const size = printPoints(t.size);
+    if (!size) continue;
+    const leading = /(?:px|rem)$/.test(t.leading) ? printPoints(t.leading) : null;
+    out.push([`--text-${role}`, size]);
+    if (leading) out.push([`--leading-${role}`, leading]);
+    out.push([`--type-${role}`, `${t.weight} ${size}/${leading ?? t.leading} ${t.family}`]);
+  }
+  return out;
+}
+
+// ── Swatch ─────────────────────────────────────────────────────────────────
+
+/** What a picker draws for a design without loading it: five colours, light, and its heading family's name. */
+export interface DesignSwatch {
+  colors: [string, string, string, string, string];
+  font: string | null;
+}
+
+export const SWATCH_ROLES: readonly ColorRole[] = ["primary", "secondary", "tertiary", "surface", "on-surface"];
+
+export function swatchOf(v: Vocabulary): DesignSwatch {
+  const first = v.fonts.headline.split(",")[0]?.trim() ?? "";
+  const quoted = /^"([^"]+)"$/.exec(first);
+  const name = quoted ? quoted[1] : first;
+  return {
+    colors: SWATCH_ROLES.map((r) => v.colors.light[r].slice(0, 7).toLowerCase()) as DesignSwatch["colors"],
+    font: name && !GENERIC.has(name.toLowerCase()) && FAMILY_NAME.test(name) ? name : null,
+  };
+}
+
+/** A swatch as stored, checked again on the way out: five colours as #rrggbb and a family name or null. */
+export function readSwatch(raw: unknown): DesignSwatch | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { colors, font } = raw as { colors?: unknown; font?: unknown };
+  if (!Array.isArray(colors) || colors.length !== 5 || !colors.every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/.test(c))) return null;
+  if (font !== null && !(typeof font === "string" && FAMILY_NAME.test(font))) return null;
+  return { colors: [...colors] as DesignSwatch["colors"], font };
 }

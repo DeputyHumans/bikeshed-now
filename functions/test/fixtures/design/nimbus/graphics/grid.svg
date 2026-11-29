@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       The Nimbus test design's pattern: a faint dot grid that tiles. -->
+  <circle cx="4" cy="4" r="1.5" fill="#ffffff" fill-opacity="0.22"/>
+  <circle cx="28" cy="28" r="1.5" fill="#ffffff" fill-opacity="0.12"/>
+</svg>

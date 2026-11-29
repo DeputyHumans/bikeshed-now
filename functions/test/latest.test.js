@@ -128,3 +128,32 @@ test("what a reader is told is the summary only while it names the head", () => 
   assert.deepEqual(summaryOf({ currentVersion: "v2", updatedAt: renamed }), { at: renamed, words: null }, "a document from before the summary");
   assert.deepEqual(summaryOf({ currentVersion: "v2", createdAt: AT1 }), { at: AT1, words: null });
 });
+
+test("a design's summary carries its version's swatch, so a picker draws it reading nothing, and nothing else's does", async () => {
+  const swatch = { colors: ["#1a4d8f", "#e4572e", "#e4572e", "#ffffff", "#17202b"], font: "Acme Sans" };
+  const design = { source: "DESIGN.md", lib: "x", compiler: 1, name: "Acme", errors: 0, warnings: 0, swatch };
+  const { db, store } = world({ v2: { words: 5, design } });
+  await withFakeAdmin({ db }, () => withStorage(OBJECTS, async () => {
+    await refreshLatest(db, "d", "v2", store.get("docs/d/versions/v2"));
+    assert.deepEqual(store.get("docs/d").latest.swatch, swatch);
+    // Unchanged, it is not written again.
+    const run = db.runTransaction.bind(db);
+    let updates = 0;
+    db.runTransaction = (fn) => run((tx) => {
+      const update = tx.update.bind(tx);
+      tx.update = (...args) => (updates++, update(...args));
+      return fn(tx);
+    });
+    await refreshLatest(db, "d", "v2", store.get("docs/d/versions/v2"));
+    assert.equal(updates, 0, "a summary whose swatch did not change is not rewritten");
+  }));
+  // A version with no design, or a swatch that is not one, gives the summary none.
+  const plain = world({ v2: { words: 5 } });
+  // Each part is checked on its own: colours that are not five #rrggbb, and a family that is not a name.
+  const colours = world({ v2: { words: 5, design: { ...design, swatch: { colors: ["red", "url(x)", "#000000", "#000000", "#000000"], font: "Inter" } } } });
+  const family = world({ v2: { words: 5, design: { ...design, swatch: { ...swatch, font: "</style>" } } } });
+  for (const w of [plain, colours, family]) {
+    await withFakeAdmin({ db: w.db }, () => withStorage(OBJECTS, () => refreshLatest(w.db, "d", "v2", w.store.get("docs/d/versions/v2"))));
+    assert.ok(!("swatch" in w.store.get("docs/d").latest));
+  }
+});

@@ -60,6 +60,28 @@ test("every custom property the theme reads is one the vocabulary defines", () =
   const used = [...MARKDOWN_DESIGN_THEME_CSS.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]);
   assert.ok(used.length > 15, `${used.length} properties read`);
   assert.deepEqual([...new Set(used.filter((n) => !defined.has(n)))], []);
+  // Every effect is defined in every design, effects layer or not, so a template may read any of them.
+  const { EFFECT_PROPERTIES } = require("../lib/lib/design/vocabulary.js");
+  assert.equal(EFFECT_PROPERTIES.length, 19);
+  assert.deepEqual(EFFECT_PROPERTIES.filter((p) => !defined.has(p)), []);
+});
+
+test("every custom property the design's own page reads is one the vocabulary defines", async () => {
+  // The page is styled through the vocabulary alone, the effects included, so it renders in the design it shows.
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { compileDesign } = require("../lib/lib/design/compile.js");
+  const { renderDesignPreview } = require("../lib/lib/design/preview.js");
+  const source = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+  const files = new Map([["DESIGN.md", Buffer.from(source)], ["logo.svg", Buffer.from("<svg/>")]]);
+  const compiled = await compileDesign({ source, files });
+  const html = renderDesignPreview({ compiled, source, files: [...files.keys()] });
+  const defined = new Set(vocabularyDeclarations(compiled.vocabulary).map(([name]) => name));
+  const used = [...html.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]);
+  for (const p of ["--gradient-brand", "--pattern", "--logo", "--surface-raised", "--shadow-2", "--backdrop", "--glow", "--motion-enter", "--motion-ambient", "--display-case", "--rule-weight"]) {
+    assert.ok(used.includes(p), `the page reads ${p}`);
+  }
+  assert.deepEqual([...new Set(used.filter((n) => !defined.has(n)))], []);
 });
 
 test("a designed page prints from its first page", () => {

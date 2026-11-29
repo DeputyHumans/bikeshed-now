@@ -45,6 +45,76 @@ test("the Acme design compiles to exactly the golden stylesheet", async () => {
   assert.equal(c.output[1].data.toString(), "wOF2 test bytes");
 });
 
+test("the Nimbus design, with an effects layer, a logo and a pattern, compiles to exactly its golden stylesheet", async () => {
+  // The second golden: every kind of effect, a dark block, keyframes, and the graphics' addresses.
+  const dir = join(__dirname, "fixtures", "design", "nimbus");
+  const rels = ["DESIGN.md", "effects.css", "logo/nimbus.svg", "logo/nimbus-on-primary.svg", "graphics/grid.svg", "graphics/rule.svg"];
+  const files = new Map(rels.map((r) => [r, readFileSync(join(dir, r))]));
+  const c = await compileDesign({ source: files.get("DESIGN.md").toString(), files });
+  const golden = join(dir, "design.css");
+  if (process.env.BIKESHED_WRITE_GOLDEN) writeFileSync(golden, c.css);
+  assert.equal(c.css, readFileSync(golden, "utf8"));
+  assert.deepEqual(c.findings.filter((f) => f.severity !== "info"), []);
+  assert.deepEqual(c.swatch, { colors: ["#3b2fc9", "#0e7c86", "#b4237a", "#fbfbfe", "#16152b"], font: "Georgia" });
+});
+
+test("a design's swatch is its five colours, light, and its heading family, or none when it names none", async () => {
+  const c = await compileDesign({ source: acmeSource, files: acmeFiles() });
+  assert.deepEqual(c.swatch, { colors: ["#1a4d8f", "#e4572e", "#e4572e", "#ffffff", "#17202b"], font: "Acme Sans" });
+  const bare = await compile(minimal('colors:\n  primary: "#1A4D8F"'));
+  assert.equal(bare.swatch.font, null, "a design that names no family has none, not the system stack");
+  assert.equal(bare.swatch.colors[0], "#1a4d8f");
+  const serif = await compile(minimal('colors:\n  primary: "#1A4D8F"\ntypography:\n  headline-lg:\n    fontFamily: Georgia, serif\n    fontSize: 30px'));
+  assert.equal(serif.swatch.font, "Georgia");
+});
+
+test("print sets the type scale in points from the design's own sizes: 16px is 10.5pt, and larger type prints larger", async () => {
+  const { printPoints } = require("../lib/lib/design/vocabulary.js");
+  assert.equal(printPoints("16px"), "10.5pt");
+  assert.equal(printPoints("1rem"), "10.5pt");
+  assert.equal(printPoints("19px"), "12.5pt", "rounded to a quarter point");
+  assert.equal(printPoints("13px"), "8.5pt");
+  assert.equal(printPoints("1.5"), null, "a leading relative to the size stays as it is");
+  const c = await compileDesign({ source: acmeSource, files: acmeFiles() });
+  const print = /@media print \{([\s\S]*?)\n\}/.exec(c.css)[1];
+  assert.match(print, /--text-body-md: 10\.5pt;/);
+  assert.match(print, /--type-body-md: 400 10\.5pt\/1\.55 "Acme Sans", ui-sans-serif/);
+  assert.match(print, /--text-headline-lg: 21pt;/);
+  // A leading in pixels is scaled with the size it goes with.
+  const px = await compile(minimal('colors:\n  primary: "#000000"\ntypography:\n  body-md:\n    fontSize: 16px\n    lineHeight: 24px'));
+  assert.match(/@media print \{([\s\S]*?)\n\}/.exec(px.css)[1], /--leading-body-md: 15.75pt;[\s\S]*--type-body-md: 400 10\.5pt\/15\.75pt/);
+  // The built-in Accessible design reads larger than Plain on screen, so it must on paper too.
+  const { compileDesignBundle } = require("../lib/lib/design/bundle.js");
+  const { readdirSync, statSync } = require("node:fs");
+  const { relative } = require("node:path");
+  const bodyPt = async (slug) => {
+    const dir = join(__dirname, "..", "..", "content", "designs", "calm", slug, "bundle");
+    const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
+    const made = await compileDesignBundle({ files: walk(dir).map((p) => ({ rel: relative(dir, p), data: readFileSync(p) })), fallbackTitle: slug });
+    return Number(/--text-body-md: ([\d.]+)pt;/.exec(/@media print \{([\s\S]*?)\n\}/.exec(made.compiled.css)[1])[1]);
+  };
+  const [accessible, plain] = [await bodyPt("accessible"), await bodyPt("plain")];
+  assert.ok(accessible >= 12, `Accessible body text prints at ${accessible}pt`);
+  assert.ok(accessible > plain, `Accessible ${accessible}pt, Plain ${plain}pt`);
+});
+
+test("fast is never slower than normal: upstream's own motion names, named tokens, and one token alone", async () => {
+  const motion = (tokens) => minimal(`colors:\n  primary: "#000000"\nmotion:\n${tokens}`);
+  const durations = async (src) => {
+    const c = await compile(src);
+    return [/--duration-fast: ([^;]+);/.exec(c.css)[1], /--duration-normal: ([^;]+);/.exec(c.css)[1]];
+  };
+  // Upstream's recommended names say neither fast nor normal: the shortest is fast, the next normal.
+  const upstream = "  surface-enter:\n    duration: 280ms\n  state-change:\n    duration: 100ms\n  surface-exit:\n    duration: 200ms";
+  assert.deepEqual(await durations(motion(upstream)), ["100ms", "200ms"]);
+  assert.deepEqual(await durations(motion("  fast:\n    duration: 120ms\n  normal:\n    duration: 240ms")), ["120ms", "240ms"], "names, when they say");
+  assert.deepEqual(await durations(motion("  fast:\n    duration: 400ms\n  normal:\n    duration: 150ms")), ["150ms", "400ms"], "named the wrong way round, they swap");
+  assert.deepEqual(await durations(motion("  surface-enter:\n    duration: 300ms")), ["120ms", "300ms"], "one token is normal");
+  assert.deepEqual(await durations(motion("  surface-enter:\n    duration: 80ms")), ["80ms", "80ms"], "and the default fast gives way to it");
+  assert.deepEqual(await durations(motion("  quick:\n    duration: 450ms")), ["450ms", "450ms"], "a slow fast one makes the default normal give way");
+  assert.deepEqual(await durations(motion("  quick:\n    duration: 90ms\n  hover:\n    duration: 60ms\n  enter:\n    duration: 300ms")), ["90ms", "300ms"], "a fast one by name takes the next longer as normal");
+});
+
 test("a colour the vocabulary reads is not reported as orphaned", async () => {
   const c = await compileDesign({ source: acmeSource, files: acmeFiles() });
   assert.deepEqual(c.findings.filter((f) => f.rule === "orphaned-tokens"), []);
@@ -67,11 +137,14 @@ test("an author's own colour takes its dark value in the dark scheme, and its li
   assert.deepEqual(c.findings.filter((f) => f.rule === "orphaned-tokens"), [], "its dark value is used, so it is not orphaned");
 });
 
-test("a design without a dark scheme is light only, and prints as it is", async () => {
+test("a design without a dark scheme is light only, and prints in the colours it shows", async () => {
   const c = await compile(minimal('colors:\n  primary: "#1A4D8F"'));
   assert.match(c.css, /color-scheme: light;/);
   assert.doesNotMatch(c.css, /prefers-color-scheme: dark/);
-  assert.doesNotMatch(c.css, /@media print/);
+  // Print still has its type in points and no depth, but no colour to put back.
+  const print = /@media print \{([\s\S]*?)\n\}/.exec(c.css)[1];
+  assert.doesNotMatch(print, /--color-|color-scheme/);
+  assert.match(print, /--text-body-md: /);
   assert.match(c.css, /prefers-reduced-motion: reduce/);
 });
 

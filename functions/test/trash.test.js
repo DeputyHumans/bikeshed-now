@@ -285,12 +285,13 @@ test("every membership writer passes whether the record is its owner's alone (in
     "functions/src/lib/folders.ts": "createFolderRecord: a folder that does not exist yet",
     "functions/src/lib/fork.ts": "the fork, a document that does not exist yet",
     "functions/src/lib/publish.ts": "publishNewDocument: a document that does not exist yet",
+    "scripts/lib/platform-tree.mjs": "findOrMake: a platform folder that does not exist yet (SPEC §26)",
   };
   const unnamed = hits.filter((l) => {
     const file = l.split(":")[0];
     const call = l.slice(l.indexOf(":", file.length + 1) + 1);
     if (/(isTrashed|ownerAlone)\(/.test(call)) return false;
-    return !(file in NEW_RECORDS && /emptyGrants\(\)|computeDocMembership\(\s*$/.test(call));
+    return !(file in NEW_RECORDS && /emptyGrants\(\)|computeDocMembership\(\s*$|computeMembership\(owner, grants, parent \?/.test(call));
   });
   assert.deepEqual({ unnamed, seen: hits.length >= 7 }, { unnamed: [], seen: true });
 });
