@@ -9,7 +9,7 @@
 - **If it runs over a page:** cut words, never the type size. Shorten the problem and the proof points first.
 - **Paper:** US Letter. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Logo:** the empty `brand-logo` slot at the top draws the logo of the design the document wears. Leave it empty; never put an image or a client's logo in it.
-- **A built-in design's logo is a sample mark**, not your person's: when the document wears one (Built in ▸ Calm or Vibrant), say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`), which brings their real logo to this and every later document.
+- **A built-in design's logo is a sample mark**, not your person's: when the document wears one (anything under Design systems ▸ Built in), say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`), which brings their real logo to this and every later document.
 - **Replace every example detail:** Aisle Nine, its people, numbers and contact details.
 - **Offer next:** nothing, unless asked.
 

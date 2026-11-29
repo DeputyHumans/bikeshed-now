@@ -40,6 +40,8 @@
   --color-on-surface-variant: #4c4a66;
   --color-outline: #cfcde3;
   --color-error: #b3261e;
+  --color-band: #3b2fc9;
+  --color-on-band: #ffffff;
   --font-body: "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-headline: "Georgia", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -215,6 +217,8 @@
     --color-on-surface-variant: #b9b7d6;
     --color-outline: #34325a;
     --color-error: #f2b8b5;
+    --color-band: #3b2fc9;
+    --color-on-band: #ffffff;
     --shadow-2: 0 12px 32px -8px #00000099;
     --glow: 0 0 32px #a9a2ff80;
   }
@@ -237,6 +241,8 @@
     --color-on-surface-variant: #4c4a66;
     --color-outline: #cfcde3;
     --color-error: #b3261e;
+    --color-band: #3b2fc9;
+    --color-on-band: #ffffff;
     --shadow-1: none;
     --shadow-2: none;
     --shadow-3: none;

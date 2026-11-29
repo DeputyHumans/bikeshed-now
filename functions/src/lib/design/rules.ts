@@ -73,6 +73,7 @@ const PAIRS: Array<[ColorRole, ColorRole, string]> = [
   ["on-surface-variant", "surface", "secondary text"],
   ["primary", "surface", "links"],
   ["on-primary", "primary", "text on primary"],
+  ["on-band", "band", "text on the brand band"],
   ["on-secondary", "secondary", "text on secondary"],
   ["error", "surface", "error text"],
 ];

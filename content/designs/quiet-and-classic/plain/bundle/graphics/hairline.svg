@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2400 8" width="2400" height="8">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Plain's ornament: a hairline and nothing else, one pixel wide at any size, in the light scheme's outline grey. -->
+  <path d="M0 4H2400" fill="none" stroke="#b8bec5" stroke-width="1" vector-effect="non-scaling-stroke"/>
+</svg>

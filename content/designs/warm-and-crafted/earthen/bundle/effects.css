@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Earthen's effects: a moss cover strewn with hand-cut blobs, a clay second cover, soft shade as paper
+   casts it on a potting bench, a hand-drawn sprig, the cairn in each form, and a sheet that settles once (SPEC §25). */
+
+:root {
+  /* Paper on a bench: low, soft, tinted by the brown ink rather than grey */
+  --shadow-1: 0 1px 2px rgb(40 34 27 / 0.08), 0 4px 10px -4px rgb(40 34 27 / 0.14);
+  --shadow-2: 0 2px 6px rgb(40 34 27 / 0.06), 0 18px 40px -18px rgb(40 34 27 / 0.3);
+  --shadow-3: 0 4px 10px rgb(40 34 27 / 0.08), 0 32px 64px -24px rgb(40 34 27 / 0.34);
+
+  /* Moss, deep in one corner and lighter in the other: one hue's own range */
+  --gradient-brand: linear-gradient(155deg, #3a5022 0%, var(--color-primary) 55%, #5c7234 100%);
+  /* Clay for a second cover or a post, its own range of one hue */
+  --gradient-accent: linear-gradient(155deg, #843821 0%, var(--color-secondary) 100%);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/earthen.svg");
+  --logo-on-primary: url("graphics/earthen-on-primary.svg");
+  --logo-dark: url("graphics/earthen-dark.svg");
+  /* The calling card: blobs cut from moss, clay and ochre paper, each with a pencil line drawn a little off its edge */
+  --pattern: url("graphics/blobs.svg");
+  --ornament: url("graphics/sprig-rule.svg");
+
+  --motion-enter: bs-settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 10px -4px rgb(0 0 0 / 0.45);
+    --shadow-2: 0 2px 6px rgb(0 0 0 / 0.35), 0 20px 44px -18px rgb(0 0 0 / 0.65);
+    --shadow-3: 0 4px 10px rgb(0 0 0 / 0.4), 0 36px 70px -24px rgb(0 0 0 / 0.7);
+    /* By lamplight the cover is sage, and the soil ink sits on it */
+    --gradient-brand: linear-gradient(155deg, #9cb980 0%, var(--color-primary) 55%, #bdd09e 100%);
+    --gradient-accent: linear-gradient(155deg, #da8f72 0%, #e9aa8c 100%);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/earthen-dark.svg");
+    --logo-on-primary: url("graphics/earthen-on-primary-dark.svg");
+    --pattern: url("graphics/blobs-dark.svg");
+  }
+}
+
+/* A sheet laid on the bench: up a little, and there */
+@keyframes bs-settle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}

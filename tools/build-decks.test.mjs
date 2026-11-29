@@ -99,3 +99,14 @@ test("a page edited by hand, or missing, is drift; writing makes it what its dec
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a count is never halved into a fraction on an axis, one figure can stand alone, and every slide but the first and last carries the logo at its foot", () => {
+  assert.match(chartSvg({ title: "Incidents", categories: ["Q1", "Q2"], series: [{ label: "Incidents", values: [3, 9] }] }), />5</, "nine incidents scale to ten, so the middle line is 5, not 4.5");
+  assert.doesNotMatch(chartSvg({ title: "Incidents", categories: ["Q1", "Q2"], series: [{ label: "Incidents", values: [3, 9] }] }), />4\.5</);
+  const html = renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "figure", value: "58 of 63", label: "charts nobody opened" }, { type: "section", title: "Why" }, { type: "close", ask: "c" }] });
+  assert.match(html, /<section class="slide slide-figure" id="slide-2" data-title="58 of 63 charts nobody opened"><div class="slide-body"><p class="big-figure"><span class="value">58 of 63<\/span>/);
+  assert.doesNotMatch(html.match(/<section class="slide slide-section"[\s\S]*?<\/section>/)[0], /class="number"/, "a section may go unnumbered");
+  const marks = [...html.matchAll(/<section class="slide slide-(\w+)"[\s\S]*?<\/section>/g)].map((m) => [m[1], m[0].includes('class="foot-mark"')]);
+  assert.deepEqual(marks, [["title", false], ["figure", true], ["section", true], ["close", false]]);
+  assert.match(DECK_CSS, /\.slide \.legend \{ display: flex;/, "the legend's own layout outranks the slide's list style");
+});

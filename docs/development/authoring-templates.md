@@ -26,7 +26,7 @@ Check it as the server will, and look at its page:
 
 ```bash
 npm --prefix functions run build
-node tools/design-preview.mjs content/designs/calm/classic/bundle --out /tmp/classic   # then open /tmp/classic/index.html
+node tools/design-preview.mjs content/designs/quiet-and-classic/classic/bundle --out /tmp/classic   # then open /tmp/classic/index.html
 ```
 
 A built-in design has no errors and no warnings, passes AA on every vocabulary pair in both schemes, and ships every font it names.
@@ -42,7 +42,7 @@ A document filed in the Templates space, Markdown or HTML, with realistic made-u
 - **No scripts, no external URLs.** A template spreads into other people's documents; anything it loads from another site is refused at publish.
 - **Made-up content**: realistic, complete, more entries than most people need, so editing means deleting. People and companies are invented; addresses are `example.com`; numbers add up.
 - **Print**: a page made for paper is a Letter sheet whose padding is its margin, as the CV and the invoice are. `@page { size: letter; margin: 0 }`; on screen the sheet is 8.5in wide on `var(--gradient-surface)` with `var(--shadow-2)`, and a plain card below `@media screen and (max-width: 8.9in)`; in print the sheet keeps its padding on every page it runs onto with `box-decoration-break: clone` (and `-webkit-`), headings `break-after: avoid`, rows, roles, cards and totals `break-inside: avoid`, and colours `print-color-adjust: exact`. A multi-sheet page gives each sheet a footer of name, title and n / N. A deck prints each slide as one page: `@page { size: 13.333in 7.5in; margin: 0 }`. Every width rule says `screen`: Chrome lays a printed Letter page out about 740 px wide. Its `AGENTS.md` names the one line that switches it to A4. Measure it in every design: one page where it promises one, at least 0.5in of white on every side. **Phones**: readable at 320 px.
-- **Effects**: bands in `var(--gradient-brand)`, cards on `var(--surface-raised)` with `var(--shadow-1)`, the logo in a slot drawn with `var(--logo)` that is empty when the design has none, motion only inside `@media screen and (prefers-reduced-motion: no-preference)`. Their defaults are the flat look, so a design without an `effects.css` still dresses it.
+- **Effects**: bands in `var(--gradient-brand, var(--color-band))` with their words in `var(--color-on-band)`, never `on-primary`, which by night is dark ink; cards on `var(--surface-raised)` with `var(--shadow-1)`, the logo in a slot drawn with `var(--logo)` that is empty when the design has none, motion only inside `@media screen and (prefers-reduced-motion: no-preference)`. Their defaults are the flat look, so a design without an `effects.css` still dresses it. Never put `var(--pattern)` under a figure or a paragraph a reader came for, and set a lone display figure `lining-nums proportional-nums`.
 - **Description**: an HTML template's `<meta name="description">`, a Markdown template's first paragraph: one line saying whose review it is for.
 
 ### Its AGENTS.md

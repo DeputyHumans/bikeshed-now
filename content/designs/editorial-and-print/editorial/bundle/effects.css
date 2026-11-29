@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Editorial's effects: paper shadows on screen, a deep oxblood ground for section openers with an engraved hatch,
+   a printer's fleuron at every opener and break, and a page that settles in once (SPEC §25). */
+
+:root {
+  /* A page on a desk: a contact shade and a soft fall in the warm ink, gone in print */
+  --shadow-1: 0 1px 2px rgb(34 24 23 / 0.06);
+  --shadow-2: 0 1px 2px rgb(34 24 23 / 0.06), 0 14px 32px -16px rgb(34 24 23 / 0.22);
+  --shadow-3: 0 2px 4px rgb(34 24 23 / 0.07), 0 28px 56px -22px rgb(34 24 23 / 0.28);
+
+  /* The opener's ground: oxblood a shade deeper than the accent, darkening like a cloth binding */
+  --gradient-brand: linear-gradient(165deg, #6a1e28 0%, #5a1822 55%, #4a131c 100%);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/editorial.svg");
+  --logo-dark: url("graphics/editorial-dark.svg");
+  --logo-on-primary: url("graphics/editorial-on-primary.svg");
+  --pattern: url("graphics/engraving.svg");
+  --ornament: url("graphics/fleuron-rule.svg");
+
+  --motion-enter: bs-settle 480ms ease-out both;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 16px 36px -16px rgb(0 0 0 / 0.7);
+    --shadow-3: 0 2px 4px rgb(0 0 0 / 0.5), 0 28px 56px -22px rgb(0 0 0 / 0.75);
+    /* By night the opener is a dusty claret, light enough to carry the ink */
+    --gradient-brand: linear-gradient(165deg, #d6948d 0%, #ce8a85 55%, #c37f7c 100%);
+    --logo: url("graphics/editorial-dark.svg");
+    --logo-on-primary: url("graphics/editorial-on-primary-dark.svg");
+    --ornament: url("graphics/fleuron-rule-dark.svg");
+  }
+}
+
+/* A page settles once, by fading: a long read never slides its text about */
+@keyframes bs-settle {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

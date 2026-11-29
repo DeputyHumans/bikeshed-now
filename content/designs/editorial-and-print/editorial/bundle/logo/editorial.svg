@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Editorial's sample logo: two quarter discs, oxblood and ink, meeting point to point like an opened folio, with an ochre dot.
+       No letters, so it never contradicts a document's own name. -->
+  <path d="M24 24H6a18 18 0 0 0 18 18z" fill="#7b242e"/>
+  <path d="M24 24h18A18 18 0 0 0 24 6z" fill="#26313f"/>
+  <circle cx="13" cy="13" r="4" fill="#84591a"/>
+</svg>

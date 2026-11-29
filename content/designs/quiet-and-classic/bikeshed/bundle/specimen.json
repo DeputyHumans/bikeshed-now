@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Bikeshed",
+  "tagline": "Documents for people and their agents, with comments on the exact passage.",
+  "headline": "Storage migration: the plan for review",
+  "paragraph": "We move document storage to a second region over three weeks, one folder at a time. Every document keeps its address, its versions and its comments. Comment on the passage you disagree with by March 14, and we start on March 17.",
+  "quote": "Nothing is deleted until the copy in the new region has been read back and checked.",
+  "figure": "$4,860.00",
+  "figureLabel": "Migration budget, three weeks",
+  "cta": "Comment on the plan",
+  "items": [
+    { "label": "Second region", "amount": "$2,160.00" },
+    { "label": "Data transfer", "amount": "$540.00" },
+    { "label": "Review, 18 hours", "amount": "$2,160.00" }
+  ],
+  "total": "$4,860.00"
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Silverpoint's sample logo in one colour, ink, for the silver satin of the dark scheme. -->
+  <circle cx="24" cy="24" r="18.5" fill="none" stroke="#131416" stroke-width="1.4"/>
+  <circle cx="24" cy="24" r="15" fill="none" stroke="#131416" stroke-opacity="0.5" stroke-width="0.6"/>
+  <path d="M24 13.5L29.2 24L24 34.5L18.8 24Z" fill="#131416"/>
+</svg>

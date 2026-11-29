@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Classic Serif and Text, renamed subsets of Charis SIL and Hanken Grotesk. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Classic Serif";
+  src: url("classic-serif.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Classic Serif";
+  src: url("classic-serif-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Classic Text";
+  src: url("classic-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Classic Text";
+  src: url("classic-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Silverpoint's effects: a double silver hairline as the only edge, graphite satin with one band of light,
+   a sheen that crosses it once and stops, a lozenge rule, the mark in each form, and a slow unveil (SPEC §25). */
+
+:root {
+  /* No shade at all: an edge is a silver line, never a shadow */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+
+  /* Graphite satin: one hue's own range, dark at the edges and lit across the middle, as polished metal is */
+  --gradient-brand: linear-gradient(115deg, #26272b 0%, var(--color-primary) 38%, #5a5d63 50%, var(--color-primary) 62%, #26272b 100%);
+  --gradient-accent: linear-gradient(180deg, #26272b 0%, var(--color-primary) 100%);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  /* The calling card: two silver hairlines with a hair of ivory between them, round every card, panel and sheet */
+  --rule-weight: 3px;
+  --rule-style: double;
+  --display-case: none;
+
+  --logo: url("logo/silverpoint.svg");
+  --logo-on-primary: url("graphics/silverpoint-on-primary.svg");
+  --logo-dark: url("graphics/silverpoint-dark.svg");
+  --pattern: url("graphics/sheen.svg");
+  --ornament: url("graphics/lozenge-rule.svg");
+
+  --motion-enter: bs-unveil 600ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
+  /* The shimmer: the sheen crosses the satin once, after the unveil, and is still within three seconds */
+  --motion-ambient: bs-shimmer 2400ms cubic-bezier(0.4, 0, 0.2, 1) 600ms 1 both;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the satin is silver, and the ink sits on it */
+    --gradient-brand: linear-gradient(115deg, #a2a5aa 0%, var(--color-primary) 38%, #e2e4e9 50%, var(--color-primary) 62%, #a2a5aa 100%);
+    --gradient-accent: linear-gradient(180deg, #a2a5aa 0%, var(--color-primary) 100%);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/silverpoint-dark.svg");
+    --logo-on-primary: url("graphics/silverpoint-on-primary-dark.svg");
+  }
+}
+
+/* Unveiled: up a little, and slowly there */
+@keyframes bs-unveil {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* One pass of light: the sheen moves one tile, so it ends exactly where it rests */
+@keyframes bs-shimmer {
+  from { background-position: -720px 0; }
+  to { background-position: 0 0; }
+}

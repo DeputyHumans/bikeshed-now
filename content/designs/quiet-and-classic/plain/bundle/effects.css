@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Plain's effects: a 1 px hairline and nothing else, as a rule, as a sheet's edge and as the
+   section break; a flat graphite band, a simple mark for each ground, and no motion. No fonts,
+   no shadow, no pattern (SPEC §25). */
+
+:root {
+  /* The band behind a cover or a heading: graphite, flat */
+  --gradient-brand: linear-gradient(var(--color-secondary), var(--color-secondary));
+
+  /* The calling card: every division is one hairline, a sheet's edge included */
+  --shadow-2: 0 0 0 1px var(--color-outline);
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/plain.svg");
+  --logo-dark: url("graphics/plain-dark.svg");
+  --logo-on-primary: url("graphics/plain-on-primary.svg");
+  --ornament: url("graphics/hairline.svg");
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --logo: url("graphics/plain-dark.svg");
+    --logo-on-primary: url("graphics/plain-on-primary-dark.svg");
+    --ornament: url("graphics/hairline-dark.svg");
+  }
+}

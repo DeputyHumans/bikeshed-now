@@ -67,7 +67,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-16 · Avoid · Glow.** Coloured, wide, soft shadows around cards, buttons or text. *Why:* glow reads as generated, muddies on paper and halves the contrast of nearby text. *Check:* no shadow with a blur over 12 px in a colour of OKLCH chroma over 0.08.
 
-**D-17 · Do · Design the dark scheme; do not invert the light one.** Lift raised surfaces by lightness rather than by shadow, lower the accent's chroma by about a quarter, and keep the ink short of white. *Why:* an inverted scheme vibrates, and its accents glare. *Check:* a dark ground at OKLCH lightness 0.14 to 0.24 (never pure black), its ink at 0.90 to 0.96.
+**D-17 · Do · Design the dark scheme; do not invert the light one.** Lift raised surfaces by lightness rather than by shadow, lower the accent's chroma by about a quarter, and keep the ink short of white. Design the band by night as well: the brand band that covers, title slides and mastheads are drawn on is its own colour pair, `band` and `on-band`, apart from `primary`. By night it stays the day's deep band with light ink unless the design sets another under `dark`. Never make a dark cover pale to suit an ink that has to be dark. *Why:* an inverted scheme vibrates, and its accents glare; and a cover that turns pale at night is the brightest thing in a dim room. *Check:* a dark ground at OKLCH lightness 0.14 to 0.24 (never pure black), its ink at 0.90 to 0.96; the dark first screen judged as a screen of its own.
 
 **D-18 · Do · Design the light scheme for paper.** Paper always prints the light scheme, so a dark-first or immersed design still needs a light scheme that holds on a page. Large dark fills belong to covers, decks and artboards; a letter, an invoice or a report prints on a light ground with colour in rules, bands and type. *Why:* toner, and Breaks on paper.
 
@@ -91,7 +91,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-27 · Avoid · Monospace for anything but code, data or a deliberate technical voice.** *Why:* mono labels on a bakery's invoice say "software", which the bakery is not.
 
-**D-28 · Do · Set numbers for their job.** Tabular figures in tables and totals, so columns align; old-style figures in running text when the face has them and the voice is literary. *Why:* a misaligned total is the most-read line of an invoice.
+**D-28 · Do · Set numbers for their job.** Tabular figures in tables and columns of totals, so they align; a lone display figure (a statistic on a slide, the amount due) lining and proportional, so a 1 leaves no gap and a 0 never reads as an O; old-style figures only in running text, when the face has them and the voice is literary. *Why:* a misaligned total is the most-read line of an invoice, and "$I2,564.8o" is no better.
 
 **D-29 · Never · Synthesised bold or italic.** Ship each style you use. *Why:* the browser's fake styles are visibly broken, and print differently from screen.
 
@@ -131,7 +131,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 ## 7. Imagery and graphics
 
-**D-45 · Do · Logos in every form a document needs.** On the ground, on the primary colour, on the dark ground, and in one colour, as SVG; at least 24 px tall on screen and 0.25 in on paper, with clear space of a quarter of its height around it. A logo slot names the organisation to a screen reader (`role="img"` and an `aria-label`). A built-in design's sample logo is an abstract mark with no name, so it never contradicts a document's business. *Why:* a logo that only works on white breaks the first dark cover.
+**D-45 · Do · Logos in every form a document needs.** On the ground, on the primary colour, on the dark ground, and in one colour, as SVG; at least 24 px tall on screen and 0.25 in on paper, with clear space of a quarter of its height around it. A logo slot names the organisation to a screen reader (`role="img"` and an `aria-label`). A built-in design's sample logo is an abstract mark with no name, so it never contradicts a document's business; draw it from the subject's own material (its trade, its tools, its place), never from a shape another built-in already uses. *Why:* a logo that only works on white breaks the first dark cover, and two designs with one mark are one design. *Check:* no two built-ins' marks share a motif.
 
 **D-46 · Never · Distort a logo.** No stretching, recolouring outside its forms, shadows, glows, gradients, or a busy photograph or pattern behind it.
 
@@ -143,7 +143,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-50 · Avoid · Drawn device or browser frames around screenshots.** Use them only when the artefact is a mock-up of a device. *Why:* a fake frame around a real screenshot is Misleading about where it came from.
 
-**D-51 · Do · Keep patterns and ornaments out from under text.** Behind headings, in margins, between sections; on paper, only lines survive. *Why:* a pattern under body text is Illegible.
+**D-51 · Do · Keep patterns and ornaments out from under text.** Behind headings, in margins, between sections; on paper, only lines survive. Draw a pattern so it can sit beside words: open or faint where it may meet them, and a tile large enough that one cover shows no repeat. *Why:* a pattern under body text is Illegible, and a repeat in plain view reads as wallpaper.
 
 ## 8. Words (VOICE.md and sample copy)
 

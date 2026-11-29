@@ -88,7 +88,7 @@ test("print sets the type scale in points from the design's own sizes: 16px is 1
   const { readdirSync, statSync } = require("node:fs");
   const { relative } = require("node:path");
   const bodyPt = async (slug) => {
-    const dir = join(__dirname, "..", "..", "content", "designs", "calm", slug, "bundle");
+    const dir = join(__dirname, "..", "..", "content", "designs", "quiet-and-classic", slug, "bundle");
     const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
     const made = await compileDesignBundle({ files: walk(dir).map((p) => ({ rel: relative(dir, p), data: readFileSync(p) })), fallbackTitle: slug });
     return Number(/--text-body-md: ([\d.]+)pt;/.exec(/@media print \{([\s\S]*?)\n\}/.exec(made.compiled.css)[1])[1]);

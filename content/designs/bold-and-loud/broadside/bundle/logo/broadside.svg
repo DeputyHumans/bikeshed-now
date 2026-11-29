@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Broadside's sample logo: a red disc over a cobalt square, overprinting to ink where they cross, as two inks do on a press.
+       No letters, so it never contradicts a document's own name. For the newsprint ground. -->
+  <defs>
+    <clipPath id="bs-square">
+      <rect x="5" y="17" width="26" height="26"/>
+    </clipPath>
+  </defs>
+  <rect x="5" y="17" width="26" height="26" fill="#1f3fcf"/>
+  <circle cx="30" cy="18" r="13" fill="#be2817"/>
+  <circle cx="30" cy="18" r="13" fill="#171411" clip-path="url(#bs-square)"/>
+</svg>

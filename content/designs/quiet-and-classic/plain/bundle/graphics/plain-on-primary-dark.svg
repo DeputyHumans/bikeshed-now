@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Plain's sample logo in ink, its two lines cut through to the pale grey band of the dark scheme. -->
+  <path fill="#15181d" fill-rule="evenodd" d="M13 6h22a7 7 0 0 1 7 7v22a7 7 0 0 1-7 7H13a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7zM15.75 18a1.75 1.75 0 0 0 0 3.5h16.5a1.75 1.75 0 0 0 0-3.5zM15.75 26.5a1.75 1.75 0 0 0 0 3.5h9.5a1.75 1.75 0 0 0 0-3.5z"/>
+</svg>

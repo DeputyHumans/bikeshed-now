@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Imogen Hale",
+  "tagline": "Product design for the services people have to use: forms, bills, appointments.",
+  "headline": "Product designer, available from June",
+  "paragraph": "Eleven years designing the parts of a service nobody can avoid: applications, statements, renewals. Most recently at Larkfield Mutual, where I led design for online claims. I am looking for a team that tests its work with the people who use it.",
+  "quote": "I would rather make a dull form clear than a launch page clever.",
+  "figure": "$2,925.00",
+  "figureLabel": "Due April 30",
+  "cta": "Download the CV",
+  "items": [
+    { "label": "Discovery workshop, 1 day", "amount": "$950.00" },
+    { "label": "Prototype, 3 screens", "amount": "$1,350.00" },
+    { "label": "Usability sessions, 5", "amount": "$625.00" }
+  ],
+  "total": "$2,925.00"
+}

@@ -97,18 +97,18 @@ inside this repository and are not covered by the Apache License above.
                                  (c) 1997-2022 SIL International; Reserved
                                  Font Names "Charis" and "SIL";
                                  https://software.sil.org/charis/
-     Bikeshed Classic Sans       Nunito Sans 3.101
-                                 (c) 2016 The Nunito Sans Project Authors;
-                                 https://github.com/Fonthausen/NunitoSans
+     Bikeshed Classic Text       Hanken Grotesk 3.013
+                                 (c) 2021 The Hanken Grotesk Project Authors;
+                                 https://github.com/marcologous/hanken-grotesk
      Bikeshed Technical Sans     IBM Plex Sans 3.201
                                  (c) 2017 IBM Corp.; Reserved Font Name
                                  "Plex"; https://github.com/IBM/plex
      Bikeshed Technical Mono     IBM Plex Mono 2.3
                                  (c) 2017 IBM Corp.; Reserved Font Name
                                  "Plex"; https://github.com/IBM/plex
-     Bikeshed Editorial Display  Fraunces 1.000
-                                 (c) 2018 The Fraunces Project Authors;
-                                 https://github.com/undercasetype/Fraunces
+     Bikeshed Editorial Display  Libre Caslon Display 1.100
+                                 (c) 2012 The Libre Caslon Display Authors;
+                                 https://github.com/impallari/Libre-Caslon-Display
      Bikeshed Editorial Text     Newsreader 1.003
                                  (c) 2020 The Newsreader Project Authors;
                                  https://github.com/productiontype/Newsreader
@@ -118,12 +118,12 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Accessible Mono    Atkinson Hyperlegible Mono 2.001
                                  (c) 2020-2024 The Atkinson Hyperlegible Mono
                                  Project Authors; https://github.com/googlefonts/atkinson-hyperlegible-next-mono
-     Bikeshed Nightglow Display  Space Grotesk 2.000
-                                 (c) 2020 The Space Grotesk Project Authors;
-                                 https://github.com/floriankarsten/space-grotesk
-     Bikeshed Nightglow Text     Manrope 4.505
-                                 (c) 2019 The Manrope Project Authors;
-                                 https://github.com/googlefonts/manrope
+     Bikeshed Nightglow Display  Sora 2.000
+                                 (c) 2019 The Sora Project Authors;
+                                 https://github.com/sora-xor/sora-font
+     Bikeshed Nightglow Text     Funnel Sans 1.000
+                                 (c) 2023 The Funnel Project Authors;
+                                 https://github.com/Dicotype/Funnel
      Bikeshed Nightglow Mono     JetBrains Mono 2.211
                                  (c) 2020 The JetBrains Mono Project Authors;
                                  https://github.com/JetBrains/JetBrainsMono
@@ -136,9 +136,9 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Earthen Display    Young Serif 3.003
                                  (c) 2023 The Young Serif Project Authors;
                                  https://github.com/noirblancrouge/YoungSerif
-     Bikeshed Earthen Text       Nunito 3.602
-                                 (c) 2014 The Nunito Project Authors;
-                                 https://github.com/googlefonts/nunito
+     Bikeshed Earthen Text       Rosario 1.201
+                                 (c) 2019 The Rosario Project Authors;
+                                 https://github.com/Omnibus-Type/Rosario
      Bikeshed Silverpoint Display
                                  Cormorant Garamond 4.001
                                  (c) 2015 The Cormorant Project Authors;
@@ -147,8 +147,10 @@ inside this repository and are not covered by the Apache License above.
                                  (c) 2020 The Jost Project Authors;
                                  https://github.com/indestructible-type/Jost
 
-   content/designs/calm/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
-   Sans, with its OFL.txt.
+   content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
+   Sans, with its OFL.txt, and its italic, bikeshed-sans-italic.woff2, a
+   derivative of Inter 4.001 (italic), (c) 2016 The Inter Project Authors,
+   https://github.com/rsms/inter, which declares no Reserved Font Name.
 
    Each design's fonts/OFL.txt names the exact upstream files, the changes
    and the command that rebuilds each file, followed by the upstream license

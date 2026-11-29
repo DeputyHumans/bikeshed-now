@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Broadside Display and Text, renamed subsets of Archivo at two widths. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Broadside Display";
+  src: url("broadside-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Broadside Text";
+  src: url("broadside-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Broadside Text";
+  src: url("broadside-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

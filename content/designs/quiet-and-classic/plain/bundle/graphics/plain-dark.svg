@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Plain's sample logo in the dark scheme's light slate, its two lines in the dark page's ink. -->
+  <rect x="6" y="6" width="36" height="36" rx="7" fill="#abb7d5"/>
+  <rect x="14" y="18" width="20" height="3.5" rx="1.75" fill="#15181d"/>
+  <rect x="14" y="26.5" width="13" height="3.5" rx="1.75" fill="#15181d"/>
+</svg>

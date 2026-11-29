@@ -204,3 +204,17 @@ test("a design with an error says so under its specimen, and links to the checks
   const clean = await preview();
   assert.doesNotMatch(specimenOf(clean.html), /class="problems"/);
 });
+
+test("a system stack is named as a person would call it on the design's page, and drawn in that stack", async () => {
+  const { compileDesignBundle } = require("../lib/lib/design/bundle.js");
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const plain = join(__dirname, "..", "..", "content", "designs", "quiet-and-classic", "plain", "bundle");
+  const files = [{ rel: "DESIGN.md", data: readFileSync(join(plain, "DESIGN.md")) }];
+  const made = await compileDesignBundle({ files, fallbackTitle: "Plain" });
+  const page = made.files.find((f) => f.rel === "index.html").data.toString();
+  const section = page.slice(page.indexOf('<section id="type-plain">'), page.indexOf("</section>", page.indexOf('<section id="type-plain">')));
+  assert.match(section, /Your device&#39;s own sans-serif|Your device's own sans-serif/);
+  assert.doesNotMatch(section, />ui-sans-serif</, "never the keyword");
+  assert.match(section, /font-family:ui-sans-serif, system-ui, sans-serif/);
+});

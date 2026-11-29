@@ -48,6 +48,8 @@
   --color-on-surface-variant: #6f757c;
   --color-outline: #c9d1db;
   --color-error: #b3261e;
+  --color-band: #1a4d8f;
+  --color-on-band: #ffffff;
   --font-body: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-headline: "Acme Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -157,7 +159,7 @@
   --shadow-1: none;
   --shadow-2: none;
   --shadow-3: none;
-  --gradient-brand: linear-gradient(var(--color-primary), var(--color-primary));
+  --gradient-brand: linear-gradient(var(--color-band), var(--color-band));
   --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
   --gradient-accent: linear-gradient(var(--color-secondary), var(--color-secondary));
   --surface-raised: var(--color-surface);
@@ -196,6 +198,8 @@
     --color-on-surface-variant: #959ba1;
     --color-outline: #323840;
     --color-error: #f2b8b5;
+    --color-band: #1a4d8f;
+    --color-on-band: #ffffff;
   }
 }
 
@@ -216,6 +220,8 @@
     --color-on-surface-variant: #6f757c;
     --color-outline: #c9d1db;
     --color-error: #b3261e;
+    --color-band: #1a4d8f;
+    --color-on-band: #ffffff;
     --shadow-1: none;
     --shadow-2: none;
     --shadow-3: none;

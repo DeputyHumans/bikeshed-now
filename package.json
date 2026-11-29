@@ -45,7 +45,7 @@
     "test:e2e": "node e2e/run.mjs",
     "test:rules:emulated": "firebase emulators:exec --only firestore,database --project demo-bikeshed \"npm run test:rules\"",
     "verify": "npm run check:policy && npm run check:agents && npm run build && npm run test && npm run check:secrets && npm run check:headers && npm run check:content && npm run check:licenses",
-    "check:content": "node scripts/check-content.mjs",
+    "check:content": "node scripts/check-content.mjs && node scripts/check-design-quality.mjs",
     "check:licenses": "node tools/check-licenses.mjs"
   },
   "devDependencies": {

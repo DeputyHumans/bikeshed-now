@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Your team",
+  "tagline": "The week's notes, reports and invoices, read once and acted on.",
+  "headline": "Invoice import: done, with two rows to check",
+  "paragraph": "The import read 1,284 invoices from the March export. 1,282 matched an account; two did not, and both are listed below with the reason. Next: Dana checks them by March 14. Ask: can we archive the old export folder after that?",
+  "quote": "Done means checked: every total in the new ledger was compared with the export.",
+  "figure": "$1,440.00",
+  "figureLabel": "Due March 31",
+  "cta": "Approve the import",
+  "items": [
+    { "label": "Import script, 6 hours", "amount": "$720.00" },
+    { "label": "Data check, 4 hours", "amount": "$480.00" },
+    { "label": "Report, 2 hours", "amount": "$240.00" }
+  ],
+  "total": "$1,440.00"
+}

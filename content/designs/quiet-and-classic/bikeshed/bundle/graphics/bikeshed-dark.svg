@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Bikeshed">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       The Bikeshed mark in its dark-scheme colours, for the ink page: the light panel colour for
+       the roof and lines, the dark scheme's magenta for the picked-out line. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 14 16 4l12 10" stroke="#f4f3f8" stroke-width="2.6"/>
+    <path d="M6.5 15v13M25.5 15v13" stroke="#f4f3f8" stroke-width="2.6"/>
+    <path d="M11 18.5h10M11 26.5h10" stroke="#f4f3f8" stroke-width="2"/>
+    <path d="M11 22.5h7" stroke="#ef7ab9" stroke-width="2"/>
+  </g>
+</svg>

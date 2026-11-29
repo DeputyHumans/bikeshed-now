@@ -12,7 +12,7 @@ Sans, exactly as it always has. The options build any other subset the same
 way, for the built-in designs under content/designs/:
 
     python3 tools/build-font.py <input.ttf|.woff2>
-        --output content/designs/calm/classic/bundle/fonts/classic-serif.woff2
+        --output content/designs/quiet-and-classic/classic/bundle/fonts/classic-serif.woff2
         --family "Bikeshed Classic Serif"
         [--style Italic]              # the subfamily name; default Regular
         [--weight 400-700 | 400]      # a range keeps the weight axis, one value pins it

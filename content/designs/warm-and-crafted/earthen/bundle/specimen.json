@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Fernhill Garden Studio",
+  "tagline": "Garden design and planting for small city plots.",
+  "headline": "Your planting plan, ready for April",
+  "paragraph": "We survey the garden on March 9, draw two layouts for you to choose from, and plant the one you pick in the week of April 20. This invoice covers the survey, the plants, the compost and three days of planting for two of us.",
+  "quote": "Most of what we plant will look like very little until June. That is how it should look.",
+  "figure": "$3,140.00",
+  "figureLabel": "Due May 4",
+  "cta": "Pay the planting invoice",
+  "items": [
+    { "label": "Survey and two layouts", "amount": "$640.00" },
+    { "label": "Plants, 86 pots", "amount": "$1,180.00" },
+    { "label": "Peat-free compost, 40 bags", "amount": "$320.00" },
+    { "label": "Planting, 2 people for 3 days", "amount": "$1,000.00" }
+  ],
+  "total": "$3,140.00"
+}

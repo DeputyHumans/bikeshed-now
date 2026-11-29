@@ -2072,7 +2072,7 @@ Every compiled design defines these custom properties, so a template styled thro
 
 | Kind | Properties |
 |---|---|
-| Colours | `--color-{primary, on-primary, secondary, on-secondary, tertiary, neutral, surface, on-surface, surface-variant, on-surface-variant, outline, error}` |
+| Colours | `--color-{primary, on-primary, secondary, on-secondary, tertiary, neutral, surface, on-surface, surface-variant, on-surface-variant, outline, error, band, on-band}`. The band is what covers, title slides and mastheads are drawn on (`--gradient-brand` falls back to it): the primary by day and, by night, the day's deep band with light ink, unless a design sets `band` and `on-band` itself, because a dark scheme's primary must be light to read as a link and a cover need not be. `on-band` on `band` is held to 4.5:1 in both schemes |
 | Families | `--font-body`, `--font-headline`, `--font-mono` |
 | Type, for each role `{display, headline, title, body, label}-{lg, md, sm}` | `--type-<role>` (a `font` shorthand), `--font-<role>`, `--text-<role>`, `--leading-<role>`, `--tracking-<role>`, `--font-weight-<role>`, and `--font-feature-<role>`, `--font-variation-<role>` when the design sets them |
 | Corners | `--radius-{sm, md, lg, full}` |

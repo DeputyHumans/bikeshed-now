@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Technical's pattern: a fine blueprint grid, as on engineering graph paper. A hairline every 8 px and a heavier
+       line every 40 px, in a drafting blue light enough to read on the blue ground and pale enough to sit under a heading on paper. -->
+  <g fill="none" stroke="#6cbbe6">
+    <path d="M8 0V40M16 0V40M24 0V40M32 0V40M0 8H40M0 16H40M0 24H40M0 32H40" stroke-opacity="0.24" stroke-width="0.5"/>
+    <path d="M0.5 0V40M0 0.5H40" stroke-opacity="0.5" stroke-width="1"/>
+  </g>
+</svg>

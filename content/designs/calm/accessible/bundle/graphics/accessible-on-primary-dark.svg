@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
-  <!-- SPDX-License-Identifier: Apache-2.0
-       Accessible's sample logo in near-black, for the light blue ground of the dark scheme. -->
-  <rect x="6" y="6" width="36" height="36" rx="10" fill="none" stroke="#121212" stroke-width="5"/>
-  <circle cx="24" cy="24" r="7.5" fill="#121212"/>
-</svg>

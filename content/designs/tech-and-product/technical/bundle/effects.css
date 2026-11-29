@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Technical's effects: small, crisp shadows on screen only, a blueprint ground, the fine grid of engineering
+   graph paper behind titles, and a registration mark. Nothing moves (SPEC §25). */
+
+:root {
+  /* One light from above, ink-tinted, gone in print */
+  --shadow-1: 0 1px 2px rgb(18 28 36 / 0.06);
+  --shadow-2: 0 1px 2px rgb(18 28 36 / 0.06), 0 8px 20px -10px rgb(18 28 36 / 0.2);
+  --shadow-3: 0 2px 4px rgb(18 28 36 / 0.08), 0 16px 32px -14px rgb(18 28 36 / 0.26);
+
+  /* Blueprint: engineering blue a shade deeper than the accent, with the grid laid over it */
+  --gradient-brand: linear-gradient(135deg, #005f8c, #004d73);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/technical.svg");
+  --logo-dark: url("graphics/technical-dark.svg");
+  --logo-on-primary: url("graphics/technical-on-primary.svg");
+  --pattern: url("graphics/blueprint-grid.svg");
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);
+    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 10px 24px -10px rgb(0 0 0 / 0.7);
+    --shadow-3: 0 2px 4px rgb(0 0 0 / 0.5), 0 16px 32px -14px rgb(0 0 0 / 0.75);
+    /* By night the blueprint is drawn in light blue, light enough to carry the ink */
+    --gradient-brand: linear-gradient(135deg, #7cc6ec, #68b4dd);
+    --logo: url("graphics/technical-dark.svg");
+    --logo-on-primary: url("graphics/technical-on-primary-dark.svg");
+    --pattern: url("graphics/blueprint-grid-dark.svg");
+  }
+}

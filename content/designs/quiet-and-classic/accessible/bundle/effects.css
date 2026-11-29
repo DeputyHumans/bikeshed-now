@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Accessible's effects: heavy 2 px rules, boundaries drawn as solid rings rather than shadows, an ink band,
+   a clear diamond marker between sections, a bold mark, and no motion at all, whatever the reader's settings (SPEC §25). */
+
+:root {
+  /* Depth as a drawn edge: a ring of the outline colour, never a soft shadow */
+  --shadow-1: 0 0 0 2px var(--color-outline);
+  --shadow-2: 0 0 0 3px var(--color-outline);
+  --shadow-3: 0 0 0 3px var(--color-on-surface);
+
+  /* The band behind a cover, and the bar under a title: the ink itself */
+  --gradient-brand: linear-gradient(var(--color-on-surface), var(--color-on-surface));
+
+  /* The calling card: rules heavy enough to see with low vision */
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/accessible.svg");
+  --logo-dark: url("graphics/accessible-dark.svg");
+  --logo-on-primary: url("graphics/accessible-on-primary.svg");
+  --ornament: url("graphics/diamond-marker.svg");
+
+  /* Nothing moves: not an entrance, not a drift */
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --logo: url("graphics/accessible-dark.svg");
+    --logo-on-primary: url("graphics/accessible-on-primary-dark.svg");
+  }
+}

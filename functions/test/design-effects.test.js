@@ -184,7 +184,7 @@ test("a design without an effects layer defines every effect, flat", async () =>
   assert.equal(EFFECT_DEFAULTS["--shadow-2"], "none");
   assert.equal(EFFECT_DEFAULTS["--motion-enter"], "none");
   assert.equal(EFFECT_DEFAULTS["--logo"], "none");
-  assert.equal(EFFECT_DEFAULTS["--gradient-brand"], "linear-gradient(var(--color-primary), var(--color-primary))");
+  assert.equal(EFFECT_DEFAULTS["--gradient-brand"], "linear-gradient(var(--color-band), var(--color-band))");
   assert.equal(EFFECT_DEFAULTS["--gradient-surface"], "linear-gradient(var(--color-surface-variant), var(--color-surface-variant))");
   assert.equal(EFFECT_DEFAULTS["--gradient-accent"], "linear-gradient(var(--color-secondary), var(--color-secondary))");
   assert.equal(EFFECT_DEFAULTS["--surface-raised"], "var(--color-surface)");
@@ -313,7 +313,7 @@ test("an SVG that could run, link out or load anything is refused, and one that 
   for (const f of ["logo/nimbus.svg", "logo/nimbus-on-primary.svg", "graphics/grid.svg", "graphics/rule.svg"]) {
     assert.equal(graphicProblem(f, readFileSync(join(NIMBUS, f))), null, f);
   }
-  const bikeshed = join(__dirname, "..", "..", "content", "designs", "calm", "bikeshed", "bundle", "logo", "bikeshed-mark.svg");
+  const bikeshed = join(__dirname, "..", "..", "content", "designs", "quiet-and-classic", "bikeshed", "bundle", "logo", "bikeshed-mark.svg");
   assert.equal(graphicProblem("logo/bikeshed-mark.svg", readFileSync(bikeshed)), null, "Bikeshed's own mark, with its own <style>, passes");
 });
 

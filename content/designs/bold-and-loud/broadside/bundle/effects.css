@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Broadside's effects: red and cobalt split on one hard edge, printed offset shadows, a halftone,
+   a marquee of stars, the mark in each form, and a block slapped into place once (SPEC §25). */
+
+:root {
+  /* Printed depth: the ink itself, offset and never blurred, from one light at the top left */
+  --shadow-1: 3px 3px 0 var(--color-on-surface);
+  --shadow-2: 8px 8px 0 var(--color-on-surface);
+  --shadow-3: 12px 12px 0 var(--color-on-surface);
+
+  /* The calling card: two inks side by side, meeting on one raked edge with nothing blended between them */
+  --gradient-brand: linear-gradient(100deg, var(--color-primary) 0% 62%, var(--color-secondary) 62% 100%);
+  /* The same split turned on its side, cobalt over red, for a post or a second cover */
+  --gradient-accent: linear-gradient(180deg, var(--color-secondary) 0% 58%, var(--color-primary) 58% 100%);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: uppercase;
+
+  --logo: url("logo/broadside.svg");
+  --logo-on-primary: url("graphics/broadside-on-primary.svg");
+  --logo-dark: url("graphics/broadside-dark.svg");
+  --pattern: url("graphics/halftone.svg");
+  --ornament: url("graphics/marquee-stars.svg");
+
+  --motion-enter: bs-slap 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* On the dark ground the offset is newsprint, so a block still reads as set off the page */
+    --shadow-1: 3px 3px 0 color-mix(in srgb, var(--color-on-surface) 70%, transparent);
+    --shadow-2: 8px 8px 0 color-mix(in srgb, var(--color-on-surface) 70%, transparent);
+    --shadow-3: 12px 12px 0 color-mix(in srgb, var(--color-on-surface) 70%, transparent);
+    --logo: url("graphics/broadside-dark.svg");
+    --logo-on-primary: url("graphics/broadside-on-primary-dark.svg");
+    --pattern: url("graphics/halftone-dark.svg");
+  }
+}
+
+/* Slapped flat on the wall: in from the left, no bounce, and still */
+@keyframes bs-slap {
+  from { opacity: 0; transform: translateX(-24px); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}

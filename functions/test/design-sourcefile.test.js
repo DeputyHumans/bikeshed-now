@@ -44,7 +44,7 @@ test("an edited token goes back into the front matter, and nothing else moves", 
 
 test("a token edited in a file with tables changes that token and not one table", () => {
   // The serializer writes a table's rule row its own way; a part left alone is kept as written.
-  const [, original] = sources.find(([name]) => name === "content/designs/calm/accessible/bundle/DESIGN.md");
+  const [, original] = sources.find(([name]) => name === "content/designs/quiet-and-classic/accessible/bundle/DESIGN.md");
   assert.match(original, /\|---\|---\|---\|/);
   const edited = sourceToHtml(original, "x").replace("#0b4a9e", "#0a4590");
   assert.equal(htmlToSource(edited, original), original.replace('primary: "#0b4a9e"', 'primary: "#0a4590"'));

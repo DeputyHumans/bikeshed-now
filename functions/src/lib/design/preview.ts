@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A design's own page: documents worn in it first, in plain words, its tokens and checks folded away below, script-free (SPEC §25).
 
+import { typeKind } from "./facets";
 import { escapeAttr, escapeText } from "../html";
 import { renderMarkdownFragment } from "../markdown/render";
 import { COLOR_ROLES, type ColorRole, EFFECT_DEFAULTS, EFFECT_PROPERTIES, resolved, SPACES, RADII, TYPE_ROLES, wcagContrast, type Contrast } from "./vocabulary";
@@ -54,15 +55,27 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 #scheme-light:focus-visible ~ main .schemes label[for="scheme-light"],
 #scheme-dark:focus-visible ~ main .schemes label[for="scheme-dark"] { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .specimen { margin: 0 0 8px; }
-.hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: center; padding: 48px 40px; border-radius: var(--radius-lg); color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-brand); background-size: cover; animation: var(--motion-enter); }
-.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); animation: var(--motion-ambient); pointer-events: none; }
+.hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: center; padding: 48px 40px; border-radius: var(--radius-lg); color: var(--color-on-band); background-color: var(--color-band); background-image: var(--gradient-brand); background-size: cover; animation: var(--motion-enter); }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); animation: var(--motion-ambient); pointer-events: none; -webkit-mask-image: linear-gradient(100deg, transparent 0 38%, black 72%); mask-image: linear-gradient(100deg, transparent 0 38%, black 72%); }
+/* A quiet design opens on its paper, with its rule and ornament, not on a slab of colour. */
+.hero.paper { color: var(--color-on-surface); background: var(--color-surface); background-image: none; border: var(--rule-weight) var(--rule-style) var(--color-outline); }
+.hero.paper .lead { color: var(--color-on-surface-variant); }
+.hero h1::after { content: ""; display: block; width: min(320px, 70%); height: 22px; margin-top: 14px; background: var(--ornament) left center / contain no-repeat; }
+@container style(--ornament: none) { .hero h1::after { display: none; } }
+.hero.paper h1::after { border-bottom: var(--rule-weight) var(--rule-style) var(--color-primary); }
 .hero h1 { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case); margin: 0 0 12px; overflow-wrap: anywhere; }
 .hero .lead { color: inherit; margin: 0; }
 .mark { width: 72px; height: 72px; margin: 0 0 24px; border-radius: var(--radius-md); background: var(--logo) center / 64% no-repeat var(--color-surface); box-shadow: var(--shadow-1); }
 .mark.on-primary { width: 168px; border-radius: 0; background: var(--logo-on-primary) left center / contain no-repeat; box-shadow: none; }
+.mark.on-paper { width: 168px; border-radius: 0; background: var(--logo) left center / contain no-repeat; box-shadow: none; }
+#scheme-dark:checked ~ main .mark.on-paper { background-image: var(--logo-dark, var(--logo)); }
+@media (prefers-color-scheme: dark) { #scheme-auto:checked ~ main .mark.on-paper { background-image: var(--logo-dark, var(--logo)); } }
 .card { padding: 24px; border-radius: var(--radius-lg); color: var(--color-on-surface); background: var(--surface-raised); border: var(--rule-weight) var(--rule-style) var(--color-outline); box-shadow: var(--shadow-2); -webkit-backdrop-filter: var(--backdrop); backdrop-filter: var(--backdrop); animation: var(--motion-enter); }
 .card .label { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0 0 8px; }
-.card .figure { display: inline-block; margin: 0 0 12px; padding: 2px 14px; border-radius: var(--radius-full); font: var(--type-display-sm); color: var(--color-primary); box-shadow: var(--glow); font-variant-numeric: tabular-nums; }
+.card .figure { display: inline-block; margin: 0 0 12px; padding: 0; border-radius: var(--radius-full); font: var(--type-display-sm); color: var(--color-primary); box-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
+/* Room round a figure only for a glow to sit in; and one edge to a card, never a border and a ring. */
+@container not style(--glow: none) { .card .figure { padding: 2px 14px; } }
+@container not style(--shadow-2: none) { .card { border-color: transparent; } }
 .card p { margin: 0; }
 .ornament { height: 24px; margin: 16px 0 0; background: var(--ornament) center / contain no-repeat; }
 .problems { margin: 16px 0 0; padding: 12px 16px; border-left: 3px solid var(--color-error); background: var(--color-surface-variant); }
@@ -73,13 +86,13 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .use-slide { grid-column: span 4; } .use-phone { grid-column: span 2; }
 .use-page { grid-column: span 2; } .use-invoice { grid-column: span 2; } .use-newsletter { grid-column: span 2; }
 .frame { position: relative; overflow: hidden; container-type: inline-size; border: 1px solid var(--color-outline); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-on-surface); }
-.landing { position: relative; isolation: isolate; aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 6% 7%; color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-brand); }
-.landing::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); opacity: 0.6; }
+.landing { position: relative; isolation: isolate; aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 6% 7%; color: var(--color-on-band); background-color: var(--color-band); background-image: var(--gradient-brand); }
+.landing::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); opacity: 0.6; -webkit-mask-image: linear-gradient(100deg, transparent 0 40%, black 75%); mask-image: linear-gradient(100deg, transparent 0 40%, black 75%); }
 .landing .brand { position: absolute; top: 7%; left: 7%; display: flex; align-items: center; gap: 10px; font: var(--type-label-lg); margin: 0; }
 .logo-chip { width: 28px; height: 28px; flex: none; background: var(--logo-on-primary) center / contain no-repeat; }
 .landing .big { font: var(--type-headline-lg); font-size: 5.4cqw; line-height: 1.08; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0 0 12px; max-width: 18ch; }
 .landing p { margin: 0 0 20px; max-width: 40ch; }
-.button { display: inline-block; padding: 10px 18px; border-radius: var(--radius-md); font: var(--type-label-lg); background: var(--color-on-primary); color: var(--color-primary); }
+.button { display: inline-block; padding: 10px 18px; border-radius: var(--radius-md); font: var(--type-label-lg); background: var(--color-on-band); color: var(--color-band); }
 .button.solid { background: var(--color-primary); color: var(--color-on-primary); }
 .sheet { aspect-ratio: 8.5 / 11; padding: 9% 10%; font-size: 9px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; }
 .sheet .letterhead { display: flex; justify-content: space-between; align-items: center; font: var(--type-label-sm); color: var(--color-on-surface-variant); border-bottom: var(--rule-weight) var(--rule-style) var(--color-outline); padding-bottom: 6px; }
@@ -95,13 +108,13 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .slide .num { font: var(--type-label-lg); font-size: 1.7cqw; color: var(--color-primary); margin: 0 0 8px; }
 .slide .big { font: var(--type-headline-lg); font-size: 5cqw; line-height: 1.08; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0; }
 .slide .stat { border-left: var(--rule-weight) var(--rule-style) var(--color-primary); padding-left: 16px; }
-.slide .stat .figure { font: var(--type-display-sm); font-size: 5.6cqw; line-height: 1.05; color: var(--color-primary); font-variant-numeric: tabular-nums; margin: 0; }
+.slide .stat .figure { font: var(--type-display-sm); font-size: 5.6cqw; line-height: 1.05; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; margin: 0; }
 .slide .stat p { font-size: 1.8cqw; }
 .slide .stat p { margin: 0; color: var(--color-on-surface-variant); }
 .invoice { padding: 20px; }
 .invoice .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-outline); font: var(--type-body-sm); font-variant-numeric: tabular-nums; }
 .invoice .row.total { border-bottom: 0; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font-weight: 700; }
-.social { aspect-ratio: 4 / 5; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; padding: 10%; color: var(--color-on-primary); background-color: var(--color-primary); background-image: var(--gradient-accent); }
+.social { aspect-ratio: 4 / 5; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; padding: 10%; color: var(--color-on-band); background-color: var(--color-band); background-image: var(--gradient-accent); }
 .social::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); }
 .social .big { font: var(--type-headline-md); font-size: 9.5cqw; line-height: 1.05; letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case); margin: 0; }
 .social .small { font: var(--type-label-md); margin: 0; }
@@ -111,7 +124,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .phone .item { padding: 10px; border-radius: var(--radius-md); background: var(--color-surface-variant); font: var(--type-body-sm); display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
 .phone .item span:last-child { flex: none; }
 .phone .button { margin-top: auto; text-align: center; }
-.phone .due { padding: 14px; border-radius: var(--radius-lg); background: var(--color-primary); color: var(--color-on-primary); display: flex; flex-direction: column; gap: 2px; }
+.phone .due { padding: 14px; border-radius: var(--radius-lg); background: var(--color-band); background-image: var(--gradient-brand); color: var(--color-on-band); display: flex; flex-direction: column; gap: 2px; }
 .phone .due span { font: var(--type-label-md); }
 .phone .due strong { font: var(--type-headline-sm); font-variant-numeric: tabular-nums; }
 .newsletter { padding: 20px; }
@@ -202,6 +215,7 @@ const PAIRS: Array<[ColorRole, ColorRole, string]> = [
   ["on-surface-variant", "surface", "Secondary text"],
   ["primary", "surface", "Links"],
   ["on-primary", "primary", "Text on primary"],
+  ["on-band", "band", "Text on the brand band"],
   ["on-secondary", "secondary", "Text on secondary"],
   ["error", "surface", "Error text"],
 ];
@@ -214,6 +228,7 @@ const PLAIN_COLOURS: ReadonlyArray<[ColorRole, string, string]> = [
   ["surface", "Paper", "what every page is printed on"],
   ["on-surface", "Ink", "the words"],
   ["primary", "Accent", "links, the brand and one highlight"],
+  ["band", "Band", "covers, title slides and mastheads"],
   ["secondary", "Second colour", "a quieter companion"],
   ["tertiary", "Third colour", "for the odd highlight or chart"],
   ["surface-variant", "Raised paper", "cards and tables"],
@@ -328,9 +343,16 @@ function hero(c: CompiledDesign, name: string, purpose: string | null, problems:
       : "";
   const s = c.specimen;
   const lead = purpose ?? c.description;
+  // A calm design is met on its paper, its own logo there; a livelier one on its band.
+  const paper = c.facets?.energy === "calm";
+  const opening = paper
+    ? set("--logo")
+      ? `<div class="mark on-paper" role="img" aria-label="${escapeAttr(`${name} sample logo`)}"></div>`
+      : ""
+    : mark;
   return [
     `<section id="design-specimen" class="specimen">`,
-    `<div class="hero"><div>${mark}<h1>${escapeText(name)}</h1>${lead ? `<p class="lead">${escapeText(lead)}</p>` : ""}</div>`,
+    `<div class="hero${paper ? " paper" : ""}"><div>${opening}<h1>${escapeText(name)}</h1>${lead ? `<p class="lead">${escapeText(lead)}</p>` : ""}</div>`,
     `<div class="card"><p class="label">${escapeText(s.figureLabel)}</p><p class="figure">${escapeText(s.figure)}</p><p>${escapeText(s.tagline)}</p>${set("--ornament") ? `<div class="ornament" role="presentation"></div>` : ""}</div></div>`,
     problems ? `<p class="problems" role="note"><a href="#checks">This design has ${problems} ${problems === 1 ? "problem" : "problems"} to fix before it can be applied.</a> The details are below.</p>` : "",
     `</section>`,
@@ -357,23 +379,39 @@ function inUse(s: Specimen, name: string): string {
 }
 
 /** The colours, type and voice in plain words: no codes, no values. */
+/** A system stack's first family, as a person would call it, and the stack it is drawn in. */
+const SYSTEM_SANS = { name: "Your device's own sans-serif", css: "ui-sans-serif, system-ui, sans-serif" };
+const SYSTEM_SERIF = { name: "Your device's own serif", css: "ui-serif, Georgia, serif" };
+const SYSTEM_MONO = { name: "Your device's own monospace", css: "ui-monospace, monospace" };
+const SYSTEM_FACES: Record<string, { name: string; css: string }> = {
+  "ui-sans-serif": SYSTEM_SANS, "system-ui": SYSTEM_SANS, "-apple-system": SYSTEM_SANS, "sans-serif": SYSTEM_SANS,
+  "ui-serif": SYSTEM_SERIF, serif: SYSTEM_SERIF,
+  "ui-monospace": SYSTEM_MONO, monospace: SYSTEM_MONO,
+};
+const GENERIC_CSS = { serif: "serif", sans: "sans-serif", mono: "monospace", display: "sans-serif" } as const;
+
 function plainWords(c: CompiledDesign): string {
   const v = c.vocabulary;
   const s = c.specimen;
   const out: string[] = [];
   if (v) {
     out.push(`<section id="colours-plain"><h2>Colours</h2><ul class="chips">${PLAIN_COLOURS.map(([role, label, what]) => `<li><span class="dot" style="background:var(--color-${role})"></span>${escapeText(label)}<span class="what">${escapeText(what)}</span></li>`).join("")}</ul></section>`);
-    // The face as the DESIGN.md names it, not the custom property the vocabulary routes it through.
-    const fam = (...roles: string[]) => {
+    // The face as the DESIGN.md names it, not the custom property the vocabulary routes it through;
+    // a system stack by what a person would call it, drawn in that stack, and a named face with its kind as the fallback.
+    const fam = (...roles: string[]): { name: string; css: string } | null => {
       for (const role of roles) {
-        const named = c.system?.typography.get(role)?.fontFamily?.split(",")[0]?.replace(/["']/g, "").trim();
-        if (named) return named;
+        const stack = c.system?.typography.get(role)?.fontFamily ?? "";
+        const first = stack.split(",")[0]?.replace(/["']/g, "").trim();
+        if (!first) continue;
+        const system = SYSTEM_FACES[first.toLowerCase()];
+        if (system) return system;
+        return { name: first.replace(/^Bikeshed\s+/, ""), css: `'${first}', ${GENERIC_CSS[typeKind(stack)]}` };
       }
-      return "";
+      return null;
     };
-    const faces = [...new Set([fam("display-lg", "headline-lg", "display-md"), fam("body-md", "body-lg")].filter(Boolean))];
-    const shown = (f: string) => f.replace(/^Bikeshed\s+/, "");
-    out.push(`<section id="type-plain"><h2>Type</h2>${faces.length ? `<ul class="faces">${faces.map((f, i) => `<li><span class="meta">${i === 0 ? "Headings" : "Text"}</span><p class="face" style="font-family:'${escapeAttr(f)}'">${escapeText(shown(f))}</p></li>`).join("")}</ul>` : ""}<div class="typeset"><p class="display">${escapeText(s.headline)}</p><p class="headline">${escapeText(s.tagline)}</p><p class="body">${escapeText(s.paragraph)}</p><p class="small">${escapeText(`${s.figureLabel} · ${s.total}`)}</p></div></section>`);
+    const faces = [fam("display-lg", "headline-lg", "display-md"), fam("body-md", "body-lg")].filter((f): f is { name: string; css: string } => !!f);
+    const unique = faces.filter((f, i) => faces.findIndex((g) => g.name === f.name) === i);
+    out.push(`<section id="type-plain"><h2>Type</h2>${unique.length ? `<ul class="faces">${unique.map((f, i) => `<li><span class="meta">${i === 0 ? "Headings" : "Text"}</span><p class="face" style="font-family:${escapeAttr(f.css)}">${escapeText(f.name)}</p></li>`).join("")}</ul>` : ""}<div class="typeset"><p class="display">${escapeText(s.headline)}</p><p class="headline">${escapeText(s.tagline)}</p><p class="body">${escapeText(s.paragraph)}</p><p class="small">${escapeText(`${s.figureLabel} · ${s.total}`)}</p></div></section>`);
   }
   const voice = c.voice?.settings;
   if (voice && (voice.reference || voice.traits.length)) {

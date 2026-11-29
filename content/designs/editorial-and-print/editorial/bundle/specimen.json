@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "The Long Table Review",
+  "tagline": "A quarterly of long reads about food, farms and the kitchens between them.",
+  "headline": "Forty years of bread from one stone mill",
+  "paragraph": "Every Tuesday at five, the mill on Copper Lane starts turning. By seven the first sacks of wholemeal are stacked by the door, still warm from the stones. This piece follows one week of that work, from the grain lorry in the yard to the last loaf sold on Saturday.",
+  "quote": "You can hear when the grain is wrong. The stones go quiet before the flour does.",
+  "figure": "$894.00",
+  "figureLabel": "Stockist order, due April 3",
+  "cta": "Order the spring issue",
+  "items": [
+    { "label": "Spring issue, 40 copies at $16.00", "amount": "$640.00" },
+    { "label": "Winter issue reorder, 12 copies", "amount": "$192.00" },
+    { "label": "Counter display card", "amount": "$24.00" },
+    { "label": "Shipping, two cartons", "amount": "$38.00" }
+  ],
+  "total": "$894.00"
+}

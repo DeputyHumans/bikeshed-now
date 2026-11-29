@@ -57,6 +57,7 @@ const CONTRAST_PAIRS = Object.freeze([
   ["on-surface-variant", "surface-variant"],
   ["primary", "surface-variant"],
   ["on-primary", "primary"],
+  ["on-band", "band"],
   ["on-secondary", "secondary"],
 ]);
 

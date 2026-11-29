@@ -29,6 +29,10 @@ export const COLOR_ROLES = [
   "on-surface-variant",
   "outline",
   "error",
+  // The brand band a cover, a title slide or a masthead is drawn on, and its ink. Apart from
+  // primary on purpose: by night a primary must be light to read as a link, a band need not be.
+  "band",
+  "on-band",
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -97,7 +101,7 @@ export const EFFECT_DEFAULTS: Record<EffectProperty, string> = {
   "--shadow-1": "none",
   "--shadow-2": "none",
   "--shadow-3": "none",
-  "--gradient-brand": solid("primary"),
+  "--gradient-brand": solid("band"),
   "--gradient-surface": solid("surface-variant"),
   "--gradient-accent": solid("secondary"),
   "--surface-raised": "var(--color-surface)",
@@ -140,6 +144,8 @@ const COLOR_NAMES: Record<ColorRole, readonly string[]> = {
   "on-surface-variant": ["on-surface-variant", "text-muted"],
   outline: ["outline", "outline-variant", "border"],
   error: ["error", "danger"],
+  band: ["band", "brand-band", "hero"],
+  "on-band": ["on-band", "on-hero"],
 };
 
 const TYPE_NAMES: Partial<Record<TypeRole, readonly string[]>> = {
@@ -308,7 +314,7 @@ function legibleOn(ink: string, ground: string, toward: string, min: number, con
 
 function deriveScheme(
   pick: (role: ColorRole) => string | undefined,
-  base: { surface: string; ink: string; primary: string; secondary?: string; tertiary?: string; error: string },
+  base: { surface: string; ink: string; primary: string; secondary?: string; tertiary?: string; error: string; band?: string; onBand?: string },
   where: string,
   derived: string[],
   contrast: Contrast,
@@ -335,6 +341,9 @@ function deriveScheme(
   set("on-surface-variant", () => fadedOn(out["on-surface"], out.surface, 4.5, contrast));
   set("outline", () => mix(out["on-surface"], out.surface, 0.16));
   set("error", () => legibleOn(base.error, out.surface, out["on-surface"], 4.5, contrast));
+  // The band: the primary by day; by night the day's deep band, so a dark cover stays dark, its ink light.
+  set("band", () => base.band ?? out.primary);
+  set("on-band", () => bestOn(out.band, [...(base.onBand ? [base.onBand] : []), "#ffffff", out["on-primary"], out["on-surface"], "#000000"], contrast));
   return out;
 }
 
@@ -467,7 +476,7 @@ export function deriveVocabulary(ds: DesignSystemState, contrast: Contrast = wca
   const darkScheme = hasDark
     ? deriveScheme(
         pickFrom("dark."),
-        { surface: "#121218", ink: "#ececf2", primary: lightScheme.primary, secondary: lightScheme.secondary, tertiary: lightScheme.tertiary, error: "#f2b8b5" },
+        { surface: "#121218", ink: "#ececf2", primary: lightScheme.primary, secondary: lightScheme.secondary, tertiary: lightScheme.tertiary, error: "#f2b8b5", band: lightScheme.band, onBand: lightScheme["on-band"] },
         "dark",
         derived,
         contrast,

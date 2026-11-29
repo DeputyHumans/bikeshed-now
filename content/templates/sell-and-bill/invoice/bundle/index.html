@@ -82,7 +82,8 @@
     padding: var(--spacing-md);
     border-radius: var(--radius-md);
     border-left: 4px solid var(--color-primary);
-    background: var(--pattern, none), var(--color-surface-variant);
+    /* No pattern here: nothing sits under the figure a reader came for. */
+    background: var(--color-surface-variant);
     box-shadow: var(--shadow-1, none);
   }
   .amount {
@@ -90,14 +91,15 @@
     margin: var(--spacing-xs) 0;
     font: var(--type-headline-md);
     letter-spacing: var(--tracking-headline-md);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums proportional-nums;
     text-shadow: var(--glow, none);
   }
 
   /* From, bill to, and the invoice's own details */
   #parties {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+    /* The details column is as wide as its longest value, so an id or a date is never broken across lines. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(min-content, 1.4fr);
     gap: var(--spacing-lg);
     padding: var(--spacing-lg) 0;
   }
@@ -111,7 +113,7 @@
     row-gap: var(--spacing-xs);
   }
   #details dt { padding-top: 0.15em; }
-  #details dd { font-variant-numeric: tabular-nums; }
+  #details dd { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* Line items */
   .items { width: 100%; border-collapse: collapse; }
@@ -295,7 +297,7 @@
       <h2>From</h2>
       <address>
         <span class="party-name">Fernhill Studio LLC</span><br>
-        418 Larch Street, Suite 2<br>
+        418 Larch Street, Suite&nbsp;2<br>
         Tacoma, WA 98402<br>
         <a href="mailto:billing@example.com">billing@example.com</a><br>
         (555) 010-0142

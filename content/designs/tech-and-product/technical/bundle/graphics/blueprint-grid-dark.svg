@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Technical's pattern for the dark scheme: the same fine grid in a deeper drafting blue,
+       which reads on the light blue ground and on the night page alike. -->
+  <g fill="none" stroke="#2b80b8">
+    <path d="M8 0V40M16 0V40M24 0V40M32 0V40M0 8H40M0 16H40M0 24H40M0 32H40" stroke-opacity="0.28" stroke-width="0.5"/>
+    <path d="M0.5 0V40M0 0.5H40" stroke-opacity="0.56" stroke-width="1"/>
+  </g>
+</svg>

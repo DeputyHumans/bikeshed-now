@@ -21,7 +21,7 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 
 ## What the check holds
 
-`node scripts/check-design-quality.mjs` reads every design under `content/designs/` and every template under `content/templates/`, and prints each rule an item breaks without a waiver (`--json` for a list). `scripts/lib/design-quality.mjs` holds the checks:
+`node scripts/check-design-quality.mjs` reads every design under `content/designs/` and every template under `content/templates/`, at any depth of category, and prints each rule an item breaks without a waiver (`--json` for a list; `--only <path>` for one item). It runs in `npm run check:content`, so `verify` and CI fail on a built-in that breaks a rule unwaived. A person's own design is never checked for taste. `scripts/lib/design-quality.mjs` holds the checks:
 
 | Rules | What is read |
 |---|---|

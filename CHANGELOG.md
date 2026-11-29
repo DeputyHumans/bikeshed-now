@@ -11,6 +11,14 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Built-in designs in ten families.** Design systems ▸ Built in now holds ten folders instead of Calm and Vibrant, each a kind of look: Quiet and classic; Editorial and print; Tech and product; Bold and loud; Warm and crafted; Luxe and fashion; Playful; Retro and period; Nature; Experimental.
+- **The ten existing designs reworked to the design rules.** Each states its purpose, temperament, stance and calling card, and records its decisions. Each carries the words its page shows documents saying, has a real italic, and passes the quality check, which now runs in `verify`. Changed faces:
+  - Classic: Hanken Grotesk;
+  - Editorial: Libre Caslon Display;
+  - Nightglow: Sora and Funnel Sans, with a green aurora in place of a violet gradient;
+  - Earthen: Rosario;
+  - Bikeshed: an Inter italic.
+- **A brand band for covers.** Designs gain a colour pair, `band` and `on-band`, for the band that covers, title slides and mastheads are drawn on, apart from the primary. By night it stays the day's deep band with light words, unless a design says otherwise. Before, a dark cover had to turn pale, because a dark scheme's primary is light so it can read as a link. The design page, the deck kit and the templates that draw a band use it.
 - **A design picker for hundreds of designs.** Design…, Folder design… and the Use panel open on what they suggest: what the page wears, its folder's design, and the designs applied last. Beside the cards, Recent, Your team, Yours, Everything and each Built in folder say how many they hold. A search covers names, purposes and folders, and chips narrow by light or dark, colour, type and energy. Cards come 25 at a time as the list scrolls. Hovering a card previews it, and a design not seen yet appears at once, its stylesheet swapped into the page already in hand. Applying a design says "Now wearing …" with an Undo, which puts the old one back as a new version.
 - **Finding a design among hundreds, on the server.** When a design system is published, it now carries:
   - **facets** derived from its own tokens: the ground it is drawn on, its main colour's hue band, its headings' kind of face, and how loud it is (from its Stance, else its colour);
@@ -42,6 +50,22 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Instructions for agents.** A document, template or design system can carry an `AGENTS.md`. `get_document` hands it out first, before anything else, and a version whose `AGENTS.md` holds what looks like a credential is refused.
 
 ### Fixed
+- **The design page:**
+  - A calm design opens on its paper, with its rule and ornament under its name, rather than on a slab of colour.
+  - A pattern fades out under the words.
+  - A figure is set lining and proportional, padded only for a glow.
+  - A card's border gives way where its shadow already draws an edge.
+  - A system font is named as a person would call it.
+- **The invoice:**
+  - No pattern under the amount due.
+  - Ids and dates are never broken across lines.
+- **The deck kit:**
+  - A section slide is on paper, with the band's bar and the design's ornament, so it never melts into the page behind it.
+  - A slide with no shadow has an edge.
+  - A count on a chart's axis is never halved into a fraction.
+  - The legend lies in a row.
+  - One striking figure can have a slide of its own.
+  - Every slide but the first and last carries the logo at its foot.
 
 - **A "Make private after" date can be typed.** Typing its year, the field sent a date in year 2 at the first digit, the server refused it, and the field emptied before the year was finished. It now waits until the date is in the future; the calendar picker worked all along.
 - **An operator publish keeps a public folder's reach.** `scripts/publish.mjs` deleted the public row of a document that is public only through its folder, so its next version was out of reach of readers outside the folder until something else rewrote it. The row now follows the new version.

@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Riverside Community Clinic",
+  "tagline": "Doctors, nurses and a pharmacy on Mill Street, open six days a week.",
+  "headline": "Flu vaccines start on October 6",
+  "paragraph": "You can get a flu vaccine at the clinic from October 6. It takes about 10 minutes. Book a time by phone on 555-0142, or ask at the front desk. Bring your clinic card. If you are 65 or over, the vaccine is free.",
+  "quote": "Bring your clinic card. If you do not have one, we will make one for you on the day.",
+  "figure": "$85.00",
+  "figureLabel": "To pay by November 28",
+  "cta": "Book a flu vaccine",
+  "items": [
+    { "label": "Appointment, 20 minutes", "amount": "$45.00" },
+    { "label": "Blood test", "amount": "$30.00" },
+    { "label": "Prescription, 1 month", "amount": "$10.00" }
+  ],
+  "total": "$85.00"
+}

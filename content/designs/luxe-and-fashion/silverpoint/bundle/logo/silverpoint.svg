@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Silverpoint's sample logo: a point inside a ring, a hairline circle round a graphite lozenge, the mark a silver stylus leaves.
+       No letters, so it never contradicts a document's own name. For the ivory ground. -->
+  <circle cx="24" cy="24" r="18.5" fill="none" stroke="#3b3d43" stroke-width="1.4"/>
+  <circle cx="24" cy="24" r="15" fill="none" stroke="#a2a5aa" stroke-width="0.6"/>
+  <path d="M24 13.5L29.2 24L24 34.5L18.8 24Z" fill="#3b3d43"/>
+</svg>

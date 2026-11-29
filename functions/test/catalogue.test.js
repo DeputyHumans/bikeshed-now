@@ -18,8 +18,9 @@ const ROOT = join(__dirname, "..", "..");
 const DESIGNS = join(ROOT, "content", "designs");
 const TEMPLATES = join(ROOT, "content", "templates");
 // Each category is a folder of the platform tree, named by its folder.json (SPEC §26).
-const CATEGORIES = ["Sell and bill", "Raise and report", "Plan and decide", "Run the team", "Share and present", "Career"];
-const categoryDirs = (root) => readdirSync(root).map((c) => join(root, c)).filter((c) => existsSync(join(c, "folder.json")));
+// Categories nest: Pitch and present holds Fundraising and Sales (scripts/lib/catalogue-tree.mjs).
+const categoryDirs = (root) =>
+  readdirSync(root).map((c) => join(root, c)).filter((c) => existsSync(join(c, "folder.json"))).flatMap((c) => [c, ...categoryDirs(c)]);
 const folderName = (dir) => JSON.parse(readFileSync(join(dir, "..", "folder.json"), "utf8")).name;
 
 const walk = (dir) =>
@@ -36,11 +37,24 @@ const vocabulary = new Set(
   vocabularyDeclarations(deriveVocabulary({ colors: new Map(), typography: new Map(), rounded: new Map(), spacing: new Map(), components: new Map(), symbolTable: new Map() })).map(([n]) => n),
 );
 
-test("there are ten built-in design systems, and each compiles with no error and no warning", async () => {
-  const slugs = (dirs) => dirs.map((d) => manifestOf(d).slug).sort();
-  assert.deepEqual(slugs(designDirs.filter((d) => folderName(d) === "Calm")), ["design-accessible", "design-bikeshed", "design-classic", "design-editorial", "design-plain", "design-technical"]);
-  assert.deepEqual(slugs(designDirs.filter((d) => folderName(d) === "Vibrant")), ["design-broadside", "design-earthen", "design-nightglow", "design-silverpoint"]);
-  assert.equal(designDirs.length, 10);
+test("every built-in category is a named folder that holds something, named once", () => {
+  for (const root of [DESIGNS, TEMPLATES]) {
+    const dirs = categoryDirs(root);
+    const names = dirs.map((d) => JSON.parse(readFileSync(join(d, "folder.json"), "utf8")).name);
+    assert.ok(names.every((n) => typeof n === "string" && n.trim() && n.length <= 120), names.join(", "));
+    assert.equal(new Set(names).size, names.length, `a category name is used twice: ${names.join(", ")}`);
+    for (const d of dirs) assert.ok(readdirSync(d).some((n) => existsSync(join(d, n, "manifest.json")) || existsSync(join(d, n, "folder.json"))), `${relative(ROOT, d)} is empty`);
+  }
+  // Every directory under a space is a category; nothing sits loose beside them.
+  for (const root of [DESIGNS, TEMPLATES]) {
+    for (const n of readdirSync(root)) assert.ok(existsSync(join(root, n, "folder.json")), `${relative(ROOT, join(root, n))} has no folder.json`);
+  }
+});
+
+test("every built-in design system compiles with no error and no warning, and its slug is used once", async () => {
+  const slugs = designDirs.map((d) => manifestOf(d).slug);
+  assert.equal(new Set(slugs).size, slugs.length);
+  assert.ok(designDirs.length >= 10, `${designDirs.length} designs`);
   for (const dir of designDirs) {
     const m = manifestOf(dir);
     assert.equal(m.kind, "design", m.slug);
@@ -54,7 +68,7 @@ test("there are ten built-in design systems, and each compiles with no error and
 
 test("the Bikeshed design is the app's own palette", () => {
   // A design that drifted from the app's tokens would dress documents in a Bikeshed that is not.
-  const source = readFileSync(join(DESIGNS, "calm", "bikeshed", "bundle", "DESIGN.md"), "utf8");
+  const source = readFileSync(join(DESIGNS, "quiet-and-classic", "bikeshed", "bundle", "DESIGN.md"), "utf8");
   const tokens = readFileSync(join(ROOT, "app", "src", "brand", "tokens.ts"), "utf8");
   const token = (name) => new RegExp(`\\b${name}: "([^"]+)"`).exec(tokens)[1];
   const colour = (role) => new RegExp(`^  ${role}: "([^"]+)"`, "m").exec(source)[1].toLowerCase();
@@ -68,7 +82,7 @@ test("the Bikeshed design is the app's own palette", () => {
 });
 
 test("the Bikeshed design's mark reaches every document it dresses, as --logo", async () => {
-  const dir = join(DESIGNS, "calm", "bikeshed");
+  const dir = join(DESIGNS, "quiet-and-classic", "bikeshed");
   const made = await compileDesignBundle({ files: bundleOf(dir), fallbackTitle: "Bikeshed" });
   const mark = readFileSync(join(dir, "bundle", "logo", "bikeshed-mark.svg"));
   const copied = made.compiled.output.find((f) => f.rel === "_design/graphics/logo/bikeshed-mark.svg");
@@ -108,7 +122,7 @@ test("every built-in template meets the bar", () => {
     const where = relative(ROOT, dir);
     assert.equal(m.kind, "template", where);
     assert.ok(!("builtin" in m) && !("category" in m), `${where}: a built-in is where it is filed, not a field`);
-    assert.ok(CATEGORIES.includes(folderName(dir)), `${where}: folder ${folderName(dir)}`);
+    assert.ok(folderName(dir).trim(), `${where}: a category with no name`);
     assert.ok(designs.has(m.design), `${where}: design ${m.design}`);
     assert.ok(typeof m.description === "string" && m.description.length > 20, `${where}: description`);
     const files = bundleOf(dir);
