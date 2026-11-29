@@ -24,7 +24,7 @@ import {
 } from "../lib/acl";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish";
-import { compileUpload } from "../lib/design/bundle";
+import { compileUpload, designResult } from "../lib/design/bundle";
 import { handleDesign } from "./design";
 import { handleTemplate } from "./template";
 import { designForNew } from "../lib/design/restyle";
@@ -497,6 +497,8 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     ...told,
     ...(dressed.binding ? { design: dressed.binding } : {}),
     ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
+    // A design system says how its checks came out, as an update and publish_document do (§25).
+    ...designResult(compiled),
     ...(dressed.missing ? { designMissing: dressed.missing } : {}),
   });
 });

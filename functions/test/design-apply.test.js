@@ -285,6 +285,21 @@ test("every write names the instructions for agents it was made with", async () 
   assert.equal(plain.instructions, undefined, "a document with none names none");
 });
 
+test("a design system uploaded as a new document says how its checks came out, as publish_document does", async () => {
+  // The CLI publishes through POST /publish; without its checks a first design's warnings reached nobody.
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const w = world();
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const body = Buffer.from(ACME);
+  const res = await withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () =>
+    invoke(createDoc, { headers: { cookie: "__session=o", "content-type": "application/octet-stream" }, query: { filename: "DESIGN.md", title: "Acme" }, rawBody: body, body })));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.checks?.errors, 0, JSON.stringify(res.body));
+  assert.equal(typeof res.body.checks?.warnings, "number");
+  assert.ok(Array.isArray(res.body.checks?.findings));
+});
+
 test("a design system wears no design, and a restyle is sent alone", async () => {
   const w = await withAcme();
   await assert.rejects(w.call("update_document", { id: "acme", design: "acme" }), /always shown in itself/);
