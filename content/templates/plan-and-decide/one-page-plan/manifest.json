@@ -1,0 +1,10 @@
+{
+  "title": "One-page plan",
+  "slug": "template-one-page-plan",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "earthen",
+  "description": "For founders and the people they test an idea with, before money is spent on it: the problem, who has it, the offer, why now, how people will find it, the money with its break-even, the measures, the risks and the next 90 days, on one landscape page."
+}

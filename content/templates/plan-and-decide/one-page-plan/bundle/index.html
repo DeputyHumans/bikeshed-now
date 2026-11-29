@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tilth &amp; Tool: one-page plan</title>
+<meta name="description" content="For founders and the people they test an idea with, before money is spent on it: the problem, who has it, the offer, why now, how people will find it, the money with its break-even, the measures, the risks and the next 90 days, on one landscape page.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter, landscape. For A4, make the next line: @page { size: A4 landscape; margin: 0; } :root { --page-width: 297mm; --page-height: 210mm; } */
+  @page { size: letter landscape; margin: 0; } :root { --page-width: 11in; --page-height: 8.5in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, p, ul, ol, dl, dd, table, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a landscape page on a backdrop on screen, the page itself on paper. Its padding is the margin. */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.6in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  /* The venture, its one line, and whose plan it is */
+  #venture { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--spacing-lg); padding-bottom: var(--spacing-md); border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .brand-logo { display: block; width: 2.5rem; height: 2.5rem; margin-bottom: var(--spacing-xs); background: var(--logo, none) left center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); }
+  .what { margin-top: var(--spacing-xs); max-width: 42rem; color: var(--color-on-surface-variant); }
+  .facts { flex: none; display: grid; grid-template-columns: auto auto; gap: 0 var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .facts dt { color: var(--color-on-surface-variant); }
+
+  /* The plan: nine parts in reading order, grouped by space and a rule above each, not boxed */
+  .plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md) var(--spacing-lg); padding-top: var(--spacing-md); }
+  .part { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  h2 { display: flex; align-items: baseline; gap: var(--spacing-xs); margin-bottom: var(--spacing-xs); font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); color: var(--color-primary); }
+  .n { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+  .part ul, .part ol { padding-left: 1.1em; }
+  .part li + li { margin-top: var(--spacing-xs); }
+  .part p + p, .part p + ul, .part ul + p, .part blockquote + blockquote, .part p + blockquote { margin-top: var(--spacing-xs); }
+  .num { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+  /* Their words, kept apart from ours */
+  blockquote { padding-left: var(--spacing-sm); border-left: 2px solid var(--color-tertiary); color: var(--color-on-surface-variant); }
+
+  /* The offer is the one thing to read first: the brand's band, its words in the band's own ink */
+  #offer { padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md); border-top: 0; border-radius: var(--radius-md); background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+  #offer h2, #offer .n { color: var(--color-on-band); }
+  .promise { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+
+  /* The money: what it costs, what it earns, and the sum that joins them */
+  .money { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
+  .money th, .money td { padding: 1px 0; text-align: left; font: inherit; letter-spacing: inherit; vertical-align: top; }
+  .money td { padding-left: var(--spacing-sm); text-align: right; white-space: nowrap; }
+  .money thead th { padding-top: var(--spacing-xs); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .money .total th, .money .total td { padding-top: 2px; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); font-weight: bold; }
+  .sum { margin-top: var(--spacing-xs); padding: var(--spacing-xs) var(--spacing-sm); background: var(--color-surface-variant); border-radius: var(--radius-sm); }
+  .money-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-md); }
+
+  /* The next 90 days: one step a month */
+  .part .months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-sm); padding: 0; list-style: none; }
+  .months li + li { margin-top: 0; }
+  .months b { display: block; }
+
+  #assumptions { margin-top: var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* The plan's own grid, on a wide screen and on paper: twelve columns, three rows of unequal parts */
+  @media screen and (min-width: 901px), print {
+    .plan { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    #problem   { grid-column: 1 / 5; }
+    #who       { grid-column: 5 / 9; }
+    #offer     { grid-column: 9 / 13; }
+    #why-now   { grid-column: 1 / 4; }
+    #find-us   { grid-column: 4 / 7; }
+    #money     { grid-column: 7 / 13; }
+    #know      { grid-column: 1 / 4; }
+    #risks     { grid-column: 4 / 7; }
+    #next-90   { grid-column: 7 / 13; }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 11.4in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  /* Tablets and phones: one part under another, in reading order */
+  @media screen and (max-width: 900px) {
+    #offer { order: -1; }
+  }
+  @media screen and (max-width: 560px) {
+    #venture { flex-direction: column; align-items: flex-start; }
+    #offer { order: 0; }
+    .money-cols, .part .months { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* Paper: the sheet is the page, one landscape page, in the design's print sizes */
+  @media print {
+    body { background: none; }
+    .sheet { display: flex; flex-direction: column; margin: 0; width: var(--page-width); height: calc(var(--page-height) - 0.02in); min-height: 0; padding: 0.5in 0.55in; background: none; box-shadow: none; overflow: hidden; }
+    .plan { flex: 1; align-content: space-between; gap: 0.12in 0.25in; padding-top: 0.12in; }
+    a { color: inherit; text-decoration: none; }
+    .brand-logo { width: 1.75rem; height: 1.75rem; }
+    h1 { font: var(--type-headline-md); }
+    #venture { padding-bottom: 0.1in; }
+    .what { font: var(--type-body-sm); }
+    .part { padding-top: 0.06in; font: var(--type-body-sm); font-size: max(var(--text-body-sm), 8pt); line-height: var(--leading-label-md); }
+    #offer { padding: 0.06in 0.12in 0.1in; }
+    .part li + li { margin-top: 0.02in; }
+    .promise { font: var(--type-title-md); }
+    .part { break-inside: avoid; }
+    #assumptions { margin-top: 0.06in; font-size: max(var(--text-body-sm), 8pt); }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="venture">
+    <div>
+      <span class="brand-logo" role="img" aria-label="Tilth &amp; Tool logo"></span>
+      <h1>Tilth &amp; Tool: one-page plan</h1>
+      <p class="what">A tool library for community gardens: lockable boxes of shared tools at each garden, booked by text, kept sharp by us.</p>
+    </div>
+    <dl class="facts">
+      <dt>Version</dt><dd>2</dd>
+      <dt>Dated</dt><dd>December 1, 2026</dd>
+      <dt>By</dt><dd>Ama Owusu, Lars Eriksen</dd>
+    </dl>
+  </header>
+
+  <div class="plan">
+    <section class="part" id="problem">
+      <h2><span class="n">1</span>The problem we have seen</h2>
+      <p>Plot holders need some tools only a few times a year: a rotavator in spring, a hedge trimmer in autumn. Most plots have no shed, so tools travel by bus or stay at home, and buying one of each costs more than a year's plot rent.</p>
+      <p>Today they hire by the day from a hardware store a drive away, borrow from a neighbour when one is there, or dig by hand.</p>
+    </section>
+
+    <section class="part" id="who">
+      <h2><span class="n">2</span>Who has it, in their words</h2>
+      <p>Plot holders at community gardens with no shed of their own. We spoke to 14 at the three east-side gardens in October 2026.</p>
+      <blockquote>[A plot holder's words about getting tools to the plot, from the October conversations, with their permission]</blockquote>
+      <blockquote>[A garden committee member's words about tool sharing today, with their permission]</blockquote>
+    </section>
+
+    <section class="part" id="offer">
+      <h2><span class="n">3</span>What we will offer</h2>
+      <p class="promise">The tool you need is at your plot on Saturday morning, sharp, for $6 a month.</p>
+      <p>A box of 24 tools at each garden. Book by text and the box code comes back; we clean and sharpen every tool on Mondays.</p>
+    </section>
+
+    <section class="part" id="why-now">
+      <h2><span class="n">4</span>Why now</h2>
+      <ul>
+        <li>The three east-side gardens added 40 plots this year and no sheds.</li>
+        <li>The nearest hardware store stopped hiring tools in August 2026.</li>
+      </ul>
+    </section>
+
+    <section class="part" id="find-us">
+      <h2><span class="n">5</span>How they will find us</h2>
+      <ul>
+        <li>Garden committee meetings</li>
+        <li>The notice board at each gate</li>
+        <li>The Eastgate repair day we have run since 2023</li>
+        <li>Members telling their neighbours</li>
+      </ul>
+    </section>
+
+    <section class="part" id="money">
+      <h2><span class="n">6</span>What it costs and what it earns</h2>
+      <div class="money-cols">
+        <table class="money">
+          <thead><tr><th scope="col">Costs each month</th><th scope="col"><span class="num">$</span></th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Repairer, 15 hours a week</th><td>1,560</td></tr>
+            <tr><th scope="row">Van, fuel and insurance</th><td>640</td></tr>
+            <tr><th scope="row">Texting and booking</th><td>90</td></tr>
+            <tr class="total"><th scope="row">Each month</th><td>2,290</td></tr>
+          </tbody>
+        </table>
+        <table class="money">
+          <thead><tr><th scope="col">Earns</th><th scope="col"><span class="num">$</span></th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Each plot, a month</th><td>6</td></tr>
+            <tr><th scope="row">Whole garden, up to 60 plots, a year</th><td>300</td></tr>
+            <tr><th scope="row">Sharpening a member's own tool</th><td>8</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="sum">To start: tools and a box for each garden, <span class="num">$4,200</span> × 3 gardens = <span class="num">$12,600</span> once. To break even: <span class="num">$2,290</span> ÷ <span class="num">$6</span> = <span class="num">382</span> paying plots, nearly three times the <span class="num">140</span> plots of the first three gardens.</p>
+    </section>
+
+    <section class="part" id="know">
+      <h2><span class="n">7</span>How we will know it works</h2>
+      <p>By March 31, 2027, at the three gardens:</p>
+      <ul>
+        <li>70 of the 140 plots signed up</li>
+        <li>Two bookings a member a month</li>
+        <li>No more than 2 of 24 tools out of use on a Saturday</li>
+        <li>6 in 10 members renew after three months</li>
+      </ul>
+    </section>
+
+    <section class="part" id="risks">
+      <h2><span class="n">8</span>The biggest risks</h2>
+      <ul>
+        <li><strong>Break-even is far off.</strong> Even if every plot joined, it would take nine gardens like these; at the half we aim for, about seventeen.</li>
+        <li><strong>Everyone wants the rotavator on the same Saturday.</strong></li>
+        <li><strong>Tools go missing.</strong> One code per booking shows who had the box last.</li>
+      </ul>
+    </section>
+
+    <section class="part" id="next-90">
+      <h2><span class="n">9</span>The next 90 days</h2>
+      <ol class="months">
+        <li><b>January</b>Boxes at the three gardens and booking by text live by Saturday, January 16, 2027.</li>
+        <li><b>February</b>Sign up members at each committee meeting and at the repair day on Saturday, February 13.</li>
+        <li><b>March</b>Count bookings, broken tools and renewals, and decide by Wednesday, March 31 whether to add six gardens.</li>
+      </ol>
+    </section>
+  </div>
+
+  <p id="assumptions">Every figure is our own estimate until the pilot ends on March 31, 2027.</p>
+
+</main>
+</body>
+</html>
