@@ -58,9 +58,17 @@ export async function ensurePlatformTree(db, { kind, owner, superadmins = [], ca
   const ownerEmail = normalizeEmail(owner);
   const grants = { ...EMPTY(), approvers: [...new Set(superadmins.map(normalizeEmail).filter((e) => e && e !== ownerEmail))].sort() };
   const root = await findOrMake(db, { name: 'Built in', kind, parent: null, owner: ownerEmail, grants, platform: true, timestamp, dry });
+  // A category is a name, or a path of names for one inside another; each is
+  // found or made under its parent, so a deeper one follows its parent's.
   const folders = new Map();
-  for (const name of categories) {
-    folders.set(name, await findOrMake(db, { name, kind, parent: root, owner: ownerEmail, grants: EMPTY(), platform: false, timestamp, dry }));
+  for (const category of categories) {
+    const path = Array.isArray(category) ? category : [category];
+    let parent = root;
+    for (let i = 0; i < path.length; i++) {
+      const key = path.slice(0, i + 1).join(' ▸ ');
+      if (!folders.has(key)) folders.set(key, await findOrMake(db, { name: path[i], kind, parent, owner: ownerEmail, grants: EMPTY(), platform: false, timestamp, dry }));
+      parent = folders.get(key);
+    }
   }
   return { root, folders };
 }

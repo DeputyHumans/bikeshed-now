@@ -154,7 +154,7 @@ test("downloads come from the library's emitters", async () => {
 });
 
 test("seven documents worn in the design, each a frame of its own, saying the design's own words", async () => {
-  const words = { business: "Harbor & Pine", tagline: "Bread for the week, baked at four.", headline: "Fresh on Friday", paragraph: "Every loaf on the list is baked the morning it ships.", quote: "Order by Wednesday noon.", figure: "$842.50", figureLabel: "Due March 14", cta: "Order for Friday", items: [{ label: "Sourdough, 12 loaves", amount: "96.00" }], total: "96.00" };
+  const words = { $comment: "SPDX-License-Identifier: Apache-2.0", business: "Harbor & Pine", tagline: "Bread for the week, baked at four.", headline: "Fresh on Friday", paragraph: "Every loaf on the list is baked the morning it ships.", quote: "Order by Wednesday noon.", figure: "$842.50", figureLabel: "Due March 14", cta: "Order for Friday", items: [{ label: "Sourdough, 12 loaves", amount: "96.00" }], total: "96.00" };
   const { compiled, html } = await preview({ "specimen.json": JSON.stringify(words) });
   assert.deepEqual(compiled.findings.filter((f) => f.rule === "bikeshed/specimen"), []);
   for (const id of ["landing", "social", "page", "slide", "invoice", "phone", "newsletter"]) assert.match(html, new RegExp(`<figure id="in-use-${id}" class="use use-${id}">`), id);

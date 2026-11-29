@@ -110,6 +110,8 @@ export function readSpecimen(source: string | undefined): { specimen: Specimen; 
   const problems: string[] = [];
   const out: Specimen = { ...NEUTRAL_SPECIMEN, items: [...NEUTRAL_SPECIMEN.items] };
   for (const key of Object.keys(given)) {
+    // `$comment` and its like carry what JSON has no comments for, such as the licence line.
+    if (key.startsWith("$")) continue;
     if (key !== "items" && !(key in LIMITS)) problems.push(`${key} is not a specimen field (${[...Object.keys(LIMITS), "items"].join(", ")})`);
   }
   for (const [key, max] of Object.entries(LIMITS) as Array<[keyof typeof LIMITS, number]>) {

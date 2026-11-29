@@ -11,7 +11,7 @@ For Riley Chen, who joins Halcyra's support team on Monday, January 4, 2027, and
 
 ## Welcome
 
-Riley, we are glad you are joining us. Halcyra makes appointment software for physiotherapy clinics, and support is where clinics find out whether we are any good. You will spend your first weeks learning how clinics use Halcyra and answering real emails with someone beside you, and by March you will own a part of the help centre. Nothing here is a test: if something is unclear, that is the plan's fault, and I would like to hear about it. — Jules
+Riley, we are glad you are joining us. Halcyra makes appointment software for physiotherapy clinics, and support is where clinics find out whether we are any good. You will spend your first weeks learning how clinics use Halcyra and answering real emails with someone beside you, and by March you will own a part of the help centre. Nothing here is a test: if something is unclear, that is the plan's fault, and I would like to hear about it. Jules
 
 ## Before day one
 

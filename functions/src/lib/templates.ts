@@ -13,7 +13,7 @@ import { designForNew } from "./design/restyle";
 import { commitDraft, type CommitOutcome } from "./draft";
 import { kindOf, persistDocMembership, resolveFolderTarget } from "./folders";
 import { escapeText } from "./html";
-import { AGENTS_FILE } from "./instructions";
+import { AGENTS_FILE, METHOD_FILE } from "./instructions";
 import { linkProofFor } from "./linkgrant";
 import { compileOverlay, pagePath, publishNewDocument, type BaseBundle, type PublishResult } from "./publish";
 import { loadReadAccess } from "./reach";
@@ -154,8 +154,9 @@ export async function useTemplate(args: {
   const agents = sentAgents ? null : templateAgents ? workingPart(templateAgents) : null;
 
   // The template's files are carried, by name; its page, its instructions and its
-  // design are what the new document gets its own of.
-  const carried = tpl.files.filter((f) => f.rel !== at && f.rel !== AGENTS_FILE && !f.rel.startsWith(`${DESIGN_DIR}/`) && !(tpl.format === "markdown" && f.rel === tpl.entry));
+  // design are what the new document gets its own of, and its method is the
+  // template's: how a document is made from it, not part of one.
+  const carried = tpl.files.filter((f) => f.rel !== at && f.rel !== AGENTS_FILE && f.rel !== METHOD_FILE && !f.rel.startsWith(`${DESIGN_DIR}/`) && !(tpl.format === "markdown" && f.rel === tpl.entry));
   const base: BaseBundle = {
     entry: tpl.entry,
     format: tpl.format,

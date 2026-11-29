@@ -38,7 +38,7 @@ In 8 of the 11 interviews with clinics that left, they described running their o
 
 > We ran the paper book and Halcyra side by side for three weeks, and the paper book won.
 
-— owner of a clinic with two practitioners, which left on day 41
+From the owner of a clinic with two practitioners, which left on day 41
 
 ### 2. Clinics that never turned on reminders left more often
 
@@ -48,7 +48,7 @@ In 6 of the 11 interviews with clinics that left, they said no-shows had not imp
 
 > I thought the texts went out automatically. Nobody told us there was a switch.
 
-— front-desk lead at a clinic with four practitioners, which left on day 63
+From the front-desk lead at a clinic with four practitioners, which left on day 63
 
 ### 3. Clinics with mostly part-time practitioners left nearly twice as often
 
@@ -63,7 +63,7 @@ Source: practitioners' contracted hours in the product database.
 
 > We pay the same for someone in on Tuesdays as for someone in all week.
 
-— owner of a clinic with five practitioners, three part-time, which left on day 77
+From the owner of a clinic with five practitioners, three part-time, which left on day 77
 
 ### 4. Most clinics that left never asked us for help
 

@@ -55,3 +55,18 @@ test('a dry run writes nothing', async () => {
   assert.equal([...store.keys()].length, 0);
   assert.ok(plan.root.made && plan.folders.get('Career').made);
 });
+
+test('a category inside another is made under it, once, and found again by its path', async () => {
+  const { db } = fakeFirestore({}, { FieldValue });
+  const paths = [['Pitch and present', 'Fundraising'], ['Pitch and present', 'Sales'], ['Career']];
+  const first = await ensurePlatformTree(db, { kind: 'template', owner: OWNER, categories: paths });
+  const parent = first.folders.get('Pitch and present');
+  const fundraising = first.folders.get('Pitch and present ▸ Fundraising');
+  assert.ok(parent && fundraising && first.folders.get('Pitch and present ▸ Sales'));
+  assert.equal(fundraising.data.parentId, parent.id);
+  assert.deepEqual(fundraising.data.ancestors, [first.root.id, parent.id]);
+  assert.equal([...first.folders.values()].filter((f) => f.made).length, 4, 'Pitch and present is made once for both of its children');
+  const again = await ensurePlatformTree(db, { kind: 'template', owner: OWNER, categories: paths });
+  assert.ok([...again.folders.values()].every((f) => !f.made));
+  assert.equal(again.folders.get('Pitch and present ▸ Fundraising').id, fundraising.id);
+});

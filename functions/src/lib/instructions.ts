@@ -5,6 +5,14 @@ import { isStoredLayout, versionObjectKey, type StoredVersionFields } from "./st
 
 export const AGENTS_FILE = "AGENTS.md";
 
+/**
+ * A template's method: how an agent makes a document from it, when that is
+ * more than AGENTS.md's short making part can hold (how to read a meeting's
+ * transcript, what counts as evidence). It stays with the template, which an
+ * agent reads while making; the document made is not given a copy (SPEC §26).
+ */
+export const METHOD_FILE = "METHOD.md";
+
 /** The most of an AGENTS.md handed out at once: it is meant to be short, and is never paged. */
 export const INSTRUCTIONS_LIMIT = 20_000;
 

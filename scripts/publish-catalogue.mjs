@@ -18,12 +18,13 @@
  * nobody but the owner and the superadmins named with --superadmins sees them.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
 import { REPO_ROOT, FieldValue, getDb, getProjectId, closeAdmin } from "./lib/firebase.mjs";
 import { parse, splitList, fail } from "./lib/args.mjs";
 import { ensurePlatformTree } from "./lib/platform-tree.mjs";
+import { catalogueCategories } from "./lib/catalogue-tree.mjs";
 
 const USAGE = `publish-catalogue.mjs — publish the built-in design systems and templates into their platform folders
 
@@ -56,17 +57,9 @@ const passed = [
   ...(dry ? ["--dry-run"] : []),
 ];
 
-/** content/<space>/<category>/ folders, each with folder.json and its items. */
+/** content/<space>/ categories at any depth, each with its folder.json and items (lib/catalogue-tree.mjs). */
 function categoriesOf(space) {
-  const root = join(REPO_ROOT, "content", space);
-  if (!existsSync(root)) return [];
-  return readdirSync(root).sort()
-    .map((c) => join(root, c))
-    .filter((dir) => statSync(dir).isDirectory() && existsSync(join(dir, "folder.json")))
-    .map((dir) => ({
-      name: JSON.parse(readFileSync(join(dir, "folder.json"), "utf8")).name,
-      items: readdirSync(dir).sort().map((n) => join(dir, n)).filter((d) => existsSync(join(d, "manifest.json"))),
-    }));
+  return catalogueCategories(join(REPO_ROOT, "content"), space);
 }
 
 const spaces = [
@@ -82,13 +75,13 @@ for (const { space, kind, noun } of spaces) {
   const categories = categoriesOf(space);
   if (!categories.length) continue;
   const tree = dry
-    ? { root: { id: "(Built in)", made: true }, folders: new Map(categories.map((c) => [c.name, { id: `(${c.name})`, made: true }])) }
-    : await ensurePlatformTree(db, { kind, owner: values.owner, superadmins, categories: categories.map((c) => c.name), timestamp: FieldValue.serverTimestamp() });
+    ? { root: { id: "(Built in)", made: true }, folders: new Map(categories.map((c) => [c.key, { id: `(${c.key})`, made: true }])) }
+    : await ensurePlatformTree(db, { kind, owner: values.owner, superadmins, categories: categories.map((c) => c.path), timestamp: FieldValue.serverTimestamp() });
   console.log(`\n${noun} ▸ Built in: ${tree.root.made ? (dry ? "would be made" : "made") : "found"} (${tree.root.id})`);
   made.push({ noun, id: tree.root.id });
   for (const category of categories) {
-    const folder = tree.folders.get(category.name);
-    console.log(`  ${category.name}: ${folder.made ? (dry ? "would be made" : "made") : "found"} (${folder.id})`);
+    const folder = tree.folders.get(category.key);
+    console.log(`  ${category.key}: ${folder.made ? (dry ? "would be made" : "made") : "found"} (${folder.id})`);
     for (const dir of category.items) {
       const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts", "publish.mjs"), "--from", dir, "--folder", folder.id, ...passed], { stdio: "inherit" });
       if (run.status !== 0) failed.push(relative(REPO_ROOT, dir));

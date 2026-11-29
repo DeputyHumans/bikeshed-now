@@ -163,6 +163,16 @@ test("a template used with content makes a document of its files, its page in pl
   assert.deepEqual(w.store.get(`users/${OWNER.uid}`).templatesUsed, ["invoice"]);
 });
 
+test("a template's METHOD.md stays with the template: an agent reads it there, and the document made gets no copy", async () => {
+  const w = world();
+  const method = "# Method\n\nRead the transcript twice. Quote only what was said, with its timestamp.\n";
+  await w.call("publish_document", { title: "Deep notes", kind: "template", format: "html", folder: "sales", content: PAGE, id: "deep-notes", files: [{ path: "AGENTS.md", content: AGENTS }, { path: "METHOD.md", content: method }, { path: "notes.css", content: "p { margin: 0; }" }] });
+  assert.equal(w.text("deep-notes", "METHOD.md"), method, "the template keeps its method");
+  const made = await w.call("publish_document", { title: "Notes, March 3", template: "deep-notes", content: PAGE, folder: "clients" });
+  assert.equal(w.text(made.docId, "METHOD.md"), null, "the document made carries no method");
+  assert.equal(w.text(made.docId, "notes.css"), "p { margin: 0; }", "other files are carried as before");
+});
+
 test("a template used without content is a copy only its owner can open, which takes no comments and no sharing", async () => {
   const w = await withTemplate();
   const made = await w.call("publish_document", { title: "INV-2026-016", template: "invoice", folder: "clients" });

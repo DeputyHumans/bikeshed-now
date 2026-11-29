@@ -19,6 +19,8 @@
  */
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { IMAGE_BUDGET, IMAGE_FILE, imageProblems } from "./lib/images.mjs";
+import { catalogueCategories, strays } from "./lib/catalogue-tree.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +28,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = join(ROOT, "content");
 
 const problems = [];
+let imageBytes = 0;
 const check = (ok, message) => {
   if (!ok) problems.push(message);
 };
@@ -59,8 +62,8 @@ function checkUniversal(name, file, text) {
     );
   }
   check(
-    !/data:image|\.(?:png|jpe?g|gif|webp)"/.test(text),
-    `${where}: a raster image. Samples use inline SVG so they scale, print and recolour.`,
+    !/data:image/.test(text),
+    `${where}: an image inlined as data:. A picture is a file of the bundle, referenced by a relative path, stored once (lib/images.mjs).`,
   );
   check(
     text.includes("SPDX-License-Identifier: Apache-2.0"),
@@ -251,11 +254,22 @@ for (const name of readdirSync(CONTENT)) {
   }
 
   let combined = "";
+  const images = [];
+  const pages = [];
   for (const file of readdirSync(bundle)) {
+    if (IMAGE_FILE.test(file)) {
+      images.push({ rel: file, data: readFileSync(join(bundle, file)) });
+      continue;
+    }
     const text = readFileSync(join(bundle, file), "utf8");
     checkUniversal(name, file, text);
+    if (/\.html?$/i.test(file)) pages.push({ rel: file, text });
     combined += text;
   }
+  const credits = existsSync(join(bundle, "CREDITS.md")) ? readFileSync(join(bundle, "CREDITS.md"), "utf8") : null;
+  const sampleImages = imageProblems({ item: name, files: images, credits, pages, budget: IMAGE_BUDGET.sample });
+  for (const problem of sampleImages.problems) check(false, problem);
+  imageBytes += sampleImages.bytes;
 
   const expect = EXPECTATIONS[name];
   if (expect) {
@@ -271,40 +285,54 @@ for (const name of readdirSync(CONTENT)) {
  * manifest never says so itself.
  * They are published to every account, so they are held to what every sample
  * is held to, file by file at any depth: nothing fetched from another site,
- * no raster image, an SPDX line. A font and its licence are binary or upstream
+ * no image inlined as data:, an SPDX line; and every picture a file of the
+ * bundle that lib/images.mjs passes (sized, without camera metadata,
+ * credited, within budget). Categories nest (lib/catalogue-tree.mjs). A font and its licence are binary or upstream
  * text, and are left to tools/build-font.py and NOTICE. The catalogue's own
  * bar, what a template must hold, is functions/test/catalogue.test.js.
  */
 const CATALOGUE_TEXT = /\.(?:html?|md|css|svg|json)$/i;
-const categories = ["designs", "templates"].flatMap((space) =>
-  existsSync(join(CONTENT, space)) ? readdirSync(join(CONTENT, space)).map((c) => join(space, c)) : [],
-);
-for (const category of categories) {
-  const named = join(CONTENT, category, "folder.json");
-  if (!existsSync(named)) {
-    check(false, `${category}: a category is a platform folder, named by its folder.json ({"name": "..."}).`);
-    continue;
-  }
-  const { name } = JSON.parse(readFileSync(named, "utf8"));
-  check(typeof name === "string" && name.trim().length > 0 && name.length <= 120, `${category}/folder.json: "name" must be a folder name.`);
-}
-const catalogue = categories
-  .filter((category) => existsSync(join(CONTENT, category, "folder.json")))
-  .flatMap((category) => readdirSync(join(CONTENT, category)).map((n) => join(category, n)))
-  .filter((item) => existsSync(join(CONTENT, item, "manifest.json")));
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)).map((f) => join(e.name, f)) : [e.name]));
-for (const item of catalogue) {
-  const manifest = JSON.parse(readFileSync(join(CONTENT, item, "manifest.json"), "utf8"));
-  for (const field of ["title", "slug", "entry", "owner", "kind"]) check(manifest[field], `${item}/manifest.json: missing "${field}".`);
-  check(!("builtin" in manifest) && !("category" in manifest), `${item}/manifest.json: "builtin" and "category" are gone: an item is built in by being filed in a platform folder.`);
-  check(/@example\.(com|org|net)$/.test(manifest.owner ?? ""), `${item}/manifest.json: owner must be an example.com address, never a real one.`);
-  const bundle = join(CONTENT, item, "bundle");
-  check(existsSync(join(bundle, manifest.entry ?? "")), `${item}: its entry, ${manifest.entry}, is not in its bundle.`);
-  for (const file of walk(bundle).filter((f) => CATALOGUE_TEXT.test(f))) {
-    checkUniversal(item, file, readFileSync(join(bundle, file), "utf8"));
+for (const space of ["designs", "templates"]) {
+  for (const stray of strays(CONTENT, space)) {
+    check(false, `${stray}: under a space, a directory is a category (with a folder.json naming it) or an item (with a manifest.json).`);
+  }
+  for (const category of catalogueCategories(CONTENT, space)) {
+    const where = category.dir.slice(CONTENT.length + 1);
+    const name = category.path[category.path.length - 1];
+    check(typeof name === "string" && name.trim().length > 0 && name.length <= 120, `${where}/folder.json: "name" must be a folder name.`);
+    for (const dir of category.items) {
+      const item = dir.slice(CONTENT.length + 1);
+      const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+      for (const field of ["title", "slug", "entry", "owner", "kind"]) check(manifest[field], `${item}/manifest.json: missing "${field}".`);
+      check(!("builtin" in manifest) && !("category" in manifest), `${item}/manifest.json: "builtin" and "category" are gone: an item is built in by being filed in a platform folder.`);
+      check(/@example\.(com|org|net)$/.test(manifest.owner ?? ""), `${item}/manifest.json: owner must be an example.com address, never a real one.`);
+      const bundle = join(dir, "bundle");
+      check(existsSync(join(bundle, manifest.entry ?? "")), `${item}: its entry, ${manifest.entry}, is not in its bundle.`);
+      const files = walk(bundle);
+      const pages = [];
+      for (const file of files.filter((f) => CATALOGUE_TEXT.test(f))) {
+        const text = readFileSync(join(bundle, file), "utf8");
+        checkUniversal(item, file, text);
+        if (/\.html?$/i.test(file)) pages.push({ rel: file, text });
+      }
+      const images = files.filter((f) => IMAGE_FILE.test(f) && !f.startsWith("fonts/")).map((rel) => ({ rel, data: readFileSync(join(bundle, rel)) }));
+      // A method is the template's: short enough to follow, and named by the making part that sends an agent to it.
+      if (existsSync(join(bundle, "METHOD.md"))) {
+        const lines = readFileSync(join(bundle, "METHOD.md"), "utf8").split("\n").length;
+        check(lines <= 200, `${item}/METHOD.md: ${lines} lines, over 200.`);
+        const agents = existsSync(join(bundle, "AGENTS.md")) ? readFileSync(join(bundle, "AGENTS.md"), "utf8") : "";
+        check(/## Making a document from this template[\s\S]*METHOD\.md/.test(agents), `${item}: has a METHOD.md its AGENTS.md making part never sends an agent to.`);
+      }
+      const credits = existsSync(join(bundle, "CREDITS.md")) ? readFileSync(join(bundle, "CREDITS.md"), "utf8") : null;
+      const checked = imageProblems({ item, files: images, credits, pages, budget: manifest.kind === "design" ? IMAGE_BUDGET.design : IMAGE_BUDGET.template });
+      for (const problem of checked.problems) check(false, problem);
+      imageBytes += checked.bytes;
+    }
   }
 }
+check(imageBytes <= IMAGE_BUDGET.total, `content: ${(imageBytes / 1048576).toFixed(1)} MB of images in all, over ${IMAGE_BUDGET.total / 1048576} MB`);
 
 if (problems.length > 0) {
   console.error(`sample content (${problems.length} problem(s)):`);

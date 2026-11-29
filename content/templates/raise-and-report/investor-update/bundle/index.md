@@ -60,4 +60,4 @@ Cash fell by $64,000 from $1,274,000 at the end of October, with no new money in
 
 To the three of you who introduced us to wholesalers in October: one of those introductions became Harvest Road Foods.
 
-— Ana
+Ana
