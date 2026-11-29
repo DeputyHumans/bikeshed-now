@@ -50,6 +50,8 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   assert.doesNotMatch(DECK_CSS.replace(/--u: 1cqh/, ""), /cq[hw]/, "every other size is a multiple of --u");
   // A pattern is drawn for the side its mask shows, the right, so it is anchored there and keeps off the title's words.
   assert.match(DECK_CSS, /\.slide-title::before \{[^}]*background-position: right top;[^}]*mask-image: linear-gradient\(100deg, transparent 0 45%/);
+  // The title's words sit at the slide's foot and run nearly its width, so the pattern keeps to the top right as well.
+  assert.match(DECK_CSS, /\.slide-title::before \{[^}]*mask-image: linear-gradient\(100deg[^;]*\), linear-gradient\(180deg, black 0 26%, transparent 46%\);[^}]*mask-composite: intersect;/);
   // Paper: one slide to a 13.333 × 7.5 in page, notes left off, nothing moving.
   assert.match(DECK_CSS, /@page \{ size: 13\.333in 7\.5in; margin: 0; \}/);
   const print = DECK_CSS.slice(DECK_CSS.indexOf("@media print"));

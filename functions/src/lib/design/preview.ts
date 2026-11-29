@@ -118,7 +118,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .invoice .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--color-outline); font: var(--type-body-sm); font-variant-numeric: lining-nums tabular-nums; }
 .invoice .row.total { border-bottom: 0; border-top: var(--rule-weight) var(--rule-style) var(--color-on-surface); font-weight: 700; }
 .social { aspect-ratio: 4 / 5; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; padding: 10%; color: var(--color-on-band); background-color: var(--color-band); background-image: var(--gradient-accent); }
-.social::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); background-position: right top; }
+.social::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); background-position: right top; -webkit-mask-image: linear-gradient(90deg, transparent 0 25%, black 55%), linear-gradient(180deg, black 0 16%, transparent 34%); mask-image: linear-gradient(90deg, transparent 0 25%, black 55%), linear-gradient(180deg, black 0 16%, transparent 34%); -webkit-mask-composite: source-in; mask-composite: intersect; }
 .social .big { font: var(--type-headline-md); font-size: 9.5cqw; line-height: 1.05; letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case); margin: 0; }
 .social .small { font: var(--type-label-md); margin: 0; }
 .phone { aspect-ratio: 9 / 19.5; max-width: 240px; width: 100%; margin: 0 auto; border-radius: 28px; padding: 18px 12px; display: flex; flex-direction: column; gap: 10px; }

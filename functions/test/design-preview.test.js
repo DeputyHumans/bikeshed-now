@@ -120,6 +120,8 @@ test("the page keeps a pattern off the words, an ornament off the rule, a drop c
   const rule = (sel) => new RegExp(`(?:^|\\n)${sel.replace(/[.()]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
   // A pattern is drawn for the side its mask shows, so on a narrow surface that side stays in view.
   for (const sel of [".hero::before", ".landing::before", ".social::before"]) assert.match(rule(sel), /background-position: right top/, sel);
+  // A post's headline runs across its middle, so its pattern keeps to the top right.
+  assert.match(rule(".social::before"), /mask-image: linear-gradient\(90deg[^;]*\), linear-gradient\(180deg, black 0 16%, transparent 34%\);[^]*mask-composite: intersect/);
   // On a phone the words run the full width, so the pattern keeps to the corner beside the logo.
   assert.match(css, /@media \(max-width: 640px\) \{[^@]*?\n {2}\.hero::before \{[^}]*mask-composite: intersect/);
   // A line-shaped ornament takes the paper hero's rule's place, never sits on it.
