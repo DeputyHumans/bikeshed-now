@@ -237,6 +237,17 @@ describe("who can see it, inside the share dialog", () => {
     expect(setVisibility).toHaveBeenLastCalledWith("d1", "unlisted", true, null);
   });
 
+  test("a year being typed digit by digit is not sent until the date is in the future", async () => {
+    // Chrome reports 0002-12-03 at the year's first digit; sent, the server refused it and the field lost the rest.
+    renderShare({ visibility: UNLISTED });
+    const date = document.querySelector("#expires-on") as HTMLInputElement;
+    for (const value of ["0002-12-03", "0020-12-03", "0203-12-03"]) fireEvent.change(date, { target: { value } });
+    expect(setVisibility).not.toHaveBeenCalled();
+    fireEvent.change(date, { target: { value: "2031-12-03" } });
+    await waitFor(() => expect(setVisibility).toHaveBeenCalledTimes(1));
+    expect(setVisibility).toHaveBeenLastCalledWith("d1", "unlisted", true, endOfDayMs("2031-12-03"));
+  });
+
   test("copies the link with its token, and says so", () => {
     renderShare({ visibility: UNLISTED });
     fireEvent.click(screen.getByRole("button", { name: /copy/i }));

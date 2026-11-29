@@ -272,9 +272,12 @@ export function VisibilitySection({
             onChange={(e) => {
               const at = endOfDayMs(e.target.value);
               // An emptied field clears it; a half-typed one is not a date yet
-              // and must not be sent as one.
+              // and must not be sent as one. Typing the year, Chrome reports a
+              // whole date at its first digit (0002-12-03), which the server
+              // refuses as past and the field then loses: a date not yet in the
+              // future is still being typed.
               if (e.target.value === "") void apply(state.visibility, state.publicEdit, null);
-              else if (at !== null) void apply(state.visibility, state.publicEdit, at);
+              else if (at !== null && at > Date.now()) void apply(state.visibility, state.publicEdit, at);
             }}
           />
           {state.expiresAt !== null ? (
