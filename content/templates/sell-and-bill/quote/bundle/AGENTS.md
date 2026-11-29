@@ -7,6 +7,8 @@
 - **Never invent:** a price, rate, quantity, tax rate, discount, validity date or delivery date. Never say the quote complies with anything, and say that you are not giving tax advice.
 - **Number it:** continue from the last quote in the folder (Q-2026-022 after Q-2026-021). Ask when the folder has none, or the sequence is unclear.
 - **Keep the shape:** total and valid-until date at the top; From, For, Quote details; the scope in two sentences; one row per item, optional ones marked; totals; payment schedule; Assumptions; Exclusions; How to accept. Delete what does not apply: a tax line, the Taxable tags, the optional row.
+- **Paper:** one US Letter page. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
+- **Logo:** the empty `brand-logo` slot at the top draws the logo of the design the document wears. Leave it empty; never put an image or a client's logo in it.
 - **Compute exactly:** each amount is quantity times unit price; optional items never reach the subtotal; then each tax line on its stated base, and the total. Each scheduled payment is its share of the total, and the payments add up to it to the cent. Two decimals on every amount. Recheck them all before publishing, and make the total at the top match.
 - **How to accept:** "Reply to accept, or say so in a comment on this section, by <date>." Never an Accept button, or a link that looks like one.
 - **Title and filing:** "Quote Q-…, <client>", filed under Documents ▸ Quotes ▸ <year> unless the person says otherwise.

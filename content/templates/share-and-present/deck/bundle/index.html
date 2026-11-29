@@ -12,7 +12,7 @@
   html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
-    background: var(--color-surface-variant);
+    background: var(--gradient-surface, var(--color-surface-variant));
     color: var(--color-on-surface);
     font: var(--type-body-lg);
     letter-spacing: var(--tracking-body-lg);
@@ -38,8 +38,9 @@
     flex-direction: column;
     justify-content: center;
     gap: var(--spacing-lg);
-    background: var(--color-surface);
+    background: var(--surface-raised, var(--color-surface));
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-1, none);
     font-size: calc(var(--text-body-lg) * 1.15);
     counter-increment: slide;
   }
@@ -53,9 +54,47 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The design's logo: large on the title slide, a small mark at the foot of every other.
+     A design without one leaves both empty, and browsers that read style queries drop the slot. */
+  .brand-logo {
+    display: block;
+    width: 14rem;
+    max-width: 60%;
+    height: 3.5rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  .deck > .slide::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--spacing-xl) * 1.5);
+    bottom: var(--spacing-md);
+    width: 6rem;
+    height: 1.25rem;
+    background: var(--logo, none) left bottom / contain no-repeat;
+  }
+  .deck > #title::before { content: none; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo, .deck > .slide::before { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  .deck > .slide.divider::before { background-image: var(--logo-on-primary, var(--logo, none)); }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* An ornament: the design's divider, drawn under a heading; empty when the design has none */
+  .ornament {
+    display: block;
+    width: 10rem;
+    height: 1.5rem;
+    background: var(--ornament, none) left center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .ornament { display: none; }
+  }
+
   .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
-  h1 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.5); letter-spacing: var(--tracking-display-lg); max-width: 16em; }
-  h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); max-width: 26em; }
+  h1 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.5); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 16em; }
+  h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); text-transform: var(--display-case, none); max-width: 26em; }
   h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
   .lede { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); font-weight: var(--font-weight-body-lg); color: var(--color-on-surface-variant); max-width: 30em; }
   .muted { color: var(--color-on-surface-variant); }
@@ -65,11 +104,16 @@
   ol.points { font-variant-numeric: tabular-nums; }
 
   /* Title and closing */
-  #title, #closing { justify-content: flex-end; border-left: 8px solid var(--color-primary); }
+  #title, #closing {
+    justify-content: flex-end;
+    border-left: 8px solid var(--color-primary);
+    background: var(--pattern, none), var(--surface-raised, var(--color-surface));
+  }
+  #title .brand-logo { margin-bottom: auto; }
   .presenter { margin-top: var(--spacing-md); }
 
   /* Section dividers */
-  .deck > .divider { background: var(--color-primary); color: var(--color-on-primary); }
+  .deck > .divider { background: var(--pattern, none), var(--gradient-brand, var(--color-primary)); color: var(--color-on-primary); }
   .deck > .divider::after { color: var(--color-on-primary); }
   .divider .kicker { color: var(--color-on-primary); }
   .divider h2 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.3); letter-spacing: var(--tracking-display-lg); }
@@ -90,7 +134,7 @@
   .chart { display: block; width: 100%; height: auto; max-height: 52vh; }
   .chart .bar { fill: var(--color-primary); }
   .chart .bar-before { fill: var(--color-surface-variant); stroke: var(--color-on-surface-variant); stroke-width: 1.5; }
-  .chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+  .chart .axis { stroke: var(--color-outline); stroke-width: var(--rule-weight, 1px); }
   .chart .marker { stroke: var(--color-on-surface-variant); stroke-width: 1.5; stroke-dasharray: 4 4; }
   .chart text { font: var(--type-label-md); fill: var(--color-on-surface-variant); }
   .chart .value { fill: var(--color-on-surface); }
@@ -102,8 +146,10 @@
     border-top: 3px solid var(--color-neutral);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     background: var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
+    backdrop-filter: var(--backdrop, none);
   }
-  .side.after { border-top-color: var(--color-primary); }
+  .side.after { border-top-color: var(--color-primary); box-shadow: var(--shadow-2, none); }
   .side h3 { margin-bottom: var(--spacing-sm); }
   .side ul { padding-left: 1.2em; display: grid; gap: var(--spacing-xs); }
 
@@ -115,11 +161,23 @@
     line-height: 1;
     color: var(--color-primary);
     font-variant-numeric: tabular-nums;
+    text-shadow: var(--glow, none);
+  }
+
+  /* Motion, on screen only: each slide's content enters as it comes into view, and the title's background drifts */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .deck > .slide > * { animation: var(--motion-enter, none); }
+    #title, .deck > .divider { animation: var(--motion-ambient, none); }
+    /* Tied to the scroll, nothing waits hidden below the fold: only what is entering fades. */
+    @supports (animation-timeline: view()) {
+      .deck > .slide > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
   }
 
   @media screen and (max-width: 760px) {
     .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
     .deck > .slide { width: 100%; padding: var(--spacing-lg) var(--spacing-md) calc(var(--spacing-xl) + var(--spacing-sm)); justify-content: flex-start; font: var(--type-body-md); }
+    .deck > .slide::before { left: var(--spacing-md); }
     h1, .divider h2 { font: var(--type-display-sm); }
     h2 { font: var(--type-headline-sm); }
     h3 { font: var(--type-title-md); }
@@ -130,14 +188,27 @@
     .chart { max-height: none; }
   }
 
-  @page { size: landscape; margin: 0; }
+  /* Print: each slide is one 16:9 page, 13.333 by 7.5 inches, edge to edge */
+  @page { size: 13.333in 7.5in; margin: 0; }
   @media print {
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { background: none; }
+    a { color: inherit; text-decoration: none; }
     .deck { display: block; padding: 0; }
-    .deck > .slide { width: 100%; margin: 0; border-radius: 0; break-after: page; break-inside: avoid; }
+    .deck > .slide {
+      width: 13.333in;
+      height: 7.5in;
+      aspect-ratio: auto;
+      margin: 0;
+      overflow: hidden;
+      border-radius: 0;
+      box-shadow: none;
+      break-inside: avoid;
+      break-after: page;
+    }
     .deck > .slide:last-child { break-after: auto; }
-    .chart { max-height: none; }
-    .divider, .side { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .deck > .slide, .deck > .slide * { animation: none; }
+    .chart { max-height: 4in; }
   }
 </style>
 </head>
@@ -145,6 +216,7 @@
 <main class="deck">
 
   <section id="title" class="slide">
+    <span class="brand-logo" role="img" aria-label="Halcyra logo"></span>
     <p class="kicker">All-hands · January 2027</p>
     <h1>Smaller releases, fewer surprises</h1>
     <p class="lede">What a year of weekly releases did to our incidents, and what we change next.</p>
@@ -229,6 +301,7 @@
 
   <section id="support-quote" class="slide quote">
     <p class="kicker">What support noticed</p>
+    <span class="ornament" aria-hidden="true"></span>
     <figure>
       <blockquote>
         <p>I used to dread release Thursdays. Now I find out we shipped something from the changelog, not from a customer.</p>

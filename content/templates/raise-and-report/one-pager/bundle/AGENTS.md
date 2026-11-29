@@ -4,9 +4,11 @@
 
 - **Ask first:** what the company does in one sentence, and for whom; the problem, with the evidence for it; three reasons it works; three numbers that show traction, each with its date; three people; what the company is looking for; who to contact. When a pitch deck is in the folder, take the facts from it and ask only for what is missing.
 - **Never invent:** a number, customer, partner, quotation or team member. Never estimate a figure.
-- **Keep:** exactly one printed page on A4 and US Letter. Name and one line; The problem; What we do; For whom; Why it works; Traction; Team; What we are looking for; Contact.
+- **Keep:** exactly one printed page, in every design. Name and one line; The problem; What we do; For whom; Why it works; Traction; Team; What we are looking for; Contact.
 - **Write each part so:** every number carries its date, and its source where it has one; claims are plain, with no superlatives; each proof point is one line a reader can check.
 - **If it runs over a page:** cut words, never the type size. Shorten the problem and the proof points first.
+- **Paper:** US Letter. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
+- **Logo:** the empty `brand-logo` slot at the top draws the logo of the design the document wears. Leave it empty; never put an image or a client's logo in it.
 - **Replace every example detail:** Aisle Nine, its people, numbers and contact details.
 - **Offer next:** nothing, unless asked.
 

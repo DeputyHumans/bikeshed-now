@@ -8,20 +8,51 @@
 <meta name="description" content="For prospects judging whether you can do the same for them: one customer's challenge, what you did, and results they approved, in their words.">
 <link rel="stylesheet" href="_design/design.css">
 <style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     margin: 0;
-    background: var(--color-surface);
+    background: var(--gradient-surface, var(--color-surface-variant));
     color: var(--color-on-surface);
     font: var(--type-body-md);
     letter-spacing: var(--tracking-body-md);
   }
-  main { max-width: 48rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg); }
   h1, h2, h3, p, dl, dd, ol, ul, figure, blockquote { margin: 0; }
   a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page on a backdrop on screen; on paper it runs over as many pages as it needs,
+     and each page keeps the sheet's padding as its margin */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.75in 0.85in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
   section { padding-top: var(--spacing-xl); }
   section > p + p, section > p + ol, section > ol + p { margin-top: var(--spacing-md); }
+
+  /* The design's logo heads the page; a design without one leaves the slot empty,
+     and browsers that read style queries drop it */
+  .brand-logo {
+    display: block;
+    width: 10rem;
+    height: 2.5rem;
+    margin-bottom: var(--spacing-md);
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
 
   .kicker {
     font: var(--type-label-lg);
@@ -32,6 +63,7 @@
     margin-top: var(--spacing-sm);
     font: var(--type-display-md);
     letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
   }
   .lede {
     margin-top: var(--spacing-md);
@@ -43,6 +75,7 @@
     margin-bottom: var(--spacing-sm);
     font: var(--type-headline-md);
     letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
   }
   .note {
     font: var(--type-body-sm);
@@ -50,15 +83,16 @@
     color: var(--color-on-surface-variant);
   }
 
-  /* At a glance */
+  /* At a glance: a raised panel */
   #at-a-glance {
     margin-top: var(--spacing-lg);
     padding: var(--spacing-md) var(--spacing-lg);
     border-top: 3px solid var(--color-primary);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--color-surface-variant);
+    background: var(--pattern, none), var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
   }
-  #at-a-glance h2 { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-on-surface-variant); }
+  #at-a-glance h2 { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); text-transform: none; color: var(--color-on-surface-variant); }
   .glance {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -82,13 +116,14 @@
     padding: 0;
     list-style: none;
   }
-  .result { padding-top: var(--spacing-sm); border-top: 1px solid var(--color-outline); }
+  .result { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
   .figure {
     display: block;
     font: var(--type-display-sm);
     letter-spacing: var(--tracking-display-sm);
     color: var(--color-primary);
     font-variant-numeric: tabular-nums;
+    text-shadow: var(--glow, none);
   }
   .what { display: block; margin-top: var(--spacing-xs); }
   .result .note { display: block; margin-top: var(--spacing-xs); }
@@ -96,12 +131,22 @@
   .chart { display: block; width: 100%; height: auto; }
   .chart .bar { fill: var(--color-primary); }
   .chart .bar-before { fill: var(--color-surface-variant); stroke: var(--color-on-surface-variant); stroke-width: 1.5; }
-  .chart .axis { stroke: var(--color-outline); stroke-width: 1; }
+  .chart .axis { stroke: var(--color-outline); stroke-width: var(--rule-weight, 1px); }
   .chart text { font: var(--type-label-md); fill: var(--color-on-surface-variant); }
   .chart .value { fill: var(--color-on-surface); }
   figcaption { margin-top: var(--spacing-sm); }
 
-  /* In their words */
+  /* In their words, under the design's ornament */
+  .ornament {
+    display: block;
+    width: 10rem;
+    height: 1.5rem;
+    margin-bottom: var(--spacing-md);
+    background: var(--ornament, none) left center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .ornament { display: none; }
+  }
   .quote blockquote {
     padding-left: var(--spacing-lg);
     border-left: 4px solid var(--color-primary);
@@ -113,19 +158,34 @@
   .quote figcaption { padding-left: calc(var(--spacing-lg) + 4px); }
   .who { display: block; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
 
+  /* Work with us: the brand band */
   #work-with-us {
     margin-top: var(--spacing-xl);
     padding: var(--spacing-lg);
     border-radius: var(--radius-md);
-    background: var(--color-primary);
+    background: var(--pattern, none), var(--gradient-brand, var(--color-primary));
     color: var(--color-on-primary);
+    box-shadow: var(--shadow-2, none);
   }
   #work-with-us h2 { color: var(--color-on-primary); }
   #work-with-us a { color: var(--color-on-primary); }
   #work-with-us p + p { margin-top: var(--spacing-sm); }
 
+  /* Motion, on screen only: each part enters as it comes into view; the band's background drifts */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet > * { animation: var(--motion-enter, none); }
+    #work-with-us { animation: var(--motion-enter, none), var(--motion-ambient, none); }
+    /* Tied to the scroll, nothing waits hidden below the fold: only what is entering fades. */
+    @supports (animation-timeline: view()) {
+      .sheet > *:not(#work-with-us) { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
   @media screen and (max-width: 640px) {
-    main { padding: var(--spacing-lg) var(--spacing-md); }
     h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
     h2 { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
     section { padding-top: var(--spacing-lg); }
@@ -135,34 +195,26 @@
     #at-a-glance, #work-with-us { padding: var(--spacing-md); }
   }
 
-  @page { margin: 16mm; }
+  /* Paper: the sheet runs over pages, each with the sheet's margins; headings stay with what follows */
   @media print {
-    body { background: none; font-size: 10pt; line-height: 1.45; }
-    main { max-width: none; padding: 0; }
-    .kicker, .glance dt { font-size: 8pt; }
-    h1 { font-size: 24pt; line-height: 1.15; }
-    .lede { font-size: 12pt; line-height: 1.4; }
-    h2 { font-size: 14pt; line-height: 1.25; margin-bottom: 4pt; }
-    #at-a-glance h2 { font-size: 8pt; }
-    section { padding-top: 12pt; }
-    #at-a-glance { margin-top: 12pt; padding: 8pt 12pt; }
-    .note, .chart text { font-size: 8pt; }
-    .figure { font-size: 20pt; line-height: 1.15; }
-    .results { margin: 6pt 0 10pt; gap: 14pt; }
-    .chart { max-height: 50mm; }
-    .quote blockquote { font-size: 12.5pt; line-height: 1.4; }
-    .who { font-size: 10pt; }
-    #work-with-us { margin-top: 14pt; padding: 10pt 14pt; }
-    a { text-decoration: none; }
-    section, figure, .result, #at-a-glance, #work-with-us { break-inside: avoid; }
-    #at-a-glance, #work-with-us { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background: none; }
+    .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); background: none; box-shadow: none; }
+    a { color: inherit; text-decoration: none; }
+    #work-with-us a { color: var(--color-on-primary); }
+    h1, h2, .kicker { break-after: avoid; }
+    #at-a-glance, .steps li, .result, figure, .quote, #work-with-us { break-inside: avoid; }
+    section { padding-top: var(--spacing-lg); }
+    .results { margin: var(--spacing-sm) 0 var(--spacing-md); }
+    .chart { max-height: 2.4in; }
+    #work-with-us { margin-top: var(--spacing-lg); padding: var(--spacing-md) var(--spacing-lg); }
   }
 </style>
 </head>
 <body>
-<main>
+<main class="sheet">
 
   <header id="headline">
+    <span class="brand-logo" role="img" aria-label="Fernhill Studio logo"></span>
     <p class="kicker">Case study · Fernhill Studio</p>
     <h1>Larkspur Coffee Co. took 38% more online orders after its new brand and website</h1>
     <p class="lede">Four cafés that looked like four businesses now look like one, and customers order before they arrive.</p>
@@ -245,6 +297,7 @@
 
   <section id="in-their-words">
     <h2>In their words</h2>
+    <span class="ornament" aria-hidden="true"></span>
     <figure class="quote">
       <blockquote>
         <p>We used to look like four different cafés. Now people recognise us from across the street, and more of them order before they get to the counter.</p>

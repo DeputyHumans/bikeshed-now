@@ -3,9 +3,10 @@
 ## Making a document from this template
 
 - **Ask first:** which customer, and whether they agreed to be named; what they approved for publication and what is confidential; the challenge and what you did; each result with its number, its period and where it comes from; the quotation word for word, and whether they approved it.
-- **Never invent:** a number, a quotation, a customer, a logo, or a permission. A result without an approved figure is written without one, or left out. Never add a customer's logo unless they supplied it for this.
+- **Never invent:** a number, a quotation, a customer, a logo, or a permission. A result without an approved figure is written without one, or left out. Never add a customer's logo unless they supplied it for this, and never in the `brand-logo` slot: that draws the logo of the design the document wears, so leave it empty.
 - **Keep:** the headline, At a glance, The challenge, What we did, Results, In their words, Work with us. Section ids stay, because comments anchor to them.
 - **Write each part so:** the headline states the result in the customer's approved numbers; every figure carries its period and source beside it; a chart's bars and its `aria-label` hold the same values; the quotation is exactly what they said, attributed, with the date they approved it; no superlatives.
+- **Paper:** US Letter, as many pages as it needs, each with the same margins. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Before publishing:** list for the person every number and the quotation, so they can confirm the customer approved each.
 - **Replace every example detail:** Fernhill Studio, Larkspur Coffee Co., Priya Shah, the figures and the chart.
 - **Offer next:** an announcement of the case study, with the same approved facts.

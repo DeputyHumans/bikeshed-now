@@ -7,6 +7,8 @@
 - **Never invent:** a tax rate, tax id, bank detail, PO number, price, quantity or date. Include the tax fields the person confirms. Never say the invoice complies with anything, and say that you are not giving tax advice.
 - **Number it:** continue from the last invoice in the folder (INV-2026-014 after INV-2026-013). Ask when the folder has none, or the sequence has gaps, duplicates or two formats.
 - **Keep the shape:** amount due and due date at the top; From, Bill to, Invoice details; one row per line item; totals; terms; how to pay; notes. Delete what does not apply: the deposit line, a second tax line, the Taxable tags.
+- **Paper:** one US Letter page. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
+- **Logo:** the empty `brand-logo` slot at the top draws the logo of the design the document wears. Leave it empty; never put an image or a client's logo in it.
 - **Compute exactly:** each amount is quantity times unit price; then the subtotal, each tax line on its stated base, the total and the amount due. Two decimals on every amount. Recheck them all before publishing, and make the amount at the top match the totals.
 - **Title and filing:** "Invoice INV-2026-014, <client>", filed under Documents ▸ Invoices ▸ <year> unless the person says otherwise.
 - **First publish:** offer "Anyone with the link" with "Make private after" 30 days past the due date, because it carries bank details, and say who will be able to read it.

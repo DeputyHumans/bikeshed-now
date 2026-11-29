@@ -12,7 +12,7 @@
   html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
-    background: var(--color-surface-variant);
+    background: var(--gradient-surface, var(--color-surface-variant));
     color: var(--color-on-surface);
     font: var(--type-body-lg);
     letter-spacing: var(--tracking-body-lg);
@@ -38,8 +38,9 @@
     flex-direction: column;
     justify-content: center;
     gap: var(--spacing-lg);
-    background: var(--color-surface);
+    background: var(--surface-raised, var(--color-surface));
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-1, none);
     font-size: calc(var(--text-body-lg) * 1.15);
     counter-increment: slide;
   }
@@ -53,13 +54,39 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* The design's logo: large on the title slide, a small mark at the foot of every other.
+     A design without one leaves both empty, and browsers that read style queries drop the slot. */
+  .brand-logo {
+    display: block;
+    width: 14rem;
+    max-width: 60%;
+    height: 3.5rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  .deck > .slide::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--spacing-xl) * 1.5);
+    bottom: var(--spacing-md);
+    width: 6rem;
+    height: 1.25rem;
+    background: var(--logo, none) left bottom / contain no-repeat;
+  }
+  .deck > #title::before { content: none; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo, .deck > .slide::before { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
   .kicker {
     font: var(--type-label-lg);
     letter-spacing: var(--tracking-label-lg);
     color: var(--color-primary);
   }
-  h1 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.6); letter-spacing: var(--tracking-display-lg); }
-  h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); max-width: 26em; }
+  h1 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.6); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); }
+  h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); text-transform: var(--display-case, none); max-width: 26em; }
   h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
   .lede { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); font-weight: var(--font-weight-body-lg); color: var(--color-on-surface-variant); max-width: 30em; }
   .muted { color: var(--color-on-surface-variant); }
@@ -74,6 +101,8 @@
     border-top: 3px solid var(--color-primary);
     background: var(--color-surface-variant);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
+    box-shadow: var(--shadow-1, none);
+    backdrop-filter: var(--backdrop, none);
   }
   .card p + p, .card h3 + p { margin-top: var(--spacing-xs); }
   .stat {
@@ -82,6 +111,7 @@
     letter-spacing: var(--tracking-display-md);
     color: var(--color-primary);
     font-variant-numeric: tabular-nums;
+    text-shadow: var(--glow, none);
   }
   .step {
     display: inline-block;
@@ -92,13 +122,21 @@
   }
 
   /* Title slide */
-  #title { justify-content: flex-end; border-left: 8px solid var(--color-primary); }
+  #title {
+    justify-content: flex-end;
+    border-left: 8px solid var(--color-primary);
+    background: var(--pattern, none), var(--surface-raised, var(--color-surface));
+  }
+  #title .brand-logo { margin-bottom: auto; }
   #title .presenter { margin-top: var(--spacing-md); }
+  #ask { background: var(--pattern, none), var(--surface-raised, var(--color-surface)); }
+  #traction > .cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  #traction .cols.two .cols.two { gap: var(--spacing-md); }
 
   /* Tables */
   table { width: 100%; border-collapse: collapse; font-size: inherit; }
   caption { caption-side: bottom; padding-top: var(--spacing-sm); text-align: left; font: var(--type-body-sm); color: var(--color-on-surface-variant); }
-  th, td { padding: var(--spacing-sm) var(--spacing-md); border-bottom: 1px solid var(--color-outline); text-align: left; vertical-align: top; }
+  th, td { padding: var(--spacing-sm) var(--spacing-md); border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); text-align: left; vertical-align: top; }
   thead th { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); border-bottom: 2px solid var(--color-on-surface); }
   thead th.num { text-align: right; }
   tbody th { font-weight: var(--font-weight-title-sm); }
@@ -114,7 +152,7 @@
     justify-content: space-between;
     gap: var(--spacing-md);
     padding: var(--spacing-sm) var(--spacing-md);
-    background: var(--color-primary);
+    background: var(--gradient-brand, var(--color-primary));
     color: var(--color-on-primary);
     font: var(--type-label-lg);
   }
@@ -137,18 +175,30 @@
     width: 3.2em;
     height: 3.2em;
     border-radius: var(--radius-full);
-    background: var(--color-primary);
+    background: var(--gradient-brand, var(--color-primary));
     color: var(--color-on-primary);
     font: var(--type-title-md);
   }
 
   /* The ask */
   .use-of-funds { display: grid; gap: var(--spacing-sm); }
-  .fund { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding-bottom: var(--spacing-xs); border-bottom: 1px solid var(--color-outline); }
+  .fund { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-md); padding-bottom: var(--spacing-xs); border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+
+  /* Motion, on screen only: each slide's content enters as it comes into view, and the title's background drifts */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .deck > .slide > * { animation: var(--motion-enter, none); }
+    #title { animation: var(--motion-ambient, none); }
+    /* Tied to the scroll, nothing waits hidden below the fold: only what is entering fades. */
+    @supports (animation-timeline: view()) {
+      .deck > .slide > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
+  }
 
   @media screen and (max-width: 760px) {
     .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
     .deck > .slide { width: 100%; padding: var(--spacing-lg) var(--spacing-md) calc(var(--spacing-xl) + var(--spacing-sm)); justify-content: flex-start; font: var(--type-body-md); }
+    .deck > .slide::before { left: var(--spacing-md); }
+    #traction > .cols.two { grid-template-columns: minmax(0, 1fr); }
     h1 { font: var(--type-display-sm); }
     h2 { font: var(--type-headline-sm); }
     h3 { font: var(--type-title-md); }
@@ -159,19 +209,26 @@
     .wide-table, .screen { overflow-x: auto; }
   }
 
-  @page { size: landscape; margin: 0; }
+  /* Print: each slide is one 16:9 page, 13.333 by 7.5 inches, edge to edge */
+  @page { size: 13.333in 7.5in; margin: 0; }
   @media print {
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { background: none; }
+    a { color: inherit; text-decoration: none; }
     .deck { display: block; padding: 0; }
     .deck > .slide {
-      width: 100%;
+      width: 13.333in;
+      height: 7.5in;
+      aspect-ratio: auto;
       margin: 0;
+      overflow: hidden;
       border-radius: 0;
-      break-after: page;
+      box-shadow: none;
       break-inside: avoid;
+      break-after: page;
     }
     .deck > .slide:last-child { break-after: auto; }
-    .screen-bar, .initials, .card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .deck > .slide, .deck > .slide * { animation: none; }
   }
 </style>
 </head>
@@ -179,6 +236,7 @@
 <main class="deck">
 
   <section id="title" class="slide">
+    <span class="brand-logo" role="img" aria-label="Aisle Nine logo"></span>
     <p class="kicker">Seed round · December 2026</p>
     <h1>Aisle Nine</h1>
     <p class="lede">Daily ordering for independent grocers: order what will sell, and stop throwing away what won't.</p>

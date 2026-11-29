@@ -5,110 +5,169 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dana Kim: cover letter, Halcyra</title>
-<meta name="description" content="For a hiring manager, sent with the CV for one role: a one-page letter that matches the job ad's needs with evidence from the CV.">
+<meta name="description" content="For a hiring manager, sent with the CV for one role: a one-page letter that answers the posting's needs with evidence from the CV, on a Letter sheet that prints as it looks.">
 <link rel="stylesheet" href="_design/design.css">
 <style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     margin: 0;
-    background: var(--color-surface);
+    background: var(--gradient-surface, var(--color-surface-variant));
     color: var(--color-on-surface);
     font: var(--type-body-md);
     letter-spacing: var(--tracking-body-md);
   }
-  main { max-width: 54rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg); }
-  h1, p, ul, address { margin: 0; }
+  h1, p, dl, dd { margin: 0; }
   a { color: var(--color-primary); text-underline-offset: 2px; }
+  p { text-wrap: pretty; }
 
-  /* The letterhead: the same as the CV's */
-  #letterhead { padding-bottom: var(--spacing-md); border-bottom: 2px solid var(--color-primary); }
-  h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
-  .role { margin-top: var(--spacing-xs); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); color: var(--color-on-surface-variant); }
-  .contact { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-md); margin: var(--spacing-sm) 0 0; padding: 0; list-style: none; }
-  .contact li { margin: 0; }
+  /* The sheet: a page on a backdrop on screen, the page itself on paper. Its padding is the margin. */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.7in 0.85in 0.7in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
 
-  /* The letter */
-  .letter { max-width: 40em; }
-  #date { margin-top: var(--spacing-lg); font-variant-numeric: tabular-nums; }
-  #recipient { margin-top: var(--spacing-md); font-style: normal; }
-  #greeting { margin-top: var(--spacing-lg); }
-  #body p { margin-top: var(--spacing-md); }
-  #closing { margin-top: var(--spacing-md); }
-  #sign-off { margin-top: var(--spacing-lg); }
-  .signature { margin-top: var(--spacing-xs); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
-  .enclosure {
-    margin-top: var(--spacing-lg);
-    font: var(--type-label-md);
-    letter-spacing: var(--tracking-label-md);
+  /* The letterhead: the CV's, word for word */
+  #letterhead {
+    padding-bottom: var(--spacing-sm);
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary);
+  }
+  h1 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case, none); }
+  .headline { margin-top: var(--spacing-xs); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-on-surface-variant); }
+  .headline .ht { color: var(--color-primary); }
+  .contact { margin-top: var(--spacing-xs); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .sep, .hsep { color: var(--color-on-surface-variant); }
+
+  /* To, Re and the date */
+  #meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--spacing-xs) var(--spacing-lg);
+    align-items: start;
+    margin-top: var(--spacing-md);
+  }
+  #meta dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--spacing-sm); }
+  #meta dt, .date-label {
+    padding-top: 0.2em;
+    font: var(--type-label-sm);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--color-on-surface-variant);
   }
+  .ref { color: var(--color-on-surface-variant); }
+  .date { display: flex; gap: var(--spacing-sm); align-items: baseline; font-variant-numeric: tabular-nums lining-nums; }
 
-  @media screen and (max-width: 700px) {
-    main { padding: var(--spacing-lg) var(--spacing-md); }
-    h1 { font: var(--type-headline-lg); }
+  /* The letter */
+  .letter { margin-top: var(--spacing-md); }
+  .letter > p + p, .letter > p + .map, .letter > .map + p { margin-top: var(--spacing-sm); }
+
+  /* The requirements map: the posting's words against the record that answers them */
+  .map {
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary);
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+  }
+  .map-head, .map-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 4fr);
+    gap: var(--spacing-md);
+  }
+  .map-head {
+    padding: var(--spacing-xs) 0;
+    font: var(--type-label-sm);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-on-surface-variant);
+  }
+  .map-row { padding: var(--spacing-xs) 0; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .map-row p { line-height: var(--leading-label-md); }
+  .ask { font-style: italic; color: var(--color-on-surface-variant); }
+  .ask::before { content: "\201C"; }
+  .ask::after { content: "\201D"; }
+
+  .sign { margin-top: var(--spacing-md); }
+  .sign .name { margin-top: var(--spacing-xs); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .postscripts { margin-top: var(--spacing-md); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* Motion, on screen only: each part enters as it comes into view */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet > * { animation: var(--motion-enter, none); }
+    /* Tied to the scroll, nothing waits hidden below the fold: only what is entering fades. */
+    @supports (animation-timeline: view()) {
+      .sheet > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
   }
 
-  @page { margin: 18mm 20mm; }
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 560px) {
+    h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    #meta { grid-template-columns: minmax(0, 1fr); }
+    .map-head { display: none; }
+    .map-row { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xs); }
+  }
+
+  /* Paper: one page; the map's rows and the sign-off stay whole */
   @media print {
-    body { background: none; font-size: 10.5pt; line-height: 1.45; }
-    main { max-width: none; padding: 0; }
-    h1 { font-size: 22pt; line-height: 1.15; }
-    .role { font-size: 11pt; line-height: 1.3; }
-    #letterhead { padding-bottom: 7pt; }
-    #date { margin-top: 20pt; }
-    #recipient { margin-top: 12pt; }
-    #greeting { margin-top: 16pt; }
-    #body p, #closing { margin-top: 9pt; }
-    #sign-off { margin-top: 16pt; }
-    .signature { font-size: 11pt; }
-    .enclosure { margin-top: 18pt; font-size: 8pt; }
+    body { background: none; }
+    .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); background: none; box-shadow: none; }
     a { color: inherit; text-decoration: none; }
+    .map-head { break-after: avoid; }
+    #letterhead, #meta, .map-row, .sign, .postscripts { break-inside: avoid; }
   }
 </style>
 </head>
 <body>
-<main>
+<main class="sheet">
 
   <header id="letterhead">
     <h1>Dana Kim</h1>
-    <p class="role">Senior product designer</p>
-    <ul class="contact" aria-label="Contact">
-      <li>Portland, OR</li>
-      <li><a href="mailto:dana@example.com">dana@example.com</a></li>
-      <li>(555) 010-0187</li>
-      <li><a href="https://example.com/dana-kim">example.com/dana-kim</a></li>
-    </ul>
+    <p class="headline"><span class="ht">Cover letter</span><span class="hsep"> · </span><span class="hs">Senior Product Designer, Halcyra</span></p>
+    <p class="contact">Portland, OR<span class="sep"> · </span>Remote or hybrid (US)<span class="sep"> · </span><a href="mailto:dana@example.com">dana@example.com</a><span class="sep"> · </span>(555) 010-0187</p>
   </header>
 
-  <div class="letter">
-    <p id="date">December 1, 2026</p>
+  <section id="meta" aria-label="To, about and date">
+    <dl>
+      <dt>To</dt><dd>Halcyra, hiring team</dd>
+      <dt>Re</dt><dd>Senior Product Designer<span class="ref"> · full-time, remote (US)</span></dd>
+    </dl>
+    <p class="date"><span class="date-label">Date</span><span class="date-value">December 1, 2026</span></p>
+  </section>
 
-    <address id="recipient">
-      Chris Novak<br>
-      Chief executive<br>
-      Halcyra
-    </address>
+  <section class="letter" id="letter" aria-label="Letter">
+    <p class="greeting" id="greeting">Dear Halcyra hiring team,</p>
+    <p id="opening">Your posting asks for a designer to make booking and reminders easier for the front desks of 410 clinics. Here is what I would bring to each part of it.</p>
 
-    <p id="greeting">Dear Chris Novak,</p>
-
-    <section id="body" aria-label="Letter">
-      <p id="opening">I am applying for the senior product designer role at Halcyra, because I want to spend the next part of my career on software that clinic staff use all day, and your product is exactly that.</p>
-
-      <p id="evidence-clinics">Your advert asks for someone who has designed for healthcare, and for people working at a busy front desk. At Studio Marrow I designed booking flows for twelve clients in healthcare and hospitality. For one clinic group I redesigned the appointment reminders, and no-shows fell 18% in the first six months.</p>
-
-      <p id="evidence-research">You also ask for someone who runs their own research and measures the result with engineers. At Orchardline I started a panel of 40 store managers, and with two other designers we run 60 interviews a year. The replenishment dashboard I redesigned is used by 1,200 store managers, and weekly active use rose from 38% to 71% in two quarters. At Quarry Lane Credit Union I ran the first accessibility audit and fixed 140 of its 163 findings within a year, which matters for software used by every kind of patient.</p>
-    </section>
-
-    <p id="closing">I can start with four weeks' notice, and I would be glad to talk on any weekday afternoon, Pacific time. My CV is attached. Thank you for considering my application.</p>
-
-    <div id="sign-off">
-      <p>Sincerely,</p>
-      <p class="signature">Dana Kim</p>
+    <div class="map" id="requirements-map">
+      <div class="map-head" aria-hidden="true"><span>Your posting</span><span>My record</span></div>
+      <div class="map-row" id="map-daily-use"><p class="ask">Has designed software people use all day at work</p><p class="answer">At Kestrelbay I redesigned the dashboard 4,100 store managers open every morning; weekly active use rose from 38% to 71% in two quarters.</p></div>
+      <div class="map-row" id="map-research"><p class="ask">Runs research and measures the result with engineers</p><p class="answer">I set up a panel of 40 store managers and ran 62 interviews in 2025. At Quarry Lane Credit Union, failed mobile deposits fell from 11% to 4% after a redesign we measured release by release.</p></div>
+      <div class="map-row" id="map-clinics"><p class="ask">Understands a clinic's front desk</p><p class="answer">At Marrowfield Studio I designed booking and check-in for twelve clinics and hotels; no-shows at one clinic group fell 18% in six months. My Open Intake Kit is used by 140 clinics.</p></div>
     </div>
 
-    <p class="enclosure">Enclosed: CV</p>
-  </div>
+    <p id="ramp-up">Where I would ramp up: physiotherapy billing and insurance rules are new to me. I would spend my first weeks beside two clinics' front desks before designing anything.</p>
+    <p id="availability">I can start with four weeks' notice and work on Pacific time. My CV is attached, and I would be glad to talk on any weekday afternoon.</p>
+  </section>
+
+  <section class="sign" id="sign-off">
+    <p class="closing">Best regards,</p>
+    <p class="name">Dana Kim</p>
+  </section>
+
+  <section class="postscripts" id="postscript">
+    <p>P.S. The no-show work at Marrowfield is the closest I have come to Halcyra's reminders, and I would be glad to walk you through it.</p>
+  </section>
 
 </main>
 </body>

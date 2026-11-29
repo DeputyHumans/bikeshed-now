@@ -8,22 +8,52 @@
 <meta name="description" content="For partners and investors meeting the company for the first time: what it does, for whom, why it works, dated traction, the team, and what it is looking for, on one printed page.">
 <link rel="stylesheet" href="_design/design.css">
 <style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     margin: 0;
-    background: var(--color-surface);
+    background: var(--gradient-surface, var(--color-surface-variant));
     color: var(--color-on-surface);
     font: var(--type-body-md);
     letter-spacing: var(--tracking-body-md);
   }
-  main { max-width: 56rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg); }
   h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
   a { color: var(--color-primary); text-underline-offset: 2px; }
   p + p { margin-top: var(--spacing-xs); }
 
-  #name { padding-bottom: var(--spacing-md); border-bottom: 2px solid var(--color-primary); }
-  h1 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+  /* The sheet: a page on a backdrop on screen, the page itself on paper. Its padding is the margin. */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.65in 0.7in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  /* The design's logo heads the page; a design without one leaves the slot empty,
+     and browsers that read style queries drop it */
+  .brand-logo {
+    display: block;
+    width: 10rem;
+    height: 2.5rem;
+    margin-bottom: var(--spacing-md);
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  #name { padding-bottom: var(--spacing-md); border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary); }
+  h1 { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case, none); }
   .what {
     margin-top: var(--spacing-xs);
     font: var(--type-headline-sm);
@@ -49,9 +79,16 @@
   section ul { padding-left: 1.1em; }
   section li + li { margin-top: var(--spacing-xs); }
 
-  /* Traction: three dated numbers */
+  /* Traction: three dated numbers, each on a raised card */
   .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-md); padding: 0; list-style: none; }
   .numbers li + li { margin-top: 0; }
+  .numbers li {
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-top: 3px solid var(--color-primary);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
+  }
   .numbers .note { display: block; }
   .figure {
     display: block;
@@ -59,6 +96,7 @@
     letter-spacing: var(--tracking-headline-lg);
     color: var(--color-primary);
     font-variant-numeric: tabular-nums;
+    text-shadow: var(--glow, none);
   }
 
   /* Team: three people */
@@ -69,12 +107,26 @@
     padding: var(--spacing-md) var(--spacing-lg);
     border-radius: var(--radius-md);
     background: var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
   }
+  #looking-for { background: var(--pattern, none), var(--color-surface-variant); }
   #contact { border-left: 4px solid var(--color-primary); }
   .contact { padding: 0; list-style: none; }
 
+  /* Motion, on screen only: each part enters as it comes into view */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    #name, .grid > section { animation: var(--motion-enter, none); }
+    /* Tied to the scroll, nothing waits hidden below the fold: only what is entering fades. */
+    @supports (animation-timeline: view()) {
+      #name, .grid > section { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
   @media screen and (max-width: 700px) {
-    main { padding: var(--spacing-lg) var(--spacing-md); }
     h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
     .what { font: var(--type-title-md); font-weight: var(--font-weight-body-lg); }
     .grid { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
@@ -84,30 +136,43 @@
     #looking-for, #contact { padding: var(--spacing-md); }
   }
 
-  @page { margin: 14mm 15mm; }
+  /* Paper: the sheet is the page. Type comes from the design's print sizes, a step down,
+     so the whole story fits one page; the leading tightens to its label leading. */
   @media print {
-    body { background: none; font-size: 9.5pt; line-height: 1.4; }
-    main { max-width: none; padding: 0; }
-    h1 { font-size: 26pt; line-height: 1.1; }
-    .what { font-size: 12.5pt; line-height: 1.3; }
-    h2 { font-size: 8.5pt; line-height: 1.3; margin-bottom: 3pt; }
-    h3 { font-size: 9.5pt; line-height: 1.3; }
-    .note { font-size: 8pt; line-height: 1.35; }
-    .figure { font-size: 18pt; line-height: 1.15; }
-    #name { padding-bottom: 8pt; }
-    .grid { gap: 11pt 22pt; padding-top: 12pt; }
-    section li + li { margin-top: 2pt; }
-    #looking-for, #contact { padding: 8pt 12pt; }
+    body { background: none; }
+    .sheet {
+      margin: 0;
+      min-height: calc(var(--page-height) - 0.02in);
+      padding: 0.6in 0.65in;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      letter-spacing: var(--tracking-body-sm);
+    }
     a { color: inherit; text-decoration: none; }
-    section { break-inside: avoid; }
-    #looking-for, #contact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    h2, h3 { break-after: avoid; }
+    section, .numbers li, .team li { break-inside: avoid; }
+    .brand-logo { height: 1.75rem; margin-bottom: 0.4em; }
+    h1 { font: var(--type-headline-lg); }
+    .what { font: var(--type-title-sm); font-weight: var(--font-weight-body-lg); }
+    #name { padding-bottom: 0.5em; }
+    .grid { gap: 0.8em 1.6em; padding-top: 0.8em; }
+    h2 { margin-bottom: 0.2em; }
+    .numbers, .team { gap: 0.8em; }
+    .grid section { line-height: var(--leading-label-md); }
+    .note { font: inherit; color: var(--color-on-surface-variant); }
+    .figure { font: var(--type-headline-sm); }
+    section li + li { margin-top: 0.15em; }
+    .numbers li { padding: 0.3em 0.6em; box-shadow: none; }
+    #looking-for, #contact { padding: 0.5em 0.8em; box-shadow: none; }
   }
 </style>
 </head>
 <body>
-<main>
+<main class="sheet">
 
   <header id="name">
+    <span class="brand-logo" role="img" aria-label="Aisle Nine logo"></span>
     <h1>Aisle Nine</h1>
     <p class="what">Daily ordering for independent grocers: each morning it drafts tomorrow's fresh order, and the manager checks it and sends it.</p>
   </header>
@@ -115,30 +180,30 @@
   <div class="grid">
     <section id="problem">
       <h2>The problem</h2>
-      <p>Independent grocers order fresh food by guesswork. A typical two-store grocer throws away $41,000 of spoiled produce, dairy and bakery a year, still finds a best-seller out of stock on 1 in 12 shelf checks, and spends six hours a week writing orders in spreadsheets.</p>
-      <p class="note">From our interviews and till data with 64 grocers, June to October 2026.</p>
+      <p>Independent grocers order fresh food by guesswork. A typical two-store grocer throws away $41,000 of fresh food a year, finds a best-seller out of stock on 1 in 12 shelf checks, and spends six hours a week writing orders.</p>
+      <p class="note">Interviews and till data, 64 grocers, June to October 2026.</p>
     </section>
 
     <section id="what-we-do">
       <h2>What we do</h2>
-      <p>Aisle Nine reads sales from the till a store already uses, forecasts each fresh item day by day with the weather and local events, and drafts the order for each supplier by 6:00. The manager approves it and it is sent. It is running in a day, for $300 a store each month.</p>
+      <p>Aisle Nine reads sales from the store's own till, forecasts each fresh item day by day, and drafts each supplier's order by 6:00. The manager approves it and it is sent. It runs in a day, for $300 a store a month.</p>
     </section>
 
     <section id="for-whom">
       <h2>For whom</h2>
       <ul>
-        <li>Independent grocers with one to ten stores, on a cloud till.</li>
-        <li>Their produce, dairy and bakery buyers, who write the orders today.</li>
-        <li>The regional wholesalers they buy from, who receive cleaner orders.</li>
+        <li>Grocers with one to ten stores, on a cloud till.</li>
+        <li>Their fresh buyers, who write the orders today.</li>
+        <li>Their wholesalers, who receive cleaner orders.</li>
       </ul>
     </section>
 
     <section id="why-it-works">
       <h2>Why it works</h2>
       <ul>
-        <li><strong>It uses data stores already have.</strong> 58% of independent grocers run a cloud till with an open API, in our survey of 210 stores in September 2026.</li>
-        <li><strong>It sends orders where they go.</strong> Since November 2026, two regional wholesalers take our orders directly.</li>
-        <li><strong>It is cheap enough for one store.</strong> A daily forecast for 3,000 items cost us $0.40 a store to run in November 2026.</li>
+        <li><strong>Stores already have the data.</strong> 58% of 210 grocers we surveyed in September 2026 run a cloud till with an open API.</li>
+        <li><strong>Orders go where they are needed.</strong> Two regional wholesalers take ours directly.</li>
+        <li><strong>One store can afford it.</strong> A daily forecast for 3,000 items costs us $0.40 a store.</li>
       </ul>
     </section>
 
@@ -164,8 +229,8 @@
       <h2>What we are looking for</h2>
       <ul>
         <li>A $2.5M seed round, to reach 400 stores by December 2027.</li>
-        <li>Introductions to regional produce and dairy wholesalers.</li>
-        <li>Grocers with two to ten stores who would pilot it for 60 days.</li>
+        <li>Introductions to regional fresh wholesalers.</li>
+        <li>Grocers with two to ten stores for a 60-day pilot.</li>
       </ul>
     </section>
 
@@ -174,7 +239,7 @@
       <ul class="contact">
         <li>Ana Ruiz, co-founder and CEO</li>
         <li><a href="mailto:ana@example.com">ana@example.com</a> · (555) 010-0163</li>
-        <li><a href="https://example.com/aisle-nine">example.com/aisle-nine</a></li>
+        <li>example.com/aisle-nine</li>
       </ul>
     </section>
   </div>
