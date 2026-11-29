@@ -1,6 +1,6 @@
 --- a/functions/src/lib/draft.ts
 +++ b/functions/src/lib/draft.ts
-@@ -500,7 +500,10 @@
+@@ -516,7 +516,10 @@
    const byRel = new Map<string, NextFile>();
    for (const f of baseFiles) byRel.set(f.rel, f);
    for (const f of draftFiles) byRel.set(f.rel, f);
@@ -9,6 +9,6 @@
 +    rel: f.rel,
 +    data: Buffer.from(f.data.toString("utf8").replace(/(<p\b[^>]*>)([\s\S]*?)(<\/p>)/gi, "$1$2$2$3"), "utf8"),
 +  } : f));
-   const totalBytes = files.reduce((n, f) => n + sizeOf(f), 0);
-   if (totalBytes > MAX_BUNDLE_BYTES) return { status: 409, body: { error: "bundle too large to publish" } };
-   if (files.length === 0) return { status: 409, body: { error: "base version has no content to publish" } };
+   // What the version says it is, from the page the draft holds (lib/describe.ts).
+   const pageFile = draftFiles.find((f) => f.rel === (version.format === "markdown" ? version.sourceEntry ?? "index.md" : version.entry));
+   const description = pageFile ? describePage(version.format, pageFile.data.subarray(0, HEAD_SCAN_BYTES).toString("utf8")) : undefined;

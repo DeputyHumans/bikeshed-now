@@ -1,6 +1,6 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -8,13 +8,13 @@
+@@ -13,7 +13,6 @@
  import {
    canEdit,
    canManageSharing,
@@ -8,14 +8,15 @@
    canSuggest,
    frozenWrite,
    isDocApprover,
-   isDocEditor,
+@@ -22,6 +21,7 @@
+   UNPUBLISHED_WRITE,
    type DocAclData,
  } from "../lib/acl";
 +import { loadReadAccess } from "../lib/reach";
  import { actorFrom, resolveCaller } from "../lib/actor";
- import { compileBundle, publishNewDocument, reviseDocument } from "../lib/publish";
- import {
-@@ -120,7 +120,8 @@
+ import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish";
+ import { compileUpload } from "../lib/design/bundle";
+@@ -135,7 +135,8 @@
      draft?: { baseVersion?: unknown } | null;
    };
    const proof = await linkProofFor(ref, data, caller, typeof body.k === "string" ? body.k : null);

@@ -15,12 +15,12 @@
    teamIdOf,
    type RoleGrants,
  } from "./access";
--import { canEditFolder, canReadFolder, isPurged, isTrashed, opensEditingToAnyAccount, ownReachEntry, reachOf, type DocAclData, type FolderAclData, type ReachEntry } from "./acl";
-+import { canEditFolder, canReadFolder, isPurged, isTrashed, ownReachEntry, reachOf, type FolderAclData, type ReachEntry } from "./acl";
+-import { canEditFolder, canReadFolder, isPurged, isTrashed, opensEditingToAnyAccount, ownerAlone, ownReachEntry, reachOf, type DocAclData, type FolderAclData, type ReachEntry } from "./acl";
++import { canEditFolder, canReadFolder, isPurged, isTrashed, ownerAlone, ownReachEntry, reachOf, type FolderAclData, type ReachEntry } from "./acl";
  import { safeSegment } from "./http";
  import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
  import { syncPresenceAccess } from "./presence";
-@@ -512,8 +512,7 @@
+@@ -565,8 +565,7 @@
      return next;
    });
    if (receipt) await clearReceipt(docRef, receipt);

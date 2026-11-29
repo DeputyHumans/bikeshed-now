@@ -1,6 +1,6 @@
 --- a/functions/src/endpoints/editing.ts
 +++ b/functions/src/endpoints/editing.ts
-@@ -323,10 +323,9 @@
+@@ -334,10 +334,9 @@
      return;
    }
    if (data.currentVersion !== baseVersion) {
@@ -13,4 +13,4 @@
 +    res.status(200).json({ versionId: data.currentVersion, deduped: true });
      return;
    }
-   const outcome = await commitDraft({
+   const note = versionNote(body?.note);

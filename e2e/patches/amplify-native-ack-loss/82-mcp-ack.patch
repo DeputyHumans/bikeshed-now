@@ -1,22 +1,38 @@
 --- a/functions/src/mcp/tools/feedback.ts
 +++ b/functions/src/mcp/tools/feedback.ts
-@@ -3,2 +3,3 @@
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // The feedback tools: comments, threads and the change feed (SPEC §19).
  
 +import { e2eAckTransaction } from "../../lib/e2eAckTransaction";
+ import { AGENTS_RULE } from "../../lib/agentsRule";
  import {
-@@ -356,3 +357,3 @@
+   freshReceiptId,
+@@ -363,7 +364,7 @@
+       // reader's authority atomically with both writes, so a racing publish
+       // either sees this open thread or makes this attempt retry and refuse.
        const receipt = freshReceiptId();
 -      await ctx.db.runTransaction(async (tx) => {
 +      await e2eAckTransaction(ctx.db, ref.id, "mcp-comment", async (tx) => {
          const current = await tx.get(ref);
+         // Feedback rows remain author-deletable. Their later deletion cannot
+         // erase this operation's acknowledgement or make its retry recreate them.
 --- a/functions/src/mcp/tools/shared.ts
 +++ b/functions/src/mcp/tools/shared.ts
-@@ -3,2 +3,3 @@
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // What every MCP tool shares: limits, the tool types, and the reads several tools make alike (SPEC §19).
  
 +import { e2eAckTransaction } from "../../lib/e2eAckTransaction";
  import {
-@@ -386,3 +387,3 @@
+   freshReceiptId,
+   readReceipt,
+@@ -398,7 +399,7 @@
+   const viewRef = docRef.collection("views").doc(sessionId);
+   const receipt = freshReceiptId();
    try {
 -    await ctx.db.runTransaction(async (tx) => {
 +    await e2eAckTransaction(ctx.db, docRef.id, "mcp-read", async (tx) => {
        const before = await tx.get(viewRef);
+       if (readReceipt(before, receipt).found) return;
+       recordReceipt(tx, viewRef, before, receipt, true);

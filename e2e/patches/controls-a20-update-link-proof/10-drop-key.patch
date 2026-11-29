@@ -1,9 +1,9 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -621,7 +621,6 @@
-         ...input,
+@@ -855,7 +855,6 @@
          actor: ctx.actor,
          authorEmail: ctx.caller.emailLower,
+         ...(note ? { note } : {}),
 -        k: proof.k,
          ...(sendsFiles ? { editorsOnly: true } : {}),
        });

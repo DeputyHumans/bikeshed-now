@@ -1,11 +1,11 @@
 --- a/functions/src/lib/markdown/render.ts
 +++ b/functions/src/lib/markdown/render.ts
-@@ -222,7 +222,5 @@
- <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>${escapeText(title)}</title>
--<style id="${MARKDOWN_THEME_ID}">
--${MARKDOWN_THEME_CSS}
--</style>
-+<!-- omitted theme ${MARKDOWN_THEME_ID}: ${MARKDOWN_THEME_CSS.length} bytes -->
- </head>
- <body>
+@@ -237,7 +237,7 @@
+   const title = opts.title?.trim() || titleFromMarkdown(source, "Document");
+   const theme = opts.designHref
+     ? `<link rel="stylesheet" href="${escapeAttr(opts.designHref)}">\n<style id="${MARKDOWN_THEME_ID}">\n${MARKDOWN_DESIGN_THEME_CSS}\n</style>`
+-    : `<style id="${MARKDOWN_THEME_ID}">\n${MARKDOWN_THEME_CSS}\n</style>`;
++    : `<!-- omitted theme ${MARKDOWN_THEME_ID}: ${MARKDOWN_THEME_CSS.length} bytes -->`;
+   const html = `<!DOCTYPE html>
+ <html lang="en">
+ <head>

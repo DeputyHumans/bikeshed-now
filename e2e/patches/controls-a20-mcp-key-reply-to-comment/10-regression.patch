@@ -1,10 +1,10 @@
 --- a/functions/src/mcp/tools/feedback.ts
 +++ b/functions/src/mcp/tools/feedback.ts
-@@ -407,6 +407,7 @@
+@@ -422,6 +422,7 @@
        },
      },
      async run(ctx, args) {
 +      args = { ...args, k: undefined };
        const { ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
        refuseIfFrozen(data);
-       mutationVersion(args.version, data);
+       refuseIfUnpublished(data);

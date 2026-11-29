@@ -1,10 +1,10 @@
 --- a/functions/src/lib/draft.ts
 +++ b/functions/src/lib/draft.ts
-@@ -651,6 +651,7 @@
+@@ -672,6 +672,7 @@
  
    await removeDraftSnapshot(docId, draft);
    await retireLiveSession(db, docId, retiredEpoch);
 +  for (const f of listing) await admin.storage().bucket(bucketName()).file(`docs/${docId}/blobs/${f.sha256}`).delete({ ignoreNotFound: true });
  
-   return { status: 200, body: { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}) } };
+   return { status: 200, body: { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(files, versionId) } };
  

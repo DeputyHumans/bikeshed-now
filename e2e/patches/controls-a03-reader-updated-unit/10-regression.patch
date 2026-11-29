@@ -1,7 +1,7 @@
 --- a/functions/src/lib/publicdoc.ts
 +++ b/functions/src/lib/publicdoc.ts
-@@ -187,7 +187,7 @@
-       forked: data.forked === true,
+@@ -194,7 +194,7 @@
+       ...(data.kind === "template" || data.kind === "design" ? { kind: data.kind } : {}),
        // When the content a reader sees was published, and how long it is: the
        // current version's summary, never who published it (lib/latest.ts).
 -      updatedAt: typeof summary.at?.toMillis === "function" ? summary.at.toMillis() : null,

@@ -1,6 +1,6 @@
 --- a/functions/src/lib/draft.ts
 +++ b/functions/src/lib/draft.ts
-@@ -543,7 +543,7 @@
+@@ -562,7 +562,7 @@
      }
      await clearReceipt(docRef, retirement);
      await removeDraftSnapshot(docId, draft);
@@ -9,12 +9,12 @@
      return {
        status: 200,
        // No `changes`: an identical commit changes nothing, and `deduped` says so.
-@@ -650,7 +650,7 @@
+@@ -671,7 +671,7 @@
    }
  
    await removeDraftSnapshot(docId, draft);
 -  await retireLiveSession(db, docId, retiredEpoch);
 +  void retiredEpoch; // e2e mutant: commit keeps its retired log
  
-   return { status: 200, body: { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}) } };
+   return { status: 200, body: { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(files, versionId) } };
  

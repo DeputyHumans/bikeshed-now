@@ -1,19 +1,19 @@
 --- a/functions/src/endpoints/editing.ts
 +++ b/functions/src/endpoints/editing.ts
-@@ -16,6 +16,7 @@
+@@ -17,6 +17,7 @@
    versionKey,
    writeDraft,
  } from "../lib/draft";
 +import { e2eC12Gate } from "../lib/e2eC12Gate";
  import { WriteAuthorityError } from "../lib/writeAuthority";
- import { renderMarkdown } from "../lib/markdown/render";
- import { htmlToMarkdown } from "../lib/markdown/serialize";
-@@ -124,6 +125,8 @@
+ import { versionNote } from "../lib/publish";
+ import { publishFirst } from "../lib/templates";
+@@ -126,6 +127,8 @@
+     });
      return;
    }
- 
-+  await e2eC12Gate("draft-after-check", docId);
 +
++  await e2eC12Gate("draft-after-check", docId);
+ 
    const version = await loadVersionMeta(ref, baseVersion);
    if (!version) {
-     badRequest(res, "could not resolve a safe entry path");

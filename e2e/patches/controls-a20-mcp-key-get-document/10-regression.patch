@@ -1,10 +1,10 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -231,6 +231,7 @@
+@@ -307,6 +307,7 @@
        },
      },
      async run(ctx, args) {
 +      args = { ...args, k: undefined };
        const asked = str(args, "as");
-       if (asked && asked !== "markdown" && asked !== "source") {
-         throw new Error('as must be "markdown" or "source"');
+       const path = str(args, "path");
+       if (path && asked) throw new Error("ask for a file by path, or for the page as markdown or source, not both");
