@@ -323,6 +323,43 @@ test("a public folder mirrors what is beneath it, and stops the moment it is pri
   assert.equal((await c.head(null, "/content/memo/v1/index.html")).status, 404);
 });
 
+test("a template's copy not published yet is its owner's alone, whatever its folder opens (SPEC §26)", async () => {
+  const copy = {
+    docId: "copy", title: "Dana Kim: CV", slug: "copy", ownerUid: OWNER.uid, ownerEmail: OWNER.emailLower,
+    folderId: "sub", currentVersion: "v0", visibility: "private", publicEdit: false, trusted: false,
+    unpublished: { template: "cv" },
+    ...grants, members: [OWNER.emailLower], suggesterMembers: [OWNER.emailLower],
+    editorMembers: [OWNER.emailLower], approverMembers: [OWNER.emailLower],
+    createdAt: Timestamp.fromMillis(NOW - DAY), updatedAt: Timestamp.fromMillis(NOW - DAY),
+  };
+  // The decision, pure: no reach opens it, and its owner still reads it.
+  const pub = folderWith([{ folderId: "top", visibility: "public", expiresAt: null }]);
+  const link = folderWith([{ folderId: "top", visibility: "unlisted", keyHash: keyHashOf(KEY), expiresAt: null }]);
+  assert.equal(readAccess(copy, null, {}, pub, NOW), null, "a public folder opens a copy nobody has published");
+  assert.equal(readAccess(copy, STRANGER, { k: KEY }, link, NOW), null, "a folder's key opens a copy nobody has published");
+  assert.deepEqual(readAccess(copy, OWNER, {}, pub, NOW), { basis: "member", until: null });
+  assert.equal(decideShell({ doc: copy, folder: pub, k: "", versionId: null, now: NOW }), GENERIC);
+
+  // End to end: the folder made public, then every way a stranger reaches what is beneath it.
+  const w = world({
+    "docs/copy": copy,
+    "docs/copy/versions/v0": {
+      versionId: "v0", entry: "index.html", format: "html", origin: "template", publishedByEmail: OWNER.emailLower,
+      publishedBy: { uid: OWNER.uid, email: OWNER.emailLower, channel: "web" },
+    },
+  });
+  const c = caller(w);
+  await c.post(setVisibility, OWNER, { folderId: "top", visibility: "public", expiresAt: null });
+  assert.ok(w.store.get("public/memo"), "the published document beside it is mirrored");
+  assert.equal(w.store.get("public/copy"), undefined, "the copy is not");
+  assert.equal((await c.post(unlockDoc, STRANGER, { docId: "copy" })).status, 404);
+  assert.equal((await c.head(null, "/content/copy/v0/index.html")).status, 404);
+  const level = await c.post(unlockDoc, null, { folderId: "sub" });
+  assert.deepEqual(level.body.documents.map((d) => d.docId), ["memo"], "the folder's listing leaves the copy out");
+  // Its owner keeps reading it.
+  assert.equal((await c.head(OWNER, "/content/copy/v0/index.html")).status, 200);
+});
+
 test("only the owner sets a folder's level, a past date is refused, and a folder has no open editing", async () => {
   const w = world();
   const c = caller(w);

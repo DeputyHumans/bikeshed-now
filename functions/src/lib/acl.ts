@@ -639,8 +639,9 @@ export function readAccess(
   const own = readBasis(doc, caller, proof);
   if (own !== null) return { basis: own, until: null };
   // A trashed document's folder may still be shared; its reach opens nothing
-  // in the Trash, as its own link does not (SPEC §4).
-  if (isTrashed(doc)) return null;
+  // in the Trash, as its own link does not (SPEC §4). Nor to a template's copy
+  // not published yet, which is its owner's alone wherever it is filed (§26).
+  if (ownerAlone(doc)) return null;
   return folderAccess(folder, proof.k, nowMs);
 }
 

@@ -13,6 +13,7 @@ import {
   folderAccess,
   isFrozen,
   isTrashed,
+  isUnpublished,
   latestEnd,
   openedReach,
   readAccess,
@@ -156,7 +157,7 @@ export async function listReach(
   const documents: ReachedDocument[] = [];
   for (const s of docSnaps.docs.slice(0, REACH_LIST_CAP)) {
     const d = s.data() || {};
-    if (isFrozen(d as DocAclData, nowMs)) continue;
+    if (isFrozen(d as DocAclData, nowMs) || isUnpublished(d)) continue;
     const thumb = readThumb(d.thumb);
     const summary = summaryOf(d);
     documents.push({
