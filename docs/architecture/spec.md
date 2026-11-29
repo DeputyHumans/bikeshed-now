@@ -2024,7 +2024,7 @@ A finding never refuses a publish: it is on the design's page and in the result 
 
 The compiled files, in every version of the design and every document that wears it:
 
-- `_design/design.css` — the vocabulary below, light; the design's own tokens as the library's CSS-variables emitter names them; a `colors.dark` group as the dark scheme under `prefers-color-scheme: dark`, printed light; durations zeroed under `prefers-reduced-motion`; and an `@font-face` for each shipped font. It names nothing about the design. Every value is validated against its type before it is written, and a declaration that could close a rule is dropped. The compiler's version is `DESIGN_COMPILER_VERSION`; its bytes for the Acme fixture are pinned.
+- `_design/design.css` — the vocabulary below, light; the design's own tokens as the library's CSS-variables emitter names them; a `colors.dark` group as the dark scheme under `prefers-color-scheme: dark`, for the vocabulary's colours and for any of the design's own that has a `dark.` value (`--color-X` takes `--color-dark-X`, and that dark token is then not orphaned), printed light; durations zeroed under `prefers-reduced-motion`; and an `@font-face` for each shipped font. It names nothing about the design. Every value is validated against its type before it is written, and a declaration that could close a rule is dropped. The compiler's version is `DESIGN_COMPILER_VERSION`; its bytes for the Acme fixture are pinned.
 - `_design/fonts/*` — the fonts the design ships: files in its bundle named by `@font-face` rules in `fonts.css` or `fonts/fonts.css`, read strictly and written out again from their parts.
 
 A design's own version also holds its sources, `exports/tokens.json` (DTCG), `exports/tailwind.css` (Tailwind v4) and `exports/tailwind.config.json` (v3), each from the library's emitter, and `index.html`, its page. Bikeshed writes `index.html`, `_design/` and `exports/`; an author's own files at those paths are left out. The version records `design: { source: "DESIGN.md", lib, compiler, name, errors, warnings }`, `sourceEntry: "DESIGN.md"`, `format: "html"` and `entry: "index.html"`.
@@ -2050,7 +2050,7 @@ Everyone who opens a design sees its page, never the raw `DESIGN.md` (`lib/desig
 
 ### Revising one
 
-A new version of a design is compiled whole from its files, whatever arrives: a bundle replaces them; a page sent alone (`update_document` `content`, `bikeshed update`, `POST /publish?update=`) is its `DESIGN.md`; files sent are laid over the rest. Only the text files the compiler reads are fetched from the store; a font is carried by its hash. Nothing the head already stores is written again, so a version whose stylesheet did not change writes none. `get_document` with `as: "source"`, and the `.md` address, answer the `DESIGN.md`.
+A new version of a design is compiled whole from its files, whatever arrives: a bundle replaces them; a page sent alone (`update_document` `content`, `bikeshed update`, `POST /publish?update=`) is its `DESIGN.md`; files sent are laid over the rest. Only the text files the compiler reads are fetched from the store; a font is carried by its hash. Nothing the head already stores is written again, so a version whose stylesheet did not change writes none. `get_document`, with `as: "source"` or without it, and the `.md` address answer the `DESIGN.md` as written, never a reading of it: it is Markdown already.
 
 ### Applying a design
 

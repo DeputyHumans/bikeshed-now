@@ -9,7 +9,7 @@ import { inHand, type NextFile } from "../blobs";
 import { kindOf } from "../folders";
 import type { ListedFile } from "../hash";
 import { linkProofFor } from "../linkgrant";
-import { renderMarkdown } from "../markdown/render";
+import { renderMarkdown, titleFromMarkdown } from "../markdown/render";
 import { DESIGN_STYLESHEET, designHref } from "../markdown/theme";
 import { loadReadAccess } from "../reach";
 import { storedFiles, type VersionFile } from "../storage";
@@ -134,7 +134,8 @@ export function dressBundle(
   const kept = compiled.files.filter((f) => !f.rel.startsWith(`${DESIGN_DIR}/`));
   const files: NextFile[] = [...kept, ...(design ?? [])];
   if (compiled.format !== "markdown" || page.markdown === undefined) return { ...compiled, files };
-  const html = renderMarkdown(page.markdown, { title: page.title, ...(design ? { designHref: designHref(compiled.entry) } : {}) }).html;
+  // Titled from its first heading, as publishing titles it (compileBundle), so a design changes nothing else.
+  const html = renderMarkdown(page.markdown, { title: titleFromMarkdown(page.markdown, page.title), ...(design ? { designHref: designHref(compiled.entry) } : {}) }).html;
   return { ...compiled, files: [...files.filter((f) => f.rel !== compiled.entry), { rel: compiled.entry, data: Buffer.from(html, "utf8") }] };
 }
 

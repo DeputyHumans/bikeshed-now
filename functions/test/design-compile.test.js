@@ -54,6 +54,19 @@ test("a colour the vocabulary reads is not reported as orphaned", async () => {
   assert.ok(d.findings.some((f) => f.rule === "orphaned-tokens" && f.path === "colors.unused-teal"), JSON.stringify(d.findings));
 });
 
+test("an author's own colour takes its dark value in the dark scheme, and its light one in print", async () => {
+  // A real-agent trial found a colour outside the vocabulary kept its light value in dark mode.
+  const own = acmeSource
+    .replace('  outline: "#C9D1DB"\n  dark:\n', '  outline: "#C9D1DB"\n  secondary-container: "#E8F0FA"\n  dark:\n    secondary-container: "#1B2A3A"\n');
+  assert.notEqual(own, acmeSource);
+  const c = await compileDesign({ source: own, files: acmeFiles({ "DESIGN.md": own }) });
+  const dark = /@media \(prefers-color-scheme: dark\) \{([\s\S]*?)\n\}/.exec(c.css)[1];
+  const print = /@media print \{([\s\S]*?)\n\}/.exec(c.css)[1];
+  assert.match(dark, /--color-secondary-container: #1b2a3a;/i);
+  assert.match(print, /--color-secondary-container: #e8f0fa;/i);
+  assert.deepEqual(c.findings.filter((f) => f.rule === "orphaned-tokens"), [], "its dark value is used, so it is not orphaned");
+});
+
 test("a design without a dark scheme is light only, and prints as it is", async () => {
   const c = await compile(minimal('colors:\n  primary: "#1A4D8F"'));
   assert.match(c.css, /color-scheme: light;/);

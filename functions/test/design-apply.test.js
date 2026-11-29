@@ -149,6 +149,27 @@ test("a restyle changes only the design, writes only what changed, and writes no
   assert.deepEqual(w.writes, [], "the same design twice writes nothing");
 });
 
+test("an agent reading a design system gets its DESIGN.md as written, not a reading of it", async () => {
+  // The source of a design system is Markdown already; read as a page, it collapsed into one paragraph.
+  const w = await withAcme();
+  const read = await w.call("get_document", { id: "acme" });
+  assert.equal(read.as, "source");
+  assert.equal(read.source, ACME, "the DESIGN.md, byte for byte");
+  assert.equal(read.markdown, undefined, "and no reading of it");
+});
+
+test("a restyle keeps a Markdown page's title, taken from its first heading as when it was published", async () => {
+  // A restyle changes only the design: the page's <title> is its first heading, as publishing made it.
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Plan for the third quarter", content: MEMO });
+  const titleOf = () => /<title>([^<]*)<\/title>/.exec(page(w, made.docId))[1];
+  assert.equal(titleOf(), "Q3 plan", "published: its first heading");
+  await w.call("update_document", { id: made.docId, design: "acme" });
+  assert.equal(titleOf(), "Q3 plan", "restyled: the same");
+  const dressed = await w.call("publish_document", { title: "Plan for the third quarter", content: MEMO, design: "acme" });
+  assert.equal(/<title>([^<]*)<\/title>/.exec(page(w, dressed.docId))[1], "Q3 plan", "and dressed at its first publish, as without a design");
+});
+
 test("a restyle waits for the review", async () => {
   const w = await withAcme();
   const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });

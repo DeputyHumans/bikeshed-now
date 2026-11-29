@@ -90,10 +90,18 @@ export function designCss(
   ];
   if (fonts.length) parts.push(fontFaceCss(fonts));
   parts.push(block(":root", [["color-scheme", vocabulary.colors.dark ? "light dark" : "light"], ...all]));
+  // A colour of the author's own beside the vocabulary, `--color-X`, has its dark
+  // value as `--color-dark-X`: the dark scheme puts that in its place, as it does
+  // for the vocabulary's, and print puts the light one back.
+  const ownColors = own.filter(([n]) => n.startsWith("--color-") && !n.startsWith("--color-dark-"));
+  const ownDark = new Map(own.filter(([n]) => n.startsWith("--color-dark-")).map(([n, v]) => [`--color-${n.slice("--color-dark-".length)}`, v]));
   if (vocabulary.colors.dark) {
-    const dark = vocabularyDeclarations(vocabulary, "dark").filter(([, v]) => !UNSAFE.test(v));
+    const dark = [
+      ...vocabularyDeclarations(vocabulary, "dark"),
+      ...ownColors.flatMap(([n]): Array<[string, string]> => (ownDark.has(n) ? [[n, ownDark.get(n) as string]] : [])),
+    ].filter(([, v]) => !UNSAFE.test(v));
     parts.push(`@media (prefers-color-scheme: dark) {\n${block(":root", [["color-scheme", "dark"], ...dark], "  ")}\n}`);
-    const printLight = light.filter(([n]) => n.startsWith("--color-"));
+    const printLight = [...light.filter(([n]) => n.startsWith("--color-")), ...ownColors.filter(([n]) => ownDark.has(n))];
     parts.push(`@media print {\n${block(":root", [["color-scheme", "light"], ...printLight], "  ")}\n}`);
   }
   parts.push(`@media (prefers-reduced-motion: reduce) {\n${block(":root", [["--duration-fast", "0ms"], ["--duration-normal", "0ms"]], "  ")}\n}`);
@@ -152,6 +160,9 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
   // A colour the vocabulary reads is used, even when no component names it, so the
   // library's orphaned-token warning about it would send an author after nothing.
   const consumed = new Set(vocabulary.used);
+  // So is an author's own dark colour whose light one exists: the dark scheme puts it in that one's place.
+  const colorNames = new Set([...(ds.colors?.keys?.() ?? [])].map(String));
+  for (const name of colorNames) if (name.startsWith("dark.") && colorNames.has(name.slice("dark.".length))) consumed.add(`colors.${name}`);
   findings.unshift(...report.findings.filter((f) => !(f.rule === "orphaned-tokens" && f.path && consumed.has(f.path))));
 
   // The library checks a reference's shape; whether its target exists is a question about this

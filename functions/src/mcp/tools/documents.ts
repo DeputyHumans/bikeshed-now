@@ -329,8 +329,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (!vSnap.exists) throw new Error(`no version "${versionId}"`);
       const v = vSnap.data() || {};
       const format = v.format === "markdown" ? "markdown" : "html";
-      // A Markdown document's source is already what an agent should read.
-      const as = format === "html" && asked !== "source" ? "markdown" : "source";
+      // A Markdown document's source is already what an agent should read, and so is a design
+      // system's DESIGN.md: read as a page, its Markdown collapsed into one paragraph (§25).
+      const as = format === "html" && asked !== "source" && !isDesignVersion(v) ? "markdown" : "source";
 
       const sourceRel =
         typeof v.sourceEntry === "string" ? v.sourceEntry : String(v.entry ?? "index.html");
