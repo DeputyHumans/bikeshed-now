@@ -123,6 +123,8 @@
     body { background: none; }
     .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); background: none; box-shadow: none; }
     a { color: inherit; text-decoration: none; }
+    /* Body text on paper is never under 9pt, whatever the design's smallest body size */
+    .contact, .map, .postscripts { font-size: max(var(--text-body-sm), 9pt); }
     .map-head { break-after: avoid; }
     #letterhead, #meta, .map-row, .sign, .postscripts { break-inside: avoid; }
   }
@@ -147,17 +149,18 @@
 
   <section class="letter" id="letter" aria-label="Letter">
     <p class="greeting" id="greeting">Dear Halcyra hiring team,</p>
-    <p id="opening">Your posting asks for a designer to make booking and reminders easier for the front desks of 410 clinics. Here is what I would bring to each part of it.</p>
+    <p id="opening">Your posting asks for a designer to make booking and reminders easier for the front desks of 410 clinics, and to do it with research and engineers rather than alone. I have spent twelve years on software people use all day at work, most recently for store managers and clinic staff. Here is what I would bring to each part of the role.</p>
 
     <div class="map" id="requirements-map">
       <div class="map-head" aria-hidden="true"><span>Your posting</span><span>My record</span></div>
       <div class="map-row" id="map-daily-use"><p class="ask">Has designed software people use all day at work</p><p class="answer">At Kestrelbay I redesigned the dashboard 4,100 store managers open every morning; weekly active use rose from 38% to 71% in two quarters.</p></div>
       <div class="map-row" id="map-research"><p class="ask">Runs research and measures the result with engineers</p><p class="answer">I set up a panel of 40 store managers and ran 62 interviews in 2025. At Quarry Lane Credit Union, failed mobile deposits fell from 11% to 4% after a redesign we measured release by release.</p></div>
       <div class="map-row" id="map-clinics"><p class="ask">Understands a clinic's front desk</p><p class="answer">At Marrowfield Studio I designed booking and check-in for twelve clinics and hotels; no-shows at one clinic group fell 18% in six months. My Open Intake Kit is used by 140 clinics.</p></div>
+      <div class="map-row" id="map-accessibility"><p class="ask">Designs for every patient, including those using assistive technology</p><p class="answer">I ran Quarry Lane's first accessibility audit and fixed 140 of its 163 findings within a year, and rewrote 30 disclosure screens at a seventh-grade reading level.</p></div>
     </div>
 
     <p id="ramp-up">Where I would ramp up: physiotherapy billing and insurance rules are new to me. I would spend my first weeks beside two clinics' front desks before designing anything.</p>
-    <p id="availability">I can start with four weeks' notice and work on Pacific time. My CV is attached, and I would be glad to talk on any weekday afternoon.</p>
+    <p id="availability">I can start with four weeks' notice and work on Pacific time, with a day a month at a clinic wherever you need me. My CV is attached, and I would be glad to talk on any weekday afternoon.</p>
   </section>
 
   <section class="sign" id="sign-off">

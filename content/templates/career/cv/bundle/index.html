@@ -132,19 +132,21 @@
     .headline .hsep { display: none; }
   }
 
-  /* Paper: one sheet to a page, headings kept with what follows, no role or bullet split */
+  /* Paper: each sheet is exactly a page, so the next starts on a new one. A design whose type is too
+     large for a sheet runs it onto the next page with the same margins, and the next sheet follows on.
+     Body text is never under 9pt, whatever the design's smallest body size. */
   @media print {
     body { background: none; }
     .sheets { padding: 0; }
     .sheet {
       margin: 0;
-      min-height: calc(var(--page-height) - 0.02in);
+      min-height: var(--page-height);
       background: none;
       box-shadow: none;
-      break-after: page;
+      font-size: max(var(--text-body-sm), 9pt);
     }
+    h2, .role-name { font-size: max(var(--text-title-sm), 9pt); }
     .sheet + .sheet { margin-top: 0; }
-    .sheet:last-child { break-after: auto; }
     a { color: inherit; text-decoration: none; }
     h2, .role-head, .context, .sub-head { break-after: avoid; }
     #cv-header, li, .sub-group, .role.keep, .early { break-inside: avoid; }
@@ -157,13 +159,13 @@
   <div class="sheet" id="sheet-1">
     <header id="cv-header">
       <h1>Dana Kim</h1>
-      <p class="headline"><span class="ht">Senior Product Designer</span><span class="hsep"> · </span><span class="hs">Software people use all day at work</span><span class="hsep"> · </span><span class="hs">Research, interaction design, design systems</span></p>
+      <p class="headline"><span class="ht">Senior Product Designer</span><span class="hsep"> · </span><span class="hs">Software people use all day at work</span><span class="hsep"> · </span><span class="hs">Research and design systems</span></p>
       <p class="contact">Portland, OR<span class="sep"> · </span>Remote or hybrid (US)<span class="sep"> · </span><a href="mailto:dana@example.com">dana@example.com</a><span class="sep"> · </span>(555) 010-0187</p>
     </header>
 
     <section class="summary" id="summary">
       <h2>Summary</h2>
-      <p>Product designer with twelve years in software that people use all day at work: store managers, credit union members, clinic front desks. I find out what slows them down, design the fix with the engineers who build it, and measure whether it worked. At Kestrelbay I lead design for the app 4,100 store managers open every morning; before that I rebuilt mobile deposits at Quarry Lane Credit Union.</p>
+      <p>Product designer with twelve years in software that people use all day at work: store managers, credit union members, clinic front desks. I find out what slows them down, design the fix with the engineers who build it, and measure whether it worked. At Kestrelbay I lead design for the app 4,100 store managers open every morning; before that I rebuilt mobile deposits and the design system at Quarry Lane Credit Union.</p>
     </section>
 
     <section class="experience" id="experience">
@@ -172,12 +174,21 @@
       <div class="role" id="role-kestrelbay">
         <div class="role-head"><span class="role-name"><span class="role-title">Senior Product Designer</span><span class="role-sep"> · </span><span class="role-company">Kestrelbay</span></span><span class="dates">Mar 2023 – Present</span></div>
         <p class="context">Inventory and ordering software for 2,300 independent shops; lead designer for the store-manager app, with two designers and 22 engineers.</p>
-        <ul class="bul">
-          <li>Redesigned the replenishment dashboard; weekly active use rose from 38% to 71% of store managers in two quarters.</li>
-          <li>Cut trial onboarding from nine steps to four; trial-to-paid conversion rose from 14% to 19% across 1,800 trials.</li>
-          <li>Set up a panel of 40 store managers and ran 62 interviews in 2025; 9 of the 12 roadmap items for 2026 came from it.</li>
-          <li>Mentored two designers, both promoted within eighteen months.</li>
-        </ul>
+        <div class="sub-group" id="role-kestrelbay-app">
+          <div class="sub-head"><span>Store-manager app</span><span class="dates">2023 – Present</span></div>
+          <ul class="bul">
+            <li>Redesigned the reorder dashboard; weekly active use rose from 38% to 71% in two quarters.</li>
+            <li>Cut trial onboarding from nine steps to four; conversion to paid rose from 14% to 19%.</li>
+            <li>Designed offline counting for stockrooms with no signal; sync errors fell from 6.1% of counts to 0.8%.</li>
+          </ul>
+        </div>
+        <div class="sub-group" id="role-kestrelbay-research">
+          <div class="sub-head"><span>Research and the design team</span><span class="dates">2024 – Present</span></div>
+          <ul class="bul">
+            <li>Set up a panel of 40 store managers and ran 62 interviews in 2025; they shaped 9 of 12 roadmap items.</li>
+            <li>Mentored two designers, both promoted within eighteen months, and wrote the team's critique guide.</li>
+          </ul>
+        </div>
       </div>
 
       <div class="role" id="role-quarry-lane">
@@ -186,8 +197,9 @@
         <div class="sub-group" id="role-quarry-lane-deposits">
           <div class="sub-head"><span>Mobile deposit and payments</span><span class="dates">2021 – 2023</span></div>
           <ul class="bul">
-            <li>Led the redesign of mobile check deposit; failed deposits fell from 11% to 4%, and calls about deposits by a third.</li>
+            <li>Redesigned mobile check deposit; failed deposits fell from 11% to 4%, and related calls by a third.</li>
             <li>Designed person-to-person payments, used by 48,000 members in their first year.</li>
+            <li>Moved card freezes and travel notices into the app; card-related calls fell 22% in six months.</li>
           </ul>
         </div>
         <div class="sub-group" id="role-quarry-lane-system">
@@ -195,6 +207,7 @@
           <ul class="bul">
             <li>Built the first shared component library: 84 components, used by three product teams.</li>
             <li>Cut the time from approved design to shipped screen from 15 working days to 6, over 40 releases.</li>
+            <li>Wrote the content guide: 120 banking terms with plain alternatives, used by everyone who writes for the app.</li>
           </ul>
         </div>
         <div class="sub-group" id="role-quarry-lane-access">
@@ -205,6 +218,16 @@
           </ul>
         </div>
       </div>
+
+      <div class="role" id="role-marrowfield">
+        <div class="role-head"><span class="role-name"><span class="role-title">UX Designer</span><span class="role-sep"> · </span><span class="role-company">Marrowfield Studio</span></span><span class="dates">Aug 2016 – May 2019</span></div>
+        <p class="context">A twelve-person studio in Seattle designing booking and service software for clinics and hotels.</p>
+        <ul class="bul">
+          <li>Designed booking and check-in for twelve clinics and hotels; no-shows fell 18% at one clinic group in six months.</li>
+          <li>Designed a hotel group's mobile check-in, used for 41% of stays within its first year.</li>
+          <li>Ran 90 moderated usability sessions and wrote the studio's testing guide, still in use.</li>
+        </ul>
+      </div>
     </section>
 
     <div class="page-foot" aria-hidden="true"><span>Dana Kim · Senior Product Designer · dana@example.com</span><span>1 / 2</span></div>
@@ -213,8 +236,8 @@
   <div class="sheet" id="sheet-2">
     <section class="earlier" id="earlier">
       <h2>Earlier experience</h2>
-      <p class="role early" id="role-marrowfield"><span class="role-title">UX Designer</span><span class="role-sep"> · </span><span class="role-company">Marrowfield Studio</span><span class="role-sep"> · </span><span class="early-dates">2016 – 2019</span><span class="early-line">. Booking and check-in flows for twelve clinics and hotels; no-shows fell 18% at one clinic group in six months.</span></p>
       <p class="role early" id="role-pellmore"><span class="role-title">Junior Designer</span><span class="role-sep"> · </span><span class="role-company">Pellmore Books</span><span class="role-sep"> · </span><span class="early-dates">2014 – 2016</span><span class="early-line">. Forty book covers and the press's first online shop, which took a quarter of its sales in the first year.</span></p>
+      <p class="role early" id="role-lanternfield"><span class="role-title">Design Intern</span><span class="role-sep"> · </span><span class="role-company">Lanternfield Print Studio</span><span class="role-sep"> · </span><span class="early-dates">Summer 2013</span><span class="early-line">. Packaging and signs for six local shops, from sketch to press.</span></p>
     </section>
 
     <section class="practice" id="practice">
@@ -225,9 +248,10 @@
         <ul class="bul">
           <li>Redesigned a food bank's volunteer sign-up; filled shifts rose from 62% to 88% in the first quarter.</li>
           <li>Rebuilt a family clinic's appointment reminders; same-day cancellations fell from 9% to 6%.</li>
-          <li>Ran usability sessions with 24 patients for a physiotherapy practice's new booking page.</li>
+          <li>Tested a physiotherapy practice's new booking page with 24 patients; booking errors halved after launch.</li>
+          <li>Designed a housing co-op's repair request form; requests missing details fell from 40% to 12%.</li>
         </ul>
-        <p class="clients">Featured clients: Alderwick Family Clinic, Hollis Street Food Bank, Cedarmoor Physio.</p>
+        <p class="clients">Featured clients: Alderwick Family Clinic, Hollis Street Food Bank, Cedarmoor Physio, Tarrow Housing Co-op.</p>
       </div>
     </section>
 
@@ -240,14 +264,32 @@
           <li>Tested with 31 patients and front-desk staff at four clinics; the median intake took 5 minutes, down from 9.</li>
         </ul>
       </div>
+      <div class="role keep" id="project-plain-notices">
+        <div class="role-head"><span class="role-name"><span class="role-title">Plain Notices</span><span class="role-sep"> · </span><span class="role-company">open wording for appointment messages</span></span><span class="dates">2025</span></div>
+        <ul class="bul">
+          <li>40 reminder, cancellation and waitlist messages, each tested with patients for what they understood.</li>
+          <li>Adopted as the default wording by two scheduling products for small clinics.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="talks" id="talks">
+      <h2>Talks and writing</h2>
+      <ul class="bul">
+        <li>“The waiting room starts on the phone”, Willamette Design Night, Portland, 2025.</li>
+        <li>“Nine steps to four: cutting a trial in half”, Kestrelbay's design blog, 2024.</li>
+        <li>“Disclosures people read”, a regional credit union conference, 2022.</li>
+      </ul>
     </section>
 
     <section class="skills" id="skills">
       <h2>Skills</h2>
       <ul class="bul">
-        <li><strong>Research:</strong> interviews, usability testing, surveys, diary studies, research panels.</li>
-        <li><strong>Design:</strong> interaction design, prototyping, design systems, writing for screens, plain language.</li>
-        <li><strong>Accessibility and tools:</strong> WCAG 2.2 AA audits and fixes; Figma, FigJam, Dovetail, Jira, HTML and CSS.</li>
+        <li><strong>Research:</strong> interviews, usability testing, surveys, diary studies, research panels, product analytics.</li>
+        <li><strong>Design:</strong> interaction design, prototyping, design systems, service blueprints, writing for screens.</li>
+        <li><strong>Accessibility and content:</strong> WCAG 2.2 AA audits and fixes, plain language, forms.</li>
+        <li><strong>Tools:</strong> Figma, FigJam, Dovetail, Maze, Amplitude, Jira, HTML and CSS.</li>
+        <li><strong>Ways of working:</strong> weekly releases, pairing with engineers, design critique, mentoring.</li>
       </ul>
     </section>
 
@@ -256,6 +298,14 @@
       <ul class="bul">
         <li class="edu"><span class="role-title">BFA, Communication Design</span><span class="role-sep"> · </span><span class="role-company">Ridgefield School of Design</span><span class="dates">2014</span></li>
         <li class="edu"><span class="role-title">Certificate in Accessible Design</span><span class="role-sep"> · </span><span class="role-company">a twelve-week online course</span><span class="dates">2021</span></li>
+      </ul>
+    </section>
+
+    <section class="also" id="also">
+      <h2>Volunteering and languages</h2>
+      <ul class="bul">
+        <li>Design mentor at a bootcamp for career changers, 2019 – Present: 14 mentees, 11 now working in design.</li>
+        <li>English, native; Korean, conversational.</li>
       </ul>
     </section>
 

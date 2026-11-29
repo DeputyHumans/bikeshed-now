@@ -194,6 +194,8 @@
     html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { background: none; }
     a { color: inherit; text-decoration: none; }
+    /* Body text on paper is never under 9pt, whatever the design's smallest body size */
+    .source { font-size: max(var(--text-body-sm), 9pt); }
     .deck { display: block; padding: 0; }
     .deck > .slide {
       width: 13.333in;

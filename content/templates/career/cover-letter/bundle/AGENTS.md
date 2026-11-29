@@ -7,7 +7,7 @@
 - **Keep the shape:** one Letter sheet, under 350 words. The letterhead, matching the CV's name and contact exactly; To, Re and the date; the greeting; one sentence on what the posting asks; the requirements map; where they would ramp up; availability; the sign-off. The map and the P.S. are optional: delete either when it does not help.
 - **The map:** three or four rows, each the posting's own words against one outcome from the CV, with its number. A need the CV cannot answer goes in the ramp-up line, honestly, never in the map.
 - **Write each part so:** first person, plain and specific; no flattery of the company and no claim the CV does not support.
-- **Fit:** it prints on one page in every design, and Accessible's type is the largest. Cut words, never the type size.
+- **Fit:** one page in every design but Accessible, whose larger type takes a second; Editorial and Earthen have the least room to spare. Print to check, and cut words, never the type size.
 - **Paper:** US Letter. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Replace every example detail:** Dana Kim, Halcyra, the date and every outcome.
 - **Offer next:** nothing, unless asked.

@@ -263,6 +263,7 @@
       background: none;
       box-shadow: none;
       font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 9pt);
       letter-spacing: var(--tracking-body-sm);
     }
     a { color: inherit; text-decoration: none; }
@@ -272,7 +273,7 @@
     .seller-name { font: var(--type-title-md); }
     h1 { font: var(--type-headline-sm); }
     .amount { font: var(--type-headline-sm); }
-    .party-name { font: var(--type-title-sm); }
+    .party-name { font: var(--type-title-sm); font-size: max(var(--text-title-sm), 9pt); }
     #quote-header { padding-bottom: 0.5em; }
     #quote-total { padding: 0.5em 0.8em; }
     #parties { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); padding: 0.5em 0; gap: 0.8em; }
@@ -286,10 +287,10 @@
     .item-name, .item-detail { display: inline; font: inherit; line-height: inherit; }
     .item-detail::before { content: " · "; }
     .summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-top: 0.5em; gap: 1.4em; }
-    .totals th, .totals td, .schedule tbody th, .schedule td { padding-top: 0.15em; padding-bottom: 0.15em; font: var(--type-body-sm); line-height: var(--leading-label-md); }
+    .totals th, .totals td, .schedule tbody th, .schedule td { padding-top: 0.15em; padding-bottom: 0.15em; font: var(--type-body-sm); font-size: max(var(--text-body-sm), 9pt); line-height: var(--leading-label-md); }
     .totals td, .schedule td { padding-left: 0.8em; }
     .totals .total th, .totals .total td { padding-top: 0.25em; font: var(--type-title-md); }
-    .totals-note { margin-top: 0.25em; line-height: var(--leading-label-md); }
+    .totals-note { margin-top: 0.25em; font-size: max(var(--text-body-sm), 9pt); line-height: var(--leading-label-md); }
     .terms { margin-top: 0.4em; padding-top: 0.4em; gap: 1.4em; }
     .terms li + li { margin-top: 0; }
     #accept { margin-top: 0.5em; padding: 0.4em 0.8em; box-shadow: none; }
