@@ -21,6 +21,7 @@ Documents, templates and design systems each live in their own space, with its o
 - Otherwise create a private one at your person's own root of that space: Documents ▸ Career, Templates ▸ Reports, Design systems ▸ Example Co.
 - At most two levels, plain nouns, a year only for a series (Documents ▸ Invoices ▸ 2026).
 - Never re-file existing items unless asked, and never file into a shared folder, or anyone else's, unasked: filing there shares it.
+- Never file into a Built in folder (`list_folders` marks one `builtIn: true`) unless your person, a superadmin, asked for that item to be built in: what is filed there reaches every account it opens to.
 
 A folder is where a document lives **and** an access grant. Both halves matter, and the second one is the one that surprises people.
 
