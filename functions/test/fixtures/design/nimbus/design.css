@@ -159,7 +159,7 @@
   --display-case: none;
   --logo: url("graphics/logo/nimbus.svg");
   --logo-on-primary: url("graphics/logo/nimbus-on-primary.svg");
-  --logo-dark: none;
+  --logo-dark: url("graphics/logo/nimbus.svg");
   --pattern: url("graphics/graphics/grid.svg");
   --ornament: url("graphics/graphics/rule.svg");
   --motion-enter: bs-rise 480ms cubic-bezier(0.2, 0, 0, 1) both;

@@ -191,6 +191,14 @@ function applyEffects(
   const kept = (d: DeclaredEffect) => d.images.every((i) => !failed.has(i));
   for (const [p, d] of parsed?.light ?? []) if (kept(d)) vocabulary.effects.light[p] = d.value;
   if (logo && !failed.has(logo)) vocabulary.effects.light["--logo"] = `url("${GRAPHICS_HREF}${logo}")`;
+  // A design that names no logo for dark grounds shows its logo there. The
+  // property is registered with a default of none, so a template's
+  // var(--logo-dark, var(--logo)) never falls back by itself, and the logo
+  // would vanish in the dark scheme. On a coloured ground there is no such
+  // default: a logo drawn in the primary colour would vanish there instead.
+  if (vocabulary.effects.light["--logo-dark"] === "none" && vocabulary.effects.light["--logo"] !== "none") {
+    vocabulary.effects.light["--logo-dark"] = vocabulary.effects.light["--logo"];
+  }
   if (parsed?.dark.size) {
     if (vocabulary.colors.dark) {
       for (const [p, d] of parsed.dark) if (kept(d)) vocabulary.effects.dark[p] = d.value;
