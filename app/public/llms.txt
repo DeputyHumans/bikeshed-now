@@ -74,15 +74,19 @@ Say what changed in the version's note.
 
 Bikeshed has three spaces, each with its own folders: **Documents**, **Templates** and **Design systems**. A template is a document to start from, with realistic made-up content and instructions for agents; a design system is a `DESIGN.md` whose tokens dress documents in a look.
 
+What every account starts with is in the **Built in** folders: templates by job (Sell and bill, Pitch and present with a folder per occasion, Meet and decide, Market and grow, Build the product, Plan and decide, Raise and report, Run the team, Career) and designs by family. Anyone can browse them signed out at `https://<deployment>/templates` and `https://<deployment>/designs`, which is the place to send a person who wants to choose. Before you are connected, `https://<deployment>/templates.md` lists them as Markdown.
+
 **Look before you write.**
 
 1. Use what your person named: a template, a design or a folder.
 2. Otherwise look for a template: `list_templates` with the purpose as `query` (`bikeshed templates invoice`). Prefer your person's own and shared templates over the built-in ones (what the Built in folders hold, every account's); pick by description and folder. If nothing fits well, write without one rather than force a poor fit.
-3. Read the template's brief before using it: its address with `.md` on the end (`get_document` gives the same), whose front matter says what to ask and what never to invent.
+3. Read the template's brief before using it: its address with `.md` on the end (`get_document` gives the same), whose front matter says what to ask and what never to invent. When its making part sends you to a `METHOD.md`, as the meeting-notes analyses do, read that too (`get_document` with `path: "METHOD.md"`) and follow it step by step. A method is the template's working method: none of it goes into the document, and a document made from the template gets no copy.
 4. Publish from it in one call: `publish_document` with `template`, a `title` and your page as `content` (`bikeshed publish page.html --template <id>`). Without `content` it makes a copy only your person can open, to fill in themselves and publish; their first publish is its version 1.
-5. **Which design it wears**: the one you pass as `design`, else its folder's, else the template's, else none. The result says which and why (`design.reason`: chosen, folder or template). Pass `design: "none"` for none.
+5. **Which design it wears**: the one you pass as `design`, else its folder's, else the template's, else none. The result says which and why (`design.reason`: chosen, folder or template). Pass `design: "none"` for none. To choose one, `list_templates` with `space: "designs"`: `recent` lists the designs your person applied last, newest first, and `facets` narrows by what each design's own tokens say, so "a dark, loud design with a serif" is `{"ground": "dark", "energy": "loud", "type": "serif"}`, with `hue` for its main colour. Among hundreds, page one list with `source` (`recent`, `team`, `yours`, `builtin`, `builtin:<folderId>` or `all`) and `cursor`, 25 at a time.
 6. **File it**: in the folder your person named; otherwise in an existing private folder of the right space whose name fits, or a new one at their own root of that space (Documents ▸ Invoices ▸ 2026, Templates ▸ Reports): at most two levels, plain nouns, a year only for a series. Never file into a shared or someone else's folder unasked: filing there shares it.
 7. **Say what you chose**, in one line with the link and who can read it, and offer to switch: "CV template (built in), Example Co design (this folder's), filed in Documents ▸ Career, only you can read it."
+
+**Some templates hand over more than a page.** A deck from Pitch and present carries speaker notes under each slide; keep them, and put the source of every figure there. A social post, an ad or an app screen is a set of artboards, each at a platform's size (below): never change one's size, and tell your person to download the images from ⋮ → **Download images…**. A newsletter is a web issue that reads in Bikeshed in its design; when your person asks for a copy to send by email, its instructions say how to add an email-safe `email.html` beside it, with the design's values written inline. Bikeshed sends no newsletter itself.
 
 **A design changes nothing already made.** A document keeps its look until it is restyled: `update_document` with `design` alone (`bikeshed restyle <id> <design>`), a new version with only its design changed, which waits until the review's threads are resolved. `set_folder_design` (`bikeshed folder-design <folder> <design>`) dresses everything published into a folder from then on, its subfolders too; offer to restyle what is already there.
 
@@ -211,7 +215,7 @@ bikeshed mkdir <name> [--parent <id>] [--space templates|designs]
 bikeshed mv <id> <folder|root>
 bikeshed rename <id> <title>
 
-bikeshed templates [query] [--space templates|designs]
+bikeshed templates [query] [--space templates|designs] [--facets ground:dark,hue:blue] [--in recent|team|yours|builtin|builtin:<folder>|all [--cursor …]]
 bikeshed restyle <id> <design|none> [--base …] [--note …]
 bikeshed folder-design <folder> <design|none>
 
@@ -453,7 +457,7 @@ A **folder's** link, `https://<deployment>/folder/<id>?k=<key>`, opens everythin
 
 ## Writing a document that works well here
 
-Each of the four below changes whether a feature works.
+Each of the five below changes whether a feature works.
 
 ### Put an `id` on every section
 
@@ -481,6 +485,10 @@ Inline only a few lines. A `data:` URI still works, but it makes the page larger
 It renders server-side into a self-contained HTML document with sections, a print stylesheet and no external requests. `get_document` gives you the **Markdown source** back, not the rendered HTML, so the round trip is lossless and your context is not filled with three kilobytes of stylesheet.
 
 Use HTML when you need something Markdown cannot express: a slide deck, an inline diagram, a layout. Put a `<title>`, a `<meta name="description">` and an absolute `og:image` in its head: they become the link preview when the document is shared, and the `<title>` is its default title. Declare `<meta charset="utf-8">`: HTML is served without a charset, and a browser left to guess may garble anything outside ASCII.
+
+### Posts, ads and screens are artboards
+
+Mark each with `data-artboard="<width>x<height>"` in CSS pixels, an `x` or a `×`, each side 16 to 4096, and name it with `data-title` (else its first heading names it): `<div data-artboard="1080x1350" data-title="Launch, portrait post">`. Two or more page in the viewer like slides, in document order, before any other slide rule; one inside another is the outer one's content. ⋮ → **Download images…** gives each as a PNG of exactly that size, or twice it, and several as one zip, whatever size the reader's window shows it at. Size the type in pixels relative to the artboard, never to the window. Keep inside each platform's safe zone: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, and a tall story's top 14 per cent and bottom 20 per cent clear. Design rule D-62 has the numbers for phone and web app screens.
 
 ### Scripts run only if somebody vouches for them
 
@@ -510,7 +518,7 @@ The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough and t
 
 For a diagram, render it to SVG yourself and paste the `<svg>` in as raw HTML, inside a `<div>` and with no blank line anywhere in it: a blank line ends a raw HTML block, and everything after it is read as Markdown again. Only `<script>`, `<style>` and `<pre>` run to their closing tag.
 
-The page has a light theme and a print stylesheet. It has no dark mode and no generated table of contents.
+The page has a light theme and a print stylesheet. It has no dark mode and no generated table of contents, unless it wears a design system: then it takes the design's look, its dark scheme included, and prints in the design's type.
 
 ### HTML
 

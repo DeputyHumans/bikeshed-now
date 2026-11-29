@@ -543,17 +543,17 @@ sha256 over the whole stream</code></pre>
     <figcaption>An overlay, not markup: peer cursors never enter the document, so they cannot land in your undo stack or in a saved version.</figcaption>
   </figure>
   <details>
-    <summary>Why only one person can edit at a time</summary>
+    <summary>How several people type into one document</summary>
     <p>
-      There is no merge engine here, and showing live cursors without a lock
-      would actively invite the one thing last-writer-wins handles badly: two
-      people typing in the same paragraph.
+      Everybody in the editor types into the same draft, and their changes
+      merge as they go. The merge is bound to the document's own markup, not
+      to a model of it, so a deck with inline SVG comes out the way it went in.
     </p>
     <p>
-      So editing has a single holder. Everybody else watches the draft update,
-      sees the editor's cursor, and can still highlight and comment. Review does
-      not stop because somebody is typing, and "ask to edit" is one tap and is
-      asked once.
+      Everybody else watches the draft change, sees each cursor, and can still
+      highlight and comment: review does not stop because somebody is typing.
+      If one person deletes a paragraph while another types into it, the
+      paragraph goes. That is the merge's rule, the same for everyone.
     </p>
   </details>
 </section>
@@ -585,9 +585,10 @@ sha256 over the whole stream</code></pre>
 <section id="s13-agents" class="reveal">
   <h2>Agents publish here too</h2>
   <p>
-    A personal access token, six MCP tools, and a command-line client. A token
-    carries exactly its owner's permissions: it can see what they can see and
-    nothing more, and there are no service accounts to widen that.
+    An MCP address any agent connects to by signing in, a command-line
+    client, and personal access tokens for scripts. Every credential carries
+    exactly its owner's permissions: it can see what they can see and nothing
+    more, and there are no service accounts to widen that.
   </p>
 <pre><code>bikeshed publish proposal.md --title "Storage migration"
 bikeshed comments storage-migration
@@ -604,7 +605,8 @@ bikeshed update storage-migration proposal.md</code></pre>
   <p>
     Print or save as PDF, export a section as PNG, pull a diagram out as SVG, or
     download the document as the file it is. A Markdown document gives you back
-    the Markdown.
+    the Markdown. A social post, an ad or an app screen made as an artboard
+    downloads as an image of exactly its size, several at once as a zip.
   </p>
   <p>
     An owner can set a marking — a corner label and a per-page footer — that is
@@ -632,8 +634,9 @@ bikeshed update storage-migration proposal.md</code></pre>
   <ul>
     <li><strong>Not a word processor.</strong> It edits documents you authored
       elsewhere, in the markup you authored them in.</li>
-    <li><strong>Not collaborative editing.</strong> Shared awareness, yes. A
-      merge engine, no — and a single-writer lock is what makes that honest.</li>
+    <li><strong>Not track changes.</strong> People type into one draft
+      together, and a suggestion is new words for one passage, for somebody
+      to accept or reject. The editor has no suggesting mode.</li>
     <li><strong>Not a wiki.</strong> No search index, no cross-linking, no
       hierarchy beyond folders.</li>
     <li><strong>Not an analytics product.</strong> Time spent reading, for the owner

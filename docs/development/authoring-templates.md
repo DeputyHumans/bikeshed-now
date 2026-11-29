@@ -17,19 +17,24 @@ A folder whose root holds a `DESIGN.md` in the [DESIGN.md format](https://github
 | `fonts/*.woff2`, `fonts/OFL.txt` | The fonts, subset, with their licence. Only faces whose licence allows it, from the official source. Never a site's own font files |
 | `logo/*.svg` | Optional. The design's logo: shown on its page and, as `--logo`, in every document that wears it (letterheads, covers, slide footers). SVG, PNG or WebP, at most 200 KB, no script or outside reference. A built-in's is a letterless sample mark |
 | `effects.css` | Optional. What the format has no words for: one `:root` block of the effect properties (`--shadow-1`…`3`, `--gradient-brand`, `--gradient-surface`, `--gradient-accent`, `--surface-raised`, `--backdrop`, `--glow`, `--rule-weight`, `--rule-style`, `--display-case`, `--logo`, `--logo-on-primary`, `--logo-dark`, `--pattern`, `--ornament`, `--motion-enter`, `--motion-ambient`), one dark block under `@media (prefers-color-scheme: dark)`, and `@keyframes bs-…` moving only opacity, transform, filter or background-position. Every value is checked against its property's grammar (SPEC §25); anything else is an error that blocks the design |
-| `specimen.json` | Optional. The words the design's page shows its seven sample documents saying: `business`, `tagline`, `headline`, `paragraph`, `quote` (a line from the document, never attributed to a person), `figure`, `figureLabel`, `cta`, up to four `items` of `{label, amount}` and `total`, each plain text with a length cap (SPEC §25). A field that fails is a warning, and neutral words stand in for it. Every built-in has one |
+| `specimen.json` | Optional. The words the design's page shows its seven sample documents saying (a landing hero, a 4:5 social post, a 16:9 slide, a phone screen, a printed page, an invoice and a newsletter): `business`, `tagline`, `headline`, `paragraph`, `quote` (a line from the document, never attributed to a person), `figure`, `figureLabel`, `cta`, up to four `items` of `{label, amount}` and `total`, each plain text with a length cap (SPEC §25). A field that fails is a warning, and neutral words stand in for it. A key starting with `$` is not a field, so a built-in carries its licence line as `"$comment"`. Every built-in has one, its figures adding up and its words passing the copy rules |
 | `graphics/*.svg` | Optional. Patterns, ornaments and logo variants an `effects.css` names with `url("graphics/….svg")`, under the same rules as the logo |
 
 Name the type roles the vocabulary reads: `display-lg … label-sm` (Material's fifteen: `display`, `headline`, `title`, `body`, `label`, each `lg`, `md`, `sm`), or at least `headline-lg`, `body-md` and `label-md`; the rest are derived. Name colours by role: `primary`, `on-primary`, `secondary`, `on-secondary`, `tertiary`, `neutral`, `surface`, `on-surface`, `surface-variant`, `on-surface-variant`, `outline`, `error`, and the same under `dark.`. Reference colours from components, or the library reports them orphaned; colours the vocabulary reads are exempt.
+
+**The band.** `band` and `on-band` are the colour pair covers, title slides, mastheads and the design page's first screen are drawn on, apart from the primary. Leave them out and the band is the primary by day and, by night, the day's deep band with light words: a dark scheme's primary has to be light to read as a link, so a cover drawn on it would turn pale. Set them, under `colors` and `colors.dark`, when the design's cover should differ. `on-band` on `band` is held to 4.5:1 in both schemes, and `--gradient-brand` falls back to the band.
+
+**A built-in says what it is for.** Its Overview opens with labelled paragraphs, `**Purpose.**`, `**Temperament.**`, `**Stance.**` and `**Calling card.**`, and its `## Decisions` come last, every waived rule and both rejected directions named. Pickers match a search against the Purpose and read the Stance as the design's energy, beside facets derived from its tokens (SPEC §25 "Choosing one among hundreds"). [`design-quality.md`](design-quality.md) has the blocks and the check that holds them.
 
 Check it as the server will, and look at its page:
 
 ```bash
 npm --prefix functions run build
 node tools/design-preview.mjs content/designs/quiet-and-classic/classic/bundle --out /tmp/classic   # then open /tmp/classic/index.html
+node scripts/check-design-quality.mjs --only designs/quiet-and-classic/classic
 ```
 
-A built-in design has no errors and no warnings, passes AA on every vocabulary pair in both schemes, and ships every font it names.
+A built-in design has no errors and no warnings, passes AA on every vocabulary pair in both schemes, ships every font it names, and keeps every design rule or waives it with a reason. Its page opens on the design and seven documents worn in it, so look at that page light and dark, at a desktop's width and a phone's, before anyone else does.
 
 ## A template
 
@@ -38,16 +43,55 @@ A document filed in the Templates space, Markdown or HTML, with realistic made-u
 **Style only through the vocabulary** (SPEC §25 "The vocabulary"): `var(--color-primary)`, `font: var(--type-body-md)`, `var(--radius-md)`, `var(--spacing-lg)`. Never a literal colour, family or size: on paper the design sets its own type in points. Then the template renders in every design, light and dark, and a folder's design makes it the company's own.
 
 - **Markdown**: write `index.md`. The renderer restates its theme through the vocabulary when a design is applied. Use headings for every part, tables for anything with columns.
-- **HTML**: write `index.html` that links `_design/design.css` in its `<head>` and keeps its own rules in one `<style>`, built only from the vocabulary. Give every section an `id`. Use `font-variant-numeric: tabular-nums` where numbers line up. A deck is a run of sibling `<section id>`s, 16:9, as `app/src/viewer/deck.ts` reads them.
+- **HTML**: write `index.html` that links `_design/design.css` in its `<head>` and keeps its own rules in one `<style>`, built only from the vocabulary. Give every section an `id`. Use `font-variant-numeric: tabular-nums` where numbers line up. A deck is a run of sibling `<section id>`s, 16:9, as `app/src/viewer/deck.ts` reads them; a built-in deck is written by the deck kit, below.
 - **No scripts, no external URLs.** A template spreads into other people's documents; anything it loads from another site is refused at publish.
 - **Made-up content**: realistic, complete, more entries than most people need, so editing means deleting. People and companies are invented; addresses are `example.com`; numbers add up.
 - **Print**: a page made for paper is a Letter sheet whose padding is its margin, as the CV and the invoice are. `@page { size: letter; margin: 0 }`; on screen the sheet is 8.5in wide on `var(--gradient-surface)` with `var(--shadow-2)`, and a plain card below `@media screen and (max-width: 8.9in)`; in print the sheet keeps its padding on every page it runs onto with `box-decoration-break: clone` (and `-webkit-`), headings `break-after: avoid`, rows, roles, cards and totals `break-inside: avoid`, and colours `print-color-adjust: exact`. A multi-sheet page gives each sheet a footer of name, title and n / N. A deck prints each slide as one page: `@page { size: 13.333in 7.5in; margin: 0 }`. Every width rule says `screen`: Chrome lays a printed Letter page out about 740 px wide. Its `AGENTS.md` names the one line that switches it to A4. Measure it in every design: one page where it promises one, at least 0.5in of white on every side. **Phones**: readable at 320 px.
 - **Effects**: bands in `var(--gradient-brand, var(--color-band))` with their words in `var(--color-on-band)`, never `on-primary`, which by night is dark ink; cards on `var(--surface-raised)` with `var(--shadow-1)`, the logo in a slot drawn with `var(--logo)` that is empty when the design has none, motion only inside `@media screen and (prefers-reduced-motion: no-preference)`. Their defaults are the flat look, so a design without an `effects.css` still dresses it. Never put `var(--pattern)` under a figure or a paragraph a reader came for, and set a lone display figure `lining-nums proportional-nums`.
 - **Description**: an HTML template's `<meta name="description">`, a Markdown template's first paragraph: one line saying whose review it is for.
+- **Nothing invented that should be the person's.** No testimonials, reviews, customer names or logos, awards, press or user counts. A quote, a logo strip, a screenshot or a photo is a bracketed placeholder drawn as a framed space that says what goes there: `[A customer's words, with their permission]`.
+- **Words**: no em dashes, none of the empty words or vague calls to action in the design rules (D-53 to D-56), US-style dates and money, prose in British spelling. `check-design-quality` reads each template's page for them.
+
+### A deck: the deck kit
+
+Every built-in deck is written by `tools/build-decks.mjs` from a `deck.json` beside its `manifest.json`, outside the bundle, so the source never reaches a document. Never edit a deck's `index.html` by hand: `check:content` fails when the page differs from what its `deck.json` makes, as `check:policy` does for the rules.
+
+```bash
+node tools/build-decks.mjs           # write every deck's page
+node tools/build-decks.mjs --check   # exit 1 on drift
+```
+
+A `deck.json` holds the deck's `title`, `description` and `slides`, each with a `type`, an `id` and its `notes`. Sixteen types share one stylesheet styled only through the vocabulary: title, agenda, section, statement, points, columns, figures, chart, timeline, team, quote, comparison, pricing, close, appendix and image. Every size on a slide is a multiple of `--u`, a hundredth of the slide's height, so body text is at least a twenty-second of the slide on any screen and on paper; on a phone the unit is fixed and slides reflow into one column. Paper is one slide to a 13.333 × 7.5 in page. A chart is drawn from its data, scaled to the next round step, with every value in its label. Each slide's `notes` follow it as an aside, which readers see on screen and print leaves out: put the source of every figure there. An image slide without a file carries a bracketed placeholder, `[Screenshot: the inbox after the first import]`, drawn as a framed space; one with neither a file and its `alt` nor a placeholder is refused.
+
+### Artboards: posts, ads and screens
+
+A social post, an ad or an app screen is an artboard: an element with `data-artboard="<width>x<height>"` in CSS pixels and a `data-title`, drawn at exactly that size (SPEC §6d, ADR 0047). The viewer pages through two or more as slides, and ⋮ → Download images gives each as a PNG of its size.
+
+- Keep a set's artboards siblings in one parent, and size their type in pixels relative to the artboard, never to the window.
+- Follow D-62: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, a story's top 14 per cent and bottom 20 per cent clear. On a phone screen, body text is 16 px and labels at least 12 px; in a web app, body at least 14 px.
+- Around the artboards, a short heading and notes for the person: what each is for and where it goes, styled like any page.
+- On paper, each artboard on a page of its own, whole, scaled to fit if it must be.
+- Its making part tells the agent never to change an artboard's size, because each size is a platform's, and tells the person the images come from ⋮ → Download images.
+
+### A method: `METHOD.md`
+
+When making a document from the template takes more than a making part can hold (how to read a meeting's transcript, what counts as evidence, how findings are rated), write it in a `METHOD.md` at the bundle's root, and make the making part send the agent there: `get_document` with `path: "METHOD.md"`. It stays the template's: a document made from it gets no copy (SPEC §26). `check:content` holds a built-in's to 200 lines and refuses one its making part never names. Deep notes and Bullshit notes, in Meet and decide, are the worked examples.
+
+### Pictures in a built-in
+
+A built-in may carry PNG, JPEG or WebP files in its bundle, referenced by a relative path, never fetched from another site and never inlined as `data:` (`scripts/lib/images.mjs`, run by `check:content`):
+
+- at most 2400 pixels on the longest side, with no camera metadata;
+- credited by file name in the bundle's `CREDITS.md`, with its source and licence, your own renders included;
+- within the item's share: 1.5 MB of images for a template, 1 MB for a design, 40 MB across all the content;
+- every `<img>` with `alt`, empty for decoration;
+- its bytes added to `EXPECTED_BINARIES` in `scripts/check-secrets.sh`, where somebody has looked at them. That check reads tracked files only, so it passes `verify` until the commit and then fails CI.
+
+Most built-ins need none: a picture still to be supplied is a bracketed placeholder, and a simple illustration is inline SVG drawn through the vocabulary.
 
 ### Its AGENTS.md
 
-Extremely lean: under 25 lines in each part, at most four headings in each. No real person, client, number or secret.
+Extremely lean: at most 25 lines in the making part, and 27 in the working part with at most four headings. No real person, client, number or secret. `functions/test/catalogue.test.js` holds every built-in to it.
 
 ```markdown
 ## Making a document from this template
@@ -56,6 +100,8 @@ Extremely lean: under 25 lines in each part, at most four headings in each. No r
 - **Never invent:** …
 - **Keep:** …
 - **Write each part so:** …
+- **Check:** …
+- **Replace every example detail:** …
 - **Offer next:** …
 
 ## Working on a document made from it
@@ -71,12 +117,24 @@ The first part stays with the template. The second becomes the `AGENTS.md` of ev
 ## The built-in catalogue
 
 ```
-content/designs/<category>/folder.json
-content/designs/<category>/<slug>/manifest.json
-content/designs/<category>/<slug>/bundle/DESIGN.md, VOICE.md, AGENTS.md, fonts/, logo/
+content/designs/<family>/folder.json
+content/designs/<family>/<slug>/manifest.json
+content/designs/<family>/<slug>/bundle/DESIGN.md, VOICE.md, AGENTS.md, effects.css, specimen.json, fonts/, logo/, graphics/
 content/templates/<category>/folder.json
-content/templates/<category>/<slug>/manifest.json
-content/templates/<category>/<slug>/bundle/index.md | index.html, AGENTS.md
+content/templates/<category>/<category>/folder.json                     a category inside a category
+content/templates/<category>/…/<slug>/manifest.json
+content/templates/<category>/…/<slug>/deck.json                         a deck's source, outside its bundle
+content/templates/<category>/…/<slug>/bundle/index.md | index.html, AGENTS.md, METHOD.md, CREDITS.md, pictures
 ```
 
-Each category is a folder of the platform tree, Templates ▸ Built in ▸ Sell and bill, named by its `folder.json` (`{"name": "Sell and bill"}`). Where an item is filed is what makes it built in (SPEC §26 "Built in", ADR 0046), so a manifest never says so: it is a sample's manifest (`title`, `slug`, `entry`, `owner`, `label`) plus `kind` (`"design"` or `"template"`) and, for a template, `design` (the slug of its default design). `check:content` refuses a category without a `folder.json`, and a manifest that still carries `builtin` or `category`. The bar every built-in meets is in `docs/snapshots/planning/20261124-templates-and-designs.md`, "The catalogue".
+Each category is a folder of the platform tree, Templates ▸ Built in ▸ Sell and bill, named by its `folder.json` (`{"name": "Sell and bill"}`). Designs are filed by family (Quiet and classic, Editorial and print, and so on), templates by job. **Categories nest** (`scripts/lib/catalogue-tree.mjs`): under a space, a directory with a `folder.json` is a category and one with a `manifest.json` is an item filed in it, at any depth, so Pitch and present holds Fundraising, Sales and the rest. `publish-catalogue`, `check:content` and `check-design-quality` all walk it the same way, and the platform tree makes each folder under its parent and finds it again by its path.
+
+Where an item is filed is what makes it built in (SPEC §26 "Built in", ADR 0046), so a manifest never says so: it is a sample's manifest (`title`, `slug`, `entry`, `owner`, `label`) plus `kind` (`"design"` or `"template"`) and, for a template, `design` (the slug of its default design) and `description` (whose review it serves). `check:content` refuses a directory that is neither a category nor an item, and a manifest that still carries `builtin` or `category`.
+
+**The bar.** Three checks hold every built-in, all in `verify`:
+
+- `functions/test/catalogue.test.js`, "every built-in template meets the bar": the manifest, a page that links its design and has no script, no literal colour and no unscoped width rule, links styled through the vocabulary, and the two-part `AGENTS.md`;
+- `scripts/check-content.mjs`: nothing fetched from another site, pictures, methods and decks;
+- `scripts/check-design-quality.mjs`: the design rules ([`design-quality.md`](design-quality.md)).
+
+After a change, an operator publishes it with `publish-catalogue.mjs --public` and captures its covers with `capture-covers.mjs` ([`../operations/overview.md`](../operations/overview.md)).

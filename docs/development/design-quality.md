@@ -27,7 +27,7 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 |---|---|
 | D-01 to D-05, D-78 | the blocks above, and the Decisions section |
 | D-13, D-17 | the light and dark ground and ink, in OKLCH |
-| D-67 | every ink on every ground it sits on, light and dark, against 4.5:1, or 7:1 for a design that declares AAA |
+| D-67 | every ink on every ground it sits on, light and dark, `on-band` on `band` and `on-primary` on `primary` among them, against 4.5:1, or 7:1 for a design that declares AAA |
 | D-15, D-16 | each gradient's saturated stops, and each wide shadow in a saturated colour, in `effects.css` |
 | D-20 to D-25 | families and weights, the text face's italic and bold in `fonts/fonts.css`, the upstream face from `fonts/OFL.txt`, body size and leading, small text, the stated scale ratio, display size, tracking and leading |
 | D-30 | the bytes of `fonts/*.woff2` |
@@ -48,4 +48,4 @@ The verdict is recorded with the design's review.
 
 ## When it runs
 
-Run it after changing anything under `content/designs/` or `content/templates/`. `npm run verify` runs it once every built-in passes.
+Run it after changing anything under `content/designs/` or `content/templates/`. It is part of `npm run check:content`, so `verify` and CI run it on every change.

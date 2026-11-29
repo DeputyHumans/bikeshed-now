@@ -2,7 +2,7 @@
 
 What makes an HTML or Markdown document work well here — and the two properties that silently degrade if you skip them.
 
-The shipped samples are the worked examples: `content/bikeshed-tour/` (scripted HTML), `content/design-review-shortener/` (script-free HTML) and `content/markdown-reference/` (Markdown). Copy one and edit it.
+The shipped samples are the worked examples: `content/bikeshed-tour/` (scripted HTML), `content/design-review-shortener/` (script-free HTML) and `content/markdown-reference/` (Markdown). Copy one and edit it. Making a template or a design system, or a built-in one? [`authoring-templates.md`](authoring-templates.md) adds what those need.
 
 ---
 
@@ -74,6 +74,12 @@ Two consequences for authoring:
 - **`<details>` works, including nested.** Rehydration opens every collapsed ancestor of a highlight, not just the nearest, so a comment on text inside a folded section still scrolls to it.
 - **Add `@media print`.** PDF export renders the document in a print iframe. A document with no print styles exports as a screen layout on paper.
 - **Inline `<svg>` exports individually.** Each diagram can be saved as SVG, and each section as PNG. A raster image can do neither.
+
+### Decks and artboards
+
+A run of sibling slides gets a slide rail, an overview and Present: elements with the class `slide`, `<section>`s carrying `data-title`, sibling `<section>`s that share a class or all carry an `id`, or Marp's output, read in document order (`app/src/viewer/deck.ts`). Make each about a screen tall, and write the slides into the markup: a deck its script builds is empty until somebody trusts it.
+
+**Artboards come first.** An element marked `data-artboard="1080x1350"` (width × height in CSS pixels, an `x` or a `×`, each side 16 to 4096) is a social post, an ad or a screen made to that exact size, named by its `data-title`, else its first heading (SPEC §6d). Two or more page as slides before any other rule is tried, and the image export becomes **Download images…**, which renders each at exactly its declared size, or twice it, one as a PNG and several as one zip (ADR 0047). Give each its width and height in CSS and size its type in pixels relative to it, never to the window. One inside another is the outer one's content. A size outside the range, or a malformed one, is ignored rather than refused.
 
 ---
 
@@ -151,7 +157,7 @@ HTML wins over Markdown when a bundle ships both at the root. A bundle with an `
 
 - [ ] Every section has an `id`
 - [ ] No `http://` or `https://` in any `src` or `href` to an asset
-- [ ] Styles are inline, images are SVG
+- [ ] Pictures, stylesheets and fonts are files of the bundle, by relative path, or a few lines inline
 - [ ] There is an `@media print` block
 - [ ] Script-generated containers are empty in the markup
 - [ ] `--dry-run` printed the file count, byte count and hash you expected

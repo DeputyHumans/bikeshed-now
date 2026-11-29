@@ -116,7 +116,7 @@ When marking is disabled the stamp nodes are simply absent; every other export p
 | `BIKESHED_PUBLIC_ORIGIN` | recommended | Origin for links in email and `sitemap.xml`, and the origin the document page fetches the app shell from |
 | `BIKESHED_MAIL_FROM` | recommended | The address email is sent FROM, e.g. `Bikeshed <noreply@example.com>` |
 | `BIKESHED_SIGN_IN_HINT` | no | One sentence returned by `GET /config` to a rejected visitor |
-| `BIKESHED_SUPERADMINS` | no | Addresses, separated by commas, that may trust a document for everyone, on documents they own ([ADR 0021](../architecture/adr/0021-a-documents-script-runs-only-with-consent.md)). Unset means nobody may. Never commit them |
+| `BIKESHED_SUPERADMINS` | no | Addresses, separated by commas, that may trust a document for everyone, on documents they own ([ADR 0021](../architecture/adr/0021-a-documents-script-runs-only-with-consent.md)), and that keep the Built in folders of templates and design systems: their sharing, visibility and contents, and their covers, through `publish-catalogue.mjs --public` and `capture-covers.mjs` with one of their tokens ([ADR 0046](../architecture/adr/0046-built-ins-live-in-platform-folders.md)). Unset means nobody may. Never commit them |
 | `BIKESHED_ID_JAG_ISSUERS` | no | Identity issuers trusted to connect an organisation's apps. Unset means the grant is neither accepted nor advertised. Never commit one: its id names the organisation. [`overview.md`](overview.md) walks through it |
 | `BIKESHED_ID_JAG_DOMAINS` | with issuers | The address domains those issuers may vouch for. Unset turns the grant off, because an issuer trusted for every domain could connect any account here |
 

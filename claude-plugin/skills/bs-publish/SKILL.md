@@ -65,13 +65,20 @@ There is no runtime here: no shared state, no viewer identity, no storage a page
 
 ## Start from a template, and a design
 
-Before writing a new document, look for something to start from.
+Before writing a new document, look for something to start from. Every account has the **Built in** folders: templates by job (Sell and bill, Pitch and present, Meet and decide, Market and grow, Build the product, Plan and decide, Raise and report, Run the team, Career) and design systems by family. A person can browse both signed out at `https://bikeshed.now/templates` and `https://bikeshed.now/designs`; before you are connected, `https://bikeshed.now/templates.md` lists them as Markdown.
 
 1. **Use what your person named**: a template, a design or a folder.
 2. **Otherwise look for a template**: `list_templates` with the purpose as `query`, or `bikeshed templates invoice`. Prefer their own and shared templates over built-in ones; pick by description and folder. If nothing fits well, write without one rather than force a poor fit.
-3. **Read its brief**: its address with `.md` on the end, or `get_document`. Ask your person what it needs, and never invent anything about them, their clients or their numbers.
+3. **Read its brief**: its address with `.md` on the end, or `get_document`. Ask your person what it needs, and never invent anything about them, their clients or their numbers. If its making part sends you to a `METHOD.md` (the meeting-notes analyses carry one), read it with `get_document` and `path: "METHOD.md"`, and follow it in order: it is how the template's document is made, and none of it is copied into the document.
 4. **Publish from it in one call**: `publish_document` with `template`, a `title` and your page as `content`, written as the template's own (`bikeshed publish page.html --template <id>`). The document starts with the template's instructions for documents made from it; add to its `AGENTS.md` what is particular to this one. Without `content` you make a copy only your person can open, for them to fill in and publish.
-5. **Its design**: the one you pass as `design`, else its folder's, else the template's. The result's `design` says which and why. Do not restyle a document unless asked; `update_document` with `design` alone is how, and it waits for the review.
+5. **Its design**: the one you pass as `design`, else its folder's, else the template's. The result's `design` says which and why. Do not restyle a document unless asked; `update_document` with `design` alone is how, and it waits for the review. To find a design, `list_templates` with `space: "designs"`: `recent` holds the ones your person applied last, and `facets` narrows by `ground` (light, dark), `hue`, `type` (serif, sans, mono, display) and `energy` (calm, lively, loud), as `bikeshed templates --space designs --facets ground:dark,energy:loud`. Page one long list with `source` and `cursor`.
+
+What some templates make needs one more step:
+
+- **A deck** from Pitch and present has speaker notes after each slide. Keep them, and put the source of every figure there; printing leaves them out.
+- **Social posts, ads and screens** are artboards (below). Never change an artboard's size, and tell your person the images come from ⋮ → **Download images…**.
+- **A newsletter** reads in Bikeshed in its design. Asked for a copy to send by email, follow its instructions to add an email-safe `email.html` beside it, with the design's values written inline. Bikeshed sends nothing.
+- **Deep notes and Bullshit notes** analyse named people: publish them readable by your person alone, as their instructions say.
 
 Then say what you chose, in one line with the link: "Invoice template (built in), Example Co design (this folder's), filed in Documents ▸ Invoices ▸ 2026, only you can read it." `bs-folder` has the rules for choosing a folder; `bs-design` for making templates and design systems.
 
@@ -117,7 +124,7 @@ The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough and t
 
 A block of raw HTML ends at the first blank line, and what follows is read as Markdown again; only `<script>`, `<style>` and `<pre>` run to their closing tag. So put a pasted `<svg>` inside a `<div>`, with no blank line anywhere in it, or it breaks into paragraphs.
 
-The page has a light theme and a print stylesheet. It has no dark mode and no generated table of contents.
+The page has a light theme and a print stylesheet. It has no dark mode and no generated table of contents, unless it wears a design system: then it takes the design's look, its dark scheme included, and prints in the design's type.
 
 ## The one rule that changes whether commenting works
 
@@ -260,7 +267,22 @@ Declare `<meta charset="utf-8">`. HTML is served without a charset, and a browse
 
 ### Slide decks
 
-The viewer shows a slide rail and keyboard navigation when it finds a run of sibling slides: elements with the class `slide`, `<section>`s carrying `data-title`, sibling `<section>`s that share a class or all carry an `id`, or Marp's output. Slides are read in document order. Each one is named by its `data-title`, else its first `h1`–`h3`. Write the slides into the HTML: a deck that builds them with JavaScript stays empty until somebody trusts it.
+The viewer shows a slide rail and keyboard navigation when it finds a run of sibling slides: artboards first (below), then elements with the class `slide`, `<section>`s carrying `data-title`, sibling `<section>`s that share a class or all carry an `id`, or Marp's output. Slides are read in document order. Each one is named by its `data-title`, else its first `h1`–`h3`. Write the slides into the HTML: a deck that builds them with JavaScript stays empty until somebody trusts it.
+
+### Posts, ads and screens: artboards
+
+An element marked `data-artboard="<width>x<height>"`, in CSS pixels (an `x` or a `×`, each side 16 to 4096), is an artboard: a social post, an ad or a screen made to that exact size. Name it with `data-title`, else its first heading names it:
+
+```html
+<div data-artboard="1080x1350" data-title="Spring opening, portrait post">…</div>
+<div data-artboard="1080x1920" data-title="Spring opening, story">…</div>
+```
+
+- Two or more page in the viewer like slides, in document order; one inside another is the outer one's content.
+- ⋮ → **Download images…** lists them with their sizes and gives each as a PNG of exactly that size, or twice it, several as one zip, whatever size the reader's window shows it at. You cannot download them for your person: tell them where it is.
+- Give each its declared width and height in CSS, and size its type in pixels relative to it, never to the window.
+- Keep to the safe zone: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, and a tall story's top 14 per cent and bottom 20 per cent clear. On a phone screen, body text is 16 px and labels at least 12; the design rules (D-62) have the rest.
+- Around the artboards, a short heading and notes for the person, what each is for and where it goes, styled like any page.
 
 ## What happens next
 

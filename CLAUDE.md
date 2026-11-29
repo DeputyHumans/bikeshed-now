@@ -168,11 +168,12 @@ Each is a decision with a reason in `docs/architecture/overview.md`, not a gap: 
 | `config/policy.mjs` | the identity gate, rendered four ways |
 | `functions/src/index.ts`, `functions/src/endpoints/` | every deployed function, in the module of its area and re-exported from `index.ts`; mirrored by `scripts/lib/endpoints.mjs` |
 | `app/src/viewer/` | the hooks `DocViewer` decomposes into, plus `frameMode.ts` |
-| `app/src/viewer/deck.ts` | what counts as a slide, defined once for the rail, the overview and the keys |
+| `app/src/viewer/deck.ts` | what counts as a slide, artboards first (`viewer/artboards.ts`), defined once for the rail, the overview and the keys |
 | `app/src/viewer/preview.ts` | the separate document a thumbnail renders, and the only thing allowed to force anything on a slide |
 | `app/src/brand/dom.ts` | every `bshd-` identifier, defined once |
+| `content/templates/`, `content/designs/` | the built-in catalogue, in category folders that nest; decks written by `tools/build-decks.mjs` from their `deck.json`, and every item held to `claude-plugin/skills/bs-design/references/design-rules.md` by `scripts/check-design-quality.mjs`. `docs/development/authoring-templates.md` is the guide |
 | `scripts/` vs `cli/` | operator tools with Admin credentials vs the end-user CLI over HTTPS |
-| `docs/architecture/adr/` | forty-seven decisions, each with its reversal condition |
+| `docs/architecture/adr/` | forty-six decisions, each with its reversal condition |
 | `docs/development/verification.md` | the emulator walkthrough, and what it proves |
 | `docs/README.md` | every document, by what you want to do |
 | `README.md`, `docs/assets/readme/` | the page for people deciding whether to use Bikeshed, and its images. The SVGs are the source, each in a light and a dark file, with Basic Latin of Bikeshed Sans embedded so a wording change needs no new subset. The screenshots come from a kept e2e stack with the sample documents, made-up names and `example.com` addresses; retake them when the screens they show change. A new PNG there must be added to `EXPECTED_BINARIES` in `scripts/check-secrets.sh`, which reads tracked files only, so it passes `verify` until the commit and then fails CI |

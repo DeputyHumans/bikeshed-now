@@ -107,7 +107,7 @@ bikeshed lineage build-estimate-x7k2p9
 
 ## Templates and designs
 
-`bikeshed templates [query]` lists what you can start from: your own templates and design systems, those shared with you, those you have used before, and the built-in ones, each with its id, kind and description. `--space templates` or `--space designs` lists one kind.
+`bikeshed templates [query]` lists what you can start from: your own templates and design systems, those shared with you, those you have used before, and the built-in ones, each with its id, kind and description, and the designs you applied last first, as Applied lately. `--space templates` or `--space designs` lists one kind. Among many designs, `--facets ground:dark,hue:blue,type:serif,energy:loud` keeps those whose own tokens say so, and `--in recent`, `team`, `yours`, `builtin`, `builtin:<folder>` or `all` pages one list, 25 at a time, with `--cursor` for the next page.
 
 ```bash
 bikeshed templates invoice
@@ -122,7 +122,7 @@ bikeshed publish page.html --template <template-id> --title "Acme invoice"
 
 A design never changes what is already made. `bikeshed restyle <id> <design|none>` publishes a new version with only its design changed; like `commit`, it waits until the review's threads are resolved, and prints the refusal when they are not. `bikeshed folder-design <folder> <design|none>` sets the design that documents published into a folder wear from then on, its subfolders too. `bikeshed mkdir <name> --space templates`, or `--space designs`, makes a folder in that space.
 
-`bikeshed get <id> --file AGENTS.md` prints one file of a version. A file that is not text prints its size and SHA-256 instead.
+`bikeshed get <id> --file AGENTS.md` prints one file of a version. A file that is not text prints its size and SHA-256 instead. A template whose instructions send an agent to a method, as the meeting-notes analyses do, keeps it beside them: `bikeshed get <template-id> --file METHOD.md`. It is never copied into a document made from the template.
 
 `--note "<line>"` on `publish`, `update`, `commit` or `restyle` says what the version is, in one line of up to 200 characters, shown wherever the version is listed.
 

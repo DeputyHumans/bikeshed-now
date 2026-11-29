@@ -1,6 +1,6 @@
 # Skills
 
-Four sets of instructions for an agent **using** a Bikeshed deployment: how to publish a document, how to read the feedback that comes back, and how to file things without accidentally changing who can read them.
+Five sets of instructions for an agent **using** a Bikeshed deployment: how to publish a document, how to read the feedback that comes back, how to share and file things without accidentally changing who can read them, and how to make design systems and templates.
 
 They are written in the Agent Skills convention — a directory per skill, holding a `SKILL.md` whose YAML frontmatter carries a `name` and a `description`. The description is what an agent matches against to decide whether to load the rest, so it says *when* to use the skill rather than what it contains.
 
@@ -10,6 +10,7 @@ They are written in the Agent Skills convention — a directory per skill, holdi
 | `bs-comment` | watching a published document for comments, reading anchored review comments and acting on them |
 | `bs-share` | inspecting or changing permissions, visibility, open editing or expiry |
 | `bs-folder` | choosing where a new document goes, organising a workspace, or moving a document |
+| `bs-design` | making a design system from a repository, a page, a document or a website; making or improving a template. Its design rules are a reference beside it, `references/design-rules.md` |
 
 ## Installing them
 
@@ -31,9 +32,9 @@ Or by hand — they are public files, listed at `/skills/index.json`, each one a
 | Claude (web, Desktop) | download `https://<deployment>/skills/bikeshed-plugin.zip` and upload it under Customize > Plugins > Add > Upload plugin. An uploaded plugin doesn't update itself, so upload a new download to get changes |
 | Claude, on the Free plan | plugins need a paid plan, so download `https://<deployment>/skills/<name>.zip` for each skill and upload it under Customize > Skills |
 
-The zips are linked from the account screen too, beside the address to connect an app with, which also gives these commands with its own address filled in. Use one route, not several, or an agent finds each skill twice. The plugin holds instructions only, so connect Bikeshed too. It holds all four skills, its manifest and its icon. Each single zip holds `<name>/SKILL.md` and nothing else. All of them are packed from the copy the deployment serves. If you added skills one at a time before, remove them first.
+The zips are linked from the account screen too, beside the address to connect an app with, which also gives these commands with its own address filled in. Use one route, not several, or an agent finds each skill twice. The plugin holds instructions only, so connect Bikeshed too. It holds all five skills, its manifest and its icon. Each single zip holds `<name>/SKILL.md` and the skill's `references/`, if it has any, and nothing else. All of them are packed from the copy the deployment serves. If you added skills one at a time before, remove them first.
 
-The plugin holds all four because they refer to each other by name: `bs-publish` sends an agent to the other three for parts of the job.
+The plugin holds all five because they refer to each other by name: `bs-publish` sends an agent to the others for parts of the job.
 
 Installed them under their old `bikeshed-*` names? Delete those directories, because `bikeshed skills install` only adds and an agent would otherwise find both. From `bikeshed-now` 0.21.2 it names any it finds, and leaves them, in case one holds your own edits. In Claude's own apps, remove the old uploads.
 

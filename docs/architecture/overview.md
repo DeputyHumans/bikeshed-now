@@ -2,7 +2,7 @@
 
 `docs/architecture/spec.md` says what the system does and is normative. This file says why it is shaped this way, and — more usefully — what it deliberately is not.
 
-The individual decisions, with their costs and their reversal conditions, are in [`adr/`](adr/) — forty-one records of about thirty lines each.
+The individual decisions, with their costs and their reversal conditions, are in [`adr/`](adr/) — forty-six records of about thirty lines each.
 
 ## The one-paragraph version
 
@@ -60,7 +60,8 @@ functions/       Cloud Functions v2 (CommonJS) — every server-side decision
 scripts/         operator CLIs (ESM) — provision, publish, withdraw, tear down
 cli/             the end-user `bikeshed` CLI — PAT auth, HTTPS only
 app/             React 18 + Vite 6 + TypeScript strict
-content/         the guides at /docs and /docs/developers, and sample bundles
+content/         the guides at /docs and /docs/developers, sample bundles, and the
+                 built-in templates and design systems
 rules-tests/     the rules suite, against the emulator
 ```
 
@@ -73,13 +74,15 @@ Each line below is a decision, not a gap. If you want to change one, the bar is 
 - **No operational transform.** Document state IS merged: several people may type into one document at once, by a Yjs CRDT bound to the DOM without a schema ([ADR 0010](adr/0010-crdt-for-shared-document-state.md)). OT is the alternative that was not taken — it needs a central server to order operations, which this architecture does not have and does not want. The single-holder edit lock this replaces is withdrawn; ADR 0010 records both why it was chosen and why it was reversed.
 - **No suggesting mode in the editor, and no structural suggestions.** A suggestion is one text replacement, proposed from a selection and accepted as an ordinary edit in the approver's own session, and nothing is merged ([ADR 0013](adr/0013-suggestions-applied-as-an-edit.md)). An agent's accept is the one the server makes, in the source, only where it is certain, and refused otherwise ([ADR 0015](adr/0015-agents-decide-as-approvers.md)).
 - **No plugin system.** Nothing has asked for an extension point twice.
-- **No theming engine.** One palette, swapped by editing twelve tokens. A document's design is not a theme of the app: it is compiled into the document's own files ([ADR 0044](adr/0044-a-document-design-is-content.md)).
+- **No theming engine.** One palette, swapped by editing twelve tokens. A document's design is not a theme of the app: it is compiled into the document's own files ([ADR 0044](adr/0044-a-document-design-is-content.md)). The built-in designs are ordinary design systems, filed in ordinary folders that superadmins keep ([ADR 0046](adr/0046-built-ins-live-in-platform-folders.md)), and the app's own look never changes with them.
 - **No i18n.** No second locale is in sight, and retrofitting is mechanical.
 - **No multi-tenancy.** One deployment is one workspace; folders already group.
 - **No SSO or SCIM.** This is a self-hosted tool for small teams. If you need directory sync, you need a different product, and the README says so. One narrow exception: an operator may trust an organisation's issuer, such as a Claude workspace's, to connect an app for people who already have accounts here, and each person can turn that off for good ([ADR 0026](adr/0026-an-organisation-may-connect-its-people.md)). It never creates an account and never signs anyone in to the web app.
-- **No search index.** The workspace filter is client-side over a set that fits in memory.
+- **No search index.** The workspace filter is client-side over a set that fits in memory. Finding a template or a design is the same: words matched over lists of a few hundred items, and facets derived from each design's own tokens when it is published, so nothing is tagged by hand and no index has to be kept in step (SPEC §25).
 - **No mobile app.** The web app is responsive to 320px and touch-parity-tested, in Chrome and in WebKit, whose sandboxed frames deliver no events (SPEC §6).
-- **No admin console.** The CLIs are the admin surface, and they are auditable.
+- **No admin console.** The CLIs are the admin surface, and they are auditable. The built-in catalogue is kept the same way: published from `content/` by `publish-catalogue.mjs`, opened by its keepers' own tokens through the deployment, and edited in the browser as any folder is.
+- **No catalogue of strangers' templates.** Built in is what the deployment's superadmins keep. A stranger's public template is never listed, so nobody's work reaches every account by being made public (SPEC §26).
+- **No image rendering on the server.** An artboard downloads as an image drawn in the reader's own browser, as covers and image exports are ([ADR 0047](adr/0047-artboards-download-as-images.md)); a function never runs a browser. The built-ins' covers are drawn the same way, by the operator's script in a headless Chrome outside the deployment, and uploaded as an editor's browser uploads one (SPEC §6d).
 - **No rate limiter.** CDN caching is the cost defence for public documents; App Check is the named hook if abuse appears. Large uploads are bounded without one: an upload session holds at most 200 MB of one account's, under that account's own prefix, and the bucket deletes it after a day ([ADR 0038](adr/0038-large-media-go-straight-to-storage.md)).
 - **No deletion without a way back first.** Deleting moves a document, or a folder with everything in it, to the owner's Trash, where it is theirs alone and frozen until they restore it ([ADR 0024](adr/0024-deletion-goes-through-a-trash.md), SPEC §4). It is deleted forever 30 days later, or sooner by its owner in the browser with a code emailed to them, never by an agent; a deleted document leaves a tombstone so its id is never reused ([ADR 0025](adr/0025-the-trash-empties-on-one-daily-job.md)). A single version can still be withdrawn through a guarded CLI. A document's optional **expiry** is not a deletion date: when it passes the document becomes private, and the people it was shared with by name keep it (SPEC §17).
 - **Two scheduled jobs, and no scheduler.** Once a day `purgeExpiredTrash` deletes forever what has been in the Trash for 30 days, because nothing reads a Trash nobody opens ([ADR 0025](adr/0025-the-trash-empties-on-one-daily-job.md)). Once an hour `applyExpiries` makes private whatever has passed its date and clears the date, so the change is on the record and in its history ([ADR 0029](adr/0029-expiry-makes-it-private-on-an-hourly-job.md)). Neither is a queue. Until the hourly job runs, a passed date is still enforced when the document is READ, owner-only, so the job can be late without letting anyone in. Everything else that happens "at" a time is decided when something is read.
