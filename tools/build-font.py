@@ -19,10 +19,19 @@ way, for the built-in designs under content/designs/:
         [--axis opsz=20 ...]          # pin another axis away from its default
         [--unicodes U+0000-017F,...]  # default: the latin and latin-ext ranges below
         [--features tnum,zero]        # layout features kept beside the default set
+        [--freeze lnum]               # make these features' forms the default ones
+        [--space 0.25]                # the word space's width, in em
         [--licence fonts/OFL.txt]     # the licence file the copyright note points at
 
 A static input (no fvar table) is subset and renamed only; --weight and --axis
 do not apply to it. Every axis not named is pinned to its default.
+
+--freeze points each character at the form a feature would substitute for it,
+so the default is that form with no CSS asked of it. A face whose own figures
+are old-style ships lining ones that way, and keeps old-style, tabular and
+slashed forms for whoever asks for them, since its lookups start from the
+lining forms too. --space sets the advance of the space and the no-break
+space, for a condensed face whose word space closes up.
 
 The bytes depend on Python's hash seed and the clock, so two runs differ. For
 a file someone else can rebuild exactly, fix both:
@@ -101,6 +110,46 @@ LICENCE = "app/public/fonts/OFL.txt"
 RIBBI = {"Regular", "Italic", "Bold", "Bold Italic"}
 
 
+def single_substitutions(font: TTFont, tags: list[str]) -> dict[str, str]:
+    """Every one-for-one substitution the named GSUB features make, in lookup order."""
+    out: dict[str, str] = {}
+    if "GSUB" not in font or not font["GSUB"].table.FeatureList:
+        return out
+    gsub = font["GSUB"].table
+    for record in gsub.FeatureList.FeatureRecord:
+        if record.FeatureTag not in tags:
+            continue
+        for index in record.Feature.LookupListIndex:
+            lookup = gsub.LookupList.Lookup[index]
+            for sub in lookup.SubTable:
+                if lookup.LookupType == 7:
+                    sub = sub.ExtSubTable
+                for source, target in (getattr(sub, "mapping", None) or {}).items():
+                    out.setdefault(source, target)
+    return out
+
+
+def freeze(font: TTFont, tags: list[str]) -> None:
+    """Point each character at the form the named features give it, so that form is the default."""
+    mapping = single_substitutions(font, tags)
+    if not mapping:
+        raise SystemExit(f"--freeze {','.join(tags)}: the face has no single substitutions for these features")
+    for table in font["cmap"].tables:
+        if table.isUnicode():
+            table.cmap = {cp: mapping.get(glyph, glyph) for cp, glyph in table.cmap.items()}
+
+
+def widen_space(font: TTFont, em: float) -> None:
+    """Set the advance of the space and the no-break space to `em`."""
+    width = round(em * font["head"].unitsPerEm)
+    cmap = font.getBestCmap()
+    hmtx = font["hmtx"]
+    for cp in (0x20, 0xA0):
+        glyph = cmap.get(cp)
+        if glyph:
+            hmtx[glyph] = (width, hmtx[glyph][1])
+
+
 def rename(font: TTFont, source_note: str, family: str = FAMILY, style: str = "Regular") -> None:
     """Point every family/name record at the derivative's own name."""
     name = font["name"]
@@ -155,6 +204,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--axis", type=axis_pin, action="append", default=[], help="TAG=VALUE pins another axis; repeatable")
     p.add_argument("--unicodes", default=UNICODES, help="the code points kept, as fontTools reads them")
     p.add_argument("--features", default=",".join(FEATURES), help="layout features kept beside the subsetter's default set")
+    p.add_argument("--freeze", default="", help="features whose single substitutions become the default forms, such as lnum")
+    p.add_argument("--space", type=float, default=None, help="the advance of the space and the no-break space, in em")
     p.add_argument("--licence", default=LICENCE, help="the licence file the copyright record points at")
     return p.parse_args(argv)
 
@@ -201,6 +252,11 @@ def main() -> int:
         font.save(buffer)
         buffer.seek(0)
         font = TTFont(buffer, lazy=False)
+
+    if args.freeze:
+        freeze(font, [tag for tag in args.freeze.split(",") if tag])
+    if args.space is not None:
+        widen_space(font, args.space)
 
     options = subset.Options()
     options.flavor = "woff2"
