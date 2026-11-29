@@ -1782,7 +1782,7 @@ export function DocViewer() {
             title: doc.title,
             linkKey: linkKey || undefined,
             head: doc.currentVersion && doc.entry ? { version: doc.currentVersion, entry: doc.entry } : undefined,
-            owner: doc.meta?.ownerEmail,
+            mine: isOwner,
           }}
           folders={folders}
           onClose={() => setDialog(null)}

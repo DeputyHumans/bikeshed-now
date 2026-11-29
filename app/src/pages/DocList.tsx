@@ -394,8 +394,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   }, [user]);
 
   const openUse = useCallback(
-    (item: { id: string; title: string; owner: string; design?: CatalogueItem["design"] }) =>
-      setUsing({ id: item.id, title: item.title, design: item.design, owner: item.owner }),
+    (item: { id: string; title: string; mine: boolean; design?: CatalogueItem["design"] }) =>
+      setUsing({ id: item.id, title: item.title, design: item.design, mine: item.mine }),
     [],
   );
 
@@ -658,7 +658,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     const unpublished = Boolean(doc.unpublished);
     return [
       ...(kind === "template"
-        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, title: doc.title, owner: doc.ownerEmail }) }]
+        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, title: doc.title, mine: isOwner }) }]
         : []),
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
       {

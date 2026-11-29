@@ -9,12 +9,12 @@ import { ToastProvider } from "./Toast";
 
 const DESIGNS = {
   yours: [
-    { id: "mine", title: "Mine", kind: "design", description: null, folder: null, owner: "me@example.com", updatedAt: null },
-    { id: "house", title: "House", kind: "design", description: null, folder: null, owner: "me@example.com", updatedAt: null },
+    { id: "mine", title: "Mine", kind: "design", description: null, folder: null, mine: true, updatedAt: null },
+    { id: "house", title: "House", kind: "design", description: null, folder: null, mine: true, updatedAt: null },
   ],
-  shared: [{ id: "team", title: "Team", kind: "design", description: null, folder: null, owner: "dana@example.com", updatedAt: null }],
+  shared: [{ id: "team", title: "Team", kind: "design", description: null, folder: null, mine: false, updatedAt: null }],
   usedBefore: [],
-  builtIn: [{ id: "plain", title: "Plain", kind: "design", description: null, folder: "Built in", owner: "op@example.com", updatedAt: null }],
+  builtIn: [{ id: "plain", title: "Plain", kind: "design", description: null, folder: "Built in", mine: false, updatedAt: null }],
 };
 
 const ACME = { id: "acme", version: "v4", title: "Acme", reason: "folder" as const, available: true, current: "v4", outOfDate: false };

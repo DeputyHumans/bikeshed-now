@@ -20,7 +20,8 @@ export interface CatalogueItem {
   description: string | null;
   /** Its folder, as the caller may name it, or its built-in category. */
   folder: string | null;
-  owner: string;
+  /** The caller owns it. A catalogue names nobody: an owner's address is not the reader's to learn. */
+  mine: boolean;
   /** A template's own design, the one a document made from it wears unless one is chosen or its folder has one. */
   design?: { id: string; title: string } | null;
   format?: "html" | "markdown";
@@ -90,6 +91,7 @@ export async function listCatalogue(
 
   const paths = caller ? await filedIn(db, caller, own.map((s) => s.data()?.folderId)) : new Map<string, { path: string }>();
   const designs = await bindingDesigns(db, [...own, ...used, ...builtIn].filter((s) => kindOf(s.data()) === "template").map((s) => s.id));
+  const me = caller?.emailLower;
   const item = (s: admin.firestore.DocumentSnapshot, folder: string | null): CatalogueItem => {
     const d = s.data() ?? {};
     const kind = kindOf(d) as Kind;
@@ -100,7 +102,7 @@ export async function listCatalogue(
       kind,
       description: typeof d.latest?.description === "string" ? d.latest.description : null,
       folder,
-      owner: String(d.ownerEmail ?? ""),
+      mine: me !== undefined && d.ownerEmail === me,
       ...(kind === "template" ? { design: designs.get(s.id) ?? null } : {}),
       // Its stored cover, which /thumb serves to whoever may read the item.
       ...(cover ? { thumb: cover } : {}),
@@ -117,7 +119,6 @@ export async function listCatalogue(
     const id = s.data()?.folderId;
     return typeof id === "string" && id ? paths.get(id)?.path ?? "…" : null;
   };
-  const me = caller?.emailLower;
   return {
     yours: section(own.filter((s) => s.data()?.ownerEmail === me), folderPath),
     shared: section(own.filter((s) => s.data()?.ownerEmail !== me), folderPath),

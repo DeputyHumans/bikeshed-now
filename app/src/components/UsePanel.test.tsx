@@ -29,10 +29,10 @@ const FOLDERS = [
 ];
 
 const DESIGNS = {
-  yours: [{ id: "mine", title: "Mine", kind: "design", description: null, folder: null, owner: ME, updatedAt: null }],
+  yours: [{ id: "mine", title: "Mine", kind: "design", description: null, folder: null, mine: true, updatedAt: null }],
   shared: [],
   usedBefore: [],
-  builtIn: [{ id: "plain", title: "Plain", kind: "design", description: null, folder: "Built in", owner: "op@example.com", updatedAt: null }],
+  builtIn: [{ id: "plain", title: "Plain", kind: "design", description: null, folder: "Built in", mine: false, updatedAt: null }],
 };
 
 let posted: Array<{ url: string; body: Record<string, unknown> }> = [];
@@ -58,7 +58,7 @@ beforeEach(() => {
         return new Response(JSON.stringify({ docId: "dana-kim-cv", versionId: "v0", title: "Dana Kim: CV", unpublished: true }), { status: 200 });
       }
       if (url.startsWith("/template?space=templates")) {
-        const cv = { id: "cv", title: "CV", kind: "template", description: null, folder: null, owner: ME, updatedAt: null, design: { id: "acme", title: "Acme" } };
+        const cv = { id: "cv", title: "CV", kind: "template", description: null, folder: null, mine: true, updatedAt: null, design: { id: "acme", title: "Acme" } };
         return new Response(JSON.stringify({ yours: [cv], shared: [], usedBefore: [], builtIn: [] }), { status: 200 });
       }
       if (url.startsWith("/template?")) return new Response(JSON.stringify(DESIGNS), { status: 200 });

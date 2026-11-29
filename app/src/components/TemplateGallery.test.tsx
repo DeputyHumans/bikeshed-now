@@ -16,7 +16,7 @@ const item = (id: string, title: string, folder: string | null, extra: Partial<C
   kind: "template",
   description: `${title}, described`,
   folder,
-  owner: "op@example.com",
+  mine: false,
   updatedAt: null,
   ...extra,
 });
@@ -24,7 +24,7 @@ const item = (id: string, title: string, folder: string | null, extra: Partial<C
 const CATALOGUE = {
   ...NO_CATALOGUE,
   builtIn: [item("template-invoice", "Invoice", "Sell and bill"), item("template-quote", "Quote", "Sell and bill"), item("template-cv", "CV", "Career")],
-  usedBefore: [item("dana-letter", "Cover letter", null, { owner: "dana@example.com" })],
+  usedBefore: [item("dana-letter", "Cover letter", null, { mine: false })],
 };
 
 function mount(props: Parameters<typeof TemplateGallery>[0]) {

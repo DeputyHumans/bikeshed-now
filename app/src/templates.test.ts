@@ -37,7 +37,7 @@ function folder(overrides: Partial<FolderMeta>): FolderMeta {
 }
 
 function item(id: string, title: string, folderName: string | null, kind: "template" | "design" = "template"): CatalogueItem {
-  return { id, title, kind, description: null, folder: folderName, owner: "owner@example.com", updatedAt: null };
+  return { id, title, kind, description: null, folder: folderName, mine: false, updatedAt: null };
 }
 
 describe("the design line", () => {

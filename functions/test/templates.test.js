@@ -134,6 +134,18 @@ test("list_templates lists a person's own with its description, and never a stra
   assert.deepEqual(covered.yours[0].thumb, { versionId: "v1", rev: 4, cover: "c0ffee" }, "its stored cover, for the gallery's card");
 });
 
+test("the catalogue names nobody: an item says whether it is the caller's, never whose it is", async () => {
+  const w = await withTemplate();
+  const mine = await w.call("list_templates", {});
+  assert.equal(mine.yours[0].mine, true);
+  // A stranger's public template they have used: listed under Used before, its owner unnamed.
+  w.store.set("docs/invoice", { ...w.store.get("docs/invoice"), visibility: "public" });
+  w.store.set(`users/${ANA.uid}`, { templatesUsed: ["invoice"] });
+  const theirs = await w.call("list_templates", {}, ANA);
+  assert.deepEqual(theirs.usedBefore.map((i) => [i.id, i.mine]), [["invoice", false]]);
+  for (const answer of [mine, theirs]) assert.doesNotMatch(JSON.stringify(answer), /@/, "an address in the catalogue");
+});
+
 test("a template used with content makes a document of its files, its page in place, and its instructions", async () => {
   const w = await withTemplate();
   const page = PAGE.replace("Invoice INV-2026-014", "Invoice INV-2026-015").replace("1,200.00", "2,400.00");

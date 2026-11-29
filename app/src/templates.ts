@@ -21,7 +21,8 @@ export interface CatalogueItem {
   description: string | null;
   /** The caller's path to it, or a built-in's category. */
   folder: string | null;
-  owner: string;
+  /** The caller owns it. */
+  mine: boolean;
   /** A template's own design. */
   design?: { id: string; title: string } | null;
   updatedAt: string | null;

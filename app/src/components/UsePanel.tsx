@@ -39,8 +39,8 @@ export interface UseTarget {
   linkKey?: string;
   /** Its current version and page, when the caller has them. */
   head?: Head | null;
-  /** Whose it is, for what "Send to your agent" says this person may do. */
-  owner?: string;
+  /** The person owns it, for what "Send to your agent" says they may do. */
+  mine?: boolean;
 }
 
 interface Head {
@@ -173,7 +173,7 @@ export function UsePanel({
   const preview = usePreview(target, design?.id ?? null, ownDesign !== undefined);
   const instructions = useAgentsFile(target.id, target.linkKey);
   const place = [SPACE.document.name, ...breadcrumbFor(folderId, documentFolders).map((f) => f.name)].join(" ▸ ");
-  const role: HandoffRole = target.owner && target.owner === me ? "owner" : "reader";
+  const role: HandoffRole = target.mine ? "owner" : "reader";
 
   const use = async () => {
     setBusy(true);
