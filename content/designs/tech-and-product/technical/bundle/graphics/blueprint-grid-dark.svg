@@ -1,9 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Technical's pattern for the dark scheme: the same fine grid in a deeper drafting blue,
-       which reads on the light blue ground and on the night page alike. -->
-  <g fill="none" stroke="#2b80b8">
-    <path d="M8 0V40M16 0V40M24 0V40M32 0V40M0 8H40M0 16H40M0 24H40M0 32H40" stroke-opacity="0.28" stroke-width="0.5"/>
-    <path d="M0.5 0V40M0 0.5H40" stroke-opacity="0.56" stroke-width="1"/>
-  </g>
+       Technical's pattern for the dark scheme: the same graph paper in a pale blue, as a blueprint draws its lines,
+       for the deep blueprint and the night page. Every line is faint, so words can sit on it. Drawn on a 1600 by 1000 px tile
+       whose sides fall on the grid, so it repeats without a seam. -->
+  <defs>
+    <pattern id="fine" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M0 0.25H8M0.25 0V8" fill="none" stroke="#9fd6f2" stroke-opacity="0.11" stroke-width="0.5"/>
+    </pattern>
+    <pattern id="major" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M0 0.5H40M0.5 0V40" fill="none" stroke="#9fd6f2" stroke-opacity="0.2" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#fine)"/>
+  <rect width="1600" height="1000" fill="url(#major)"/>
 </svg>

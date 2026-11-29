@@ -1,5 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="8" height="8">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Editorial's pattern: fine diagonal hatching, like an engraved ground, faint enough for a heading to sit on. -->
-  <path d="M-1 1L1 -1M0 8L8 0M7 9L9 7" stroke="#8a7a66" stroke-opacity="0.22" stroke-width="0.6" fill="none"/>
+       Editorial's pattern: the engraved ground of a printed plate, fine diagonal hatching in a warm grey that reads on ivory
+       and on oxblood alike. Every line is a hair and faint, so it gives an opener its texture without standing in front of a word.
+       Drawn on a 1600 by 1000 px tile whose sides fall on the hatch, so it repeats without a seam. -->
+  <defs>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M-1 1L1 -1M0 8L8 0M7 9L9 7" fill="none" stroke="#8a7a66" stroke-opacity="0.2" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#hatch)"/>
 </svg>

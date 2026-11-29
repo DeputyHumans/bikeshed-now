@@ -1,9 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Technical's sample logo in white, for the blueprint blue of the light scheme. -->
-  <g fill="none" stroke="#ffffff" stroke-linecap="round">
-    <circle cx="24" cy="24" r="13" stroke-width="3"/>
-    <path d="M24 3V15M24 33V45M3 24H15M33 24H45" stroke-width="2.4"/>
-  </g>
-  <circle cx="24" cy="24" r="4" fill="#ffffff"/>
+       Technical's sample logo in white, for the blueprint ground in either scheme. -->
+  <path d="M7 7V41H41ZM12.5 20.3V35.5H27.7Z" fill="#ffffff" fill-rule="evenodd"/>
 </svg>

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 20" width="120" height="20">
-  <!-- SPDX-License-Identifier: Apache-2.0
-       Accessible's ornament: a clear marker between sections, a solid diamond between two thick bars, in a grey that keeps 3:1 on light and dark grounds. -->
-  <g fill="#808080">
-    <rect x="22" y="8.5" width="26" height="3" rx="1.5"/>
-    <rect x="72" y="8.5" width="26" height="3" rx="1.5"/>
-    <path d="M60 2L68 10L60 18L52 10Z"/>
-  </g>
-</svg>

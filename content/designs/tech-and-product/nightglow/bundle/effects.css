@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Nightglow's effects: a northern-lights band across the top of every cover, in the brand ground and again in the pattern
-   with a still starfield, frosted panels, one soft white glow by night, and a single rise into focus (SPEC §25). */
+   Nightglow's effects: a northern-lights curtain across the top of a night-sky cover, the same by day and by night,
+   frosted panels and one soft white glow by night, and a single rise into focus. No pattern (SPEC §25). */
 
 :root {
   /* By day, plain depth: one light from above, in the night ink, never coloured */
@@ -8,21 +8,23 @@
   --shadow-2: 0 2px 6px rgb(17 25 33 / 0.06), 0 18px 40px -16px rgb(17 25 33 / 0.22);
   --shadow-3: 0 4px 12px rgb(17 25 33 / 0.07), 0 32px 64px -24px rgb(17 25 33 / 0.3);
 
-  /* The aurora: a curtain of green into teal, brightest at its lower edge, over a deep night sky */
+  /* The cover is the night sky in either scheme: a curtain of green into teal, brightest at its wavering lower edge,
+     folded by darker rays that only ever deepen it, so white type keeps its contrast, over deep night */
   --gradient-brand:
-    radial-gradient(70% 42% at 20% 22%, color-mix(in oklab, #1a7f51 55%, transparent), transparent 72%),
-    radial-gradient(55% 36% at 78% 16%, color-mix(in oklab, #017272 50%, transparent), transparent 72%),
-    linear-gradient(180deg, color-mix(in oklab, #017272 35%, transparent) 0%, color-mix(in oklab, #1a7f51 82%, transparent) 24%, transparent 46%),
-    linear-gradient(180deg, #0a1d29 0%, #05101c 60%, #040913 100%);
+    repeating-linear-gradient(95deg, rgb(4 9 19 / 0) 0px, rgb(4 9 19 / 0.22) 18px, rgb(4 9 19 / 0) 40px, rgb(4 9 19 / 0) 64px, rgb(4 9 19 / 0.12) 82px, rgb(4 9 19 / 0) 96px, rgb(4 9 19 / 0) 150px, rgb(4 9 19 / 0.26) 176px, rgb(4 9 19 / 0) 206px, rgb(4 9 19 / 0) 236px, rgb(4 9 19 / 0.1) 250px, rgb(4 9 19 / 0) 262px, rgb(4 9 19 / 0) 300px, rgb(4 9 19 / 0.2) 324px, rgb(4 9 19 / 0) 352px, rgb(4 9 19 / 0) 380px, rgb(4 9 19 / 0.08) 392px, rgb(4 9 19 / 0) 404px, rgb(4 9 19 / 0) 420px),
+    radial-gradient(46% 30% at 18% 24%, color-mix(in oklab, #1a7f51 72%, transparent), transparent 75%),
+    radial-gradient(50% 30% at 80% 14%, color-mix(in oklab, #017272 70%, transparent), transparent 75%),
+    linear-gradient(180deg, #0b2a33 0%, #0e4d4c 11%, #176d4c 20%, #0c3a33 31%, #071a20 44%, #05101c 64%, #040913 100%);
   --gradient-surface:
-    radial-gradient(ellipse at 12% 0%, color-mix(in oklab, #00745d 12%, transparent), transparent 58%),
+    radial-gradient(ellipse at 12% 0%, color-mix(in oklab, #00634c 12%, transparent), transparent 58%),
     radial-gradient(ellipse at 92% 0%, color-mix(in oklab, #017272 10%, transparent), transparent 52%),
     linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  /* A social card: the aurora's teal reach falling into the night */
   --gradient-accent: linear-gradient(200deg, #005e66 0%, #0b2532 55%, #05101c 100%);
 
-  /* Frost: a panel nearly opaque, so text on it keeps its contrast */
-  --surface-raised: color-mix(in srgb, var(--color-surface) 88%, transparent);
-  --backdrop: blur(14px) saturate(1.3);
+  /* By day a panel is the page itself: frost over a pale page only muddies it */
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
   --glow: none;
 
   --rule-weight: 1px;
@@ -32,7 +34,7 @@
   --logo: url("logo/nightglow.svg");
   --logo-dark: url("graphics/nightglow-dark.svg");
   --logo-on-primary: url("graphics/nightglow-on-primary.svg");
-  --pattern: url("graphics/aurora-sky.svg");
+  --pattern: none;
   --ornament: url("graphics/spark-line.svg");
 
   --motion-enter: bs-aurora-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -41,30 +43,23 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* By night a panel is lifted by lightness, with a hairline of starlight at its edge */
-    --shadow-1: 0 0 0 1px rgb(238 246 255 / 0.07), 0 2px 10px rgb(0 0 0 / 0.45);
-    --shadow-2: inset 0 1px 0 rgb(238 246 255 / 0.07), 0 0 0 1px rgb(238 246 255 / 0.09), 0 24px 56px -20px rgb(0 0 0 / 0.8);
-    --shadow-3: inset 0 1px 0 rgb(238 246 255 / 0.09), 0 0 0 1px rgb(238 246 255 / 0.12), 0 40px 80px -24px rgb(0 0 0 / 0.85);
+    /* By night a panel is lifted by lightness, with a hairline of starlight at its edge, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(238 246 255 / 0.07);
+    --shadow-2: inset 0 1px 0 rgb(238 246 255 / 0.07), 0 0 0 1px rgb(238 246 255 / 0.1);
+    --shadow-3: inset 0 1px 0 rgb(238 246 255 / 0.09), 0 0 0 1px rgb(238 246 255 / 0.14);
 
-    /* The aurora as light: luminous curtains of green into teal, their rays falling into a dusk-blue sky, bright enough to carry the night ink */
-    --gradient-brand:
-      repeating-linear-gradient(96deg, rgb(255 255 255 / 0) 0px, rgb(255 255 255 / 0.14) 14px, rgb(255 255 255 / 0) 30px, rgb(255 255 255 / 0) 52px, rgb(255 255 255 / 0.07) 66px, rgb(255 255 255 / 0) 82px, rgb(255 255 255 / 0.1) 104px, rgb(255 255 255 / 0) 122px, rgb(255 255 255 / 0) 150px),
-      radial-gradient(80% 60% at 25% 0%, #a6f5c8, transparent 70%),
-      radial-gradient(60% 50% at 80% 5%, #8fe0d6, transparent 70%),
-      linear-gradient(180deg, #86e6b9 0%, #6fcfc6 42%, #7db6c4 75%, #8aa9c4 100%);
     --gradient-surface:
-      radial-gradient(ellipse at 12% 0%, color-mix(in oklab, #7ae3b4 14%, transparent), transparent 58%),
-      radial-gradient(ellipse at 92% 0%, color-mix(in oklab, #77cfcf 11%, transparent), transparent 52%),
-      linear-gradient(var(--color-surface), var(--color-surface-variant));
-    --gradient-accent: linear-gradient(200deg, #77cfd1 0%, #80e2b9 100%);
+      radial-gradient(ellipse at 12% 0%, color-mix(in oklab, #5fd3a0 12%, transparent), transparent 58%),
+      radial-gradient(ellipse at 92% 0%, color-mix(in oklab, #3c9fa3 10%, transparent), transparent 52%),
+      linear-gradient(var(--color-surface), var(--color-surface));
 
+    /* Frost by night: a panel nearly opaque, so text on it keeps its contrast */
     --surface-raised: color-mix(in srgb, var(--color-surface-variant) 88%, transparent);
-    /* One soft, near-white glow on the figure that matters */
-    --glow: 0 0 1px color-mix(in oklab, #eef6ff 60%, transparent), 0 0 18px color-mix(in oklab, #eef6ff 26%, transparent);
+    --backdrop: blur(14px) saturate(1.3);
+    /* One soft, near-white halo on the figure that matters, and no outline */
+    --glow: 0 0 24px color-mix(in oklab, #eef6ff 13%, transparent);
 
     --logo: url("graphics/nightglow-dark.svg");
-    --logo-on-primary: url("graphics/nightglow-on-primary-dark.svg");
-    --pattern: url("graphics/aurora-sky-dark.svg");
     --ornament: url("graphics/spark-line-dark.svg");
   }
 }

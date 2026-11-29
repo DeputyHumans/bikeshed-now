@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Technical's effects: small, crisp shadows on screen only, a blueprint ground, the fine grid of engineering
-   graph paper behind titles, and a registration mark. Nothing moves (SPEC §25). */
+   Technical's effects: small, crisp shadows on screen only, a blueprint ground, the faint grid of engineering graph paper,
+   a scale rule under a title, and a set square. Nothing moves (SPEC §25). */
 
 :root {
   /* One light from above, ink-tinted, gone in print */
@@ -10,6 +10,8 @@
 
   /* Blueprint: engineering blue a shade deeper than the accent, with the grid laid over it */
   --gradient-brand: linear-gradient(135deg, #005f8c, #004d73);
+  /* A social card or second band: the slate of a drawing's title block */
+  --gradient-accent: linear-gradient(135deg, #1c2833, #141d26);
   --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
   --rule-weight: 1px;
@@ -20,6 +22,7 @@
   --logo-dark: url("graphics/technical-dark.svg");
   --logo-on-primary: url("graphics/technical-on-primary.svg");
   --pattern: url("graphics/blueprint-grid.svg");
+  --ornament: url("graphics/scale-rule.svg");
 
   --motion-enter: none;
   --motion-ambient: none;
@@ -27,13 +30,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);
-    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 10px 24px -10px rgb(0 0 0 / 0.7);
-    --shadow-3: 0 2px 4px rgb(0 0 0 / 0.5), 0 16px 32px -14px rgb(0 0 0 / 0.75);
-    /* By night the blueprint is drawn in light blue, light enough to carry the ink */
-    --gradient-brand: linear-gradient(135deg, #7cc6ec, #68b4dd);
+    /* By night a sheet is lifted by lightness off a darker desk, its edge a hairline, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(226 233 238 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(226 233 238 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(226 233 238 / 0.14);
+    --gradient-surface: linear-gradient(#091015, #091015);
+
+    /* By night the blueprint stays a blueprint: deep blue under pale lines, as the print itself is */
+    --gradient-brand: linear-gradient(135deg, #0b3a57, #072b42);
+    --gradient-accent: linear-gradient(135deg, #18232d, #101820);
+
     --logo: url("graphics/technical-dark.svg");
-    --logo-on-primary: url("graphics/technical-on-primary-dark.svg");
     --pattern: url("graphics/blueprint-grid-dark.svg");
+    --ornament: url("graphics/scale-rule-dark.svg");
   }
 }

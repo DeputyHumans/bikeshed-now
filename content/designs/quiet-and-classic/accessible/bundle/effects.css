@@ -1,17 +1,20 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Accessible's effects: heavy 2 px rules, boundaries drawn as solid rings rather than shadows, an ink band,
-   a clear diamond marker between sections, a bold mark, and no motion at all, whatever the reader's settings (SPEC §25). */
+   Accessible's effects: heavy 2 px rules that are a card's only edge, a heavy blue bar under a title,
+   an ink band with the blue along its foot, a tactile mark, and no motion at all, whatever the
+   reader's settings (SPEC §25). */
 
 :root {
-  /* Depth as a drawn edge: a ring of the outline colour, never a soft shadow */
-  --shadow-1: 0 0 0 2px var(--color-outline);
-  --shadow-2: 0 0 0 3px var(--color-outline);
+  /* One edge to a card: the 2 px rule is the edge, so the first two depths add no ring and no shadow */
+  --shadow-1: none;
+  --shadow-2: none;
+  /* The one thing that must stand out: a 3 px ring of the ink, never a soft shadow */
   --shadow-3: 0 0 0 3px var(--color-on-surface);
 
-  /* The band behind a cover, and the bar under a title: the ink itself */
-  --gradient-brand: linear-gradient(var(--color-on-surface), var(--color-on-surface));
+  /* The band behind a cover: the ink by day, the lifted dark panel by night, with a heavy bar of the blue along its foot */
+  --gradient-brand: linear-gradient(0deg, var(--color-primary) 0 8px, var(--color-band) 8px);
+  --gradient-accent: linear-gradient(0deg, var(--color-primary) 0 8px, var(--color-band) 8px);
 
-  /* The calling card: rules heavy enough to see with low vision */
+  /* The calling card: rules heavy enough to see with low vision, and a heavy bar under a title */
   --rule-weight: 2px;
   --rule-style: solid;
   --display-case: none;
@@ -19,7 +22,7 @@
   --logo: url("logo/accessible.svg");
   --logo-dark: url("graphics/accessible-dark.svg");
   --logo-on-primary: url("graphics/accessible-on-primary.svg");
-  --ornament: url("graphics/diamond-marker.svg");
+  --ornament: url("graphics/heavy-bar.svg");
 
   /* Nothing moves: not an entrance, not a drift */
   --motion-enter: none;
@@ -29,6 +32,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --logo: url("graphics/accessible-dark.svg");
-    --logo-on-primary: url("graphics/accessible-on-primary-dark.svg");
+    --ornament: url("graphics/heavy-bar-dark.svg");
   }
 }

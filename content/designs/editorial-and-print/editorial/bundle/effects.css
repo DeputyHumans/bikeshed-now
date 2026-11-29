@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Editorial's effects: paper shadows on screen, a deep oxblood ground for section openers with an engraved hatch,
-   a printer's fleuron at every opener and break, and a page that settles in once (SPEC §25). */
+   Editorial's effects: paper shadows on screen, a deep oxblood ground for openers with the faint hatch of an engraved plate,
+   a gilt printer's fleuron at every opener and break, and a page that settles in once (SPEC §25). */
 
 :root {
   /* A page on a desk: a contact shade and a soft fall in the warm ink, gone in print */
@@ -10,6 +10,8 @@
 
   /* The opener's ground: oxblood a shade deeper than the accent, darkening like a cloth binding */
   --gradient-brand: linear-gradient(165deg, #6a1e28 0%, #5a1822 55%, #4a131c 100%);
+  /* A second binding, in slate ink, for a social card or a second band */
+  --gradient-accent: linear-gradient(165deg, #2a3542 0%, #1d2632 100%);
   --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
   --rule-weight: 1px;
@@ -27,14 +29,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.45), 0 16px 36px -16px rgb(0 0 0 / 0.7);
-    --shadow-3: 0 2px 4px rgb(0 0 0 / 0.5), 0 28px 56px -22px rgb(0 0 0 / 0.75);
-    /* By night the opener is a dusty claret, light enough to carry the ink */
-    --gradient-brand: linear-gradient(165deg, #d6948d 0%, #ce8a85 55%, #c37f7c 100%);
+    /* By night a page is lifted by lightness off a darker desk, its edge a hairline, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(237 231 223 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(237 231 223 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(237 231 223 / 0.14);
+    --gradient-surface: linear-gradient(#120d0c, #120d0c);
+
+    /* By night the opener stays a deep oxblood binding, a shade darker, with paper-coloured type */
+    --gradient-brand: linear-gradient(165deg, #4a1a20 0%, #42171d 55%, #3a1419 100%);
+    --gradient-accent: linear-gradient(165deg, #222b37 0%, #181f29 100%);
+
     --logo: url("graphics/editorial-dark.svg");
-    --logo-on-primary: url("graphics/editorial-on-primary-dark.svg");
-    --ornament: url("graphics/fleuron-rule-dark.svg");
   }
 }
 

@@ -82,8 +82,6 @@ Plain reports back the way a good colleague does at the end of the day: what was
 | a task finished | All done, should be working now! | Done: the invoice import runs nightly at 02:00 UTC. Checked against 3 days of data; the log is linked. |
 | a decision recorded | Great meeting, we're aligned! | Decided: we keep annual pricing at $480. Owner: Dana. Review on January 15, 2027. |
 
-## Before and after
-
 ### A report
 
 | context | before | after |
@@ -91,7 +89,7 @@ Plain reports back the way a good colleague does at the end of the day: what was
 | the first line of a work report | Just wanted to share a quick update on how things are going! | Done: the invoice import. Two of 1,284 rows need a person; both are listed below. |
 | a claim of done | Fixed the totals, should be all good now. | Fixed the totals. All 1,282 matched rows agree with the export; the check is in `ledger-check.csv`. |
 
-### An empty state
+### A section with nothing in it
 
 | context | before | after |
 |---|---|---|

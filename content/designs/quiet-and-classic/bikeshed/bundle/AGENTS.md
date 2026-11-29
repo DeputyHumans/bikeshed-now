@@ -13,7 +13,7 @@ People choosing a design for a folder or a document, and agents styling document
 - Keep every vocabulary pair at WCAG AA (4.5:1) in light and dark; the design's page shows the checks, and they stay at 0 errors and 0 warnings.
 - Keep the vocabulary's roles and names; add a token rather than rename or remove one a template may use.
 - The colours are the app's own; a copy that changes them is a different design and takes a different name.
-- Keep violet off whole sections: a brand band is ink, with the paint along its foot.
+- Keep violet off whole sections: a brand band is ink by day and the dark panel colour by night, never pale, with the paint along its foot.
 - Never load a font, image or stylesheet from another site; ship every file in the bundle, with its licence.
 - Write any text in this design as `VOICE.md` says.
 

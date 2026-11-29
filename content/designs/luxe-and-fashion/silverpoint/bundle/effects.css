@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Silverpoint's effects: a double silver hairline as the only edge, graphite satin with one band of light,
-   a sheen that crosses it once and stops, a lozenge rule, the mark in each form, and a slow unveil (SPEC §25). */
+   Silverpoint's effects: a double silver hairline as the only edge of a card or sheet, graphite satin with
+   one band of light, a sheen that crosses it once and stops, a lozenge rule, the mark in each form, and a slow unveil (SPEC §25). */
 
 :root {
-  /* No shade at all: an edge is a silver line, never a shadow */
+  /* No shade at all. A small element keeps its own edge; a card or a sheet is framed by two silver
+     hairlines with a hair of the paper between them, drawn as rings, so the frame is its one edge */
   --shadow-1: none;
-  --shadow-2: none;
+  --shadow-2: 0 0 0 1px var(--color-outline), 0 0 0 3px var(--color-surface), 0 0 0 4px var(--color-outline);
   --shadow-3: none;
 
   /* Graphite satin: one hue's own range, dark at the edges and lit across the middle, as polished metal is */
@@ -16,8 +17,8 @@
   --surface-raised: var(--color-surface);
   --glow: none;
 
-  /* The calling card: two silver hairlines with a hair of ivory between them, round every card, panel and sheet */
-  --rule-weight: 3px;
+  /* A rule between rows is one hairline; doubled, under a head or above a total, it becomes the engraved pair */
+  --rule-weight: 1.5px;
   --rule-style: double;
   --display-case: none;
 
@@ -34,12 +35,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* By night the satin is silver, and the ink sits on it */
-    --gradient-brand: linear-gradient(115deg, #a2a5aa 0%, var(--color-primary) 38%, #e2e4e9 50%, var(--color-primary) 62%, #a2a5aa 100%);
-    --gradient-accent: linear-gradient(180deg, #a2a5aa 0%, var(--color-primary) 100%);
+    /* By night the satin stays graphite, deeper, lit by a lamp across the middle, and the ivory sits on it */
+    --gradient-brand: linear-gradient(115deg, #1d1e22 0%, #2b2d32 38%, #45484e 50%, #2b2d32 62%, #1d1e22 100%);
+    --gradient-accent: linear-gradient(180deg, #1d1e22 0%, #34363c 100%);
+    /* The backdrop is the night ground itself, so a sheet or a slide on it is lifted by lightness */
+    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
     --surface-raised: var(--color-surface-variant);
     --logo: url("graphics/silverpoint-dark.svg");
-    --logo-on-primary: url("graphics/silverpoint-on-primary-dark.svg");
   }
 }
 

@@ -9,7 +9,7 @@
   --shadow-3: 0 4px 10px rgb(40 34 27 / 0.08), 0 32px 64px -24px rgb(40 34 27 / 0.34);
 
   /* Moss, deep in one corner and lighter in the other: one hue's own range */
-  --gradient-brand: linear-gradient(155deg, #3a5022 0%, var(--color-primary) 55%, #5c7234 100%);
+  --gradient-brand: linear-gradient(155deg, #3a5022 0%, var(--color-band) 55%, #5c7234 100%);
   /* Clay for a second cover or a post, its own range of one hue */
   --gradient-accent: linear-gradient(155deg, #843821 0%, var(--color-secondary) 100%);
   --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
@@ -24,7 +24,7 @@
   --logo: url("logo/earthen.svg");
   --logo-on-primary: url("graphics/earthen-on-primary.svg");
   --logo-dark: url("graphics/earthen-dark.svg");
-  /* The calling card: blobs cut from moss, clay and ochre paper, each with a pencil line drawn a little off its edge */
+  /* The calling card: shapes cut from sage, clay and ochre paper along the edges of a large tile, each traced by a pencil a little off its edge */
   --pattern: url("graphics/blobs.svg");
   --ornament: url("graphics/sprig-rule.svg");
 
@@ -34,15 +34,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 10px -4px rgb(0 0 0 / 0.45);
-    --shadow-2: 0 2px 6px rgb(0 0 0 / 0.35), 0 20px 44px -18px rgb(0 0 0 / 0.65);
-    --shadow-3: 0 4px 10px rgb(0 0 0 / 0.4), 0 36px 70px -24px rgb(0 0 0 / 0.7);
-    /* By lamplight the cover is sage, and the soil ink sits on it */
-    --gradient-brand: linear-gradient(155deg, #9cb980 0%, var(--color-primary) 55%, #bdd09e 100%);
-    --gradient-accent: linear-gradient(155deg, #da8f72 0%, #e9aa8c 100%);
+    /* By lamplight nothing casts a long shade: a card is lifted by lightness and edged by one soft line */
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 12px 24px -12px rgb(0 0 0 / 0.45);
+    /* The cover stays moss, a shade deeper, with the cream words of the day */
+    --gradient-brand: linear-gradient(155deg, #26371b 0%, var(--color-band) 55%, #435a2e 100%);
+    --gradient-accent: linear-gradient(155deg, #5e2a17 0%, #7a3720 100%);
+    /* The backdrop is the soil itself, so a sheet or a slide on it is lifted by lightness */
+    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
     --surface-raised: var(--color-surface-variant);
     --logo: url("graphics/earthen-dark.svg");
-    --logo-on-primary: url("graphics/earthen-on-primary-dark.svg");
     --pattern: url("graphics/blobs-dark.svg");
   }
 }

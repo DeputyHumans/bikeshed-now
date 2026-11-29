@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 241 24" width="241" height="24">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Technical's ornament: the grid's own measure as a scale rule, a tick every 8 units and a long one every 40,
+       standing on a hairline, in engineering blue. It sits under a title where a pattern cannot go. -->
+  <g fill="none" stroke-width="1.25" stroke="#006697">
+    <path d="M0 23.25H241" stroke-width="1.5"/>
+    <path d="M0.5 11V23M8.5 17V23M16.5 17V23M24.5 17V23M32.5 17V23M40.5 11V23M48.5 17V23M56.5 17V23M64.5 17V23M72.5 17V23M80.5 11V23M88.5 17V23M96.5 17V23M104.5 17V23M112.5 17V23M120.5 11V23M128.5 17V23M136.5 17V23M144.5 17V23M152.5 17V23M160.5 11V23M168.5 17V23M176.5 17V23M184.5 17V23M192.5 17V23M200.5 11V23M208.5 17V23M216.5 17V23M224.5 17V23M232.5 17V23M240.5 11V23"/>
+  </g>
+</svg>

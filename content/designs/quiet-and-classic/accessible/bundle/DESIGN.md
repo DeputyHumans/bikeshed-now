@@ -6,9 +6,9 @@ description: Large, highly legible type on a soft cream page, AAA contrast, heav
 colors:
   primary: "#133796"
   on-primary: "#ffffff"
-  secondary: "#4b2c74"
+  secondary: "#7a4210"
   on-secondary: "#ffffff"
-  tertiary: "#145538"
+  tertiary: "#033e22"
   neutral: "#4f4d47"
   surface: "#faf7ee"
   on-surface: "#161a1f"
@@ -16,12 +16,14 @@ colors:
   on-surface-variant: "#3d4149"
   outline: "#74716b"
   error: "#8d1b17"
+  band: "#161a1f"
+  on-band: "#ffffff"
   dark:
     primary: "#a6c5fc"
     on-primary: "#171613"
-    secondary: "#d3bbf2"
+    secondary: "#dba475"
     on-secondary: "#171613"
-    tertiary: "#8fdfb4"
+    tertiary: "#b9f0d1"
     neutral: "#a7a49e"
     surface: "#171613"
     on-surface: "#f1eee6"
@@ -29,6 +31,8 @@ colors:
     on-surface-variant: "#d0cec7"
     outline: "#8e8c85"
     error: "#f9aea7"
+    band: "#262420"
+    on-band: "#f1eee6"
 typography:
   display-lg:
     fontFamily: Bikeshed Accessible Sans, sans-serif
@@ -208,9 +212,9 @@ components:
 
 **Temperament.** Density 1, tempo 1, motion 0. A page that holds little and leaves room around it, sizes that step evenly, and nothing at all that moves.
 
-**Stance.** Quiet: one deep blue for links and the main action, and everything else ink on cream, with structure drawn in heavy ink rules rather than colour.
+**Stance.** Quiet: one deep blue for links, the main action and the bar under a title, and everything else ink on cream, with structure drawn in heavy rules rather than colour.
 
-**Calling card.** Heavy rules: every divider and table rule drawn at 2 px, twice that under a table's head or above a total, and a solid ink bar under a title, thick enough to see with low vision, on a dim screen and on a grey printout, carried by `--rule-weight`.
+**Calling card.** Heavy rules: every divider and table rule drawn at 2 px, twice that under a table's head or above a total, and a heavy blue bar under a title standing over its 2 px rule, thick enough to see with low vision, on a dim screen and on a grey printout, carried by `--rule-weight` and `--ornament`.
 
 Accessible is built for the reader everything else forgets, and everyone else benefits. It takes its look from a good public notice and a large-print book: type set big and distinct, a soft cream page that does not glare, links always underlined, and lines heavy enough to find with a magnifier. Every text pair reaches WCAG AAA (7:1), in both schemes.
 
@@ -218,7 +222,7 @@ The faces are Bikeshed Accessible Sans and Bikeshed Accessible Mono, renamed sub
 
 Use it for public information, education and anything a wide public must be able to read: a notice to residents, a clinic's letter, course material, a benefits explainer, an accessibility statement. It is also a good choice whenever a document's readers are unknown.
 
-What is real and what is a stand-in: the faces are real and kept; the sample logo, a bold rounded square around a solid circle with no letters, and Riverside Community Clinic's words and figures are placeholders.
+What is real and what is a stand-in: the faces are real and kept; the sample logo, a ramp and its handrail with no letters, and Riverside Community Clinic's words and figures are placeholders.
 
 ## Colors
 
@@ -226,15 +230,16 @@ Every text colour reaches at least 7:1 against every ground it sits on, in both 
 
 - **Primary, deep blue `#133796`:** links and the one action a page asks for, always underlined.
 - **On-primary, white:** text on primary.
-- **Secondary, deep violet `#4b2c74`:** a secondary action.
-- **Tertiary, deep green `#145538`:** done, approved, eligible, with the word.
+- **Secondary, bronze `#7a4210`:** a secondary action, and the warm series in a chart.
+- **Tertiary, deep green `#033e22`:** done, approved, eligible, with the word.
 - **Neutral `#4f4d47`:** list markers and icons, at 7.9:1 itself.
 - **Surface, cream `#faf7ee`, and on-surface `#161a1f`:** a soft cream page, as dyslexia style guides advise, so a bright screen does not glare, and a near-black ink.
 - **Surface-variant `#eee9de` and on-surface-variant `#3d4149`:** panels, table headers and code on the first; secondary text in the second, still at 8.5:1 on the panel.
 - **Outline `#74716b`:** the edge of an input, a card or a table, at 4.5:1 on the page, well past the 3:1 a boundary needs.
 - **Error `#8d1b17`:** errors, with a heading and an explanation.
+- **Band, the ink `#161a1f`, and on-band, white:** behind a cover or a heading, with white type at 17.5:1 and a heavy bar of the blue along its foot.
 
-The brand band, behind a cover or a heading, is the ink itself, with white type at 17.5:1. In the dark scheme the page is a warm near-black `#171613`, the words a cream `#f1eee6`, links a light blue `#a6c5fc`, and the band turns cream with dark type. Print uses the light scheme.
+In the dark scheme the page is a warm near-black `#171613`, the words a cream `#f1eee6` and links a light blue `#a6c5fc`. The band stays dark: a warm panel `#262420` a step above the page, with cream type at 13.4:1 and the light blue bar along its foot, so a cover never becomes the brightest thing on a dim screen. Print uses the light scheme.
 
 | Pair | Light | Dark |
 |---|---|---|
@@ -242,12 +247,13 @@ The brand band, behind a cover or a heading, is the ink itself, with white type 
 | on-surface-variant on surface | 9.6:1 | 11.5:1 |
 | primary on surface (links) | 9.7:1 | 10.4:1 |
 | on-primary on primary | 10.4:1 | 10.4:1 |
-| on-secondary on secondary | 11.0:1 | 10.5:1 |
 | error on surface | 8.5:1 | 10.0:1 |
 | on-surface on surface-variant | 14.4:1 | 13.4:1 |
 | primary on surface-variant | 8.6:1 | 8.9:1 |
+| on-band on band | 17.5:1 | 13.4:1 |
+| on-secondary on secondary | 8.0:1 | 8.3:1 |
 
-**Charts** take, in order: ink `#161a1f`, deep blue `#133796`, bronze `#905b20`, mid blue `#5679bb` and grey `#74716b`, each at 3.9:1 or more on the page and stepping from dark to light, so a greyscale print keeps them apart. Every series is labelled in words on the chart itself, never in a legend alone, and every chart has its numbers in a table or a sentence.
+**Charts** take, in order: deep blue `#133796`, bronze `#7a4210`, deep green `#033e22`, then the grey `#3d4149` and the ink. Every one is a text colour as well, so every one passes 7:1 on the page, which keeps them all dark; they are told apart by hue (blue and bronze sit opposite each other, the green between them) and by chroma and lightness (the green darkest, the bronze lightest). Every series is labelled in words on the chart itself, never in a legend alone, and every chart has its numbers in a table or a sentence. By night: light blue, a light bronze `#dba475` and a pale green `#b9f0d1`.
 
 ## Typography
 
@@ -271,13 +277,13 @@ The grid is one column of about 60 characters (roughly 640 px at 19 px), because
 
 ## Elevation & Depth
 
-Flat. Boundaries are drawn with a visible line, never implied by a soft shadow or a faint tint, because a shadow is invisible to many low-vision readers and in high-contrast modes. Where a template asks for depth, this design answers with a drawn edge: `--shadow-1` is a 2 px ring of the outline colour, `--shadow-2` a 3 px ring, as round a page on its backdrop, and `--shadow-3` a 3 px ring of the ink for the one thing that must stand out. There is no glow, no glass, no gradient behind text and no pattern.
+Flat. Boundaries are drawn with a visible line, never implied by a soft shadow, because a shadow is invisible to many low-vision readers and in high-contrast modes. A card's edge is its 2 px rule and nothing else, so `--shadow-1` and `--shadow-2` are none: a ring on top of the rule made a 5 px grey frame that read as a box inside a box. A sheet lies on its slightly darker desk without a frame. `--shadow-3` is a 3 px ring of the ink for the one thing that must stand out. There is no glow, no glass, no gradient behind text and no pattern.
 
 ## Shapes
 
 Modest corners that keep shapes recognisable: sm 4 px for code and badges, md 6 px for buttons and callouts, lg 10 px for cards, full for pills. Every shape that can be clicked has a visible border or fill, not only a hover state.
 
-Rules are 2 px (`--rule-weight`), solid, in the outline colour. A template that doubles the rule for a table's head or an invoice's total draws 4 px in the ink, and the bar under a document's title is 3 px of ink. The **ornament** is a clear marker: a solid diamond between two thick bars, in a grey that keeps at least 3:1 on light and dark grounds, for the break between major parts. Use it in place of a blank line, never as decoration.
+Rules are 2 px (`--rule-weight`), solid, in the outline colour. A template that doubles the rule for a table's head or an invoice's total draws 4 px in the ink. The **ornament** is a heavy bar of the deep blue, 6 px deep: under a title it stands over the 2 px blue rule, and between major parts of a page it lies along the middle of the rule, so a break is seen, not inferred from a blank line. By night it is the light blue. A Markdown document's title takes a short bar of the blue from the band's foot.
 
 ## Motion & Micro-interaction
 
@@ -295,9 +301,9 @@ Accessible writes in plain language for a reader who may be tired, stressed or r
 
 ## Components
 
-- **Buttons:** deep blue `button-primary` and violet `button-secondary`, at least 48 px high, label-lg in bold, md corners, and a label that says what happens.
+- **Buttons:** deep blue `button-primary` and bronze `button-secondary`, at least 48 px high, label-lg in bold, md corners, and a label that says what happens.
 - **Link:** deep blue, body size, always underlined, with a visible focus ring.
-- **Card:** the page colour inside a visible outline, with lg corners.
+- **Card:** the page colour inside its 2 px outline and nothing else, with lg corners.
 - **Callout:** surface-variant with md corners and a heading inside it, such as "Important" or "Deadline", so its role does not depend on colour.
 - **Table:** `table-header` in label-md on surface-variant, heavy `divider` rules, a caption above, header cells marked as such.
 - **Divider:** the outline at 2 px.
@@ -330,10 +336,14 @@ Accessible writes in plain language for a reader who may be tired, stressed or r
 - The scale ratio is 1.2 from a 19 px body, because density 1 and tempo 1 want large type in calm, even steps; display sizes take the mildest negative tracking the rules allow, −0.01 em, because wider letters are easier to tell apart.
 - The accent is a deep blue (`#133796`), darker and stronger than before, because a link must stand apart from the ink by hue as well as by its underline, and it keeps Accessible apart from Technical's blue and Classic's navy.
 - The calling card is the heavy rule, carried by `--rule-weight` at 2 px, because a 1 px line disappears for many low-vision readers, on a dim screen and in a grey printout, and a heavy one organises the page without needing colour; 3 px was tried and made a forty-row invoice read as a grid of bars.
-- `--gradient-brand` is the ink, flat, because a band behind a cover needs a ground for white type and the Stance keeps the blue to links and the main action; it is also the bar under a document's title, so that bar is ink, not colour.
-- `--shadow-1` to `--shadow-3` are solid rings of 2 and 3 px, never soft shadows, because a soft shadow is invisible to many readers this design is for.
-- `--ornament` is the diamond marker between two thick bars, so a major break is seen, not inferred from a blank line.
+- `band` is the ink and `--gradient-brand` an ink band with an 8 px bar of the blue along its foot, because a cover needs a ground for white type and the Stance keeps the blue to links, the main action and the bar under a title; the same token draws the short blue bar under a Markdown document's title. `--gradient-accent`, a social card's ground, is the same band.
+- By night the band is the warm dark panel `#262420`, a step above the page, with cream type and the light blue bar, because a cover that turns cream at night would be the brightest thing on a dim screen (D-17).
+- `--shadow-1` and `--shadow-2` are none, so a card's 2 px rule is its only edge (D-35); `--shadow-3` stays a 3 px ring of the ink, never a soft shadow, because a soft shadow is invisible to many readers this design is for.
+- `--ornament` is a heavy blue bar (`graphics/heavy-bar.svg`, and a light blue twin by night), because a page that opens on its paper sets its ornament over the primary rule under the title, and the bar is the calling card there; on a rule between parts it lies along the rule, so a major break is seen, not inferred from a blank line. The diamond marker it replaced was too near another design's lozenge.
+- The sample logo is a ramp rising to a landing under its handrail, because a ramp is the way into a building that everyone can take, which is the Purpose itself; the rounded square it replaced was a shape the catalogue's marks no longer use (D-45).
+- The secondary is a bronze `#7a4210` and the tertiary a darker green `#033e22`, in place of a violet and a green as light as the blue, so the first three chart colours differ in hue, chroma and lightness while each still passes 7:1 as text (D-19).
+- The slashed zero stays in every role, display included, because the face has no other zero and a zero that cannot be read as an O is what the face was drawn for; a section number "01" reads as a zero and a one to the readers this design serves.
 - `--motion-enter` and `--motion-ambient` are both `none` and both durations 0 ms, with no keyframes at all, because the Temperament's motion is 0 and motion makes reading hard for some of this design's readers.
-- The three logo properties name a deep blue mark for the cream page, a light blue one for the dark page, and white and ink versions for the band, so the mark is seen on every ground.
+- The three logo properties name a deep blue mark for the cream page, a light blue one for the dark page and a white one for the band in either scheme, so the mark is seen on every ground.
 - Rejected: a reading-tool look, yellow type in a heavy slab face on a black ground, because it suits a few readers and tires many, and a black ground prints badly.
 - Rejected: an editorial page in a large serif across two columns, because two columns break the reading order for a screen reader and a magnifier, and a serif's fine strokes thin out at low vision.

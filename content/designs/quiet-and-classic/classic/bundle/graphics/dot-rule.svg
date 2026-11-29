@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 22" width="160" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Classic's ornament: a short navy rule with a dot at its centre, as an engraver sets one under a name or between
+       a letter's body and its enclosures. Drawn mid-height, so on a page's rule it sits on the rule. -->
+  <g fill="#1a3363">
+    <rect x="0" y="10.4" width="70" height="1.2"/>
+    <rect x="90" y="10.4" width="70" height="1.2"/>
+    <circle cx="80" cy="11" r="3"/>
+  </g>
+</svg>

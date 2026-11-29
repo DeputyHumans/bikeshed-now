@@ -7,7 +7,7 @@
       <rect x="5" y="17" width="26" height="26"/>
     </clipPath>
   </defs>
-  <rect x="5" y="17" width="26" height="26" fill="#1f3fcf"/>
+  <rect x="5" y="17" width="26" height="26" fill="#172ec0"/>
   <circle cx="30" cy="18" r="13" fill="#be2817"/>
   <circle cx="30" cy="18" r="13" fill="#171411" clip-path="url(#bs-square)"/>
 </svg>

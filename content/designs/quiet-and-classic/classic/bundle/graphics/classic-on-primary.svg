@@ -1,9 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Classic's sample logo in white, for the navy band of the light scheme. -->
-  <g fill="none" stroke="#ffffff">
-    <circle cx="24" cy="24" r="19" stroke-width="2"/>
-    <circle cx="24" cy="24" r="15.5" stroke-width="0.8"/>
-  </g>
-  <path d="M24 15.5L30 24L24 32.5L18 24Z" fill="#ffffff"/>
+       Classic's sample logo in white, its pressed rim in the band's navy-ink, for the deep band in either scheme. -->
+  <path fill="#ffffff" d="M24.00 5.80Q27.02 1.04 28.71 6.42Q32.86 2.61 33.10 8.24Q38.10 5.63 36.87 11.13Q42.37 9.90 39.76 14.90Q45.39 15.14 41.58 19.29Q46.96 20.98 42.20 24.00Q46.96 27.02 41.58 28.71Q45.39 32.86 39.76 33.10Q42.37 38.10 36.87 36.87Q38.10 42.37 33.10 39.76Q32.86 45.39 28.71 41.58Q27.02 46.96 24.00 42.20Q20.98 46.96 19.29 41.58Q15.14 45.39 14.90 39.76Q9.90 42.37 11.13 36.87Q5.63 38.10 8.24 33.10Q2.61 32.86 6.42 28.71Q1.04 27.02 5.80 24.00Q1.04 20.98 6.42 19.29Q2.61 15.14 8.24 14.90Q5.63 9.90 11.13 11.13Q9.90 5.63 14.90 8.24Q15.14 2.61 19.29 6.42Q20.98 1.04 24.00 5.80Z"/>
+  <circle cx="24" cy="24" r="14.6" fill="none" stroke="#152235" stroke-width="1.3"/>
 </svg>

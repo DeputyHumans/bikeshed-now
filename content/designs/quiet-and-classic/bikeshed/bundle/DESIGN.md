@@ -18,6 +18,8 @@ colors:
   error: "#b02318"
   focus: "#00769b"
   warning: "#8a5200"
+  band: "#1a1a26"
+  on-band: "#ffffff"
   dark:
     primary: "#a79ffb"
     on-primary: "#1a1a26"
@@ -33,6 +35,8 @@ colors:
     error: "#ff8a7e"
     focus: "#4fc3e8"
     warning: "#f0b429"
+    band: "#25223f"
+    on-band: "#f4f3f8"
 typography:
   display-lg:
     fontFamily: Bikeshed Sans, sans-serif
@@ -238,7 +242,7 @@ components:
 
 **Stance.** Quiet: colour lives in links, in one violet stroke under the title and in the rare magenta highlight. Grounds stay white and ink, never violet.
 
-**Calling card.** One stroke of the paint: a short violet bar under a document's title, and the same violet along the foot of a cover or a brand band. `--gradient-brand` carries it, so every document and every cover shows it.
+**Calling card.** One stroke of the paint: a short violet bar under a document's title, and the same violet along the foot of a cover or a brand band. `--ornament` draws the bar under a title and in the middle of a section break, and `--gradient-brand` draws it along a band's foot and under a Markdown document's title, so every document and every cover shows it.
 
 Bikeshed's own design is the look of the app and its pages, set for documents. A document that names no design already looks much like it; choosing this design makes the look exact, with Bikeshed Sans and its italic shipped and the mark on every letterhead.
 
@@ -262,8 +266,9 @@ Every colour is named by its role, and every value is the app's own (`app/src/br
 - **Error `#b02318`:** an error, a refusal, a negative figure, always with words.
 - **Focus `#00769b`:** the focus ring and nothing else, so the ring is the only colour of its kind wherever it lands.
 - **Warning `#8a5200`:** a caution in text, such as a date that has passed.
+- **Band, ink `#1a1a26`, and on-band, white:** the ground of a cover, a title slide or a masthead, with the stroke of the paint along its foot. Never violet.
 
-The dark scheme swaps ground and ink, as the app does: the ink `#1a1a26` becomes the page and the light panel colour `#f4f3f8` the words. The paint lightens to `#a79ffb` and the magenta to `#ef7ab9`. The brand band swaps too: an ink band on a white page becomes a pale band on an ink page, and the stroke along its foot keeps the paint. Print always uses the light scheme.
+The dark scheme swaps ground and ink, as the app does: the ink `#1a1a26` becomes the page and the light panel colour `#f4f3f8` the words. The paint lightens to `#a79ffb` and the magenta to `#ef7ab9`. The brand band does not swap: by night it stays deep, lifted a step above the page to the dark panel colour `#25223f`, with light words and the lavender stroke along its foot, so a cover is never the brightest thing in a dim room. Print always uses the light scheme.
 
 | Pair | Light | Dark |
 |---|---|---|
@@ -273,9 +278,9 @@ The dark scheme swaps ground and ink, as the app does: the ink `#1a1a26` becomes
 | on-primary on primary | 7.3:1 | 7.4:1 |
 | on-secondary on secondary | 6.0:1 | 6.7:1 |
 | error on surface | 6.8:1 | 7.5:1 |
-| on-primary on the brand band | 17.2:1 | 15.6:1 |
+| on-band on band | 17.2:1 | 13.8:1 |
 
-**Charts** take the palette in this order: violet `#4b3dd1`, magenta `#b5257b`, green `#18653f`, amber `#8a5200`, muted ink `#55526b`, each above 5.9:1 on white. Their lightness is close, so a chart that may be printed in grey labels each series where it ends rather than in a legend. Quantities use a ramp of the violet from `#edeafb` to `#3c30b0`.
+**Charts** take the palette in this order: violet `#4b3dd1`, magenta `#b5257b`, green `#18653f`, amber `#8a5200`, muted ink `#55526b`, each above 5.9:1 on white. The first three sit more than 70° of hue apart and differ in chroma, so they are told apart side by side on screen and by most colour-blind readers; their lightness is close, so a chart that may be printed in grey labels each series where it ends rather than in a legend. Quantities use a ramp of the violet from `#edeafb` to `#3c30b0`.
 
 ## Typography
 
@@ -305,7 +310,7 @@ Documents are flat. Depth comes from the surface-variant panel and the outline r
 
 Corners are soft but small, and each size has one job: sm 4 px for badges, inline code and inputs; md 8 px for buttons, callouts and panels; lg 12 px for cards and framed figures; full for pills and avatars only. Tables and rules stay square. Rules are 1 px, solid.
 
-The stroke under a title is the only shape that is the paint: 3.5 rem long and 3 px tall under a document's title, and 6 px tall along the foot of a brand band.
+The stroke under a title is the only shape that is the paint: 3.5 rem long, 3 to 4 px tall with round ends, under a document's title and in the middle of a section break (`--ornament`), and 6 px tall along the foot of a brand band (`--gradient-brand`).
 
 ## Motion & Micro-interaction
 
@@ -358,11 +363,14 @@ Bikeshed writes plainly and exactly, and never sells. `VOICE.md` holds the whole
 - Waives D-21: the text face is Inter, renamed Bikeshed Sans, a face many interfaces use, because it is the face the app itself is set in, and the Purpose is the product's own voice on the page.
 - The italic is built from the same Inter, so emphasis is a true italic (D-20, D-29), and with it the fonts come to 138 KB, inside the 160 KB budget.
 - The scale ratio is 1.2 from the app's 17 px reading size, because tempo 1 wants small steps; the headings the app already uses (33.6, 24.8 and 20 px) moved by at most 1.4 px to sit on it.
-- The calling card is the stroke of the paint under a title, carried by `--gradient-brand`, because it is the one violet mark the app already sets under every document title; a focus ring was the first idea, but no effect property can draw a ring into a document, so a ring would have shown on the design's page alone.
-- `--gradient-brand` is an ink band with a 6 px violet stroke along its foot, because the Stance keeps violet off whole sections and the app never fills a ground with it; in the dark scheme the same tokens make a pale band with a lavender stroke, the app's own swap.
+- The calling card is the stroke of the paint under a title, carried by `--ornament` and `--gradient-brand`, because it is the one violet mark the app already sets under every document title; a focus ring was the first idea, but no effect property can draw a ring into a document, so a ring would have shown on the design's page alone.
+- `--ornament` is that stroke, a 56 by 4 px violet bar with round ends (`graphics/paint-stroke.svg`, and a lavender twin by night), because a document opens on its paper with its rule and ornament under the title, and the stroke has to be there on the first screen; drawn small with room either side, it also sits in the middle of a Markdown rule as a section break.
+- `band` is the ink and `--gradient-brand` an ink band with a 6 px violet stroke along its foot, because the Stance keeps violet off whole sections and the app never fills a ground with it.
+- By night the band is the dark panel colour `#25223f` with the lavender stroke, a step lighter than the page, because a cover that turned pale at night would be the brightest thing in a dim room (D-17), and one the colour of the page would not read as a cover.
 - `--motion-enter` is a 200 ms rise and fade, the app's own normal duration, because the Temperament allows one short arrival and nothing more; its keyframes end at full opacity with no transform.
-- `--logo`, `--logo-on-primary` and `--logo-dark` are the app's mark in its three colourings (ink on white, white on the ink band, light ink on the dark page), because a document's letterhead, cover and dark page each need one that reads.
-- No shadow, no pattern and no ornament, because the product's documents are flat and the Temperament has no room for decoration.
+- `--logo`, `--logo-on-primary` and `--logo-dark` are the app's mark in its three colourings (ink on white, white on the band in both schemes, light ink on the dark page), because a document's letterhead, cover and dark page each need one that reads.
+- No shadow and no pattern, because the product's documents are flat and the Temperament has no room for decoration; the stroke is the only ornament.
+- Waives D-19: the first three chart colours (violet, magenta and green) are the app's own accent, annotation and success colours and sit at nearly one lightness, because the colours are kept as the product's; they are far apart in hue and chroma, and a chart for print labels each series in words.
 - `--gradient-accent`, the social card's ground, is the same ink band with a magenta stroke, because magenta is the mark's picked-out line and the Stance keeps it to one stroke.
 - Rejected: an immersed design on a violet ground with white type in a free, poster-like composition, because it fills the first screen with the accent, which the app itself never does.
 - Rejected: an editorial direction, a serif for headings over the sans in two columns, because a reader moving from the app to a document would meet a voice and a structure the product does not have.

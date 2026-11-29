@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 22" width="56" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Bikeshed's ornament: one stroke of the paint, the short violet bar the app sets under a document's title,
+       drawn mid-height so it can also sit on the middle of a rule as a section break. -->
+  <rect x="0" y="9" width="56" height="4" rx="2" fill="#4b3dd1"/>
+</svg>

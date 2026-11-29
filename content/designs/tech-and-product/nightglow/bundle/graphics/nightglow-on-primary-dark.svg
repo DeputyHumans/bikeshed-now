@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
-  <!-- SPDX-License-Identifier: Apache-2.0
-       Nightglow's sample logo in the night ink, for the luminous aurora of the dark scheme's covers. -->
-  <path d="M24 10a16 16 0 1 0 16 16" fill="none" stroke="#08101c" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="37.5" cy="10.5" r="4.5" fill="#08101c" fill-opacity="0.82"/>
-</svg>

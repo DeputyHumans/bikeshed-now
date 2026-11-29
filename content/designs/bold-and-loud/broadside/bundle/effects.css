@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Broadside's effects: red and cobalt split on one hard edge, printed offset shadows, a halftone,
-   a marquee of stars, the mark in each form, and a block slapped into place once (SPEC §25). */
+   Broadside's effects: red and cobalt meeting on one raked edge with a hair of newsprint between them,
+   printed offset shadows, a halftone, a marquee of stars, the mark in each form, and a block slapped into place once (SPEC §25). */
 
 :root {
   /* Printed depth: the ink itself, offset and never blurred, from one light at the top left */
@@ -8,10 +8,12 @@
   --shadow-2: 8px 8px 0 var(--color-on-surface);
   --shadow-3: 12px 12px 0 var(--color-on-surface);
 
-  /* The calling card: two inks side by side, meeting on one raked edge with nothing blended between them */
-  --gradient-brand: linear-gradient(100deg, var(--color-primary) 0% 62%, var(--color-secondary) 62% 100%);
-  /* The same split turned on its side, cobalt over red, for a post or a second cover */
-  --gradient-accent: linear-gradient(180deg, var(--color-secondary) 0% 58%, var(--color-primary) 58% 100%);
+  /* The calling card: a cobalt block cut into the red from the top edge, its raked edge running down
+     to the right side, so a cover's words, which start at its left and sit low, stay on the red. The
+     newsprint shows in a hair between the two inks, so they never vibrate against each other */
+  --gradient-brand: conic-gradient(from 88deg at 55% 0%, var(--color-secondary) 0deg 26deg, var(--color-surface) 26deg 26.6deg, var(--color-band) 26.6deg 360deg);
+  /* The same two inks turned on their side, cobalt over red, meeting on a raked edge low on a post, under its headline and over its name */
+  --gradient-accent: linear-gradient(172deg, var(--color-secondary) 0% 73.5%, var(--color-surface) 73.5% 74.2%, var(--color-band) 74.2% 100%);
   --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
   --surface-raised: var(--color-surface);
@@ -33,12 +35,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* On the dark ground the offset is newsprint, so a block still reads as set off the page */
-    --shadow-1: 3px 3px 0 color-mix(in srgb, var(--color-on-surface) 70%, transparent);
-    --shadow-2: 8px 8px 0 color-mix(in srgb, var(--color-on-surface) 70%, transparent);
-    --shadow-3: 12px 12px 0 color-mix(in srgb, var(--color-on-surface) 70%, transparent);
+    /* At night the offset is printed in a warm grey, set off the page without lighting it up */
+    --shadow-1: 3px 3px 0 var(--color-outline);
+    --shadow-2: 8px 8px 0 var(--color-outline);
+    --shadow-3: 12px 12px 0 var(--color-outline);
+    /* The poster keeps its deep inks by night, with newsprint words; only the links and charts lift */
+    --gradient-brand: conic-gradient(from 88deg at 55% 0%, #1a2c9c 0deg 26deg, var(--color-on-surface) 26deg 26.6deg, var(--color-band) 26.6deg 360deg);
+    --gradient-accent: linear-gradient(172deg, #1a2c9c 0% 73.5%, var(--color-on-surface) 73.5% 74.2%, var(--color-band) 74.2% 100%);
+    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: var(--color-surface-variant);
     --logo: url("graphics/broadside-dark.svg");
-    --logo-on-primary: url("graphics/broadside-on-primary-dark.svg");
     --pattern: url("graphics/halftone-dark.svg");
   }
 }

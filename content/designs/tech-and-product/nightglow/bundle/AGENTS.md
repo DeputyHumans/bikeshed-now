@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 ## What this is
 
-Nightglow, a design system for launch decks, product announcements and release notes, drawn for the dark first: a northern-lights band of green into teal across the top of every cover, a deep night sky, frosted panels and one soft white glow by night. Faces: Sora, Funnel Sans and JetBrains Mono, renamed.
+Nightglow, a design system for launch decks, product announcements and release notes, drawn for the dark first: every cover a deep night sky with a northern-lights band of green into teal across its top, by day and by night, frosted panels and one soft white glow by night. Faces: Sora, Funnel Sans and JetBrains Mono, renamed.
 
 ## Who reads it
 
@@ -11,10 +11,10 @@ People choosing a design for a deck or a launch, and agents styling those docume
 
 - Style documents only through the vocabulary (`--color-*`, `--type-*`, `--gradient-*`, `--surface-raised`, `--glow`, `--logo`), never a literal colour, family or size.
 - Keep every vocabulary pair at AA (4.5:1) in light and dark, and every aurora stop at 4.5:1 with the text drawn over it; the checks stay at 0 errors and 0 warnings.
-- Keep the aurora's stops to the sky's own colours, green into teal over night, with no violet; keep the glow near-white and on one figure a page.
+- Keep the aurora's stops to the sky's own colours, green into teal over night, with no violet, and keep every cover a night sky with white type in both schemes; keep the glow near-white, without an outline, and on one figure a page.
 - Keep motion to the one entrance; nothing loops or drifts.
 - Keep `effects.css` to its grammar: effect properties, `bs-` keyframes, `url()` only to this design's own SVGs.
-- `logo/nightglow.svg` is a sample mark with no letters; replace it, `graphics/nightglow-dark.svg` and `graphics/nightglow-on-primary*.svg` with the team's own.
+- `logo/nightglow.svg` is a sample mark with no letters; replace it, `graphics/nightglow-dark.svg` and `graphics/nightglow-on-primary.svg` with the team's own.
 - Write any text in this design as `VOICE.md` says.
 
 ## When you change it

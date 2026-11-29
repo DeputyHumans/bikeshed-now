@@ -3,10 +3,10 @@
    the app's mark for each ground, and one short arrival. Flat otherwise (SPEC §25). */
 
 :root {
-  /* The stroke of the paint: violet along the foot of an ink band, and the whole of the short bar under a title */
-  --gradient-brand: linear-gradient(0deg, var(--color-primary) 0 6px, var(--color-on-surface) 6px);
+  /* The band, ink by day and the lifted dark panel by night, with the stroke of the paint along its foot */
+  --gradient-brand: linear-gradient(0deg, var(--color-primary) 0 6px, var(--color-band) 6px);
   /* A social card is the same band with the magenta stroke, the mark's picked-out line */
-  --gradient-accent: linear-gradient(0deg, var(--color-secondary) 0 6px, var(--color-on-surface) 6px);
+  --gradient-accent: linear-gradient(0deg, var(--color-secondary) 0 6px, var(--color-band) 6px);
 
   --rule-weight: 1px;
   --rule-style: solid;
@@ -15,15 +15,17 @@
   --logo: url("logo/bikeshed-mark.svg");
   --logo-dark: url("graphics/bikeshed-dark.svg");
   --logo-on-primary: url("graphics/bikeshed-on-primary.svg");
+  /* The stroke of the paint under a title, and in the middle of a rule as a section break */
+  --ornament: url("graphics/paint-stroke.svg");
 
   --motion-enter: bs-arrive 200ms cubic-bezier(0, 0, 0.2, 1) both;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* The same tokens swap: a pale band on an ink page, the lavender paint along its foot */
+    /* The band stays deep by night, so the white mark still reads on it; the stroke turns lavender */
     --logo: url("graphics/bikeshed-dark.svg");
-    --logo-on-primary: url("graphics/bikeshed-on-primary-dark.svg");
+    --ornament: url("graphics/paint-stroke-dark.svg");
   }
 }
 

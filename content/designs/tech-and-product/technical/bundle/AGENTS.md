@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 ## What this is
 
-Technical, a design system for engineering documents: design docs, decision records, runbooks and incident reviews. Bikeshed Technical Sans (IBM Plex Sans) for prose, Bikeshed Technical Mono (IBM Plex Mono) for code, ids and labels, blueprint-tinted paper, one engineering blue, and a fine blueprint grid behind titles.
+Technical, a design system for engineering documents: design docs, decision records, runbooks and incident reviews. Bikeshed Technical Sans (IBM Plex Sans) for prose, Bikeshed Technical Mono (IBM Plex Mono) for code, ids and labels, blueprint-tinted paper, one engineering blue, a faint blueprint grid on every cover and a scale rule under each title.
 
 ## Who reads it
 
@@ -13,8 +13,8 @@ People choosing a design for engineering documents, and agents styling those doc
 - Keep every vocabulary pair at WCAG AA (4.5:1) in light and dark; the design's page shows the checks, and they stay at 0 errors and 0 warnings.
 - Keep the vocabulary's roles and names; add a token rather than rename or remove one a template may use.
 - Keep the type sizes on the 1.125 scale from the 16 px body, and spacing on the 8 px grid.
-- Keep the grid behind titles, covers and single figures, never behind body text or code; keep motion at none.
-- Keep `effects.css` to its grammar: effect properties, `bs-` keyframes, `url()` only to this design's own SVGs. `logo/technical.svg` is a sample mark with no letters.
+- Keep the grid faint and on covers, title slides and mastheads, never behind body text or code; keep the scale rule to one under a title; keep motion at none.
+- Keep `effects.css` to its grammar: effect properties, `bs-` keyframes, `url()` only to this design's own SVGs. `logo/technical.svg` is a sample mark with no letters; replace it, `graphics/technical-dark.svg` and `graphics/technical-on-primary.svg` with the team's own.
 - Never load a font, image or stylesheet from another site; ship every file in the bundle, with its licence.
 - Write any text in this design as `VOICE.md` says.
 

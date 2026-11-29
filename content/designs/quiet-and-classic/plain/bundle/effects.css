@@ -1,21 +1,23 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Plain's effects: a 1 px hairline and nothing else, as a rule, as a sheet's edge and as the
-   section break; a flat graphite band, a simple mark for each ground, and no motion. No fonts,
-   no shadow, no pattern (SPEC §25). */
+   Plain's effects: a 1 px hairline and nothing else, as a rule, at the foot of a cover and as the
+   section break; covers on paper, not on a slab of colour; a loose-leaf sheet for its mark; no shadow,
+   no pattern, no motion and no fonts (SPEC §25). */
 
 :root {
-  /* The band behind a cover or a heading: graphite, flat */
-  --gradient-brand: linear-gradient(var(--color-secondary), var(--color-secondary));
+  /* A cover is a sheet of the raised paper with a slate hairline along its foot, never a slab of colour */
+  --gradient-brand: linear-gradient(0deg, var(--color-primary) 0 1px, var(--color-band) 1px);
+  --gradient-accent: linear-gradient(0deg, var(--color-primary) 0 1px, var(--color-band) 1px);
 
-  /* The calling card: every division is one hairline, a sheet's edge included */
-  --shadow-2: 0 0 0 1px var(--color-outline);
+  /* The calling card: every division is one hairline, so nothing casts a shadow or rings a card */
+  --shadow-1: none;
+  --shadow-2: none;
   --rule-weight: 1px;
   --rule-style: solid;
   --display-case: none;
 
   --logo: url("logo/plain.svg");
   --logo-dark: url("graphics/plain-dark.svg");
-  --logo-on-primary: url("graphics/plain-on-primary.svg");
+  --logo-on-primary: url("logo/plain.svg");
   --ornament: url("graphics/hairline.svg");
 
   --motion-enter: none;
@@ -25,7 +27,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --logo: url("graphics/plain-dark.svg");
-    --logo-on-primary: url("graphics/plain-on-primary-dark.svg");
+    --logo-on-primary: url("graphics/plain-dark.svg");
     --ornament: url("graphics/hairline-dark.svg");
   }
 }

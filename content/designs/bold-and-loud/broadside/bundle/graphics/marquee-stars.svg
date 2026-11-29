@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 28" width="132" height="28">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Broadside's ornament: a marquee of three bold stars, red, cobalt, red, for a section opener. Mid-tone inks read on either ground. -->
-  <path d="M22 2.5L24.82 10.12L32.94 10.45L26.57 15.48L28.76 23.3L22 18.8L15.24 23.3L17.43 15.48L11.06 10.45L19.18 10.12Z" fill="#d8361f"/>
-  <path d="M66 2.5L68.82 10.12L76.94 10.45L70.57 15.48L72.76 23.3L66 18.8L59.24 23.3L61.43 15.48L55.06 10.45L63.18 10.12Z" fill="#3a5ae8"/>
-  <path d="M110 2.5L112.82 10.12L120.94 10.45L114.57 15.48L116.76 23.3L110 18.8L103.24 23.3L105.43 15.48L99.06 10.45L107.18 10.12Z" fill="#d8361f"/>
+       Broadside's ornament: a marquee of three bold stars, red, cobalt, red, for a section opener. Each keeps a hair of newsprint round it,
+       as the inks do where they meet, so a red star still reads on the red band; on newsprint the hair disappears. -->
+  <g stroke="#f5f0e6" stroke-width="1.6" stroke-linejoin="round" paint-order="stroke">
+    <path d="M22 2.5L24.82 10.12L32.94 10.45L26.57 15.48L28.76 23.3L22 18.8L15.24 23.3L17.43 15.48L11.06 10.45L19.18 10.12Z" fill="#d8361f"/>
+    <path d="M66 2.5L68.82 10.12L76.94 10.45L70.57 15.48L72.76 23.3L66 18.8L59.24 23.3L61.43 15.48L55.06 10.45L63.18 10.12Z" fill="#3a5ae8"/>
+    <path d="M110 2.5L112.82 10.12L120.94 10.45L114.57 15.48L116.76 23.3L110 18.8L103.24 23.3L105.43 15.48L99.06 10.45L107.18 10.12Z" fill="#d8361f"/>
+  </g>
 </svg>

@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Technical
-description: Engineering documents on blueprint-tinted paper. A precise sans with its matching monospace for code, ids and labels, one engineering blue, and the fine grid of graph paper behind titles. For design docs, decision records, runbooks and incident reviews.
+description: Engineering documents on blueprint-tinted paper. A precise sans with its matching monospace for code, ids and labels, one engineering blue, the faint grid of graph paper on every cover, and a scale rule under each title. For design docs, decision records, runbooks and incident reviews.
 colors:
   primary: "#006697"
   on-primary: "#ffffff"
-  secondary: "#23323f"
+  secondary: "#18232d"
   on-secondary: "#ffffff"
-  tertiary: "#296d40"
+  tertiary: "#1a4f2e"
   neutral: "#6d7d88"
   surface: "#f3f9fb"
   on-surface: "#141c22"
@@ -16,12 +16,14 @@ colors:
   on-surface-variant: "#485764"
   outline: "#c8d7df"
   error: "#b02b27"
+  band: "#00567f"
+  on-band: "#ffffff"
   dark:
     primary: "#72bfe7"
     on-primary: "#0e161d"
-    secondary: "#bdcdda"
+    secondary: "#7c8fa0"
     on-secondary: "#0e161d"
-    tertiary: "#7fcc94"
+    tertiary: "#a6e3b6"
     neutral: "#73838e"
     surface: "#0e161d"
     on-surface: "#e2e9ee"
@@ -29,6 +31,8 @@ colors:
     on-surface-variant: "#a3b4c0"
     outline: "#303c47"
     error: "#f98f87"
+    band: "#09324c"
+    on-band: "#e2e9ee"
 typography:
   display-lg:
     fontFamily: Bikeshed Technical Sans, Arial, sans-serif
@@ -217,31 +221,32 @@ components:
 
 **Stance.** Quiet: colour lives in type and rules, links, a status word, the grid, and on a cover or divider the blueprint ground; the page itself is paper and ink.
 
-**Calling card.** A fine blueprint grid behind headings, carried by `--pattern`: a hairline every 8 px and a heavier line every 40 px, as on engineering graph paper, behind a title, a cover band or one key figure, never behind body text.
+**Calling card.** The measure of engineering graph paper, a hairline every 8 px and a heavier line every 40 px: as a faint blueprint grid on every cover, carried by `--pattern`, and as a scale rule under a title on paper, carried by `--ornament`.
 
 Technical is an engineer's notebook made legible: a precise sans for prose, its matching monospace for code, ids, commands and timestamps, and tables that line up. It is dense without being cramped, and it keeps the reader's eye on what was decided, what failed and what to run.
 
 The faces are Bikeshed Technical Sans and Bikeshed Technical Mono, renamed subsets of IBM Plex Sans and IBM Plex Mono. They were drawn as a pair, so code sits in a sentence without a jump in size or colour, and the monospace keeps 0 and O, 1, l and I apart, which matters when someone types an id from the page. The monospace also sets every label, so table headers, field names and status words read like the annotations on a drawing.
 
-Its graphics come from the drawing office: blueprint-tinted paper, the grid behind a title, and a registration mark, a ring with crosshairs, as the sample logo. The mark has no letters, so it never contradicts the name a document carries.
+Its graphics come from the drawing office: blueprint-tinted paper, the grid on a cover, a scale rule ticked at the grid's own 8 and 40 under a title, and a set square, the drafting triangle with a triangle cut from its middle, as the sample logo. The mark has no letters, so it never contradicts the name a document carries.
 
 ## Colors
 
 The palette is cool and restrained, so the few colours that carry meaning are unmistakable.
 
 - **Primary, engineering blue `#006697`:** links, including links to commits, tickets and dashboards, and the one action a page asks for. A cyanotype blue, nearer the blue of a drawing than the blue of a button.
-- **On-primary, white:** text on primary and on the blueprint ground.
-- **Secondary, slate `#23323f`:** a secondary button, or a dark header band on a runbook step that must not be skipped.
-- **Tertiary, green `#296d40`:** passing, mitigated, accepted, resolved. Always with the word.
+- **On-primary, white:** text on primary.
+- **Band `#00567f` and on-band white:** the blueprint ground of a cover, a title slide or a masthead, a shade deeper than the primary, with white lettering.
+- **Secondary, title-block slate `#18232d`:** a secondary button, a social card, or a dark header band on a runbook step that must not be skipped.
+- **Tertiary, forest green `#1a4f2e`:** passing, mitigated, accepted, resolved. Always with the word.
 - **Neutral `#6d7d88`:** list markers, icons, chart axes and gridlines.
 - **Surface `#f3f9fb` and on-surface `#141c22`:** blueprint-tinted paper and a blue-black ink.
 - **Surface-variant `#e8f1f5` and on-surface-variant `#485764`:** code blocks, table headers and asides on the first; timestamps, owners, file paths in prose and captions in the second.
 - **Outline `#c8d7df`:** table rules, code block edges, dividers between steps.
 - **Error `#b02b27`:** failing, rejected, customer impact, a destructive step. Always with the word.
 
-The dark scheme suits people who read these documents beside a terminal: a blue-black `#0e161d` page, `#e2e9ee` text, and the blue lifted to `#72bfe7` with its chroma lowered, so links read without glare. Its blueprint ground is drawn in that light blue, carrying the dark ink. Print uses the light scheme.
+The dark scheme suits people who read these documents beside a terminal: a blue-black `#0e161d` page, `#e2e9ee` text, and the blue lifted to `#72bfe7` with its chroma lowered, so links read without glare. The blueprint stays a blueprint by night: a deep blue `#0b3a57` falling to `#072b42`, with pale lines and `#e2e9ee` lettering, as the print itself is. The slate lifts to `#7c8fa0` and the green to `#a6e3b6`. Print uses the light scheme.
 
-For charts, use the blue, slate, green and the neutral, then dashed and dotted lines for a fifth and sixth series, so a greyscale printout still tells them apart; a quantity is a ramp of the blue from the outline colour to the primary.
+For charts, use the blue, slate, green and the neutral, then dashed and dotted lines for a fifth and sixth series. The first three sit at three lightnesses (by day the slate darkest, the green between and the blue lightest; by night the slate lowest, the blue between and the green highest), so bars side by side stay apart without colour vision and on a greyscale printout. A quantity is a ramp of the blue from the outline colour to the primary.
 
 | Pair | Light | Dark |
 |---|---|---|
@@ -249,7 +254,8 @@ For charts, use the blue, slate, green and the neutral, then dashed and dotted l
 | on-surface-variant on surface | 7.0:1 | 8.6:1 |
 | primary on surface (links) | 5.9:1 | 9.0:1 |
 | on-primary on primary | 6.3:1 | 9.0:1 |
-| on-secondary on secondary | 13.1:1 | 11.2:1 |
+| on-band on band | 8.0:1 | 10.9:1 |
+| on-secondary on secondary | 15.9:1 | 5.5:1 |
 | error on surface | 6.1:1 | 8.1:1 |
 
 ## Typography
@@ -277,15 +283,15 @@ On a phone at 320 px, margins fall to md and code blocks scroll horizontally; ne
 
 ## Elevation & Depth
 
-Shallow, and only on screen. A code block is a surface-variant box with an outline; a callout is the same with a coloured word inside it. A page-like document or a slide lifts off the backdrop with a small, crisp shadow from one light above (`--shadow-2`: a 1 px contact shade and a 20 px fall pulled 10 px in), and a card takes only the contact shade (`--shadow-1`). Nothing depends on a shadow to be understood, because a document like this is printed, diffed and pasted; print drops every shadow.
+Shallow, and only on screen. A code block is a surface-variant box with an outline; a callout is the same with a coloured word inside it. By day a page-like document or a slide lifts off the backdrop with a small, crisp shadow from one light above (`--shadow-2`: a 1 px contact shade and a 20 px fall pulled 10 px in), and a card takes only the contact shade (`--shadow-1`). By night there is no shadow to see: the desk behind a sheet (`--gradient-surface`) is darker than the sheet, and the sheet's edge is a hairline ring. Nothing depends on a shadow to be understood, because a document like this is printed, diffed and pasted; print drops every shadow.
 
-The brand ground is blueprint blue (`--gradient-brand`, a shade deeper than the primary) with the grid over it, for a title slide, a divider or a report's cover band.
+The brand ground is blueprint blue (`--gradient-brand`, a shade deeper than the primary, and deeper still by night) with the grid over it, for a title slide, a cover or a report's masthead. A social card or a second band takes the title block's slate (`--gradient-accent`).
 
 ## Shapes
 
 Tight corners for a precise feel: sm 2 px for inline code and badges, md 4 px for code blocks, buttons and callouts, lg 6 px for cards, full for status pills. Tables are square.
 
-The **pattern** is the blueprint grid: a hairline every 8 px and a heavier line every 40 px, in a drafting blue that reads on the paper and on the blue ground (a deeper blue in the dark scheme). It sits behind a title, a cover or a single figure. A section break is a plain hairline; Technical has no ornament.
+The **pattern** is the blueprint grid: a hairline every 8 px and a heavier line every 40 px, in a drafting blue that reads on the paper and on the blue ground (a pale blue in the dark scheme). Every line is faint, the hairlines at a sixth of their strength and the heavier ones at about a quarter, as printed graph paper is, so a title or a figure sits on it the way an engineer writes on the sheet. It is drawn on a 1600 by 1000 px tile, so no cover shows a repeat. The **ornament** is the same measure as a scale rule: a tick every 8 units and a long one every 40, standing on a hairline in the primary, under a title on paper and on a section slide. A break inside a document is a plain hairline.
 
 ## Motion & Micro-interaction
 
@@ -329,7 +335,8 @@ Technical writes like a careful reviewer: exact, neutral and testable. `VOICE.md
 - Don't use semibold monospace for emphasis in prose.
 - Don't paste a credential, a token or a customer's data into a document, even redacted badly.
 - Don't use rounded corners above 6 px, or a shadow anything depends on to be read.
-- Don't put the blueprint grid behind body text or code; it belongs behind a title, a cover or a single figure.
+- Don't put the blueprint grid behind body text or code; it belongs on a cover, a title slide or a masthead.
+- Don't use the scale rule as a divider between paragraphs; it marks a title, once.
 
 ## Decisions
 
@@ -337,13 +344,15 @@ Technical writes like a careful reviewer: exact, neutral and testable. `VOICE.md
 - IBM Plex Sans with IBM Plex Mono: a pair drawn together, so code in a sentence keeps its size and colour, and a monospace that tells 0 from O and 1 from l, because readers type ids from these pages (Purpose).
 - Labels in the monospace: a deliberate technical voice, the lettering of a drawing's annotations, used for table headers, field names and status words where data needs them (D-27).
 - Engineering blue `#006697` as the one accent: a cyanotype blue that ties the links to the grid and the blueprint ground, held to links, one action and covers (Stance, quiet).
-- The calling card is the grid in `--pattern`: graph paper is the subject's own material, and a fine grid behind a title says engineering before a word is read; it stays out from under body text (D-51).
-- `--gradient-brand` is a shade deeper than the accent within its own hue, so a cover or divider reads as a blueprint and the accent itself stays for links.
-- The dark scheme has its own grid file, a deeper drafting blue, because one line colour cannot read on both the light blue ground and the night page.
-- `--shadow-1` to `--shadow-3` are small, ink-tinted and from one light, on screen only, since these documents are printed and pasted.
-- `--logo`, `--logo-dark` and `--logo-on-primary` give the registration mark in blue, in light blue on the dark page and in white or ink on the blueprint ground.
+- Slate `#18232d` and forest green `#1a4f2e` each sit at a lightness of their own, and by night the slate drops to `#7c8fa0` and the green rises to `#a6e3b6`: a reliability chart is read for which bar is which, often printed in grey, so the first three chart colours differ in lightness, not only in hue (D-19).
+- The calling card is the graph paper's measure, in `--pattern` and `--ornament`: graph paper is the subject's own material, and the grid across a cover says engineering before a word is read. A quiet design meets its reader on paper, where a pattern does not belong, so the same 8 and 40 come back as a scale rule under the title. It is one calling card drawn two ways, not two.
+- The grid's lines are all faint: the first grid's heavy lines at half strength ran through a cover's paragraph and an invoice's amount, and a grid heavy along the top and fading below was tried and dropped, because a panel always starts at the top of the tile and its first words got the heaviest lines. Faint graph paper is the material itself, and a word sits on it as on a drawing sheet (D-51). The 1600 by 1000 px tile shows no repeat on any cover.
+- `--gradient-brand` is a shade deeper than the accent within its own hue, so a cover reads as a blueprint and the accent itself stays for links. By night it is deeper still, `#0b3a57` to `#072b42` with pale lines, because a blueprint's own ground is dark; a pale blue cover would be the brightest thing beside a terminal (D-17).
+- `--gradient-accent` is the slate of a drawing's title block, so a social card is a second ink rather than a paler blueprint, and it stays deep by night.
+- The dark scheme has its own grid and scale-rule files in a pale blue, because an image cannot read the scheme's colours.
+- `--shadow-1` to `--shadow-3` are small, ink-tinted and from one light by day, on screen only, since these documents are printed and pasted. By night they are hairline rings and `--gradient-surface` is a darker desk, so a sheet is lifted by lightness, never by a black drop shadow (D-17, D-41).
+- `--logo`, `--logo-dark` and `--logo-on-primary` give the set square in blue, in light blue on the dark page and in white on the blueprint ground by day and by night. A set square is the drawing office's own tool, and its triangle shares no motif with another built-in's mark (D-45).
 - `--motion-enter` and `--motion-ambient` are `none`: motion 0, because a runbook is read under pressure and nothing should arrive late (Temperament).
-- No ornament: a quiet design separates sections with space and a hairline (D-37), and the grid is the one thing a reader should remember.
-- Spacing on an 8 px grid shared with the pattern, so the grid behind a title lines up with the text in front of it.
+- Spacing on an 8 px grid shared with the pattern and the scale rule, so the grid along a cover and the ticks under a title keep the measure of the text beside them.
 - Rejected: an immersed blueprint, white linework on a blue ground for every page. It is striking on a cover, but forty rows of a table in reversed type are hard to read and print as slabs of toner.
 - Rejected: a terminal design, light monospace on near-black for everything, prose included. It suits logs, not a design doc a product manager must also read.
