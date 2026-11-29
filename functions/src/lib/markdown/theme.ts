@@ -112,6 +112,8 @@ del { color: var(--color-on-surface-variant, #55526b); }
   body { padding: 0; font-size: 11pt; }
   a { color: inherit; }
   pre, blockquote, table { break-inside: avoid; }
+  /* A code block scrolls on screen; on paper whatever overflows is cut off, so it wraps. */
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
 }
 

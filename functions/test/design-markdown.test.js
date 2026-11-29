@@ -70,4 +70,6 @@ test("a designed page prints from its first page", () => {
   const avoided = [...print.matchAll(/([^{}]+)\{[^}]*break-inside:\s*avoid/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
   assert.ok(avoided.includes("table") && avoided.includes("pre"), "tables and code still stay whole");
   assert.ok(!avoided.includes("section"), "but never a section");
+  // On paper an overflowing code block is cut off: a command lost its last flag.
+  assert.match(print, /pre\s*\{[^}]*white-space:\s*pre-wrap/, "code wraps on paper");
 });
