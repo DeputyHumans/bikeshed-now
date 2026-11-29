@@ -1,0 +1,322 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campaign brief: spring subscription drive</title>
+<meta name="description" content="For whoever approves a marketing campaign before money is spent: the goal and its measure, the audience in their own words, one message and its proof, channels with their jobs, and a budget and timeline that add up.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, dl, dd, ol, ul, table, figure, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+  p, li, td { text-wrap: pretty; }
+
+  /* Sheets: pages on a backdrop on screen, the pages themselves on paper. The padding is the margin. */
+  .sheets { padding: var(--spacing-lg) 0; }
+  .sheet {
+    position: relative;
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: 0 auto;
+    padding: 0.75in 0.85in 1in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .sheet + .sheet { margin-top: var(--spacing-lg); }
+  .page-foot {
+    position: absolute;
+    inset-inline: 0.85in;
+    bottom: 0.5in;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* The design's logo heads the brief; a design without one leaves the slot empty */
+  .brand-logo { display: block; width: 9rem; height: 2.25rem; margin-bottom: var(--spacing-md); background: var(--logo, none) left center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+  h1 { margin-top: var(--spacing-xs); font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case, none); }
+  .standfirst { margin-top: var(--spacing-sm); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); color: var(--color-on-surface-variant); }
+  /* The design's ornament under the opener's headline */
+  .ornament { display: block; width: 12rem; height: 1.5rem; margin: var(--spacing-md) 0; background: var(--ornament, none) left center / contain no-repeat; }
+  @container style(--ornament: none) {
+    .ornament { height: 0; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  }
+
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: start; gap: var(--spacing-sm) var(--spacing-xl); }
+  .facts dt, .label, th[scope="col"] { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .facts dd { font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); font-variant-numeric: lining-nums tabular-nums; }
+
+  section { margin-top: var(--spacing-xl); }
+  .sheet > section:first-child, .sheet > section:first-child > h3:first-child { margin-top: 0; }
+  h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case, none); }
+  h2 .num { color: var(--color-primary); font-variant-numeric: lining-nums; }
+  h3 { margin-top: var(--spacing-md); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  h2 + p, h2 + table, h3 + p, h3 + ul, h3 + ol, h3 + table { margin-top: var(--spacing-sm); }
+  section > p + p, section > p + table, section > table + p { margin-top: var(--spacing-sm); }
+  .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* Tables: figures right and tabular, a rule under the heads, hairlines between rows */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: var(--spacing-xs) var(--spacing-sm); text-align: start; vertical-align: top; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  th:first-child, td:first-child { padding-inline-start: 0; }
+  th:last-child, td:last-child { padding-inline-end: 0; }
+  thead th { border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  tbody th { font-weight: var(--font-weight-title-sm); }
+  .num { text-align: end; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  tfoot th, tfoot td { border-bottom: 0; border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); font-weight: var(--font-weight-title-sm); }
+  .small { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+
+  /* In their own words: framed spaces for quotes the person has, never written for them */
+  .voices { display: grid; gap: var(--spacing-sm); margin-top: var(--spacing-sm); padding: 0; list-style: none; }
+  .voices li { padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-primary); background: var(--color-surface-variant); font-style: italic; }
+
+  /* The one message: the brief's focal point, on the band */
+  .message { margin-top: var(--spacing-md); padding: var(--spacing-lg); border-radius: var(--radius-md); background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
+  .message .label { color: inherit; }
+  .message p.says { margin-top: var(--spacing-xs); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+  .proof { margin-top: var(--spacing-sm); padding-inline-start: 1.2em; }
+  .proof li + li { margin-top: var(--spacing-xs); }
+  .proof li::marker { color: var(--color-primary); }
+  .slot { color: var(--color-on-surface-variant); }
+
+  .timeline td:first-child { white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  .out { padding-inline-start: 1.2em; }
+  .out li + li { margin-top: var(--spacing-xs); }
+  .sign { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-lg); margin-top: var(--spacing-md); }
+  .sign div { padding-top: var(--spacing-lg); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-on-surface); }
+
+  /* Motion, on screen only: each part enters as it comes into view */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet > * { animation: var(--motion-enter, none); }
+    @supports (animation-timeline: view()) {
+      .sheet > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
+  }
+
+  /* Narrower than the sheet: plain full-width cards, no page footers */
+  @media screen and (max-width: 8.9in) {
+    .sheets { padding: 0; }
+    .sheet { width: auto; min-height: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+    .sheet + .sheet { margin-top: var(--spacing-xs); }
+    .page-foot { display: none; }
+  }
+  /* Phones: each table row stacks, its label first */
+  @media screen and (max-width: 600px) {
+    h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    .message { padding: var(--spacing-md); }
+    .message p.says { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .stack, .stack tbody, .stack tfoot, .stack tr, .stack th, .stack td { display: block; }
+    .stack tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .stack th, .stack td, .stack th:first-child, .stack td:first-child, .stack th:last-child, .stack td:last-child { padding: 0; border: 0; text-align: start; }
+    .stack td[data-label]::before { content: attr(data-label) ": "; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+    .sign { grid-template-columns: minmax(0, 1fr); }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-sm) var(--spacing-lg); }
+  }
+
+  /* Paper: each sheet is a page; rows, the message and the sign-off stay whole; type a step down */
+  @media print {
+    body { background: none; }
+    .sheets { padding: 0; }
+    .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); padding: 0.65in 0.8in 0.85in; background: none; box-shadow: none; font: var(--type-body-sm); font-size: max(var(--text-body-sm), 10pt); }
+    .sheet + .sheet { margin-top: 0; }
+    .page-foot { inset-inline: 0.8in; bottom: 0.45in; }
+    h1 { font: var(--type-display-sm); }
+    h2 { font: var(--type-headline-sm); }
+    section { margin-top: var(--spacing-md); }
+    .brand-logo { height: 1.5rem; margin-bottom: var(--spacing-sm); }
+    .standfirst { margin-top: var(--spacing-xs); font: var(--type-body-md); }
+    .ornament { margin: var(--spacing-sm) 0; }
+    th, td { padding-block: 0.2em; line-height: var(--leading-label-md); }
+    .voices { gap: var(--spacing-xs); }
+    .voices li { padding: var(--spacing-xs) var(--spacing-md); }
+    .message { padding: var(--spacing-md) var(--spacing-lg); }
+    .message p.says { font: var(--type-headline-sm); }
+    a { color: inherit; text-decoration: none; }
+    h2, h3, .label { break-after: avoid; }
+    tr, .message, .voices li, .sign, .proof li { break-inside: avoid; }
+    thead { display: table-header-group; }
+  }
+</style>
+</head>
+<body>
+<main class="sheets">
+
+  <div class="sheet" id="sheet-1">
+    <header id="brief-header">
+      <span class="brand-logo" role="img" aria-label="Saltmarsh Quarterly logo"></span>
+      <p class="kicker">Campaign brief · for approval by Friday, January 22, 2027</p>
+      <h1>Spring subscription drive</h1>
+      <p class="standfirst">Nine hundred new annual subscriptions to Saltmarsh Quarterly between March 1 and April 30, 2027, from readers who already buy an issue now and then, for $16,200.</p>
+      <span class="ornament" aria-hidden="true"></span>
+      <dl class="facts">
+        <div><dt>Owner</dt><dd>Daniel Mensah</dd></div>
+        <div><dt>Approves</dt><dd>Ines Carvalho</dd></div>
+        <div><dt>Runs</dt><dd>March 1 to April 30</dd></div>
+        <div><dt>Budget</dt><dd>$16,200</dd></div>
+      </dl>
+    </header>
+
+    <section id="goal">
+      <h2><span class="num">1</span> The goal, and how we will know</h2>
+      <p>900 new annual subscriptions bought with a spring code by April 30, 2027, at no more than $18 each. That takes paying subscribers from 4,300 to 5,200 before the summer issue goes to print.</p>
+      <table class="stack">
+        <thead>
+          <tr><th scope="col">Measure</th><th scope="col" class="num">Target</th><th scope="col" class="num">Last spring</th><th scope="col">Where it is read</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">New annual subscriptions</th><td class="num" data-label="Target">900</td><td class="num" data-label="Last spring">520</td><td data-label="Where">Subscription system; this spring, by spring code</td></tr>
+          <tr><th scope="row">Cost per new subscription</th><td class="num" data-label="Target">$18.00</td><td class="num" data-label="Last spring">none spent</td><td data-label="Where">Budget spent ÷ subscriptions</td></tr>
+          <tr><th scope="row">Of them, newsletter readers</th><td class="num" data-label="Target">360</td><td class="num" data-label="Last spring">140</td><td data-label="Where">Subscription system, code NEWS</td></tr>
+          <tr><th scope="row">Newsletter unsubscribes a send</th><td class="num" data-label="Target">under 0.5%</td><td class="num" data-label="Last spring">0.3%</td><td data-label="Where">Newsletter report</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Last spring is March 1 to April 30, 2026, with no campaign. Daniel reads the report every Monday; the final count is on Friday, May 7, after late postal orders arrive.</p>
+    </section>
+
+    <section id="audience">
+      <h2><span class="num">2</span> The audience, in their own words</h2>
+      <p>Home cooks within a day's drive of the coast who buy Saltmarsh now and then, from a shop or a market stall, and the people on our free newsletter who have never paid. They cook at weekends, keep the issues, and do not think of themselves as subscribers to anything.</p>
+      <table class="stack">
+        <tbody>
+          <tr><th scope="row">Single copies sold in shops in 2026</th><td class="num">11,300</td><td class="small">Distributor statements, January to December 2026</td></tr>
+          <tr><th scope="row">Shops that stock us</th><td class="num">140</td><td class="small">Distributor list, December 1, 2026</td></tr>
+          <tr><th scope="row">Newsletter readers who have never paid</th><td class="num">9,000</td><td class="small">Newsletter list against subscribers, December 1, 2026</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="page-foot" aria-hidden="true"><span>Saltmarsh Quarterly · Spring subscription drive</span><span>1 / 3</span></div>
+  </div>
+
+  <div class="sheet" id="sheet-2">
+    <section id="their-words" aria-label="The audience, in their own words, continued">
+      <h3>What they told us</h3>
+      <ul class="voices">
+        <li>[Why they buy one issue and not a year: a reader's words, quoted exactly from the October reader interviews]</li>
+        <li>[What they do with an issue once they have read it: a reader's words, quoted exactly]</li>
+        <li>[What would make them subscribe: a reader's words, quoted exactly]</li>
+      </ul>
+      <p class="note">From 14 interviews Daniel held from October 5 to 23, 2026, quoted with each reader's permission and never reworded.</p>
+    </section>
+
+    <section id="message">
+      <h2><span class="num">3</span> The one message, and its proof</h2>
+      <div class="message">
+        <p class="label">Every channel says this</p>
+        <p class="says">A year of the coast's food and the people who catch, grow and cook it: four issues delivered for $44, $10 less than in the shops.</p>
+      </div>
+      <h3 id="proof">What makes it true</h3>
+      <ul class="proof">
+        <li>$44 a year against $54 for four issues at the $13.50 cover price (price list, January 2027).</li>
+        <li class="slot">[A subscriber's words on why they renewed, with their permission]</li>
+        <li class="slot">[Renewal rate from the subscription system, with its date]</li>
+        <li class="slot">[Photo: the spring issue's cover, from the art desk]</li>
+      </ul>
+    </section>
+
+    <section id="channels">
+      <h2><span class="num">4</span> Channels, each with one job</h2>
+      <table class="stack">
+        <thead>
+          <tr><th scope="col">Channel</th><th scope="col">Its job</th><th scope="col">What runs</th><th scope="col" class="num">Budget</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Newsletter, 9,000 readers</th><td data-label="Job">Turn readers who like us into subscribers</td><td data-label="Runs">Four sends: March 2, 16 and 30, April 27</td><td class="num" data-label="Budget">$0</td></tr>
+          <tr><th scope="row">A photo app, paid posts</th><td data-label="Job">Reach coastal home cooks who have not met us</td><td data-label="Runs">The social set and three short recipe videos</td><td class="num" data-label="Budget">$6,000</td></tr>
+          <tr><th scope="row">Search ads</th><td data-label="Job">Catch people already looking for us</td><td data-label="Runs">Ads on our name and on coastal recipes</td><td class="num" data-label="Budget">$2,400</td></tr>
+          <tr><th scope="row">Shops, 140 stockists</th><td data-label="Job">Turn a single copy into a year</td><td data-label="Runs">A card in every spring issue, 12,000 printed</td><td class="num" data-label="Budget">$1,500</td></tr>
+          <tr><th scope="row">Market stalls</th><td data-label="Job">Meet readers face to face</td><td data-label="Runs">Four Saturdays: March 13 and 27, April 10 and 24</td><td class="num" data-label="Budget">$1,600</td></tr>
+          <tr><th scope="row">A cooking podcast</th><td data-label="Job">Borrow a voice our readers trust</td><td data-label="Runs">Four spots read by the host, weeks of March 8 and 22, April 5 and 19</td><td class="num" data-label="Budget">$2,800</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="page-foot" aria-hidden="true"><span>Saltmarsh Quarterly · Spring subscription drive</span><span>2 / 3</span></div>
+  </div>
+
+  <div class="sheet" id="sheet-3">
+    <section id="budget">
+      <h2><span class="num">5</span> Budget and timeline</h2>
+      <p>Every dollar is in one line below, and the lines add up to the budget. Every date falls inside the run, March 1 to April 30, or prepares for it or reports on it.</p>
+      <table class="stack" id="budget-table">
+        <thead>
+          <tr><th scope="col">Line</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Share</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Channels, as above</th><td class="num" data-label="Amount">$14,300</td><td class="num" data-label="Share">88.3%</td></tr>
+          <tr><th scope="row">Design and photography, freelance</th><td class="num" data-label="Amount">$1,100</td><td class="num" data-label="Share">6.8%</td></tr>
+          <tr><th scope="row">Held back, moved on March 29 to the channel with the lowest cost per subscription</th><td class="num" data-label="Amount">$800</td><td class="num" data-label="Share">4.9%</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Total</th><td class="num" data-label="Total">$16,200</td><td class="num" data-label="Share">100.0%</td></tr>
+        </tfoot>
+      </table>
+      <h3 id="timeline">Timeline</h3>
+      <table class="timeline stack">
+        <thead>
+          <tr><th scope="col">When</th><th scope="col">What happens</th><th scope="col">Who</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Fri, Jan 22</td><td data-label="What">Brief approved</td><td data-label="Who">Ines</td></tr>
+          <tr><td>Mon, Jan 25</td><td data-label="What">Designer, podcast spots and market pitches booked</td><td data-label="Who">Daniel</td></tr>
+          <tr><td>Fri, Feb 12</td><td data-label="What">Words and pictures final; shop cards to the printer</td><td data-label="Who">Mei Lin Zhou, designer</td></tr>
+          <tr><td>Mon, Mar 1</td><td data-label="What">Spring issue on sale; offer opens; paid posts and search ads start</td><td data-label="Who">Daniel</td></tr>
+          <tr><td>Mon, Mar 29</td><td data-label="What">Half-way review; the $800 moves</td><td data-label="Who">Daniel, Ines</td></tr>
+          <tr><td>Fri, Apr 30</td><td data-label="What">Offer closes; everything paid stops</td><td data-label="Who">Daniel</td></tr>
+          <tr><td>Fri, May 14</td><td data-label="What">Results against every measure in part 1</td><td data-label="Who">Daniel, to Ines</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="out-of-scope">
+      <h2><span class="num">6</span> Not in this campaign</h2>
+      <ul class="out">
+        <li>Renewals: current subscribers get the usual renewal letters, and no spring code.</li>
+        <li>Gift subscriptions, which have their own campaign in November.</li>
+        <li>Any change to the price, or delivery outside the US.</li>
+        <li>A new website or shop: the offer runs on the subscribe page as it is.</li>
+      </ul>
+    </section>
+
+    <section id="sign-off">
+      <h2><span class="num">7</span> Approval</h2>
+      <div class="sign">
+        <div><p class="label">Approved by</p><p>[Ines Carvalho, editor and publisher, and the date]</p></div>
+        <div><p class="label">Changes asked for</p><p>[What changes before this is approved, if anything]</p></div>
+      </div>
+    </section>
+
+    <div class="page-foot" aria-hidden="true"><span>Saltmarsh Quarterly · Spring subscription drive</span><span>3 / 3</span></div>
+  </div>
+
+</main>
+</body>
+</html>

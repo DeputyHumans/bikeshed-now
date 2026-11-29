@@ -1,0 +1,235 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Loupe, No. 14: an heirloom ring, made to fit</title>
+<meta name="description" content="For subscribers who asked to hear from you: one issue of a newsletter as a web page, with a masthead, a lead story, two shorter items, one number worth knowing and a sign-off, and an email-safe copy on request.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.7in; } */
+  @page { size: letter; margin: 0.7in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, figure { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* The issue: one column, framed in the design's double hairline, as a letter on a card */
+  .issue {
+    width: min(100% - 2 * var(--spacing-md), 42rem);
+    margin: var(--spacing-xl) auto;
+    padding: var(--spacing-xl) calc(var(--spacing-xl) + var(--spacing-sm));
+    border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-1, none);
+  }
+  .item { margin-top: var(--spacing-xl); }
+  .item p + p { margin-top: var(--spacing-md); }
+  h2 {
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+  }
+  h3 {
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    text-transform: var(--display-case, none);
+  }
+  h2 + p, h3 + p { margin-top: var(--spacing-sm); }
+  .kicker {
+    margin-bottom: var(--spacing-xs);
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+
+  .brand-logo {
+    display: block;
+    width: 3rem;
+    height: 3rem;
+    margin-inline: auto;
+    background: var(--logo, none) center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  .ornament {
+    display: block;
+    height: 1.25rem;
+    margin-block: var(--spacing-lg);
+    background: var(--ornament, none) center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .ornament { height: 0; border-top: 1px solid var(--color-outline); }
+  }
+
+  /* The masthead: the letter's name, set large, and the issue it is */
+  .masthead { text-align: center; }
+  .masthead h1 {
+    margin-top: var(--spacing-md);
+    font: var(--type-display-lg);
+    letter-spacing: var(--tracking-display-lg);
+    text-transform: var(--display-case, none);
+  }
+  .from { margin-top: var(--spacing-xs); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); font-style: italic; color: var(--color-on-surface-variant); }
+  .issue-line { margin-top: var(--spacing-md); font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  .contents { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--spacing-xs) var(--spacing-md); margin-top: var(--spacing-md); padding: 0; list-style: none; }
+
+  /* The lead story */
+  .lead h2 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+  .standfirst { font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); color: var(--color-on-surface-variant); }
+  .placeholder {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 2;
+    margin-block: var(--spacing-lg);
+    padding: var(--spacing-lg);
+    border: 1px dashed var(--color-on-surface-variant);
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface-variant);
+    text-align: center;
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+  }
+  .facts { margin-top: var(--spacing-md); padding-inline-start: 1.1em; }
+  .facts li + li { margin-top: var(--spacing-xs); }
+
+  /* Two shorter items, side by side where there is room */
+  .shorts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-lg); margin-top: var(--spacing-xl); padding-top: var(--spacing-lg); border-top: 1px solid var(--color-outline); }
+  .shorts .item { margin-top: 0; }
+
+  /* One number worth knowing, alone on its line */
+  .number { text-align: center; padding-block: var(--spacing-lg); border-block: 1px solid var(--color-outline); }
+  .figure {
+    display: block;
+    margin-block: var(--spacing-sm) var(--spacing-xs);
+    font: var(--type-display-lg);
+    letter-spacing: var(--tracking-display-lg);
+    font-variant-numeric: lining-nums proportional-nums;
+  }
+  .number p { max-width: 28em; margin-inline: auto; }
+
+  /* The sign-off */
+  .sign-off .names { margin-top: var(--spacing-md); font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); font-style: italic; }
+  .ps { margin-top: var(--spacing-lg); }
+
+  /* Why the reader has this, and how to stop */
+  .colophon { margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: 1px solid var(--color-outline); text-align: center; }
+  .colophon p + p { margin-top: var(--spacing-xs); }
+
+  /* Motion, on screen only: the card is unveiled once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .issue { animation: var(--motion-enter, none); }
+  }
+
+  @media screen and (max-width: 640px) {
+    .issue { width: auto; margin: var(--spacing-sm); padding: var(--spacing-lg) var(--spacing-md); }
+    .masthead h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    .lead h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+    .shorts { grid-template-columns: minmax(0, 1fr); }
+    .figure { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); }
+  }
+
+  /* Paper: the letter on the page, framed, in the light */
+  @media print {
+    body { background: none; }
+    .issue { width: auto; margin: 0; padding: 0.4in 0.5in; box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .item, .shorts { margin-top: 18pt; }
+    .placeholder { aspect-ratio: auto; min-height: 2in; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }
+    .contents a::after { content: none; }
+    h2, h3, .kicker { break-after: avoid; }
+    .number, .shorts .item, .placeholder, .sign-off, .colophon { break-inside: avoid; }
+    .note { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<article class="issue" id="issue-14">
+
+  <header class="masthead" id="masthead">
+    <span class="brand-logo" role="img" aria-label="Ishikawa Reyes Goldsmiths logo"></span>
+    <h1>The Loupe</h1>
+    <p class="from">Letters from the Ishikawa Reyes workshop, Santa Fe</p>
+    <p class="issue-line">No. 14 · Winter · Thursday, December 3, 2026</p>
+    <ul class="contents note" aria-label="In this letter">
+      <li><a href="#lead">An heirloom ring, made to fit</a></li>
+      <li><a href="#holidays">Closed for the holidays</a></li>
+      <li><a href="#engraving">Engraving at the bench</a></li>
+      <li><a href="#number">18 days</a></li>
+    </ul>
+    <span class="ornament" aria-hidden="true"></span>
+  </header>
+
+  <div class="item lead" id="lead">
+    <p class="kicker">From the bench</p>
+    <h2>An heirloom ring, made to fit</h2>
+    <p class="standfirst">A platinum band came to us in October, worn thin at the back after sixty years, a size 5 that needed to become a 7.</p>
+    <figure class="placeholder">
+      <figcaption>[Photo: the band on the bench, before the new piece is added]</figcaption>
+    </figure>
+    <p>The quick way to make a ring bigger is to stretch it. We will not do that to an old band: stretching thins the metal exactly where it is already thinnest, and the ring comes back in a year with a crack. Instead we cut the band at the back, where it is worn, and add a short piece of new metal of the same alloy, so the ring is thicker after the work than before it.</p>
+    <p>The engraving inside, a date and two initials, stays where it is. We cut on the opposite side of the band and polish the joint until it cannot be found with a fingernail.</p>
+    <p>What we cannot do is the same for a band set with stones all the way round. Adding metal moves the stones apart; taking it away crowds them. For those rings we talk first about a new band that carries the old stones, and we never start without saying so.</p>
+    <ul class="facts note">
+      <li>Resizing with added metal: from $180 for a plain gold band and from $260 for platinum, quoted after we see the ring.</li>
+      <li>About two weeks at the bench.</li>
+      <li>We return any metal we remove, weighed, in a small envelope.</li>
+    </ul>
+  </div>
+
+  <div class="shorts">
+    <div class="item" id="holidays">
+      <h3>Closed for the holidays</h3>
+      <p>The workshop closes on Thursday, December 24, and opens again on Monday, January 4, 2027. Pieces ordered by Friday, December 4, can be collected by Wednesday, December 23; anything ordered after that will be ready in January.</p>
+    </div>
+    <div class="item" id="engraving">
+      <h3>Engraving at the bench</h3>
+      <p>Daniel now engraves by hand here instead of sending work out. Inside a band it is $45 for up to twelve letters and $4 for each letter after, ready in three working days.</p>
+    </div>
+  </div>
+
+  <div class="item number" id="number">
+    <p class="kicker">One number worth knowing</p>
+    <span class="figure">18 days</span>
+    <p>The median time from wax model to polished ring, for the 41 rings we made this year: half took less, half took more.</p>
+    <p class="note">Source: our workshop log, January 5 to October 30, 2026.</p>
+  </div>
+
+  <div class="item sign-off" id="sign-off">
+    <p>That is all until spring. If a piece in your drawer has been waiting for the right moment, bring it in and we will look at it with you, without charge.</p>
+    <p class="names">Emi Ishikawa and Daniel Reyes</p>
+    <p class="ps note">P.S. Reply to this letter with a question about a piece you own, and we may answer it, without your name, in the next issue.</p>
+  </div>
+
+  <footer class="colophon note" id="colophon">
+    <p>You receive The Loupe because you asked for it at the workshop or on our website. <a href="https://example.com/the-loupe/stop">Stop receiving The Loupe</a>.</p>
+    <p>Ishikawa Reyes Goldsmiths, 311 Calle Piñon, Santa Fe, NM 87501 · <a href="mailto:workshop@example.com">workshop@example.com</a> · (555) 010-0139</p>
+  </footer>
+
+</article>
+
+</body>
+</html>

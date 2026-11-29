@@ -1,0 +1,325 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The night market opens April 2: social set</title>
+<meta name="description" content="For whoever posts an announcement on social media: one message as a five-card carousel, a link post and a story, each at its platform's size, with alt text and a caption.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ol, ul, dl, dd { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The page around the artboards: what each image is for, where it goes, and the words to paste beside it */
+  .notes { max-width: 62rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg) var(--spacing-lg); }
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+  .notes h1 {
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+  }
+  .lede { margin-top: var(--spacing-md); max-width: 44em; font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
+  .source { margin-top: var(--spacing-sm); max-width: 44em; color: var(--color-on-surface-variant); }
+  .notes h2 {
+    margin: var(--spacing-xl) 0 var(--spacing-sm);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+  }
+  .plan { padding: 0; list-style: none; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-on-surface); }
+  .plan > li {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) minmax(0, 2.6fr);
+    gap: var(--spacing-xs) var(--spacing-lg);
+    padding: var(--spacing-md) 0;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .plan h3 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .size { display: block; margin-top: var(--spacing-xs); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); font-variant-numeric: lining-nums tabular-nums; }
+  .plan dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--spacing-xs) var(--spacing-md); }
+  .plan dt { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); padding-top: 0.2em; }
+  .plan ol { padding-inline-start: 1.3em; }
+  .caption { max-width: 44em; padding: var(--spacing-md) var(--spacing-lg); border-inline-start: 4px solid var(--color-primary); background: var(--surface-raised, var(--color-surface)); }
+
+  /* The artboards: siblings in one row, each drawn at exactly its size. Every length inside one is a
+     multiple of --u, its width over 1080, so 32 * --u is the smallest text the platforms keep legible. */
+  .boards { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spacing-lg); padding: var(--spacing-lg); overflow-x: auto; }
+  .board {
+    --u: calc(var(--w) / 1080);
+    --edge-x: calc(var(--w) * 0.075);
+    --edge-y: calc(var(--h) * 0.065);
+    position: relative;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    width: var(--w);
+    height: var(--h);
+    padding: var(--edge-y) var(--edge-x);
+    overflow: hidden;
+    background: var(--surface-raised, var(--color-surface));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    font-size: calc(38 * var(--u));
+    line-height: 1.3;
+    letter-spacing: 0;
+    outline: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .card { --w: 1080px; --h: 1350px; }
+  .link-post { --w: 1200px; --h: 628px; }
+  /* A story keeps its top 14% and bottom 20% clear for the app's own bars and reply box */
+  .story { --w: 1080px; --h: 1920px; padding: calc(var(--h) * 0.15) var(--edge-x) calc(var(--h) * 0.21); }
+
+  /* The band: the design's cover ground. Words start at the left and sit low, where a design keeps its band plain */
+  .on-band { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); outline: 0; }
+
+  .masthead { display: flex; align-items: center; gap: calc(24 * var(--u)); font: var(--type-label-lg); font-size: calc(36 * var(--u)); letter-spacing: var(--tracking-label-lg); }
+  .mark { flex: none; width: calc(84 * var(--u)); height: calc(84 * var(--u)); background: var(--logo, none) center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .mark { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  .on-band .mark { background-image: var(--logo-on-primary, var(--logo, none)); }
+  @container style(--logo: none) {
+    .mark { display: none; }
+  }
+
+  .shout {
+    font: var(--type-display-lg);
+    font-size: calc(var(--size, 200) * var(--u));
+    line-height: 1.02;
+    letter-spacing: var(--tracking-display-lg);
+    text-transform: var(--display-case, none);
+  }
+  .sub { font: var(--type-headline-md); font-size: calc(var(--size, 72) * var(--u)); line-height: 1.1; letter-spacing: var(--tracking-headline-md); }
+  .line { font-size: calc(var(--size, 40) * var(--u)); line-height: 1.3; }
+  .label { font: var(--type-label-lg); font-size: calc(34 * var(--u)); letter-spacing: var(--tracking-label-lg); }
+  .on-surface .label { color: var(--color-primary); }
+  .figure { font-variant-numeric: lining-nums proportional-nums; }
+  .push { margin-top: auto; }
+  .gap-sm { margin-top: calc(24 * var(--u)); }
+  .gap-md { margin-top: calc(48 * var(--u)); }
+  .gap-lg { margin-top: calc(80 * var(--u)); }
+
+  .foot { display: flex; justify-content: space-between; align-items: baseline; gap: calc(24 * var(--u)); font: var(--type-label-lg); font-size: calc(34 * var(--u)); letter-spacing: var(--tracking-label-lg); font-variant-numeric: lining-nums tabular-nums; }
+
+  /* A picture still to add: a framed space that says what goes in it */
+  .photo {
+    display: grid;
+    place-items: center;
+    padding: calc(32 * var(--u));
+    border: calc(4 * var(--u)) dashed currentColor;
+    text-align: center;
+    font-size: calc(34 * var(--u));
+    line-height: 1.3;
+  }
+  .on-surface .photo { border-color: var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); }
+
+  /* Card 1: the news, on the split */
+  #card-1 .shout { --size: 168; margin-top: calc(88 * var(--u)); }
+
+  /* Card 2: when, with every Friday of the season */
+  #card-2 .shout { --size: 176; }
+  #card-2 .shout span { display: block; color: var(--color-primary); }
+  .fridays { display: grid; gap: calc(28 * var(--u)); margin-top: calc(64 * var(--u)); padding: calc(40 * var(--u)) 0; border-block: calc(6 * var(--u)) solid var(--color-on-surface); }
+  .fridays div { display: grid; grid-template-columns: calc(150 * var(--u)) repeat(5, minmax(0, 1fr)); align-items: baseline; }
+  .fridays dt { font: var(--type-label-lg); font-size: calc(36 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+  .fridays dd { font: var(--type-display-lg); font-size: calc(96 * var(--u)); line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+
+  /* Card 3: what is there */
+  .count { display: flex; align-items: baseline; gap: calc(28 * var(--u)); margin-top: calc(40 * var(--u)); }
+  .count .shout { --size: 300; line-height: 0.9; }
+  .count .sub { --size: 96; text-transform: var(--display-case, none); font: var(--type-display-lg); font-size: calc(110 * var(--u)); }
+  .split-list { display: grid; gap: calc(12 * var(--u)); margin-top: calc(32 * var(--u)); padding: 0; list-style: none; }
+  .split-list li { display: grid; grid-template-columns: calc(150 * var(--u)) minmax(0, 1fr); align-items: baseline; font-size: calc(44 * var(--u)); }
+  .split-list b { font: var(--type-display-lg); font-size: calc(88 * var(--u)); line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+  #card-3 .photo { flex: 1; margin-top: calc(48 * var(--u)); }
+
+  /* Card 4: getting there */
+  #card-4 .shout { --size: 176; margin-top: calc(40 * var(--u)); color: var(--color-primary); }
+  .facts { display: grid; gap: calc(24 * var(--u)); margin-top: calc(48 * var(--u)); padding: 0; list-style: none; }
+  .facts li { padding-top: calc(20 * var(--u)); border-top: calc(4 * var(--u)) solid var(--color-on-surface); font-size: calc(44 * var(--u)); line-height: 1.25; }
+  .facts b { display: block; font: var(--type-label-lg); font-size: calc(34 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+
+  /* Card 5: the one thing to do */
+  #card-5 .shout { --size: 176; margin-top: calc(96 * var(--u)); }
+  #card-5 .sub { --size: 60; }
+  .address { display: inline-block; margin-top: calc(56 * var(--u)); padding-bottom: calc(10 * var(--u)); border-bottom: calc(8 * var(--u)) solid currentColor; font: var(--type-headline-md); font-size: calc(66 * var(--u)); letter-spacing: 0; }
+  .stars { width: calc(264 * var(--u)); height: calc(56 * var(--u)); background: var(--ornament, none) left center / contain no-repeat; }
+  @container style(--ornament: none) {
+    .stars { display: none; }
+  }
+
+  /* The link post: the news on the split, the picture beside it */
+  .link-post { flex-direction: row; gap: calc(48 * var(--u)); }
+  .link-post .words { display: flex; flex-direction: column; flex: 1.9; min-width: 0; }
+  .link-post .masthead { font-size: calc(32 * var(--u)); }
+  .link-post .mark { width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+  .link-post .shout { --size: 88; margin-top: auto; }
+  .link-post .photo { flex: 1; }
+  .link-post .line { --size: 34; }
+
+  /* The story: one column in the clear middle */
+  .story .shout { --size: 172; margin-top: calc(72 * var(--u)); }
+  .story .sub { --size: 80; }
+  .story .line { --size: 48; }
+  .story .cue { --size: 60; }
+
+  /* Narrow screens: the notes reflow; the artboards keep their size and scroll in their row */
+  @media screen and (max-width: 720px) {
+    .notes { padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md); }
+    .plan > li { grid-template-columns: minmax(0, 1fr); }
+    .plan dl { grid-template-columns: minmax(0, 1fr); }
+    .boards { padding: var(--spacing-md); }
+  }
+
+  /* Paper: each artboard alone on a page of its own size, whole; the notes stay on screen */
+  @page card { size: 1080px 1350px; margin: 0; }
+  @page link-post { size: 1200px 628px; margin: 0; }
+  @page story { size: 1080px 1920px; margin: 0; }
+  @media print {
+    body { background: none; }
+    .notes { display: none; }
+    .boards { display: block; padding: 0; overflow: visible; }
+    .board { outline: 0; break-inside: avoid; break-after: page; }
+    .board:last-child { break-after: auto; }
+    .card { page: card; }
+    .link-post { page: link-post; }
+    .story { page: story; }
+  }
+</style>
+</head>
+<body>
+
+<header class="notes" id="notes">
+  <p class="kicker">Social set</p>
+  <h1>The night market opens April 2</h1>
+  <p class="lede">Calder Street Night Market's spring season, told three ways: a carousel of five cards, a link post and a story. Each image is drawn at the size its platform takes. Download them all from ⋮ → Download images, and paste the alt text below beside each one.</p>
+  <p class="source">For Thandiwe Mokoena and the traders' committee to approve by Friday, March 12, 2027. Every fact is from the season plan the committee agreed on February 9, 2027.</p>
+
+  <h2 id="where">Where each one goes</h2>
+  <ol class="plan">
+    <li id="where-carousel">
+      <h3>Carousel, cards 1 to 5 <span class="size">1080 × 1350 px each</span></h3>
+      <dl>
+        <dt>Where</dt>
+        <dd>A photo app's feed, as one post of five, in this order, on Monday, March 15. A professional network takes the same five as one post.</dd>
+        <dt>Alt text</dt>
+        <dd>
+          <ol>
+            <li>Calder Street Night Market: the night market opens April 2. Fridays, 5 to 11 pm, Calder Street car park.</li>
+            <li>Every Friday, 5 to 11 pm: April 2, 9, 16, 23 and 30; May 7, 14, 21 and 28; June 4, 11, 18 and 25.</li>
+            <li>64 stalls: 22 kitchens, 34 makers and growers, and 8 drinks stalls.</li>
+            <li>Free entry. Calder Street car park, behind the old tram depot. Buses 14 and 31 stop at the gate. Racks for 120 bikes. Step-free, with accessible toilets at the north gate.</li>
+            <li>See who's cooking this Friday: the stall list goes up every Thursday at noon at calderstreet.example.com.</li>
+          </ol>
+        </dd>
+      </dl>
+    </li>
+    <li id="where-link">
+      <h3>Link post <span class="size">1200 × 628 px</span></h3>
+      <dl>
+        <dt>Where</dt>
+        <dd>With the link to calderstreet.example.com, on a professional network or a social network, so the preview shows this picture rather than one the site picks.</dd>
+        <dt>Alt text</dt>
+        <dd>The night market opens April 2. Fridays, 5 to 11 pm, Calder Street car park, free entry.</dd>
+      </dl>
+    </li>
+    <li id="where-story">
+      <h3>Story <span class="size">1080 × 1920 px</span></h3>
+      <dl>
+        <dt>Where</dt>
+        <dd>A photo app's story, every Friday morning of the season. Put the app's link sticker under the last line; the top and bottom are left clear for the app's own bars.</dd>
+        <dt>Alt text</dt>
+        <dd>The night market opens April 2. Fridays, 5 to 11 pm, Calder Street car park, free entry. Tap the link for this Friday's stalls.</dd>
+      </dl>
+    </li>
+  </ol>
+
+  <h2 id="caption-heading">Caption</h2>
+  <p class="caption" id="caption">The night market opens on Friday, April 2. Every Friday until June 25, 5 to 11 pm, in the Calder Street car park: 22 kitchens, 34 makers and growers, and 8 drinks stalls. Free entry. This Friday's stall list: calderstreet.example.com</p>
+</header>
+
+<main class="boards" aria-label="Artboards">
+
+  <section class="board card on-band" id="card-1" data-artboard="1080x1350" data-title="Carousel 1 of 5, the news">
+    <div class="masthead"><span class="mark" role="img" aria-label="Calder Street Night Market logo"></span>Calder Street Night Market</div>
+    <h2 class="shout">The night market opens April 2</h2>
+    <p class="sub push">Fridays, 5 to 11 pm</p>
+    <p class="line gap-sm">Calder Street car park</p>
+    <div class="foot gap-lg"><span>1 / 5</span><span>Swipe for the dates →</span></div>
+  </section>
+
+  <section class="board card on-surface" id="card-2" data-artboard="1080x1350" data-title="Carousel 2 of 5, when">
+    <p class="label">When</p>
+    <h2 class="shout gap-sm">Every Friday <span>5 to 11 pm</span></h2>
+    <dl class="fridays" aria-label="The thirteen Fridays">
+      <div><dt>April</dt><dd>2</dd><dd>9</dd><dd>16</dd><dd>23</dd><dd>30</dd></div>
+      <div><dt>May</dt><dd>7</dd><dd>14</dd><dd>21</dd><dd>28</dd></div>
+      <div><dt>June</dt><dd>4</dd><dd>11</dd><dd>18</dd><dd>25</dd></div>
+    </dl>
+    <p class="line gap-md">13 Fridays, April 2 to June 25, 2027</p>
+    <div class="foot push"><span>2 / 5</span><span class="mark" role="img" aria-label="Calder Street Night Market logo"></span></div>
+  </section>
+
+  <section class="board card on-band" id="card-3" data-artboard="1080x1350" data-title="Carousel 3 of 5, what is there">
+    <p class="label">What’s there</p>
+    <p class="count"><span class="shout figure">64</span><span class="sub">stalls</span></p>
+    <ul class="split-list">
+      <li><b>22</b> kitchens</li>
+      <li><b>34</b> makers and growers</li>
+      <li><b>8</b> drinks stalls</li>
+    </ul>
+    <div class="photo" role="img" aria-label="Photo to add: a kitchen stall at dusk, cooks at work"><span>[Photo: a kitchen stall at dusk, cooks at work]</span></div>
+    <div class="foot gap-md"><span>3 / 5</span><span>Swipe for getting there →</span></div>
+  </section>
+
+  <section class="board card on-surface" id="card-4" data-artboard="1080x1350" data-title="Carousel 4 of 5, getting there">
+    <p class="label">Getting there</p>
+    <h2 class="shout">Free entry</h2>
+    <ul class="facts">
+      <li><b>Where</b>Calder Street car park, behind the old tram depot</li>
+      <li><b>By bus</b>The 14 and the 31 stop at the gate</li>
+      <li><b>By bike</b>Racks for 120 bikes inside the gate</li>
+      <li><b>Access</b>Step-free, with accessible toilets at the north gate</li>
+    </ul>
+    <div class="foot push"><span>4 / 5</span><span class="mark" role="img" aria-label="Calder Street Night Market logo"></span></div>
+  </section>
+
+  <section class="board card on-band" id="card-5" data-artboard="1080x1350" data-title="Carousel 5 of 5, the stall list">
+    <span class="stars" aria-hidden="true"></span>
+    <h2 class="shout">See who’s cooking this Friday</h2>
+    <p class="sub gap-md">The stall list goes up every Thursday at noon</p>
+    <p><span class="address">calderstreet.example.com</span></p>
+    <div class="foot push"><span>5 / 5</span><span class="masthead"><span class="mark" role="img" aria-label="Calder Street Night Market logo"></span>Calder Street Night Market</span></div>
+  </section>
+
+  <section class="board link-post on-band" id="link-post" data-artboard="1200x628" data-title="Link post">
+    <div class="words">
+      <div class="masthead"><span class="mark" role="img" aria-label="Calder Street Night Market logo"></span>Calder Street Night Market</div>
+      <h2 class="shout">The night market opens April 2</h2>
+      <p class="line gap-sm">Fridays, 5 to 11 pm, Calder Street car park</p>
+    </div>
+    <div class="photo" role="img" aria-label="Photo to add: the stalls lit up at dusk, from the gate"><span>[Photo: the stalls lit up at dusk, from the gate]</span></div>
+  </section>
+
+  <section class="board story on-band" id="story" data-artboard="1080x1920" data-title="Story">
+    <div class="masthead"><span class="mark" role="img" aria-label="Calder Street Night Market logo"></span>Calder Street Night Market</div>
+    <h2 class="shout">The night market opens April 2</h2>
+    <p class="sub gap-md">Fridays, 5 to 11 pm</p>
+    <p class="line gap-sm">Calder Street car park, free entry</p>
+    <p class="sub push cue">Tap the link for this Friday’s stalls ↓</p>
+  </section>
+
+</main>
+</body>
+</html>

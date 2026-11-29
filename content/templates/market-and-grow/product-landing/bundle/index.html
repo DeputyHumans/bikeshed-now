@@ -1,0 +1,416 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchtag: repair tickets for independent bike shops</title>
+<meta name="description" content="For people deciding whether a piece of software is for them: the problem in their words, what it does, how it fits their day, the whole price, one next step and straight answers.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
+  @page { size: letter; margin: 0.6in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* One column of the page, as wide as the screen allows, never wider than a comfortable spread */
+  .wrap { width: min(100% - 2 * var(--spacing-md), 70rem); margin-inline: auto; }
+  .part { padding-block: calc(var(--spacing-xl) * 1.5); }
+  .part + .part { border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  h2 {
+    font: var(--type-headline-lg);
+    letter-spacing: var(--tracking-headline-lg);
+    text-transform: var(--display-case, none);
+    overflow-wrap: break-word;
+  }
+  h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .intro { margin-top: var(--spacing-sm); max-width: 34em; color: var(--color-on-surface-variant); }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .kicker {
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-primary);
+  }
+
+  /* The action: a button that says what happens */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: var(--spacing-sm) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    text-decoration: none;
+    box-shadow: var(--shadow-1, none);
+  }
+  .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+  /* The design's logo; a design without one leaves the slot empty, and browsers that read style queries drop it */
+  .brand-logo {
+    display: block;
+    width: 3rem;
+    height: 3rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* The opening: the brand band, its words in the band's own ink */
+  .hero {
+    padding-block: var(--spacing-xl) calc(var(--spacing-xl) * 2);
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .hero .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+  .masthead { display: flex; align-items: center; gap: var(--spacing-sm); }
+  .product-name { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .hero h1 {
+    max-width: 15em;
+    margin-top: calc(var(--spacing-xl) * 1.5);
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+    overflow-wrap: break-word;
+  }
+  .lede {
+    max-width: 32em;
+    margin-top: var(--spacing-md);
+    font: var(--type-body-lg);
+    letter-spacing: var(--tracking-body-lg);
+  }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) var(--spacing-md); margin-top: var(--spacing-lg); }
+  .hero .button { background: var(--color-on-band); color: var(--color-band); }
+  .hero a { color: var(--color-on-band); }
+
+  /* The problem, in the reader's own words */
+  .problem { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--spacing-xl); align-items: start; }
+  .heard { list-style: none; padding: 0; }
+  .heard li {
+    padding-block: var(--spacing-md);
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .heard li:first-child { padding-top: 0; }
+  .heard q {
+    display: block;
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    quotes: "\201C" "\201D";
+  }
+  .heard .note { display: block; margin-top: var(--spacing-xs); }
+
+  /* What it does, beside a picture of it */
+  .does { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--spacing-xl); align-items: start; margin-top: var(--spacing-lg); }
+  .features dt { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .features dd { max-width: 34em; margin-top: var(--spacing-xs); }
+  .features dd + dt { margin-top: var(--spacing-lg); }
+  .features .not { color: var(--color-on-surface-variant); }
+  .placeholder {
+    display: grid;
+    place-items: center;
+    min-height: 12rem;
+    padding: var(--spacing-lg);
+    border: 2px dashed var(--color-on-surface-variant);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface-variant);
+    text-align: center;
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+  }
+  .shot { aspect-ratio: 4 / 3; position: sticky; top: var(--spacing-lg); }
+
+  /* A day at the shop, by the clock */
+  .day { list-style: none; padding: 0; margin-top: var(--spacing-lg); max-width: 46rem; }
+  .day li {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: var(--spacing-md);
+    padding-block: var(--spacing-md);
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .day time {
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    color: var(--color-primary);
+    font-variant-numeric: lining-nums tabular-nums;
+    white-space: nowrap;
+  }
+  .day p + p { margin-top: var(--spacing-xs); }
+
+  /* The whole price, worked through once */
+  .pricing { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--spacing-xl); align-items: start; }
+  .price { margin-top: var(--spacing-md); }
+  .amount {
+    display: block;
+    font: var(--type-display-lg);
+    letter-spacing: var(--tracking-display-lg);
+    font-variant-numeric: lining-nums proportional-nums;
+    text-shadow: var(--glow, none);
+  }
+  .per { display: block; font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .bill {
+    padding: var(--spacing-lg);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised, var(--color-surface-variant));
+    box-shadow: var(--shadow-2, none);
+  }
+  .rates { width: 100%; border-collapse: collapse; }
+  .rates caption {
+    caption-side: top;
+    padding-bottom: var(--spacing-sm);
+    text-align: start;
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .rates th, .rates td {
+    padding: var(--spacing-sm) 0;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    text-align: start;
+    vertical-align: top;
+    font: var(--type-body-md);
+  }
+  .rates td { padding-inline-start: var(--spacing-md); text-align: end; font-variant-numeric: lining-nums tabular-nums; }
+  .worked { margin-top: var(--spacing-md); }
+  .worked strong { font-variant-numeric: lining-nums tabular-nums; }
+  .terms { margin-top: var(--spacing-md); padding-inline-start: 1.1em; }
+  .terms li + li { margin-top: var(--spacing-xs); }
+
+  /* Somebody else's words, kept for when there are real ones */
+  .quote-slot { min-height: 0; aspect-ratio: auto; margin-bottom: var(--spacing-xl); padding-block: var(--spacing-xl); font: var(--type-title-lg); }
+
+  /* The next step: the band again, with one action */
+  .next {
+    padding: var(--spacing-xl);
+    border-radius: var(--radius-lg);
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .next h2 { max-width: 20em; }
+  .next p { max-width: 34em; margin-top: var(--spacing-sm); }
+  .next .button { background: var(--color-on-band); color: var(--color-band); }
+  .next a { color: var(--color-on-band); }
+
+  /* Questions, every answer showing */
+  .faq { columns: 2 22rem; column-gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
+  .faq div { break-inside: avoid; padding-bottom: var(--spacing-lg); }
+  .faq dt { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .faq dd { margin-top: var(--spacing-xs); }
+
+  footer { padding-block: var(--spacing-lg); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .foot { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-lg); }
+
+  /* Motion, on screen only: each part enters as it comes into view */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .hero .wrap, .part { animation: var(--motion-enter, none); }
+    @supports (animation-timeline: view()) {
+      .part { animation-timeline: view(); animation-range: entry 0% entry 80%; animation-fill-mode: none; }
+    }
+  }
+
+  /* Tablets and phones: one column */
+  @media screen and (max-width: 820px) {
+    .problem, .does, .pricing { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+    .shot { position: static; }
+  }
+  @media screen and (max-width: 560px) {
+    .part { padding-block: var(--spacing-xl); }
+    .hero { padding-block: var(--spacing-lg) var(--spacing-xl); }
+    .hero h1 { margin-top: var(--spacing-xl); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .lede { font: var(--type-body-md); }
+    h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+    .heard q { font: var(--type-title-lg); }
+    .day li { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xs); }
+    .amount { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
+    .bill, .next { padding: var(--spacing-md); }
+    .button { width: 100%; justify-content: center; }
+  }
+
+  /* Paper: the light page, the band as a rule, every link with its address */
+  @media print {
+    body { background: none; font: var(--type-body-md); }
+    .wrap { width: auto; }
+    .hero, .next { padding: 0 0 12pt; border-top: 4pt solid var(--color-band); border-radius: 0; background: none; color: var(--color-on-surface); }
+    .hero { padding-top: 12pt; }
+    .next { padding-top: 12pt; }
+    .hero .brand-logo { background-image: var(--logo, none); }
+    .hero a, .next a { color: var(--color-on-surface); }
+    .hero h1 { margin-top: 18pt; font: var(--type-display-sm); }
+    .button, .hero .button, .next .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); box-shadow: none; text-decoration: underline; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; font: var(--type-body-sm); overflow-wrap: anywhere; }
+    .part { padding-block: 18pt; }
+    .bill { box-shadow: none; border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .shot { position: static; aspect-ratio: auto; min-height: 2in; }
+    .faq { columns: 2; }
+    h2, h3, dt, .kicker { break-after: avoid; }
+    .heard li, .features dd, .day li, .bill, .rates tr, .faq div, .next, .placeholder { break-inside: avoid; }
+    .note { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <p class="masthead"><span class="brand-logo" role="img" aria-label="Benchtag logo"></span><span class="product-name">Benchtag</span></p>
+    <h1>Every bike on your bench, whose it is, and the day you promised it back</h1>
+    <p class="lede">Benchtag keeps the repair queue for an independent bike shop: a numbered tag on the saddle, one line on the screen, and a text to the rider when the work is done.</p>
+    <p class="act">
+      <a class="button" href="https://example.com/start-trial">Start a 30-day trial</a>
+      <span>No card needed. Then $39 a month for the shop.</span>
+    </p>
+  </div>
+</header>
+
+<main>
+
+  <div class="part" id="problem">
+    <div class="wrap problem">
+      <div>
+        <h2>A Saturday at the counter</h2>
+        <p class="intro">If your week sounds like this, Benchtag was made for you.</p>
+      </div>
+      <ul class="heard">
+        <li><q>Is my bike ready yet?</q><span class="note">The fourth phone call before lunch, from someone whose bike is not due until Tuesday.</span></li>
+        <li><q>Whose is the blue one with the child seat?</q><span class="note">The paper tag came off in the wash bay.</span></li>
+        <li><q>I told her Thursday. Did anyone order the brake pads?</q><span class="note">The promise was made at the counter; the order never got written down.</span></li>
+        <li><q>We fixed it last spring, I'm sure. What did we do?</q><span class="note">The history is in a notebook that is somewhere in the back.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="part" id="what-it-does">
+    <div class="wrap">
+      <p class="kicker">What it does</p>
+      <h2>One queue for the whole workshop</h2>
+      <div class="does">
+        <dl class="features">
+          <dt>A ticket for every bike</dt>
+          <dd>The rider's name and number, the bike, the work, the price you quoted and the day you promised, on a numbered tag you hang from the saddle.</dd>
+          <dt>The queue in promise order</dt>
+          <dd>Every bike in the shop, soonest promise first, with what it is waiting for: a mechanic, a part or the rider.</dd>
+          <dt>Texts the rider can answer</dt>
+          <dd>“Your bike is ready: $86.50 to pay. We’re open until 6.” Replies land on the bike's ticket, so whoever is at the counter sees them.</dd>
+          <dt>Parts on order, by bike</dt>
+          <dd>When the delivery comes, tick off the part and the bikes that were waiting for it move up the queue.</dd>
+          <dt>Every repair, kept</dt>
+          <dd>Look up a rider or a frame number and see what was done, when, and for how much.</dd>
+          <dt class="not">What it does not do</dt>
+          <dd class="not">Take payments. Ring up the sale on your till as you do today; Benchtag shows the amount to charge.</dd>
+        </dl>
+        <figure class="placeholder shot" id="screenshot">
+          <figcaption>[Screenshot: the queue on the workbench tablet, tag 214 marked Ready and two bikes waiting for parts]</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="part" id="your-day">
+    <div class="wrap">
+      <h2>How it fits your day</h2>
+      <p class="intro">One commuter bike, tag 214, from drop-off to pick-up.</p>
+      <ol class="day">
+        <li><time datetime="08:45">8:45 a.m.</time><div><p><strong>Open up.</strong> The queue shows today's promises first, and the two bikes still waiting for parts.</p></div></li>
+        <li><time datetime="10:20">10:20 a.m.</time><div><p><strong>A rider drops off her commuter bike.</strong> Two minutes at the counter: tag 214, brakes and gears, $86.50, ready Thursday.</p></div></li>
+        <li><time datetime="13:30">1:30 p.m.</time><div><p><strong>The parts delivery arrives.</strong> Tick off the brake pads. Tag 214 moves up, and so does the bike that needed the same pads.</p></div></li>
+        <li><time datetime="16:10">4:10 p.m.</time><div><p><strong>Work done.</strong> The mechanic marks tag 214 Ready from the bench. The rider gets a text with the amount and the closing time.</p></div></li>
+        <li><time datetime="16:25">4:25 p.m.</time><div><p><strong>She replies, “Tomorrow at 9.”</strong> The reply sits on the ticket, so the morning shift knows.</p></div></li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="part" id="pricing">
+    <div class="wrap pricing">
+      <div>
+        <h2>One price for the shop</h2>
+        <p class="price"><span class="amount">$39</span><span class="per">a month, up to three mechanics</span></p>
+        <p class="intro">Or $390 for a year, paid up front, which is two months free.</p>
+      </div>
+      <div class="bill">
+        <table class="rates">
+          <caption>What is included, and what costs more</caption>
+          <tbody>
+            <tr><th scope="row">Tickets, tags, the queue and repair history</th><td>Included</td></tr>
+            <tr><th scope="row">Up to three mechanics</th><td>Included</td></tr>
+            <tr><th scope="row">Each mechanic after three</th><td>$12 a month</td></tr>
+            <tr><th scope="row">Texts to riders, first 500 a month</th><td>Included</td></tr>
+            <tr><th scope="row">Each text after 500</th><td>$0.02</td></tr>
+          </tbody>
+        </table>
+        <p class="worked">A shop with four mechanics that sends 620 texts in a month pays $39 + $12 + (120 × $0.02) = <strong>$53.40</strong>.</p>
+        <ul class="terms note">
+          <li>The trial lasts 30 days and needs no card. When it ends, Benchtag asks before it bills anything; if you say nothing, the account pauses.</li>
+          <li>Cancel any month from Settings. You keep a read-only account and a full export for 90 days.</li>
+          <li>Prices in US dollars before sales tax, from December 1, 2026.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="part" id="start">
+    <div class="wrap">
+      <figure class="placeholder quote-slot" id="shop-words">
+        <figcaption>[A shop owner's words about their first month, with their permission]</figcaption>
+      </figure>
+      <div class="next">
+        <h2>Try it on next Saturday's queue</h2>
+        <p>Set up takes about 20 minutes: your shop's name and hours, your mechanics, and a roll of tags from any label printer. Bring your customer list as a spreadsheet and we will import it for you in the first week.</p>
+        <p class="act">
+          <a class="button" href="https://example.com/start-trial">Start a 30-day trial</a>
+          <a href="https://example.com/walkthrough">Or book a 20-minute walkthrough with us</a>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="part" id="questions">
+    <div class="wrap">
+      <h2>Questions shops ask</h2>
+      <dl class="faq">
+        <div><dt>Do riders need an app?</dt><dd>No. They get ordinary texts signed with your shop's name, and reply as they would to anyone.</dd></div>
+        <div><dt>Does it replace my till?</dt><dd>No. Benchtag tracks the work; your till takes the money. Each ticket shows the amount to ring up.</dd></div>
+        <div><dt>What happens when the internet goes down?</dt><dd>The queue needs a connection. Print the day's list each morning from the menu, and the shop can carry on with paper until it is back.</dd></div>
+        <div><dt>Can I bring my customers across?</dt><dd>Yes, from a spreadsheet with names and phone numbers. Send it to us and we will do the import.</dd></div>
+        <div><dt>What happens to my data if I leave?</dt><dd>Export everything as a spreadsheet at any time. After you cancel we keep it for 90 days, then delete it.</dd></div>
+        <div><dt>Who answers when I write?</dt><dd>One of the four people who make Benchtag, in Duluth, Minnesota, within one working day. Write to <a href="mailto:hello@example.com">hello@example.com</a>.</dd></div>
+      </dl>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="wrap foot note">
+    <span>Benchtag, Inc., 118 Harbor Ridge Road, Duluth, MN 55802</span>
+    <a href="mailto:hello@example.com">hello@example.com</a>
+    <span>(555) 010-0164</span>
+    <a href="https://example.com/terms">Terms</a>
+    <a href="https://example.com/privacy">Privacy</a>
+  </div>
+</footer>
+
+</body>
+</html>

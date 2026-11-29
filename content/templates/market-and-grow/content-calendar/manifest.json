@@ -1,0 +1,10 @@
+{
+  "title": "Content calendar",
+  "slug": "template-content-calendar",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For the team that publishes a month of content: every piece by date, channel, owner and status, the theme of each week, and what is cut down and reused where."
+}

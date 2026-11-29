@@ -1,0 +1,10 @@
+{
+  "title": "Ad set",
+  "slug": "template-ad-set",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "nightglow",
+  "description": "For whoever buys ads for one offer: the offer and one action at seven sizes, from a square feed post to a phone banner, with the words, terms and landing page in one place."
+}

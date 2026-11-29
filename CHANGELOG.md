@@ -11,6 +11,13 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Market and grow.** Fourteen templates:
+  - landing pages for a product, a service and a waitlist, an event page and a fair comparison page;
+  - a newsletter issue and an announcement email, each with an email-safe copy the agent makes on request;
+  - a social set and an ad set drawn as artboards that download as images;
+  - a campaign brief, a content calendar, a press release and a positioning one-pager.
+
+  The announcement moves here from Share and present.
 - **A drop cap a design can set.** `--initial-letter` in a design's `effects.css`, two to four lines deep, opens the first paragraph under a Markdown document's title and the design page's printed page; a template can draw it too. Sunday Supplement opens with one.
 - **Try a design on a document.** A design system's page offers Try it on a document…: pick one of your recent documents, see it wearing the design, and use it there in one step.
 - **Public galleries for templates and design systems.** Signed out, `/templates` and `/designs` are galleries of what Built in holds:

@@ -1,0 +1,10 @@
+{
+  "title": "Announcement email",
+  "slug": "template-announcement-email",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "earthen",
+  "description": "For customers hearing about one change, such as a new product, a price change or new opening hours: what changes, from when, what they need to do, why, and who to ask, as a page that reads like the email, with an email-safe copy on request."
+}

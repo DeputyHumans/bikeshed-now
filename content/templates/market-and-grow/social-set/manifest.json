@@ -1,0 +1,10 @@
+{
+  "title": "Social set",
+  "slug": "template-social-set",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For whoever posts an announcement on social media: one message as a five-card carousel, a link post and a story, each at its platform's size, with alt text and a caption."
+}

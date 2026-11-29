@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cordell Street Tool Library: join the waitlist</title>
+<meta name="description" content="For people hearing about something before it opens: one promise, what is coming and when, what joining gets them, and a sign-up form you connect to your own list.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
+  @page { size: letter; margin: 0.6in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  .wrap { width: min(100% - 2 * var(--spacing-md), 68rem); margin-inline: auto; }
+  h2 {
+    font: var(--type-display-sm);
+    letter-spacing: var(--tracking-display-sm);
+    text-transform: var(--display-case, none);
+  }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+
+  .brand-logo {
+    display: block;
+    width: 2.75rem;
+    height: 2.75rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* The poster: the band, one promise, the date */
+  .poster {
+    padding-block: var(--spacing-lg) calc(var(--spacing-xl) * 1.5);
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .poster .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+  .poster a { color: var(--color-on-band); }
+  .who { display: flex; align-items: center; gap: var(--spacing-sm); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .when {
+    margin-top: calc(var(--spacing-xl) * 1.5);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+  }
+  .poster h1 {
+    max-width: 9em;
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-lg);
+    font-size: calc(var(--text-display-lg) * 1.5);
+    line-height: 0.95;
+    letter-spacing: var(--tracking-display-lg);
+    text-transform: var(--display-case, none);
+    overflow-wrap: break-word;
+  }
+  .promise {
+    max-width: 30em;
+    margin-top: var(--spacing-md);
+    font: var(--type-body-lg);
+    letter-spacing: var(--tracking-body-lg);
+  }
+  .jump {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: var(--spacing-lg);
+    padding: var(--spacing-sm) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-on-band);
+    color: var(--color-band);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    text-decoration: none;
+  }
+  .poster .jump { color: var(--color-band); }
+  .jump:hover { text-decoration: underline; }
+
+  /* The sign-up, beside what joining gets you */
+  .join {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: var(--spacing-xl);
+    padding-block: var(--spacing-xl);
+  }
+  .perks { list-style: none; padding: 0; margin-top: var(--spacing-md); }
+  .perks li {
+    padding-block: var(--spacing-md);
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-on-surface);
+  }
+  .perks strong { display: block; font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+
+  form {
+    align-self: start;
+    padding: var(--spacing-lg);
+    border: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+  form h2 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+  fieldset { border: 0; padding: 0; min-width: 0; }
+  .field { margin-top: var(--spacing-md); }
+  label { display: block; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .optional { font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+  input[type="email"], input[type="text"] {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    margin-top: var(--spacing-xs);
+    padding: var(--spacing-sm);
+    border: 2px solid var(--color-on-surface-variant);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+  }
+  .check { display: flex; gap: var(--spacing-sm); align-items: flex-start; margin-top: var(--spacing-md); }
+  .check input { width: 1.4rem; height: 1.4rem; margin: 0.1em 0 0; accent-color: var(--color-primary); flex: none; }
+  .check label { font: var(--type-body-md); }
+  .send {
+    width: 100%;
+    min-height: 48px;
+    margin-top: var(--spacing-lg);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    cursor: pointer;
+  }
+  .send:hover { text-decoration: underline; }
+  .privacy { margin-top: var(--spacing-md); }
+
+  /* What is coming and when: dates as large as the poster allows */
+  .coming { padding-block: var(--spacing-xl); border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .dates { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--spacing-lg); margin-top: var(--spacing-lg); }
+  .dates dt, .dates dd { padding-block: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .dates dt {
+    font: var(--type-headline-lg);
+    letter-spacing: var(--tracking-headline-lg);
+    text-transform: var(--display-case, none);
+    color: var(--color-primary);
+    font-variant-numeric: lining-nums;
+  }
+  .dates dd { align-self: stretch; max-width: 36em; }
+  .dates .open { color: var(--color-secondary); }
+
+  footer { padding-block: var(--spacing-lg); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .foot { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-lg); }
+
+  /* Motion, on screen only: the poster arrives once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .poster .wrap { animation: var(--motion-enter, none); }
+  }
+
+  @media screen and (max-width: 820px) {
+    .join { grid-template-columns: minmax(0, 1fr); }
+    form { order: -1; }
+  }
+  @media screen and (max-width: 560px) {
+    .poster h1 { font-size: var(--text-display-lg); }
+    .when { margin-top: var(--spacing-xl); }
+    h2 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    form { padding: var(--spacing-md); }
+    .jump { width: 100%; justify-content: center; }
+    .dates { grid-template-columns: minmax(0, 1fr); }
+    .dates dt { padding-bottom: 0; }
+    .dates dd { padding-top: var(--spacing-xs); border-top: 0; }
+  }
+
+  /* Paper: a handbill, in the light; the band becomes a rule */
+  @media print {
+    body { background: none; }
+    .wrap { width: auto; }
+    .poster { padding: 12pt 0 0; border-top: 6pt solid var(--color-band); background: none; color: var(--color-on-surface); }
+    .poster .brand-logo { background-image: var(--logo, none); }
+    .poster a, .poster .jump { color: var(--color-on-surface); }
+    .poster h1 { font-size: var(--text-display-lg); }
+    .when { margin-top: 18pt; }
+    .jump { display: none; }
+    .join { padding-block: 18pt; gap: 18pt; }
+    form { box-shadow: none; }
+    /* A form cannot be filled in on paper: the handbill keeps the heading and the email way in */
+    fieldset, .send { display: none; }
+    form { padding: 12pt; }
+    .coming { padding-block: 12pt; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }
+    h2, dt { break-after: avoid; }
+    form, .perks li, .dates dd { break-inside: avoid; }
+    .note { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<header class="poster" id="top">
+  <div class="wrap">
+    <p class="who"><span class="brand-logo" role="img" aria-label="Cordell Street Tool Library logo"></span>Cordell Street Tool Library</p>
+    <p class="when">Opens Saturday, March 6, 2027, at 214 Cordell Street, Cleveland</p>
+    <h1>Borrow any tool, $60 a year</h1>
+    <p class="promise">Drills, ladders, sanders, a tile saw, sewing machines and a pressure washer, a week at a time, from the old laundromat on Cordell Street. Join the waitlist and your first year is $45.</p>
+    <a class="jump" href="#join">Join the waitlist</a>
+  </div>
+</header>
+
+<main>
+
+  <div class="wrap join" id="join">
+    <div id="what-you-get">
+      <h2>What you get by joining</h2>
+      <ul class="perks">
+        <li><strong>Your first year for $45, not $60</strong>The founding price, for everyone who joins before Sunday, February 14, 2027. You pay when you collect your card.</li>
+        <li><strong>First pick, a week early</strong>Waitlist members book their first loans from Saturday, February 27. Everyone else can book from opening day.</li>
+        <li><strong>A free class in March</strong>Ninety minutes on using a drill and a driver safely, on a Saturday morning, eight people to a class.</li>
+        <li><strong>Four emails at most</strong>News of the opening and the class dates, then nothing unless you ask for it.</li>
+      </ul>
+    </div>
+
+    <form id="sign-up" aria-labelledby="sign-up-title">
+      <!-- This form sends nothing. Connect it to the person's own mailing list (see AGENTS.md). -->
+      <h2 id="sign-up-title">Join the waitlist</h2>
+      <fieldset>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="first-name">First name <span class="optional">(optional)</span></label>
+          <input id="first-name" name="first_name" type="text" autocomplete="given-name">
+        </div>
+        <div class="field">
+          <label for="zip">ZIP code <span class="optional">(optional, so we know which streets to leaflet)</span></label>
+          <input id="zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code">
+        </div>
+        <div class="check">
+          <input id="volunteer" name="volunteer" type="checkbox" value="yes">
+          <label for="volunteer">I could volunteer a Saturday a month at the counter.</label>
+        </div>
+      </fieldset>
+      <button class="send" type="button">Join the waitlist</button>
+      <p class="privacy note">We use your address only for news of the opening and keep it in our own mailing list, never sold or shared. Leave the list from the link in any email.</p>
+      <p class="note">Rather email? Write to <a href="mailto:join@example.com">join@example.com</a> and we will add you.</p>
+    </form>
+  </div>
+
+  <div class="coming" id="when">
+    <div class="wrap">
+      <h2>What is coming, and when</h2>
+      <dl class="dates">
+        <dt>Saturdays in January</dt>
+        <dd>Bring us tools you no longer use, 10 a.m. to 2 p.m. at 214 Cordell Street. Every one is checked and serviced before it is lent.</dd>
+        <dt>February 14</dt>
+        <dd>The founding price of $45 closes at midnight.</dd>
+        <dt>February 27</dt>
+        <dd>Waitlist members can book their first loans.</dd>
+        <dt class="open">March 6</dt>
+        <dd>Doors open to everyone at 9 a.m. Borrow up to three tools at a time, for seven days each.</dd>
+      </dl>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="wrap foot note">
+    <span>Cordell Street Tool Library, 214 Cordell Street, Cleveland, OH 44113. Run by volunteers.</span>
+    <a href="mailto:hello@example.com">hello@example.com</a>
+    <span>(555) 010-0151</span>
+  </div>
+</footer>
+
+</body>
+</html>

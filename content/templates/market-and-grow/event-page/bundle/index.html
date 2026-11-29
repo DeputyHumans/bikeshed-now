@@ -1,0 +1,367 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runbooks that hold at 3 a.m.: a live working session, February 11, 2027</title>
+<meta name="description" content="For people deciding whether to attend a webinar or event: what they will learn, the agenda with times, the speakers, the date in their own time zone, and how to register.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
+  @page { size: letter; margin: 0.6in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  .wrap { width: min(100% - 2 * var(--spacing-md), 68rem); margin-inline: auto; }
+  .part { padding-block: var(--spacing-xl); }
+  .part + .part { border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  h2 {
+    margin-bottom: var(--spacing-md);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+  }
+  h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .label {
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .num { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+  .brand-logo {
+    display: block;
+    width: 2.25rem;
+    height: 2.25rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* The cover: the band, the title over the design's scale rule, and the facts a reader checks first */
+  .cover {
+    padding-block: 0 var(--spacing-xl);
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  /* The blueprint grid runs along the cover's top edge, above the words, never under them */
+  .cover::before {
+    content: "";
+    display: block;
+    height: var(--spacing-xl);
+    margin-bottom: var(--spacing-md);
+    background: var(--pattern, none) left top repeat;
+  }
+  .cover .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+  .cover a { color: var(--color-on-band); }
+  .host { display: flex; align-items: center; gap: var(--spacing-sm); font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .kind { margin-top: var(--spacing-xl); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
+  .cover h1 {
+    max-width: 18em;
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-lg);
+    letter-spacing: var(--tracking-display-lg);
+    text-transform: var(--display-case, none);
+  }
+  /* The scale rule stands under the title on paper, where the band is not drawn */
+  .rule {
+    display: none;
+    width: 18rem;
+    max-width: 100%;
+    height: 1rem;
+    margin-top: var(--spacing-md);
+    background: var(--ornament, none) left center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .rule { height: 0; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); }
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, auto));
+    justify-content: start;
+    gap: var(--spacing-md) var(--spacing-xl);
+    margin-top: var(--spacing-lg);
+  }
+  .facts dt { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
+  .facts dd { margin-top: var(--spacing-xs); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: var(--spacing-sm) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    text-decoration: none;
+  }
+  .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+  .cover .button { margin-top: var(--spacing-lg); background: var(--color-on-band); color: var(--color-band); }
+
+  /* What you will learn, with the reasons to come or not */
+  .learn { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--spacing-xl); }
+  .outcomes { padding-inline-start: 1.2em; }
+  .outcomes li { max-width: 36em; }
+  .outcomes li + li { margin-top: var(--spacing-sm); }
+  .handout { margin-top: var(--spacing-md); }
+  .for-whom { padding-inline-start: var(--spacing-lg); border-inline-start: 2px solid var(--color-primary); }
+  .for-whom p + h3, .for-whom p + p { margin-top: var(--spacing-md); }
+  .for-whom h3 + p { margin-top: var(--spacing-xs); }
+
+  /* The agenda: times in a column of their own, the zone said once above them */
+  .agenda { width: 100%; max-width: 52rem; border-collapse: collapse; }
+  .agenda caption { caption-side: top; padding-bottom: var(--spacing-sm); text-align: start; }
+  .agenda th, .agenda td {
+    padding: var(--spacing-sm) var(--spacing-md) var(--spacing-sm) 0;
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    text-align: start;
+    vertical-align: top;
+  }
+  .agenda thead th { border-top: 0; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); color: var(--color-on-surface-variant); }
+  .agenda tbody th { width: 7.5rem; font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-primary); }
+  .agenda td:last-child { width: 6rem; padding-inline-end: 0; text-align: end; color: var(--color-on-surface-variant); }
+  .agenda .what { display: block; font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .agenda .who { display: block; }
+
+  /* The time where you are */
+  .zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 var(--spacing-lg); margin-top: var(--spacing-md); }
+  .zones div { padding-block: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .zones dt { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .zones dd { margin-top: var(--spacing-xs); }
+  .zones .day { color: var(--color-on-surface-variant); }
+
+  /* Speakers: each one's place, kept for the real names and photographs */
+  .speakers { list-style: none; padding: 0; }
+  .speakers li {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--spacing-md) var(--spacing-lg);
+    align-items: start;
+    padding-block: var(--spacing-md);
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .portrait {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    padding: var(--spacing-xs);
+    border: 1px dashed var(--color-on-surface-variant);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface-variant);
+    text-align: center;
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+  }
+  .speakers p + p { margin-top: var(--spacing-xs); }
+
+  /* Registration */
+  .register {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--spacing-lg) var(--spacing-xl);
+    align-items: start;
+    padding: var(--spacing-lg);
+    border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-1, none);
+  }
+  .register ul { padding-inline-start: 1.1em; }
+  .register li + li { margin-top: var(--spacing-xs); }
+  .register .button { margin-top: var(--spacing-md); }
+  .access { margin-top: var(--spacing-sm); }
+
+  footer { padding-block: var(--spacing-lg); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .foot { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-lg); }
+
+  @media screen and (max-width: 860px) {
+    .facts { grid-template-columns: repeat(2, minmax(0, auto)); }
+    .learn, .register { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media screen and (max-width: 560px) {
+    .cover h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .kind { margin-top: var(--spacing-lg); }
+    .facts { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-sm); }
+    .for-whom { padding-inline-start: var(--spacing-md); }
+    .button, .cover .button { width: 100%; justify-content: center; }
+    .agenda thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .agenda tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--spacing-md); padding-block: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .agenda th, .agenda td, .agenda tbody th, .agenda td:last-child { width: auto; padding: 0; border: 0; text-align: start; }
+    .agenda td:not(:last-child) { grid-column: 1 / -1; padding-top: var(--spacing-xs); }
+    .agenda td:last-child { grid-row: 1; grid-column: 2; }
+    .agenda tbody, .agenda thead tr { display: block; }
+    .speakers li { grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--spacing-md); }
+    .register { padding: var(--spacing-md); }
+  }
+
+  /* Paper: the light page; the band becomes a rule, and links show where they go */
+  @media print {
+    body { background: none; }
+    .wrap { width: auto; }
+    .cover { padding: 12pt 0 0; border-top: 4pt solid var(--color-band); background: none; color: var(--color-on-surface); }
+    .cover::before { display: none; }
+    .rule { display: block; }
+    .cover .brand-logo { background-image: var(--logo, none); }
+    .cover a { color: var(--color-on-surface); }
+    .cover h1 { font: var(--type-display-sm); }
+    .kind { margin-top: 18pt; }
+    .button, .cover .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); text-decoration: underline; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; font: var(--type-body-sm); overflow-wrap: anywhere; }
+    .part { padding-block: 14pt; }
+    .register { box-shadow: none; padding: 12pt; }
+    h2, h3, caption { break-after: avoid; }
+    .agenda tr, .zones div, .speakers li, .register, .for-whom { break-inside: avoid; }
+    .note, .label { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<header class="cover" id="top">
+  <div class="wrap">
+    <p class="host"><span class="brand-logo" role="img" aria-label="Quillback Systems logo"></span>Quillback Systems</p>
+    <p class="kind">A free live session, online</p>
+    <h1>Runbooks that hold at 3 a.m.</h1>
+    <span class="rule" aria-hidden="true"></span>
+    <dl class="facts">
+      <div><dt>Date</dt><dd>Thursday, February 11, 2027</dd></div>
+      <div><dt>Time</dt><dd><span class="num">10:00</span> to <span class="num">11:15</span> a.m. Pacific</dd></div>
+      <div><dt>Where</dt><dd>Online, by video call</dd></div>
+      <div><dt>Cost</dt><dd>Free, 300 live places</dd></div>
+    </dl>
+    <a class="button" href="https://example.com/register/runbooks-feb-11">Register for February 11</a>
+  </div>
+</header>
+
+<main>
+
+  <div class="part" id="learn">
+    <div class="wrap learn">
+      <div>
+        <h2>What you will learn</h2>
+        <ul class="outcomes">
+          <li>How to write a step a tired person can follow: one action, the result they should see, and what to do when they see something else.</li>
+          <li>Where runbooks go stale, and a ten-minute monthly check that finds the stale ones before an incident does.</li>
+          <li>How to test a runbook with a cold read: someone who has never run it, on a test system, while you watch and say nothing.</li>
+          <li>What to cut: background, history and anything a responder does not need in the moment.</li>
+        </ul>
+        <p class="note handout">Everyone who registers gets a runbook outline to copy into their own documentation after the session.</p>
+      </div>
+      <div class="for-whom">
+        <h3>Who it is for</h3>
+        <p>Engineers who are on call, and the leads who write the runbooks they follow. No particular tool or platform is needed; the examples are plain text.</p>
+        <h3>Who it is not for</h3>
+        <p>Anyone looking for a product demonstration. Quillback's own tools come up for two minutes at the end, and you can leave before then.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="part" id="agenda">
+    <div class="wrap">
+      <h2>Agenda</h2>
+      <table class="agenda">
+        <caption class="note">All times Pacific Standard Time (PST, UTC−8) on Thursday, February 11, 2027. Seventy-five minutes in all.</caption>
+        <thead><tr><th scope="col">Time</th><th scope="col">Session</th><th scope="col">Length</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" class="num">10:00 a.m.</th><td><span class="what">Welcome, and how the session runs</span><span class="who note">Host</span></td><td class="num">5 min</td></tr>
+          <tr><th scope="row" class="num">10:05 a.m.</th><td><span class="what">What breaks in a runbook at 3 a.m.</span><span class="who note">Speaker 1, from four real incident reviews, anonymised</span></td><td class="num">10 min</td></tr>
+          <tr><th scope="row" class="num">10:15 a.m.</th><td><span class="what">Writing a step: the action, the result, the way out</span><span class="who note">Speaker 1</span></td><td class="num">20 min</td></tr>
+          <tr><th scope="row" class="num">10:35 a.m.</th><td><span class="what">A live cold read on a test system</span><span class="who note">Speaker 2, with a volunteer from the audience</span></td><td class="num">20 min</td></tr>
+          <tr><th scope="row" class="num">10:55 a.m.</th><td><span class="what">Keeping them current, and Quillback's tools in two minutes</span><span class="who note">Host</span></td><td class="num">5 min</td></tr>
+          <tr><th scope="row" class="num">11:00 a.m.</th><td><span class="what">Your questions</span><span class="who note">Both speakers</span></td><td class="num">15 min</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="part" id="your-time">
+    <div class="wrap">
+      <h2>The time where you are</h2>
+      <p class="note">18:00 to 19:15 UTC on Thursday, February 11, 2027.</p>
+      <dl class="zones">
+        <div><dt>San Francisco, Vancouver</dt><dd><span class="num">10:00 to 11:15</span> a.m. <span class="day">Thursday</span></dd></div>
+        <div><dt>Chicago, Mexico City</dt><dd><span class="num">12:00 to 1:15</span> p.m. <span class="day">Thursday</span></dd></div>
+        <div><dt>New York, Toronto</dt><dd><span class="num">1:00 to 2:15</span> p.m. <span class="day">Thursday</span></dd></div>
+        <div><dt>London, Lisbon</dt><dd><span class="num">6:00 to 7:15</span> p.m. <span class="day">Thursday</span></dd></div>
+        <div><dt>Berlin, Lagos</dt><dd><span class="num">7:00 to 8:15</span> p.m. <span class="day">Thursday</span></dd></div>
+        <div><dt>Bengaluru</dt><dd><span class="num">11:30</span> p.m. <span class="day">Thursday</span> to <span class="num">12:45</span> a.m. <span class="day">Friday</span></dd></div>
+      </dl>
+    </div>
+  </div>
+
+  <div class="part" id="speakers">
+    <div class="wrap">
+      <h2>Speakers</h2>
+      <ul class="speakers">
+        <li>
+          <span class="portrait">[Photo: speaker 1]</span>
+          <div><h3>[Speaker 1's name]</h3><p class="note">[Their role and team]</p><p>[One or two lines on the on-call work they have done, in their own words.] Leads the part on writing a step.</p></div>
+        </li>
+        <li>
+          <span class="portrait">[Photo: speaker 2]</span>
+          <div><h3>[Speaker 2's name]</h3><p class="note">[Their role and team]</p><p>[One or two lines on the on-call work they have done, in their own words.] Runs the live cold read.</p></div>
+        </li>
+        <li>
+          <span class="portrait">[Photo: host]</span>
+          <div><h3>[Host's name]</h3><p class="note">[Their role], Quillback Systems</p><p>Introduces the session, reads out your questions and keeps time.</p></div>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="part" id="register">
+    <div class="wrap">
+      <div class="register">
+        <div>
+          <h2>Register</h2>
+          <ul>
+            <li>The joining link arrives by email on Wednesday, February 10.</li>
+            <li>Live captions during the session. The recording, with a transcript and the slides, follows within two working days to everyone who registers, whether they came or not.</li>
+            <li>Send a question in advance with your registration, and the speakers will answer the most common ones first.</li>
+          </ul>
+        </div>
+        <div>
+          <p>Free. The first 300 to join get a live place; everyone gets the recording.</p>
+          <a class="button" href="https://example.com/register/runbooks-feb-11">Register for February 11</a>
+          <p class="note access">Need something to take part, such as an interpreter? Write to <a href="mailto:events@example.com">events@example.com</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="wrap foot note">
+    <span>Quillback Systems, Inc., 1220 Alder Yard Way, Tacoma, WA 98421</span>
+    <a href="mailto:events@example.com">events@example.com</a>
+    <a href="https://example.com/privacy">How we use your registration</a>
+  </div>
+</footer>
+
+</body>
+</html>

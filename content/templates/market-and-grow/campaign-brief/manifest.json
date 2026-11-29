@@ -1,0 +1,10 @@
+{
+  "title": "Campaign brief",
+  "slug": "template-campaign-brief",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For whoever approves a marketing campaign before money is spent: the goal and its measure, the audience in their own words, one message and its proof, channels with their jobs, and a budget and timeline that add up."
+}

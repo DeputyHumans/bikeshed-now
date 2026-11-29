@@ -1,0 +1,313 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ashgrove Bookkeeping compared with the other ways to keep your books</title>
+<meta name="description" content="For people choosing between you and the other ways of getting the job done: a fair side-by-side table naming each alternative by kind, what you do not do, who each way suits, and how to take the next step.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter, turned sideways so the table keeps its columns. For A4, make the next line: @page { size: A4 landscape; margin: 0.6in; } */
+  @page { size: letter landscape; margin: 0.6in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  .wrap { width: min(100% - 2 * var(--spacing-md), 76rem); margin-inline: auto; }
+  .measure { max-width: 38em; }
+  .measure > p + p { margin-top: var(--spacing-sm); }
+  .part { padding-block: var(--spacing-xl); }
+  h2 {
+    margin-bottom: var(--spacing-md);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+    color: var(--color-primary);
+  }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+
+  .brand-logo {
+    display: block;
+    width: 2.25rem;
+    height: 2.25rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* The heading: the firm's name, a plain title, and the design's hairline under it */
+  .head { padding-block: var(--spacing-xl) var(--spacing-lg); }
+  .firm { display: flex; align-items: center; gap: var(--spacing-sm); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-primary); }
+  .head h1 {
+    max-width: 20em;
+    margin-top: var(--spacing-lg);
+    padding-bottom: var(--spacing-md);
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary);
+    font: var(--type-display-sm);
+    letter-spacing: var(--tracking-display-sm);
+    text-transform: var(--display-case, none);
+  }
+  .lede { margin-top: var(--spacing-md); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
+
+  /* The short answer: who each way suits */
+  .choose { display: grid; gap: var(--spacing-sm); max-width: 56rem; }
+  .choose div { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--spacing-lg); }
+  .choose dt { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+
+  /* The table: one row for each question, one column for each way */
+  .compare { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .compare caption { caption-side: top; padding-bottom: var(--spacing-sm); text-align: start; }
+  .compare th, .compare td {
+    padding: var(--spacing-sm) var(--spacing-sm) var(--spacing-sm) 0;
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    text-align: start;
+    vertical-align: top;
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+  }
+  .compare thead th {
+    border-top: 0;
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-title-sm);
+    letter-spacing: var(--tracking-title-sm);
+    vertical-align: bottom;
+  }
+  .compare tbody th { width: 14%; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .compare .us { padding-inline: var(--spacing-sm); background: var(--color-surface-variant); }
+  .compare thead .us { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+  .yes, .no, .part-way { display: block; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .no { color: var(--color-on-surface-variant); }
+
+  /* What we do not do */
+  .gaps { padding-inline-start: 1.1em; }
+  .gaps li + li { margin-top: var(--spacing-sm); }
+
+  /* The next step */
+  .next {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--spacing-lg) var(--spacing-xl);
+    align-items: end;
+    padding-block: var(--spacing-lg);
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary);
+  }
+  .next p + p { margin-top: var(--spacing-sm); }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: var(--spacing-sm) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    text-decoration: none;
+  }
+  .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+  footer { padding-block: var(--spacing-lg); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .foot { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-lg); }
+
+  @media screen and (max-width: 900px) {
+    .next { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* Narrow screens: each question becomes a block, each answer labelled with its way */
+  @media screen and (max-width: 760px) {
+    .compare, .compare caption, .compare tbody, .compare tr, .compare th, .compare td { display: block; width: auto; }
+    .compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .compare tr { padding-block: var(--spacing-md); border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+    .compare tbody th { width: auto; padding: 0 0 var(--spacing-xs); border: 0; font: var(--type-title-md); }
+    .compare td { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-xs) 0; }
+    .compare td::before { content: attr(data-way); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+    .compare td.us { padding-inline: var(--spacing-xs); }
+    .compare td.us::before { color: var(--color-primary); }
+    .choose div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  }
+  @media screen and (max-width: 480px) {
+    .head h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .compare td { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .button { width: 100%; justify-content: center; }
+  }
+
+  /* Paper: a landscape page, so the table keeps its five columns */
+  @media print {
+    body { background: none; }
+    .wrap { width: auto; }
+    .head { padding-block: 0 8pt; }
+    .head h1 { margin-top: 12pt; font: var(--type-headline-lg); }
+    .part { padding-block: 10pt; }
+    .compare th, .compare td { font-size: max(var(--text-body-sm), 8.5pt); }
+    .compare thead { display: table-header-group; }
+    .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); text-decoration: underline; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; font: var(--type-body-sm); overflow-wrap: anywhere; }
+    h2, caption { break-after: avoid; }
+    .compare tr, .choose div, .gaps li, .next { break-inside: avoid; }
+    .note { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<header class="head wrap" id="top">
+  <p class="firm"><span class="brand-logo" role="img" aria-label="Ashgrove Bookkeeping logo"></span>Ashgrove Bookkeeping</p>
+  <h1>Ashgrove compared with the other ways to keep your books</h1>
+  <p class="lede measure">Plenty of people should keep their own books, and some need an accounting firm rather than us. Here are the usual ways side by side, including the things we do not do, so you can choose the right one.</p>
+</header>
+
+<main>
+
+  <div class="part wrap" id="short-answer">
+    <h2>The short answer</h2>
+    <dl class="choose">
+      <div><dt>Choose Ashgrove</dt><dd>if you have 40 to 150 transactions a month, want them right every month, and would rather not do them yourself.</dd></div>
+      <div><dt>Keep a spreadsheet</dt><dd>if you have a few dozen transactions a month and you like doing it.</dd></div>
+      <div><dt>Use accounting software</dt><dd>if you are organised, can give it an hour a week, and want to see your numbers as they happen.</dd></div>
+      <div><dt>Go to an accounting firm</dt><dd>if you need tax advice, payroll or your tax return done as well as your books.</dd></div>
+    </dl>
+  </div>
+
+  <div class="part wrap" id="compare">
+    <h2>Side by side</h2>
+    <table class="compare">
+      <caption class="note">Ashgrove's prices from January 1, 2027. The other ways are described by what they generally involve; what they cost you depends on the product or firm you choose.</caption>
+      <thead>
+        <tr>
+          <th scope="col"><span class="note">Question</span></th>
+          <th scope="col" class="us">Ashgrove</th>
+          <th scope="col">A spreadsheet, kept yourself</th>
+          <th scope="col">Accounting software, used yourself</th>
+          <th scope="col">A local accounting firm</th>
+          <th scope="col">Leaving it until tax time</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">What you pay</th>
+          <td class="us" data-way="Ashgrove">$180 a month for up to 150 transactions, then $1 for each one over</td>
+          <td data-way="A spreadsheet">Nothing in fees</td>
+          <td data-way="Software">A monthly subscription</td>
+          <td data-way="A firm">By the hour or a fixed fee; ask for a quote</td>
+          <td data-way="Leaving it">Nothing until tax time, then your preparer's time to sort it out</td>
+        </tr>
+        <tr>
+          <th scope="row">Your time each month</th>
+          <td class="us" data-way="Ashgrove">About 15 minutes, answering our questions by email</td>
+          <td data-way="A spreadsheet">All of it, usually in the evenings</td>
+          <td data-way="Software">Less: transactions arrive by themselves, and you check and sort them</td>
+          <td data-way="A firm">Gathering what they ask for, and a call when needed</td>
+          <td data-way="Leaving it">None, then a great deal at once before the deadline</td>
+        </tr>
+        <tr>
+          <th scope="row">Who checks the work</th>
+          <td class="us" data-way="Ashgrove">A second bookkeeper reviews every month before you see it</td>
+          <td data-way="A spreadsheet">You</td>
+          <td data-way="Software">You; it flags some duplicates</td>
+          <td data-way="A firm">Their staff</td>
+          <td data-way="Leaving it">Your tax preparer, months later</td>
+        </tr>
+        <tr>
+          <th scope="row">A monthly profit and loss</th>
+          <td class="us" data-way="Ashgrove"><span class="yes">Yes</span>By the 10th of the next month</td>
+          <td data-way="A spreadsheet"><span class="part-way">If you build it</span></td>
+          <td data-way="Software"><span class="yes">Yes</span>As good as the sorting behind it</td>
+          <td data-way="A firm"><span class="part-way">If you ask</span>At their rates</td>
+          <td data-way="Leaving it"><span class="no">No</span></td>
+        </tr>
+        <tr>
+          <th scope="row">Your tax return</th>
+          <td class="us" data-way="Ashgrove"><span class="no">No</span>We send your preparer a year-end package</td>
+          <td data-way="A spreadsheet"><span class="no">No</span></td>
+          <td data-way="Software"><span class="no">No</span></td>
+          <td data-way="A firm"><span class="yes">Yes</span></td>
+          <td data-way="Leaving it"><span class="part-way">Your preparer</span>From whatever you have</td>
+        </tr>
+        <tr>
+          <th scope="row">Payroll</th>
+          <td class="us" data-way="Ashgrove"><span class="no">No</span>We work with the payroll service you use</td>
+          <td data-way="A spreadsheet"><span class="no">No</span></td>
+          <td data-way="Software"><span class="part-way">Sometimes</span>As an extra</td>
+          <td data-way="A firm"><span class="part-way">Often</span></td>
+          <td data-way="Leaving it"><span class="no">No</span></td>
+        </tr>
+        <tr>
+          <th scope="row">Tax or business advice</th>
+          <td class="us" data-way="Ashgrove"><span class="no">No</span>We point out what your preparer should look at</td>
+          <td data-way="A spreadsheet"><span class="no">No</span></td>
+          <td data-way="Software"><span class="no">No</span></td>
+          <td data-way="A firm"><span class="yes">Yes</span></td>
+          <td data-way="Leaving it"><span class="no">No</span></td>
+        </tr>
+        <tr>
+          <th scope="row">Best when</th>
+          <td class="us" data-way="Ashgrove">40 to 150 transactions a month, and you want them done for you</td>
+          <td data-way="A spreadsheet">A few dozen transactions a month, and you enjoy it</td>
+          <td data-way="Software">You are organised and want to see your numbers yourself</td>
+          <td data-way="A firm">You need advice, payroll or a return as well as books</td>
+          <td data-way="Leaving it">Your year is a handful of invoices and almost no expenses</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="part wrap" id="what-we-do-not-do">
+    <h2>What we do not do</h2>
+    <ul class="gaps measure">
+      <li><strong>Tax returns.</strong> We are bookkeepers, not tax preparers. Each February we send your preparer a year-end package: the profit and loss, the balance sheet and a list of anything they should look at.</li>
+      <li><strong>Payroll.</strong> If you have employees, keep your payroll service; we record what it pays each month.</li>
+      <li><strong>Advice on tax or how your business is set up.</strong> When we see something worth asking about, we tell you to ask your preparer, and why.</li>
+      <li><strong>Catch-up work older than two years.</strong> For that, a firm is the better choice.</li>
+    </ul>
+  </div>
+
+  <div class="part wrap" id="how-we-compared">
+    <h2>How we made this comparison</h2>
+    <div class="measure">
+      <p>We describe each other way by what it generally involves, never by a product or a firm's name, because they vary and change. Where we write “you”, we mean someone keeping the books for their own business. Our own prices and terms are from January 1, 2027.</p>
+      <p class="note">If something here is out of date or unfair to another way of working, write to <a href="mailto:nadia@example.com">nadia@example.com</a> and we will correct it.</p>
+    </div>
+  </div>
+
+  <div class="wrap" id="next">
+    <div class="next">
+      <div>
+        <h2>Ask for a fixed monthly price</h2>
+        <p class="measure">Send last month's bank and card statements. Within two working days, Nadia Farrokhzad replies with what we would charge each month and anything we would need from you.</p>
+      </div>
+      <p><a class="button" href="https://example.com/quote">Ask for a fixed monthly price</a></p>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="wrap foot note">
+    <span>Ashgrove Bookkeeping LLC, 22 Larkin Court, Madison, WI 53703</span>
+    <a href="mailto:nadia@example.com">nadia@example.com</a>
+    <span>(555) 010-0186</span>
+  </div>
+</footer>
+
+</body>
+</html>

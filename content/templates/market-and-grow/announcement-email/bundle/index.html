@@ -1,0 +1,200 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garden care visits will cost $68 from March 1</title>
+<meta name="description" content="For customers hearing about one change, such as a new product, a price change or new opening hours: what changes, from when, what they need to do, why, and who to ask, as a page that reads like the email, with an email-safe copy on request.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.7in; } */
+  @page { size: letter; margin: 0.7in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, p, ul, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* The email: one column as wide as a mail client gives it */
+  .mail { width: min(100% - 2 * var(--spacing-md), 38rem); margin: var(--spacing-xl) auto; }
+  .sent { margin-bottom: var(--spacing-sm); padding-inline: var(--spacing-xs); }
+  .letter {
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+  .body { padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-xl); }
+  .body > * + * { margin-top: var(--spacing-md); }
+  h2 {
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+  }
+  .body > h2 { margin-top: var(--spacing-lg); }
+  .body > h2 + p { margin-top: var(--spacing-xs); }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+
+  .brand-logo {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* The header band: who it is from and the change, in the band's own ink */
+  .band {
+    padding: var(--spacing-lg) var(--spacing-xl);
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .band .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
+  .sender { display: flex; align-items: center; gap: var(--spacing-sm); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .band h1 {
+    margin-top: var(--spacing-lg);
+    font: var(--type-headline-lg);
+    letter-spacing: var(--tracking-headline-lg);
+    text-transform: var(--display-case, none);
+  }
+
+  /* The change in figures: old and new, side by side */
+  .prices { width: 100%; border-collapse: collapse; }
+  .prices caption { caption-side: top; padding-bottom: var(--spacing-xs); text-align: start; }
+  .prices th, .prices td {
+    padding: var(--spacing-sm) 0;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    text-align: start;
+    vertical-align: bottom;
+  }
+  .prices thead th { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .prices td, .prices thead th + th { padding-inline-start: var(--spacing-md); text-align: end; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  .prices .new { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); color: var(--color-primary); font-variant-numeric: lining-nums tabular-nums; }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: var(--spacing-sm) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    text-decoration: none;
+  }
+  .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+  .why { padding-inline-start: 1.1em; }
+  .why li + li { margin-top: var(--spacing-xs); }
+  .signed { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
+  .body > .signed + .note { margin-top: 0; }
+
+  .small-print { padding: var(--spacing-md) var(--spacing-xs) 0; }
+  .small-print p + p { margin-top: var(--spacing-xs); }
+
+  /* Motion, on screen only: the letter settles once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .letter { animation: var(--motion-enter, none); }
+  }
+
+  @media screen and (max-width: 560px) {
+    .mail { width: auto; margin: var(--spacing-sm); }
+    .band { padding: var(--spacing-lg) var(--spacing-md); }
+    .band h1 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+    .body { padding: var(--spacing-md) var(--spacing-md) var(--spacing-lg); }
+    .button { width: 100%; justify-content: center; }
+  }
+
+  /* Paper: the letter on the page, the band kept as a header */
+  @media print {
+    body { background: none; }
+    .mail { width: auto; margin: 0; }
+    .letter { box-shadow: none; border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .band { padding: 14pt 18pt; }
+    .body { padding: 12pt 18pt 18pt; }
+    .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); text-decoration: underline; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }
+    h2 { break-after: avoid; }
+    .prices, .why li, .small-print { break-inside: avoid; }
+    .note { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<main class="mail">
+
+  <p class="sent note">From Fennel &amp; Fig Garden Studio · Monday, February 1, 2027</p>
+
+  <div class="letter" id="letter">
+
+    <header class="band" id="top">
+      <p class="sender"><span class="brand-logo" role="img" aria-label="Fennel &amp; Fig Garden Studio logo"></span>Fennel &amp; Fig Garden Studio</p>
+      <h1>Garden care visits will cost $68 from March 1</h1>
+    </header>
+
+    <div class="body">
+      <p>Hello,</p>
+      <p>From <strong>Monday, March 1, 2027</strong>, a regular garden care visit will cost <strong>$68</strong>, up from $62. A visit is still two hours of one gardener's time, with your green waste taken away.</p>
+
+      <table class="prices" id="what-changes">
+        <caption class="note">What a regular plan costs, in US dollars. A season is 16 visits, March to October.</caption>
+        <thead><tr><th scope="col">What you pay</th><th scope="col">Until February 28</th><th scope="col">From March 1</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">One visit</th><td>$62</td><td class="new">$68</td></tr>
+          <tr><th scope="row">A season</th><td>$992</td><td class="new">$1,088</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="who">Who it affects</h2>
+      <p>Everyone on a regular visit plan. One-off visits, planting days and design work keep their current prices.</p>
+
+      <h2 id="what-to-do">What you need to do</h2>
+      <p>Nothing, if you are happy to carry on. Your first invoice at the new price covers March's visits and arrives on Wednesday, March 31.</p>
+      <p>If you would rather keep this year's price, pay for the season ahead by <strong>Friday, February 26</strong>: all 16 visits at $62, which is $992 instead of $1,088.</p>
+      <p><a class="button" href="https://example.com/pay-for-the-season">Pay for the season at $62 a visit</a></p>
+
+      <h2 id="why">Why it is changing</h2>
+      <ul class="why">
+        <li>The county's green waste site raised its charge from $38 to $55 a load on January 4, 2027.</li>
+        <li>Our van insurance renewed in December at $2,860 a year, up from $2,390.</li>
+        <li>We last changed our prices on March 1, 2024.</li>
+      </ul>
+
+      <h2 id="questions">Questions</h2>
+      <p>Reply to this email, or call me on (555) 010-0172, Tuesday to Saturday, 8&nbsp;a.m. to 4&nbsp;p.m. If the new price does not work for you, tell me and we will find a plan that does, such as visits every three weeks instead of two.</p>
+
+      <p>Thank you for letting us look after your garden.</p>
+      <p class="signed">Lucía Ferreira</p>
+      <p class="note">Fennel &amp; Fig Garden Studio</p>
+    </div>
+
+  </div>
+
+  <footer class="small-print note" id="small-print">
+    <p>You are receiving this because you have a regular visit plan with Fennel &amp; Fig. <a href="https://example.com/email-preferences">Choose which emails you get</a>.</p>
+    <p>Fennel &amp; Fig Garden Studio, 58 Orchard Lane, Asheville, NC 28801 · <a href="mailto:lucia@example.com">lucia@example.com</a></p>
+  </footer>
+
+</main>
+
+</body>
+</html>

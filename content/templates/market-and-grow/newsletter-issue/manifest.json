@@ -1,0 +1,10 @@
+{
+  "title": "Newsletter issue",
+  "slug": "template-newsletter-issue",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "silverpoint",
+  "description": "For subscribers who asked to hear from you: one issue of a newsletter as a web page, with a masthead, a lead story, two shorter items, one number worth knowing and a sign-off, and an email-safe copy on request."
+}

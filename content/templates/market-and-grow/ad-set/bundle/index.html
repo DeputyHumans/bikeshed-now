@@ -1,0 +1,343 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oriel, 3 months free: ad set</title>
+<meta name="description" content="For whoever buys ads for one offer: the offer and one action at seven sizes, from a square feed post to a phone banner, with the words, terms and landing page in one place.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ol, ul, dl, dd { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The page around the artboards: the offer's words in one place, and where each size goes */
+  .notes { max-width: 62rem; margin: 0 auto; padding: var(--spacing-xl) var(--spacing-lg) var(--spacing-lg); }
+  .kicker { font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); color: var(--color-primary); }
+  .notes h1 {
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-sm);
+    letter-spacing: var(--tracking-display-sm);
+    text-transform: var(--display-case, none);
+  }
+  .lede { margin-top: var(--spacing-md); max-width: 44em; font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
+  .source { margin-top: var(--spacing-sm); max-width: 44em; color: var(--color-on-surface-variant); }
+  .notes h2 {
+    margin: var(--spacing-xl) 0 var(--spacing-sm);
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+  }
+  .words {
+    display: grid;
+    grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+    gap: var(--spacing-sm) var(--spacing-lg);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-1, none);
+  }
+  .words dt, .sizes th[scope="col"] { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .words dt { padding-top: 0.2em; }
+  .sizes { width: 100%; border-collapse: collapse; }
+  .sizes th, .sizes td { padding: var(--spacing-sm); text-align: start; vertical-align: top; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .sizes th:first-child, .sizes td:first-child { padding-inline-start: 0; }
+  .sizes thead th { border-bottom-color: var(--color-on-surface); }
+  .sizes tbody th { font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .px { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+  /* The artboards: siblings in one row, each drawn at exactly its size. Every length inside one is a
+     multiple of --u, its width over 1080, so 32 * --u is the smallest text the platforms keep legible. */
+  .boards { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spacing-lg); padding: var(--spacing-lg); overflow-x: auto; }
+  .ad {
+    --u: calc(var(--w) / 1080);
+    position: relative;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    width: var(--w);
+    height: var(--h);
+    padding: calc(var(--h) * 0.075) calc(var(--w) * 0.075);
+    overflow: hidden;
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+    font: var(--type-body-md);
+    font-size: calc(36 * var(--u));
+    line-height: 1.3;
+    letter-spacing: 0;
+  }
+  .square { --w: 1080px; --h: 1080px; }
+  /* A story keeps its top 14% and bottom 20% clear for the app's own bars and reply box */
+  .story { --w: 1080px; --h: 1920px; padding: calc(var(--h) * 0.15) calc(var(--w) * 0.075) calc(var(--h) * 0.21); }
+  .link-ad { --w: 1200px; --h: 627px; flex-direction: row; gap: calc(56 * var(--u)); align-items: stretch; }
+  .rectangle { --w: 300px; --h: 250px; }
+  .wide { --w: 728px; --h: 90px; flex-direction: row; align-items: center; gap: calc(40 * var(--u)); padding: calc(var(--h) * 0.08) calc(var(--w) * 0.06); }
+  .tall { --w: 160px; --h: 600px; }
+  .phone { --w: 320px; --h: 50px; flex-direction: row; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); padding: calc(var(--h) * 0.1) calc(var(--w) * 0.06); }
+
+  /* The mark: the design's logo beside the name, on the brand ground */
+  .mark { display: flex; align-items: center; gap: calc(20 * var(--u)); font: var(--type-headline-md); font-size: calc(var(--name, 44) * var(--u)); line-height: 1; letter-spacing: var(--tracking-headline-md); }
+  .logo { flex: none; width: calc(var(--logo-size, 72) * var(--u)); height: calc(var(--logo-size, 72) * var(--u)); background: var(--logo-on-primary, var(--logo, none)) center / contain no-repeat; }
+  @container style(--logo: none) {
+    .logo { display: none; }
+  }
+
+  .headline { font: var(--type-display-sm); font-size: calc(var(--size, 76) * var(--u)); line-height: 1.1; letter-spacing: var(--tracking-display-sm); text-transform: var(--display-case, none); }
+  .offer {
+    font: var(--type-display-lg);
+    font-size: calc(var(--size, 120) * var(--u));
+    line-height: 1.05;
+    letter-spacing: var(--tracking-display-lg);
+    font-variant-numeric: lining-nums proportional-nums;
+    text-transform: var(--display-case, none);
+    text-shadow: var(--glow, none);
+  }
+  .for { font: var(--type-title-lg); font-size: calc(var(--for, 40) * var(--u)); line-height: 1.2; }
+  /* The action: the one thing to do, named; drawn in the band's two colours swapped, so it holds in either scheme */
+  .action {
+    align-self: flex-start;
+    flex: none;
+    padding: calc(var(--pad, 22) * var(--u)) calc(var(--pad, 22) * 1.8 * var(--u));
+    border-radius: min(var(--radius-md), 0.3em);
+    background: var(--color-on-band);
+    color: var(--color-band);
+    font: var(--type-label-lg);
+    font-size: calc(var(--act, 40) * var(--u));
+    line-height: 1.1;
+    letter-spacing: var(--tracking-label-lg);
+    white-space: nowrap;
+  }
+  .terms { font: var(--type-body-sm); font-size: calc(32 * var(--u)); line-height: 1.35; }
+  .push { margin-top: auto; }
+
+  /* The week drawn as a rota: seven days, each shift a bar */
+  .rota { display: block; width: 100%; height: auto; }
+  .rota text { font: var(--type-label-lg); font-size: 34px; fill: currentColor; text-anchor: middle; }
+  .rota .shift { fill: currentColor; }
+  .rota .s1 { fill-opacity: 0.92; }
+  .rota .s2 { fill-opacity: 0.6; }
+  .rota .s3 { fill-opacity: 0.34; }
+  .rota .lane { fill: currentColor; fill-opacity: 0.08; }
+
+  /* Square, 1080 x 1080 */
+  .square .headline { margin-top: calc(56 * var(--u)); }
+  .square .rota { margin-top: calc(40 * var(--u)); }
+  .square .offer { --size: 112; margin-top: calc(40 * var(--u)); }
+  .square .action { margin-top: calc(36 * var(--u)); }
+  .square .terms { margin-top: calc(28 * var(--u)); }
+
+  /* Story, 1080 x 1920 */
+  .story .headline { --size: 92; margin-top: calc(64 * var(--u)); }
+  .story .rota { margin-top: calc(64 * var(--u)); }
+  .story .offer { --size: 124; margin-top: calc(64 * var(--u)); }
+  .story .action { --act: 44; margin-top: calc(48 * var(--u)); }
+  .story .terms { margin-top: calc(32 * var(--u)); }
+
+  /* Link ad, 1200 x 627: the platform sets its own headline and link under it */
+  .link-ad .copy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .link-ad .mark { --name: 36; --logo-size: 56; }
+  .link-ad .offer { --size: 80; margin-top: auto; }
+  .link-ad .headline { --size: 40; margin-top: calc(16 * var(--u)); }
+  .link-ad .action { --act: 32; --pad: 18; margin-top: calc(32 * var(--u)); }
+  .link-ad .art { flex: none; display: flex; align-items: center; }
+  /* Beside the words, the week stands upright: a day to a row, so its letters stay as large as the words */
+  .link-ad .rota-week { width: auto; height: 92%; }
+  .rota-week text { font-size: 44px; }
+
+  /* Rectangle, 300 x 250 */
+  .rectangle .mark { --name: 72; --logo-size: 100; }
+  .rectangle .for { --for: 62; margin-top: auto; }
+  .rectangle .offer { --size: 112; margin-top: calc(8 * var(--u)); }
+  .rectangle .action { --act: 58; --pad: 26; margin-top: calc(48 * var(--u)); }
+
+  /* Wide banner, 728 x 90 */
+  .wide .mark { --name: 44; --logo-size: 64; flex: none; }
+  .wide .say { flex: 1; min-width: 0; }
+  .wide .for { --for: 33; }
+  .wide .offer { --size: 46; }
+  .wide .action { --act: 33; --pad: 16; align-self: center; }
+
+  /* Tall banner, 160 x 600 */
+  .tall { align-items: flex-start; }
+  .tall .mark { --name: 150; --logo-size: 200; flex-direction: column; align-items: flex-start; gap: calc(40 * var(--u)); }
+  .tall .for { --for: 118; margin-top: auto; }
+  .tall .offer { --size: 196; margin-top: calc(30 * var(--u)); }
+  .tall .action { --act: 104; --pad: 46; margin-top: calc(160 * var(--u)); }
+
+  /* Phone banner, 320 x 50: the name, the offer, the action */
+  .phone .mark { --name: 56; }
+  .phone .offer { --size: 56; flex: 1; text-shadow: none; }
+  .phone .action { --act: 46; --pad: 16; align-self: center; }
+
+  /* Narrow screens: the notes reflow; the artboards keep their size and scroll in their row */
+  @media screen and (max-width: 720px) {
+    .notes { padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md); }
+    .words { grid-template-columns: minmax(0, 1fr); padding: var(--spacing-md); }
+    .words dd + dt { margin-top: var(--spacing-xs); }
+    .sizes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .sizes, .sizes tbody, .sizes tr, .sizes th, .sizes td { display: block; }
+    .sizes tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .sizes th, .sizes td, .sizes th:first-child, .sizes td:first-child { padding: 0; border: 0; }
+    .boards { padding: var(--spacing-md); }
+  }
+
+  /* Paper: each artboard alone on a page of its own size, whole; the notes stay on screen */
+  @page square { size: 1080px 1080px; margin: 0; }
+  @page story { size: 1080px 1920px; margin: 0; }
+  @page link-ad { size: 1200px 627px; margin: 0; }
+  @page rectangle { size: 300px 250px; margin: 0; }
+  @page wide { size: 728px 90px; margin: 0; }
+  @page tall { size: 160px 600px; margin: 0; }
+  @page phone { size: 320px 50px; margin: 0; }
+  @media print {
+    body { background: none; }
+    .notes { display: none; }
+    .boards { display: block; padding: 0; overflow: visible; }
+    .ad { break-inside: avoid; break-after: page; }
+    .ad:last-child { break-after: auto; }
+    .square { page: square; }
+    .story { page: story; }
+    .link-ad { page: link-ad; }
+    .rectangle { page: rectangle; }
+    .wide { page: wide; }
+    .tall { page: tall; }
+    .phone { page: phone; }
+  }
+</style>
+</head>
+<body>
+
+<header class="notes" id="notes">
+  <p class="kicker">Ad set · December 14 to January 31</p>
+  <h1>Oriel: staff rotas, 3 months free</h1>
+  <p class="lede">One offer for cafés and restaurants, drawn at the seven sizes the ad platforms take. Each image says one thing and asks for one action. Download them all from ⋮ → Download images; each file is named with its size.</p>
+  <p class="source">For Rohan Mehta and Ana Lucía Paredes to approve by Thursday, December 10, 2026. The ads run from Monday, December 14, 2026 to Sunday, January 31, 2027. The offer and its terms are from Oriel's pricing page as it stood on December 1, 2026.</p>
+
+  <h2 id="the-words">The words</h2>
+  <dl class="words">
+    <dt>Headline</dt><dd>The week's rota, on every phone</dd>
+    <dt>Offer</dt><dd>3 months free; on the banners, which have no room for the headline, Staff rotas, 3 months free</dd>
+    <dt>Action</dt><dd>Start your 3 free months; on the banners, Start free</dd>
+    <dt>Terms</dt><dd>New café and restaurant accounts that sign up by January 31, 2027. Then $24 a month for each location. On the banners, where they do not fit, the terms are in the ad's own text and at the top of the landing page.</dd>
+    <dt>Landing page</dt><dd>oriel.example.com/cafes, with the size at the end, such as oriel.example.com/cafes?ad=300x250, so sign-ups can be counted by size</dd>
+    <dt>Alt text</dt><dd>Oriel: staff rotas for cafés and restaurants, 3 months free. Start free.</dd>
+  </dl>
+
+  <h2 id="where">Where each one goes</h2>
+  <table class="sizes">
+    <thead>
+      <tr><th scope="col">Image</th><th scope="col">Size</th><th scope="col">Where</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">Square</th><td class="px">1080 × 1080</td><td>The feed of a photo app and of a social network.</td></tr>
+      <tr><th scope="row">Story</th><td class="px">1080 × 1920</td><td>Between stories in a photo app; its top and bottom are left for the app's own bars.</td></tr>
+      <tr><th scope="row">Link ad</th><td class="px">1200 × 627</td><td>A professional network's feed, above the headline and link the platform adds.</td></tr>
+      <tr><th scope="row">Rectangle</th><td class="px">300 × 250</td><td>Display networks, inside articles and in sidebars.</td></tr>
+      <tr><th scope="row">Wide banner</th><td class="px">728 × 90</td><td>Display networks, across the top of a page on a computer.</td></tr>
+      <tr><th scope="row">Tall banner</th><td class="px">160 × 600</td><td>Display networks, in the side column of a page on a computer.</td></tr>
+      <tr><th scope="row">Phone banner</th><td class="px">320 × 50</td><td>Display networks, at the top or bottom of a page or an app on a phone.</td></tr>
+    </tbody>
+  </table>
+</header>
+
+<main class="boards" aria-label="Artboards">
+
+  <section class="ad square" id="square" data-artboard="1080x1080" data-title="Square">
+    <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
+    <h2 class="headline">The week’s rota, on every phone</h2>
+    <svg class="rota" viewBox="0 0 918 220" role="img" aria-label="A week's rota: seven days, each with its shifts">
+      <g><text x="66" y="34">M</text><text x="197" y="34">T</text><text x="328" y="34">W</text><text x="459" y="34">T</text><text x="590" y="34">F</text><text x="721" y="34">S</text><text x="852" y="34">S</text></g>
+      <rect class="lane" x="10" y="56" width="898" height="164" rx="12"/>
+      <rect class="shift s1" x="20" y="70" width="92" height="40" rx="8"/><rect class="shift s2" x="20" y="120" width="92" height="40" rx="8"/>
+      <rect class="shift s1" x="151" y="70" width="92" height="40" rx="8"/><rect class="shift s3" x="151" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s2" x="282" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="282" y="120" width="92" height="40" rx="8"/>
+      <rect class="shift s1" x="413" y="120" width="92" height="40" rx="8"/><rect class="shift s3" x="413" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s1" x="544" y="70" width="92" height="40" rx="8"/><rect class="shift s2" x="544" y="120" width="92" height="40" rx="8"/><rect class="shift s1" x="544" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s2" x="675" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="675" y="120" width="92" height="40" rx="8"/><rect class="shift s1" x="675" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s3" x="806" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="806" y="120" width="92" height="40" rx="8"/>
+    </svg>
+    <p class="offer">3 months free</p>
+    <p class="action">Start your 3 free months</p>
+    <p class="terms push">New café and restaurant accounts that sign up by January 31, 2027. Then $24 a month for each location.</p>
+  </section>
+
+  <section class="ad story" id="story" data-artboard="1080x1920" data-title="Story">
+    <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
+    <h2 class="headline">The week’s rota, on every phone</h2>
+    <svg class="rota" viewBox="0 0 918 220" role="img" aria-label="A week's rota: seven days, each with its shifts">
+      <g><text x="66" y="34">M</text><text x="197" y="34">T</text><text x="328" y="34">W</text><text x="459" y="34">T</text><text x="590" y="34">F</text><text x="721" y="34">S</text><text x="852" y="34">S</text></g>
+      <rect class="lane" x="10" y="56" width="898" height="164" rx="12"/>
+      <rect class="shift s1" x="20" y="70" width="92" height="40" rx="8"/><rect class="shift s2" x="20" y="120" width="92" height="40" rx="8"/>
+      <rect class="shift s1" x="151" y="70" width="92" height="40" rx="8"/><rect class="shift s3" x="151" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s2" x="282" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="282" y="120" width="92" height="40" rx="8"/>
+      <rect class="shift s1" x="413" y="120" width="92" height="40" rx="8"/><rect class="shift s3" x="413" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s1" x="544" y="70" width="92" height="40" rx="8"/><rect class="shift s2" x="544" y="120" width="92" height="40" rx="8"/><rect class="shift s1" x="544" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s2" x="675" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="675" y="120" width="92" height="40" rx="8"/><rect class="shift s1" x="675" y="170" width="92" height="40" rx="8"/>
+      <rect class="shift s3" x="806" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="806" y="120" width="92" height="40" rx="8"/>
+    </svg>
+    <p class="offer">3 months free</p>
+    <p class="for">For cafés and restaurants</p>
+    <p class="action">Start your 3 free months</p>
+    <p class="terms push">New café and restaurant accounts that sign up by January 31, 2027. Then $24 a month for each location.</p>
+  </section>
+
+  <section class="ad link-ad" id="link-ad" data-artboard="1200x627" data-title="Link ad">
+    <div class="copy">
+      <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
+      <p class="offer">3 months free</p>
+      <h2 class="headline">The week’s rota, on every phone</h2>
+      <p class="action">Start your 3 free months</p>
+    </div>
+    <div class="art">
+      <svg class="rota rota-week" viewBox="0 0 460 496" role="img" aria-label="A week's rota: seven days, each with its shifts">
+        <text x="24" y="53">M</text><rect class="lane" x="60" y="10" width="392" height="56" rx="10"/><rect class="shift s1" x="90" y="20" width="160" height="36" rx="8"/><rect class="shift s2" x="275" y="20" width="119" height="36" rx="8"/>
+        <text x="24" y="123">T</text><rect class="lane" x="60" y="80" width="392" height="56" rx="10"/><rect class="shift s1" x="90" y="90" width="160" height="36" rx="8"/>
+        <text x="24" y="193">W</text><rect class="lane" x="60" y="150" width="392" height="56" rx="10"/><rect class="shift s2" x="132" y="160" width="119" height="36" rx="8"/><rect class="shift s1" x="261" y="160" width="133" height="36" rx="8"/>
+        <text x="24" y="263">T</text><rect class="lane" x="60" y="220" width="392" height="56" rx="10"/><rect class="shift s1" x="172" y="230" width="160" height="36" rx="8"/>
+        <text x="24" y="333">F</text><rect class="lane" x="60" y="290" width="392" height="56" rx="10"/><rect class="shift s1" x="90" y="300" width="140" height="36" rx="8"/><rect class="shift s2" x="240" y="300" width="174" height="36" rx="8"/>
+        <text x="24" y="403">S</text><rect class="lane" x="60" y="360" width="392" height="56" rx="10"/><rect class="shift s1" x="111" y="370" width="160" height="36" rx="8"/><rect class="shift s1" x="281" y="370" width="133" height="36" rx="8"/>
+        <text x="24" y="473">S</text><rect class="lane" x="60" y="430" width="392" height="56" rx="10"/><rect class="shift s3" x="132" y="440" width="160" height="36" rx="8"/>
+      </svg>
+    </div>
+  </section>
+
+  <section class="ad rectangle" id="rectangle" data-artboard="300x250" data-title="Rectangle">
+    <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
+    <p class="for">Staff rotas,</p>
+    <p class="offer">3 months free</p>
+    <p class="action">Start free</p>
+  </section>
+
+  <section class="ad wide" id="wide-banner" data-artboard="728x90" data-title="Wide banner">
+    <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
+    <div class="say">
+      <p class="for">Staff rotas,</p>
+      <p class="offer">3 months free</p>
+    </div>
+    <p class="action">Start free</p>
+  </section>
+
+  <section class="ad tall" id="tall-banner" data-artboard="160x600" data-title="Tall banner">
+    <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
+    <p class="for">Staff rotas,</p>
+    <p class="offer">3 months free</p>
+    <p class="action">Start free</p>
+  </section>
+
+  <section class="ad phone" id="phone-banner" data-artboard="320x50" data-title="Phone banner">
+    <div class="mark">Oriel</div>
+    <p class="offer">3 months free</p>
+    <p class="action">Start free</p>
+  </section>
+
+</main>
+</body>
+</html>

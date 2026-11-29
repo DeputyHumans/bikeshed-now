@@ -1,0 +1,133 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Okonkwo &amp; Lind opens a second workshop and will train 12 paid apprentices a year</title>
+<meta name="description" content="For editors and reporters deciding whether there is a story: a dateline, a headline and summary, the facts in order of importance, a quote slot, About and a media contact, on one page.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, p, dl, dd, address { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+  p { text-wrap: pretty; }
+
+  /* The sheet: a page on a backdrop on screen, the page itself on paper. Its padding is the margin. */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.75in 0.9in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  /* The letterhead: the mark and the name, over the design's hairline */
+  #letterhead { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--spacing-md); padding-bottom: var(--spacing-sm); border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary); }
+  .from { display: flex; align-items: center; gap: var(--spacing-sm); }
+  .brand-logo { display: block; flex: none; width: 2.5rem; height: 2.5rem; background: var(--logo, none) left center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .company { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); color: var(--color-primary); }
+  .kind { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+
+  .release { margin-top: var(--spacing-md); font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  h1 { margin-top: var(--spacing-sm); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); }
+  .summary { margin-top: var(--spacing-sm); font: var(--type-body-lg); font-style: italic; letter-spacing: var(--tracking-body-lg); color: var(--color-on-surface-variant); }
+
+  #story { margin-top: var(--spacing-md); }
+  #story p + p { margin-top: var(--spacing-sm); }
+  .dateline { font-weight: var(--font-weight-title-sm); }
+  /* The quote is the person's, in their words and approved by them; until then, a framed slot */
+  .quote-slot { padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-primary); background: var(--color-surface-variant); color: var(--color-on-surface-variant); font-style: italic; }
+  .end { margin-top: var(--spacing-md); text-align: center; font: var(--type-label-lg); letter-spacing: 0.3em; color: var(--color-on-surface-variant); }
+
+  /* About, and who to call: under a fine rule, set smaller */
+  #notes { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--spacing-lg); margin-top: var(--spacing-md); padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  #notes h2 { margin-bottom: var(--spacing-xs); font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); color: var(--color-primary); }
+  #notes p + p { margin-top: var(--spacing-xs); }
+  address { font-style: normal; }
+  .nowrap { white-space: nowrap; }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 600px) {
+    #letterhead { flex-direction: column; align-items: flex-start; gap: var(--spacing-xs); }
+    h1 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+    #notes { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+  }
+
+  /* Paper: one sheet, type a step down; a link shows where it goes */
+  @media print {
+    body { background: none; }
+    .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); padding: 0.7in 0.85in; background: none; box-shadow: none; }
+    h1 { font: var(--type-headline-md); }
+    .summary { font: var(--type-body-md); font-style: italic; }
+    #story p + p { margin-top: 0.5em; }
+    a { color: inherit; text-decoration: none; }
+    h1, h2 { break-after: avoid; }
+    .quote-slot, #notes > div { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="letterhead">
+    <div class="from"><span class="brand-logo" role="img" aria-label="Okonkwo &amp; Lind logo"></span><span class="company">Okonkwo &amp; Lind</span></div>
+    <span class="kind">News release</span>
+  </header>
+
+  <p class="release" id="release">For immediate release</p>
+  <h1 id="headline">Okonkwo &amp; Lind opens a second workshop and will train 12 paid apprentices a year</h1>
+  <p class="summary" id="summary">The Grand Rapids furniture maker's new workshop on Millrace Avenue opens on Monday, March 1, 2027, and adds 22 jobs. Its paid two-year apprenticeship takes 12 people a year, starting in April; applications are open now.</p>
+
+  <section id="story" aria-label="The story">
+    <p><span class="dateline">GRAND RAPIDS, Mich., February 3, 2027 –</span> Okonkwo &amp; Lind, which makes solid-wood tables, desks and chairs to order, will open a second workshop on Monday, March 1, 2027, at 410 Millrace Avenue SW. The 18,000-square-foot building adds 22 jobs, among them the first 12 apprentices, bringing the company to 70 people.</p>
+    <p>The two-year apprenticeship starts on Monday, April 5, 2027. Apprentices are paid $19.50 an hour from their first day, rising to $24.00 an hour in their second year, and work on customers' orders beside a senior maker. No experience is needed; applicants must be 18 or older. Applications close on Friday, March 5, at okonkwolind.example.com/apprentices.</p>
+    <p>The building, a former bus depot, cost $3.4 million to buy and refit, paid from the company's own earnings and a bank loan. Tables and desks move to the new workshop, which doubles the space for them; the original workshop on 28th Street keeps making chairs.</p>
+    <p class="quote-slot" id="quote">[Quote from Ngozi Okonkwo, co-founder: why a second workshop, and why apprentices. In her own words, approved by her before release.]</p>
+    <p>The public can see the new workshop at an open day on Saturday, March 6, 2027, from 10 am to 3 pm. Entry is free.</p>
+  </section>
+
+  <p class="end" aria-label="End of release">###</p>
+
+  <footer id="notes">
+    <div id="about">
+      <h2>About Okonkwo &amp; Lind</h2>
+      <p>Okonkwo &amp; Lind makes solid-wood tables, desks and chairs to order in Grand Rapids, Michigan, and sells them directly to customers across the US. Ngozi Okonkwo and Henrik Lind founded the company in 2012. It employs 48 people today. okonkwolind.example.com</p>
+    </div>
+    <div id="media-contact">
+      <h2>Media contact</h2>
+      <address>
+        Farah Haddad, communications<br>
+        <a href="mailto:press@example.com">press@example.com</a><br>
+        <span class="nowrap">(555) 010-0177</span>
+      </address>
+      <p>Photos for editors: [Photo: the new workshop floor, with its photographer's credit] at okonkwolind.example.com/press</p>
+    </div>
+  </footer>
+
+</main>
+</body>
+</html>

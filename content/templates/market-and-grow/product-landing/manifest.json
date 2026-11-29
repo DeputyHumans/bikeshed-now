@@ -1,0 +1,10 @@
+{
+  "title": "Product landing page",
+  "slug": "template-product-landing",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "nightglow",
+  "description": "For people deciding whether a piece of software is for them: the problem in their words, what it does, how it fits their day, the whole price, one next step and straight answers."
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Event page",
+  "slug": "template-event-page",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For people deciding whether to attend a webinar or event: what they will learn, the agenda with times, the speakers, the date in their own time zone, and how to register."
+}

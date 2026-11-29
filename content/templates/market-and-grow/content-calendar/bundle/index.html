@@ -1,0 +1,288 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content calendar: January 2027</title>
+<meta name="description" content="For the team that publishes a month of content: every piece by date, channel, owner and status, the theme of each week, and what is cut down and reused where.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, dl, dd, ol, ul, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* Sheets: pages on a backdrop on screen, the pages themselves on paper. The padding is the margin. */
+  .sheets { padding: var(--spacing-lg) 0; }
+  .sheet {
+    position: relative;
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: 0 auto;
+    padding: 0.6in 0.65in 0.9in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .sheet + .sheet { margin-top: var(--spacing-lg); }
+  .page-foot {
+    position: absolute;
+    inset-inline: 0.65in;
+    bottom: 0.45in;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* The cover strip: the design's grid along the top of the first sheet, above the words, never under them */
+  .grid-strip { height: 0.5in; margin: -0.6in -0.65in var(--spacing-md); background: var(--pattern, none) top left / auto repeat-x; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  @container style(--pattern: none) {
+    .grid-strip { height: 0.2in; background: var(--gradient-brand, var(--color-band)); border: 0; }
+  }
+
+  .masthead { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--spacing-md); }
+  .brand-logo { display: block; flex: none; width: 8rem; height: 2rem; background: var(--logo, none) right center / contain no-repeat; }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .kicker { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); }
+  h1 { margin-top: var(--spacing-xs); font: var(--type-display-md); letter-spacing: var(--tracking-display-md); text-transform: var(--display-case, none); }
+  .sub { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
+  .scale { display: block; width: 14rem; height: 1rem; margin-top: var(--spacing-sm); background: var(--ornament, none) left center / contain no-repeat; }
+  @container style(--ornament: none) {
+    .scale { height: 0; }
+  }
+  .facts { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--spacing-xs) var(--spacing-lg); margin-top: var(--spacing-md); padding: var(--spacing-sm) 0; border-block: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .facts dt { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .facts dd { margin-top: 2px; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); font-variant-numeric: lining-nums tabular-nums; }
+
+  section { margin-top: var(--spacing-lg); }
+  .sheet > section:first-child { margin-top: 0; }
+  h2 { margin-bottom: var(--spacing-sm); font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); text-transform: var(--display-case, none); }
+  .note { margin-top: var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* Weeks: a theme each, with the piece everything else that week is cut from */
+  .weeks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-md); padding: 0; list-style: none; }
+  .weeks li { padding-top: var(--spacing-sm); border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary); }
+  .weeks .when { display: block; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .weeks .theme { display: block; margin-top: var(--spacing-xs); font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .weeks .why { display: block; margin-top: var(--spacing-xs); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  /* The calendar: one row a piece, a rule above each new week */
+  table { width: 100%; border-collapse: collapse; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  th, td { padding: var(--spacing-xs) var(--spacing-sm); text-align: start; vertical-align: top; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  th:first-child, td:first-child { padding-inline-start: 0; }
+  th:last-child, td:last-child { padding-inline-end: 0; }
+  thead th { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  tr.week-start > * { border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .date { white-space: nowrap; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); font-variant-numeric: lining-nums tabular-nums; }
+  .id { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); white-space: nowrap; }
+  .from { color: var(--color-on-surface-variant); }
+  .owner, .c-channel { white-space: nowrap; }
+  /* Status is a word first; the mark beside it only repeats it */
+  .status { white-space: nowrap; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
+  .status::before { content: ""; display: inline-block; width: 0.6em; height: 0.6em; margin-inline-end: 0.4em; border: 1.5px solid currentColor; border-radius: var(--radius-full); vertical-align: 0.05em; }
+  .status.ready { color: var(--color-primary); }
+  .status.ready::before { background: currentColor; }
+  .status.review::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .status.drafting::before { background: linear-gradient(90deg, currentColor 25%, transparent 25%); }
+  .status.not-started { color: var(--color-on-surface-variant); }
+  .status.published { color: var(--color-primary); }
+  .status.published::before { border-radius: 0; background: currentColor; }
+
+  /* Reuse: each source piece across the channels it is cut down for */
+  .reuse td, .reuse th[scope="row"] { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .reuse th[scope="row"] { font-weight: var(--font-weight-title-sm); }
+  .none { color: var(--color-on-surface-variant); }
+
+  .list { padding-inline-start: 1.2em; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .list li + li { margin-top: var(--spacing-xs); }
+  .key { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--spacing-xs) var(--spacing-md); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+
+  /* Narrower than the sheet: plain full-width cards, no page footers */
+  @media screen and (max-width: 8.9in) {
+    .sheets { padding: 0; }
+    .sheet { width: auto; min-height: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+    .sheet + .sheet { margin-top: var(--spacing-xs); }
+    .grid-strip { margin: calc(-1 * var(--spacing-lg)) calc(-1 * var(--spacing-md)) var(--spacing-md); }
+    .page-foot { display: none; }
+  }
+  @media screen and (max-width: 720px) {
+    .weeks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .facts div:last-child { grid-column: 1 / -1; }
+    .masthead { flex-direction: column-reverse; }
+    .brand-logo { background-position: left center; }
+    /* Each piece stacks: date and status on one line, the piece, then channel and owner */
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .stack, .stack tbody { display: block; }
+    .stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--spacing-sm); padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .stack tr.week-start { border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+    .stack td, .stack th, .stack td:first-child, .stack td:last-child, .stack tr.week-start > * { padding: 0; border: 0; }
+    .stack .c-piece { grid-column: 1 / -1; grid-row: 2; }
+    .stack .c-channel { grid-row: 3; }
+    .stack .c-owner { grid-row: 3; text-align: end; }
+    .stack .c-status { grid-row: 1; grid-column: 2; }
+    .reuse thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .reuse, .reuse tbody, .reuse tr, .reuse th, .reuse td { display: block; }
+    .reuse tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .reuse th, .reuse td, .reuse td:first-child, .reuse td:last-child { padding: 0; border: 0; }
+    .reuse td[data-label]::before { content: attr(data-label) ": "; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  }
+  @media screen and (max-width: 420px) {
+    .weeks { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* Paper: each sheet is a page; rows stay whole and the table's head repeats */
+  @media print {
+    body { background: none; }
+    .sheets { padding: 0; }
+    .sheet { margin: 0; min-height: calc(var(--page-height) - 0.02in); padding: 0.55in 0.6in 0.85in; background: none; box-shadow: none; }
+    .sheet + .sheet { margin-top: 0; }
+    .grid-strip { margin: -0.55in -0.6in var(--spacing-sm); height: 0.3in; }
+    section { margin-top: var(--spacing-md); }
+    .facts { margin-top: var(--spacing-sm); padding: var(--spacing-xs) 0; }
+    .scale { margin-top: var(--spacing-xs); }
+    h2 { margin-bottom: var(--spacing-xs); }
+    .page-foot { inset-inline: 0.6in; bottom: 0.4in; }
+    table, .list, .key, .weeks .why { font-size: max(var(--text-body-sm), 8.5pt); }
+    th, td { padding-block: 0.2em; line-height: var(--leading-label-md); }
+    a { color: inherit; text-decoration: none; }
+    h2 { break-after: avoid; }
+    tr, .weeks li { break-inside: avoid; }
+    thead { display: table-header-group; }
+  }
+</style>
+</head>
+<body>
+<main class="sheets">
+
+  <div class="sheet" id="sheet-1">
+    <div class="grid-strip" aria-hidden="true"></div>
+    <header id="calendar-header">
+      <div class="masthead">
+        <div>
+          <p class="kicker">Content calendar · Fathomline</p>
+          <h1>January 2027</h1>
+          <p class="sub">Six channels: the blog, the newsletter, our page on a professional network (Network), our channel on a video site (Video), a developer forum (Forum) and the docs.</p>
+        </div>
+        <span class="brand-logo" role="img" aria-label="Fathomline logo"></span>
+      </div>
+      <span class="scale" aria-hidden="true"></span>
+      <dl class="facts">
+        <div><dt>Owner</dt><dd>Priya Raman</dd></div>
+        <div><dt>Updated</dt><dd>Fri, Dec 4, 2026</dd></div>
+        <div><dt>19 pieces</dt><dd>1 scheduled · 2 in review · 4 drafting · 12 not started</dd></div>
+      </dl>
+    </header>
+
+    <section id="themes">
+      <h2>The weeks</h2>
+      <ol class="weeks">
+        <li><span class="when">Jan 4 to 8</span><span class="theme">Alerts worth waking up for</span><span class="why">Teams come back to the alerts that paged them over the holidays. From B1.</span></li>
+        <li><span class="when">Jan 11 to 15</span><span class="theme">On-call people can live with</span><span class="why">January is when teams redraw their rotas. From B2.</span></li>
+        <li><span class="when">Jan 19 to 22</span><span class="theme">Status pages that answer the question</span><span class="why">Four days, after the holiday on January 18. From B3.</span></li>
+        <li><span class="when">Jan 25 to 29</span><span class="theme">Writing the incident up</span><span class="why">Ends the month on what to do after an outage. From B4.</span></li>
+      </ol>
+    </section>
+
+    <section id="calendar">
+      <h2>Every piece, by date</h2>
+      <table class="stack">
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Channel</th><th scope="col">Piece</th><th scope="col">Owner</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>
+          <tr class="week-start"><td class="date">Tue, Jan 5</td><td class="c-channel">Blog</td><td class="c-piece"><span class="id">B1</span> Cutting alert noise: the five rules we use</td><td class="owner c-owner">Priya Raman</td><td class="c-status"><span class="status review">In review</span></td></tr>
+          <tr><td class="date">Wed, Jan 6</td><td class="c-channel">Newsletter</td><td class="c-piece"><span class="id">N1</span> January issue, led by B1</td><td class="owner c-owner">Tomasz Wróbel</td><td class="c-status"><span class="status drafting">Drafting</span></td></tr>
+          <tr><td class="date">Wed, Jan 6</td><td class="c-channel">Network</td><td class="c-piece"><span class="id">S1</span> The five rules as a carousel <span class="from">from B1</span></td><td class="owner c-owner">Aminata Diallo</td><td class="c-status"><span class="status drafting">Drafting</span></td></tr>
+          <tr><td class="date">Thu, Jan 7</td><td class="c-channel">Video</td><td class="c-piece"><span class="id">V1</span> Silence a noisy alert in 90 seconds <span class="from">from B1</span></td><td class="owner c-owner">Kenji Watanabe</td><td class="c-status"><span class="status review">In review</span></td></tr>
+          <tr><td class="date">Fri, Jan 8</td><td class="c-channel">Docs</td><td class="c-piece"><span class="id">D1</span> Alert rules page, with B1's examples</td><td class="owner c-owner">Lucía Moreno</td><td class="c-status"><span class="status ready">Scheduled</span></td></tr>
+
+          <tr class="week-start"><td class="date">Tue, Jan 12</td><td class="c-channel">Blog</td><td class="c-piece"><span class="id">B2</span> How a four-person team shares on-call</td><td class="owner c-owner">Kenji Watanabe</td><td class="c-status"><span class="status drafting">Drafting</span></td></tr>
+          <tr><td class="date">Wed, Jan 13</td><td class="c-channel">Network</td><td class="c-piece"><span class="id">S2</span> Three handover habits <span class="from">from B2</span></td><td class="owner c-owner">Aminata Diallo</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Thu, Jan 14</td><td class="c-channel">Forum</td><td class="c-piece"><span class="id">F1</span> Answer: how do you size an on-call rota? <span class="from">links B2</span></td><td class="owner c-owner">Priya Raman</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Fri, Jan 15</td><td class="c-channel">Video</td><td class="c-piece"><span class="id">V2</span> Hand over on-call in five minutes <span class="from">from B2</span></td><td class="owner c-owner">Kenji Watanabe</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+
+          <tr class="week-start"><td class="date">Tue, Jan 19</td><td class="c-channel">Blog</td><td class="c-piece"><span class="id">B3</span> What a status page should say in the first ten minutes</td><td class="owner c-owner">Lucía Moreno</td><td class="c-status"><span class="status drafting">Drafting</span></td></tr>
+          <tr><td class="date">Wed, Jan 20</td><td class="c-channel">Newsletter</td><td class="c-piece"><span class="id">N2</span> Mid-month issue, led by B3</td><td class="owner c-owner">Tomasz Wróbel</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Wed, Jan 20</td><td class="c-channel">Network</td><td class="c-piece"><span class="id">S3</span> One status update, before and after <span class="from">from B3</span></td><td class="owner c-owner">Aminata Diallo</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Thu, Jan 21</td><td class="c-channel">Docs</td><td class="c-piece"><span class="id">D2</span> Status page templates <span class="from">from B3</span></td><td class="owner c-owner">Lucía Moreno</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Fri, Jan 22</td><td class="c-channel">Video</td><td class="c-piece"><span class="id">L1</span> Live, 30 minutes: writing a status update together <span class="from">from B3</span></td><td class="owner c-owner">Priya Raman</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+
+          <tr class="week-start"><td class="date">Tue, Jan 26</td><td class="c-channel">Blog</td><td class="c-piece"><span class="id">B4</span> A postmortem in six headings</td><td class="owner c-owner">Tomasz Wróbel</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Wed, Jan 27</td><td class="c-channel">Network</td><td class="c-piece"><span class="id">S4</span> The six headings as a carousel <span class="from">from B4</span></td><td class="owner c-owner">Aminata Diallo</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Thu, Jan 28</td><td class="c-channel">Forum</td><td class="c-piece"><span class="id">F2</span> The postmortem template, shared <span class="from">from B4</span></td><td class="owner c-owner">Priya Raman</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Thu, Jan 28</td><td class="c-channel">Docs</td><td class="c-piece"><span class="id">D3</span> Postmortem template to download <span class="from">from B4</span></td><td class="owner c-owner">Lucía Moreno</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+          <tr><td class="date">Fri, Jan 29</td><td class="c-channel">Video</td><td class="c-piece"><span class="id">V3</span> The live session, cut to 12 minutes <span class="from">from L1</span></td><td class="owner c-owner">Kenji Watanabe</td><td class="c-status"><span class="status not-started">Not started</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="page-foot" aria-hidden="true"><span>Fathomline · Content calendar · January 2027</span><span>1 / 2</span></div>
+  </div>
+
+  <div class="sheet" id="sheet-2">
+    <section id="reuse">
+      <h2>What is reused where</h2>
+      <table class="reuse">
+        <thead>
+          <tr><th scope="col">Source</th><th scope="col">Newsletter</th><th scope="col">Network</th><th scope="col">Video</th><th scope="col">Forum</th><th scope="col">Docs</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><span class="id">B1</span> Alert noise</th><td data-label="Newsletter">N1, the lead</td><td data-label="Network">S1, all five rules</td><td data-label="Video">V1, rule 3 shown</td><td data-label="Forum" class="none">none</td><td data-label="Docs">D1, the examples</td></tr>
+          <tr><th scope="row"><span class="id">B2</span> On-call</th><td data-label="Newsletter">N2, a link</td><td data-label="Network">S2, three habits</td><td data-label="Video">V2, the handover</td><td data-label="Forum">F1, linked in an answer</td><td data-label="Docs" class="none">none</td></tr>
+          <tr><th scope="row"><span class="id">B3</span> Status pages</th><td data-label="Newsletter">N2, the lead</td><td data-label="Network">S3, before and after</td><td data-label="Video">L1, worked through live</td><td data-label="Forum" class="none">none</td><td data-label="Docs">D2, the templates</td></tr>
+          <tr><th scope="row"><span class="id">B4</span> Postmortems</th><td data-label="Newsletter">February issue</td><td data-label="Network">S4, six headings</td><td data-label="Video" class="none">none</td><td data-label="Forum">F2, the template</td><td data-label="Docs">D3, the download</td></tr>
+          <tr><th scope="row"><span class="id">L1</span> Live session</th><td data-label="Newsletter">N2, the invitation</td><td data-label="Network" class="none">none</td><td data-label="Video">V3, the recording cut</td><td data-label="Forum" class="none">none</td><td data-label="Docs" class="none">none</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Each source is written first and approved before anything is cut from it. A cut-down piece quotes its source and links back to it; it adds no claim the source does not make.</p>
+    </section>
+
+    <section id="dates-to-watch">
+      <h2>Dates to watch</h2>
+      <ul class="list">
+        <li><strong>Friday, January 1:</strong> New Year's Day. Nothing goes out.</li>
+        <li><strong>Monday, January 18:</strong> a public holiday in the US. Nothing goes out; week 3 starts on Tuesday.</li>
+        <li><strong>Friday, December 18, 2026:</strong> B1 and V1 approved, so all of week 1 is scheduled before the holidays.</li>
+        <li><strong>Each Thursday:</strong> next week's pieces in review by noon, or they move a week and this calendar says so.</li>
+      </ul>
+    </section>
+
+    <section id="status-key">
+      <h2>Status, in order</h2>
+      <dl class="key">
+        <dt><span class="status not-started">Not started</span></dt><dd>Has an owner and a date; no draft yet.</dd>
+        <dt><span class="status drafting">Drafting</span></dt><dd>The owner is writing or recording it.</dd>
+        <dt><span class="status review">In review</span></dt><dd>With Priya for approval.</dd>
+        <dt><span class="status ready">Scheduled</span></dt><dd>Approved and set to go out on its date.</dd>
+        <dt><span class="status published">Published</span></dt><dd>Out, with its address added to the piece.</dd>
+      </dl>
+    </section>
+
+    <div class="page-foot" aria-hidden="true"><span>Fathomline · Content calendar · January 2027</span><span>2 / 2</span></div>
+  </div>
+
+</main>
+</body>
+</html>

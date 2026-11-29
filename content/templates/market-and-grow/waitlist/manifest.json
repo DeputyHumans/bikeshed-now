@@ -1,0 +1,10 @@
+{
+  "title": "Waitlist page",
+  "slug": "template-waitlist",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For people hearing about something before it opens: one promise, what is coming and when, what joining gets them, and a sign-up form you connect to your own list."
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Press release",
+  "slug": "template-press-release",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For editors and reporters deciding whether there is a story: a dateline, a headline and summary, the facts in order of importance, a quote slot, About and a media contact, on one page."
+}

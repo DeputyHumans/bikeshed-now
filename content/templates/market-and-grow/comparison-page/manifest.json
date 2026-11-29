@@ -1,0 +1,10 @@
+{
+  "title": "Comparison page",
+  "slug": "template-comparison-page",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For people choosing between you and the other ways of getting the job done: a fair side-by-side table naming each alternative by kind, what you do not do, who each way suits, and how to take the next step."
+}

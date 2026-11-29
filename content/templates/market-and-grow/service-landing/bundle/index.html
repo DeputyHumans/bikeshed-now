@@ -1,0 +1,397 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nwankwo &amp; Valdés: grant writing for small museums</title>
+<meta name="description" content="For someone weighing whether to hire an independent consultant or a small studio: who it is for, the problem, the offer in packages with prices, how working together goes, who you are, and how to book.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
+  @page { size: letter; margin: 0.6in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* A magazine's measure: a reading column, with a wider frame for what sits beside it */
+  .wrap { width: min(100% - 2 * var(--spacing-md), 64rem); margin-inline: auto; }
+  .column { max-width: 36em; }
+  .part { padding-block: var(--spacing-xl); }
+  h2 {
+    font: var(--type-headline-lg);
+    letter-spacing: var(--tracking-headline-lg);
+    text-transform: var(--display-case, none);
+  }
+  h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .column > p + p { margin-top: var(--spacing-md); }
+  .note {
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+    color: var(--color-on-surface-variant);
+  }
+  .label {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+
+  /* The printer's ornament between parts; a design without one leaves a plain rule */
+  .ornament {
+    display: block;
+    height: 1.5rem;
+    margin-block: var(--spacing-lg);
+    background: var(--ornament, none) center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .ornament { height: 0; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  }
+
+  .brand-logo {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* The opener: the studio's name, one headline, the standfirst and the way in */
+  .opener { padding-block: calc(var(--spacing-xl) * 1.5) var(--spacing-lg); }
+  .studio { display: flex; align-items: center; gap: var(--spacing-sm); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .opener h1 {
+    max-width: 14em;
+    margin-top: var(--spacing-xl);
+    font: var(--type-display-lg);
+    letter-spacing: var(--tracking-display-lg);
+    text-transform: var(--display-case, none);
+  }
+  .standfirst {
+    max-width: 30em;
+    margin-top: var(--spacing-md);
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    font-style: italic;
+    color: var(--color-on-surface-variant);
+  }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) var(--spacing-md); margin-top: var(--spacing-lg); }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: var(--spacing-sm) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    text-decoration: none;
+  }
+  .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+  /* Who it is for: two lists, side by side, the second as honest as the first */
+  .fit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
+  .fit ul { margin-top: var(--spacing-sm); padding-inline-start: 1.1em; }
+  .fit li + li { margin-top: var(--spacing-sm); }
+  .fit .not h3 { color: var(--color-on-surface-variant); }
+
+  /* The problem, told as a story, with the magazine's initial */
+  .story h2 { margin-bottom: var(--spacing-md); }
+  .story > p:first-of-type::first-letter {
+    float: inline-start;
+    margin: 0.06em 0.08em 0 0;
+    font: var(--type-display-lg);
+    font-size: calc(var(--text-body-md) * 3.6);
+    line-height: 0.85;
+    color: var(--color-primary);
+  }
+
+  /* The offer, one package to a row, each with what it costs and what it needs */
+  .packages { margin-top: var(--spacing-lg); border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .package {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--spacing-md) var(--spacing-xl);
+    padding-block: var(--spacing-lg);
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .package h3 { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
+  .price {
+    display: block;
+    margin-top: var(--spacing-xs);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    color: var(--color-primary);
+    font-variant-numeric: lining-nums proportional-nums;
+  }
+  .package .note { display: block; margin-top: var(--spacing-xs); }
+  .package dl { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--spacing-sm) var(--spacing-md); }
+  .package dt { padding-top: 0.2em; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .terms { margin-top: var(--spacing-md); }
+
+  /* How working together goes, week by week */
+  .weeks { margin-top: var(--spacing-lg); display: grid; grid-template-columns: 8rem minmax(0, 1fr); column-gap: var(--spacing-lg); }
+  .weeks dt {
+    padding-block: var(--spacing-md);
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    color: var(--color-primary);
+  }
+  .weeks dd { padding-block: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+
+  /* Who we are: a photograph's place beside the people */
+  .who { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--spacing-xl); align-items: start; margin-top: var(--spacing-lg); }
+  .placeholder {
+    display: grid;
+    place-items: center;
+    padding: var(--spacing-lg);
+    border: 1px dashed var(--color-on-surface-variant);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-variant);
+    color: var(--color-on-surface-variant);
+    text-align: center;
+    font: var(--type-body-sm);
+    letter-spacing: var(--tracking-body-sm);
+  }
+  .portrait { aspect-ratio: 4 / 5; }
+  .who .column > p + p, .who h3 + p { margin-top: var(--spacing-sm); }
+  .who h3 + p + h3 { margin-top: var(--spacing-lg); }
+  .record { margin-top: var(--spacing-lg); }
+  .words { margin-top: var(--spacing-md); padding-block: var(--spacing-lg); font: var(--type-title-lg); font-style: italic; }
+
+  /* How to book: the band, with one action */
+  .book {
+    margin-block: var(--spacing-xl);
+    padding: var(--spacing-xl);
+    border-radius: var(--radius-md);
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .book h2 { max-width: 18em; }
+  .book p { max-width: 34em; }
+  .book p + p, .book h2 + p { margin-top: var(--spacing-sm); }
+  .book .button { background: var(--color-on-band); color: var(--color-band); }
+  .book a { color: var(--color-on-band); }
+  .book ul { margin-top: var(--spacing-sm); padding-inline-start: 1.1em; max-width: 34em; }
+
+  footer { padding-block: var(--spacing-lg); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .foot { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-lg); }
+
+  /* Motion, on screen only: the opener settles once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .opener { animation: var(--motion-enter, none); }
+  }
+
+  @media screen and (max-width: 760px) {
+    .fit, .package, .who { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+    .portrait { aspect-ratio: 3 / 2; }
+  }
+  @media screen and (max-width: 560px) {
+    .opener { padding-block: var(--spacing-lg) var(--spacing-md); }
+    .opener h1 { margin-top: var(--spacing-lg); font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .standfirst { font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); font-style: italic; }
+    h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
+    .package dl, .weeks { grid-template-columns: minmax(0, 1fr); }
+    .package dt { padding-top: 0; }
+    .package dd + dt { margin-top: var(--spacing-xs); }
+    .weeks dd { padding-top: 0; border-top: 0; }
+    .weeks dt { padding-bottom: var(--spacing-xs); }
+    .book { padding: var(--spacing-lg) var(--spacing-md); }
+    .button { width: 100%; justify-content: center; }
+  }
+
+  /* Paper: the light page; the band becomes a rule, and links show where they go */
+  @media print {
+    body { background: none; }
+    .wrap { width: auto; }
+    .opener { padding-block: 0 12pt; }
+    .opener h1 { margin-top: 24pt; font: var(--type-display-sm); }
+    .part { padding-block: 12pt; }
+    .ornament { margin-block: 12pt; }
+    .book { margin-block: 12pt; padding: 12pt 0 0; border-top: 4pt solid var(--color-band); border-radius: 0; background: none; color: var(--color-on-surface); }
+    .book a { color: var(--color-on-surface); }
+    .button, .book .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); text-decoration: underline; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; font: var(--type-body-sm); overflow-wrap: anywhere; }
+    .portrait { aspect-ratio: auto; min-height: 2.5in; }
+    h2, h3, dt { break-after: avoid; }
+    .fit > div, .package, .weeks dd, .who, .book, .placeholder { break-inside: avoid; }
+    .note, .label { font-size: max(var(--text-body-sm), 9pt); }
+  }
+</style>
+</head>
+<body>
+
+<header class="opener wrap" id="top">
+  <p class="studio"><span class="brand-logo" role="img" aria-label="Nwankwo &amp; Valdés logo"></span>Nwankwo &amp; Valdés</p>
+  <h1>We write the grant applications your museum has no one to write</h1>
+  <p class="standfirst">A two-person studio in Providence, Rhode Island, for museums, historic houses and archives with fewer than ten staff.</p>
+  <p class="act">
+    <a class="button" href="https://example.com/book-a-call">Book a 30-minute call</a>
+    <span class="note">Taking two new museums for deadlines between March and June 2027.</span>
+  </p>
+</header>
+
+<main>
+
+  <div class="wrap">
+    <span class="ornament" aria-hidden="true"></span>
+  </div>
+
+  <div class="part" id="for-you">
+    <div class="wrap">
+      <h2>Who we work with</h2>
+      <div class="fit">
+        <div>
+          <h3>We are likely a good fit if</h3>
+          <ul>
+            <li>Nobody on your staff has fundraising as their job, and the director writes applications in the evenings.</li>
+            <li>You have a project with a budget, or nearly: a roof, a collection survey, an exhibition, a schools programme.</li>
+            <li>The deadline is at least four weeks away.</li>
+          </ul>
+        </div>
+        <div class="not">
+          <h3>We are probably not right if</h3>
+          <ul>
+            <li>You need someone to find donors, run an appeal or plan a gala. We write to funders, and that is all.</li>
+            <li>You want a guarantee of an award. Nobody can give one honestly.</li>
+            <li>The deadline is under three weeks away. We will say so, and point you to the funder's own help.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="part" id="problem">
+    <div class="wrap column story">
+      <h2>Twelve pages, three letters and a budget in someone else's format</h2>
+      <p>A state humanities grant for a collection survey asks for a narrative, a work plan by quarter, a budget on the funder's own form, three letters of support and a page on how the public will benefit. The guidelines run to thirty pages, and they change a little every year.</p>
+      <p>In a museum of six people, that lands on the director, who is also the person who opens on Saturdays, answers the board and fixes the boiler. The application gets written in the last week, the budget does not quite match the narrative, and a reviewer notices.</p>
+      <p>We take the writing off the director's desk. You keep the knowledge of the collection and the say over every word; we do the drafting, the checking against the guidelines and the chasing of letters.</p>
+    </div>
+  </div>
+
+  <div class="part" id="packages">
+    <div class="wrap">
+      <h2>What we offer</h2>
+      <div class="packages">
+        <div class="package" id="review">
+          <div>
+            <h3>A draft, reviewed</h3>
+            <span class="price">$650</span>
+            <span class="note">Returned within five working days</span>
+          </div>
+          <dl>
+            <dt>What you get</dt><dd>Your own draft, read against the funder's guidelines and scoring, with tracked changes, comments on every section and a one-page list of what a reviewer will ask.</dd>
+            <dt>What we need</dt><dd>The draft, the guidelines and the deadline.</dd>
+          </dl>
+        </div>
+        <div class="package" id="one-application">
+          <div>
+            <h3>One application, written with you</h3>
+            <span class="price">$3,400</span>
+            <span class="note">About four weeks</span>
+          </div>
+          <dl>
+            <dt>What you get</dt><dd>The whole application drafted: narrative, work plan, budget and its justification, and the letters of support drafted for your partners to adapt and sign. Two rounds of your changes.</dd>
+            <dt>What we need</dt><dd>A 90-minute call, the project's numbers from whoever keeps your books, and answers to our questions within two working days.</dd>
+          </dl>
+        </div>
+        <div class="package" id="season">
+          <div>
+            <h3>A season of applications</h3>
+            <span class="price">$9,600</span>
+            <span class="note">Up to four applications over six months, $2,400 each</span>
+          </div>
+          <dl>
+            <dt>What you get</dt><dd>A calendar of the funders worth applying to this year, chosen with you, and up to four applications written as above. Each one after the first reuses what the last one built.</dd>
+            <dt>What we need</dt><dd>One person at the museum who can answer our questions, and a call each month.</dd>
+          </dl>
+        </div>
+      </div>
+      <p class="terms note">Anything else is $110 an hour, quoted before we start. Half the fee is due when we begin and half when the application goes in. We never charge a percentage of an award. Prices in US dollars, from January 1, 2027.</p>
+    </div>
+  </div>
+
+  <div class="part" id="how-it-goes">
+    <div class="wrap">
+      <h2>How one application goes</h2>
+      <dl class="weeks">
+        <dt>Week 1</dt>
+        <dd>A 90-minute call with your director and whoever knows the project best. We read the guidelines and send back a plan: what each section will say, what we still need, and who writes which letter.</dd>
+        <dt>Week 2</dt>
+        <dd>We draft the narrative and the work plan. Your bookkeeper sends the numbers, and we build the budget on the funder's form.</dd>
+        <dt>Week 3</dt>
+        <dd>You read the whole draft and mark it up. We revise, check every figure in the narrative against the budget, and chase the letters.</dd>
+        <dt>Week 4</dt>
+        <dd>A last read together, then you submit from your own account. We never submit for you: the application, the account and the relationship with the funder stay yours.</dd>
+        <dt>Afterwards</dt>
+        <dd>If it is declined, we ask the funder for the reviewers' comments and go through them with you, at no charge.</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="part" id="who-we-are">
+    <div class="wrap">
+      <h2>Who we are</h2>
+      <div class="who">
+        <figure class="placeholder portrait">
+          <figcaption>[Photo: Chidinma and Tomás at work, in natural light]</figcaption>
+        </figure>
+        <div class="column">
+          <h3>Chidinma Nwankwo</h3>
+          <p>Nine years as registrar and then director of a county historical society with a staff of five, where she wrote its applications herself. She reads guidelines the way she once read loan agreements.</p>
+          <h3>Tomás Valdés</h3>
+          <p>Twelve years editing a regional arts quarterly before he started writing for funders. He drafts, and he is the reason the budget matches the narrative.</p>
+          <p class="placeholder record">[Your record, if you choose to share it: applications written, funders, results and years, with your clients' permission]</p>
+          <p class="placeholder words">[A director's words about working with you, with their permission]</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="book" id="book">
+      <h2>Book a call about your next deadline</h2>
+      <p>Thirty minutes, free, by phone or video. Tell us the funder and the deadline, and we will tell you plainly whether we can help and what it would cost.</p>
+      <p>It helps to have ready:</p>
+      <ul>
+        <li>the funder's name and the deadline;</li>
+        <li>a sentence on the project, and its budget if you have one;</li>
+        <li>any application you have sent them before.</li>
+      </ul>
+      <p class="act">
+        <a class="button" href="https://example.com/book-a-call">Book a 30-minute call</a>
+        <a href="mailto:studio@example.com">Or write to studio@example.com</a>
+      </p>
+      <p>We answer within two working days. Phone (555) 010-0127, Tuesday to Friday.</p>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <div class="wrap foot note">
+    <span>Nwankwo &amp; Valdés LLC, 40 Wickenden Row, Providence, RI 02903</span>
+    <a href="mailto:studio@example.com">studio@example.com</a>
+    <span>(555) 010-0127</span>
+  </div>
+</footer>
+
+</body>
+</html>

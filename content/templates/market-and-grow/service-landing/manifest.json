@@ -1,0 +1,10 @@
+{
+  "title": "Service landing page",
+  "slug": "template-service-landing",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For someone weighing whether to hire an independent consultant or a small studio: who it is for, the problem, the offer in packages with prices, how working together goes, who you are, and how to book."
+}
