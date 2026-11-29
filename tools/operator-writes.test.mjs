@@ -117,6 +117,20 @@ test('operator replacement advances its live epoch, clears the captured draft an
   assert.deepEqual(store.get('public/d'), { currentVersion: 'v2', liveEpoch: current.liveEpoch, title: 'document', slug: 'd', trusted: true, entry: 'index.html', format: 'markdown', sourceEntry: 'index.md', fileCount: 2, publishedAt: null, marking: { enabled: true, label: 'Internal', footer: '' } });
 });
 
+test('a new operator document filed in a folder takes its members; an existing one is never moved', async () => {
+  const { db, store } = fakeFirestore({
+    'folders/career': { members: [owner, 'super@example.com'], editorMembers: [owner, 'super@example.com'], approverMembers: [owner, 'super@example.com'] },
+  });
+  const fresh = { ...input('new', 'new'), existed: false, baseVersion: null, folderId: 'career' };
+  await commitOperatorVersion(db, db.doc('docs/cv'), fresh, null);
+  assert.equal(store.get('docs/cv').folderId, 'career');
+  assert.deepEqual(store.get('docs/cv').approverMembers, [owner, 'super@example.com']);
+  // Publishing it again, naming another folder, leaves it where it is.
+  await commitOperatorVersion(db, db.doc('docs/cv'), { ...input('newer', 'newer'), baseVersion: 'v1', folderId: 'elsewhere' }, null);
+  assert.equal(store.get('docs/cv').folderId, 'career');
+  assert.deepEqual(store.get('docs/cv').approverMembers, [owner, 'super@example.com'], 'its members are still its own folder\'s');
+});
+
 test('an operator publish keeps the mirror a public folder gives a private document, and repoints it', async () => {
   // Built-ins live in public platform folders (SPEC §26): deleting this row
   // would take a template out of every reader's reach on its next publish.

@@ -84,7 +84,7 @@ inside this repository and are not covered by the Apache License above.
    replace it with an npm release.
 
 
-4. content/designs/*/bundle/fonts/** — the built-in designs' fonts
+4. content/designs/*/*/bundle/fonts/** — the built-in designs' fonts
    -------------------------------------------------------------------------
    Subsets of upstream typefaces released under the SIL Open Font License,
    Version 1.1, each taken from https://github.com/google/fonts at commit
@@ -115,7 +115,7 @@ inside this repository and are not covered by the Apache License above.
                                  (c) 2020-2024 The Atkinson Hyperlegible Mono
                                  Project Authors; https://github.com/googlefonts/atkinson-hyperlegible-next-mono
 
-   content/designs/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
+   content/designs/calm/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
    Sans, with its OFL.txt.
 
    Each design's fonts/OFL.txt names the exact upstream files, the changes

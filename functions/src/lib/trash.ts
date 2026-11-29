@@ -79,8 +79,8 @@ async function placeFor(db: Db, read: Parameters<Change>[1], folderId: unknown):
 
 /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
 export async function trashDocument(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string }> {
-  const { ref, data } = await load(ctx, "document", id, false);
-  if (!canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
+  const { ref, data, maintainer } = await load(ctx, "document", id, false);
+  if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a document to the Trash");
   }
   const fresh = newBatch();
@@ -98,8 +98,8 @@ export async function trashDocument(ctx: ManagementContext, id: string): Promise
 
 /** The document's owner brings it back, into its folder while that folder is still there. */
 export async function restoreDocument(ctx: ManagementContext, id: string): Promise<{ id: string; folderId: string | null }> {
-  const { ref, data } = await load(ctx, "document", id, false);
-  if (!canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
+  const { ref, data, maintainer } = await load(ctx, "document", id, false);
+  if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can restore a document");
   }
   let folderId: string | null = typeof data.folderId === "string" ? data.folderId : null;
@@ -169,8 +169,8 @@ async function walk(
  * so restoring this folder later does not bring it back.
  */
 export async function trashFolder(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string; folders: number; documents: number }> {
-  const { data } = await load(ctx, "folder", id, false);
-  if (!canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
+  const { data, maintainer } = await load(ctx, "folder", id, false);
+  if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a folder to the Trash");
   }
   // Already in the Trash: finish with its own batch. A walk that stopped part
@@ -197,8 +197,8 @@ export async function trashFolder(ctx: ManagementContext, id: string): Promise<{
  * while that is still there, otherwise to the owner's root.
  */
 export async function restoreFolder(ctx: ManagementContext, id: string): Promise<{ id: string; parentId: string | null; folders: number; documents: number }> {
-  const { data } = await load(ctx, "folder", id, false);
-  if (!canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
+  const { data, maintainer } = await load(ctx, "folder", id, false);
+  if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can restore a folder");
   }
   // Its batch while it is still in the Trash. Once it is out, whatever a

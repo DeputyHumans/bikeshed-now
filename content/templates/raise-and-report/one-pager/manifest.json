@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Raise and report",
   "design": "editorial",
   "description": "For partners and investors meeting the company for the first time: what it does, for whom, why it works, dated traction, the team, and what it is looking for, on one printed page."
 }

@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Plan and decide",
   "design": "bikeshed",
   "description": "For the team deciding: the problem, the proposal, alternatives and risks, and one question they can answer yes or no."
 }

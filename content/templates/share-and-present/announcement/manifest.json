@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Share and present",
   "design": "editorial",
   "description": "For customers or the team when something changes for them: what changes, who it affects, when, what to do, why, and where to ask."
 }

@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Career",
   "design": "classic",
   "description": "For a hiring manager, sent with the CV for one role: a one-page letter that matches the job ad's needs with evidence from the CV."
 }

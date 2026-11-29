@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Plan and decide",
   "design": "technical",
   "description": "For engineers reviewing a technical approach before it is built: goals and non-goals, the design and how it fails, rejected alternatives, rollout and rollback."
 }

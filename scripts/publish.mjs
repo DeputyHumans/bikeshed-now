@@ -25,7 +25,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import mime from "mime";
 import { parse, splitList, fail } from "./lib/args.mjs";
@@ -118,6 +118,8 @@ const USAGE = `publish.mjs — publish a bundle directory as a new version
   --entry <file>       entry file (default: manifest, else index.html/index.md)
   --title <text>       document title (default: manifest)
   --owner <email>      owning account (default: manifest)
+  --folder <folderId>  file a NEW document in this folder (the catalogue's
+                       platform folders); an existing one is never moved
   --viewers <list>     comma-separated emails and team:<id> grants
   --label <text>       version label
   --account <email>    console identity, required for a real run
@@ -139,6 +141,7 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
     dir: { type: "string" },
     entry: { type: "string" },
     owner: { type: "string" },
+    folder: { type: "string" },
     viewers: { type: "string" },
     label: { type: "string" },
     title: { type: "string" },
@@ -227,7 +230,7 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
   }
   // A template wears its default design: that design's compiled files, as it would get them applied (SPEC §26).
   if (kind === "template" && manifest.design) {
-    const designDir = join(REPO_ROOT, "content", "designs", manifest.design);
+    const designDir = designDirOf(manifest.design);
     const designManifest = JSON.parse(readFileSync(join(designDir, "manifest.json"), "utf8"));
     const { compileDesignBundle } = await loadDesignBundle();
     const made = await compileDesignBundle({ files: hashBundle(join(designDir, "bundle")).files.map((f) => ({ rel: f.rel, data: readFileSync(f.abs) })), fallbackTitle: designManifest.title });
@@ -331,12 +334,8 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
     baseVersion: before.data()?.currentVersion ?? null,
     ownerEmail, title, slug, viewers, editors,
     label: values.label ?? manifest.label,
-    ...(kind || manifest.builtin ? {
-      extra: {
-        ...(kind ? { kind } : {}),
-        ...(manifest.builtin === true ? { builtin: true, category: manifest.category ?? null } : {}),
-      },
-    } : {}),
+    ...(kind ? { extra: { kind } } : {}),
+    ...(values.folder ? { folderId: values.folder } : {}),
     version: {
       entry: storedEntry, format,
       ...(sourceEntry ? { sourceEntry } : {}),
@@ -364,6 +363,16 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
   }
   console.log(`  published ${docId} ${result.versionId} (currentVersion=${result.versionId}, ${result.existed ? "updated" : "created"}).`);
 
+}
+
+/** A built-in design's folder, wherever its category puts it: content/designs/<category>/<slug>. */
+function designDirOf(slug) {
+  const root = join(REPO_ROOT, "content", "designs");
+  for (const category of readdirSync(root)) {
+    const dir = join(root, category, slug);
+    if (existsSync(join(dir, "manifest.json"))) return dir;
+  }
+  fail(`no design "${slug}" under content/designs/<category>/`);
 }
 
 /** Pick the entry when neither a flag nor the manifest names one. */

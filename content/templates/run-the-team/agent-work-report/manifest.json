@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Run the team",
   "design": "plain",
   "description": "For the person who asked an agent to do something: what was done with its evidence, what was not and why, and the decisions left to them."
 }

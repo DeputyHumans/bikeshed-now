@@ -77,7 +77,7 @@ Bikeshed has three spaces, each with its own folders: **Documents**, **Templates
 **Look before you write.**
 
 1. Use what your person named: a template, a design or a folder.
-2. Otherwise look for a template: `list_templates` with the purpose as `query` (`bikeshed templates invoice`). Prefer your person's own and shared templates over the built-in ones; pick by description and folder. If nothing fits well, write without one rather than force a poor fit.
+2. Otherwise look for a template: `list_templates` with the purpose as `query` (`bikeshed templates invoice`). Prefer your person's own and shared templates over the built-in ones (what the Built in folders hold, every account's); pick by description and folder. If nothing fits well, write without one rather than force a poor fit.
 3. Read the template's brief before using it: its address with `.md` on the end (`get_document` gives the same), whose front matter says what to ask and what never to invent.
 4. Publish from it in one call: `publish_document` with `template`, a `title` and your page as `content` (`bikeshed publish page.html --template <id>`). Without `content` it makes a copy only your person can open, to fill in themselves and publish; their first publish is its version 1.
 5. **Which design it wears**: the one you pass as `design`, else its folder's, else the template's, else none. The result says which and why (`design.reason`: chosen, folder or template). Pass `design: "none"` for none.

@@ -177,8 +177,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     name: "list_templates",
     description:
       "Before writing a new document, look for a template, and the design system to dress it in. Lists what your person can start from: " +
-      "`yours`, `shared` with them, `usedBefore` (made something from, still readable) and `builtIn`, each with its kind (template or design), " +
-      "its description, its folder or built-in category and, for a template, its own design. Prefer your person's own and shared templates over " +
+      "`yours`, `shared` with them, `usedBefore` (made something from, still readable) and `builtIn`, what the platform's Built in folders hold, " +
+      "each with its kind (template or design), its description, its folder's path (a built-in's is like \"Built in ▸ Sell and bill\") and, for a " +
+      "template, its own design. Prefer your person's own and shared templates over " +
       "built-in ones; pick by description and folder; if nothing fits well, write without one rather than force a poor fit. Read a template's brief " +
       "with get_document before using it, then publish_document with `template`. `query` narrows every list by words in the title, description or folder.",
     inputSchema: {

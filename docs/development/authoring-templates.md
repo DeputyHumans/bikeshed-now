@@ -23,7 +23,7 @@ Check it as the server will, and look at its page:
 
 ```bash
 npm --prefix functions run build
-node tools/design-preview.mjs content/designs/classic/bundle --out /tmp/classic   # then open /tmp/classic/index.html
+node tools/design-preview.mjs content/designs/calm/classic/bundle --out /tmp/classic   # then open /tmp/classic/index.html
 ```
 
 A built-in design has no errors and no warnings, passes AA on every vocabulary pair in both schemes, and ships every font it names.
@@ -67,10 +67,12 @@ The first part stays with the template. The second becomes the `AGENTS.md` of ev
 ## The built-in catalogue
 
 ```
-content/designs/<slug>/manifest.json
-content/designs/<slug>/bundle/DESIGN.md, VOICE.md, AGENTS.md, fonts/, logo/
+content/designs/<category>/folder.json
+content/designs/<category>/<slug>/manifest.json
+content/designs/<category>/<slug>/bundle/DESIGN.md, VOICE.md, AGENTS.md, fonts/, logo/
+content/templates/<category>/folder.json
 content/templates/<category>/<slug>/manifest.json
 content/templates/<category>/<slug>/bundle/index.md | index.html, AGENTS.md
 ```
 
-A manifest is a sample's manifest (`title`, `slug`, `entry`, `owner`, `label`) plus `kind` (`"design"` or `"template"`), `builtin: true`, and for a template `category` (its folder's name, e.g. "Sell and bill") and `design` (the slug of its default design). The bar every built-in meets is in `docs/snapshots/planning/20261124-templates-and-designs.md`, "The catalogue".
+Each category is a folder of the platform tree, Templates ▸ Built in ▸ Sell and bill, named by its `folder.json` (`{"name": "Sell and bill"}`). Where an item is filed is what makes it built in (SPEC §26 "Built in", ADR 0046), so a manifest never says so: it is a sample's manifest (`title`, `slug`, `entry`, `owner`, `label`) plus `kind` (`"design"` or `"template"`) and, for a template, `design` (the slug of its default design). `check:content` refuses a category without a `folder.json`, and a manifest that still carries `builtin` or `category`. The bar every built-in meets is in `docs/snapshots/planning/20261124-templates-and-designs.md`, "The catalogue".

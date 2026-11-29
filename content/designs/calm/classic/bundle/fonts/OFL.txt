@@ -12,8 +12,8 @@ Bikeshed Classic Serif
     Changes  : subset to Basic Latin, Latin-1 Supplement, Latin Extended-A
                and common punctuation and currency; optical size pinned to 20; weight restricted to 400-700; renamed.
     Rebuild  : PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 \
-               python3 tools/build-font.py "SourceSerif4[opsz,wght].ttf" --family "Bikeshed Classic Serif" --weight 400-700 --axis opsz=20 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/classic/bundle/fonts/classic-serif.woff2
-               python3 tools/build-font.py "SourceSerif4-Italic[opsz,wght].ttf" --family "Bikeshed Classic Serif" --style Italic --weight 400-700 --axis opsz=20 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/classic/bundle/fonts/classic-serif-italic.woff2
+               python3 tools/build-font.py "SourceSerif4[opsz,wght].ttf" --family "Bikeshed Classic Serif" --weight 400-700 --axis opsz=20 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/calm/classic/bundle/fonts/classic-serif.woff2
+               python3 tools/build-font.py "SourceSerif4-Italic[opsz,wght].ttf" --family "Bikeshed Classic Serif" --style Italic --weight 400-700 --axis opsz=20 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/calm/classic/bundle/fonts/classic-serif-italic.woff2
 
 The rename is deliberate. Subsetting and restricting an axis are modifications,
 and a modified version may not carry an upstream Reserved Font Name. Where none

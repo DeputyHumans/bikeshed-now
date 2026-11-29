@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What templates and design systems a person can start from: theirs, shared with them, used before, and built in (SPEC §26).
+// What templates and design systems a person can start from: theirs, shared with them, used before, and the platform folders' (SPEC §26).
 
 import * as admin from "firebase-admin";
 import { isTrashed, isUnpublished, type DocAclData } from "./acl";
@@ -7,6 +7,7 @@ import type { Principal } from "./auth";
 import { filedIn } from "./audience";
 import { kindOf } from "./folders";
 import { loadReadAccess } from "./reach";
+import { isSuperadmin, listPlatform, type PlatformFolder } from "./platform";
 import { readThumb, type DocThumb } from "./thumbs";
 import { NO_PROOF } from "./acl";
 
@@ -18,8 +19,10 @@ export interface CatalogueItem {
   title: string;
   kind: Kind;
   description: string | null;
-  /** Its folder, as the caller may name it, or its built-in category. */
+  /** Its folder's path, as the caller may name it: "Built in ▸ Career" for a platform folder's. */
   folder: string | null;
+  /** The platform folder it is filed in, for what is listed under Built in. */
+  folderId?: string;
   /** The caller owns it. A catalogue names nobody: an owner's address is not the reader's to learn. */
   mine: boolean;
   /** A template's own design, the one a document made from it wears unless one is chosen or its folder has one. */
@@ -34,7 +37,12 @@ export interface Catalogue {
   yours: CatalogueItem[];
   shared: CatalogueItem[];
   usedBefore: CatalogueItem[];
+  /** What the platform folders hold that the caller may read (§26). */
   builtIn: CatalogueItem[];
+  /** The platform folders the caller may see, root first, of the kinds asked for. */
+  folders: PlatformFolder[];
+  /** The caller is a superadmin, who keeps the platform folders. */
+  maintains: boolean;
 }
 
 /** At most this many in each list; a person with more narrows them with `query`. */
@@ -67,8 +75,9 @@ export async function listCatalogue(
     return !!d && (kinds as string[]).includes(kindOf(d)) && !isTrashed(d) && !isUnpublished(d);
   };
 
-  const builtInSnap = await db.collection("docs").where("builtin", "==", true).get();
-  const builtIn = builtInSnap.docs.filter((s) => keep(s) && s.data().visibility === "public");
+  // Signed out, only what anyone may read: the answer is cached for everybody.
+  const platform = await listPlatform(db, caller, async (d) => (await loadReadAccess(db, d, caller, NO_PROOF)) !== null);
+  const builtIn = platform.items.filter(keep);
 
   let own: admin.firestore.DocumentSnapshot[] = [];
   let used: admin.firestore.DocumentSnapshot[] = [];
@@ -123,7 +132,12 @@ export async function listCatalogue(
     yours: section(own.filter((s) => s.data()?.ownerEmail === me), folderPath),
     shared: section(own.filter((s) => s.data()?.ownerEmail !== me), folderPath),
     usedBefore: section(used, () => null),
-    builtIn: section(builtIn, (s) => (typeof s.data()?.category === "string" ? s.data()?.category : null)),
+    builtIn: section(builtIn, (s) => platform.paths.get(String(s.data()?.folderId)) ?? null).map((i) => {
+      const folderId = builtIn.find((s) => s.id === i.id)?.data()?.folderId;
+      return typeof folderId === "string" ? { ...i, folderId } : i;
+    }),
+    folders: platform.folders.filter((f) => (kinds as string[]).includes(f.kind)),
+    maintains: isSuperadmin(caller?.emailLower),
   };
 }
 
@@ -139,7 +153,7 @@ async function bindingDesigns(db: Db, ids: string[]): Promise<Map<string, { id: 
   return out;
 }
 
-/** The built-in catalogue as Markdown, for an agent with no connection yet (`/templates.md`). */
+/** What the public platform folders hold, as Markdown, for an agent with no connection yet (`/templates.md`). */
 export function catalogueMarkdown(origin: string, builtIn: readonly CatalogueItem[]): string {
   const lines = [
     "# Templates and design systems",
@@ -151,11 +165,11 @@ export function catalogueMarkdown(origin: string, builtIn: readonly CatalogueIte
     const list = builtIn.filter((i) => i.kind === kind);
     if (!list.length) continue;
     lines.push(`## ${kind === "template" ? "Templates" : "Design systems"}`, "");
-    let category: string | null | undefined;
+    let folder: string | null | undefined;
     for (const i of list) {
-      if (i.folder !== category) {
-        category = i.folder;
-        if (category) lines.push(`### ${category}`, "");
+      if (i.folder !== folder) {
+        folder = i.folder;
+        if (folder) lines.push(`### ${folder}`, "");
       }
       lines.push(`- [${i.title}](${origin}/d/${i.id}.md) \`${i.id}\`${i.description ? `: ${i.description}` : ""}`);
     }

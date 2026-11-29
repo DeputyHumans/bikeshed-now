@@ -12,8 +12,8 @@ Bikeshed Technical Sans
     Changes  : subset to Basic Latin, Latin-1 Supplement, Latin Extended-A
                and common punctuation and currency; width pinned to 100; weight restricted to 400-600; renamed.
     Rebuild  : PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 \
-               python3 tools/build-font.py "IBMPlexSans[wdth,wght].ttf" --family "Bikeshed Technical Sans" --weight 400-600 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/technical/bundle/fonts/technical-sans.woff2
-               python3 tools/build-font.py "IBMPlexSans-Italic[wdth,wght].ttf" --family "Bikeshed Technical Sans" --style Italic --weight 400-600 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/technical/bundle/fonts/technical-sans-italic.woff2
+               python3 tools/build-font.py "IBMPlexSans[wdth,wght].ttf" --family "Bikeshed Technical Sans" --weight 400-600 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/calm/technical/bundle/fonts/technical-sans.woff2
+               python3 tools/build-font.py "IBMPlexSans-Italic[wdth,wght].ttf" --family "Bikeshed Technical Sans" --style Italic --weight 400-600 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/calm/technical/bundle/fonts/technical-sans-italic.woff2
 
 Bikeshed Technical Mono
     Upstream : IBM Plex Mono 2.3, Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
@@ -26,8 +26,8 @@ Bikeshed Technical Mono
     Changes  : subset to Basic Latin, Latin-1 Supplement, Latin Extended-A
                and common punctuation and currency; the Regular and SemiBold static faces only; renamed.
     Rebuild  : PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 \
-               python3 tools/build-font.py "IBMPlexMono-Regular.ttf" --family "Bikeshed Technical Mono" --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/technical/bundle/fonts/technical-mono.woff2
-               python3 tools/build-font.py "IBMPlexMono-SemiBold.ttf" --family "Bikeshed Technical Mono" --style SemiBold --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/technical/bundle/fonts/technical-mono-semibold.woff2
+               python3 tools/build-font.py "IBMPlexMono-Regular.ttf" --family "Bikeshed Technical Mono" --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/calm/technical/bundle/fonts/technical-mono.woff2
+               python3 tools/build-font.py "IBMPlexMono-SemiBold.ttf" --family "Bikeshed Technical Mono" --style SemiBold --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/calm/technical/bundle/fonts/technical-mono-semibold.woff2
 
 The rename is deliberate. Subsetting and restricting an axis are modifications,
 and a modified version may not carry an upstream Reserved Font Name. Where none

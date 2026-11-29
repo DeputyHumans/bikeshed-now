@@ -37,7 +37,7 @@ export async function handleTemplate(req: Request, res: Response): Promise<void>
     const catalogue = await listCatalogue(db(), caller, { kinds, query: strParam(req, "q") });
     if (caller) noStore(res);
     else res.setHeader("Cache-Control", `public, max-age=${CATALOGUE_CACHE_SECONDS}`);
-    res.status(200).json(caller ? catalogue : { builtIn: catalogue.builtIn });
+    res.status(200).json(caller ? catalogue : { builtIn: catalogue.builtIn, folders: catalogue.folders, maintains: false });
     return;
   }
 

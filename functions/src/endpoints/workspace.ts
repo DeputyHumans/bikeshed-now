@@ -27,6 +27,7 @@ import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish"
 import { compileUpload, designResult } from "../lib/design/bundle";
 import { handleDesign } from "./design";
 import { handleTemplate } from "./template";
+import { maintainsPlatform } from "../lib/platform";
 import { designForNew } from "../lib/design/restyle";
 import { templateRefusal, useTemplate } from "../lib/templates";
 import { externalFetches } from "../lib/design/fetches";
@@ -854,7 +855,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     // owner's alone, as setAccess is: an editor who could file the owner's
     // private document into their own folder could then share or publish that
     // folder, and became an approver of it besides (SPEC §13, §19).
-    if (!canManageSharing(data, emailLower)) {
+    if (!canManageSharing(data, emailLower) && !(await maintainsPlatform(db(), emailLower, (data as { folderId?: unknown }).folderId))) {
       res.status(403).json({ error: MOVE_IS_SHARING });
       return;
     }

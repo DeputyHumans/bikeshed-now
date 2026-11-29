@@ -11,6 +11,7 @@ import { applyAccessDelta, grantsOf, invalidPrincipals, normalizePrincipal, pars
 import { filedIn, inheritedGrants, inheritedReach, folderAudience } from "./audience";
 import { kindOf, membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
 import { addEvent, eventActor } from "./events";
+import { maintainsPlatform } from "./platform";
 import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { linkProofFor } from "./linkgrant";
@@ -39,9 +40,12 @@ export async function load(ctx: ManagementContext, kind: ResourceKind, id: strin
   const snap = await ref.get();
   if (!snap.exists) throw new ManagementError(404, `no ${kind} with id "${id}"`);
   const data = snap.data()!;
-  const owner = kind === "document"
+  const ownerOf = kind === "document"
     ? canManageSharing(data as DocAclData, ctx.caller.emailLower)
     : canManageFolder(data as FolderAclData, ctx.caller.emailLower);
+  // A superadmin manages what is in a platform folder as its owner does (§26).
+  const maintainer = !ownerOf && await maintainsPlatform(ctx.db, ctx.caller.emailLower, kind === "folder" ? id : data.folderId);
+  const owner = ownerOf || maintainer;
   const reads = kind === "document"
     ? canRead(data as DocAclData, ctx.caller, await linkProofFor(ref, data as DocAclData, ctx.caller, null))
     : canReadFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower);
@@ -49,7 +53,7 @@ export async function load(ctx: ManagementContext, kind: ResourceKind, id: strin
   if (ownerOnly && !owner) throw new ManagementError(403, `only the owner can manage this ${kind}`);
   // Who may read a template's copy is decided when it is published, the first time (§26).
   if (kind === "document" && isUnpublished(data as DocAclData)) throw new ManagementError(409, "this copy of a template is not published yet: publish it first, then share it");
-  return { ref, snap, data };
+  return { ref, snap, data, maintainer };
 }
 
 function settings(kind: ResourceKind, id: string, data: DocumentData) {
@@ -158,7 +162,7 @@ export async function setAccess(ctx: ManagementContext, kind: ResourceKind, id: 
 
 /** Sparse patch: expiry omission never clears it, including on an expired document. */
 export async function setVisibility(ctx: ManagementContext, id: string, patch: Record<string, unknown>) {
-  const { ref } = await load(ctx, "document", id);
+  const { ref, maintainer } = await load(ctx, "document", id);
   const fields = ["visibility", "publicEdit", "expiresAt"].filter(k => Object.hasOwn(patch, k));
   if (!fields.length) bad("provide visibility, publicEdit and/or expiresAt");
   if (Object.hasOwn(patch, "visibility") && (typeof patch.visibility !== "string" || !["private", "unlisted", "public"].includes(patch.visibility))) bad('visibility must be "private", "unlisted" or "public"');
@@ -168,7 +172,7 @@ export async function setVisibility(ctx: ManagementContext, id: string, patch: R
   if (expiry && "error" in expiry) bad(expiry.error);
   await ctx.db.runTransaction(async tx => {
     const data = (await tx.get(ref)).data()!;
-    if (!canManageSharing(data as DocAclData, ctx.caller.emailLower)) throw new ManagementError(403, "only the owner can manage this document");
+    if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) throw new ManagementError(403, "only the owner can manage this document");
     // Not a thaw, as lifting an expiry is: only Restore brings it back.
     refuseTrashed("document", data);
     const visibility = (patch.visibility ?? visibilityOf(data as DocAclData)) as "private" | "unlisted" | "public";
@@ -205,7 +209,7 @@ export async function setVisibility(ctx: ManagementContext, id: string, patch: R
  * is frozen (ADR 0019).
  */
 export async function setFolderVisibility(ctx: ManagementContext, id: string, patch: Record<string, unknown>) {
-  const { ref } = await load(ctx, "folder", id);
+  const { ref, maintainer } = await load(ctx, "folder", id);
   if (Object.hasOwn(patch, "publicEdit")) bad("a folder has no open editing: what its link opens is read-only");
   const fields = ["visibility", "expiresAt"].filter(k => Object.hasOwn(patch, k));
   if (!fields.length) bad("provide visibility and/or expiresAt");
@@ -215,7 +219,7 @@ export async function setFolderVisibility(ctx: ManagementContext, id: string, pa
   if (expiry && "error" in expiry) bad(expiry.error);
   const before = await ctx.db.runTransaction(async tx => {
     const data = (await tx.get(ref)).data()!;
-    if (!canManageFolder(data as FolderAclData, ctx.caller.emailLower)) throw new ManagementError(403, "only the owner can manage this folder");
+    if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) throw new ManagementError(403, "only the owner can manage this folder");
     refuseTrashed("folder", data);
     const visibility = (patch.visibility ?? visibilityOf(data as DocAclData)) as "private" | "unlisted" | "public";
     const update: Record<string, unknown> = { visibility, updatedAt: stamp() };
@@ -243,12 +247,12 @@ export async function setFolderVisibility(ctx: ManagementContext, id: string, pa
 }
 
 export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}) {
-  const { ref, data } = await load(ctx, "folder", id, false);
-  if (!canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
+  const { ref, data, maintainer } = await load(ctx, "folder", id, false);
+  if (!maintainer && !canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
   // Moving a folder is sharing everything in it: its new parent's members,
   // link and public level reach the whole subtree. So it is the folder's
   // owner's, as its sharing is; its editors may rename it (SPEC §13).
-  if (op === "move" && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
+  if (op === "move" && !maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only its owner can move this folder: moving it changes who can read everything in it");
   }
   refuseTrashed("folder", data);

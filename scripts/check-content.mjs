@@ -265,7 +265,10 @@ for (const name of readdirSync(CONTENT)) {
 
 /**
  * The built-in catalogue (SPEC §26): every design system under
- * content/designs/ and every template under content/templates/<category>/.
+ * content/designs/<category>/ and every template under
+ * content/templates/<category>/, each category a platform folder named by its
+ * folder.json. Where an item is filed is what makes it built in, so a
+ * manifest never says so itself.
  * They are published to every account, so they are held to what every sample
  * is held to, file by file at any depth: nothing fetched from another site,
  * no raster image, an SPDX line. A font and its licence are binary or upstream
@@ -273,18 +276,28 @@ for (const name of readdirSync(CONTENT)) {
  * bar, what a template must hold, is functions/test/catalogue.test.js.
  */
 const CATALOGUE_TEXT = /\.(?:html?|md|css|svg|json)$/i;
-const catalogue = [
-  ...(existsSync(join(CONTENT, "designs")) ? readdirSync(join(CONTENT, "designs")).map((n) => join("designs", n)) : []),
-  ...(existsSync(join(CONTENT, "templates"))
-    ? readdirSync(join(CONTENT, "templates")).flatMap((c) => readdirSync(join(CONTENT, "templates", c)).map((n) => join("templates", c, n)))
-    : []),
-].filter((item) => existsSync(join(CONTENT, item, "manifest.json")));
+const categories = ["designs", "templates"].flatMap((space) =>
+  existsSync(join(CONTENT, space)) ? readdirSync(join(CONTENT, space)).map((c) => join(space, c)) : [],
+);
+for (const category of categories) {
+  const named = join(CONTENT, category, "folder.json");
+  if (!existsSync(named)) {
+    check(false, `${category}: a category is a platform folder, named by its folder.json ({"name": "..."}).`);
+    continue;
+  }
+  const { name } = JSON.parse(readFileSync(named, "utf8"));
+  check(typeof name === "string" && name.trim().length > 0 && name.length <= 120, `${category}/folder.json: "name" must be a folder name.`);
+}
+const catalogue = categories
+  .filter((category) => existsSync(join(CONTENT, category, "folder.json")))
+  .flatMap((category) => readdirSync(join(CONTENT, category)).map((n) => join(category, n)))
+  .filter((item) => existsSync(join(CONTENT, item, "manifest.json")));
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)).map((f) => join(e.name, f)) : [e.name]));
 for (const item of catalogue) {
   const manifest = JSON.parse(readFileSync(join(CONTENT, item, "manifest.json"), "utf8"));
   for (const field of ["title", "slug", "entry", "owner", "kind"]) check(manifest[field], `${item}/manifest.json: missing "${field}".`);
-  check(manifest.builtin === true, `${item}/manifest.json: a built-in says "builtin": true.`);
+  check(!("builtin" in manifest) && !("category" in manifest), `${item}/manifest.json: "builtin" and "category" are gone: an item is built in by being filed in a platform folder.`);
   check(/@example\.(com|org|net)$/.test(manifest.owner ?? ""), `${item}/manifest.json: owner must be an example.com address, never a real one.`);
   const bundle = join(CONTENT, item, "bundle");
   check(existsSync(join(bundle, manifest.entry ?? "")), `${item}: its entry, ${manifest.entry}, is not in its bundle.`);

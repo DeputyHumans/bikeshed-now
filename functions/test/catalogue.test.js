@@ -17,7 +17,10 @@ const { describePage } = require("../lib/lib/describe.js");
 const ROOT = join(__dirname, "..", "..");
 const DESIGNS = join(ROOT, "content", "designs");
 const TEMPLATES = join(ROOT, "content", "templates");
+// Each category is a folder of the platform tree, named by its folder.json (SPEC §26).
 const CATEGORIES = ["Sell and bill", "Raise and report", "Plan and decide", "Run the team", "Share and present", "Career"];
+const categoryDirs = (root) => readdirSync(root).map((c) => join(root, c)).filter((c) => existsSync(join(c, "folder.json")));
+const folderName = (dir) => JSON.parse(readFileSync(join(dir, "..", "folder.json"), "utf8")).name;
 
 const walk = (dir) =>
   readdirSync(dir).flatMap((n) => {
@@ -25,8 +28,9 @@ const walk = (dir) =>
     return statSync(p).isDirectory() ? walk(p) : [p];
   });
 const bundleOf = (dir) => walk(join(dir, "bundle")).map((abs) => ({ rel: relative(join(dir, "bundle"), abs).split("\\").join("/"), data: readFileSync(abs) }));
-const designDirs = readdirSync(DESIGNS).map((n) => join(DESIGNS, n)).filter((d) => existsSync(join(d, "manifest.json")));
-const templateDirs = readdirSync(TEMPLATES).flatMap((c) => readdirSync(join(TEMPLATES, c)).map((n) => join(TEMPLATES, c, n))).filter((d) => existsSync(join(d, "manifest.json")));
+const itemDirs = (root) => categoryDirs(root).flatMap((c) => readdirSync(c).map((n) => join(c, n))).filter((d) => existsSync(join(d, "manifest.json")));
+const designDirs = itemDirs(DESIGNS);
+const templateDirs = itemDirs(TEMPLATES);
 const manifestOf = (dir) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
 const vocabulary = new Set(
   vocabularyDeclarations(deriveVocabulary({ colors: new Map(), typography: new Map(), rounded: new Map(), spacing: new Map(), components: new Map(), symbolTable: new Map() })).map(([n]) => n),
@@ -37,7 +41,7 @@ test("there are six built-in design systems, and each compiles with no error and
   for (const dir of designDirs) {
     const m = manifestOf(dir);
     assert.equal(m.kind, "design", m.slug);
-    assert.equal(m.builtin, true, m.slug);
+    assert.ok(!("builtin" in m) && !("category" in m), `${m.slug}: a built-in is where it is filed, not a field`);
     const made = await compileDesignBundle({ files: bundleOf(dir), fallbackTitle: m.title });
     assert.ok(!("error" in made), `${m.slug}: ${made.error}`);
     const notable = made.compiled.findings.filter((f) => f.severity !== "info").map((f) => `${f.rule}: ${f.message}`);
@@ -47,7 +51,7 @@ test("there are six built-in design systems, and each compiles with no error and
 
 test("the Bikeshed design is the app's own palette", () => {
   // A design that drifted from the app's tokens would dress documents in a Bikeshed that is not.
-  const source = readFileSync(join(DESIGNS, "bikeshed", "bundle", "DESIGN.md"), "utf8");
+  const source = readFileSync(join(DESIGNS, "calm", "bikeshed", "bundle", "DESIGN.md"), "utf8");
   const tokens = readFileSync(join(ROOT, "app", "src", "brand", "tokens.ts"), "utf8");
   const token = (name) => new RegExp(`\\b${name}: "([^"]+)"`).exec(tokens)[1];
   const colour = (role) => new RegExp(`^  ${role}: "([^"]+)"`, "m").exec(source)[1].toLowerCase();
@@ -67,8 +71,8 @@ test("every built-in template meets the bar", () => {
     const m = manifestOf(dir);
     const where = relative(ROOT, dir);
     assert.equal(m.kind, "template", where);
-    assert.equal(m.builtin, true, where);
-    assert.ok(CATEGORIES.includes(m.category), `${where}: category ${m.category}`);
+    assert.ok(!("builtin" in m) && !("category" in m), `${where}: a built-in is where it is filed, not a field`);
+    assert.ok(CATEGORIES.includes(folderName(dir)), `${where}: folder ${folderName(dir)}`);
     assert.ok(designs.has(m.design), `${where}: design ${m.design}`);
     assert.ok(typeof m.description === "string" && m.description.length > 20, `${where}: description`);
     const files = bundleOf(dir);

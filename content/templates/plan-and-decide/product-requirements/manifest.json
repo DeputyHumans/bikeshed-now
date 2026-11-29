@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Plan and decide",
   "design": "bikeshed",
   "description": "For product and engineering agreeing what to build: the problem with evidence, success in numbers, testable must and should requirements, and sign-off."
 }

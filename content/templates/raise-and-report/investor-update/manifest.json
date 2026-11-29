@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Raise and report",
   "design": "plain",
   "description": "For investors and advisors, monthly: highlights, KPIs against last month, lowlights, specific asks, and cash and runway."
 }

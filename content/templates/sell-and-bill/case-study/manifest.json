@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Sell and bill",
   "design": "editorial",
   "description": "For prospects judging whether you can do the same for them: one customer's challenge, what you did, and results they approved, in their words."
 }

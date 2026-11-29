@@ -96,18 +96,22 @@ export async function commitOperatorVersion(db, docRef, input, timestamp, delete
     }
     const versionId = `v${maxN + 1}`;
     const ownerEmail = current.ownerEmail ?? input.ownerEmail;
+    // A new document may be filed as it is made (the catalogue's platform
+    // folders, SPEC §26): its members then include the folder's, as a
+    // publish into a folder gives them. An existing one stays where it is.
+    const filed = snap.exists ? current : { ...current, folderId: input.folderId ?? null };
     const grants = {
       ...grantsOf(current),
       viewers: [...new Set([...(current.viewers ?? []), ...input.viewers])].sort(),
       editors: [...new Set([...(current.editors ?? []), ...input.editors])].sort(),
     };
-    const membership = await effective(db, tx, current, grants, ownerEmail);
+    const membership = await effective(db, tx, filed, grants, ownerEmail);
     const liveEpoch = randomUUID();
     tx.set(docRef, {
       docId: docRef.id, title: input.title, slug: input.slug,
-      ...(snap.exists ? {} : { ownerUid: null, ownerEmail: input.ownerEmail, createdAt: timestamp, visibility: 'private', publicEdit: false, folderId: null }),
+      ...(snap.exists ? {} : { ownerUid: null, ownerEmail: input.ownerEmail, createdAt: timestamp, visibility: 'private', publicEdit: false, folderId: filed.folderId }),
       ...grants, ...membership, currentVersion: versionId, liveEpoch, draft: deleteField(), trusted: true, updatedAt: timestamp,
-      // What the manifest says the item is: a template or design system, and a built-in's category (SPEC §26).
+      // What the manifest says the item is: a template or a design system (SPEC §26).
       ...(input.extra ?? {}),
       // Counted as every other publish counts, so withdraw-version's
       // decrement has something to take back.

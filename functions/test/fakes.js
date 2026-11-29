@@ -199,6 +199,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
             const got = snap(p).get(f);
             if (op === "array-contains") return Array.isArray(got) && got.includes(v);
             if (op === "==") return got === v;
+            if (op === "in") return Array.isArray(v) && v.includes(got);
             // A range matches only a value of the same type, as Firestore's does:
             // a missing field, or a number against a timestamp, is no match.
             const sameType = v instanceof admin.firestore.Timestamp ? got instanceof admin.firestore.Timestamp : typeof got === typeof v;
@@ -224,8 +225,11 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
     };
     const q = {
       where: (field, op, value) => {
-        if (!["==", "array-contains", "<", "<=", ">", ">="].includes(op)) {
-          throw new Error(`fake: only ==, array-contains and ranges are supported, not ${op}`);
+        if (!["==", "in", "array-contains", "<", "<=", ">", ">="].includes(op)) {
+          throw new Error(`fake: only ==, in, array-contains and ranges are supported, not ${op}`);
+        }
+        if (op === "in" && (!Array.isArray(value) || value.length === 0 || value.length > 30)) {
+          throw new Error("fake: in takes 1 to 30 values, as Firestore does");
         }
         return query(path, [...filters, [field, op, value]], max, orders, after);
       },

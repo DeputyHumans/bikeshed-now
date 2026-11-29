@@ -19,7 +19,7 @@ Changes: subset to the Latin and Latin Extended ranges, the optical-size axis pi
 
 The rename is deliberate. Subsetting and restricting an axis are modifications, and shipping a modified file under the upstream name would imply the upstream project vouches for it. The full OFL text and the attribution are in `app/public/fonts/OFL.txt`, and **the OFL applies to the font files only** — it does not extend to any other part of this work.
 
-### content/designs/*/bundle/fonts/*.woff2 — the built-in designs' fonts
+### content/designs/*/*/bundle/fonts/*.woff2 — the built-in designs' fonts
 
 Derivatives of upstream faces under the **SIL Open Font License 1.1**, each taken from the google/fonts repository at commit `5026800714d07231937d92eb4cceabf06e05d74e`, subset to Basic Latin, Latin-1 Supplement, Latin Extended-A and common punctuation and currency, restricted to the weights its design uses, and renamed. The Bikeshed design ships a byte-for-byte copy of Bikeshed Sans, above.
 

@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Plan and decide",
   "design": "bikeshed",
   "description": "For the launch team: one measurable goal, the audience and message, channels, a timeline with owners and dates, success measures, risks, and a launch-day checklist."
 }

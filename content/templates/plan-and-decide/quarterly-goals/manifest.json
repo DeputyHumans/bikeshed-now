@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Plan and decide",
   "design": "plain",
   "description": "For the team, for one quarter: up to three objectives, measurable key results with owners, baselines and targets, and scores at each check-in."
 }

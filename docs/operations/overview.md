@@ -239,15 +239,15 @@ Each `url` it returns must end in the id you asked for. A taken id gets a suffix
 
 To publish a change, `bikeshed update docs content/docs/bundle/index.html`, or the same for `docs-developers`; identical bytes publish nothing.
 
-**The built-in catalogue**, `content/designs/` and `content/templates/`, is what every account sees under Built in (SPEC §26). Build the functions first, since designs are compiled by them, then dry-run and publish it, designs first:
+**The built-in catalogue**, `content/designs/<category>/` and `content/templates/<category>/`, is what every account sees under Templates ▸ Built in and Design systems ▸ Built in (SPEC §26 "Built in", ADR 0046). Build the functions first, since designs are compiled by them, then dry-run and publish it. The script finds or makes the two Built in folders and one folder per category, then publishes each item into its category, designs first. Pass the superadmins, the same addresses as `BIKESHED_SUPERADMINS`, on the command line and never in a file: they are made approvers of each Built in folder when it is made, which is how they edit, file into and capture covers of what is there.
 
 ```bash
 npm --prefix functions run build
-node scripts/publish-catalogue.mjs --account you@example.com --dry-run
-node scripts/publish-catalogue.mjs --account you@example.com --owner you@example.com
+node scripts/publish-catalogue.mjs --owner you@example.com --dry-run
+node scripts/publish-catalogue.mjs --account you@example.com --owner you@example.com --superadmins "$BIKESHED_SUPERADMINS"
 ```
 
-It prints, at the end, the command that makes each item public, to run as its owner: an item is listed for every account only once it is public. An unchanged item is a no-op, so rerun it after any change to the catalogue.
+The folders it makes are private. It prints, at the end, the commands that open them to every account and make each item public on its own, so anyone signed in can comment on it; run them as their owner or as a superadmin. An unchanged item is a no-op and a folder that is there is found, so rerun it after any change to the catalogue. Afterwards, a superadmin opens Templates ▸ Built in and Design systems ▸ Built in in the browser once or twice: their browser captures each item's cover, at most 24 a visit, and every account then sees them. A superadmin added later is given the same role in the Share dialog of each Built in folder.
 
 **The embed guide**, `content/docs-embed`, has no redirect: it is filed in the deployment's public Docs folder, beside the others, and both guides link to `/d/docs-embed`. Publish it into that folder, then make it public itself, so it stays readable if it is ever moved:
 

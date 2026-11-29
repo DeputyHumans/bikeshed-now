@@ -52,6 +52,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0043](0043-a-highlight-is-painted-not-wrapped.md) | A highlight is painted, not wrapped | Accepted |
 | [0044](0044-a-document-design-is-content.md) | A document's design is content | Accepted |
 | [0045](0045-a-template-is-a-document-of-its-own-kind.md) | A template is a document of its own kind | Accepted |
+| [0046](0046-built-ins-live-in-platform-folders.md) | Built-ins live in platform folders that superadmins keep | Accepted |
 
 ## Format
 

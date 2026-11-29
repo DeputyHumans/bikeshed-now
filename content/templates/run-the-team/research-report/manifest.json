@@ -5,8 +5,6 @@
   "owner": "owner@example.com",
   "label": "v1",
   "kind": "template",
-  "builtin": true,
-  "category": "Run the team",
   "design": "editorial",
   "description": "For whoever decides next: the question, the answer in short, the method, findings each with evidence and confidence, what is still unknown, and implications."
 }

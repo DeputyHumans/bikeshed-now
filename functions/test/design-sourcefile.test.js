@@ -11,7 +11,7 @@ const { sourceToHtml, htmlToSource, isEditableFile } = require("../lib/lib/desig
 const ROOT = join(__dirname, "..", "..");
 const sources = [
   ["fixtures/acme/DESIGN.md", readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8")],
-  ...readdirSync(join(ROOT, "content", "designs")).flatMap((d) =>
+  ...readdirSync(join(ROOT, "content", "designs")).flatMap((c) => (existsSync(join(ROOT, "content", "designs", c, "folder.json")) ? readdirSync(join(ROOT, "content", "designs", c)).map((d) => join(c, d)) : [])).flatMap((d) =>
     ["DESIGN.md", "VOICE.md", "AGENTS.md"]
       .map((f) => join(ROOT, "content", "designs", d, "bundle", f))
       .filter((p) => existsSync(p))
@@ -44,7 +44,7 @@ test("an edited token goes back into the front matter, and nothing else moves", 
 
 test("a token edited in a file with tables changes that token and not one table", () => {
   // The serializer writes a table's rule row its own way; a part left alone is kept as written.
-  const [, original] = sources.find(([name]) => name === "content/designs/accessible/bundle/DESIGN.md");
+  const [, original] = sources.find(([name]) => name === "content/designs/calm/accessible/bundle/DESIGN.md");
   assert.match(original, /\|---\|---\|---\|/);
   const edited = sourceToHtml(original, "x").replace("#0b4a9e", "#0a4590");
   assert.equal(htmlToSource(edited, original), original.replace('primary: "#0b4a9e"', 'primary: "#0a4590"'));

@@ -11,6 +11,7 @@ import {
   type FolderAclData,
 } from "../../lib/acl";
 import { listReach } from "../../lib/reach";
+import { isPlatformRoot, maintainsPlatform } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { eventActor } from "../../lib/events";
 import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
@@ -49,9 +50,12 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       const page = snap.docs.slice(0, FOLDER_LIMIT).filter((d) => !isTrashed(d.data()));
       const nameOf = new Map(page.map((d) => [d.id, String(d.data().name ?? d.id)]));
 
+      // A Built in folder, the platform's (§26): filing into it publishes to every account it opens to.
+      const platformRoots = new Set(page.filter((d) => isPlatformRoot(d.data())).map((d) => d.id));
       const folders = page.map((d) => {
         const v = d.data();
         const name = String(v.name ?? d.id);
+        const root = asArray(v.ancestors)[0] ?? d.id;
         return {
           id: d.id,
           name,
@@ -70,6 +74,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
           // the context. get_folder names them for the one you are about to use.
           readers: new Set(asArray(v.members)).size,
           shared: new Set(asArray(v.members)).size > 1,
+          ...(platformRoots.has(root) ? { builtIn: true } : {}),
         };
       });
       // Sorted by path so the listing reads as a tree, and compared by code
@@ -217,7 +222,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       // So it is the owner's, as sharing is: an editor who could file the
       // owner's document into their own folder could then share or publish
       // that folder (SPEC §13, §19).
-      if (!canManageSharing(data, ctx.caller.emailLower)) {
+      if (!canManageSharing(data, ctx.caller.emailLower) && !(await maintainsPlatform(ctx.db, ctx.caller.emailLower, data.folderId))) {
         throw new Error("only its owner can move that document: moving it changes who can read it");
       }
       refuseIfFrozen(data);
