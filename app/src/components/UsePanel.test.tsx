@@ -96,6 +96,10 @@ function mount(props: Partial<Parameters<typeof UsePanel>[0]> = {}) {
 const line = () => screen.getByTestId("design-line").textContent;
 const settle = () => act(async () => {});
 
+/** Where the picker looks, by the name on its side. */
+const look = (name: string) =>
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Where to look" })).getAllByRole("button").find((b) => b.querySelector(".design-source-name")?.textContent === name)!);
+
 describe("the Use panel", () => {
   it("previews the template as the server dresses it in the design the rule picked, inert, and asks nothing before that is known", async () => {
     mount();
@@ -184,6 +188,7 @@ describe("the Use panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await settle();
     const designs = () => within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
+    look("Everything");
     expect(designs()).toEqual(["Mine", "Plain", "No design"]);
     fireEvent.click(screen.getByRole("option", { name: "Mine" }));
     expect(line()).toBe("Mine · chosen here");
@@ -199,28 +204,30 @@ describe("the Use panel", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await settle();
+    look("Everything");
     const designs = within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
     expect(designs).toEqual(["Mine", "Plain"]);
   });
 
-  it("shares the picker: the folder's design in its own group, the arrows preview one, and Enter picks it", async () => {
+  it("shares the picker: the folder's design suggested and chosen, the arrows preview another, and Enter picks it", async () => {
     mount({ fromFolderId: "clients" });
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await settle();
-    const list = screen.getByRole("listbox", { name: "Design" });
-    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual(["This folder's", "Yours", "Built in"]);
     const house = screen.getByRole("option", { name: "House" });
     expect(house.getAttribute("aria-selected")).toBe("true");
-    house.focus();
-    fireEvent.keyDown(house, { key: "ArrowDown" });
+    expect(Array.from(house.querySelectorAll(".chip")).map((c) => c.textContent)).toContain("This folder's");
+    look("Everything");
+    const mine = screen.getByRole("option", { name: "Mine" });
+    mine.focus();
+    fireEvent.keyDown(mine, { key: "ArrowDown" });
     await settle();
     // Previewed, and still open to look further.
-    expect(line()).toBe("Mine · chosen here");
-    expect(asked()).toEqual(["house", "mine"]);
+    expect(line()).toBe("Plain · chosen here");
+    expect(asked()).toEqual(["house", "plain"]);
     expect(screen.getByRole("listbox", { name: "Design" })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("option", { name: "Mine" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("option", { name: "Plain" }), { key: "Enter" });
     expect(screen.queryByRole("listbox", { name: "Design" })).toBeNull();
-    expect(line()).toBe("Mine · chosen here");
+    expect(line()).toBe("Plain · chosen here");
   });
 });

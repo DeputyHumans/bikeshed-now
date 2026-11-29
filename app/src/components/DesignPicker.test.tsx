@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The one design picker: covers or swatches, names and badges, grouped, filtered past eight, and a listbox a keyboard drives (SPEC §25).
+// The one design picker, for hundreds: Suggested first, sources with counts, a search and facets, 25 cards at a time, a listbox a keyboard drives (SPEC §25).
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { DesignPicker } from "./DesignPicker";
+import { DesignPicker, PICKER_PAGE } from "./DesignPicker";
 import { Icon } from "./Icon";
-import { NO_CATALOGUE, type Catalogue, type CatalogueItem, type DesignRef } from "../templates";
+import { NO_CATALOGUE, type Catalogue, type CatalogueItem, type DesignFacets, type DesignRef } from "../templates";
 
 const item = (id: string, title: string, extra: Partial<CatalogueItem> = {}): CatalogueItem => ({
   id,
@@ -22,25 +22,27 @@ const item = (id: string, title: string, extra: Partial<CatalogueItem> = {}): Ca
 });
 
 const SWATCH = { colors: ["#112233", "#445566", "#778899", "#fafafa", "#101010"], font: "Fraunces" };
+const facets = (ground: DesignFacets["ground"], hue: DesignFacets["hue"], type: DesignFacets["type"], energy: DesignFacets["energy"]): DesignFacets => ({ ground, hue, type, energy });
 
 /**
  * A superadmin's answer: Editorial is built in and, as they are a member of
  * it, listed among what is shared with them too. Aurora's folder path is not
- * given, only its folder.
+ * given, only its folder. They applied Aurora, then Team, then Plain lately.
  */
 const CATALOGUE: Catalogue = {
   ...NO_CATALOGUE,
   yours: [item("mine", "Mine", { mine: true, thumb: { versionId: "v2", rev: 4, cover: "k1" } }), item("house", "House", { mine: true })],
   shared: [item("team", "Team", { description: null }), item("editorial", "Editorial")],
+  recent: [item("aurora", "Aurora", { folderId: "loud" }), item("team", "Team", { description: null }), item("plain", "Plain", { folder: "Built in ▸ Quiet", folderId: "quiet" }), item("mine", "Mine", { mine: true })],
   builtIn: [
-    item("plain", "Plain", { folder: "Built in ▸ Calm", folderId: "calm", swatch: SWATCH }),
-    item("editorial", "Editorial", { folder: "Built in ▸ Calm", folderId: "calm" }),
-    item("aurora", "Aurora", { folderId: "vibrant" }),
+    item("plain", "Plain", { folder: "Built in ▸ Quiet", folderId: "quiet", swatch: SWATCH, facets: facets("light", "neutral", "sans", "calm"), purpose: "For memos that stay out of the way." }),
+    item("editorial", "Editorial", { folder: "Built in ▸ Quiet", folderId: "quiet", facets: facets("light", "red", "serif", "lively") }),
+    item("aurora", "Aurora", { folderId: "loud", facets: facets("dark", "green", "sans", "loud") }),
   ],
   folders: [
     { folderId: "d-root", name: "Built in", parentId: null, kind: "design", ancestors: [], platform: true },
-    { folderId: "calm", name: "Calm", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
-    { folderId: "vibrant", name: "Vibrant", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
+    { folderId: "quiet", name: "Quiet", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
+    { folderId: "loud", name: "Loud", parentId: "d-root", kind: "design", ancestors: ["d-root"] },
   ],
 };
 
@@ -64,29 +66,90 @@ function Harness({
 }
 
 const list = () => screen.getByRole("listbox", { name: "Design" });
-const names = () => within(list()).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
+const names = () => within(list()).queryAllByRole("option").map((o) => o.getAttribute("aria-label"));
 const card = (name: string) => screen.getByRole("option", { name });
 const badges = (name: string) => Array.from(card(name).querySelectorAll(".design-card-badges .chip")).map((b) => b.textContent);
+const groupTitles = () => Array.from(list().querySelectorAll(".design-group-title")).map((h) => h.textContent);
+const sources = () => within(screen.getByRole("navigation", { name: "Where to look" })).getAllByRole("button");
+const source = (name: string) => sources().find((b) => b.querySelector(".design-source-name")?.textContent === name)!;
+const count = (name: string) => source(name).querySelector(".design-source-count")?.textContent;
+const search = () => screen.getByRole("searchbox", { name: "Search designs" });
+const facet = (name: string) => screen.getByRole("button", { name });
 
 describe("the design picker", () => {
-  it("groups this folder's, yours, shared with you, then Built in by its folder, each design once, first", () => {
-    render(<Harness folder={{ id: "house", title: "House" }} />);
-    expect(Array.from(list().querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual([
-      "This folder's",
-      "Yours",
-      "Shared with you",
-      "Built in ▸ Calm",
-      "Built in ▸ Vibrant",
-    ]);
-    // House is the folder's, so it is listed there alone; Editorial is built
-    // in, so a superadmin finds it there and not among what was shared.
-    expect(names()).toEqual(["House", "Mine", "Team", "Plain", "Editorial", "Aurora"]);
-    const group = (title: string) => screen.getByRole("group", { name: title });
-    expect(within(group("Built in ▸ Vibrant")).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Aurora"]);
+  it("opens on Suggested: what it wears, this folder's and the last three applied, each once, and no design last where offered", () => {
+    render(<Harness current={{ id: "house", title: "House" }} folder={{ id: "plain", title: "Plain" }} none={{ label: "No design", description: "Bikeshed's own look for Markdown" }} />);
+    expect(source("Suggested").getAttribute("aria-current")).toBe("true");
+    expect(groupTitles()).toEqual(["Suggested"]);
+    expect(names()).toEqual(["House", "Plain", "Aurora", "Team", "Mine", "No design"]); // the last three applied, after what it wears and its folder's
+    expect(badges("House")).toContain("Current");
+    expect(badges("Plain")).toEqual(["This folder's", "Built in"]);
+  });
+
+  it("opens on Built in, by folder, when it has nothing to suggest", () => {
+    render(<Harness catalogue={{ ...CATALOGUE, recent: [] }} />);
+    expect(source("Built in").getAttribute("aria-current")).toBe("true");
+    expect(groupTitles()).toEqual(["Built in ▸ Quiet", "Built in ▸ Loud"]);
+    expect(names()).toEqual(["Plain", "Editorial", "Aurora"]);
+  });
+
+  it("names where to look with how many each holds, and shows one place at a time", () => {
+    render(<Harness />);
+    expect(sources().map((b) => b.querySelector(".design-source-name")?.textContent)).toEqual(["Suggested", "Recent", "Your team", "Yours", "Everything", "Built in", "Quiet", "Loud"]);
+    expect([count("Recent"), count("Your team"), count("Yours"), count("Everything"), count("Built in"), count("Quiet"), count("Loud")]).toEqual(["4", "1", "2", "6", "3", "2", "1"]);
+    fireEvent.click(source("Recent"));
+    expect(names()).toEqual(["Aurora", "Team", "Plain", "Mine"]);
+    fireEvent.click(source("Your team"));
+    expect(names()).toEqual(["Team"]); // a built-in shared with a superadmin is listed once, under Built in
+    fireEvent.click(source("Loud"));
+    expect(groupTitles()).toEqual(["Built in ▸ Loud"]);
+    expect(names()).toEqual(["Aurora"]);
+    fireEvent.click(source("Everything"));
+    expect(groupTitles()).toEqual(["Yours", "Your team", "Built in ▸ Quiet", "Built in ▸ Loud"]);
+    expect(names()).toEqual(["Mine", "House", "Team", "Plain", "Editorial", "Aurora"]);
+  });
+
+  it("searches everywhere from Suggested, by name, what each is for or its purpose, and says how many it found", () => {
+    render(<Harness />);
+    fireEvent.change(search(), { target: { value: "OUT OF THE WAY" } });
+    expect(names()).toEqual(["Plain"]);
+    expect(screen.getByRole("status").textContent).toBe("1 design found");
+    expect(count("Everything")).toBe("1");
+    expect(count("Loud")).toBe("0");
+    fireEvent.change(search(), { target: { value: "house, described" } });
+    expect(names()).toEqual(["House"]);
+  });
+
+  it("narrows by facets drawn from each design's tokens, one value a facet, and a second press lets go", () => {
+    render(<Harness />);
+    fireEvent.click(source("Everything"));
+    fireEvent.click(facet("Dark"));
+    expect(facet("Dark").getAttribute("aria-pressed")).toBe("true");
+    expect(names()).toEqual(["Aurora"]); // a design with no facets yet meets no facet
+    fireEvent.click(facet("Light"));
+    expect(names()).toEqual(["Plain", "Editorial"]);
+    fireEvent.click(facet("Serif"));
+    expect(names()).toEqual(["Editorial"]);
+    fireEvent.click(facet("Serif"));
+    expect(names()).toEqual(["Plain", "Editorial"]);
+  });
+
+  it("says what matched nothing and offers to let go of each part of it", () => {
+    render(<Harness />);
+    fireEvent.click(source("Loud"));
+    fireEvent.click(facet("Serif"));
+    expect(names()).toEqual([]);
+    expect(screen.getByText("No design here is Serif.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Look everywhere" }));
+    expect(names()).toEqual(["Editorial"]);
+    fireEvent.click(facet("Dark"));
+    fireEvent.click(screen.getByRole("button", { name: "Clear Dark" }));
+    expect(names()).toEqual(["Editorial"]);
   });
 
   it("draws each design's cover, else its swatch of five colours and Aa in its heading font, else the design mark", () => {
     render(<Harness />);
+    fireEvent.click(source("Everything"));
     expect(card("Mine").querySelector(".design-card-visual img")?.getAttribute("src")).toBe("/thumb/mine/v2/k1/cover.jpg");
     const swatch = card("Plain").querySelector(".design-swatch") as HTMLElement;
     expect(Array.from(swatch.querySelectorAll(".design-swatch-stripes > span")).map((s) => (s as HTMLElement).style.backgroundColor)).toEqual([
@@ -110,12 +173,14 @@ describe("the design picker", () => {
         onChoose={() => {}}
       />,
     );
+    fireEvent.click(source("Everything"));
     expect(card("Odd").querySelector(".design-swatch")).toBeNull();
     expect(card("Odd").querySelector(".design-card-visual svg")).not.toBeNull();
   });
 
   it("names each card by its title alone, says what it is for in one line, and badges it", () => {
     render(<Harness folder={{ id: "house", title: "House" }} current={{ id: "house", title: "House" }} updateAvailable />);
+    fireEvent.click(source("Everything"));
     expect(card("Mine").querySelector(".design-card-description")?.textContent).toBe("Mine, described");
     expect(card("Team").querySelector(".design-card-description")).toBeNull();
     expect(badges("House")).toEqual(["Current", "This folder's", "Update available"]);
@@ -126,16 +191,6 @@ describe("the design picker", () => {
     expect(described.join(" ")).toContain("Current");
   });
 
-  it("offers no design as a card, last, only where it is asked to, with what it means", () => {
-    const { unmount } = render(<Harness />);
-    expect(names()).not.toContain("No design");
-    unmount();
-    render(<Harness none={{ label: "No design", description: "Bikeshed's own look for Markdown" }} current={null} />);
-    expect(names().at(-1)).toBe("No design");
-    expect(card("No design").textContent).toContain("Bikeshed's own look for Markdown");
-    expect(badges("No design")).toEqual(["Current"]);
-  });
-
   it("marks the one chosen selected, and only it", () => {
     render(<Harness initial={{ id: "team", title: "Team" }} />);
     expect(within(list()).getAllByRole("option").filter((o) => o.getAttribute("aria-selected") === "true").map((o) => o.getAttribute("aria-label"))).toEqual(["Team"]);
@@ -144,22 +199,36 @@ describe("the design picker", () => {
     expect(card("Team").getAttribute("aria-selected")).toBe("false");
   });
 
-  it("filters past eight designs, by name or what each is for, and never at eight", () => {
-    const many = (n: number) => ({ ...NO_CATALOGUE, yours: Array.from({ length: n }, (_, i) => item(`d${i}`, i === 2 ? "Warm organic" : `Design ${i}`)) });
-    const { unmount } = render(<DesignPicker catalogue={many(8)} value={undefined} onChoose={() => {}} />);
-    expect(screen.queryByRole("searchbox", { name: "Filter designs" })).toBeNull();
-    unmount();
-    render(<DesignPicker catalogue={many(9)} value={undefined} onChoose={() => {}} />);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Filter designs" }), { target: { value: "ORGANIC" } });
-    expect(names()).toEqual(["Warm organic"]);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Filter designs" }), { target: { value: "8, described" } });
-    expect(names()).toEqual(["Design 8"]);
+  it("draws 25 cards at a time and the rest as the list scrolls, or on asking", () => {
+    const many = { ...NO_CATALOGUE, yours: Array.from({ length: 60 }, (_, i) => item(`d${i}`, `Design ${i}`)) };
+    render(<DesignPicker catalogue={many} value={undefined} onChoose={() => {}} />);
+    fireEvent.click(source("Everything"));
+    expect(names()).toHaveLength(PICKER_PAGE);
+    fireEvent.click(screen.getByRole("button", { name: "Show more (35 left)" }));
+    expect(names()).toHaveLength(2 * PICKER_PAGE);
+    // The keyboard reaches the next lot too: End on the last card drawn draws more.
+    const last = card("Design 49");
+    last.focus();
+    fireEvent.keyDown(last, { key: "End" });
+    expect(names()).toHaveLength(60);
+  });
+
+  it("previews a card under the pointer without choosing it, and stops when the pointer leaves the cards", () => {
+    const onPreview = vi.fn();
+    const onChoose = vi.fn();
+    render(<Harness onPreview={onPreview} onChoose={onChoose} />);
+    fireEvent.mouseEnter(card("Aurora"));
+    expect(onPreview).toHaveBeenLastCalledWith({ id: "aurora", title: "Aurora" });
+    fireEvent.mouseLeave(list());
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+    expect(onChoose).not.toHaveBeenCalled();
   });
 
   it("is one tab stop, on the card chosen; the arrows, Home and End move and preview, Enter or a click picks, Ctrl or ⌘ + Enter submits", () => {
     const onChoose = vi.fn();
     const onSubmit = vi.fn();
     render(<Harness initial={{ id: "mine", title: "Mine" }} onChoose={onChoose} onSubmit={onSubmit} />);
+    fireEvent.click(source("Everything"));
     const stops = () => within(list()).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.getAttribute("aria-label"));
     expect(stops()).toEqual(["Mine"]);
     card("Mine").focus();
@@ -186,11 +255,24 @@ describe("the design picker", () => {
     expect(onChoose).toHaveBeenLastCalledWith({ id: "plain", title: "Plain" }, { commit: true });
   });
 
+  it("applies from the search alone: the words, Enter picks the first found, Ctrl or ⌘ + Enter applies", () => {
+    const onChoose = vi.fn();
+    const onSubmit = vi.fn();
+    render(<Harness onChoose={onChoose} onSubmit={onSubmit} />);
+    fireEvent.change(search(), { target: { value: "edit" } });
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(onChoose).toHaveBeenLastCalledWith({ id: "editorial", title: "Editorial" }, { commit: true });
+    fireEvent.keyDown(search(), { key: "Enter", metaKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(card("Editorial"));
+  });
+
   it("starts the tab stop on the first card when nothing is chosen, and says so while the list is on its way", () => {
     const { unmount } = render(<DesignPicker catalogue={null} value={undefined} onChoose={() => {}} />);
     expect(screen.getByText("Finding design systems…")).toBeTruthy();
     unmount();
     render(<Harness />);
-    expect(within(list()).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.getAttribute("aria-label"))).toEqual(["Mine"]);
+    expect(within(list()).getAllByRole("option").filter((o) => o.tabIndex === 0).map((o) => o.getAttribute("aria-label"))).toEqual(["Aurora"]);
   });
 });

@@ -73,6 +73,9 @@ const primary = () => document.querySelector(".modal-foot .btn-primary") as HTML
 const consequence = () => document.querySelector(".design-consequence")?.textContent ?? "";
 const option = (name: string) => screen.getByRole("option", { name });
 const names = () => within(screen.getByRole("listbox", { name: "Design" })).getAllByRole("option").map((o) => o.getAttribute("aria-label"));
+/** Where the picker looks, by the name on its side. */
+const look = (name: string) =>
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Where to look" })).getAllByRole("button").find((b) => b.querySelector(".design-source-name")?.textContent === name)!);
 
 describe("Design…", () => {
   it("says what it wears and why, and previews the one chosen as the server dresses it, in a frame that runs nothing", async () => {
@@ -95,30 +98,27 @@ describe("Design…", () => {
     expect(consequence()).toBe("Choose another design to see it on this page.");
   });
 
-  it("groups the choices as everywhere: what it wears, this folder's, yours, shared with you, built in, and No design for Markdown", async () => {
+  it("suggests what it wears, this folder's and No design for Markdown, and has the rest a click away, grouped as everywhere", async () => {
     mount();
     await settle();
+    // Acme is worn though no list holds it, so it is suggested where it can be seen and kept.
+    expect(names()).toEqual(["Acme", "House", "No design"]);
+    look("Everything");
     const list = screen.getByRole("listbox", { name: "Design" });
-    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual([
-      "This folder's",
-      "Worn now",
-      "Yours",
-      "Shared with you",
-      "Built in",
-    ]);
-    // House is the folder's, so it is listed once, there; Acme is worn and no list holds it.
-    expect(names()).toEqual(["House", "Acme", "Mine", "Team", "Plain", "No design"]);
+    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual(["Yours", "Your team", "Built in"]);
+    expect(names()).toEqual(["Mine", "House", "Team", "Plain", "No design"]);
   });
 
   it("offers an HTML page that links the design no No design: its design can be changed, not taken off", async () => {
     mount({ format: "html" });
     await settle();
-    expect(names()).toEqual(["House", "Acme", "Mine", "Team", "Plain"]);
+    expect(names()).toEqual(["Acme", "House"]);
   });
 
   it("switches design in two moves, the card and then Use, on the version on screen, and says first what that does", async () => {
     const { onApplied } = mount();
     await settle();
+    look("Everything");
     fireEvent.click(option("Mine"));
     await settle();
     expect(screen.getByTitle("Preview of Q3 plan").getAttribute("srcdoc")).toContain("Q3 in mine");
@@ -127,13 +127,61 @@ describe("Design…", () => {
     await act(async () => fireEvent.click(primary()!));
     expect(restyles()).toEqual([{ op: "restyle", docId: "q3", baseVersion: "v4", design: "mine" }]);
     expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ versionId: "v5" }));
-    expect(screen.getByText("Published v5 in Mine.")).toBeTruthy();
+    expect(screen.getByText("Now wearing Mine, as v5.")).toBeTruthy();
+  });
+
+  it("undoes a change of design with a version of its own, back to what it wore, from the notice", async () => {
+    const { onApplied } = mount();
+    await settle();
+    look("Everything");
+    fireEvent.click(option("Mine"));
+    await act(async () => fireEvent.click(primary()!));
+    restyled = () => new Response(JSON.stringify({ docId: "q3", versionId: "v6", deduped: false, design: { id: "acme", version: "v4", title: "Acme" } }), { status: 200 });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+    expect(restyles().at(-1)).toEqual({ op: "restyle", docId: "q3", baseVersion: "v5", design: "acme" });
+    expect(screen.getByText("Back in Acme, as v6.")).toBeTruthy();
+    expect(onApplied).toHaveBeenLastCalledWith(expect.objectContaining({ versionId: "v6" }));
+  });
+
+  it("draws a design the list knows the version of from the page in hand, its stylesheet swapped, asking the server nothing", async () => {
+    const versioned = { ...DESIGNS, yours: DESIGNS.yours.map((d) => ({ ...d, version: d.id === "mine" ? "v2" : "v1" })) };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith("/template?")) return new Response(JSON.stringify(versioned), { status: 200 });
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        posted.push(body);
+        if (body.op === "preview") return new Response(JSON.stringify({ html: '<html><head><link rel="stylesheet" href="/content/acme/v4/_design/design.css"></head><body><p>Q3</p></body></html>', design: null }), { status: 200 });
+        return new Response("{}", { status: 200 });
+      }),
+    );
+    mount();
+    await settle();
+    look("Everything");
+    fireEvent.click(option("Mine"));
+    await settle();
+    expect(screen.getByTitle("Preview of Q3 plan").getAttribute("srcdoc")).toContain('href="/content/mine/v2/_design/design.css"');
+    expect(previews()).toEqual(["acme"]); // one page from the server; the next design is its stylesheet
+  });
+
+  it("previews a design under the pointer without choosing it, and goes back to the one chosen when the pointer leaves", async () => {
+    mount();
+    await settle();
+    look("Everything");
+    fireEvent.mouseEnter(option("Team"));
+    await settle();
+    expect(screen.getByTitle("Preview of Q3 plan").getAttribute("srcdoc")).toContain("Q3 in team");
+    expect(primary()!.textContent).toBe("Current design");
+    fireEvent.mouseLeave(screen.getByRole("listbox", { name: "Design" }));
+    await settle();
+    expect(screen.getByTitle("Preview of Q3 plan").getAttribute("srcdoc")).toContain("Q3 in acme");
   });
 
   it("keeps the note out of the way until asked for, and sends it", async () => {
     mount();
     await settle();
     expect(screen.queryByLabelText("Note")).toBeNull();
+    look("Everything");
     fireEvent.click(option("Mine"));
     fireEvent.click(screen.getByRole("button", { name: "Add a note" }));
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: "  Our new look  " } });
@@ -147,10 +195,10 @@ describe("Design…", () => {
     option("Acme").focus();
     fireEvent.keyDown(option("Acme"), { key: "ArrowDown" });
     await settle();
-    expect(document.activeElement).toBe(option("Mine"));
-    expect(previews()).toEqual(["acme", "mine"]);
-    await act(async () => fireEvent.keyDown(option("Mine"), { key: "Enter", ctrlKey: true }));
-    expect(restyles()).toEqual([{ op: "restyle", docId: "q3", baseVersion: "v4", design: "mine" }]);
+    expect(document.activeElement).toBe(option("House"));
+    expect(previews()).toEqual(["acme", "house"]);
+    await act(async () => fireEvent.keyDown(option("House"), { key: "Enter", ctrlKey: true }));
+    expect(restyles()).toEqual([{ op: "restyle", docId: "q3", baseVersion: "v4", design: "house" }]);
   });
 
   it("takes a Markdown page's design off with No design, and says so on the button", async () => {
@@ -169,6 +217,7 @@ describe("Design…", () => {
       new Response(JSON.stringify({ error: "restyling waits for the review: Resolve all comments before publishing a new version.", unresolvedCount: 3, pendingSuggestions: 1 }), { status: 409 });
     const { onApplied } = mount();
     await settle();
+    look("Everything");
     fireEvent.click(option("Mine"));
     await act(async () => fireEvent.click(primary()!));
     expect(screen.getByRole("alert").textContent).toBe("You can restyle it after the review: 3 open threads, 1 of them a suggested edit.");
@@ -179,6 +228,7 @@ describe("Design…", () => {
     const onShowReview = vi.fn();
     mount({ held: "after the review: 2 open threads", onShowReview });
     await settle();
+    look("Everything");
     fireEvent.click(option("Mine"));
     expect(primary()!.textContent).toBe("Use Mine");
     expect(primary()!.disabled).toBe(true);
@@ -260,6 +310,7 @@ describe("Design…", () => {
   it("tells a template's editor that what was made from it stays as it is, and a scripted page's that its scripts stop", async () => {
     mount({ kind: "template", runsScripts: true });
     await settle();
+    look("Everything");
     fireEvent.click(option("Mine"));
     expect(screen.getByText("Documents already made from it don't change.")).toBeTruthy();
     expect(screen.getByText("Its scripts stop until someone trusts it again.")).toBeTruthy();

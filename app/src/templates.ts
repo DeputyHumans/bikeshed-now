@@ -36,6 +36,20 @@ export interface CatalogueItem {
    * picker draws it without loading anything (SPEC §25).
    */
   swatch?: { colors: string[]; font: string | null };
+  /** A design's ground, hue, type and energy, derived from its tokens when it was published (SPEC §25). */
+  facets?: DesignFacets;
+  /** What a design's Purpose block says it is for. */
+  purpose?: string;
+  /** The version a reader is shown: a design's stylesheet is at /content/{id}/{version}/_design/design.css. */
+  version?: string | null;
+}
+
+/** What a picker narrows designs by; the server derives them, nobody types them in. */
+export interface DesignFacets {
+  ground: "light" | "dark";
+  hue: "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "violet" | "pink" | "neutral";
+  type: "serif" | "sans" | "mono" | "display";
+  energy: "calm" | "lively" | "loud";
 }
 
 /**
@@ -57,6 +71,8 @@ export interface Catalogue {
   yours: CatalogueItem[];
   shared: CatalogueItem[];
   usedBefore: CatalogueItem[];
+  /** The designs the caller applied last, newest first. */
+  recent: CatalogueItem[];
   /** What the platform folders the caller may see hold. */
   builtIn: CatalogueItem[];
   /** Those folders, root first. */
@@ -65,7 +81,7 @@ export interface Catalogue {
   maintains: boolean;
 }
 
-export const NO_CATALOGUE: Catalogue = { yours: [], shared: [], usedBefore: [], builtIn: [], folders: [], maintains: false };
+export const NO_CATALOGUE: Catalogue = { yours: [], shared: [], usedBefore: [], recent: [], builtIn: [], folders: [], maintains: false };
 
 /**
  * One space's catalogue, or both spaces' when given none. Signed out the
@@ -81,6 +97,7 @@ export async function fetchCatalogue(space: "templates" | "designs" | null, q = 
     yours: got.yours ?? [],
     shared: got.shared ?? [],
     usedBefore: got.usedBefore ?? [],
+    recent: got.recent ?? [],
     builtIn: got.builtIn ?? [],
     folders: got.folders ?? [],
     maintains: got.maintains === true,
@@ -89,7 +106,7 @@ export async function fetchCatalogue(space: "templates" | "designs" | null, q = 
 
 /** Every item the catalogue lists, once each, for finding one by id. */
 export function catalogueItems(c: Catalogue): CatalogueItem[] {
-  return [...c.yours, ...c.shared, ...c.usedBefore, ...c.builtIn];
+  return [...c.yours, ...c.shared, ...c.usedBefore, ...(c.recent ?? []), ...c.builtIn];
 }
 
 /**

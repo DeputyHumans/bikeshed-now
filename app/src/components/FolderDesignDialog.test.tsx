@@ -76,12 +76,17 @@ const settle = () => act(async () => {});
 const now = () => screen.getByTestId("design-now").textContent;
 const rows = (list: Element) => Array.from(list.querySelectorAll("li")).map((li) => li.textContent);
 
+/** Where the picker looks, by the name on its side. */
+const look = (name: string) =>
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Where to look" })).getAllByRole("button").find((b) => b.querySelector(".design-source-name")?.textContent === name)!);
+
 describe("Folder design…", () => {
   it("sets the folder's design, then offers the restyle of what is already there", async () => {
     mount();
     await settle();
     expect(now()).toBe("No design");
     expect(screen.queryByRole("button", { name: "Restyle the documents in it" })).toBeNull();
+    look("Everything");
     fireEvent.click(screen.getByRole("option", { name: "Acme" }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     expect(posted).toEqual([{ op: "folder", folderId: "clients", design: "acme" }]);
@@ -147,13 +152,14 @@ describe("Folder design…", () => {
     mount(DESIGNED, [DESIGNED, NORTH, OTHER]);
     await settle();
     const list = screen.getByRole("listbox", { name: "Design" });
-    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual(["This folder's", "Built in"]);
+    expect(Array.from(list.querySelectorAll(".design-group-title")).map((h) => h.textContent)).toEqual(["Suggested"]);
     const acme = screen.getByRole("option", { name: "Acme" });
     expect(acme.getAttribute("aria-selected")).toBe("true");
     expect(Array.from(acme.querySelectorAll(".chip")).map((c) => c.textContent)).toEqual(["Current", "This folder's"]);
-    expect(within(list).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Acme", "Plain", "No design of its own"]);
+    expect(within(list).getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Acme", "No design of its own"]);
     expect(screen.getByRole("option", { name: "No design of its own" }).textContent).toContain("Documents published into it wear no design");
     // Ctrl or ⌘ + Enter saves, as the primary button does.
+    look("Everything");
     fireEvent.click(screen.getByRole("option", { name: "Plain" }));
     await act(async () => fireEvent.keyDown(screen.getByRole("option", { name: "Plain" }), { key: "Enter", metaKey: true }));
     expect(posted).toEqual([{ op: "folder", folderId: "clients", design: "plain" }]);

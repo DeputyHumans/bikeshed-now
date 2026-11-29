@@ -42,6 +42,20 @@ export function setFolderDesign(folderId: string, design: string | null): Promis
 }
 
 /** `op: "preview"`: the current version wearing `design` exactly as a restyle would make it, stored nowhere, for a script-free frame. */
+/** Where a design's stylesheet is served, in a preview the server wrote: one design's version for another's. */
+const DESIGN_STYLESHEET = /\/content\/[^/"'\s?#]+\/[^/"'\s?#]+\/_design\/design\.css/g;
+
+/**
+ * A preview in one design, worn in another without asking the server again:
+ * a document in any design differs only in the stylesheet it links, so the
+ * Design dialog swaps that and draws the candidate at once. Null when the
+ * page links no design's stylesheet, which only the server can dress.
+ */
+export function swapDesignStylesheet(html: string, designId: string, version: string): string | null {
+  if (!html.match(DESIGN_STYLESHEET)) return null;
+  return html.replace(DESIGN_STYLESHEET, `/content/${encodeURIComponent(designId)}/${encodeURIComponent(version)}/_design/design.css`);
+}
+
 export function previewDesign(docId: string, design: string | null, k?: string): Promise<{ html: string; design: { id: string; version: string; title: string } | null }> {
   return post("/design", { op: "preview", docId, design, ...(k ? { k } : {}) });
 }

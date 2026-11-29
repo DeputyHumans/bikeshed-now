@@ -126,7 +126,7 @@ describe("the catalogue", () => {
     const folders = [{ folderId: "root", name: "Built in", parentId: null, kind: "template", ancestors: [], platform: true }];
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ builtIn: [], folders, maintains: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    expect(await fetchCatalogue(null)).toEqual({ yours: [], shared: [], usedBefore: [], builtIn: [], folders, maintains: true });
+    expect(await fetchCatalogue(null)).toEqual({ yours: [], shared: [], usedBefore: [], recent: [], builtIn: [], folders, maintains: true });
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/template?");
     // Signed out the answer has neither the person's lists nor any say in keeping the folders.
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({ builtIn: [] }), { status: 200 }));

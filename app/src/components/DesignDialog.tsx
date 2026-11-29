@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { designAwareHandoff } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
-import { previewDesign, refusalWords, restyle, type VersionResult } from "../designs";
-import { detailsDesignLine, type Binding, type DesignRef } from "../templates";
+import { previewDesign, refusalWords, restyle, swapDesignStylesheet, type VersionResult } from "../designs";
+import { catalogueItems, detailsDesignLine, type Binding, type DesignRef } from "../templates";
 import { THUMB_STAGE } from "../thumbs";
 import type { SourceFormat } from "../types";
 import { DesignPicker } from "./DesignPicker";
@@ -144,25 +144,46 @@ export function DesignDialog({
     setChosen(startOn());
     // Once, when what it wears is first known: a later answer is not a reason to move the person's choice.
   }, [binding]);
-  const [preview, setPreview] = useState<{ key: string; html?: string; error?: string } | null>(null);
+  // What the page looks like in each design asked for, kept for the dialog's life: going back is instant.
+  const previews = useRef(new Map<string, { html?: string; error?: string }>());
+  const asked = useRef(new Set<string>());
+  const [, drew] = useState(0);
+  // A card the pointer is over is previewed without being chosen; undefined when none is.
+  const [hovered, setHovered] = useState<DesignRef | null | undefined>(undefined);
   const [note, setNote] = useState("");
   const [noting, setNoting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
   const chosenKey = chosen === undefined ? null : chosen?.id ?? "none";
+  const showKey = hovered !== undefined ? (hovered?.id ?? "none") : chosenKey;
   useEffect(() => {
-    if (!choosing || chosenKey === null) return;
-    let live = true;
-    previewDesign(docId, chosenKey === "none" ? null : chosenKey, linkKey).then(
-      (got) => live && setPreview({ key: chosenKey, html: got.html }),
-      (e) => live && setPreview({ key: chosenKey, error: refusalWords(e, "restyle") }),
+    if (!choosing || showKey === null || previews.current.has(showKey) || asked.current.has(showKey)) return;
+    // A design the list knows the version of is drawn from any page already in hand, its stylesheet swapped.
+    const version = showKey === "none" ? null : catalogue ? catalogueItems(catalogue).find((i) => i.id === showKey)?.version : null;
+    if (version) {
+      for (const [key, got] of previews.current) {
+        const swapped = key !== "none" && got.html ? swapDesignStylesheet(got.html, showKey, version) : null;
+        if (swapped) {
+          previews.current.set(showKey, { html: swapped });
+          drew((n) => n + 1);
+          return;
+        }
+      }
+    }
+    asked.current.add(showKey);
+    previewDesign(docId, showKey === "none" ? null : showKey, linkKey).then(
+      (got) => {
+        previews.current.set(showKey, { html: got.html });
+        drew((n) => n + 1);
+      },
+      (e) => {
+        previews.current.set(showKey, { error: refusalWords(e, "restyle") });
+        drew((n) => n + 1);
+      },
     );
-    return () => {
-      live = false;
-    };
-  }, [choosing, chosenKey, docId, linkKey]);
-  const shown = preview && preview.key === chosenKey ? preview : null;
+  }, [choosing, showKey, docId, linkKey, catalogue]);
+  const shown = showKey === null ? null : (previews.current.get(showKey) ?? null);
 
   // Nothing to change: the design it already wears, at the version it wears.
   const unchanged =
@@ -178,12 +199,30 @@ export function DesignDialog({
     setRefused(null);
     try {
       const result = await restyle({ docId, baseVersion, design: chosen ? chosen.id : null, note: note.trim() || undefined, k: linkKey });
+      // Undo puts back what it wore, as a version of its own: history is never rewritten (§4).
+      const before = binding === undefined ? undefined : binding?.available ? { id: binding.id, title: binding.title } : binding ? undefined : format === "markdown" ? null : undefined;
+      const undo =
+        result.deduped || before === undefined
+          ? undefined
+          : {
+              label: "Undo",
+              onSelect: () => {
+                restyle({ docId, baseVersion: result.versionId, design: before ? before.id : null, k: linkKey }).then(
+                  (back) => {
+                    toast.show(before ? `Back in ${before.title}, as ${back.versionId}.` : `Back to no design, as ${back.versionId}.`);
+                    onApplied(back);
+                  },
+                  (e) => toast.error(refusalWords(e, "restyle")),
+                );
+              },
+            };
       toast.show(
         result.deduped
           ? "Nothing changed: it already wears that design."
           : chosen
-            ? `Published ${result.versionId} in ${result.design?.title ?? chosen.title}.`
+            ? `Now wearing ${result.design?.title ?? chosen.title}, as ${result.versionId}.`
             : `Published ${result.versionId} without a design.`,
+        undo,
       );
       onApplied(result);
     } catch (e) {
@@ -291,9 +330,12 @@ export function DesignDialog({
           none={format === "markdown" ? { label: "No design", description: "Bikeshed's own look for Markdown" } : null}
           onChoose={(next) => {
             setChosen(next);
+            setHovered(undefined);
             setRefused(null);
           }}
+          onPreview={(design) => setHovered(design === null ? undefined : design)}
           onSubmit={() => void apply()}
+          focusSearch
         />
         {noting ? (
           <div className="field design-note">

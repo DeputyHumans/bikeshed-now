@@ -851,7 +851,7 @@ Normalization MUST NOT be lossy, and raw text is where it most easily is: the te
 | `node scripts/<each>.mjs --dry-run …` | exit 0; credential-free for all but `delete-version`, whose preview must read to be useful |
 | `npm run check:secrets` | `check-secrets: clean` |
 | `npm run check:headers` | exit 0 |
-| `npm run check:content` | every sample still demonstrates what it is there for |
+| `npm run check:content` | every sample still demonstrates what it is there for, every built-in meets the catalogue's content rules and keeps the design rules (`scripts/check-design-quality.mjs`) |
 | `npm run check:licenses` | exit 0, every dependency permissive |
 | `npm run check:agents` | `AGENTS.md` matches `CLAUDE.md`, `llms.txt` the agent guide, and the served skills their sources |
 | `npm run test:tools` | 0 failing |
@@ -2041,6 +2041,14 @@ A design's own version also holds its sources, `exports/tokens.json` (DTCG), `ex
 **Choosing one among hundreds.** A design's **facets** are derived from its own tokens when it is published, so nobody tags anything (`lib/design/facets.ts`): `ground` (`light` or `dark`, by its light scheme's surface), `hue` (the band its primary sits in by OKLCH hue: red, orange, yellow, green, teal, blue, violet, pink, or neutral under 0.04 of chroma), `type` (`serif`, `sans`, `mono` or `display`, by the generic family its headings fall back to) and `energy` (`calm`, `lively` or `loud`, from its `**Stance.**` block when it has one, else its primary's chroma). Its `purpose` is its `**Purpose.**` paragraph as plain text, at most 300 characters. Both ride on the version record and on `latest`, and the catalogue gives them as a design item's `facets` and `purpose`: a search matches the purpose too, and a facet filter narrows designs and never templates. A design published before facets has none and meets no filter until it is published again.
 
 **Recent** is the designs a person applied last, newest first, at most twelve (`users/{uid}.recentDesigns`, `lib/recent-designs.ts`). The server writes it once a design is applied: chosen for a new document (not inherited from its folder or template), worn by a restyle, or set on a folder. Every way in passes there, the browser, MCP and the CLI alike. A preview never counts, so Recent means what was used, and it follows the person to every device. The account rules leave the field to its owner, so it needs no rule of its own. The catalogue lists it in its own order, keeping only what the caller may still read, under `recent`, and pages it like any other list.
+
+**The picker** (`app/src/components/DesignPicker.tsx`) is the same in Design…, Folder design… and the Use panel. Beside the cards it names where to look, each with how many designs it holds under the current search:
+
+- **Suggested:** what the page wears, its folder's, and the last three applied. The picker opens on it, or on Built in when it has nothing to suggest.
+- **Recent**, **Your team** (designs shared with the person), **Yours** and **Everything**.
+- **Built in**, and each of its folders.
+
+A search covers names, descriptions, folders and purposes, and a search started from Suggested looks everywhere. Facet chips narrow by ground, colour, type and energy. When nothing matches, it says what matched nothing and offers to let go of each part. The cards are drawn 25 at a time as the list scrolls. The keyboard: the arrows preview, Enter picks, and Ctrl or ⌘ + Enter applies, from the search too. Hovering a card previews it without choosing it. The Design dialog keeps every preview it has drawn. A design whose version the list knows is drawn from a page already in hand, with only its stylesheet's address swapped, so a candidate costs no request; a page that links no design's stylesheet is dressed by the server. Applying says "Now wearing …" with an **Undo**, which restyles the new version back to what it wore, as a version of its own.
 
 **Print type.** On paper every role is set in points from the design's own size, so a design with larger type prints larger: a size in px, rem or em (taken at 16px) is multiplied by 0.75 × 0.875 and rounded to a quarter point, so 16px is 10.5pt. A leading in px or rem is scaled with it; a leading relative to its size stays.
 

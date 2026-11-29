@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **A design picker for hundreds of designs.** Design…, Folder design… and the Use panel open on what they suggest: what the page wears, its folder's design, and the designs applied last. Beside the cards, Recent, Your team, Yours, Everything and each Built in folder say how many they hold. A search covers names, purposes and folders, and chips narrow by light or dark, colour, type and energy. Cards come 25 at a time as the list scrolls. Hovering a card previews it, and a design not seen yet appears at once, its stylesheet swapped into the page already in hand. Applying a design says "Now wearing …" with an Undo, which puts the old one back as a new version.
 - **Finding a design among hundreds, on the server.** When a design system is published, it now carries:
   - **facets** derived from its own tokens: the ground it is drawn on, its main colour's hue band, its headings' kind of face, and how loud it is (from its Stance, else its colour);
   - its **Purpose**, as words a search matches.
