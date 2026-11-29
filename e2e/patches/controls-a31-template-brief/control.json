@@ -1,0 +1,13 @@
+{
+  "oracle": "A31.4 a template's .md address carries its brief",
+  "what": "docMarkdown writes no template brief, only the AGENTS.md instructions any document gets, so an agent sent to a template's address is not told how to use it",
+  "target": {
+    "spec": "e2e/specs/functional/a31-templates.spec.mjs",
+    "case": "A31.4 an agent with no connection reads a public template's .md with a brief in its front matter, the catalogue signed out is the built-ins, public for five minutes, signed in private and uncached, and POST /design is never cached",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the \\.md address: 200"
+  }
+}

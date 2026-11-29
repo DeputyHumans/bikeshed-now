@@ -1,0 +1,13 @@
+{
+  "oracle": "A31.2 a template's unpublished copy is its owner's alone",
+  "what": "publishNewDocument computes an unpublished copy's sets as any document's, so the members of the folder it is filed in can list and read it before its first publish",
+  "target": {
+    "spec": "e2e/specs/functional/a31-templates.spec.mjs",
+    "case": "A31.2 a copy of a template with no content is v0 and its owner's alone in a shared folder: a member neither lists nor reads it, updates, comments and visibility are refused as not published yet, and its first publish is v1 that the member reads, with v0 gone",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "the copy is its owner's alone, yet the member's list_documents lists it"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "oracle": "A31.5 an item is filed only in its own space",
+  "what": "move_document resolves its destination without the document's kind, so a document can be moved into a folder of templates",
+  "target": {
+    "spec": "e2e/specs/functional/a31-templates.spec.mjs",
+    "case": "A31.5 each item is filed only in its own space: a template is refused a folder of documents and a document a Templates folder, each with the reason, and each goes into its own",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^a document goes only into its own space"
+  }
+}

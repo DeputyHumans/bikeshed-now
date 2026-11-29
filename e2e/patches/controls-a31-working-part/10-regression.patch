@@ -1,0 +1,11 @@
+--- a/functions/src/lib/templates.ts
++++ b/functions/src/lib/templates.ts
+@@ -151,7 +151,7 @@
+   const page = args.content ?? retitlePage(tpl.format, (await readText(bucket, tpl.id, tpl.files, at)) ?? "", title);
+   const sentAgents = args.files?.find((f) => f.rel === AGENTS_FILE);
+   const templateAgents = await readText(bucket, tpl.id, tpl.files, AGENTS_FILE);
+-  const agents = sentAgents ? null : templateAgents ? workingPart(templateAgents) : null;
++  const agents = sentAgents ? null : templateAgents;
+ 
+   // The template's files are carried, by name; its page, its instructions and its
+   // design are what the new document gets its own of.

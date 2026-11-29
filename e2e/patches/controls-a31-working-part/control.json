@@ -1,0 +1,13 @@
+{
+  "oracle": "A31.1 a document made from a template starts with the template's working part of AGENTS.md",
+  "what": "useTemplate copies the template's whole AGENTS.md, so the new document carries the instructions for making one as well as for working on it",
+  "target": {
+    "spec": "e2e/specs/functional/a31-templates.spec.mjs",
+    "case": "A31.1 one call makes a document from a template with its own page and a chosen design: v1, the design and instructions named, the template's working part as its AGENTS.md and not its making part, agents read first, the design's stylesheet listed, and get_lineage tells the owner the template and an editor the design, a reader neither",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "the template's making part was copied into the new document's AGENTS.md"
+  }
+}

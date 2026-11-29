@@ -1,0 +1,11 @@
+--- a/functions/src/endpoints/discovery.ts
++++ b/functions/src/endpoints/discovery.ts
+@@ -437,7 +437,7 @@
+     const kind = kindOf(gate.docData);
+     const agents = (await readInstructions(docId, versionId, v, bucket()))?.text ?? null;
+     let brief: string | undefined;
+-    if (kind === "template" || kind === "design") {
++    if (kind === "design") {
+       const description = typeof (gate.docData as { latest?: { description?: unknown } }).latest?.description === "string"
+         ? String((gate.docData as { latest: { description: string } }).latest.description) : null;
+       const what = { origin, id: docId, title: String((gate.docData as { title?: unknown }).title ?? docId), description };

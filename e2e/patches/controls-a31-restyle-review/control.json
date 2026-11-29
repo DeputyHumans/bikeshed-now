@@ -1,0 +1,13 @@
+{
+  "oracle": "A31.3 a restyle waits for the review",
+  "what": "restyleDocument counts open threads on v0 instead of the version it restyles, so an open thread on the current version no longer holds a restyle",
+  "target": {
+    "spec": "e2e/specs/functional/a31-templates.spec.mjs",
+    "case": "A31.3 a restyle is a new version with only the design changed, noted Design: <title> <version>; the same design again is deduped; an open thread holds it with the review's counts",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^the review holds the restyle"
+  }
+}

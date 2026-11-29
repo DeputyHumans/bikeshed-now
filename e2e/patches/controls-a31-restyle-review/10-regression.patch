@@ -1,0 +1,11 @@
+--- a/functions/src/lib/design/restyle.ts
++++ b/functions/src/lib/design/restyle.ts
+@@ -129,7 +129,7 @@
+   const entry = typeof v?.entry === "string" ? safeBundleRelPath(v.entry) : null;
+   if (!v || !entry) return { error: "this document has no current version to restyle" };
+ 
+-  const held = await openThreadsRefusal(docRef, baseVersion);
++  const held = await openThreadsRefusal(docRef, "v0");
+   if (held) return { status: 409, ...held, error: `restyling waits for the review: ${held.error}` };
+ 
+   const files: NextFile[] = await baseFilesOf(docRef.id, baseVersion, v);
