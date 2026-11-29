@@ -1,8 +1,8 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1434,7 +1434,7 @@
-           folders={folders}
-           kind={kindOf(doc.meta)}
+@@ -1447,7 +1447,7 @@
+           folders={trail.folders}
+           kind={trail.kind}
            signedIn={signedIn}
 -          versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
 +          versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion} · draft${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}

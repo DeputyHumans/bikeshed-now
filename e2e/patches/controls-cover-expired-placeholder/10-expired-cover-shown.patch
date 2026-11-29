@@ -1,18 +1,18 @@
 --- a/app/src/pages/DocList.tsx
 +++ b/app/src/pages/DocList.tsx
-@@ -1084,7 +1084,7 @@
+@@ -1166,7 +1166,7 @@
                        through={liveReach(doc.folderId ? folderById.get(doc.folderId) : undefined)}
                        menu={docMenu(doc)}
-                       onShare={isOwner ? () => shareDoc(doc) : undefined}
+                       onShare={manages(doc, doc.folderId) ? () => shareDoc(doc) : undefined}
 -                      showCover={isOwner || !isExpired(doc.expiresAt)}
 +                      showCover={isOwner || !isExpired(doc.expiresAt) || true}
                        location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
-                       owner={ownerLabel(doc)}
+                       owner={ownerLabel(doc, doc.folderId)}
                        reason={reasonFor(doc)}
-@@ -1122,7 +1122,7 @@
+@@ -1207,7 +1207,7 @@
                            through={liveReach(doc.folderId ? folderById.get(doc.folderId) : undefined)}
                            menu={docMenu(doc)}
-                           onShare={isOwner ? () => shareDoc(doc) : undefined}
+                           onShare={manages(doc, doc.folderId) ? () => shareDoc(doc) : undefined}
 -                          showCover={isOwner || !isExpired(doc.expiresAt)}
 +                          showCover={isOwner || !isExpired(doc.expiresAt) || true}
                            location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}

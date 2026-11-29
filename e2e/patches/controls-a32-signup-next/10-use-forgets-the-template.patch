@@ -1,6 +1,6 @@
 --- a/app/src/pages/Templates.tsx
 +++ b/app/src/pages/Templates.tsx
-@@ -9,7 +9,8 @@
+@@ -16,7 +16,8 @@
  /** Where Use takes somebody who has no account yet: sign-up, then back to the panel for this template. */
  export function signUpToUse(item: Pick<CatalogueItem, "id">): string {
    const back = `/templates?${USE_INTENT}=${encodeURIComponent(item.id)}`;
@@ -9,4 +9,4 @@
 +  return "/signup";
  }
  
- /**
+ const INTRO = {

@@ -1,10 +1,10 @@
 --- a/app/src/pages/DocList.tsx
 +++ b/app/src/pages/DocList.tsx
-@@ -673,7 +673,7 @@
+@@ -872,7 +872,7 @@
          id: "trash",
          label: "Move to Trash",
          danger: true,
--        disabled: !isOwner,
+-        disabled: !owns,
 +        disabled: false,
          reason: `Only ${nameOf(folder)} can move this folder to the Trash.`,
          onSelect: () => {

@@ -15,8 +15,8 @@
 +import { loadReadAccess } from "../lib/reach";
  import { actorFrom, resolveCaller } from "../lib/actor";
  import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish";
- import { compileUpload } from "../lib/design/bundle";
-@@ -135,7 +135,8 @@
+ import { compileUpload, designResult } from "../lib/design/bundle";
+@@ -136,7 +136,8 @@
      draft?: { baseVersion?: unknown } | null;
    };
    const proof = await linkProofFor(ref, data, caller, typeof body.k === "string" ? body.k : null);

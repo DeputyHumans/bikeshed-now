@@ -1,10 +1,10 @@
 --- a/functions/src/lib/trash.ts
 +++ b/functions/src/lib/trash.ts
-@@ -172,9 +172,6 @@
+@@ -170,9 +170,6 @@
   */
  export async function trashFolder(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string; folders: number; documents: number }> {
-   const { data } = await load(ctx, "folder", id, false);
--  if (!canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
+   const { data, maintainer } = await load(ctx, "folder", id, false);
+-  if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
 -    throw new ManagementError(403, "only the owner can move a folder to the Trash");
 -  }
    // Already in the Trash: finish with its own batch. A walk that stopped part
