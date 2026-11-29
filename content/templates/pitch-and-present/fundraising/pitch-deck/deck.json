@@ -99,7 +99,7 @@
     {
       "type": "image",
       "id": "product",
-      "title": "The morning order, ready for the manager at 6:00.",
+      "title": "The morning order, ready at 6:00.",
       "placeholder": "[Screenshot: tomorrow's order for one supplier, with on hand, forecast and order for each item]",
       "caption": "Each line shows what is on hand, the forecast and the order, with a note where something unusual drove it.",
       "notes": "Use a real screen from a real store, with the store's permission, or a clean demo account. Point at one line that tells a story: strawberries ordered up for a warm weekend, or the sourdough that sold out by 2 pm."

@@ -85,6 +85,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Instructions for agents.** A document, template or design system can carry an `AGENTS.md`. `get_document` hands it out first, before anything else, and a version whose `AGENTS.md` holds what looks like a credential is refused.
 
 ### Fixed
+- **A deck's slides fit.** Tables were set at the body's full size, so a table of four to six rows under a two-line title ran past the slide's top edge and into the logo at its foot in nearly every built-in design. Tables are a step smaller, a slide too full now runs only into its foot, never off its top, and the four slides that were too long for any design are shorter.
 - **An invoice's and a receipt's details keep each label on one line.** On a desk, "Invoice number" broke onto two lines in 25 of 35 built-in designs, and the receipt's dates ran out of their column in many. The details column now widens to fit, and the address columns give way.
 - **A design's drop cap reaches Markdown documents that open with a comment.** Every built-in Markdown template opens with its licence line, which renders as a section of its own before the title, so none of them ever showed the drop cap.
 - **A deck's figures take the design's glow,** as the invoice's amount and the design page's figure already did.

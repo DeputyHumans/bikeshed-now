@@ -101,7 +101,7 @@
     {
       "type": "comparison",
       "id": "risks",
-      "title": "Four risks we can see now, and what we will do about each",
+      "title": "Four risks, and what we will do about each",
       "columns": ["Likelihood", "What we will do"],
       "rows": [
         { "label": "Summer is the clinics' busiest time", "cells": ["High", "Pilot in June; no clinic moves in July"] },

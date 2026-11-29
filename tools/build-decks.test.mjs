@@ -50,6 +50,11 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   assert.doesNotMatch(DECK_CSS.replace(/--u: 1cqh/, ""), /cq[hw]/, "every other size is a multiple of --u");
   // A pattern is drawn for the side its mask shows, the right, so it is anchored there and keeps off the title's words.
   assert.match(DECK_CSS, /\.slide-title::before \{[^}]*background-position: right top;[^}]*mask-image: linear-gradient\(100deg, transparent 0 45%/);
+  // A slide too full for its body runs into the foot, never past the slide's top edge, where its title would be cut.
+  assert.match(DECK_CSS, /\.slide-body \{[^}]*justify-content: safe center;/);
+  // A table of six rows under a two-line title fits a slide: its text is smaller than the body's, and still above the floor of 1/34 of the slide's height.
+  const table = Number(/\.slide table \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1]);
+  assert.ok(table < 4.6 && table >= 100 / 34, `table text at ${table}u`);
   // A figure takes the design's glow, as the invoice's amount and the design page's figure do.
   assert.match(DECK_CSS, /\.figure \.value \{[^}]*text-shadow: var\(--glow\)/);
   assert.match(DECK_CSS, /\.big-figure \.value \{[^}]*text-shadow: var\(--glow\)/);

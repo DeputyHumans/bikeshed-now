@@ -221,19 +221,17 @@
       "left": {
         "heading": "What it holds",
         "points": [
-          "Revenue $14.6M, up 7% on 2027",
+          "Revenue $14.6M, up 7%",
           "EBITDA $2.3M, 16% of revenue",
-          "Capital spending $4.6M",
-          "Cash at December 31, 2028: $3.1M"
+          "Year-end cash $3.1M"
         ]
       },
       "right": {
         "heading": "What it assumes",
         "points": [
-          "Day passes flat at 4,120 a month",
-          "Members up 6%, half of 2027's growth",
-          "Membership $98 a month, from $96",
-          "Tanner Street opens October 2, 2028"
+          "Day passes flat, 4,120 a month",
+          "Members up 6%, half 2027's rise",
+          "Tanner Street opens October 2"
         ]
       },
       "notes": "2027 revenue is forecast at $13.6M: $12.41M to November plus December's forecast $1.19M. Capital spending is $4.2M for Tanner Street and $0.4M for walls and mats elsewhere. Cash: $5.2M now, plus $2.5M of EBITDA from December 2027 to the end of 2028, less $4.6M, is $3.1M. The lowest point is $2.4M, in September 2028, just before Tanner Street opens."
@@ -318,10 +316,10 @@
       "id": "definitions",
       "title": "How we count",
       "points": [
-        "Members: paying on the last day of the month",
-        "Leaving: cancellations in a month ÷ members at its start",
-        "Day passes: single visits sold, not ten-visit passes",
-        "Revenue: in the month a visit or membership is used",
+        "Members: paying on the month's last day",
+        "Leaving: cancellations ÷ members at its start",
+        "Day passes: single visits, not ten-visit passes",
+        "Revenue: counted in the month it is used",
         "Figures: management accounts, not yet audited"
       ],
       "notes": "The 2027 accounts are audited in March 2028; if the audit moves a figure, the March meeting says so."
