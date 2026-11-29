@@ -4,7 +4,7 @@
 import { toCanvas } from "html-to-image";
 
 import type { Box, StageSize } from "./deck";
-import { fitPreview, revealHidden } from "./preview";
+import { buildPagePreviewDoc, fitPreview, revealHidden } from "./preview";
 import { THUMB_MAX_IMAGE_BYTES, THUMB_PIXEL_RATIO, THUMB_QUALITY, THUMB_STAGE } from "../thumbs";
 
 /**
@@ -60,6 +60,26 @@ export interface Capturer {
    */
   capture(html: string, opts?: { page?: boolean }): Promise<Captured | null>;
   dispose(): void;
+}
+
+/**
+ * A document's cover, the one way it is made: the published entry parsed
+ * without running anything, its first screen built into the page preview the
+ * viewer captures, and captured the same way. For a deck that first screen is
+ * its first slide, since without its script a deck shows its slides top to
+ * bottom. The workspace's backfill and the operator's capture page
+ * (`capture/entry.ts`) both call this, so a cover is the same whoever made it.
+ *
+ * Null when nothing was drawn, and for a document every reader runs the
+ * scripts of (trusted) that has scripts: a capture that runs none could show
+ * everybody a page none of them sees. An untrusted document is sandboxed for
+ * every reader, so its first screen without scripts is exactly theirs.
+ */
+export async function captureCover(capturer: Capturer, html: string, baseHref: string, trusted: boolean): Promise<Captured | null> {
+  if (trusted && /<script\b/i.test(html)) return null;
+  const source = new DOMParser().parseFromString(html, "text/html");
+  const shot = await capturer.capture(buildPagePreviewDoc(source, baseHref), { page: true });
+  return shot && !shot.uniform ? shot : null;
 }
 
 function timeout<T>(ms: number, value: T): Promise<T> {

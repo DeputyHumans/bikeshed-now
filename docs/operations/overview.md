@@ -247,7 +247,14 @@ node scripts/publish-catalogue.mjs --owner you@example.com --dry-run
 node scripts/publish-catalogue.mjs --account you@example.com --owner you@example.com --superadmins "$BIKESHED_SUPERADMINS"
 ```
 
-The folders it makes are private. It prints, at the end, the commands that open them to every account and make each item public on its own, so anyone signed in can comment on it; run them as their owner or as a superadmin. An unchanged item is a no-op and a folder that is there is found, so rerun it after any change to the catalogue. Afterwards, a superadmin opens Templates ▸ Built in and Design systems ▸ Built in in the browser once or twice: their browser captures each item's cover, at most 24 a visit, and every account then sees them. A superadmin added later is given the same role in the Share dialog of each Built in folder.
+The folders it makes are private. It prints, at the end, the commands that open them to every account and make each item public on its own, so anyone signed in can comment on it; run them as their owner or as a superadmin. An unchanged item is a no-op and a folder that is there is found, so rerun it after any change to the catalogue. Then capture the covers. `scripts/capture-covers.mjs` reads the catalogue, renders every built-in whose cover is missing or was made by an older capture with the app's own capture code in a headless Chrome, and uploads each through `POST /thumb` as a superadmin's browser would, so the server checks it as it checks theirs. It needs a superadmin's personal access token, made in the browser or with `bikeshed login`, in `BIKESHED_TOKEN` or a file; a dry run needs none. It uses `BIKESHED_CHROME` if set, else Playwright's browser cache, else the installed Chrome. A second run captures nothing.
+
+```bash
+node scripts/capture-covers.mjs --origin https://<deployment> --dry-run
+BIKESHED_TOKEN=… node scripts/capture-covers.mjs --origin https://<deployment>
+```
+
+A superadmin added later is given the same role in the Share dialog of each Built in folder.
 
 **The embed guide**, `content/docs-embed`, has no redirect: it is filed in the deployment's public Docs folder, beside the others, and both guides link to `/d/docs-embed`. Publish it into that folder, then make it public itself, so it stays readable if it is ever moved:
 

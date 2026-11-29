@@ -5,9 +5,8 @@ import { useEffect, useRef } from "react";
 
 import { getVersion } from "../firestore";
 import { claimUpload, coverOwed, uploadThumbs } from "../thumbs";
-import { createCapturer, type Capturer } from "../viewer/capture";
+import { captureCover, createCapturer, type Capturer } from "../viewer/capture";
 import { contentBase } from "../viewer/frameMode";
-import { buildPagePreviewDoc } from "../viewer/preview";
 import type { DocMeta } from "../types";
 
 /**
@@ -16,15 +15,9 @@ import type { DocMeta } from "../types";
  * good. This fills those in from the workspace itself.
  *
  * One document at a time, after the page settles: its published entry is
- * fetched once, parsed without running anything, and its first screen built
- * into the same page preview the viewer captures — and captured the same way.
- * For a deck that first screen is its first slide, since without its script a
- * deck shows its slides top to bottom.
- *
- * A document that every reader runs the scripts of (trusted) and that has
- * scripts is left for an editor to open: a capture that runs none could show
- * everybody a page none of them sees. An untrusted document is sandboxed for
- * every reader, so its first screen without scripts is exactly theirs.
+ * fetched once and made into a cover by `captureCover`, the one way a cover is
+ * made (`viewer/capture.ts`). A trusted document with scripts is left for an
+ * editor to open.
  */
 
 export interface BackfillOptions {
@@ -97,10 +90,9 @@ export function useCoverBackfill(
       const html = await o.fetchHtml(`${base}${entry}`);
       if (!html || stopped) return;
       if (doc.trusted === true && /<script\b/i.test(html)) return;
-      const source = new DOMParser().parseFromString(html, "text/html");
       capturer ??= o.makeCapturer();
-      const shot = await capturer.capture(buildPagePreviewDoc(source, base), { page: true });
-      if (stopped || !shot || shot.uniform) return;
+      const shot = await captureCover(capturer, html, base, doc.trusted === true);
+      if (stopped || !shot) return;
       if (!claimUpload(`${doc.docId}/${version}/cover`)) return;
       await o.upload(doc.docId, version, "cover", [shot.blob]);
     };

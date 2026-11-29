@@ -132,6 +132,8 @@ test("list_templates lists a person's own with its description, and never a stra
   w.store.set("docs/invoice", { ...w.store.get("docs/invoice"), thumb: { versionId: "v1", rev: 4, cover: "c0ffee" } });
   const covered = await w.call("list_templates", {});
   assert.deepEqual(covered.yours[0].thumb, { versionId: "v1", rev: 4, cover: "c0ffee" }, "its stored cover, for the gallery's card");
+  assert.equal(covered.yours[0].version, w.store.get("docs/invoice").currentVersion, "the version a reader is shown, so a stale cover is read off the listing");
+  assert.match(covered.yours[0].version, /^v\d+$/);
 });
 
 test("the catalogue names nobody: an item says whether it is the caller's, never whose it is", async () => {

@@ -29,6 +29,8 @@ export interface CatalogueItem {
   /** A template's own design, the one a document made from it wears unless one is chosen or its folder has one. */
   design?: { id: string; title: string } | null;
   format?: "html" | "markdown";
+  /** The version a reader is shown, so whether its cover is current is read off this listing alone (scripts/capture-covers.mjs). */
+  version: string | null;
   /** Its stored cover, when it has one, as `docs/{docId}.thumb` holds it. */
   thumb?: DocThumb;
   /** A design's five colours and heading family, from its summary, so a picker draws it loading nothing (§25). */
@@ -126,6 +128,7 @@ export async function listCatalogue(
       folder,
       mine: me !== undefined && d.ownerEmail === me,
       ...(kind === "template" ? { design: designs.get(s.id) ?? null } : {}),
+      version: typeof d.currentVersion === "string" ? d.currentVersion : null,
       // Its stored cover, which /thumb serves to whoever may read the item.
       ...(cover ? { thumb: cover } : {}),
       ...(swatch ? { swatch } : {}),

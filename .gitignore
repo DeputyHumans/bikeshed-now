@@ -29,6 +29,7 @@ node_modules/
 **/node_modules/
 dist/
 app/dist/
+app/dist-capture/
 functions/lib/
 cli/lib/
 *.tsbuildinfo
