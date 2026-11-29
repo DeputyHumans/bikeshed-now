@@ -38,6 +38,12 @@ export function ViewerBanners(props: {
   onTakeTheirs?: () => void;
   onKeepMine?: () => void;
 
+  /**
+   * The design it wears has a newer version, said to its owner and editors
+   * (SPEC §25): what changed, what a review holds back, and the way to restyle.
+   */
+  designUpdate?: { words: string; held: string | null; onRestyle: () => void } | null;
+
   /** Anchors that no longer resolve against this version's text. */
   orphanedCount?: number;
 
@@ -142,6 +148,23 @@ export function ViewerBanners(props: {
         </button>
         <button type="button" className="btn btn-quiet btn-sm" onClick={props.onDismissNewVersion}>
           Stay here
+        </button>
+      </div>,
+    );
+  }
+
+  if (props.designUpdate) {
+    const { words, held, onRestyle } = props.designUpdate;
+    rows.push(
+      // An offer, never an action: a document keeps its look until somebody restyles it.
+      <div key="design" className="banner" role="status">
+        <Icon name="design" size={15} />
+        <span>
+          {words}
+          {held ? <span className="banner-aside"> You can restyle it {held}.</span> : null}
+        </span>
+        <button type="button" className="btn btn-sm" onClick={onRestyle}>
+          Restyle
         </button>
       </div>,
     );

@@ -39,6 +39,8 @@ export function containModalFocus(panel: HTMLElement): () => void {
     const items = modalStops(panel);
     const active = doc.activeElement;
     if (active === panel || items.includes(active as HTMLElement)) return;
+    // A frame in the dialog holds focus while its document does: the editor's.
+    if (active?.tagName === "IFRAME" && panel.contains(active)) return;
     (items[0] ?? panel).focus();
   };
   doc.addEventListener("focusin", repair);

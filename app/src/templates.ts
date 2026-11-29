@@ -49,18 +49,6 @@ export async function fetchCatalogue(space: "templates" | "designs", q = ""): Pr
   };
 }
 
-/**
- * The built-ins alone, asked for without the session: the answer every
- * visitor gets, so a cache may keep it. For a page that needs to know whether
- * a public document it is not a member of is a built-in template.
- */
-export async function fetchBuiltIn(space: "templates" | "designs"): Promise<CatalogueItem[]> {
-  const res = await fetch(`/template?${new URLSearchParams({ space })}`, { credentials: "omit" });
-  if (!res.ok) return [];
-  const got = (await res.json()) as Partial<Catalogue>;
-  return got.builtIn ?? [];
-}
-
 /** Every item the catalogue lists, once each, for finding one by id. */
 export function catalogueItems(c: Catalogue): CatalogueItem[] {
   return [...c.yours, ...c.shared, ...c.usedBefore, ...c.builtIn];
@@ -126,7 +114,8 @@ export function useDesignLine(design: DesignRef | null, reason: DesignReason | n
 }
 
 const DETAILS_REASON: Record<DesignReason, string> = {
-  chosen: "chosen when it was made",
+  // Chosen when it was made, or since, by a restyle: both are a choice made for it.
+  chosen: "chosen for it",
   folder: "its folder's design when it was made",
   template: "its template's design",
 };
@@ -232,43 +221,6 @@ export interface Binding {
 /** `POST /design` `op: "binding"`: what a document wears and, for its owner, what it was made from. Editors only. */
 export function designBinding(docId: string): Promise<Binding> {
   return post<Binding>("/design", { op: "binding", docId });
-}
-
-// --- The Use panel's preview and instructions -------------------------------------
-
-const DESIGN_CSS = /(^|\/)_design\/design\.css(?:[?#].*)?$/;
-
-/**
- * The template's page as a separate, inert document (viewer/preview.ts's
- * approach): its scripts removed, its relative addresses resolved against its
- * own files, and its design's stylesheet swapped for the one chosen. A
- * `designCss` of undefined keeps the template's own; null takes it off.
- */
-export function composePreview(html: string, baseHref: string, designCss: string | null | undefined): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  for (const script of Array.from(doc.querySelectorAll("script"))) script.remove();
-  for (const old of Array.from(doc.querySelectorAll("base"))) old.remove();
-  const base = doc.createElement("base");
-  base.setAttribute("href", baseHref);
-  doc.head.prepend(base);
-  if (designCss !== undefined) {
-    for (const link of Array.from(doc.querySelectorAll('link[rel~="stylesheet"]'))) {
-      if (!DESIGN_CSS.test(link.getAttribute("href") ?? "")) continue;
-      if (designCss === null) link.remove();
-      else link.setAttribute("href", designCss);
-    }
-  }
-  return `<!doctype html>${doc.documentElement.outerHTML}`;
-}
-
-/** A template's AGENTS.md, its "Making a document from this template" part alone; null when it has none. */
-export function makingPart(agents: string): string | null {
-  const head = /^##[ \t]+Making a document\b.*$/im.exec(agents);
-  if (!head) return null;
-  const rest = agents.slice(head.index + head[0].length);
-  const next = /^##[ \t]+\S/m.exec(rest);
-  const body = (next ? rest.slice(0, next.index) : rest).trim();
-  return body || null;
 }
 
 /** The query parameter that carries "use this template" across a sign-in, as FORK_INTENT carries a fork. */

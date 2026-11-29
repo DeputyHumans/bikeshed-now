@@ -154,7 +154,20 @@ const ANNOTATIONS = [
  * not, and that is precisely how the peer overlay reached edit mode in a real
  * browser: the harness mirrored an order it did not contain.
  */
-function Harness({ doc, mode, reviewing = SUGGESTION.annId }: { doc: Document; mode: FrameMode; reviewing?: string | null }) {
+function Harness({
+  doc,
+  mode,
+  reviewing = SUGGESTION.annId,
+  sourceLabel,
+  saveTo,
+}: {
+  doc: Document;
+  mode: FrameMode;
+  reviewing?: string | null;
+  /** The source-file editor's label on a settings block, which is the editor's own decoration. */
+  sourceLabel?: string;
+  saveTo?: (html: string) => Promise<void>;
+}) {
   const [selected] = useState<string | null>(null);
   const authoredAssets = useRef<Map<string, number> | null>(null);
 
@@ -198,6 +211,8 @@ function Harness({ doc, mode, reviewing = SUGGESTION.annId }: { doc: Document; m
     docId: "d1",
     authoredAssets,
     onStale: () => {},
+    sourceLabel,
+    saveTo,
   });
 
   // AFTER the editor, mirroring DocViewer: it edits rather than decorates, and
@@ -396,6 +411,45 @@ describe("the decoration invariant", () => {
     expect(html).toContain("The first passage of the document.");
     expect(html).toContain('<section id="s2">');
     expect(html).toContain("body{margin:0}");
+  });
+
+  it("labels a source file's settings block while it is edited, and saves bytes without the label", async () => {
+    // The page the server renders a DESIGN.md as: its front matter a YAML block, first.
+    const doc = new DOMParser().parseFromString(
+      `<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body><main>
+       <section id="preamble"><pre><code class="language-yaml">name: Acme
+</code></pre></section>
+       <section id="overview"><h2>Overview</h2><p>Plain and warm.</p></section></main></body></html>`,
+      "text/html",
+    );
+    const saved: string[] = [];
+    const saveTo = async (html: string) => {
+      saved.push(html);
+    };
+    const { rerender, getByText } = render(
+      <Harness doc={doc} mode={{ kind: "editing", baseVersion: "v1" }} reviewing={null} sourceLabel="Tokens" saveTo={saveTo} />,
+    );
+    const label = doc.querySelector(`style[${OWN_ATTR}="source-label-style"]`);
+    expect(label?.textContent).toContain('main > section:first-child > pre:first-child::before');
+    expect(label?.textContent).toContain('content: "Tokens"');
+    // Generated content, so not in the text the server's serializer reads.
+    expect(doc.body.textContent).not.toContain("Tokens");
+
+    await act(async () => {
+      getByText("flush").click();
+      await Promise.resolve();
+    });
+    expect(saved).toHaveLength(1);
+    expect(saveDraft).not.toHaveBeenCalled();
+    for (const artifact of ["Tokens", "source-label", OWN_ATTR, "contenteditable", "spellcheck"]) {
+      expect(saved[0], `the saved file contains ${artifact}`).not.toContain(artifact);
+    }
+    expect(saved[0]).toContain("name: Acme");
+
+    act(() => {
+      rerender(<Harness doc={doc} mode={{ kind: "reading", versionId: "v1", draft: false, sandboxed: true }} reviewing={null} sourceLabel="Tokens" saveTo={saveTo} />);
+    });
+    expect(doc.querySelector(`style[${OWN_ATTR}="source-label-style"]`)).toBeNull();
   });
 
   it("the review pass marks its target without writing to the document", async () => {

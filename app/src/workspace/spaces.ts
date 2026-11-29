@@ -19,6 +19,15 @@ export function kindOf(item: { kind?: unknown } | null | undefined): Kind {
   return kind === "template" || kind === "design" ? kind : "document";
 }
 
+/**
+ * What the item open in the viewer is: a member reads `kind` on the record,
+ * and a reader who is not one on the projection they read (`public/{docId}`,
+ * `POST /unlock`), which carries it too. Nothing else is asked.
+ */
+export function itemKind(record: { kind?: unknown } | null, projection: { kind?: unknown } | null): Kind {
+  return kindOf(record ?? projection);
+}
+
 export interface Space {
   /** The space as a person sees it named: the rail, the breadcrumb, "where it is". */
   name: string;

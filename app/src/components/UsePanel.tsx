@@ -7,14 +7,13 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { agentHandoff, type HandoffRole } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
+import { previewDesign } from "../designs";
 import { getDoc, getPublicDoc, getVersion } from "../firestore";
 import {
   catalogueItems,
-  composePreview,
   fetchCatalogue,
   folderDesign,
   makeFromTemplate,
-  makingPart,
   putInWords,
   resolveUseDesign,
   useDesignLine,
@@ -24,10 +23,12 @@ import {
 import { contentBase } from "../viewer/frameMode";
 import { breadcrumbFor } from "../workspace/tree";
 import { kindOf, SPACE } from "../workspace/spaces";
+import { AgentsInstructions, useAgentsFile } from "./AgentsPanel";
+import { DesignChoices } from "./DesignChoices";
 import { FolderPicker } from "./FolderPicker";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
-import type { FolderMeta } from "../types";
+import type { FolderMeta, SourceFormat } from "../types";
 
 export interface UseTarget {
   id: string;
@@ -45,6 +46,8 @@ export interface UseTarget {
 interface Head {
   version: string;
   entry: string;
+  /** Which designs it can wear: a Markdown template can wear none, an HTML one cannot be without one. */
+  format?: SourceFormat;
 }
 
 /** An item's current version and page: a member reads its record, anyone the public mirror. */
@@ -53,37 +56,27 @@ async function headOf(id: string): Promise<Head | null> {
     const meta = await getDoc(id).catch(() => null);
     if (meta?.currentVersion) {
       const version = await getVersion(id, meta.currentVersion).catch(() => null);
-      if (version) return { version: meta.currentVersion, entry: version.entry };
+      if (version) return { version: meta.currentVersion, entry: version.entry, format: version.format };
     }
     const mirror = await getPublicDoc(id);
-    return mirror ? { version: mirror.currentVersion, entry: mirror.entry } : null;
+    return mirror ? { version: mirror.currentVersion, entry: mirror.entry, format: mirror.format } : null;
   } catch {
     // Neither a member nor a public reader: no preview, and everything else still works.
     return null;
   }
 }
 
-/** The text of one of an item's files, or null. */
-async function fileText(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, { credentials: "same-origin" });
-    return res.ok ? await res.text() : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * The preview and the instructions, both read from the template's own files.
- * The preview is a separate, inert document: no scripts run in it, whoever
- * vouched for the template, because a preview is not worth running anybody's
- * code (viewer/preview.ts).
+ * The template as the new document would look, from the server (`POST
+ * /design` `op: "preview"`): its current version in the design the rule
+ * picked, rendered as Use would dress it, stored nowhere. Where no design can
+ * dress it, a page that sets its own styles or an HTML page asked to wear
+ * none, the server says so, and the template is shown as it is instead, which
+ * is what Use makes of it then. Either way the frame runs nothing.
  */
-function useTemplateFiles(target: UseTarget, design: DesignRef | null, ownDesign: DesignRef | null | undefined) {
+function usePreview(target: UseTarget, designId: string | null, ready: boolean) {
   const [head, setHead] = useState<Head | null | undefined>(target.head ?? undefined);
-  const [page, setPage] = useState<string | null>(null);
-  const [instructions, setInstructions] = useState<string | null>(null);
-  const [designCss, setDesignCss] = useState<string | null | undefined>(undefined);
+  const [shown, setShown] = useState<{ key: string; html: string | null } | null>(null);
 
   useEffect(() => {
     if (head !== undefined) return;
@@ -94,89 +87,22 @@ function useTemplateFiles(target: UseTarget, design: DesignRef | null, ownDesign
     };
   }, [head, target.id]);
 
-  const base = head ? contentBase(target.id, head.version, target.linkKey) : null;
+  const key = designId ?? "none";
   useEffect(() => {
-    if (!head || !base) return;
+    if (!ready) return;
     let live = true;
-    void fileText(base + head.entry).then((text) => live && setPage(text));
-    void fileText(base + "AGENTS.md").then((text) => live && setInstructions(text ? makingPart(text) : null));
+    previewDesign(target.id, designId, target.linkKey).then(
+      (got) => live && setShown({ key, html: got.html }),
+      () => live && setShown({ key, html: null }),
+    );
     return () => {
       live = false;
     };
-  }, [head, base]);
+  }, [ready, target.id, target.linkKey, designId, key]);
 
-  // The template's own design is already in its page; any other is laid in.
-  // Keyed by id: the rule hands back a new object on every render.
-  const designId = design?.id ?? null;
-  const same = designId === (ownDesign?.id ?? null);
-  useEffect(() => {
-    if (same) {
-      setDesignCss(undefined);
-      return;
-    }
-    if (!designId) {
-      setDesignCss(null);
-      return;
-    }
-    let live = true;
-    void headOf(designId).then((h) => {
-      if (live) setDesignCss(h ? `${contentBase(designId, h.version)}_design/design.css` : undefined);
-    });
-    return () => {
-      live = false;
-    };
-  }, [same, designId]);
-
-  const preview = useMemo(
-    () => (page !== null && base ? composePreview(page, base, same ? undefined : designCss) : null),
-    [page, base, designCss, same],
-  );
-  return { head, preview, instructions };
-}
-
-function DesignChoices({
-  catalogue,
-  value,
-  onChoose,
-}: {
-  catalogue: Catalogue | null;
-  value: DesignRef | null | undefined;
-  onChoose: (design: DesignRef | null) => void;
-}) {
-  if (!catalogue) return <p className="field-hint">Finding design systems…</p>;
-  const groups: Array<[string, Catalogue[keyof Catalogue]]> = [
-    ["Built in", catalogue.builtIn],
-    ["Yours", catalogue.yours],
-    ["Shared with you", catalogue.shared],
-  ];
-  const option = (id: string | null, label: string) => (
-    <li key={id ?? "none"}>
-      <button
-        type="button"
-        className="folder-link"
-        role="option"
-        aria-selected={value !== undefined && (value?.id ?? null) === id}
-        onClick={() => onChoose(id === null ? null : { id, title: label })}
-      >
-        <span className="folder-name">{label}</span>
-      </button>
-    </li>
-  );
-  return (
-    <ul className="folder-tree use-designs" role="listbox" aria-label="Design">
-      {groups.flatMap(([heading, items]) =>
-        items.length
-          ? [
-              <li key={heading} className="use-designs-heading" role="presentation">
-                {heading}
-              </li>,
-              ...items.map((item) => option(item.id, item.title)),
-            ]
-          : [],
-      )}
-      {option(null, "No design")}
-    </ul>
-  );
+  const answered = shown?.key === key ? shown : null;
+  const asItIs = answered && answered.html === null && head ? `${contentBase(target.id, head.version, target.linkKey)}${head.entry}` : null;
+  return { head, html: answered?.html ?? null, asItIs };
 }
 
 export function UsePanel({
@@ -243,7 +169,9 @@ export function UsePanel({
     folder: folderDesign(folderId, documentFolders),
     template: ownDesign,
   });
-  const files = useTemplateFiles(target, design, ownDesign);
+  // Once its own design is known, so the first preview is not one of no design at all.
+  const preview = usePreview(target, design?.id ?? null, ownDesign !== undefined);
+  const instructions = useAgentsFile(target.id, target.linkKey);
   const place = [SPACE.document.name, ...breadcrumbFor(folderId, documentFolders).map((f) => f.name)].join(" ▸ ");
   const role: HandoffRole = target.owner && target.owner === me ? "owner" : "reader";
 
@@ -291,7 +219,7 @@ export function UsePanel({
               send(
                 agentHandoff({
                   origin: window.location.origin,
-                  item: { id: target.id, title: target.title, kind: "template", version: files.head?.version, linkKey: target.linkKey },
+                  item: { id: target.id, title: target.title, kind: "template", version: preview.head?.version, linkKey: target.linkKey },
                   role,
                 }),
               )
@@ -303,14 +231,16 @@ export function UsePanel({
       }
     >
       <div className="use-preview">
-        {files.preview ? (
+        {preview.html ? (
           <iframe
             className="use-preview-frame"
             title={`Preview of ${target.title}`}
             sandbox="allow-same-origin"
             tabIndex={-1}
-            srcDoc={files.preview}
+            srcDoc={preview.html}
           />
+        ) : preview.asItIs ? (
+          <iframe className="use-preview-frame" title={`Preview of ${target.title}`} sandbox="allow-same-origin" tabIndex={-1} src={preview.asItIs} />
         ) : (
           <span className="skeleton use-preview-skeleton" aria-hidden="true" />
         )}
@@ -329,6 +259,9 @@ export function UsePanel({
         <DesignChoices
           catalogue={designs}
           value={chosen}
+          folder={folderDesign(folderId, documentFolders)}
+          // Only a Markdown page can be without one: an HTML template's page links the design's stylesheet.
+          noneLabel={preview.head?.format === "markdown" ? "No design" : undefined}
           onChoose={(next) => {
             setChosen(next);
             setChoosing(false);
@@ -371,11 +304,11 @@ export function UsePanel({
         <span className="field-hint">{putInWords(folder, me)}</span>
       </div>
 
-      {files.instructions ? (
+      {/* The template's own panel, as its page's menu opens it: one panel, never two copies of it. */}
+      {instructions?.exists ? (
         <details className="use-instructions">
           <summary>Instructions for agents</summary>
-          <pre className="use-instructions-text">{files.instructions}</pre>
-          <p className="field-hint">Readers and their agents see these.</p>
+          <AgentsInstructions html={instructions.html} />
         </details>
       ) : null}
     </Modal>

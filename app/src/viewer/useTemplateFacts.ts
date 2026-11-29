@@ -1,67 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the viewer knows about templates beside the record: a built-in's kind, and what a document wears and was made from (SPEC §25, §26).
+// What the viewer knows about templates and designs beside the record: what a document wears, what it was made from, and when its design last changed (SPEC §25, §26).
 
 import { useEffect, useState } from "react";
-import { catalogueItems, designBinding, fetchBuiltIn, fetchCatalogue, type Binding } from "../templates";
-import { kindOf, type Kind } from "../workspace/spaces";
-import type { DocMeta } from "../types";
+import { formatDay } from "../expiry";
+import { getDoc, getPublicDoc } from "../firestore";
+import { catalogueItems, designBinding, fetchCatalogue, type Binding } from "../templates";
+import { currentSummary } from "../workspace/tree";
 
 /**
- * A member reads `kind` on the record. A reader who is not one reads the
- * public mirror, which does not carry it, so a built-in template read that way
- * is found in the built-in catalogue: the answer every visitor gets, which a
- * cache keeps. Asked only for such a reader.
+ * What a document wears and, for its owner, the template it was made from
+ * (`POST /design` `op: "binding"`), which only its owner and editors are
+ * told. Asked once per version, because a restyle is a new version, and kept
+ * while the same one is on screen. Null until it answers, and when it cannot.
  */
-export function useItemKind(docId: string, meta: DocMeta | null, publicReader: boolean): Kind {
-  const [builtIn, setBuiltIn] = useState<Kind | null>(null);
+export function useBinding(docId: string, enabled: boolean, version: string): Binding | null {
+  const key = `${docId}@${version}`;
+  const [got, setGot] = useState<{ key: string; binding: Binding } | null>(null);
+  const have = got?.key === key;
   useEffect(() => {
-    setBuiltIn(null);
-    if (!publicReader) return;
+    if (!enabled || have) return;
     let live = true;
-    Promise.all([fetchBuiltIn("templates"), fetchBuiltIn("designs")]).then(
-      ([templates, designs]) => {
-        if (!live) return;
-        setBuiltIn(templates.some((i) => i.id === docId) ? "template" : designs.some((i) => i.id === docId) ? "design" : null);
-      },
+    designBinding(docId).then(
+      (binding) => live && setGot({ key, binding }),
       () => {},
     );
     return () => {
       live = false;
     };
-  }, [docId, publicReader]);
-  return meta ? kindOf(meta) : builtIn ?? "document";
+  }, [enabled, have, key, docId]);
+  return got && got.key === key ? got.binding : null;
 }
 
-export interface DocumentFacts {
-  design: Binding["design"] | null;
-  madeFrom: { id: string; title: string; readable: boolean } | null;
+export interface MadeFrom {
+  id: string;
+  title: string;
+  readable: boolean;
 }
 
 /**
- * For Details: the design a document wears, for its owner and editors, and the
- * template it was made from, for its owner alone (`POST /design` `op:
- * "binding"`). The template is linked while its owner can still read it,
- * which is when the catalogue still lists it: one they made something from
- * is under Used before for as long as they can (SPEC §26).
+ * For Details, the template a document was made from, linked while its owner
+ * can still read it, which is when the catalogue still lists it: one they
+ * made something from is under Used before for as long as they can (SPEC §26).
  */
-export function useDocumentFacts(docId: string, enabled: boolean): DocumentFacts | null {
-  const [facts, setFacts] = useState<DocumentFacts | null>(null);
+export function useMadeFrom(template: Binding["template"] | undefined, enabled: boolean): MadeFrom | null {
+  const [listed, setListed] = useState<{ id: string; readable: boolean } | null>(null);
+  const id = template?.id ?? null;
   useEffect(() => {
-    setFacts(null);
-    if (!enabled) return;
+    if (!enabled || !id) return;
     let live = true;
-    void (async () => {
-      const binding = await designBinding(docId);
-      let madeFrom: DocumentFacts["madeFrom"] = null;
-      if (binding.template) {
-        const listed = await fetchCatalogue("templates").then(catalogueItems, () => []);
-        madeFrom = { ...binding.template, readable: listed.some((i) => i.id === binding.template!.id) };
-      }
-      if (live) setFacts({ design: binding.design ?? null, madeFrom });
-    })().catch(() => {});
+    fetchCatalogue("templates")
+      .then(catalogueItems, () => [])
+      .then((items) => live && setListed({ id, readable: items.some((i) => i.id === id) }));
     return () => {
       live = false;
     };
-  }, [docId, enabled]);
-  return facts;
+  }, [enabled, id]);
+  if (!template) return null;
+  return { id: template.id, title: template.title, readable: listed?.id === template.id && listed.readable };
+}
+
+/**
+ * The day a design's current version came out, for the out-of-date chip of a
+ * design whose new version carries no note: its record for a member, its
+ * projection for anyone else who can read it. Null while unknown.
+ */
+export function useDesignDay(designId: string | null, enabled: boolean): string | null {
+  const [day, setDay] = useState<{ id: string; day: string | null } | null>(null);
+  useEffect(() => {
+    if (!enabled || !designId) return;
+    let live = true;
+    void (async () => {
+      const meta = await getDoc(designId).catch(() => null);
+      const at = meta
+        ? (currentSummary(meta).at?.toMillis() ?? null)
+        : ((await getPublicDoc(designId).catch(() => null))?.updatedAt ?? null);
+      if (live) setDay({ id: designId, day: typeof at === "number" ? formatDay(at) : null });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [designId, enabled]);
+  return day?.id === designId ? day.day : null;
 }

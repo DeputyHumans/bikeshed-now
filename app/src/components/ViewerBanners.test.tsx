@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the viewer says above a document: scripts blocked, a draft on screen (SPEC §6a, §6c).
+// What the viewer says above a document: scripts blocked, a draft on screen, a design updated (SPEC §6a, §6c, §25).
 
 import { describe, expect, test, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
@@ -95,6 +95,26 @@ describe("editing a template", () => {
   test("says, once, that what was made from it stays as it is", () => {
     render(<ViewerBanners editingTemplate />);
     expect(screen.getByRole("status").textContent).toBe("You're editing the template itself. Documents already made from it don't change.");
+  });
+});
+
+describe("a design updated since it was applied", () => {
+  test("says what changed and offers the restyle, as an offer, never an action", () => {
+    const onRestyle = vi.fn();
+    render(<ViewerBanners designUpdate={{ words: "Acme design updated: Accent darkened.", held: null, onRestyle }} />);
+    expect(screen.getByRole("status").textContent).toBe("Acme design updated: Accent darkened.Restyle");
+    fireEvent.click(screen.getByRole("button", { name: "Restyle" }));
+    expect(onRestyle).toHaveBeenCalledTimes(1);
+  });
+
+  test("says what the review holds it back with", () => {
+    render(<ViewerBanners designUpdate={{ words: "Acme design updated.", held: "after the review: 3 open threads", onRestyle: () => {} }} />);
+    expect(screen.getByRole("status").textContent).toContain("Acme design updated. You can restyle it after the review: 3 open threads.");
+  });
+
+  test("says nothing when its design has not moved on", () => {
+    render(<ViewerBanners designUpdate={null} />);
+    expect(screen.queryByRole("button", { name: "Restyle" })).toBeNull();
   });
 });
 

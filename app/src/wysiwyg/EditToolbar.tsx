@@ -6,6 +6,7 @@ import { watchSelection } from "../viewer/frameWatch";
 import { Icon, type IconName } from "../components/Icon";
 import { EDITOR_FONT_CHOICES } from "../brand/fonts";
 import { TOKENS } from "../brand/tokens";
+import { wearsDesign } from "../designs";
 import type { SourceFormat } from "../types";
 
 /**
@@ -119,6 +120,13 @@ const BLOCKS = [
 const MARKDOWN_UNAVAILABLE =
   "Markdown cannot express this, so it would be lost the next time you save. Publish this document as HTML to use it.";
 
+/**
+ * A page that links its design's stylesheet takes its fonts, colours and
+ * alignment from the design (SPEC §25): set here, they would fight it, and
+ * survive into every design it is restyled with.
+ */
+const DESIGN_SETS_IT = "Its design sets the fonts, colours and alignment, so they can't be changed here.";
+
 export interface EditToolbarProps {
   /** Which palette to offer. The only difference between the two modes. */
   format: SourceFormat | null;
@@ -155,6 +163,10 @@ export interface EditToolbarProps {
    * refused any more.
    */
   sharing?: "off" | "joining" | "shared";
+  /** What the primary button says, where it is not publishing: the source-file editor's Save. */
+  commitLabel?: string;
+  /** What Done says it does, where leaving keeps nothing. */
+  exitTitle?: string;
 }
 
 function SaveState({
@@ -194,10 +206,14 @@ export function EditToolbar({
   firstPublish,
   onExit,
   sharing,
+  commitLabel,
+  exitTitle,
 }: EditToolbarProps) {
   const [active, setActive] = useState<Set<string>>(new Set());
-  const presentationUnavailable = format !== "html";
+  const designed = format === "html" && wearsDesign(doc);
+  const presentationUnavailable = format !== "html" || designed;
   const unavailableReason = format === null ? "Loading document format…" : MARKDOWN_UNAVAILABLE;
+  const presentationReason = designed ? DESIGN_SETS_IT : unavailableReason;
 
   const run = useCallback(
     (command: Command) => {
@@ -329,12 +345,12 @@ export function EditToolbar({
       <div className="toolbar-group" data-overflow="true">
         <span
           className={presentationUnavailable ? "toolbar-unavailable" : undefined}
-          data-reason={presentationUnavailable ? unavailableReason : undefined}
+          data-reason={presentationUnavailable ? presentationReason : undefined}
         >
           <select
             className="toolbar-select"
             aria-label="Font"
-            title={presentationUnavailable ? unavailableReason : "Font"}
+            title={presentationUnavailable ? presentationReason : "Font"}
             disabled={presentationUnavailable || sharing === "joining"}
             onChange={(e) => run({ kind: "exec", command: "fontName", value: e.target.value })}
             defaultValue={EDITOR_FONT_CHOICES[0].value}
@@ -348,13 +364,13 @@ export function EditToolbar({
         </span>
         <span
           className={presentationUnavailable ? "toolbar-unavailable" : undefined}
-          data-reason={presentationUnavailable ? unavailableReason : undefined}
+          data-reason={presentationUnavailable ? presentationReason : undefined}
         >
           <input
             type="color"
             className="toolbar-select"
             aria-label="Text colour"
-            title={presentationUnavailable ? unavailableReason : "Text colour"}
+            title={presentationUnavailable ? presentationReason : "Text colour"}
             disabled={presentationUnavailable || sharing === "joining"}
             defaultValue={TOKENS.ink}
             onChange={(e) => run({ kind: "exec", command: "foreColor", value: e.target.value })}
@@ -364,13 +380,13 @@ export function EditToolbar({
           <span
             key={command}
             className={presentationUnavailable ? "toolbar-unavailable" : undefined}
-            data-reason={presentationUnavailable ? unavailableReason : undefined}
+            data-reason={presentationUnavailable ? presentationReason : undefined}
           >
             <button
               type="button"
               className="icon-btn toolbar-btn"
               aria-label={command === "justifyLeft" ? "Align left" : "Align centre"}
-              title={presentationUnavailable ? unavailableReason : "Alignment"}
+              title={presentationUnavailable ? presentationReason : "Alignment"}
               disabled={presentationUnavailable || sharing === "joining"}
               onClick={() => run({ kind: "exec", command })}
             >
@@ -401,7 +417,7 @@ export function EditToolbar({
           type="button"
           className="btn btn-sm btn-keep-label"
           onClick={onExit}
-          title="Leave the editor. Your draft is kept, and stays on the document until you publish it."
+          title={exitTitle ?? "Leave the editor. Your draft is kept, and stays on the document until you publish it."}
         >
           Done
         </button>
@@ -414,7 +430,7 @@ export function EditToolbar({
           aria-busy={committing}
           title={commitDisabled ? commitDisabledReason : firstPublish ?? commitDisabledReason}
         >
-          {firstPublish ? "Publish" : "Save as new version"}
+          {commitLabel ?? (firstPublish ? "Publish" : "Save as new version")}
         </button>
       </div>
     </div>

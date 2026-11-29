@@ -69,7 +69,7 @@ import { folderVisibilityStateOf, liveReach, visibilityStateOf, type VisibilityS
 import { SharedFolder } from "./SharedFolder";
 import { UploadDialog } from "../components/UploadDialog";
 import { UploadVersionDialog, versionUploadMessage } from "../components/UploadVersionDialog";
-import { offersVersionUpload } from "../roles";
+import { isDocEditor, offersVersionUpload } from "../roles";
 import { CardSkeletons, RowSkeletons } from "../components/Spinner";
 import { coverUrl } from "../thumbs";
 import { useCoverBackfill } from "../hooks/useCoverBackfill";
@@ -83,6 +83,7 @@ import { useSendToAgent } from "../agent/send";
 import { TemplateGallery, useCatalogue } from "../components/TemplateGallery";
 import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
+import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { catalogueItems, USE_INTENT, type CatalogueItem } from "../templates";
 import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
 
@@ -303,6 +304,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const [using, setUsing] = useState<UseTarget | null>(null);
   /** The document "Make a template from this…" is open on. */
   const [templating, setTemplating] = useState<DocMeta | null>(null);
+  /** The Documents folder "Folder design…" is open on, by id: read live from the list. */
+  const [designing, setDesigning] = useState<string | null>(null);
   // "Start from a template" in a Documents folder says where the new document goes.
   const putIn = (location.state as { putIn?: string | null } | null)?.putIn ?? null;
 
@@ -782,6 +785,17 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
             space: kindOf(folder),
           }),
       },
+      // A Documents folder's design dresses what is published into it, chosen
+      // by its owners and editors (SPEC §25). Templates and design systems carry their own.
+      ...(kindOf(folder) === "document"
+        ? [{
+            id: "design",
+            label: "Folder design…",
+            disabled: !isDocEditor(folder, me),
+            reason: `Only ${nameOf(folder)} and the folder's editors can choose its design.`,
+            onSelect: () => setDesigning(folder.folderId),
+          }]
+        : []),
       { id: "sep", separator: true },
       {
         id: "trash",
@@ -1193,6 +1207,16 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           folders={folders}
           fromFolderId={putIn ?? (spaceKind === "document" ? folderId : null)}
           onClose={() => setUsing(null)}
+        />
+      ) : null}
+
+      {designing && folderById.get(designing) ? (
+        <FolderDesignDialog
+          folder={folderById.get(designing)!}
+          folders={folders}
+          docs={docs}
+          me={me}
+          onClose={() => setDesigning(null)}
         />
       ) : null}
 

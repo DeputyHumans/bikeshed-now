@@ -277,6 +277,71 @@ describe("saving on the way out of the editor", () => {
   });
 });
 
+describe("a file saved by hand (the source-file editor)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    saveDraft.mockReset();
+    saveDraft.mockResolvedValue({});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("saves nothing as the person types, and never to the draft", async () => {
+    const saveTo = vi.fn(async (_html: string) => {});
+    const { view, type } = setup(undefined, { saveTo });
+    act(type);
+    expect(view.result.current.saveState).toBe("dirty");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(saveTo).not.toHaveBeenCalled();
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(view.result.current.saveState).toBe("dirty");
+  });
+
+  it("saves one snapshot when asked, and what was typed during it waits for the next Save", async () => {
+    let release!: () => void;
+    const saveTo = vi.fn((_html: string) => new Promise<void>((resolve) => { release = resolve; }));
+    const { view, type, doc } = setup(undefined, { saveTo });
+    act(type);
+    let done!: Promise<boolean>;
+    act(() => { done = view.result.current.flushNow(); });
+    doc.querySelector("p")!.textContent = "Typed while it saved";
+    act(type);
+    release();
+    await act(async () => { expect(await done).toBe(true); });
+    expect(saveTo).toHaveBeenCalledTimes(1);
+    expect(saveTo.mock.calls[0][0]).toContain("The text.");
+    expect(view.result.current.saveState).toBe("dirty");
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("keeps the edit and says why when the save is refused", async () => {
+    const saveTo = vi.fn(async (_html: string) => {
+      throw new Error("You can save it after the review: 2 open threads.");
+    });
+    const { view, type, doc } = setup(undefined, { saveTo });
+    doc.querySelector("p")!.textContent = "Keep this";
+    act(type);
+    await act(async () => { expect(await view.result.current.flushNow()).toBe(false); });
+    expect(view.result.current.saveState).toBe("error");
+    expect(view.result.current.saveError).toBe("You can save it after the review: 2 open threads.");
+    expect(doc.body.textContent).toContain("Keep this");
+    expect(doc.body.getAttribute("contenteditable")).toBe("true");
+  });
+
+  it("serializes the page as a save would, without saving it, for a preview", () => {
+    const saveTo = vi.fn(async (_html: string) => {});
+    const { view } = setup(undefined, { saveTo });
+    const html = view.result.current.serialize();
+    expect(html).toContain("<p>The text.</p>");
+    expect(html).not.toContain("contenteditable");
+    expect(saveTo).not.toHaveBeenCalled();
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+});
+
 
 describe("authored attributes and editor decoration", () => {
   beforeEach(() => {

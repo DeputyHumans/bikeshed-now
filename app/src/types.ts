@@ -439,6 +439,8 @@ export interface PublicDoc {
   publishedAt?: Timestamp;
   /** The current version's word count, for its reading time; null until counted. */
   words?: number | null;
+  /** Its space, as on the record (SPEC §26): absent for a document. Absent on older projections too. */
+  kind?: "template" | "design";
 }
 
 /**

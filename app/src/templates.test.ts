@@ -5,14 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   byCategory,
-  composePreview,
   copyAsTemplate,
   detailsDesignLine,
   firstPublishWords,
   folderDesign,
   landingPicks,
   makeFromTemplate,
-  makingPart,
   putInWords,
   resolveUseDesign,
   useDesignLine,
@@ -75,6 +73,8 @@ describe("the design line", () => {
   it("says in Details why a document wears what it wears, and when it is gone", () => {
     expect(detailsDesignLine({ title: "Acme", reason: "folder", available: true })).toBe("Acme · its folder's design when it was made");
     expect(detailsDesignLine({ title: "Acme", reason: "template", available: false })).toBe("Acme · its template's design · no longer available");
+    // Chosen when it was made, or since by a restyle, which records it as chosen too.
+    expect(detailsDesignLine({ title: "Acme", reason: "chosen", available: true })).toBe("Acme · chosen for it");
   });
 });
 
@@ -150,45 +150,5 @@ describe("the requests", () => {
     body = answered();
     await copyAsTemplate("q3-plan", "layouts");
     expect(body()).toEqual({ op: "create", docId: "q3-plan", asTemplate: true, folderId: "layouts" });
-  });
-});
-
-describe("the Use panel's preview", () => {
-  const PAGE =
-    '<!doctype html><html><head><link rel="stylesheet" href="_design/design.css"><link rel="stylesheet" href="own.css"><script>alert(1)</script></head><body><h1>Dana Kim</h1><script src="x.js"></script></body></html>';
-  const parse = (html: string) => new DOMParser().parseFromString(html, "text/html");
-
-  it("runs nothing, and resolves the page's files against its own version", () => {
-    const doc = parse(composePreview(PAGE, "/content/cv/v2/", undefined));
-    expect(doc.querySelectorAll("script")).toHaveLength(0);
-    expect(doc.querySelector("base")?.getAttribute("href")).toBe("/content/cv/v2/");
-    expect(doc.querySelector("h1")?.textContent).toBe("Dana Kim");
-    expect(Array.from(doc.querySelectorAll("link")).map((l) => l.getAttribute("href"))).toEqual(["_design/design.css", "own.css"]);
-  });
-
-  it("swaps only the design's stylesheet for the one chosen, or takes it off for none", () => {
-    const swapped = parse(composePreview(PAGE, "/content/cv/v2/", "/content/acme/v4/_design/design.css"));
-    expect(Array.from(swapped.querySelectorAll("link")).map((l) => l.getAttribute("href"))).toEqual(["/content/acme/v4/_design/design.css", "own.css"]);
-    const none = parse(composePreview(PAGE, "/content/cv/v2/", null));
-    expect(Array.from(none.querySelectorAll("link")).map((l) => l.getAttribute("href"))).toEqual(["own.css"]);
-  });
-});
-
-describe("the instructions the Use panel shows", () => {
-  it("is the template's part for making a document, not the part a document inherits", () => {
-    const agents = [
-      "<!-- SPDX -->",
-      "",
-      "## Making a document from this template",
-      "",
-      "- **Ask first:** who is billed.",
-      "",
-      "## Working on a document made from it",
-      "",
-      "### Rules",
-      "- Recheck the totals.",
-    ].join("\n");
-    expect(makingPart(agents)).toBe("- **Ask first:** who is billed.");
-    expect(makingPart("## Rules\n- none")).toBeNull();
   });
 });

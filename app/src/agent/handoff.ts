@@ -114,6 +114,26 @@ export function agentHandoff({
   ].join("\n");
 }
 
+/**
+ * "Have your agent make it design-aware": a page that sets its own styles,
+ * restyled by its agent to style itself through a design's custom
+ * properties, so that a design can dress it (SPEC §25, the bs-design skill).
+ */
+export function designAwareHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
+  const address = `${origin}/d/${item.id}${keyed(item)}`;
+  const against = item.version ? ` against version ${item.version}` : "";
+  return [
+    `Make the Bikeshed ${NOUN[item.kind]} "${item.title}", at ${address} (id ${item.id}${item.version ? `, version ${item.version}` : ""}), design-aware, so that a design can dress it.`,
+    `${item.linkKey ? `A link key opened it: pass k: "${item.linkKey}" on every call. ` : ""}Follow the bs-design skill's "Make the page design-aware": link _design/design.css and style the page only through the design's custom properties. Keep every word, section and id as it is.`,
+    `Publish it as a new version with update_document${against}, then ask me which design it should wear.`,
+    "",
+    "To connect to Bikeshed:",
+    ...connectLines(origin),
+    "",
+    AGENTS_RULE,
+  ].join("\n");
+}
+
 /** "Have your agent make a general template from it": the bs-design skill's customised template, from this document. */
 export function templateFromHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
   const address = `${origin}/d/${item.id}${keyed(item)}`;

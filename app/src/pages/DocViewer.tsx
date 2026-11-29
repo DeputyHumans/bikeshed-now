@@ -48,7 +48,7 @@ import { useVersionDrop } from "../viewer/useVersionDrop";
 import { useExplorer } from "../viewer/explorer";
 import { useClaimHome } from "../viewer/homeLink";
 import { homeFrom } from "../workspace/tree";
-import { kindOf } from "../workspace/spaces";
+import { itemKind, kindOf } from "../workspace/spaces";
 import { useRailPeople } from "../viewer/railPeople";
 import { othersMenuEntry, useOthersShown } from "../viewer/othersShown";
 import { nameFromEmail, personName, shortName, usePeople } from "../people";
@@ -90,8 +90,21 @@ import { agentHandoff, handoffRole } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
-import { audienceOf, firstPublishWords, USE_INTENT } from "../templates";
-import { useDocumentFacts, useItemKind } from "../viewer/useTemplateFacts";
+import { DesignDialog } from "../components/DesignDialog";
+import { AgentsPanel } from "../components/AgentsPanel";
+import { SourceEditor } from "../components/SourceEditor";
+import { audienceOf, firstPublishWords, folderDesign, USE_INTENT, type DesignRef } from "../templates";
+import {
+  designUpdatedWords,
+  offersDesign,
+  offersInstructions,
+  offersRestyle,
+  reviewHeld,
+  sourceTabs,
+  wearsDesign,
+  type SourcePath,
+} from "../designs";
+import { useBinding, useDesignDay, useMadeFrom } from "../viewer/useTemplateFacts";
 import type { MenuEntry } from "../components/Menu";
 import type { Anchor, Annotation, FolderMeta, TeamMeta } from "../types";
 import { canSuggestDoc, isApprover, isDocEditor as isDocEditorOf, offersSuggest, offersVersionUpload } from "../roles";
@@ -153,7 +166,10 @@ type Dialog =
   | "image"
   | "upload-version"
   | "use"
-  | "make-template";
+  | "make-template"
+  | "design"
+  | "agents"
+  | "source";
 
 export function DocViewer() {
   const { docId = "", versionId } = useParams();
@@ -243,8 +259,10 @@ export function DocViewer() {
 
   // Its space, and for a copy made from a template, that it is not published
   // yet: its owner's alone, with no sharing, no fork and no comments until
-  // its first publish makes version 1 (SPEC §26).
-  const kind = useItemKind(docId, doc.meta, !doc.meta && Boolean(doc.publicDoc));
+  // its first publish makes version 1 (SPEC §26). A reader who is not a
+  // member reads its kind on the projection they read, as a member does on
+  // the record.
+  const kind = itemKind(doc.meta, doc.publicDoc);
   const isTemplate = kind === "template";
   const unpublished = Boolean(doc.meta?.unpublished);
   const send = useSendToAgent();
@@ -302,8 +320,6 @@ export function DocViewer() {
       onSelect: () => setDialog("share"),
     });
   }, [filedIn, emailLower, toast]);
-  // Asked for when Details opens, by those it is told to: its owner and editors (SPEC §26).
-  const facts = useDocumentFacts(docId, dialog === "details" && signedIn && isDocEditor);
 
   // The member record, or the projection a public or link reader gets: either
   // says whether this is a fork, and neither says of what (SPEC §21).
@@ -374,6 +390,25 @@ export function DocViewer() {
     docTrusted: doc.trusted,
     emailLower,
   });
+
+  // What it wears, told to its owner and editors (SPEC §25, §26): asked when
+  // the page links a design's stylesheet, which every page wearing one does,
+  // and when Details or Design… opens, which say what it wears either way.
+  // Reads the document and writes nothing to it.
+  const pageWearsDesign = useMemo(() => wearsDesign(frame.doc), [frame.doc, frame.epoch]);
+  const binding = useBinding(
+    docId,
+    signedIn && isDocEditor && kind !== "design" && (pageWearsDesign || dialog === "details" || dialog === "design"),
+    headVersion,
+  );
+  const madeFrom = useMadeFrom(binding?.template, dialog === "details" && isOwner);
+  const [designStart, setDesignStart] = useState<DesignRef | undefined>(undefined);
+  // The source editor's first file: a design's DESIGN.md from Edit, anyone's AGENTS.md from its panel.
+  const [sourceStart, setSourceStart] = useState<SourcePath>("AGENTS.md");
+  const openSource = useCallback((path: SourcePath) => {
+    setSourceStart(path);
+    setDialog("source");
+  }, []);
 
   // Who may propose an edit here, and on what (SPEC §22).
   const canSuggest = offersSuggest({
@@ -522,6 +557,14 @@ export function DocViewer() {
   // What the comments panel calls stale while editing: the draft's verdict,
   // not the last one the reading view drew.
   const reviewStale = useMemo(() => [...reviewLayer.stale], [reviewLayer.stale]);
+
+  // What a review holds back a restyle or a saved file with, in words, from the threads on screen (SPEC §25).
+  const held = reviewHeld(annotations.filter((a) => !a.resolved).length, pendingSuggestions.length);
+  // A newer version of the design it wears, offered to its owner and editors
+  // as a restyle while they read the version a restyle would be made from.
+  const worn = binding?.design;
+  const designUpdated = offersRestyle({ design: worn, editor: isDocEditor, canWrite, unpublished, reading: mode.kind === "reading" });
+  const designDay = useDesignDay(worn?.id ?? null, designUpdated && !worn?.note);
 
   const live = useLiveSync({
     meta: doc.meta,
@@ -1174,6 +1217,21 @@ export function DocViewer() {
     // For every reader: how long it is and when it was updated is anyone's to
     // know; who did it and every version is a member's (DetailsPanel).
     entries.push({ id: "details", label: "Details…", onSelect: () => setDialog("details") });
+    // Its owner's and editors', on a document or a template, on the version a restyle is made from (SPEC §25).
+    if (doc.meta && offersDesign({ signedIn, editor: isDocEditor, kind, writable: canWrite })) {
+      entries.push({
+        id: "design",
+        label: "Design…",
+        onSelect: () => {
+          setDesignStart(undefined);
+          setDialog("design");
+        },
+      });
+    }
+    // What its readers' agents are told (SPEC §26).
+    if (offersInstructions({ signedIn, editor: isDocEditor, version: doc.version })) {
+      entries.push({ id: "agents", label: "Instructions for agents…", onSelect: () => setDialog("agents") });
+    }
     // For every reader, alone or not: the eye beside the people is there only
     // while somebody else is (SPEC §6, §16).
     entries.push(othersMenuEntry(othersShown, setOthersShown));
@@ -1248,7 +1306,7 @@ export function DocViewer() {
       }
     }
     return entries;
-  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, isTemplate, unpublished, kind, signedIn]);
+  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite]);
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;
 
@@ -1392,7 +1450,8 @@ export function DocViewer() {
           onToggleOthers={() => setOthersShown(!othersShown)}
           commentsOpen={commentsOpen}
           onToggleComments={throughFolder ? undefined : () => setCommentsOpen((v) => !v)}
-          canEdit={canEdit}
+          // A design system's page is made from its files, so Edit opens them, for its editors (SPEC §25).
+          canEdit={canEdit && (kind !== "design" || isDocEditor)}
           canShare={isOwner && !trashed && !unpublished}
           onShare={() => setDialog("share")}
           // A copy is its owner's alone until published: nothing to fork yet (SPEC §26).
@@ -1408,7 +1467,9 @@ export function DocViewer() {
           lineage={lineage.lineage}
           onOpenForks={() => setDialog("forks")}
           editing={wantsEdit}
-          onToggleEdit={() => void (wantsEdit ? stopEditing() : canEdit && setWantsEdit(true))}
+          onToggleEdit={() =>
+            void (wantsEdit ? stopEditing() : canEdit && (kind === "design" ? openSource("DESIGN.md") : setWantsEdit(true)))
+          }
           offerTrust={liveTrust.shouldOffer && !showsDraft && isCurrent}
           onOpenTrust={() => setDialog("trust")}
           hasSlides={hasSlides}
@@ -1469,6 +1530,18 @@ export function DocViewer() {
           void reloadEditing();
         }}
         onKeepMine={live.dismissConflict}
+        designUpdate={
+          designUpdated && worn
+            ? {
+                words: designUpdatedWords(worn, designDay),
+                held,
+                onRestyle: () => {
+                  setDesignStart({ id: worn.id, title: worn.title });
+                  setDialog("design");
+                },
+              }
+            : null
+        }
         orphanedCount={annotationLayer.orphaned.length}
         offerTrust={liveTrust.shouldOffer && !showsDraft && isCurrent}
         scriptsBuildContent={deck.scan.kind === "script-required"}
@@ -1695,8 +1768,8 @@ export function DocViewer() {
           slides={deck.slides.length}
           showDraft={isDocEditor}
           uses={isOwner && isTemplate ? (doc.meta?.stats?.uses ?? 0) : undefined}
-          madeFrom={isOwner ? facts?.madeFrom : null}
-          design={facts?.design ?? null}
+          madeFrom={isOwner ? madeFrom : null}
+          design={binding?.design ?? null}
           onClose={() => setDialog(null)}
         />
       ) : null}
@@ -1712,6 +1785,58 @@ export function DocViewer() {
           }}
           folders={folders}
           onClose={() => setDialog(null)}
+        />
+      ) : null}
+
+      {dialog === "design" && kind !== "design" && doc.format ? (
+        <DesignDialog
+          docId={docId}
+          title={doc.title}
+          kind={kind}
+          format={doc.format}
+          wearsDesign={pageWearsDesign}
+          baseVersion={doc.currentVersion}
+          linkKey={linkKey || undefined}
+          unpublished={unpublished}
+          binding={binding ? (binding.design ?? null) : undefined}
+          folder={folderDesign(doc.meta?.folderId ?? null, folders)}
+          held={held}
+          runsScripts={trust.trusted && Boolean(frame.doc?.querySelector("script"))}
+          initial={designStart}
+          onClose={() => setDialog(null)}
+          onApplied={() => {
+            setDialog(null);
+            navigate(`/d/${docId}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`);
+          }}
+        />
+      ) : null}
+
+      {dialog === "agents" ? (
+        <AgentsPanel
+          docId={docId}
+          kind={kind}
+          version={doc.currentVersion}
+          linkKey={linkKey || undefined}
+          canEdit={signedIn && isDocEditor && canWrite}
+          editBlocked={unpublished ? "Publish it first: until then its instructions can't be saved." : undefined}
+          onEdit={() => openSource("AGENTS.md")}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+
+      {dialog === "source" ? (
+        <SourceEditor
+          docId={docId}
+          title={doc.title}
+          paths={sourceTabs(kind, doc.version, sourceStart)}
+          start={sourceStart}
+          linkKey={linkKey || undefined}
+          onClose={() => setDialog(null)}
+          onSaved={(path, result) => {
+            setDialog(null);
+            toast.show(result.deduped ? `Nothing changed in ${path}, so there's no new version.` : `Saved ${path} as ${result.versionId}.`);
+            navigate(`/d/${docId}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`);
+          }}
         />
       ) : null}
 

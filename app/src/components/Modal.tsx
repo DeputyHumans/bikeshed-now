@@ -22,12 +22,15 @@ export function Modal({
   children,
   footer,
   wide,
+  full,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Nearly the whole window, for an editor: its body is the editor's, and does not scroll itself. */
+  full?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -69,7 +72,7 @@ export function Modal({
     >
       <div
         ref={panel}
-        className={wide ? "modal modal-wide" : "modal"}
+        className={full ? "modal modal-full" : wide ? "modal modal-wide" : "modal"}
         role="dialog"
         aria-modal="true"
         aria-label={title}

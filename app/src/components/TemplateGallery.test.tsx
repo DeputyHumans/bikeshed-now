@@ -79,6 +79,24 @@ describe("the template gallery", () => {
     expect(screen.getByRole("link", { name: "Plain" }).getAttribute("href")).toBe("/d/plain");
   });
 
+  it("draws each card's stored cover, as a document's card does, and its title as a card only without one", () => {
+    mount({
+      catalogue: {
+        ...NO_CATALOGUE,
+        builtIn: [
+          item("template-invoice", "Invoice", "Sell and bill", { thumb: { versionId: "v3", rev: 4, cover: "k9" } }),
+          item("template-quote", "Quote", "Sell and bill"),
+        ],
+      },
+      onUse: () => {},
+    });
+    const card = (title: string) => screen.getByRole("link", { name: title }).closest(".doc-card") as HTMLElement;
+    expect(card("Invoice").querySelector("img")?.getAttribute("src")).toBe("/thumb/template-invoice/v3/k9/cover.jpg");
+    expect(card("Invoice").querySelector(".template-card-cover")).toBeNull();
+    expect(card("Quote").querySelector("img")).toBeNull();
+    expect(card("Quote").querySelector(".template-card-cover")?.textContent).toBe("Quote");
+  });
+
   it("is not there at all when there is nothing built in and nothing used before", () => {
     const { container } = mount({ catalogue: NO_CATALOGUE, onUse: () => {} });
     expect(container.querySelector(".template-gallery")).toBeNull();

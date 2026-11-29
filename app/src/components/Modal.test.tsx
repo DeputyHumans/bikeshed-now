@@ -25,6 +25,22 @@ describe("modal focus", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("lets a frame in it hold focus, as an editor's does while somebody types in it", async () => {
+    const { container } = render(
+      <Modal title="Edit" full onClose={() => {}}>
+        <button>Save</button>
+        <iframe title="Being edited" />
+      </Modal>,
+    );
+    expect(container.ownerDocument.querySelector(".modal-full")).not.toBeNull();
+    const frame = container.ownerDocument.querySelector("iframe") as HTMLIFrameElement;
+    await act(async () => {
+      frame.focus();
+      await Promise.resolve();
+    });
+    expect(document.activeElement).toBe(frame);
+  });
+
   it("restores the button that opened it on unmount", () => {
     const opener = document.createElement("button");
     document.body.appendChild(opener);

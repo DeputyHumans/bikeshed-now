@@ -485,7 +485,26 @@ describe("the open folder's own actions", () => {
     openFolder([folderMeta()]);
     fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
     const items = screen.getAllByRole("menuitem").map((b) => b.textContent);
-    expect(items).toEqual(["Rename…", "Move…", "Move to Trash"]);
+    expect(items).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("offers Folder design… on a Documents folder to its owner and editors, and opens it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ yours: [], shared: [], usedBefore: [], builtIn: [] }), { status: 200 })));
+    openFolder([folderMeta()]);
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Folder design…" }));
+    expect(await screen.findByRole("dialog", { name: "Design of “Plans”" })).toBeTruthy();
+  });
+
+  it("says who may choose another's folder's design, and offers none in Templates", () => {
+    const { unmount } = openFolder([folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] })]);
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    const design = screen.getByRole("menuitem", { name: "Folder design…" }) as HTMLButtonElement;
+    expect([design.disabled, design.title]).toEqual([true, "Only Dana and the folder's editors can choose its design."]);
+    unmount();
+    openFolder([folderMeta({ kind: "template" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Folder design…" })).toBeNull();
   });
 
   it("gives somebody else's folder no Share button, and says in the menu who can", () => {

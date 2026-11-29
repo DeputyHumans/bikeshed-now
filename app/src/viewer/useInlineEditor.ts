@@ -14,6 +14,7 @@ import {
   clearGeneratedContainers,
   markGeneratedContainers,
 } from "../wysiwyg/placeholders";
+import { clearSourceLabel, markSourceLabel } from "../wysiwyg/sourceLabel";
 import { rewriteLegacyFontTags } from "../wysiwyg/EditToolbar";
 import { refusesListeners } from "./frameWatch";
 import { HL_SELECTOR, OWN_ATTR, OWN_SELECTOR } from "../brand/dom";
@@ -57,6 +58,19 @@ export function useInlineEditor(options: {
    * a peer's edit applied to this host is not this person's to save.
    */
   sharedBound?: boolean;
+  /**
+   * Where a save goes when it is not the document's draft. The source-file
+   * editor (components/SourceEditor.tsx) saves one file as a new version, so
+   * it saves only when its editor presses Save: nothing is saved as they
+   * type, and a save is one snapshot, never a loop of them (SPEC §25, §26).
+   */
+  saveTo?: (html: string) => Promise<void>;
+  /**
+   * What to label the page's leading settings block with while it is edited,
+   * "Tokens" or "Voice settings": one stylesheet of ours, added after the
+   * strip and taken away with the editing host, like the placeholders.
+   */
+  sourceLabel?: string;
 }) {
   const { mode, doc, epoch, docId, authoredAssets, onStale, ready = true } = options;
   const sharedBound = useRef(false);
@@ -69,6 +83,11 @@ export function useInlineEditor(options: {
   causalStampRef.current = options.causalStamp;
   const flushSharedRef = useRef(options.flushShared);
   flushSharedRef.current = options.flushShared;
+  // Held in refs, as every callback prop here is (see onStaleRef below).
+  const saveToRef = useRef(options.saveTo);
+  saveToRef.current = options.saveTo;
+  const sourceLabelRef = useRef(options.sourceLabel);
+  sourceLabelRef.current = options.sourceLabel;
   const changedRef = useRef<(() => void) | null>(null);
   const editing = mode.kind === "editing";
   const baseVersion = mode.kind === "editing" ? mode.baseVersion : null;
@@ -143,10 +162,16 @@ export function useInlineEditor(options: {
             authoredAssets: authoredAssets.current ?? undefined,
             authoredBodyAttributes: bodyAttributes.current,
           });
-          const saved = await saveDraft(docId, mode.baseVersion, html, { ...writeSession.current, ...(causal ? { causal } : {}) });
-          if (session.current !== currentSession) return false;
-          if (saved.draftRevision) writeSession.current.draftRevision = saved.draftRevision;
-          if (saved.liveEpoch) writeSession.current.liveEpoch = saved.liveEpoch;
+          const saveTo = saveToRef.current;
+          if (saveTo) {
+            await saveTo(html);
+            if (session.current !== currentSession) return false;
+          } else {
+            const saved = await saveDraft(docId, mode.baseVersion, html, { ...writeSession.current, ...(causal ? { causal } : {}) });
+            if (session.current !== currentSession) return false;
+            if (saved.draftRevision) writeSession.current.draftRevision = saved.draftRevision;
+            if (saved.liveEpoch) writeSession.current.liveEpoch = saved.liveEpoch;
+          }
           lastSaveFailed.current = false;
           setSaveError(null);
           setReloadRequired(false);
@@ -160,8 +185,9 @@ export function useInlineEditor(options: {
           setReloadRequired(e instanceof StaleVersionError || (e instanceof ConflictError && (e.detail.reloadRequired === true || e.detail.liveReset === true)));
           return false;
         }
-      } while (unsaved.current);
-      setSaveState("saved");
+        // A file saved by hand is one snapshot: what was typed during it waits for the next Save.
+      } while (unsaved.current && !saveToRef.current);
+      setSaveState(unsaved.current ? "dirty" : "saved");
       return true;
     };
     // Every caller (autosave, Done, publish) joins one ordered save. A later
@@ -205,6 +231,7 @@ export function useInlineEditor(options: {
     body.setAttribute("contenteditable", readyRef.current ? "true" : "false");
     body.setAttribute("spellcheck", "true");
     markGeneratedContainers(doc);
+    if (sourceLabelRef.current) markSourceLabel(doc, sourceLabelRef.current);
     // A shared-document join can adopt the body after this effect ran. Keep
     // local hints in step with those children; attribute-only decoration never
     // triggers this observer or enters the CRDT's wire representation.
@@ -220,7 +247,8 @@ export function useInlineEditor(options: {
       unsaved.current = true;
       setSaveState("dirty");
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void flushRef.current(), AUTOSAVE_MS);
+      // Saved by hand, the source-file editor arms no autosave: every save of it is a version.
+      if (!saveToRef.current) timer.current = setTimeout(() => void flushRef.current(), AUTOSAVE_MS);
     };
     // Descendants may carry their own authored contenteditable=true. A body
     // override alone cannot prevent their input while the shared host joins.
@@ -252,6 +280,7 @@ export function useInlineEditor(options: {
       if (timer.current) clearTimeout(timer.current);
       placeholders.disconnect();
       clearGeneratedContainers(doc);
+      clearSourceLabel(doc);
       restoreEditingBodyAttributes(body, authored);
       bodyAttributes.current = undefined;
     };
@@ -317,6 +346,17 @@ export function useInlineEditor(options: {
     }, [flush]),
     /** True when the last save failed: a commit must not proceed. */
     saveFailed: () => lastSaveFailed.current,
+    /**
+     * The page as a save would send it, without saving it: for the source
+     * editor's Preview of an unsaved edit. Null when not editing.
+     */
+    serialize: useCallback(
+      (): string | null =>
+        doc && editing
+          ? serializeCleanHtml(doc, { authoredAssets: authoredAssets.current ?? undefined, authoredBodyAttributes: bodyAttributes.current })
+          : null,
+      [doc, editing, authoredAssets],
+    ),
   };
 }
 

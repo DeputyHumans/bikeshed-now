@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { agentHandoff, handoffRole, templateFromHandoff } from "./handoff";
+import { agentHandoff, designAwareHandoff, handoffRole, templateFromHandoff } from "./handoff";
 import { AGENTS_RULE } from "./rule";
 
 const ORIGIN = "https://example.test";
@@ -116,12 +116,33 @@ describe("the hand-off for a template or a design system", () => {
   });
 });
 
+describe("making a page design-aware", () => {
+  it("names the page and its version, keeps its words, and leaves the design to its person", () => {
+    expect(designAwareHandoff({ origin: ORIGIN, item: DOC })).toBe(
+      [
+        'Make the Bikeshed document "Q3 plan", at https://example.test/d/q3-plan (id q3-plan, version v4), design-aware, so that a design can dress it.',
+        'Follow the bs-design skill\'s "Make the page design-aware": link _design/design.css and style the page only through the design\'s custom properties. Keep every word, section and id as it is.',
+        "Publish it as a new version with update_document against version v4, then ask me which design it should wear.",
+        "",
+        CONNECT,
+      ].join("\n"),
+    );
+  });
+
+  it("carries the link key that opened it", () => {
+    const text = designAwareHandoff({ origin: ORIGIN, item: { ...DOC, kind: "template", linkKey: "k1" } });
+    expect(text).toContain('the Bikeshed template "Q3 plan", at https://example.test/d/q3-plan?k=k1 ');
+    expect(text).toContain('A link key opened it: pass k: "k1" on every call.');
+  });
+});
+
 describe("every hand-off", () => {
   const texts = [
     ...(["owner", "editor", "suggester", "reader"] as const).map((role) => agentHandoff({ origin: ORIGIN, item: DOC, role })),
     agentHandoff({ origin: ORIGIN, item: { ...DOC, kind: "template" }, role: "reader" }),
     agentHandoff({ origin: ORIGIN, item: { ...DOC, kind: "design" }, role: "owner" }),
     templateFromHandoff({ origin: ORIGIN, item: DOC }),
+    designAwareHandoff({ origin: ORIGIN, item: DOC }),
   ];
 
   it("ends with the AGENTS.md rule, word for word", () => {

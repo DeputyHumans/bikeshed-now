@@ -2,7 +2,7 @@
 // What an item's kind is, and the space each kind lives in (SPEC §26 "Three spaces").
 
 import { describe, expect, it } from "vitest";
-import { kindOf, kindOfView, SPACE } from "./spaces";
+import { itemKind, kindOf, kindOfView, SPACE } from "./spaces";
 
 describe("kindOf", () => {
   it("reads a template and a design system, and everything else as a document, as the server does", () => {
@@ -12,6 +12,18 @@ describe("kindOf", () => {
     for (const item of [{}, { kind: undefined }, { kind: "Template" }, { kind: "document" }, { kind: 3 }, null, undefined]) {
       expect(kindOf(item)).toBe("document");
     }
+  });
+});
+
+describe("itemKind", () => {
+  it("reads a member's record, and a reader who is not one the projection they read", () => {
+    expect(itemKind({ kind: "template" }, null)).toBe("template");
+    expect(itemKind(null, { kind: "template" })).toBe("template");
+    expect(itemKind(null, { kind: "design" })).toBe("design");
+    // The record is the member's answer, whatever a projection says.
+    expect(itemKind({}, { kind: "template" })).toBe("document");
+    expect(itemKind(null, {})).toBe("document");
+    expect(itemKind(null, null)).toBe("document");
   });
 });
 

@@ -39,6 +39,7 @@ export const OWN_MARKERS = [
   "peer-style",
   "sug-labels",
   "sug-label-style",
+  "source-label-style",
 ] as const;
 
 export type OwnMarker = (typeof OWN_MARKERS)[number];
@@ -71,6 +72,8 @@ export const PEER_LAYER_ID = "bshd-peers";
 /** The layer a suggestion's replacement is shown in, beside its passage (annotation/labels.ts). */
 export const SUG_LAYER_ID = "bshd-sug-labels";
 export const SUG_LABEL_STYLE_ID = "bshd-sug-label-style";
+/** The stylesheet that labels a source file's settings block while it is edited (wysiwyg/sourceLabel.ts). */
+export const SOURCE_LABEL_ID = "bshd-source-label";
 
 // --- Classes and attributes inside the document ----------------------------
 
