@@ -66,6 +66,16 @@ test("every custom property the theme reads is one the vocabulary defines", () =
   assert.deepEqual(EFFECT_PROPERTIES.filter((p) => !defined.has(p)), []);
 });
 
+test("a drop cap opens the paragraph under the title, also when a comment before the title renders as a preamble", () => {
+  // Every built-in Markdown template opens with its licence line, which renders as a section of its own.
+  const html = renderMarkdown("<!-- SPDX-License-Identifier: Apache-2.0 -->\n\n# Title\n\nThe opening paragraph.\n", { title: "Title" }).html;
+  assert.match(html, /<main>\s*<section id="preamble">[\s\S]*?<\/section>\s*<section id="title">\s*<h1>Title<\/h1>\s*<p>The opening paragraph\./);
+  const rule = /\/\* A design's drop cap[^\n]*\n([^{]+)\{ -webkit-initial-letter/.exec(MARKDOWN_DESIGN_THEME_CSS)?.[1] ?? "";
+  const selectors = rule.split(",").map((s) => s.trim());
+  assert.ok(selectors.includes("main > section:first-child > h1:first-child + p::first-letter"), "a document that opens on its title");
+  assert.ok(selectors.includes("main > section#preamble:first-child + section > h1:first-child + p::first-letter"), "a document whose title follows a preamble");
+});
+
 test("every custom property the design's own page reads is one the vocabulary defines", async () => {
   // The page is styled through the vocabulary alone, the effects included, so it renders in the design it shows.
   const { readFileSync } = require("node:fs");

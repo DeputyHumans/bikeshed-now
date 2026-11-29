@@ -85,6 +85,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Instructions for agents.** A document, template or design system can carry an `AGENTS.md`. `get_document` hands it out first, before anything else, and a version whose `AGENTS.md` holds what looks like a credential is refused.
 
 ### Fixed
+- **A design's drop cap reaches Markdown documents that open with a comment.** Every built-in Markdown template opens with its licence line, which renders as a section of its own before the title, so none of them ever showed the drop cap.
+- **A deck's figures take the design's glow,** as the invoice's amount and the design page's figure already did.
 - **A glow that draws.** `--glow` is a text shadow round a figure's letters, so it is two or three lengths and a colour, never inset. An inset glow or one with a spread is now refused, where before it was accepted and drew nothing.
 - **A design's pattern keeps off the words** on a phone, a small post and a deck's title slide. It no longer draws an ornament on top of a quiet design's rule under the title, it shows a drop cap on the first screen, and by night it keeps the edge of a deep cover.
 - **Figures that read as figures.** Every design's stylesheet now sets lining figures in headings and captions, and lining, tabular figures in tables, with no specificity, so a face whose default is old-style no longer turns a 0 into an O or a total's 1 into an I. Templates' tables ask for lining, tabular figures too.

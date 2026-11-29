@@ -43,7 +43,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 /* A slide with no shadow to lift it still has an edge, so it never melts into the page behind it. */
 @container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
 .slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
-.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); text-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
 .slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
 .foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
 @media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
@@ -54,7 +54,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .figures, .timeline, .people, .plans { --count: 3; }
 .legend li { --swatch: var(--color-primary); }
 .figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
-.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); text-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
 .figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
 .figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }

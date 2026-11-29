@@ -68,10 +68,10 @@ main > section:first-child > h1:first-child::after {
   border-radius: var(--radius-full, 9999px);
   background: var(--gradient-brand, var(--color-primary, #3c30b0));
 }
-/* A design's drop cap, when it sets one: the first letter of the paragraph under the title. */
-main > section:first-child > h1:first-child + p::first-letter { -webkit-initial-letter: var(--initial-letter, normal); initial-letter: var(--initial-letter, normal); }
+/* A design's drop cap, when it sets one: the first letter of the paragraph under the title, in the first section or after a preamble. */
+main > section:first-child > h1:first-child + p::first-letter, main > section#preamble:first-child + section > h1:first-child + p::first-letter { -webkit-initial-letter: var(--initial-letter, normal); initial-letter: var(--initial-letter, normal); }
 @container not style(--initial-letter: normal) {
-  main > section:first-child > h1:first-child + p::first-letter { margin-inline-end: 0.08em; color: var(--color-primary, #3c30b0); font-family: var(--font-display-lg, inherit); }
+  main > section:first-child > h1:first-child + p::first-letter, main > section#preamble:first-child + section > h1:first-child + p::first-letter { margin-inline-end: 0.08em; color: var(--color-primary, #3c30b0); font-family: var(--font-display-lg, inherit); }
 }
 h2 { font-size: var(--text-headline-md, 1.55rem); line-height: var(--leading-headline-md, 1.25); }
 h3 { font-size: var(--text-title-lg, 1.25rem); line-height: var(--leading-title-lg, 1.3); }
