@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // How a design reaches a document: which one, its compiled files copied in, and a restyle through the review's gates (SPEC §25).
 
+import { rememberDesign } from "../recent-designs";
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { bucketName } from "../../config";
@@ -187,6 +188,7 @@ export async function setFolderDesign(
   if ("status" in design) return design;
   const value = { id: design.id, title: design.title };
   await ref.set({ design: value, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await rememberDesign(db, caller.uid, design.id);
   return { folderId: id, design: value };
 }
 

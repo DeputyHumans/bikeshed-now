@@ -1824,6 +1824,21 @@ const jsonOk = (result) => (req, res) => {
   res.end(JSON.stringify(result));
 };
 
+test("templates finds a design by its facets, and pages one list with --in and --cursor", async () => {
+  const item = (id, title, extra = {}) => ({ id, kind: "design", title, description: null, folder: "Built in ▸ Bold and loud", updatedAt: null, ...extra });
+  const paged = { items: [item("poster", "Poster"), item("zine", "Zine")], next: "25", total: 27, sources: { recent: 1, team: 0, yours: 0, builtIn: 27, folders: {} } };
+  await withServer(rpcOk(paged), async (origin, seen) => {
+    const { stdout } = await runAsync(["templates", "--space", "designs", "--facets", "ground:dark,energy:loud", "--in", "builtin", "--cursor", "0"], auth(origin));
+    assert.deepEqual(seen[0].body.params.arguments, { space: "designs", facets: { ground: "dark", energy: "loud" }, source: "builtin", cursor: "0" });
+    assert.match(stdout, /^ {2}poster +design +Poster {2}\[Built in ▸ Bold and loud\]\n {2}zine /);
+    assert.match(stdout, /\n\n2 of 27; more with --cursor 25\n$/);
+  });
+  await withServer(rpcOk({ yours: [], shared: [], usedBefore: [], builtIn: [], recent: [item("poster", "Poster")] }), async (origin) => {
+    const { stdout } = await runAsync(["templates", "--space", "designs"], auth(origin));
+    assert.match(stdout, /^Applied lately\n {2}poster +design +Poster/, "the designs applied last come first");
+  });
+});
+
 test("templates prints each list with id, kind, title and description, and --json prints the result", async () => {
   const item = (id, kind, title, extra = {}) => ({ id, kind, title, description: null, folder: null, owner: "ana@example.com", updatedAt: null, ...extra });
   const result = {
@@ -1846,6 +1861,8 @@ test("templates prints each list with id, kind, title and description, and --jso
     assert.deepEqual(JSON.parse(json.stdout), result);
   });
   assert.throws(() => run(["templates", "--space", "documents"], offline), (e) => e.status === 1 && /usage: bikeshed templates/.test(e.stderr));
+  assert.throws(() => run(["templates", "--facets", "dark"], offline), (e) => e.status === 1 && /usage: bikeshed templates/.test(e.stderr));
+  assert.throws(() => run(["templates", "--cursor", "25"], offline), (e) => e.status === 1 && /usage: bikeshed templates/.test(e.stderr), "a cursor pages one list");
 });
 
 test("publish --template sends the page to POST /publish?template=, with its note and design, and says what it wears and why", async () => {

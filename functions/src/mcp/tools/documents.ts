@@ -33,7 +33,8 @@ import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../..
 import { compileUpload, designResult, isDesignVersion } from "../../lib/design/bundle";
 import { designForNew, restyleDocument } from "../../lib/design/restyle";
 import { publishFirst, templateRefusal, useTemplate } from "../../lib/templates";
-import { listCatalogue, type CatalogueItem } from "../../lib/catalogue";
+import { listCatalogue, pageCatalogue, readSource, sourceCounts, type CatalogueItem } from "../../lib/catalogue";
+import { ENERGIES, HUES, TYPES, parseFacetFilter } from "../../lib/design/facets";
 import { externalFetches } from "../../lib/design/fetches";
 import {
   composeReading,
@@ -181,7 +182,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "each with its kind (template or design), its description, its folder's path (a built-in's is like \"Built in ▸ Sell and bill\") and, for a " +
       "template, its own design. Prefer your person's own and shared templates over " +
       "built-in ones; pick by description and folder; if nothing fits well, write without one rather than force a poor fit. Read a template's brief " +
-      "with get_document before using it, then publish_document with `template`. `query` narrows every list by words in the title, description or folder.",
+      "with get_document before using it, then publish_document with `template`. `query` narrows every list by words in the title, description, folder " +
+      "or a design's purpose; `facets` narrows designs by ground, hue, type and energy (\"a dark, loud design with a serif\"). `recent` holds the " +
+      "designs your person applied last. Among hundreds, page one list with `source` and `cursor`, 25 at a time, with every list's count.",
     inputSchema: {
       type: "object",
       properties: {
@@ -191,19 +194,43 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           enum: ["templates", "designs"],
           description: "Only templates, or only design systems. Default both.",
         },
+        facets: {
+          type: "object",
+          description: "Design systems only, each optional: the ground they are drawn on, their main colour's hue, their headings' face, how much they commit to colour and effect.",
+          properties: {
+            ground: { type: "string", enum: ["light", "dark"] },
+            hue: { type: "string", enum: [...HUES] },
+            type: { type: "string", enum: [...TYPES] },
+            energy: { type: "string", enum: [...ENERGIES] },
+          },
+        },
+        source: {
+          type: "string",
+          description: 'One list to page through: "recent", "team" (shared with your person), "yours", "builtin", "builtin:<folderId>" (a Built in folder and those under it) or "all". Optional.',
+        },
+        cursor: { type: "string", description: "With source: the `next` a previous page returned." },
       },
     },
     async run(ctx, args) {
       const space = str(args, "space");
       if (space && space !== "templates" && space !== "designs") throw new Error('space is "templates" or "designs"');
       const kinds: Array<"template" | "design"> = space === "templates" ? ["template"] : space === "designs" ? ["design"] : ["template", "design"];
-      const listed = await listCatalogue(ctx.db, ctx.caller, { kinds, query: str(args, "query") });
+      const raw = args.facets && typeof args.facets === "object" ? (args.facets as Record<string, unknown>) : {};
+      const facets = parseFacetFilter(Object.entries(raw).map(([k, v]) => `${k}:${String(v)}`).join(","));
+      const listed = await listCatalogue(ctx.db, ctx.caller, { kinds, query: str(args, "query"), facets });
       const withUrl = (items: CatalogueItem[]) => items.map((i) => withReaderAddress(i, i.id));
+      const source = args.source === undefined ? null : readSource(args.source);
+      if (args.source !== undefined && !source) throw new Error('source is "recent", "team", "yours", "builtin", "builtin:<folderId>" or "all"');
+      if (source) {
+        const page = pageCatalogue(listed, source, args.cursor);
+        return { items: withUrl(page.items), next: page.next, total: page.total, sources: sourceCounts(listed) };
+      }
       return {
         yours: withUrl(listed.yours),
         shared: withUrl(listed.shared),
         usedBefore: withUrl(listed.usedBefore),
         builtIn: withUrl(listed.builtIn),
+        ...(kinds.includes("design") ? { recent: withUrl(listed.recent) } : {}),
       };
     },
   },

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A design system's version: its sources, compiled files, downloads and the page Bikeshed writes for it (SPEC §25).
 
+import type { DesignFacets } from "./facets";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { inHand, type NextFile } from "../blobs";
@@ -32,6 +33,8 @@ export interface DesignVersion {
   errors: number;
   warnings: number;
   swatch?: DesignSwatch;
+  facets?: DesignFacets;
+  purpose?: string;
 }
 
 /** The files Bikeshed writes into a design's version, never the author's. */
@@ -105,6 +108,8 @@ export async function compileDesignBundle(input: {
       errors: compiled.summary.errors,
       warnings: compiled.summary.warnings,
       ...(compiled.swatch ? { swatch: compiled.swatch } : {}),
+      ...(compiled.facets ? { facets: compiled.facets } : {}),
+      ...(compiled.purpose ? { purpose: compiled.purpose } : {}),
     },
     compiled,
   };

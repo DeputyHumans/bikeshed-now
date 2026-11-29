@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The current version, summarized on its document: when, by whom, through what, how it arrived and how long it is (SPEC §4, §17).
 
+import { readFacets, type DesignFacets } from "./design/facets";
 import * as admin from "firebase-admin";
 import type { Timestamp } from "firebase-admin/firestore";
 import { bucketName } from "../config";
@@ -45,12 +46,18 @@ interface Latest {
   description?: string;
   /** A design's colours and heading family, as its version recorded them: a picker draws it from here (§25). */
   swatch?: DesignSwatch;
+  /** And what a picker filters it by, and what its Purpose says, as the version recorded them. */
+  facets?: DesignFacets;
+  purpose?: string;
 }
 
 /** The summary of one version, as its record says. */
 function latestOf(versionId: string, v: Data): Latest {
   const by = v.publishedBy as { channel?: unknown; via?: unknown } | undefined;
-  const swatch = readSwatch((v.design as { swatch?: unknown } | undefined)?.swatch);
+  const design = v.design as { swatch?: unknown; facets?: unknown; purpose?: unknown } | undefined;
+  const swatch = readSwatch(design?.swatch);
+  const facets = readFacets(design?.facets);
+  const purpose = typeof design?.purpose === "string" && design.purpose ? design.purpose.slice(0, 300) : null;
   return {
     version: versionId,
     at: (v.publishedAt as Timestamp | undefined) ?? null,
@@ -62,6 +69,8 @@ function latestOf(versionId: string, v: Data): Latest {
     ...(typeof v.description === "string" && v.description ? { description: v.description } : {}),
     // Only a design system's version records a design, so only a design's summary has a swatch.
     ...(swatch ? { swatch } : {}),
+    ...(facets ? { facets } : {}),
+    ...(purpose ? { purpose } : {}),
   };
 }
 
@@ -78,7 +87,9 @@ function sameLatest(a: unknown, b: Latest): boolean {
     (x.origin ?? null) === b.origin &&
     (x.words ?? undefined) === b.words &&
     (x.description ?? undefined) === b.description &&
-    JSON.stringify(readSwatch(x.swatch)) === JSON.stringify(b.swatch ?? null)
+    JSON.stringify(readSwatch(x.swatch)) === JSON.stringify(b.swatch ?? null) &&
+    JSON.stringify(readFacets(x.facets)) === JSON.stringify(b.facets ?? null) &&
+    (x.purpose ?? undefined) === b.purpose
   );
 }
 

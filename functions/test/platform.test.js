@@ -185,3 +185,87 @@ test("GET /template signed out: the public platform tree, cacheable, and naming 
   assert.equal(res.body.maintains, false);
   assert.doesNotMatch(JSON.stringify(res.body), /@/);
 });
+
+/** A Design systems tree: a public Built in root with two families, thirty designs, and Ana's own. */
+function designWorld() {
+  const w = world();
+  const root = [{ folderId: "builtin-d", visibility: "public", expiresAt: null }];
+  const d = (id, folderId, facets, extra = {}) =>
+    w.store.set(`docs/${id}`, item(id, folderId, { kind: "design", visibility: "public", latest: { description: `The ${id} design.`, facets, purpose: `For people who write ${id} reports.` }, ...extra }));
+  w.store.set("folders/builtin-d", folder("builtin-d", { name: "Built in", platform: true, visibility: "public", kind: "design", reach: root }));
+  w.store.set("folders/quiet", folder("quiet", { name: "Quiet and classic", kind: "design", parentId: "builtin-d", ancestors: ["builtin-d"], depth: 1, reach: root }));
+  w.store.set("folders/loud", folder("loud", { name: "Bold and loud", kind: "design", parentId: "builtin-d", ancestors: ["builtin-d"], depth: 1, reach: root }));
+  for (let i = 0; i < 27; i++) d(`q${String(i).padStart(2, "0")}`, "quiet", { ground: "light", hue: "blue", type: "serif", energy: "calm" });
+  d("poster", "loud", { ground: "dark", hue: "red", type: "sans", energy: "loud" });
+  d("zine", "loud", { ground: "light", hue: "pink", type: "display", energy: "loud" });
+  d("old", "loud", undefined);
+  // Ana's own, and one shared with her.
+  w.store.set("docs/ana-brand", item("ana-brand", null, { kind: "design", ownerUid: ANA.uid, ownerEmail: ANA.emailLower, ...sets([ANA.emailLower]), latest: { facets: { ground: "light", hue: "green", type: "sans", energy: "lively" } } }));
+  w.store.set("docs/team-brand", item("team-brand", null, { kind: "design", ...sets([OP.emailLower, ANA.emailLower], [OP.emailLower]), latest: { facets: { ground: "dark", hue: "teal", type: "mono", energy: "calm" } } }));
+  w.store.set("docs/gone", item("gone", null, { kind: "design" }));
+  w.store.set(`users/${ANA.uid}`, { uid: ANA.uid, recentDesigns: ["poster", "gone", "ana-brand", "q03"] });
+  return w;
+}
+
+test("a design's facets and Purpose reach its item; a search reads the Purpose, and facets narrow designs alone", async () => {
+  const { db } = designWorld();
+  const all = await listCatalogue(db, null, { kinds: ["design"] });
+  const poster = all.builtIn.find((i) => i.id === "poster");
+  assert.deepEqual(poster.facets, { ground: "dark", hue: "red", type: "sans", energy: "loud" });
+  assert.equal(poster.purpose, "For people who write poster reports.");
+  assert.deepEqual((await listCatalogue(db, null, { kinds: ["design"], query: "zine reports" })).builtIn.map((i) => i.id), ["zine"]);
+  const dark = await listCatalogue(db, null, { kinds: ["design"], facets: { ground: "dark" } });
+  assert.deepEqual(dark.builtIn.map((i) => i.id), ["poster"], "one published before facets is not claimed to meet a filter");
+  const both = await listCatalogue(db, null, { kinds: ["template", "design"], facets: { ground: "dark" } });
+  assert.ok(both.builtIn.some((i) => i.id === "cv"), "a template has no facets and is never filtered by them");
+});
+
+test("Recent keeps its order, newest first, and only what the caller may still read; signed out there is none", async () => {
+  const { db } = designWorld();
+  const c = await listCatalogue(db, ANA, { kinds: ["design"] });
+  assert.deepEqual(c.recent.map((i) => i.id), ["poster", "ana-brand", "q03"], "a design Ana cannot read is dropped, quietly");
+  assert.equal(c.recent[0].folder, "Built in ▸ Bold and loud");
+  assert.deepEqual((await listCatalogue(db, ANA, { kinds: ["design"], query: "q03" })).recent.map((i) => i.id), ["q03"]);
+  assert.deepEqual((await listCatalogue(db, null, { kinds: ["design"] })).recent, []);
+  assert.deepEqual((await listCatalogue(db, ANA, { kinds: ["template"] })).recent, [], "Recent is of designs");
+});
+
+test("GET /template pages one source 25 at a time and counts every source under the same search and facets", async () => {
+  const { db } = designWorld();
+  const sessions = { a: { uid: ANA.uid, email: ANA.emailLower, email_verified: true } };
+  const get = (query, cookie = "a") => withFakeAdmin({ db, sessions }, () => invoke(createDoc, { method: "GET", path: "/template", headers: cookie ? { cookie: `__session=${cookie}` } : {}, query: { space: "designs", ...query } }));
+  const first = await get({ source: "builtin:quiet" });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.items.length, 25);
+  assert.equal(first.body.total, 27);
+  assert.equal(first.body.next, "25");
+  const rest = await get({ source: "builtin:quiet", cursor: first.body.next });
+  assert.deepEqual(rest.body.items.map((i) => i.id), ["q25", "q26"]);
+  assert.equal(rest.body.next, null);
+  assert.deepEqual(first.body.sources, { recent: 3, team: 1, yours: 1, builtIn: 30, folders: { "builtin-d": 30, quiet: 27, loud: 3 } });
+  const loud = await get({ source: "all", facets: "energy:loud" });
+  assert.deepEqual(loud.body.items.map((i) => i.id).sort(), ["poster", "zine"]);
+  assert.deepEqual(loud.body.sources, { recent: 1, team: 0, yours: 0, builtIn: 2, folders: { "builtin-d": 2, quiet: 0, loud: 2 } });
+  assert.deepEqual((await get({ source: "recent" })).body.items.map((i) => i.id), ["poster", "ana-brand", "q03"]);
+  assert.equal((await get({ source: "nonsense" })).body.items, undefined, "an unknown source is the whole catalogue, as before");
+
+  const out = await get({ source: "recent" }, null);
+  assert.equal(out.headers["cache-control"], "public, max-age=300");
+  assert.deepEqual(out.body.items, []);
+  assert.deepEqual([out.body.sources.recent, out.body.sources.team, out.body.sources.yours], [0, 0, 0], "signed out, nothing of anyone's");
+  assert.doesNotMatch(JSON.stringify(out.body), /@/);
+});
+
+test("an agent finds a design the way the picker does: list_templates with facets, Recent, and one source paged", async () => {
+  const { TOOLS } = require("../lib/mcp/tools.js");
+  const list = (args) => TOOLS.find((t) => t.name === "list_templates").run(ctx(designWorld().db, ANA), args);
+  const loud = await list({ space: "designs", facets: { ground: "dark", energy: "loud" } });
+  assert.deepEqual(loud.builtIn.map((i) => i.id), ["poster"]);
+  assert.deepEqual(loud.recent.map((i) => i.id), ["poster"]);
+  const page = await list({ space: "designs", source: "builtin:quiet", cursor: "25" });
+  assert.deepEqual(page.items.map((i) => i.id), ["q25", "q26"]);
+  assert.equal(page.next, null);
+  assert.equal(page.sources.folders.quiet, 27);
+  assert.equal((await list({ space: "templates" })).recent, undefined, "Recent is of designs");
+  await assert.rejects(list({ source: "everything" }), /source is/);
+});

@@ -396,3 +396,33 @@ test("a design system wears no design, and a restyle is sent alone", async () =>
   const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
   await assert.rejects(w.call("update_document", { id: made.docId, design: "acme", content: "# x" }), /send design alone/);
 });
+
+test("a design applied is Recent, newest first and once: chosen, restyled or set on a folder; never inherited or previewed", async () => {
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const { rememberDesign, RECENT_DESIGNS } = require("../lib/lib/recent-designs.js");
+  const w = await withAcme();
+  const recent = () => w.store.get(`users/${OWNER.uid}`)?.recentDesigns;
+  const second = await w.call("publish_document", { title: "Bureau", content: ACME.replace(/^name: .*$/m, "name: Bureau"), format: "design", folder: "brands", id: "bureau" });
+  assert.equal(second.checks.errors, 0);
+  assert.equal(recent(), undefined, "publishing a design system applies none");
+
+  const chosen = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "acme" });
+  assert.deepEqual(recent(), ["acme"]);
+  await w.call("set_folder_design", { folder: "clients", design: "bureau" });
+  assert.deepEqual(recent(), ["bureau", "acme"]);
+  const inherited = await w.call("publish_document", { title: "Brief", content: MEMO, folder: "acme-co" });
+  assert.equal(inherited.design.reason, "folder");
+  assert.deepEqual(recent(), ["bureau", "acme"], "a folder's design is the folder's choice, not this publish's");
+  await w.call("update_document", { id: chosen.docId, design: "acme" });
+  assert.deepEqual(recent(), ["acme", "bureau"], "applied again, it comes first, listed once");
+
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const viaDesign = (body) => withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: "__session=o" }, body })));
+  assert.equal((await viaDesign({ op: "preview", docId: chosen.docId, design: "bureau" })).status, 200);
+  assert.deepEqual(recent(), ["acme", "bureau"], "a preview is not a use");
+
+  for (let i = 0; i < RECENT_DESIGNS + 3; i++) await rememberDesign(w.db, OWNER.uid, `d${i}`);
+  assert.equal(recent().length, RECENT_DESIGNS);
+  assert.equal(recent()[0], `d${RECENT_DESIGNS + 2}`);
+});

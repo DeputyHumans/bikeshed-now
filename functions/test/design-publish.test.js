@@ -34,6 +34,7 @@ test("a DESIGN.md uploaded alone is a design system, and its page is written for
     errors: 0,
     // What a picker draws without loading the design (§25).
     swatch: { colors: ["#1a4d8f", "#e4572e", "#e4572e", "#ffffff", "#17202b"], font: "Acme Sans" },
+    facets: { ground: "light", hue: "blue", type: "sans", energy: "lively" },
   });
   assert.equal(typeof warnings, "number");
   assert.equal(isDesignVersion({ design: c.design }), true);

@@ -126,8 +126,13 @@ Organising
 Templates and designs
   bikeshed templates [query]           templates and design systems to start
                                        from: yours, shared with you, used
-                                       before, built in (--space templates or
-                                       designs for one kind)
+                                       before, built in, and the designs you
+                                       applied last (--space templates or
+                                       designs for one kind; --facets
+                                       ground:dark,hue:blue,type:serif,
+                                       energy:loud for designs; --in recent,
+                                       team, yours, builtin or all to page
+                                       one list, with --cursor)
   bikeshed publish <page> --template <id>
                                        a new document from a template: its
                                        files with your page, one .md or .html
@@ -1492,24 +1497,48 @@ async function mkdir(flags, rest) {
  * built-in ones, each list as the deployment ordered it.
  */
 async function templatesCommand(flags, words) {
-  const usage = "usage: bikeshed templates [query] [--space templates|designs]";
+  const usage = "usage: bikeshed templates [query] [--space templates|designs] [--facets ground:dark,hue:blue] [--in recent|team|yours|builtin|builtin:<folder>|all [--cursor <next>]]";
   const query = words.join(" ").trim();
   const space = valueOf(flags, "space", usage);
   if (space !== undefined && space !== "templates" && space !== "designs") fail(usage);
+  const facetText = valueOf(flags, "facets", usage);
+  const facets = {};
+  for (const part of facetText ? facetText.split(",") : []) {
+    const [key, value] = part.split(":").map((x) => x.trim());
+    if (!key || !value) fail(usage);
+    facets[key] = value;
+  }
+  const source = valueOf(flags, "in", usage);
+  const cursor = valueOf(flags, "cursor", usage);
+  if (cursor !== undefined && source === undefined) fail(usage);
   const { origin, token } = resolveAuth(flags);
-  const result = await callTool(origin, token, "list_templates", { ...(query ? { query } : {}), ...(space ? { space } : {}) });
+  const result = await callTool(origin, token, "list_templates", {
+    ...(query ? { query } : {}),
+    ...(space ? { space } : {}),
+    ...(facetText ? { facets } : {}),
+    ...(source ? { source } : {}),
+    ...(cursor ? { cursor } : {}),
+  });
+  const line = (item) => {
+    const where = item.folder ? `  [${item.folder}]` : "";
+    const wears = item.design ? `  design: ${item.design.title}` : "";
+    console.log(`  ${String(item.id).padEnd(34)} ${String(item.kind).padEnd(8)} ${item.title}${where}${wears}`);
+    if (item.description) console.log(`      ${item.description}`);
+  };
+  if (source) {
+    return out(flags.json, result, () => {
+      if (!result.items?.length) return console.log(query || facetText ? "Nothing there matches." : "Nothing there yet.");
+      for (const item of result.items) line(item);
+      console.log(`\n${result.items.length} of ${result.total}${result.next ? `; more with --cursor ${result.next}` : ""}`);
+    });
+  }
   out(flags.json, result, () => {
-    const lists = [["Yours", result.yours], ["Shared with you", result.shared], ["Used before", result.usedBefore], ["Built in", result.builtIn]];
+    const lists = [["Applied lately", result.recent], ["Yours", result.yours], ["Shared with you", result.shared], ["Used before", result.usedBefore], ["Built in", result.builtIn]];
     let shown = 0;
     for (const [heading, items] of lists) {
       if (!items?.length) continue;
       console.log(`${shown++ ? "\n" : ""}${heading}`);
-      for (const item of items) {
-        const where = item.folder ? `  [${item.folder}]` : "";
-        const wears = item.design ? `  design: ${item.design.title}` : "";
-        console.log(`  ${String(item.id).padEnd(34)} ${String(item.kind).padEnd(8)} ${item.title}${where}${wears}`);
-        if (item.description) console.log(`      ${item.description}`);
-      }
+      for (const item of items) line(item);
     }
     if (!shown) return console.log(query ? `Nothing matches “${query}”.` : "No templates or design systems yet.");
     console.log("\nRead a template's brief with `bikeshed get <id>`, then: bikeshed publish <page> --template <id>");
@@ -1769,6 +1798,8 @@ const ONLY_WITH = {
   design: ["publish"],
   "as-template": ["publish"],
   space: ["publish", "mkdir", "templates"],
+  facets: ["templates"],
+  in: ["templates"],
   file: ["get"],
   note: ["suggest", "revise", "publish", "update", "commit", "restyle"],
 };
@@ -1824,6 +1855,8 @@ const OPTIONS = {
   "as-template": { type: "boolean" },
   space: { type: "string" },
   file: { type: "string" },
+  facets: { type: "string" },
+  in: { type: "string" },
 };
 
 async function main() {

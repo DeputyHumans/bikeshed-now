@@ -142,7 +142,7 @@ If your harness does register servers from a config file, most expand `${VAR}` i
 |---|---|
 | `list_versions` | Published history, paginated newest first, with pinned URLs |
 | `list_documents` | Your documents. Metadata only, with where each is filed (`filedIn`) and its space |
-| `list_templates` | What your person can start from: their templates and design systems, those shared with them, those used before and the built-in ones, each with its description, folder and design. Look here before writing a new document |
+| `list_templates` | What your person can start from: their templates and design systems, those shared with them, those used before, the designs they applied last and the built-in ones, each with its description, folder and design. Narrow designs with `facets` (ground, hue, type, energy); page one list with `source` and `cursor`. Look here before writing a new document |
 | `get_document` | Metadata, the address and the content: an HTML document as a **Markdown reading** made for agents, or `as: "source"` for the HTML you revise; a Markdown one as its source. In pages of 200,000 characters (see [Reading a document](#reading-a-document)) |
 | `publish_document` | Create a document from content you supply, with its stylesheets, scripts and pictures in `files` beside it, optionally at an `id` you choose (`idTaken` says if it was taken). Returns where it is filed and who can read it there (`filedIn`, `access`) |
 | `fork_document` | Your own copy of a document you can read, which remembers what it was forked from |

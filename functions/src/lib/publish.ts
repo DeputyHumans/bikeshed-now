@@ -18,6 +18,7 @@
  * true if there is one implementation. This is it.
  */
 
+import { rememberDesign } from "./recent-designs";
 import * as admin from "firebase-admin";
 import { syncPublicProjection } from "./publicdoc";
 import { randomUUID } from "node:crypto";
@@ -668,6 +669,8 @@ export async function publishNewDocument(
     publishedAt: now(),
   });
   await batch.commit();
+  // A design chosen for it, not inherited from its folder or template, is one its publisher applied (§25).
+  if (input.binding?.reason === "chosen" && input.ownerUid) await rememberDesign(db, input.ownerUid, input.binding.id);
 
   await syncPresenceAccess(docId, membership.members, membership.editorMembers);
   // Private on its own, but filed under a public folder it is public through

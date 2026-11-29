@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A design put on a new document, and a restyle: a new version with only its design changed, held by the review (SPEC §25).
 
+import { rememberDesign } from "../recent-designs";
 import * as admin from "firebase-admin";
 import type { Actor } from "../actor";
 import { baseFilesOf, inHand, type NextFile } from "../blobs";
@@ -189,6 +190,8 @@ export async function restyleDocument(args: {
   if (!("versionId" in committed)) return committed;
   const binding = design ? bindingOf(design, "chosen") : null;
   if (!committed.deduped) await writeBinding(db, docRef.id, binding);
+  // Applied, even when it was worn already: the person chose it (§25).
+  if (binding) await rememberDesign(db, args.caller.uid, binding.id);
   return { ...committed, design: binding };
 }
 

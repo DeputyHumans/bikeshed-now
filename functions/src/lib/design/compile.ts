@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A DESIGN.md read, linted and compiled into the files a document wears: _design/design.css, its fonts and its graphics (SPEC §25).
 
+import { facetsOf, purposeOf, type DesignFacets } from "./facets";
 import { posix } from "node:path";
 import type { NextFile } from "../blobs";
 import { DESIGN_LIB_VERSION, loadDesignLib } from "./load";
@@ -65,6 +66,10 @@ export interface CompiledDesign {
   output: NextFile[];
   /** Five colours and a family, kept on the version so a picker draws the design without loading it. */
   swatch: DesignSwatch | null;
+  /** Ground, hue, type and energy, derived from its tokens, so a picker filters by them (facets.ts). */
+  facets: DesignFacets | null;
+  /** What its Purpose block says it is for, for a search to match. */
+  purpose: string | null;
   /** Downloads beside the design's own page, through the library's emitters: DTCG and Tailwind. */
   exports: Array<{ rel: string; data: Buffer }>;
   voice: Voice | null;
@@ -261,7 +266,7 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     });
   } catch (e) {
     findings.unshift({ severity: "error", rule: "bikeshed/unreadable", path: DESIGN_SOURCE, message: `This DESIGN.md could not be read: ${(e as Error).message.split("\n")[0].slice(0, 300)}` });
-    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], swatch: null, exports: [], documentSections: [] };
+    return { ...base, name: "", description: null, findings, summary: summarize(findings), blocking: true, hasTokens: false, system: null, vocabulary: null, css: "", output: [], swatch: null, facets: null, purpose: null, exports: [], documentSections: [] };
   }
   const ds = report.designSystem;
   const vocabulary = deriveVocabulary(ds, lib.contrastRatio);
@@ -332,6 +337,8 @@ export async function compileDesign(input: DesignInput): Promise<CompiledDesign>
     css,
     output,
     swatch: swatchOf(vocabulary),
+    facets: facetsOf(vocabulary, input.source),
+    purpose: purposeOf(input.source),
     documentSections: report.documentSections,
   };
 }

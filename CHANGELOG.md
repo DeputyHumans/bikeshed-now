@@ -11,6 +11,12 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Finding a design among hundreds, on the server.** When a design system is published, it now carries:
+  - **facets** derived from its own tokens: the ground it is drawn on, its main colour's hue band, its headings' kind of face, and how loud it is (from its Stance, else its colour);
+  - its **Purpose**, as words a search matches.
+
+  `GET /template` takes `facets` and pages one list at a time (`source`, `cursor`, 25 a page), with every list's count. `list_templates` and `bikeshed templates` (`--facets`, `--in`, `--cursor`) find designs the same way.
+- **Recent designs.** Recent keeps the twelve designs a person applied last, newest first. The server writes it when a design is chosen for a document, worn by a restyle or set on a folder, from the browser, an agent or the CLI. A preview never counts, and a design the person can no longer read drops out.
 - **A template's method.** A template whose making needs more than its AGENTS.md's short making part (how to read a meeting's transcript, what counts as evidence, how findings are scored) carries a `METHOD.md`, which its making part sends an agent to. It stays with the template: a document made from it gets no copy. A built-in's is at most 200 lines.
 - **Pictures in the built-in content.** Templates, designs, samples and guides may carry PNG, JPEG or WebP files in their bundles, referenced by a relative path. Each is at most 2400 pixels on its longest side, carries no camera metadata, is credited with its source and licence in the bundle's CREDITS.md, and stays within its item's share (1.5 MB for a template, 1 MB for a design, 40 MB in all); every `<img>` has alt text. An image inlined as `data:` or fetched from another site is still refused.
 - **Built-in categories nest.** A category of the catalogue may hold categories of its own, so Pitch and present can hold Fundraising and Sales; `publish-catalogue.mjs` makes each under its parent and finds it again by its path.
