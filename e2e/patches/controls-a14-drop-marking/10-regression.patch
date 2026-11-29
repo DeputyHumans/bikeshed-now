@@ -1,11 +1,11 @@
 --- a/app/src/pages/DocList.tsx
 +++ b/app/src/pages/DocList.tsx
-@@ -420,7 +420,7 @@
+@@ -498,7 +498,7 @@
          try {
            const result = await publishNew(plan, {
              folderId: target,
 -            marking: defaultMarkingRef.current,
 +            marking: { ...defaultMarkingRef.current, enabled: false },
+             ...(space ? { space } : {}),
              onProgress: (fraction) =>
                setDropping({ done, total: usable.length, fraction }),
-           });

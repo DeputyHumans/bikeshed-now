@@ -1,11 +1,11 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1093,7 +1093,7 @@
+@@ -1503,7 +1503,7 @@
          </div>
        ) : null}
        <ViewerBanners
 -        trashed={trashed && isOwner ? { onRestore: restoreTrashed } : null}
 +        trashed={null}
-         draft={draftOnScreen}
-         historical={!isCurrent && Boolean(doc.currentVersion)}
-         onEdit={() => canEdit && setWantsEdit(true)}
+         unpublished={
+           unpublished && firstPublish
+             ? editingNow

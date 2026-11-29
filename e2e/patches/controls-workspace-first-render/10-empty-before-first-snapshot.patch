@@ -1,7 +1,7 @@
 --- a/app/src/pages/DocList.tsx
 +++ b/app/src/pages/DocList.tsx
-@@ -807,7 +807,7 @@
-           </div>
+@@ -994,7 +994,7 @@
+           </p>
          ) : null}
  
 -        {loading || foldersLoading || (view === "recent" && reads.status === "loading") ? (

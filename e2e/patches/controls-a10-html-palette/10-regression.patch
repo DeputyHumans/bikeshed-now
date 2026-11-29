@@ -1,9 +1,11 @@
 --- a/app/src/wysiwyg/EditToolbar.tsx
 +++ b/app/src/wysiwyg/EditToolbar.tsx
-@@ -325,5 +325,5 @@
+@@ -351,7 +351,7 @@
+             className="toolbar-select"
              aria-label="Font"
-             title={presentationUnavailable ? unavailableReason : "Font"}
+             title={presentationUnavailable ? presentationReason : "Font"}
 -            disabled={presentationUnavailable || sharing === "joining"}
 +            disabled={format === "html" || presentationUnavailable || sharing === "joining"}
              onChange={(e) => run({ kind: "exec", command: "fontName", value: e.target.value })}
              defaultValue={EDITOR_FONT_CHOICES[0].value}
+           >

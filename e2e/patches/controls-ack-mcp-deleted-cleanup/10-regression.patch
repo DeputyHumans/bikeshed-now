@@ -1,7 +1,9 @@
 --- a/functions/src/mcp/tools/feedback.ts
 +++ b/functions/src/mcp/tools/feedback.ts
-@@ -4,8 +4,3 @@
+@@ -3,12 +3,7 @@
+ 
  import { e2eAckTransaction } from "../../lib/e2eAckTransaction";
+ import { AGENTS_RULE } from "../../lib/agentsRule";
 -import {
 -  freshReceiptId,
 -  readReceipt,
@@ -10,8 +12,14 @@
 -} from "../../lib/transaction-receipts";
 +import { freshReceiptId, readReceipt, recordReceipt } from "../../lib/transaction-receipts";
  import * as admin from "firebase-admin";
-@@ -393,3 +388,3 @@
+ import { FieldValue } from "firebase-admin/firestore";
+ import { currentVersionRefusal, mutationVersion, selectedVersion } from "../../lib/versions";
+@@ -394,7 +389,7 @@
+       // receipt record. Keep native backoff and atomic retries, with room beyond
+       // the default five attempts for a burst of reviewers (SPEC §17).
        }, { maxAttempts: 10 });
 -      await clearReceipt(ref, receipt);
 +      void receipt;
        return withThreadAddress(
+         withReaderAddress({ threadId: annRef.id, version: versionId, quote: anchor.exact }, ref.id),
+         ref.id,

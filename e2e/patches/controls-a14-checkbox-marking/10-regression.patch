@@ -1,11 +1,11 @@
 --- a/app/src/components/UploadDialog.tsx
 +++ b/app/src/components/UploadDialog.tsx
-@@ -46,7 +46,7 @@
+@@ -49,7 +49,7 @@
          title: title.trim() || undefined,
          id: id.trim() || undefined,
          folderId,
 -        marking,
 +        marking: { ...marking, enabled: false },
+         ...(space ? { space } : {}),
          ...control,
        }));
-       if (!result) return;

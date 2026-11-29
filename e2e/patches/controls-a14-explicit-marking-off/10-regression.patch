@@ -1,9 +1,9 @@
 --- a/app/src/upload.ts
 +++ b/app/src/upload.ts
-@@ -54,7 +54,7 @@
-   if (opts.title) params.set("title", opts.title);
+@@ -57,7 +57,7 @@
    if (opts.id) params.set("id", opts.id);
    if (opts.folderId) params.set("folderId", opts.folderId);
+   if (opts.space) params.set("space", opts.space);
 -  if (opts.marking !== undefined) params.set("marking", JSON.stringify(opts.marking));
 +  if (opts.marking?.enabled) params.set("marking", JSON.stringify(opts.marking));
    return send<UploadResult>(body, params, { forbidden: "You cannot upload to that folder.", ...opts });

@@ -1,9 +1,9 @@
 --- a/app/src/pages/DocList.tsx
 +++ b/app/src/pages/DocList.tsx
-@@ -416,7 +416,7 @@
- 
-       let done = 0;
+@@ -494,7 +494,7 @@
        setDropping({ done: 0, total: usable.length, fraction: 0 });
+       // Dropped into Templates or Design systems, it is made as one.
+       const space = spaceOfDrop(target);
 -      for (const { pick, plan } of usable) {
 +      for (const { pick, plan } of usable.slice(0, 1)) {
          try {
