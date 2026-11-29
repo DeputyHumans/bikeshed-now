@@ -9,6 +9,7 @@
 - **Keep the shape:** amount due and due date at the top; From, Bill to, Invoice details; one row per line item; totals; terms; how to pay; notes. Delete what does not apply: the deposit line, a second tax line, the Taxable tags.
 - **Paper:** one US Letter page. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Logo:** the empty `brand-logo` slot at the top draws the logo of the design the document wears. Leave it empty; never put an image or a client's logo in it.
+- **A built-in design's logo is a sample mark**, not your person's: when the document wears one (Built in ▸ Calm or Vibrant), say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`), which brings their real logo to this and every later document.
 - **Compute exactly:** each amount is quantity times unit price; then the subtotal, each tax line on its stated base, the total and the amount due. Two decimals on every amount. Recheck them all before publishing, and make the amount at the top match the totals.
 - **Title and filing:** "Invoice INV-2026-014, <client>", filed under Documents ▸ Invoices ▸ <year> unless the person says otherwise.
 - **First publish:** offer "Anyone with the link" with "Make private after" 30 days past the due date, because it carries bank details, and say who will be able to read it.

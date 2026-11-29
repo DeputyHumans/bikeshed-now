@@ -8,6 +8,8 @@
 - **Write each slide so:** its heading is the point, as a sentence; at most five bullets, each under a line; a figure is inline SVG with an `aria-label` that states its values, and a source beneath it. About one slide a minute.
 - **Replace every example detail:** the talk, Morgan Ellis, Jules Moreau, the numbers and the chart.
 - **Offer next:** nothing, unless asked.
+- **Logo:** the title slide and the small mark at the foot of the other slides draw the logo of the design the deck wears. Leave them empty; never put an image or another company's logo in.
+- **A built-in design's logo is a sample mark**, not your person's: when the deck wears one (Built in ▸ Calm or Vibrant), say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`), which brings their real logo to this and every later document.
 
 ## Working on a document made from it
 
