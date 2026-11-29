@@ -3,7 +3,7 @@
 // Hold every built-in design and template to the design rules a check can verify (SPEC §25, §26).
 
 /**
- * Reads content/designs/<family>/<slug>/bundle and content/templates/<category>/<slug>/bundle
+ * Reads every built-in design and template bundle, at any depth of category (lib/catalogue-tree.mjs)
  * and reports, per item, each rule of claude-plugin/skills/bs-design/references/design-rules.md
  * it breaks without a waiver (scripts/lib/design-quality.mjs). Exits 1 on any finding.
  *

@@ -60,6 +60,11 @@ test("a slide missing what its type needs, an unknown type or a short deck is re
   assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "points", title: "b" }, { type: "close", ask: "c" }] }), /slide 2 \(points\): needs "points"/);
   assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "carousel" }, { type: "close", ask: "c" }] }), /no slide type "carousel"/);
   assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { type: "close", ask: "c" }] }), /at least three slides/);
+  const pictureless = { type: "image", title: "The inbox" };
+  assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, pictureless, { type: "close", ask: "c" }] }), /bracketed "placeholder"/);
+  assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { ...pictureless, src: "images/inbox.png" }, { type: "close", ask: "c" }] }), /needs "src" and "alt"/);
+  const held = renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, { ...pictureless, placeholder: "[Screenshot: the inbox after import]" }, { type: "close", ask: "c" }] });
+  assert.match(held, /<p class="placeholder">\[Screenshot: the inbox after import\]<\/p>/, "a picture still to supply is a framed space that says so");
   const uneven = { type: "chart", title: "c", categories: ["A", "B", "C"], series: [{ label: "s", values: [1, 2] }] };
   assert.throws(() => renderDeck({ title: "x", slides: [{ type: "title", title: "a" }, uneven, { type: "close", ask: "c" }] }), /every series has a value per category/);
 });

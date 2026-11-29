@@ -99,7 +99,9 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
 .slide-close .contact { font-size: calc(4.6 * var(--u)); }
 .slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
-.slide-image img { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+/* A picture the person has still to supply: a framed space that says what goes in it. */
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
 .speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
 .speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
 @media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
@@ -186,7 +188,8 @@ const LAYOUTS = {
   pricing: (s) => `<h2>${esc(s.title)}</h2><div class="plans" style="--count:${s.plans.length}">${s.plans.map((p) => `<div class="plan"><h3>${esc(p.name)}</h3><span class="price">${esc(p.price)}</span><span class="muted">${esc(p.period ?? "")}</span>${list(p.points)}</div>`).join("")}</div>`,
   close: (s) => `<span class="brand-logo" role="img" aria-label="[Your logo]"></span><p class="ask">${esc(s.ask)}</p>${s.contact ? `<p class="contact">${esc(s.contact)}</p>` : ""}`,
   appendix: (s) => `<p class="kicker">Appendix</p><h2>${esc(s.title)}</h2>${s.points ? list(s.points) : `<p>${esc(s.body)}</p>`}`,
-  image: (s) => `<h2>${esc(s.title)}</h2><figure><img src="${esc(s.src)}" alt="${esc(s.alt)}" width="${s.width ?? 1600}" height="${s.height ?? 1000}"><figcaption class="muted">${esc(s.caption ?? "")}</figcaption></figure>`,
+  image: (s) =>
+    `<h2>${esc(s.title)}</h2><figure>${s.src ? `<img src="${esc(s.src)}" alt="${esc(s.alt)}" width="${s.width ?? 1600}" height="${s.height ?? 1000}">` : `<p class="placeholder">${esc(s.placeholder)}</p>`}<figcaption class="muted">${esc(s.caption ?? "")}</figcaption></figure>`,
 };
 
 /** What each type requires, checked before anything is written. */
@@ -194,7 +197,7 @@ const REQUIRED = {
   title: ["title"], agenda: ["items"], section: ["number", "title"], statement: ["text"], points: ["title", "points"],
   columns: ["title", "left", "right"], figures: ["title", "figures"], chart: ["title", "categories", "series"], timeline: ["title", "steps"],
   team: ["title", "people"], quote: ["quote", "source"], comparison: ["title", "columns", "rows"], pricing: ["title", "plans"],
-  close: ["ask"], appendix: ["title"], image: ["title", "src", "alt"],
+  close: ["ask"], appendix: ["title"], image: ["title"],
 };
 
 /** A slide's title for the rail: its own, else its first words. */
@@ -210,6 +213,7 @@ export function renderDeck(deck) {
     if (!layout) throw new Error(`slide ${i + 1}: no slide type "${s.type}" (${Object.keys(LAYOUTS).join(", ")})`);
     for (const f of REQUIRED[s.type]) if (s[f] === undefined) throw new Error(`slide ${i + 1} (${s.type}): needs "${f}"`);
     if (s.type === "chart" && s.series.some((x) => x.values.length !== s.categories.length)) throw new Error(`slide ${i + 1} (chart): every series has a value per category`);
+    if (s.type === "image" && !(s.src ? s.alt !== undefined : /^\[[^\]]+\]$/.test(s.placeholder ?? ""))) throw new Error(`slide ${i + 1} (image): needs "src" and "alt", or a bracketed "placeholder" saying what picture goes there`);
     const id = s.id ?? `slide-${i + 1}`;
     const notes = s.notes ? `\n<aside class="speaker-notes" aria-label="Speaker notes for slide ${i + 1}"><p>${esc(s.notes)}</p></aside>` : "";
     return `<section class="slide slide-${s.type}" id="${esc(id)}" data-title="${esc(railTitle(s, i))}"><div class="slide-body">${layout(s)}</div></section>${notes}`;
