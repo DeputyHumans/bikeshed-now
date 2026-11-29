@@ -154,6 +154,24 @@ function skillNames(root) {
 }
 
 /**
+ * What a skill serves, below `skills/<name>/`: its `SKILL.md`, then each
+ * `references/*.md`, the longer material its SKILL.md tells an agent to read
+ * when it needs it. Listed here for the reason `skillNames` is.
+ */
+export function skillFiles(root, name) {
+  let refs = [];
+  try {
+    refs = readdirSync(join(root, "claude-plugin", "skills", name, "references"), { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith(".md"))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    /* no references */
+  }
+  return ["SKILL.md", ...refs.map((r) => `references/${r}`)];
+}
+
+/**
  * The documents a deployment serves that name it.
  *
  * Derived rather than listed, so a skill that is added or renamed cannot
@@ -169,25 +187,37 @@ export function servedDocuments(root = ROOT) {
     // Generated from the frontmatter, and served. No description carries an
     // address today; one that gained a placeholder would otherwise ship raw.
     "skills/index.json",
-    ...skillNames(root).map((name) => `skills/${name}/SKILL.md`),
+    ...skillNames(root).flatMap((name) => skillFiles(root, name).map((f) => `skills/${name}/${f}`)),
   ];
 }
 
 /**
  * The archive each skill is downloaded as, for Claude's skill upload, and the
- * two entries it must hold: the skill's folder and its `SKILL.md`.
+ * entries it must hold, in order: the skill's folder, its `SKILL.md`, and, when
+ * it has references, their folder and each of them.
  *
  * Not among `servedDocuments`, which are the files `app/public` holds and the
  * stamp rewrites. An archive exists only in `dist`, packed from the copy the
  * stamp has already rewritten.
  */
 export function skillArchives(root = ROOT) {
-  return skillNames(root).map((name) => ({
-    name,
-    path: `skills/${name}.zip`,
-    skill: `skills/${name}/SKILL.md`,
-    entries: [`${name}/`, `${name}/SKILL.md`],
-  }));
+  return skillNames(root).map((name) => {
+    const files = skillFiles(root, name);
+    const refs = files.filter((f) => f.startsWith("references/"));
+    return {
+      name,
+      path: `skills/${name}.zip`,
+      skill: `skills/${name}/SKILL.md`,
+      entries: [`${name}/`, `${name}/SKILL.md`, ...(refs.length ? [`${name}/references/`, ...refs.map((r) => `${name}/${r}`)] : [])],
+    };
+  });
+}
+
+/** An archive's entries with their bytes, read from the served copies in `distDir`; a folder has none. */
+function archiveEntries(distDir, prefix, entries, under = "skills/") {
+  return entries.map((name) =>
+    name.endsWith("/") ? { name: `${prefix}${name}` } : { name: `${prefix}${name}`, data: readFileSync(join(distDir, `${under}${name}`)) },
+  );
 }
 
 /**
@@ -204,7 +234,7 @@ export function pluginArchive(root = ROOT) {
     path: PLUGIN_ARCHIVE,
     manifest: join(root, "claude-plugin", ".claude-plugin", "plugin.json"),
     icon: join(root, "claude-plugin", ".claude-plugin", "icon.png"),
-    skills: skillNames(root).map((name) => ({ name, source: `skills/${name}/SKILL.md` })),
+    skills: skillArchives(root).map(({ name, entries }) => ({ name, source: `skills/${name}/SKILL.md`, entries })),
   };
 }
 
@@ -216,10 +246,7 @@ function pluginEntries(distDir) {
     { name: ".claude-plugin/plugin.json", data: readFileSync(manifest) },
     { name: ".claude-plugin/icon.png", data: readFileSync(icon) },
     { name: "skills/" },
-    ...skills.flatMap(({ name, source }) => [
-      { name: `skills/${name}/` },
-      { name: `skills/${name}/SKILL.md`, data: readFileSync(join(distDir, source)) },
-    ]),
+    ...skills.flatMap(({ entries }) => archiveEntries(distDir, "skills/", entries)),
   ];
 }
 
@@ -242,11 +269,7 @@ export function packSkills(distDir) {
     if (!existsSync(source)) {
       throw new Error(`${skill} is missing from ${distDir} — the build did not copy app/public`);
     }
-    const [folder, file] = entries;
-    writeFileSync(
-      join(distDir, path),
-      storedZip([{ name: folder }, { name: file, data: readFileSync(source) }]),
-    );
+    writeFileSync(join(distDir, path), storedZip(archiveEntries(distDir, "", entries)));
     archives.push(path);
   }
   writeFileSync(join(distDir, PLUGIN_ARCHIVE), storedZip(pluginEntries(distDir)));
@@ -287,34 +310,27 @@ export function stampDist(distDir, origin) {
 }
 
 /**
- * Every skill archive in `distDir` that is missing, unreadable, holds anything
- * but its two entries, or holds a `SKILL.md` that is not byte-for-byte the one
- * served beside it. That last is what an archive packed before the stamp looks
- * like: a download telling an agent to publish to `<deployment>`.
+ * Every skill archive in `distDir` that is missing, unreadable, or not exactly
+ * what would be packed from the files served beside it: any other entry, a
+ * missing reference, or a `SKILL.md` that is not byte-for-byte the served one.
+ * That last is what an archive packed before the stamp looks like: a download
+ * telling an agent to publish to `<deployment>`.
  */
 function badArchives(distDir) {
   const bad = [];
-  for (const { path, skill, entries } of skillArchives()) {
+  for (const { path, entries } of skillArchives()) {
     const archive = join(distDir, path);
-    const source = join(distDir, skill);
-    if (!existsSync(archive) || !existsSync(source)) {
-      bad.push(path);
-      continue;
-    }
-    let read;
+    let held;
+    let want;
     try {
-      read = readStoredZip(readFileSync(archive));
+      held = readFileSync(archive);
+      readStoredZip(held);
+      want = storedZip(archiveEntries(distDir, "", entries));
     } catch {
       bad.push(path);
       continue;
     }
-    const [folder, file] = read;
-    const shaped =
-      read.length === entries.length &&
-      folder.name === entries[0] &&
-      folder.data.length === 0 &&
-      file.name === entries[1];
-    if (!shaped || !file.data.equals(readFileSync(source))) bad.push(path);
+    if (!held.equals(want)) bad.push(path);
   }
   // Packing is deterministic, so what is there has to be what would be packed:
   // a dropped skill, one stale byte and a changed manifest all differ.

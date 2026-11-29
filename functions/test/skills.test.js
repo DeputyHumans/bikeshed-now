@@ -684,8 +684,14 @@ test("the plugin's source is a directory holding the skills and nothing a host w
   const skills = readSkills().map((s) => s.name);
   assert.ok(skills.length > 0, "there are no skills");
   assert.deepEqual(listing(root, "skills"), skills);
-  for (const name of skills) {
-    assert.deepEqual(listing(root, "skills", name), ["SKILL.md"], `${name} holds something else`);
+  // A skill is its SKILL.md and, at most, a references/ folder of Markdown it
+  // points an agent at: text a host reads, never anything it would run.
+  for (const skill of readSkills()) {
+    const want = skill.references.length ? ["SKILL.md", "references"] : ["SKILL.md"];
+    assert.deepEqual(listing(root, "skills", skill.name), want, `${skill.name} holds something else`);
+    if (skill.references.length) {
+      assert.deepEqual(listing(root, "skills", skill.name, "references"), skill.references.map((r) => r.rel.slice("references/".length)), `${skill.name}/references holds something other than Markdown`);
+    }
   }
 });
 
@@ -747,24 +753,31 @@ test("each skill's zip opens in another reader as its folder and its stamped SKI
     }
     stampDist(dist, "https://stamp.example");
 
+    const { readSkills } = await import("../../tools/build-agents.mjs");
+    const refs = new Map(readSkills().map((s) => [s.name, s.references.map((r) => r.rel)]));
     for (const skill of skills) {
       const zip = new AdmZip(join(dist, "skills", `${skill.name}.zip`));
       const entries = zip.getEntries();
+      const extra = refs.get(skill.name) ?? [];
       assert.deepEqual(
         entries.map((e) => e.entryName),
-        [`${skill.name}/`, `${skill.name}/SKILL.md`],
-        `${skill.name}.zip holds something other than its folder and SKILL.md`,
+        [`${skill.name}/`, `${skill.name}/SKILL.md`, ...(extra.length ? [`${skill.name}/references/`, ...extra.map((r) => `${skill.name}/${r}`)] : [])],
+        `${skill.name}.zip holds something other than its folder, SKILL.md and its references`,
       );
       const [folder, file] = entries;
       assert.equal(folder.isDirectory, true);
       assert.equal(file.isDirectory, false);
       for (const entry of entries) assert.equal(entry.header.method, 0, "stored, not deflated");
-      assert.equal(file.attr >>> 16, 0o100644);
-      assert.equal(folder.attr >>> 16, 0o040755);
+      for (const entry of entries) assert.equal(entry.attr >>> 16, entry.isDirectory ? 0o040755 : 0o100644, entry.entryName);
 
       const served = readFileSync(join(dist, "skills", skill.name, "SKILL.md"));
       assert.equal(file.getData().equals(served), true, `${skill.name}.zip is not the served SKILL.md`);
       assert.equal(served.toString("utf8").includes("<deployment>"), false);
+      for (const rel of extra) {
+        const ref = readFileSync(join(dist, "skills", skill.name, rel));
+        assert.equal(zip.getEntry(`${skill.name}/${rel}`).getData().equals(ref), true, `${skill.name}.zip's ${rel} is not the served one`);
+        assert.equal(ref.toString("utf8").includes("<deployment>"), false, `${rel} was not stamped`);
+      }
     }
   } finally {
     rmSync(base, { recursive: true, force: true });

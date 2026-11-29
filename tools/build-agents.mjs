@@ -113,6 +113,15 @@ export function readSkills() {
   }
   return names.map((name) => {
     const text = readFileSync(join(SKILLS_DIR, name, "SKILL.md"), "utf8");
+    let refs = [];
+    try {
+      refs = readdirSync(join(SKILLS_DIR, name, "references"), { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith(".md"))
+        .map((e) => e.name)
+        .sort();
+    } catch {
+      /* a skill with no references */
+    }
     const fields = frontmatter(text) ?? {};
     return {
       name,
@@ -124,6 +133,8 @@ export function readSkills() {
       // here: a zip of the unstamped text would be the wrong download.
       archive: `skills/${name}.zip`,
       text,
+      // The longer material SKILL.md points an agent at, served beside it with the same address swap.
+      references: refs.map((file) => ({ rel: `references/${file}`, text: readFileSync(join(SKILLS_DIR, name, "references", file), "utf8") })),
     };
   });
 }
@@ -187,7 +198,7 @@ function run() {
   const skills = readSkills();
   const skillFiles = [
     ["index.json", servedSkill(skillIndex(skills))],
-    ...skills.map((s) => [join(s.name, "SKILL.md"), servedSkill(s.text)]),
+    ...skills.flatMap((s) => [[join(s.name, "SKILL.md"), servedSkill(s.text)], ...s.references.map((r) => [join(s.name, r.rel), servedSkill(r.text)])]),
   ];
 
   for (const [rel, expected] of skillFiles) {
@@ -230,6 +241,22 @@ function run() {
       if (!known.has(name)) {
         console.error(`app/public/skills/${name} is served but no longer in claude-plugin/skills/.`);
         drifted += 1;
+      }
+    }
+    // A reference removed from a skill has to stop being served too.
+    for (const s of skills) {
+      let refs = [];
+      try {
+        refs = readdirSync(join(SKILLS_OUT, s.name, "references"));
+      } catch {
+        /* none served */
+      }
+      const wanted = new Set(s.references.map((r) => r.rel.slice("references/".length)));
+      for (const file of refs) {
+        if (!wanted.has(file)) {
+          console.error(`app/public/skills/${s.name}/references/${file} is served but no longer in claude-plugin/skills/${s.name}/references/.`);
+          drifted += 1;
+        }
       }
     }
   }

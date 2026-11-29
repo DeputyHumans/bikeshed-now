@@ -13,6 +13,19 @@ A **design system** is a `DESIGN.md` (the format of google-labs-code/design.md) 
 
 A template's `AGENTS.md` has two parts: `## Making a document from this template` (what to ask first, what never to invent, the shape to keep, how to write each part, what to offer next) stays with the template; `## Working on a document made from it` (What this is, Who reads it, Rules, When you change it) becomes the `AGENTS.md` of every document made from it. A design system's `AGENTS.md` says what it is for and the rules for changing it; the company facts your person gives you for it ("our address, phone and tax id") go there, and only there.
 
+## Make it someone's, not anyone's
+
+Before you make, change or review a design system, or build a page with no template and no design, read the design rules: `references/design-rules.md` beside this file, or https://<deployment>/skills/bs-design/references/design-rules.md. Each rule has an id you cite when you waive it. The core:
+
+1. Write the **Purpose** (the reader, two kinds of document, what they feel in the first second), the **Temperament** (density, tempo and motion, 1 to 3) and one **Calling card** before choosing anything.
+2. Sketch three directions far apart; keep one only if a neighbouring brief would not have produced it, and if it still reads as itself with the logo covered.
+3. Colour by role, built in OKLCH: tinted neutrals, one accent with a job, and no gradient between distant hues or glow without a reason.
+4. At most three type families and three weights; no face every interface already uses as the text face without a reason; body at least 16 px, lines of 50 to 75 characters.
+5. Space only from the scale, one focal point per screen, a varied rhythm, and none of the layouts that read as templates.
+6. Sample words that could be real: no empty words, no buttons that hide what they do, and no invented figures, praise or clients, only bracketed placeholders.
+7. Paper, slides and artboards are part of the design: sheets with margins, one idea per slide, a safe zone on every artboard.
+8. Score Intent, Flow, Craft, Character, Economy and Fit from a render before you hand it over, and give every major choice a reason in the design's Decisions, naming any rule you waive.
+
 ## 1. A design system from a source
 
 The source is a repository, an HTML page or bundle, a Bikeshed document (`get_document` with `path` reads one file of it), or a website (fetch it, or ask your person for a saved page when you cannot).

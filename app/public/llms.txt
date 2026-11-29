@@ -86,7 +86,7 @@ Bikeshed has three spaces, each with its own folders: **Documents**, **Templates
 
 **A design changes nothing already made.** A document keeps its look until it is restyled: `update_document` with `design` alone (`bikeshed restyle <id> <design>`), a new version with only its design changed, which waits until the review's threads are resolved. `set_folder_design` (`bikeshed folder-design <folder> <design>`) dresses everything published into a folder from then on, its subfolders too; offer to restyle what is already there.
 
-**Making templates and design systems** is `bs-design`'s job: a design system from a repository, a page or a website, and a template from a document, as it is or made general.
+**Making templates and design systems** is `bs-design`'s job: a design system from a repository, a page or a website, and a template from a document, as it is or made general. Its design rules (`/skills/bs-design/references/design-rules.md`) are what every built-in design is held to: read them before making or reviewing one, and before building a page that has no template and no design.
 
 ## Getting connected
 

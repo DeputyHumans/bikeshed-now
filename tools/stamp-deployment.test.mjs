@@ -158,7 +158,30 @@ test("every skill in the tree is a document that gets stamped", async () => {
   }
   assert.ok(served.includes("skills/index.json"));
   assert.ok(served.includes("robots.txt"));
-  assert.equal(served.length, readSkills().length + 3);
+  for (const skill of readSkills()) {
+    for (const ref of skill.references) {
+      assert.ok(served.includes(`skills/${skill.name}/${ref.rel}`), `${skill.name}/${ref.rel} is served but would never be stamped`);
+    }
+  }
+  assert.equal(served.length, readSkills().reduce((n, s) => n + 1 + s.references.length, 0) + 3);
+});
+
+test("a skill's references are served, stamped and packed beside its SKILL.md", async () => {
+  const { readSkills } = await import("./build-agents.mjs");
+  const design = readSkills().find((s) => s.name === "bs-design");
+  assert.ok(design?.references.some((r) => r.rel === "references/design-rules.md"), "bs-design has its design rules");
+  const archive = skillArchives().find((a) => a.name === "bs-design");
+  assert.deepEqual(archive.entries, ["bs-design/", "bs-design/SKILL.md", "bs-design/references/", "bs-design/references/design-rules.md"]);
+  const { base, dist } = fakeDist();
+  stampDist(dist, "https://h.example");
+  const entries = readStoredZip(readFileSync(join(dist, archive.path)));
+  assert.deepEqual(entries.map((e) => e.name), archive.entries);
+  assert.ok(entries[3].data.equals(readFileSync(join(dist, "skills", "bs-design", "references", "design-rules.md"))));
+  assert.equal(checkDist(dist, { BIKESHED_PUBLIC_ORIGIN: "https://h.example" }, ROOT).ok, true);
+  // A reference left out of the archive is what the check refuses.
+  writeFileSync(join(dist, archive.path), storedZip(entries.slice(0, 2)));
+  assert.deepEqual(checkDist(dist, { BIKESHED_PUBLIC_ORIGIN: "https://h.example" }, ROOT).archives, [archive.path]);
+  rmSync(base, { recursive: true, force: true });
 });
 
 test("every generated file under app/public is one the stamp knows about", () => {
@@ -372,7 +395,7 @@ test("the plugin zip holds the manifest, the icon and every skill, and nothing e
     ".claude-plugin/plugin.json",
     ".claude-plugin/icon.png",
     "skills/",
-    ...skills.flatMap((name) => [`skills/${name}/`, `skills/${name}/SKILL.md`]),
+    ...skillArchives().flatMap((a) => a.entries.map((e) => `skills/${e}`)),
   ]);
   rmSync(base, { recursive: true, force: true });
 });

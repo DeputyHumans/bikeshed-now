@@ -15,6 +15,7 @@
 | publish the terminal client to npm | [`operations/publishing-the-cli.md`](operations/publishing-the-cli.md) |
 | see it working before I believe it | [`development/verification.md`](development/verification.md) — the emulator walkthrough, and what it proves |
 | write a document that works well here | [`development/authoring-bundles.md`](development/authoring-bundles.md) |
+| make or judge a built-in template or design | [`development/authoring-templates.md`](development/authoring-templates.md), and [`development/design-quality.md`](development/design-quality.md) for how the design rules hold them |
 | drive a deployment from an agent | [`agents/agent-guide.md`](agents/agent-guide.md) — served at `/llms.txt` |
 | install the Claude plugin or the skills | [`../README.md`](../README.md#install-the-claude-plugin) for the steps, [`../claude-plugin/README.md`](../claude-plugin/README.md) for the detail |
 | change this source | [`../CLAUDE.md`](../CLAUDE.md), and [`acf/organization.md`](acf/organization.md) for where files go |
