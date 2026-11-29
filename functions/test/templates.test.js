@@ -166,6 +166,20 @@ test("a template used without content is a copy only its owner can open, which t
   assert.deepEqual(versionEvents("v0", undefined, w.store.get(`docs/${made.docId}/versions/v0`)), []);
 });
 
+test("a document made from a template through POST /publish says where it was filed and who can read it there", async () => {
+  // The CLI said "at the root" for a document filed in a folder, because this answer named no folder.
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const w = await withTemplate();
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const page = Buffer.from(PAGE.replace("Invoice INV-2026-014", "Invoice INV-2026-020"));
+  const res = await withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () =>
+    invoke(createDoc, { headers: { cookie: "__session=o", "content-type": "application/octet-stream" }, query: { filename: "index.html", template: "invoice", folderId: "clients", title: "INV-2026-020" }, rawBody: page, body: page })));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.filedIn?.path, "Clients", JSON.stringify(res.body));
+  assert.equal(res.body.access?.readers, 2, "the folder's two members");
+});
+
 test("a copy not published yet takes no update and no restyle from any door: its first publish is its owner's", async () => {
   // Otherwise version 1 would be the template's example content, and the copy left half published (SPEC §26).
   const { createDoc } = require("../lib/index.js");

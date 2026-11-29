@@ -400,8 +400,15 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
       res.status(made.status).json({ error: made.error });
       return;
     }
-    const access = await documentAudience(db(), caller, ((await db().collection("docs").doc(made.docId).get()).data() ?? {}) as DocAclData & Record<string, unknown>).catch(() => null);
-    res.status(200).json({ ...made, ...(access ? { access } : {}) });
+    // Where it is filed and who can read it there, as any publish says (§2): without
+    // the first, the CLI told an agent a document filed in a folder was at the root.
+    const data = ((await db().collection("docs").doc(made.docId).get()).data() ?? {}) as DocAclData & Record<string, unknown>;
+    const folderId = typeof data.folderId === "string" ? data.folderId : null;
+    const [paths, access] = await Promise.all([
+      folderId ? filedIn(db(), caller, [folderId]).catch(() => new Map()) : Promise.resolve(new Map()),
+      documentAudience(db(), caller, data).catch(() => null),
+    ]);
+    res.status(200).json({ ...made, filedIn: (folderId && paths.get(folderId)) || null, ...(access ? { access } : {}) });
     return;
   }
 
