@@ -81,6 +81,7 @@ import { DetailsPanel } from "../components/DetailsPanel";
 import { readingMinutes, wordsOf } from "../readingTime";
 import { ForksPanel } from "../components/ForksPanel";
 import { ImageExportDialog } from "../components/ImageExportDialog";
+import { scanArtboards } from "../viewer/artboards";
 import { UploadVersionDialog, versionUploadMessage } from "../components/UploadVersionDialog";
 import { Icon } from "../components/Icon";
 import { Loading } from "../components/Spinner";
@@ -960,6 +961,9 @@ export function DocViewer() {
   }, [docId, doc.format, toast, announceFirstPublish]);
 
   /** The export: a scrubbed, stamped snapshot of what the frame shows (SPEC §20). */
+  // A document with artboards offers them as images, each at its own size (SPEC §20).
+  const artboardCount = useMemo(() => scanArtboards(frame.doc).length, [frame.doc]);
+
   const printCurrent = useCallback(() => {
     if (!frame.doc) return;
     // The export waits for the files beside the page, which can take a second
@@ -1211,7 +1215,7 @@ export function DocViewer() {
     // tap further away. Anywhere wider it is a button and is not listed twice.
     if (condensed) entries.push({ id: "pdf", label: "Print or save as PDF", onSelect: printCurrent });
     entries.push(
-      { id: "image", label: "Export an image…", onSelect: () => setDialog("image") },
+      { id: "image", label: artboardCount ? "Download images…" : "Export an image…", onSelect: () => setDialog("image") },
       { id: "sep1", separator: true },
     );
 
@@ -1319,7 +1323,7 @@ export function DocViewer() {
       }
     }
     return entries;
-  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite]);
+  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount]);
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;
 

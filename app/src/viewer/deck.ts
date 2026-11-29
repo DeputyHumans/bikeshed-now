@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What counts as a slide, and where the reader is in one (SPEC §6d).
 
+import { scanArtboards } from "./artboards";
 import type { ReadingPlace } from "../presence";
 
 /**
@@ -136,6 +137,16 @@ function toSlides(
   }));
 }
 
+/**
+ * Rule 0 — artboards: elements a document marks `data-artboard="WxH"`, an
+ * exact size each (`viewer/artboards.ts`). Two or more page like slides.
+ */
+function scanArtboardSlides(doc: Document): Slide[] | null {
+  const boards = scanArtboards(doc);
+  if (boards.length < 2) return null;
+  return toSlides(boards.map((b) => b.el));
+}
+
 /** Rule 1 — a vendor attribute no prose document has ever carried. */
 function scanForeignObject(doc: Document): Slide[] | null {
   const sections = Array.from(
@@ -202,6 +213,7 @@ export function scanSlides(doc: Document | null): SlideScan {
   if (!doc?.body) return { kind: "none" };
 
   for (const rule of [
+    scanArtboardSlides,
     scanForeignObject,
     scanSlideClass,
     scanAuthoredTitles,

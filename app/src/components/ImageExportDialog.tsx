@@ -6,11 +6,13 @@ import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import {
   describeSvg,
+  downloadArtboards,
   exportNodePng,
   exportSvg,
   listSvgs,
   type ExportBackground,
 } from "../export/image";
+import { scanArtboards, type Artboard } from "../viewer/artboards";
 import { logEvent } from "../analytics";
 import type { Marking } from "../types";
 
@@ -54,6 +56,41 @@ export function ImageExportDialog({
     [doc],
   );
   const svgs = useMemo(() => (doc ? listSvgs(doc) : []), [doc]);
+  const artboards = useMemo(() => scanArtboards(doc), [doc]);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(scanArtboards(doc).map((a) => a.index)));
+  const [boardScale, setBoardScale] = useState(1);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const chosen = artboards.filter((a) => picked.has(a.index));
+  const downloadChosen = async () => {
+    if (chosen.length === 0) return;
+    setProgress({ done: 0, total: chosen.length });
+    try {
+      await downloadArtboards(chosen, {
+        scale: boardScale,
+        name: title,
+        marking,
+        title,
+        version,
+        user,
+        onProgress: (done, total) => setProgress({ done, total }),
+      });
+      logEvent({ name: "export", params: { kind: chosen.length === 1 ? "png" : "zip" } });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setProgress(null);
+    }
+  };
+  const toggle = (a: Artboard) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(a.index)) next.delete(a.index);
+      else next.add(a.index);
+      return next;
+    });
+  const downloadWord =
+    chosen.length === 0 ? "Choose an artboard" : chosen.length === 1 ? "Download 1 image" : `Download ${chosen.length} images as a .zip`;
 
   const png = async (node: HTMLElement | SVGElement, name: string) => {
     setBusy(node);
@@ -77,17 +114,73 @@ export function ImageExportDialog({
 
   return (
     <Modal
-      title="Export an image"
+      title={artboards.length ? "Download images" : "Export an image"}
       onClose={onClose}
       footer={
         <>
+          {progress ? (
+            <span className="field-hint" role="status">
+              Rendering {progress.done + (progress.done < progress.total ? 1 : 0)} of {progress.total}…
+            </span>
+          ) : null}
           <span className="spacer" />
           <button type="button" className="btn" onClick={onClose}>
             Done
           </button>
+          {artboards.length ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={chosen.length === 0 || progress !== null}
+              aria-busy={progress !== null}
+              onClick={() => void downloadChosen()}
+            >
+              {downloadWord}
+            </button>
+          ) : null}
         </>
       }
     >
+      {artboards.length ? (
+        <section className="artboard-export" aria-labelledby="artboards-heading">
+          <h3 id="artboards-heading">Artboards</h3>
+          <p className="field-hint">
+            Each is rendered at its own size, ready to post or upload. Several download together as one .zip.
+          </p>
+          <fieldset className="field">
+            <legend className="field-label">Size</legend>
+            <label className="choice">
+              <input type="radio" name="artboard-scale" checked={boardScale === 1} onChange={() => setBoardScale(1)} /> Its own size
+            </label>
+            <label className="choice">
+              <input type="radio" name="artboard-scale" checked={boardScale === 2} onChange={() => setBoardScale(2)} /> Twice the size, for sharp screens
+            </label>
+          </fieldset>
+          <div className="field">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setPicked(chosen.length === artboards.length ? new Set() : new Set(artboards.map((a) => a.index)))}
+            >
+              {chosen.length === artboards.length ? "Choose none" : "Choose all"}
+            </button>
+          </div>
+          <ul className="activity-feed artboard-list">
+            {artboards.map((a) => (
+              <li key={a.index} className="activity-row">
+                <label className="choice">
+                  <input type="checkbox" checked={picked.has(a.index)} onChange={() => toggle(a)} /> {a.title}
+                </label>
+                <span className="activity-when">
+                  {a.size.width * boardScale} × {a.size.height * boardScale}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <h3 style={{ marginTop: "var(--s-5)" }}>Sections and diagrams</h3>
+        </section>
+      ) : null}
+
       <div className="field">
         <span className="field-label">Background</span>
         <div className="bg-choices">

@@ -9,6 +9,8 @@ import { TOKENS } from "../brand/tokens";
 import { markingIsVisible } from "./labels";
 import { resolveFooter } from "../marking";
 import type { Marking } from "../types";
+import { artboardFileName, type Artboard } from "../viewer/artboards";
+import { storedZip } from "./zip";
 
 /**
  * The document iframe is same-origin, so the parent reads its nodes directly —
@@ -183,4 +185,73 @@ export function exportSvg(
   const url = URL.createObjectURL(blob);
   saveDataUrl(url, `${safeName(name)}.svg`);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A data URL's bytes. */
+function bytesOf(dataUrl: string): Uint8Array {
+  const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function saveBytes(bytes: Uint8Array, type: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  saveDataUrl(url, filename);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface ArtboardExportOptions {
+  /** 1 for the artboard's own pixels, 2 for twice as many each way. */
+  scale: number;
+  marking?: Marking;
+  title?: string;
+  version?: string;
+  user?: string;
+}
+
+/**
+ * One artboard as PNG bytes, at exactly its declared size times `scale`,
+ * whatever size the reader's window shows it at: the copy is rendered with
+ * its width and height pinned and nothing scaling it. The marking, when the
+ * document has one, is stamped onto the pixels as any image export's is.
+ */
+export async function artboardPng(a: Artboard, opts: ArtboardExportOptions): Promise<Uint8Array> {
+  const { width, height } = a.size;
+  const dataUrl = await withCleanImageNode(a.el, async (clean) => {
+    inlineSvgStyles(clean.ownerDocument);
+    return toPng(clean as HTMLElement, {
+      fontEmbedCSS: await embedFontCss(clean.ownerDocument),
+      width,
+      height,
+      canvasWidth: width,
+      canvasHeight: height,
+      pixelRatio: opts.scale,
+      style: { width: `${width}px`, height: `${height}px`, maxWidth: "none", maxHeight: "none", minWidth: "0", minHeight: "0", margin: "0", transform: "none" },
+      cacheBust: true,
+    });
+  });
+  const stamped = opts.marking
+    ? await stamp(dataUrl, opts.marking, { title: opts.title ?? "", version: opts.version ?? "", user: opts.user ?? "" })
+    : dataUrl;
+  return bytesOf(stamped);
+}
+
+/**
+ * Download artboards as images: one as its PNG, several as one stored zip
+ * named for the document. `onProgress` hears each one as it is done.
+ */
+export async function downloadArtboards(
+  artboards: readonly Artboard[],
+  opts: ArtboardExportOptions & { name: string; onProgress?: (done: number, total: number) => void },
+): Promise<void> {
+  if (artboards.length === 0) return;
+  const images: { name: string; data: Uint8Array }[] = [];
+  for (const a of artboards) {
+    images.push({ name: artboardFileName(a, opts.scale), data: await artboardPng(a, opts) });
+    opts.onProgress?.(images.length, artboards.length);
+  }
+  if (images.length === 1) saveBytes(images[0].data, "image/png", images[0].name);
+  else saveBytes(storedZip(images), "application/zip", `${safeName(opts.name)}-images.zip`);
 }
