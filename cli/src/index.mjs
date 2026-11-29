@@ -760,7 +760,9 @@ async function update(flags, [ref, ...paths]) {
   // A folder is the whole next version. Several files, or one that is not a
   // page or a zip, are laid over the current version each by its name.
   const folder = paths.length === 1 && isFolder(file);
-  const loose = paths.length > 1 || (!folder && !PAGE_FILE.test(file) && !/\.zip$/i.test(file));
+  // An AGENTS.md or a VOICE.md is never the page (SPEC §25): alone, it too is laid over by its name.
+  const neverPage = /(?:^|[\\/])(?:AGENTS|VOICE)\.md$/i.test(file);
+  const loose = paths.length > 1 || (!folder && (neverPage || (!PAGE_FILE.test(file) && !/\.zip$/i.test(file))));
   if (flags.watch && (folder || loose)) fail("--watch follows one page; name it: bikeshed update <id> <folder>/index.html --watch");
   const note = valueOf(flags, "note", "usage: bikeshed update <id> <file|folder> --note <line>");
 

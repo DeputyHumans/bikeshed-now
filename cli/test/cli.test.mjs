@@ -879,6 +879,38 @@ test("update with a .zip sends its bytes, unread, as a new version of that docum
   assert.equal(result.url, `${origin}/d/deck`);
 });
 
+test("update with an AGENTS.md alone lays it over the current version by its name, never as the page", async () => {
+  // An AGENTS.md (or a VOICE.md) is never a page (SPEC §25). Sent as the page,
+  // an HTML document's update was refused as a Markdown reading.
+  for (const name of ["AGENTS.md", "VOICE.md"]) {
+    const dir = mkdtempSync(join(tmpdir(), "bikeshed-agents-"));
+    const file = join(dir, name);
+    writeFileSync(file, "# Instructions for agents\n\n- Recheck the totals after any edit.\n");
+    const seen = [];
+    const server = createServer((req, res) => {
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        seen.push({ url: new URL(req.url, "http://x"), body: Buffer.concat(chunks) });
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ docId: "invoice", versionId: "v2", fileCount: 4, bytes: 9, deduped: false }));
+      });
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    try {
+      await runAsync(["update", "invoice", file, "--json"], { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" });
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const upload = seen.find((r) => r.url.pathname === "/publish");
+    assert.ok(upload, `${name}: no upload; requests were ${seen.map((r) => r.url.pathname).join(", ")}`);
+    assert.equal(upload.url.searchParams.get("merge"), "1", `${name} must be laid over the version by its name`);
+    assert.ok(!seen.some((r) => r.url.pathname === "/mcp"), `${name} went to update_document as the page`);
+  }
+});
+
 test("update with a .zip carries an unlisted link's key", async () => {
   const { seen } = await updateWithZip("https://bikeshed.example/d/deck?k=tok_0123456789abcdefghijk");
   assert.equal(seen[0].url.searchParams.get("update"), "deck");
