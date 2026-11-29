@@ -1,0 +1,487 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account plan: Wren Valley Home Care</title>
+<meta name="description" content="For the account team and their manager, at each quarterly review of one customer: the customer's goals in their words, who decides and who advises, where things stand, opportunities sized honestly, risks, and the next 90 days.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in 0 0.7in; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0.6in 0 0.7in; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Every page numbers itself at its foot */
+  @page {
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font: var(--type-label-sm);
+      letter-spacing: var(--tracking-label-sm);
+      color: var(--color-on-surface-variant);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, dl, dd, ol, ul, blockquote, table, figure { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page on the desk on screen; on paper as many pages as the plan needs */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding-bottom: 0.75in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+  .body { padding: 0 0.85in; }
+
+  /* The opener: the brand band; its engraving in a strip of its own, above the words */
+  #opener {
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .plate {
+    display: block;
+    height: calc(var(--spacing-xl) * 1.5);
+    background: var(--pattern, none) left top / 100% auto no-repeat;
+  }
+  .opener-words { padding: var(--spacing-md) 0.85in var(--spacing-xl); }
+  .brand-logo {
+    display: block;
+    width: 9rem;
+    height: 2.25rem;
+    margin-bottom: var(--spacing-md);
+    background: var(--logo-on-primary, var(--logo, none)) left center / contain no-repeat;
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .kicker { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
+  h1 {
+    margin-top: var(--spacing-sm);
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+  }
+  .fleuron {
+    display: block;
+    width: 12rem;
+    max-width: 100%;
+    height: 1.5rem;
+    margin: var(--spacing-md) 0;
+    background: var(--ornament, none) left center / contain no-repeat;
+  }
+  .standfirst { font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); max-width: 34em; }
+  @container style(--ornament: none) {
+    .fleuron { height: 0; margin: var(--spacing-sm) 0; }
+  }
+  /* Between parts, the same ornament centred */
+  .break {
+    display: block;
+    width: 10rem;
+    height: 1.25rem;
+    margin: var(--spacing-xl) auto 0;
+    background: var(--ornament, none) center / contain no-repeat;
+  }
+  @container style(--ornament: none) {
+    .break { height: 0; }
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-md) var(--spacing-lg);
+    padding: var(--spacing-lg) 0;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .facts .money { font-variant-numeric: lining-nums tabular-nums; }
+  dt, th, .label {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  section { padding-top: var(--spacing-xl); }
+  h2 {
+    margin-bottom: var(--spacing-md);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+  }
+  .part { display: block; margin-bottom: var(--spacing-xs); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); }
+  section > p { max-width: 38em; }
+  section > p + p, section > p + table, section > table + p, section > p + ol, section > ol + p { margin-top: var(--spacing-md); }
+
+  /* In short: the box a busy manager may stop at */
+  #in-short {
+    margin-top: var(--spacing-xl);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
+  }
+  #in-short h2 { margin-bottom: var(--spacing-sm); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
+  .short { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
+  .short li { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--spacing-md); }
+  .short .label { padding-top: 0.25em; }
+
+  /* Their goals: their words first, then what each means for us */
+  .goals { display: grid; gap: var(--spacing-lg); padding: 0; list-style: none; }
+  .goals blockquote {
+    padding-left: var(--spacing-md);
+    border-left: calc(var(--rule-weight, 1px) * 3) var(--rule-style, solid) var(--color-primary);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    font-weight: var(--font-weight-body-lg);
+    font-style: italic;
+  }
+  .goals .source { display: block; margin-top: var(--spacing-xs); padding-left: calc(var(--spacing-md) + var(--rule-weight, 1px) * 3); }
+  .goals .means { margin-top: var(--spacing-sm); padding-left: calc(var(--spacing-md) + var(--rule-weight, 1px) * 3); }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; }
+  caption {
+    caption-side: top;
+    padding-bottom: var(--spacing-sm);
+    text-align: left;
+    font: var(--type-title-sm);
+    letter-spacing: var(--tracking-title-sm);
+  }
+  th, td {
+    padding: var(--spacing-sm);
+    text-align: left;
+    vertical-align: top;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  thead th { border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  td { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .role { display: block; font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); color: var(--color-on-surface); }
+  .people thead th:first-child { width: 25%; }
+  .people thead th:last-child { width: 17%; }
+  .opps thead th:first-child { width: 27%; }
+  .opps thead th:nth-child(3) { width: 20%; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  th.num { text-align: right; }
+  .date { white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  tfoot th, tfoot td {
+    border-bottom: 0;
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-title-sm);
+    letter-spacing: var(--tracking-title-sm);
+    color: var(--color-on-surface);
+  }
+
+  /* Where we are: a few dated figures */
+  .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); margin-top: var(--spacing-lg); padding: 0; list-style: none; }
+  .figures li { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .figure {
+    display: block;
+    font: var(--type-headline-lg);
+    letter-spacing: var(--tracking-headline-lg);
+    color: var(--color-primary);
+    font-variant-numeric: lining-nums proportional-nums;
+  }
+  .figures .note { display: block; margin-top: var(--spacing-xs); }
+
+  .risks { display: grid; gap: var(--spacing-md); padding-left: 1.3em; }
+  .risks li::marker { color: var(--color-primary); font-weight: var(--font-weight-title-sm); }
+  .risks .what { font-weight: var(--font-weight-title-sm); }
+  .risks .response { display: block; margin-top: var(--spacing-xs); }
+
+  /* Motion, on screen only: each part settles in as it comes into view */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .body > * { animation: var(--motion-enter, none); }
+    @supports (animation-timeline: view()) {
+      .body > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+    }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding-bottom: var(--spacing-xl); box-shadow: none; }
+    .body { padding: 0 var(--spacing-md); }
+    .opener-words { padding: var(--spacing-md) var(--spacing-md) var(--spacing-lg); }
+  }
+  @media screen and (max-width: 700px) {
+    h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .facts, .figures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+  /* Phones: each table row stacks, its label above its text */
+  @media screen and (max-width: 560px) {
+    .facts, .figures { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+    .short li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    #in-short { padding: var(--spacing-md); }
+    .stack, .stack caption, .stack tbody, .stack tfoot, .stack tr, .stack td, .stack th { display: block; }
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .stack tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .stack td, .stack th, .stack td:first-child, .stack td:last-child { padding: 0; border: 0; text-align: left; }
+    .stack td + td { margin-top: var(--spacing-xs); }
+    .stack td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font: var(--type-label-md);
+      letter-spacing: var(--tracking-label-md);
+      color: var(--color-on-surface-variant);
+    }
+    .stack tfoot tr { border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); border-bottom: 0; }
+  }
+
+  /* Paper: the opener prints as the plan's cover strip; type a step down; nothing splits */
+  @media print {
+    body { background: none; }
+    .sheet {
+      width: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 9pt);
+      letter-spacing: var(--tracking-body-sm);
+    }
+    .body { padding: 0 0.8in; }
+    /* On paper the opener sits inside the margins, so no printer trims it */
+    #opener { margin: 0 0.8in; }
+    .opener-words { padding: 0.15in 0.35in 0.3in; }
+    .plate { height: 0.35in; }
+    a { color: inherit; text-decoration: none; }
+    h1 { font: var(--type-display-sm); }
+    .standfirst { font: var(--type-body-md); }
+    .goals blockquote { font: var(--type-title-md); font-weight: var(--font-weight-body-lg); font-style: italic; }
+    h2 { font: var(--type-title-lg); break-after: avoid; }
+    .part { break-after: avoid; }
+    section { padding-top: 0.8em; }
+    .break { margin-top: 0.8em; height: 0.9rem; }
+    .facts { padding: 0.8em 0; }
+    #in-short { margin-top: 1em; box-shadow: none; padding: 0.6em 0.9em; }
+    .figure { font: var(--type-headline-sm); }
+    th, td { padding: 0.3em 0.45em; }
+    td { font-size: max(var(--text-body-sm), 9pt); }
+    thead { display: table-header-group; }
+    tfoot { display: table-row-group; }
+    tr, .goals li, .figures li, .risks li, #in-short { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="opener">
+    <span class="plate" aria-hidden="true"></span>
+    <div class="opener-words">
+      <span class="brand-logo" role="img" aria-label="Tallyrun logo"></span>
+      <p class="kicker">Account plan · for the Tallyrun account team only</p>
+      <h1>Wren Valley Home Care</h1>
+      <span class="fleuron" aria-hidden="true"></span>
+      <p class="standfirst">Home care across Minnesota and Wisconsin: six branches that pay 1,472 people through Tallyrun every two weeks, and two more, bought in 2026, that do not yet. Where we stand, what they want from 2027, and what we do between now and the end of February.</p>
+    </div>
+  </header>
+
+  <div class="body">
+
+    <dl class="facts" id="facts">
+      <div><dt>Account lead</dt><dd>Mateus Oliveira</dd></div>
+      <div><dt>Customer success</dt><dd>Priyanka Nair</dd></div>
+      <div><dt>Reviewed</dt><dd>December 1, 2026, with Hannah Whitfield</dd></div>
+      <div><dt>Customer since</dt><dd>March 2024</dd></div>
+      <div><dt>Annual contract</dt><dd class="money">$219,144.00</dd></div>
+      <div><dt>Renews</dt><dd>March 31, 2027</dd></div>
+    </dl>
+
+    <section id="in-short" aria-labelledby="in-short-title">
+      <h2 id="in-short-title">In short</h2>
+      <ul class="short">
+        <li><span class="label">Where we stand</span><span>Payroll has run on time all year. Renewal is in four months, and a new finance director is reviewing every supplier.</span></li>
+        <li><span class="label">Biggest opportunity</span><span>Payroll for the two branches Wren Valley bought in 2026, whose current contracts end on June 30, 2027.</span></li>
+        <li><span class="label">Biggest risk</span><span>Two branches still claim mileage on paper: 29% of claims bypass the $24,840.00 a year they pay us for mileage.</span></li>
+        <li><span class="label">Next</span><span>Meet the finance director on January 14, and send the renewal proposal by February 15.</span></li>
+      </ul>
+    </section>
+
+    <section id="their-goals">
+      <span class="part">Part 1</span>
+      <h2>Their goals for 2027, in their words</h2>
+      <ol class="goals">
+        <li>
+          <blockquote>“Every carer paid right the first time, mileage included.”</blockquote>
+          <span class="source note">Wren Valley's 2027 operating plan, shared with us on November 12, 2026</span>
+          <p class="means">For us: payroll is already right first time; mileage is where the paper claims at Rochester and Duluth still cause corrections.</p>
+        </li>
+        <li>
+          <blockquote>“Eau Claire and La Crosse on our own systems by the end of June.”</blockquote>
+          <span class="source note">Dorothea Lindqvist, chief operating officer, at the quarterly review on October 20, 2026</span>
+          <p class="means">For us: the two acquired branches will choose a payroll provider in the first half of the year.</p>
+        </li>
+        <li>
+          <blockquote>“Fewer hours rebuilding the rota every time someone calls in sick.”</blockquote>
+          <span class="source note">Javier Morales, director of care, at the same review</span>
+          <p class="means">For us: a reason to look at scheduling, though nobody has asked for a proposal.</p>
+        </li>
+        <li>
+          <blockquote>“Office costs flat while we grow the number of carers by 15 per cent.”</blockquote>
+          <span class="source note">Wren Valley's 2027 operating plan</span>
+          <p class="means">For us: every price we propose will be read against this line.</p>
+        </li>
+      </ol>
+    </section>
+
+    <span class="break" aria-hidden="true"></span>
+
+    <section id="people">
+      <span class="part">Part 2</span>
+      <h2>Who decides, and who advises</h2>
+      <p>Each person by their part in a decision about us, and what they have told us matters to them. Nothing here is our opinion of anyone.</p>
+      <table class="stack people">
+        <thead>
+          <tr><th scope="col">Role</th><th scope="col">Their part</th><th scope="col">What they have told us</th><th scope="col">Our contact</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="role">Chief operating officer</span>Dorothea Lindqvist</td>
+            <td data-label="Their part">Signs contracts over $50,000, including our renewal</td>
+            <td data-label="What they have told us">Goal 2, the acquired branches, October 20</td>
+            <td data-label="Our contact">Mateus, monthly</td>
+          </tr>
+          <tr>
+            <td><span class="role">Finance director</span>Amara Nwosu</td>
+            <td data-label="Their part">Approves the 2027 budget for every supplier; joined in November 2026</td>
+            <td data-label="What they have told us">Not met yet</td>
+            <td data-label="Our contact">Mateus, from January 14</td>
+          </tr>
+          <tr>
+            <td><span class="role">Director of care</span>Javier Morales</td>
+            <td data-label="Their part">Decides how carers are scheduled; would lead any change to it</td>
+            <td data-label="What they have told us">Goal 3, sick calls and the rota, October 20</td>
+            <td data-label="Our contact">Mateus, quarterly</td>
+          </tr>
+          <tr>
+            <td><span class="role">Payroll manager</span>Tomoko Hayashi</td>
+            <td data-label="Their part">Runs payroll every two weeks; asked by the COO for her view at each renewal</td>
+            <td data-label="What they have told us">Wants paper mileage claims gone by spring, November 3</td>
+            <td data-label="Our contact">Priyanka, every two weeks</td>
+          </tr>
+          <tr>
+            <td><span class="role">IT manager</span>Bilal Qureshi</td>
+            <td data-label="Their part">Reviews security and data access for any new system or branch</td>
+            <td data-label="What they have told us">Wants single sign-on for the acquired branches, October 20</td>
+            <td data-label="Our contact">Priyanka, as needed</td>
+          </tr>
+          <tr>
+            <td><span class="role">Branch managers</span>Six, one per branch</td>
+            <td data-label="Their part">Approve timesheets; consulted on any change to scheduling</td>
+            <td data-label="What they have told us">Rochester and Duluth prefer paper mileage forms for carers without smartphones, November 3</td>
+            <td data-label="Our contact">Priyanka, through Tomoko</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <span class="break" aria-hidden="true"></span>
+
+    <section id="today">
+      <span class="part">Part 3</span>
+      <h2>Where we are today</h2>
+      <p>Wren Valley moved its payroll to Tallyrun in March 2024 and added mileage claims in March 2026. The contract renews for two years on March 31, 2027, at the prices below unless both sides agree others.</p>
+      <table class="stack contract">
+        <caption>What they pay for today</caption>
+        <thead>
+          <tr><th scope="col">Product</th><th scope="col" class="num">People</th><th scope="col" class="num">Per person a month</th><th scope="col" class="num">A year (USD)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Payroll, carers and office staff</td><td class="num" data-label="People">1,472</td><td class="num" data-label="Per person a month">11.00</td><td class="num" data-label="A year (USD)">194,304.00</td></tr>
+          <tr><td>Mileage claims, carers</td><td class="num" data-label="People">1,380</td><td class="num" data-label="Per person a month">1.50</td><td class="num" data-label="A year (USD)">24,840.00</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><th scope="row" colspan="3">Annual contract</th><td class="num" data-label="A year (USD)">219,144.00</td></tr>
+        </tfoot>
+      </table>
+      <ul class="figures">
+        <li><span class="figure">26 of 26</span>payroll runs on time in 2026<span class="note">To November 27, 2026. Source: Tallyrun run log.</span></li>
+        <li><span class="figure">71%</span>of mileage claims made in the app<span class="note">September 2026. Source: Tallyrun usage report.</span></li>
+        <li><span class="figure">41</span>support tickets, down from 63<span class="note">July to September against April to June 2026. Source: Tallyrun support desk.</span></li>
+      </ul>
+    </section>
+
+    <span class="break" aria-hidden="true"></span>
+
+    <section id="opportunities">
+      <span class="part">Part 4</span>
+      <h2>Opportunities, sized honestly</h2>
+      <p>Each size is the list price for a year, before any discount, for the people Wren Valley had in October 2026. They are ceilings, not a forecast, so they are not added up. Only the first has a date the customer gave us.</p>
+      <table class="stack opps">
+        <thead>
+          <tr><th scope="col">Opportunity</th><th scope="col" class="num">Size a year (USD)</th><th scope="col">How we sized it</th><th scope="col">Where it stands</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="role">Payroll for Eau Claire and La Crosse</span>The branches bought in 2026</td>
+            <td class="num" data-label="Size a year (USD)">40,920.00</td>
+            <td data-label="How we sized it">310 people × $11.00 × 12 months</td>
+            <td data-label="Where it stands">Their current payroll contracts end June 30, 2027. Wren Valley has not said how it will choose.</td>
+          </tr>
+          <tr>
+            <td><span class="role">Scheduling, all six branches</span>Would replace the rota tool they have used since 2019</td>
+            <td class="num" data-label="Size a year (USD)">99,360.00</td>
+            <td data-label="How we sized it">1,380 carers × $6.00 × 12 months</td>
+            <td data-label="Where it stands">Javier asked to see it; no budget for it in their 2027 plan. Our scheduling lacks the overnight rules their staff agreement needs.</td>
+          </tr>
+          <tr>
+            <td><span class="role">Training records</span>Carers' certificates and renewal dates</td>
+            <td class="num" data-label="Size a year (USD)">16,560.00</td>
+            <td data-label="How we sized it">1,380 carers × $1.00 × 12 months</td>
+            <td data-label="Where it stands">Mentioned once, by Javier on October 20. Not a priority for them this year.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <span class="break" aria-hidden="true"></span>
+
+    <section id="risks">
+      <span class="part">Part 5</span>
+      <h2>Risks</h2>
+      <ol class="risks">
+        <li><span class="what">A new finance director reviews every supplier before renewal.</span> She has not met us, and our contract is one of Wren Valley's larger ones. <span class="response">What we do: meet her on January 14 with a year of figures, before any price is discussed.</span></li>
+        <li><span class="what">Mileage claims are still on paper at Rochester and Duluth.</span> Those two branches have 410 of the 1,380 carers, and some of them have no smartphone. <span class="response">What we do: Priyanka trains both branches on site in January, and we find out how many carers need a way to claim without a phone.</span></li>
+        <li><span class="what">The care management suite they already use now offers payroll.</span> One system for care plans and pay may appeal to a finance director looking for savings. <span class="response">What we do: show what payroll and mileage cost them today, run by run, and never talk down the other product.</span></li>
+        <li><span class="what">Our scheduling cannot yet handle their overnight shifts.</span> It is on our product plan, without a committed date. <span class="response">What we do: say so plainly at the demo, and make no promise about when.</span></li>
+      </ol>
+    </section>
+
+    <span class="break" aria-hidden="true"></span>
+
+    <section id="next-90-days">
+      <span class="part">Part 6</span>
+      <h2>The next 90 days</h2>
+      <p>December 1, 2026 to February 28, 2027. Reviewed again in the first week of March.</p>
+      <table class="stack">
+        <thead>
+          <tr><th scope="col">By</th><th scope="col">What</th><th scope="col">Who</th><th scope="col">What it should lead to</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="date">Thu, Dec 10</td><td data-label="What">Send Dorothea and Amara the year in figures: runs, corrections, tickets, mileage</td><td data-label="Who">Mateus</td><td data-label="What it should lead to">A meeting with Amara in January</td></tr>
+          <tr><td class="date">Thu, Jan 14</td><td data-label="What">Meet Amara, with Dorothea if she can join</td><td data-label="Who">Mateus, Priyanka</td><td data-label="What it should lead to">Know how she will review suppliers, and by when</td></tr>
+          <tr><td class="date">Thu, Jan 21</td><td data-label="What">On-site mileage training at Rochester and Duluth</td><td data-label="Who">Priyanka</td><td data-label="What it should lead to">Claims in the app above 85% by the end of February</td></tr>
+          <tr><td class="date">Thu, Feb 4</td><td data-label="What">Scheduling demonstration for Javier and two branch managers</td><td data-label="Who">Mateus</td><td data-label="What it should lead to">An honest yes or no on whether it fits, overnight shifts included</td></tr>
+          <tr><td class="date">Mon, Feb 15</td><td data-label="What">Renewal proposal sent, six weeks before March 31</td><td data-label="Who">Mateus</td><td data-label="What it should lead to">Renewal signed by March 31</td></tr>
+          <tr><td class="date">Fri, Feb 26</td><td data-label="What">Proposal for Eau Claire and La Crosse, if Wren Valley asks for one</td><td data-label="Who">Mateus</td><td data-label="What it should lead to">A place in their choice for July</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+  </div>
+</main>
+</body>
+</html>

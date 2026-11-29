@@ -1,0 +1,10 @@
+{
+  "title": "Mutual action plan",
+  "slug": "template-mutual-action-plan",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "technical",
+  "description": "For a buyer and a seller working towards one decision, kept by both: each step with an owner on each side and a date worked back from go-live, the buyer's decision criteria, and the open risks."
+}

@@ -1,0 +1,270 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emiko Varga: rates for 2027</title>
+<meta name="description" content="For clients of an independent professional, before they book: each service with its price and what it includes, minimums, extras, a worked example and the terms, on one printed page.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, dl, dd, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The card: one sheet, framed by the design's own ring */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-xl) auto;
+    padding: 0.85in 0.95in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  /* The head: name, practice and the year the prices hold for */
+  #head { text-align: center; }
+  .brand-logo {
+    display: block;
+    width: 3rem;
+    height: 3rem;
+    margin: 0 auto var(--spacing-md);
+    background: var(--logo, none) center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  h1 {
+    font: var(--type-display-md);
+    letter-spacing: var(--tracking-display-md);
+    text-transform: var(--display-case, none);
+  }
+  .practice { margin-top: var(--spacing-xs); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-on-surface-variant); }
+  .valid {
+    display: inline-block;
+    margin-top: var(--spacing-md);
+    padding-top: var(--spacing-sm);
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-outline);
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+
+  section { padding-top: var(--spacing-xl); }
+  h2 {
+    margin-bottom: var(--spacing-md);
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    text-transform: var(--display-case, none);
+    text-align: center;
+  }
+
+  /* Services: each a name and its price on one line, what it includes beneath */
+  .services { display: grid; gap: var(--spacing-md); }
+  .service { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--spacing-md); align-items: baseline; }
+  .service dt {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing-sm);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+  }
+  /* A leader of dots from the name to its price */
+  .service dt::after { content: ""; flex: 1; border-bottom: var(--rule-weight, 1px) dotted var(--color-outline); transform: translateY(-0.3em); }
+  .price { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  .unit { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .includes { grid-column: 1 / -1; margin-top: var(--spacing-xs); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); max-width: 36em; }
+
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); }
+  .two h2 { text-align: left; }
+  .plain { padding: 0; list-style: none; display: grid; gap: var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .plain strong { font-weight: var(--font-weight-title-md); color: var(--color-on-surface); }
+
+  /* The worked example: a table whose total is under the design's double rule */
+  .example { width: 100%; border-collapse: collapse; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); }
+  .example caption { caption-side: top; padding-bottom: var(--spacing-sm); text-align: left; color: var(--color-on-surface-variant); }
+  .example th, .example td { padding: var(--spacing-xs) 0; text-align: left; font-weight: inherit; border-bottom: var(--rule-weight, 1px) solid var(--color-outline); }
+  .example td.num { text-align: right; padding-left: var(--spacing-md); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  .example tfoot th, .example tfoot td {
+    padding-top: var(--spacing-sm);
+    border-bottom: 0;
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-title-sm);
+    letter-spacing: var(--tracking-title-sm);
+  }
+  .after { margin-top: var(--spacing-sm); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  #book { text-align: center; }
+  #book p { font: var(--type-body-md); }
+  #book .how { margin-top: var(--spacing-xs); color: var(--color-on-surface-variant); }
+
+  /* Motion, on screen only: the card unveils once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet { animation: var(--motion-enter, none); }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-xl) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 640px) {
+    h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .two { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .service { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .service dt::after { content: none; }
+    .service dd.price { margin-top: var(--spacing-xs); }
+  }
+
+  /* Paper: one page; type a step down, the frame kept as a printed rule */
+  @media print {
+    body { background: none; }
+    .sheet {
+      margin: 0;
+      min-height: calc(var(--page-height) - 0.02in);
+      padding: 0.6in 0.8in;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 9pt);
+      letter-spacing: var(--tracking-body-sm);
+      outline: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-outline);
+      outline-offset: -0.35in;
+    }
+    a { color: inherit; text-decoration: none; }
+    .brand-logo { width: 2rem; height: 2rem; margin-bottom: 0.3em; }
+    h1 { font: var(--type-headline-lg); }
+    .practice { font: var(--type-title-sm); }
+    .valid { margin-top: 0.5em; padding-top: 0.3em; }
+    section { padding-top: 0.9em; }
+    h2 { margin-bottom: 0.45em; font: var(--type-title-lg); break-after: avoid; }
+    .services { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6em 1.4em; }
+    .service { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .service dt::after { content: none; }
+    .includes { max-width: none; }
+    /* The example and how to book share the last band of the page */
+    .close { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.6em; align-items: start; }
+    #book { text-align: left; }
+    .close h2 { text-align: left; }
+    #book p { font: inherit; }
+    .service { break-inside: avoid; }
+    .service dt, .price { font: var(--type-title-sm); font-size: max(var(--text-title-sm), 9.5pt); }
+    .includes, .plain, .example, .after { font-size: max(var(--text-body-sm), 8.5pt); line-height: var(--leading-label-md); }
+    .includes { margin-top: 0.1em; }
+    .plain { gap: 0.25em; }
+    .two { gap: 1.4em; }
+    .example th, .example td { padding: 0.15em 0; }
+    .example tfoot th, .example tfoot td { padding-top: 0.3em; }
+    tr, .plain li { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="head">
+    <span class="brand-logo" role="img" aria-label="Emiko Varga logo"></span>
+    <h1>Emiko Varga</h1>
+    <p class="practice">Japanese and English interpreting and translation · Seattle</p>
+    <p class="valid">Rates for bookings made January 1 to December 31, 2027 · US dollars</p>
+  </header>
+
+  <section id="services">
+    <h2>Services</h2>
+    <dl class="services">
+      <div class="service">
+        <dt>Simultaneous interpreting, full day</dt>
+        <dd class="price">$1,250.00 <span class="unit">per interpreter</span></dd>
+        <dd class="includes">Up to six hours of interpreting within an eight-hour day, on site, and up to two hours reading your papers beforehand. A session longer than an hour needs a second interpreter, at the same rate; I book one I have worked with before.</dd>
+      </div>
+      <div class="service">
+        <dt>Simultaneous interpreting, half day</dt>
+        <dd class="price">$750.00 <span class="unit">per interpreter</span></dd>
+        <dd class="includes">Up to three hours within a four-hour span, with an hour of preparation. The same two-interpreter rule applies.</dd>
+      </div>
+      <div class="service">
+        <dt>Consecutive interpreting at meetings</dt>
+        <dd class="price">$190.00 <span class="unit">an hour</span></dd>
+        <dd class="includes">For negotiations, site visits and interviews, in person. Minimum two hours, $380.00, including half an hour of preparation.</dd>
+      </div>
+      <div class="service">
+        <dt>Remote interpreting by video</dt>
+        <dd class="price">$165.00 <span class="unit">an hour</span></dd>
+        <dd class="includes">Consecutive, on the video platform you already use. Minimum one hour, then by the half hour.</dd>
+      </div>
+      <div class="service">
+        <dt>Translation, Japanese into English</dt>
+        <dd class="price">$0.14 <span class="unit">a Japanese character</span></dd>
+        <dd class="includes">Counted on the source text. A second reading by me a day later, and one round of your questions. Minimum charge $150.00.</dd>
+      </div>
+      <div class="service">
+        <dt>Translation, English into Japanese</dt>
+        <dd class="price">$0.26 <span class="unit">an English word</span></dd>
+        <dd class="includes">Counted on the source text, checked by a native Japanese editor before delivery. Minimum charge $150.00.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <div class="two">
+    <section id="extras">
+      <h2>Extras</h2>
+      <ul class="plain">
+        <li><strong>Overtime:</strong> $160.00 per interpreter for each half hour, or part of one, beyond the booked hours.</li>
+        <li><strong>Travel time</strong> outside the Seattle area: $95.00 an hour, door to door, at most $760.00 a day.</li>
+        <li><strong>Travel and lodging:</strong> at cost, booked by you or repaid against receipts.</li>
+        <li><strong>Rush translation,</strong> within two business days: 30% on top of the translation price.</li>
+        <li><strong>Recording</strong> the interpretation: only with written agreement beforehand, 50% on top of the day rate.</li>
+      </ul>
+    </section>
+    <section id="terms">
+      <h2>Terms</h2>
+      <ul class="plain">
+        <li><strong>To hold a date:</strong> a signed confirmation and a deposit of half the interpreting fee.</li>
+        <li><strong>Cancelling:</strong> more than 30 days before, the deposit comes back in full; 8 to 30 days, half the fee is due; 7 days or fewer, the whole fee.</li>
+        <li><strong>Paying:</strong> the balance within 15 days of the invoice.</li>
+        <li><strong>Confidentiality:</strong> everything I hear or read stays with me, and I sign your confidentiality agreement.</li>
+        <li><strong>Tax:</strong> prices exclude any tax that applies.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="close">
+  <section id="example">
+    <h2>An example</h2>
+    <table class="example">
+      <caption>A one-day product briefing in Portland: two simultaneous interpreters, one hour of overtime, three hours' travel each way.</caption>
+      <tbody>
+        <tr><th scope="row">Simultaneous, full day: 2 interpreters × $1,250.00</th><td class="num">$2,500.00</td></tr>
+        <tr><th scope="row">Overtime: 2 half hours × 2 interpreters × $160.00</th><td class="num">$640.00</td></tr>
+        <tr><th scope="row">Travel time: 6 hours × 2 interpreters × $95.00</th><td class="num">$1,140.00</td></tr>
+      </tbody>
+      <tfoot>
+        <tr><th scope="row">Fees</th><td class="num">$4,280.00</td></tr>
+      </tfoot>
+    </table>
+    <p class="after">Plus travel and lodging at cost. The deposit to hold the date is $1,250.00, half of the $2,500.00 booked.</p>
+  </section>
+
+  <section id="book">
+    <h2>To book</h2>
+    <p>Write with the date, the place, the subject and the number of hours: <a href="mailto:emiko@example.com">emiko@example.com</a> · (555) 010-0151</p>
+    <p class="how">I reply within one business day with a written confirmation and the exact fee.</p>
+  </section>
+  </div>
+
+</main>
+</body>
+</html>

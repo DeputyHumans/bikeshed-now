@@ -1,0 +1,10 @@
+{
+  "title": "Account plan",
+  "slug": "template-account-plan",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "editorial",
+  "description": "For the account team and their manager, at each quarterly review of one customer: the customer's goals in their words, who decides and who advises, where things stand, opportunities sized honestly, risks, and the next 90 days."
+}

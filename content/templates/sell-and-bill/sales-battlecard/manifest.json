@@ -1,0 +1,10 @@
+{
+  "title": "Sales battlecard",
+  "slug": "template-sales-battlecard",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "broadside",
+  "description": "For sellers before a call where the buyer is weighing one kind of alternative: where you win and where it does, questions to ask, objections with honest answers, and what never to say, on one printed page."
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Statement of work",
+  "slug": "template-statement-of-work",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "classic",
+  "description": "For the client and the supplier, before both sign: the scope, each deliverable and how it is accepted, what is left out, milestones, the fee and when it is paid, and how changes are made."
+}

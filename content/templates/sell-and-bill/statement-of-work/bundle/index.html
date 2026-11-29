@@ -1,0 +1,430 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statement of work SOW-2026-04: weekly sales reporting</title>
+<meta name="description" content="For the client and the supplier, before both sign: the scope, each deliverable and how it is accepted, what is left out, milestones, the fee and when it is paid, and how changes are made.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.55in 0 0.7in; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0.55in 0 0.7in; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Every printed page carries its number, so a signed copy can be checked for a missing page */
+  @page {
+    @bottom-center {
+      content: "Page " counter(page) " of " counter(pages);
+      font: var(--type-label-sm);
+      color: var(--color-on-surface-variant);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, p, ul, dl, dd, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page on a backdrop on screen; on paper it runs over as many pages as it needs */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.75in 0.8in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  /* The design's logo heads the page; a design without one leaves the slot empty */
+  .brand-logo {
+    display: block;
+    width: 10rem;
+    height: 2.5rem;
+    margin-bottom: var(--spacing-md);
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  .kicker {
+    font: var(--type-label-lg);
+    letter-spacing: var(--tracking-label-lg);
+    color: var(--color-primary);
+  }
+  h1 {
+    margin-top: var(--spacing-xs);
+    font: var(--type-display-sm);
+    letter-spacing: var(--tracking-display-sm);
+    text-transform: var(--display-case, none);
+  }
+  /* The design's own rule under the title, twice its weight, in the accent */
+  h1 {
+    padding-bottom: var(--spacing-md);
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-primary);
+  }
+  .governs { margin-top: var(--spacing-md); color: var(--color-on-surface-variant); }
+
+  /* The key terms: who, when, how much */
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-md) var(--spacing-lg);
+    margin-top: var(--spacing-lg);
+    padding: var(--spacing-md) 0;
+    border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  dt, th, .label {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .facts .money { font-variant-numeric: lining-nums tabular-nums; font-weight: var(--font-weight-title-lg); }
+
+  section { padding-top: var(--spacing-xl); }
+  h2 {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: baseline;
+    margin-bottom: var(--spacing-sm);
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    text-transform: var(--display-case, none);
+  }
+  .n {
+    min-width: 1.4em;
+    color: var(--color-primary);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  section > p + p, section > p + ul, section > ul + p, section > table + p { margin-top: var(--spacing-sm); }
+  section ul { padding-left: 1.2em; }
+  section li + li { margin-top: var(--spacing-xs); }
+
+  /* Tables: deliverables, the timeline, the fee and its schedule */
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    padding: var(--spacing-sm);
+    text-align: left;
+    vertical-align: top;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  thead th { border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .ref { color: var(--color-primary); font-weight: var(--font-weight-title-lg); white-space: nowrap; }
+  .what { font-weight: var(--font-weight-title-lg); }
+  .date { white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  td.num, th.num { text-align: right; }
+  tfoot th, tfoot td {
+    border-bottom: 0;
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-title-md);
+    letter-spacing: var(--tracking-title-md);
+    font-weight: var(--font-weight-title-lg);
+    color: var(--color-on-surface);
+  }
+  .process {
+    padding: var(--spacing-md);
+    border-left: calc(var(--rule-weight, 1px) * 3) var(--rule-style, solid) var(--color-primary);
+    background: var(--color-surface-variant);
+  }
+
+  .money-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--spacing-xl);
+    margin-top: var(--spacing-md);
+  }
+  .money-grid h3 {
+    margin: 0 0 var(--spacing-xs);
+    font: var(--type-title-sm);
+    letter-spacing: var(--tracking-title-sm);
+  }
+
+  .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-lg) var(--spacing-xl); }
+  .contact .name { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); font-weight: var(--font-weight-title-lg); }
+
+  /* Signatures: a line to sign on for each party, with the details beneath it */
+  .signatures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); margin-top: var(--spacing-md); }
+  .sign .party { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); font-weight: var(--font-weight-title-lg); }
+  .sign dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); align-items: end; }
+  .sign dt { padding-top: var(--spacing-lg); }
+  .sign dd {
+    padding: var(--spacing-lg) 0 var(--spacing-xs);
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-on-surface);
+    color: var(--color-on-surface-variant);
+  }
+  .sign dd.signature { padding-top: calc(var(--spacing-xl) + var(--spacing-sm)); }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 720px) {
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .money-grid, .two-col, .signatures { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+  }
+  /* Phones: each row of a long table stacks, its label above its text */
+  @media screen and (max-width: 560px) {
+    h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .facts { grid-template-columns: minmax(0, 1fr); }
+    .stack, .stack tbody, .stack tr, .stack td { display: block; }
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .stack tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .stack td, .stack td:first-child, .stack td:last-child { padding: 0; border: 0; }
+    .stack td + td { margin-top: var(--spacing-xs); }
+    .stack td:empty { display: none; }
+    .stack td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font: var(--type-label-md);
+      letter-spacing: var(--tracking-label-md);
+      color: var(--color-on-surface-variant);
+    }
+  }
+
+  /* Paper: the page's own margin holds the top and bottom of every page; type a step down */
+  @media print {
+    body { background: none; }
+    .sheet {
+      width: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 0 0.75in;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 9pt);
+      letter-spacing: var(--tracking-body-sm);
+    }
+    a { color: inherit; text-decoration: none; }
+    .brand-logo { height: 1.75rem; margin-bottom: 0.4em; }
+    h1 { font: var(--type-headline-lg); }
+    h2 { font: var(--type-title-lg); break-after: avoid; }
+    .money-grid h3 { break-after: avoid; }
+    section { padding-top: 0.9em; }
+    section li + li { margin-top: 0.1em; }
+    .process { padding: 0.5em 0.8em; }
+    .facts { margin-top: 0.8em; padding: 0.5em 0; gap: 0.5em 1.2em; }
+    th, td { padding: 0.3em 0.5em; }
+    thead { display: table-header-group; }
+    /* A total belongs once, under its last row, never repeated at the foot of each page */
+    tfoot { display: table-row-group; }
+    #fees, .money-grid > div { break-inside: avoid; }
+    .signatures { margin-top: 0.4em; }
+    .sign dt { padding-top: 0.7em; }
+    .sign dd { padding-top: 0.7em; }
+    .sign dd.signature { padding-top: 1.8em; }
+    tr, .process, .sign, .facts, section li, .contact { break-inside: avoid; }
+    .money-grid { gap: 1.6em; }
+    #signatures { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="title-block">
+    <span class="brand-logo" role="img" aria-label="Kestrel Row Consulting logo"></span>
+    <p class="kicker">Statement of work SOW-2026-04</p>
+    <h1>Weekly sales reporting for Alder &amp; Vine Wholesale</h1>
+    <p class="governs">Made under the master services agreement of March 2, 2026 between Kestrel Row Consulting LLC and Alder &amp; Vine Wholesale, Inc. (the Agreement), which governs it. Where the two differ, the Agreement applies unless this statement says otherwise.</p>
+    <dl class="facts">
+      <div><dt>Client</dt><dd>Alder &amp; Vine Wholesale, Inc.<br>940 Depot Road, Dayton, OH 45402</dd></div>
+      <div><dt>Supplier</dt><dd>Kestrel Row Consulting LLC<br>2210 Summit Street, Suite 4, Columbus, OH 43201</dd></div>
+      <div><dt>Fixed fee</dt><dd class="money">$36,000.00</dd><dd>in four payments, section 6</dd></div>
+      <div><dt>Dated</dt><dd>September 28, 2026</dd></div>
+      <div><dt>Term</dt><dd>October 5 to December 18, 2026</dd></div>
+      <div><dt>Status</dt><dd>Draft 2, for signature</dd></div>
+    </dl>
+  </header>
+
+  <section id="purpose">
+    <h2><span class="n">1</span>Purpose</h2>
+    <p>Alder &amp; Vine's six sales reps work from a spreadsheet that the finance team rebuilds by hand every Monday from the accounting system, which takes most of the day. This work replaces it with a weekly sales report and a dashboard for each rep, built on a reporting database that Alder &amp; Vine owns and can keep running without Kestrel Row.</p>
+  </section>
+
+  <section id="scope">
+    <h2><span class="n">2</span>Scope</h2>
+    <p>Kestrel Row will:</p>
+    <ul>
+      <li>audit the sales, customer and product data in Alder &amp; Vine's accounting system from January 1, 2024;</li>
+      <li>build a reporting database in Alder &amp; Vine's own cloud account, loaded from the accounting system every night;</li>
+      <li>build a weekly sales report by rep, region, customer and product line;</li>
+      <li>build a dashboard for each of the six reps and one for the sales manager;</li>
+      <li>train the people who will use and look after them, and hand over everything it builds.</li>
+    </ul>
+  </section>
+
+  <section id="deliverables">
+    <h2><span class="n">3</span>Deliverables and how each is accepted</h2>
+    <table class="stack">
+      <thead>
+        <tr><th scope="col">Ref</th><th scope="col">Deliverable</th><th scope="col">Accepted when</th><th scope="col">Due</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="ref">D1</td>
+          <td class="what">Data audit</td>
+          <td data-label="Accepted when">A written report lists each field the reports use, every data problem found with the number of records it affects, and a fix or a decision against each problem.</td>
+          <td class="date" data-label="Due">October 16</td>
+        </tr>
+        <tr>
+          <td class="ref">D2</td>
+          <td class="what">Reporting database</td>
+          <td data-label="Accepted when">It has loaded by 6:00 a.m. Eastern on five nights running, and its invoiced sales for each week of September 2026 match the accounting system's to the cent.</td>
+          <td class="date" data-label="Due">November 6</td>
+        </tr>
+        <tr>
+          <td class="ref">D3</td>
+          <td class="what">Weekly sales report</td>
+          <td data-label="Accepted when">It reaches the sales team by 7:00 a.m. each Monday, shows sales by rep, region, customer and product line against the same week of 2025, and the totals of the reports sent on November 9 and 16 match the accounting system's to the cent.</td>
+          <td class="date" data-label="Due">November 20</td>
+        </tr>
+        <tr>
+          <td class="ref">D4</td>
+          <td class="what">Rep and manager dashboards</td>
+          <td data-label="Accepted when">Seven dashboards, one for each rep and one for the sales manager; each rep sees only their own customers; each opens in under five seconds on the office connection.</td>
+          <td class="date" data-label="Due">December 4</td>
+        </tr>
+        <tr>
+          <td class="ref">D5</td>
+          <td class="what">Training and handover</td>
+          <td data-label="Accepted when">Two 90-minute sessions held, one for the sales team and one for the two people who will look after the reports; a written runbook delivered; every source file and login moved to Alder &amp; Vine's own accounts.</td>
+          <td class="date" data-label="Due">December 18</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="process"><strong>How acceptance works.</strong> Kestrel Row tells Marisol Quintero in writing when a deliverable is ready. Within five business days, Alder &amp; Vine either accepts it or lists in writing each criterion above that it misses. Kestrel Row fixes what is listed and submits it again, and the five days start again. A deliverable that meets its criteria is accepted; one with no reply after five business days is accepted on the sixth. Anything asked for beyond its criteria is a change request (section 8).</p>
+  </section>
+
+  <section id="out-of-scope">
+    <h2><span class="n">4</span>Out of scope</h2>
+    <ul>
+      <li>Changes to the accounting system, or to how orders are entered in it.</li>
+      <li>Sales forecasts, commission calculations and pricing analysis.</li>
+      <li>Data from before January 1, 2024.</li>
+      <li>Reports for purchasing, the warehouse or finance.</li>
+      <li>The cloud account's own charges, which Alder &amp; Vine pays directly.</li>
+      <li>Support after December 18, 2026, which a separate statement of work would cover.</li>
+    </ul>
+  </section>
+
+  <section id="timeline">
+    <h2><span class="n">5</span>Timeline and milestones</h2>
+    <table class="stack">
+      <thead>
+        <tr><th scope="col">Week of</th><th scope="col">Work</th><th scope="col">Milestone</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="date">October 5</td><td data-label="Work">Kickoff on Monday, October 5; access to the accounting system; the audit begins</td><td data-label="Milestone"></td></tr>
+        <tr><td class="date">October 12</td><td data-label="Work">Audit report to Alder &amp; Vine on Wednesday, October 14</td><td data-label="Milestone"><span class="ref">M1</span> D1 accepted by October 16</td></tr>
+        <tr><td class="date">October 19 to November 2</td><td data-label="Work">Reporting database built, then checked against September 2026</td><td data-label="Milestone"><span class="ref">M2</span> D2 accepted by November 6</td></tr>
+        <tr><td class="date">November 9 and 16</td><td data-label="Work">Weekly report sent on Mondays, November 9 and 16, and checked</td><td data-label="Milestone"><span class="ref">M3</span> D3 accepted by November 20</td></tr>
+        <tr><td class="date">November 23 and 30</td><td data-label="Work">Dashboards built and tried by two reps; no work on November 26 and 27</td><td data-label="Milestone"><span class="ref">M4</span> D4 accepted by December 4</td></tr>
+        <tr><td class="date">December 7 and 14</td><td data-label="Work">Training on Tuesday, December 8 and Thursday, December 10; runbook and handover</td><td data-label="Milestone"><span class="ref">M5</span> D5 accepted by December 18</td></tr>
+      </tbody>
+    </table>
+    <p>These dates assume the access and answers in section 7. Each business day of delay on either side moves every later date by one business day, and Kestrel Row confirms the new dates in writing.</p>
+  </section>
+
+  <section id="fees">
+    <h2><span class="n">6</span>Fee and payment schedule</h2>
+    <p>A fixed fee of $36,000.00 for the five deliverables. There are no expenses: the training visit to Dayton is included.</p>
+    <div class="money-grid">
+      <div>
+        <h3>Fee by deliverable</h3>
+        <table class="fee">
+          <thead><tr><th scope="col">Deliverable</th><th scope="col" class="num">USD</th></tr></thead>
+          <tbody>
+            <tr><td>D1 Data audit</td><td class="num">4,800.00</td></tr>
+            <tr><td>D2 Reporting database</td><td class="num">12,000.00</td></tr>
+            <tr><td>D3 Weekly sales report</td><td class="num">9,600.00</td></tr>
+            <tr><td>D4 Dashboards</td><td class="num">6,400.00</td></tr>
+            <tr><td>D5 Training and handover</td><td class="num">3,200.00</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Fixed fee</th><td class="num">36,000.00</td></tr></tfoot>
+        </table>
+      </div>
+      <div>
+        <h3>When it is paid</h3>
+        <table class="schedule">
+          <thead><tr><th scope="col">Invoiced on, share of the fee</th><th scope="col" class="num">USD</th></tr></thead>
+          <tbody>
+            <tr><td>Signing this statement, 20%</td><td class="num">7,200.00</td></tr>
+            <tr><td>Milestone M2, 30%</td><td class="num">10,800.00</td></tr>
+            <tr><td>Milestone M4, 35%</td><td class="num">12,600.00</td></tr>
+            <tr><td>Milestone M5, 15%</td><td class="num">5,400.00</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Total</th><td class="num">36,000.00</td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+    <p>Each payment is invoiced when its event happens and is due within 30 days, as section 5 of the Agreement sets out. Amounts are in US dollars and exclude any tax that applies, which each invoice shows.</p>
+  </section>
+
+  <section id="assumptions">
+    <h2><span class="n">7</span>Assumptions</h2>
+    <ul>
+      <li>Kestrel Row has read-only access to the accounting system and its data export by October 5.</li>
+      <li>Alder &amp; Vine opens the cloud account for the reporting database by October 9.</li>
+      <li>Marisol Quintero answers questions within two business days, and gathers Alder &amp; Vine's comments on each deliverable into one reply.</li>
+      <li>Sales territories stay as they were on October 1, 2026, until handover.</li>
+      <li>The six reps and the sales manager are the only people who use the dashboards.</li>
+    </ul>
+  </section>
+
+  <section id="changes">
+    <h2><span class="n">8</span>Change requests</h2>
+    <p>Either side may ask for a change in writing. Within three business days, Kestrel Row replies with what the change does to the scope, the dates and the fee. Nothing changes until both sides sign a change order. Changes are charged at $165.00 an hour, or at a fixed price when the change order sets one.</p>
+  </section>
+
+  <section id="contacts">
+    <h2><span class="n">9</span>Contacts</h2>
+    <div class="two-col">
+      <p class="contact"><span class="label">For Alder &amp; Vine</span><br><span class="name">Marisol Quintero</span><br>Finance director<br><a href="mailto:marisol@example.com">marisol@example.com</a> · (555) 010-0177</p>
+      <p class="contact"><span class="label">For Kestrel Row</span><br><span class="name">Folasade Adebayo</span><br>Principal<br><a href="mailto:folasade@example.com">folasade@example.com</a> · (555) 010-0118</p>
+    </div>
+  </section>
+
+  <section id="signatures">
+    <h2><span class="n">10</span>Signatures</h2>
+    <p>Each party signs by someone authorised to bind it. Once both have signed, this statement and the Agreement are the whole of what was agreed for this work.</p>
+    <div class="signatures">
+      <div class="sign">
+        <p class="party">For Alder &amp; Vine Wholesale, Inc.</p>
+        <dl>
+          <dt>Signature</dt><dd class="signature">[Signature]</dd>
+          <dt>Name</dt><dd>[Name]</dd>
+          <dt>Title</dt><dd>[Title]</dd>
+          <dt>Date</dt><dd>[Date]</dd>
+        </dl>
+      </div>
+      <div class="sign">
+        <p class="party">For Kestrel Row Consulting LLC</p>
+        <dl>
+          <dt>Signature</dt><dd class="signature">[Signature]</dd>
+          <dt>Name</dt><dd>[Name]</dd>
+          <dt>Title</dt><dd>[Title]</dd>
+          <dt>Date</dt><dd>[Date]</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

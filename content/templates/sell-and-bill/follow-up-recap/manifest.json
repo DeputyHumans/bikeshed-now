@@ -1,0 +1,10 @@
+{
+  "title": "Follow-up recap",
+  "slug": "template-follow-up-recap",
+  "entry": "index.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "plain",
+  "description": "For a buyer to check, the day after a sales call: what we heard in their words, what we agreed, what we did not promise, next steps with dates, and what we will send."
+}

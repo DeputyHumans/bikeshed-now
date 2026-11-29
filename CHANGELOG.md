@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **More for selling and billing.** A statement of work, a mutual action plan, an account plan, a sales battlecard, a rate card, a follow-up recap, a receipt and a payment reminder.
 - **Build the product, and more for planning, teams and careers.**
   - Web and phone app screens drawn as artboards.
   - Release notes, a feature brief, a research synthesis and a roadmap.

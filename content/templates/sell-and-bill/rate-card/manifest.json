@@ -1,0 +1,10 @@
+{
+  "title": "Rate card",
+  "slug": "template-rate-card",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "silverpoint",
+  "description": "For clients of an independent professional, before they book: each service with its price and what it includes, minimums, extras, a worked example and the terms, on one printed page."
+}

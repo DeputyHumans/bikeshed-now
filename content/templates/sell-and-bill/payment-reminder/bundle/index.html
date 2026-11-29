@@ -1,0 +1,219 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment reminder: invoice INV-0412</title>
+<meta name="description" content="For a client whose invoice is overdue: a polite first reminder with the invoice, amount, due date, days overdue, how to pay and who to ask, then a firmer second one, never going beyond what the agreement allows.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, dl, dd, address { margin: 0; }
+  a { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Each reminder is a sheet of its own, on screen and on paper */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0.8in 0.85in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  .brand-logo {
+    display: block;
+    width: 9rem;
+    height: 2.25rem;
+    margin-bottom: var(--spacing-sm);
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  .letterhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--spacing-md) var(--spacing-xl); }
+  .seller-name { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .which {
+    align-self: flex-start;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: calc(var(--rule-weight, 1px) * 1) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-label-lg);
+    letter-spacing: var(--tracking-label-lg);
+  }
+  .which.second { background: var(--color-on-surface); color: var(--color-surface); }
+
+  .sent { margin-top: var(--spacing-lg); color: var(--color-on-surface-variant); }
+  address { font-style: normal; margin-top: var(--spacing-sm); }
+
+  h2 {
+    margin-top: var(--spacing-lg);
+    padding-bottom: var(--spacing-sm);
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+  }
+  .letter p { margin-top: var(--spacing-md); max-width: 34em; }
+
+  /* The facts: one heavy-ruled list a reader can find at a glance */
+  .facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    margin-top: var(--spacing-lg);
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+  }
+  .facts dt, .facts dd { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .facts dt { padding-right: var(--spacing-lg); font: var(--type-title-sm); letter-spacing: var(--tracking-title-sm); }
+  .facts dd { font-variant-numeric: lining-nums tabular-nums; }
+  .facts .due-amount { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); font-variant-numeric: lining-nums proportional-nums; }
+
+  h3 { margin-top: var(--spacing-lg); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .ways { margin-top: var(--spacing-xs); padding-left: 1.2em; }
+  .ways li + li { margin-top: var(--spacing-xs); }
+  .questions { margin-top: var(--spacing-md); }
+  .sign { margin-top: var(--spacing-lg); }
+  .sign .name { font-weight: var(--font-weight-title-md); }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0 0 var(--spacing-lg); padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  @media screen and (max-width: 560px) {
+    .facts { grid-template-columns: minmax(0, 1fr); }
+    .facts dt { padding-bottom: 0; border-bottom: 0; }
+    .facts dd { padding-top: var(--spacing-xs); }
+    h2 { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
+  }
+
+  /* Paper: each reminder on a page of its own, type a step down */
+  @media print {
+    body { background: none; }
+    .sheet {
+      margin: 0;
+      min-height: calc(var(--page-height) - 0.02in);
+      padding: 0.55in 0.75in;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 10pt);
+      letter-spacing: var(--tracking-body-sm);
+    }
+    .sheet + .sheet { break-before: page; }
+    a { color: inherit; }
+    h2 { margin-top: 0.7em; font: var(--type-title-lg); break-after: avoid; }
+    .letter p { margin-top: 0.5em; }
+    .facts { margin-top: 0.8em; }
+    .facts dt, .facts dd { padding: 0.25em 0; }
+    .facts dt { padding-right: 1.2em; }
+    .brand-logo { height: 1.75rem; margin-bottom: 0.3em; }
+    .sent { margin-top: 0.8em; }
+    address { margin-top: 0.3em; }
+    .ways li + li { margin-top: 0.15em; }
+    .facts .due-amount { font: var(--type-title-md); }
+    h3 { margin-top: 0.6em; break-after: avoid; }
+    .sign, .questions { margin-top: 0.7em; }
+    .facts, .ways li { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<main>
+
+  <article class="sheet" id="first-reminder" aria-labelledby="first-title">
+    <header class="letterhead">
+      <div>
+        <span class="brand-logo" role="img" aria-label="Sable Point Cleaning logo"></span>
+        <p class="seller-name">Sable Point Cleaning Co.</p>
+      </div>
+      <p class="which">First reminder</p>
+    </header>
+    <p class="sent">Sent Tuesday, November 10, 2026</p>
+    <address>Gideon Marsh, operations manager<br>Tamarack Arts Center<br>210 Ferry Street, Portland, ME 04101</address>
+
+    <h2 id="first-title">Invoice INV-0412 is 10 days overdue</h2>
+
+    <div class="letter">
+      <p>Dear Gideon,</p>
+      <p>A quick reminder that invoice INV-0412, for October's cleaning, was due on October 31, and we have not yet received payment. If it is already on its way, thank you, and please ignore this note: payments can take a few days to reach us.</p>
+      <p>If anything on the invoice looks wrong, tell me and I will put it right straight away.</p>
+    </div>
+
+    <dl class="facts">
+      <dt>Invoice</dt><dd>INV-0412, issued October 1, 2026</dd>
+      <dt>Amount due</dt><dd class="due-amount">$4,860.00</dd>
+      <dt>Due date</dt><dd>Saturday, October 31, 2026</dd>
+      <dt>Days overdue</dt><dd>10, on November 10, 2026</dd>
+    </dl>
+
+    <h3>How to pay</h3>
+    <ul class="ways">
+      <li><strong>Bank transfer:</strong> Example Bank, account name Sable Point Cleaning Co., routing number 000000000, account number 0000 0000. Please quote INV-0412.</li>
+      <li><strong>Check:</strong> to Sable Point Cleaning Co., 88 Wharf Lane, Portland, ME 04101.</li>
+      <li><strong>Card:</strong> call me on (555) 010-0109 and I will take it over the phone.</li>
+    </ul>
+
+    <p class="questions"><strong>Questions:</strong> Nkechi Eze, accounts, <a href="mailto:accounts@example.com">accounts@example.com</a> or (555) 010-0109, Monday to Friday, 9:00 to 4:00.</p>
+
+    <p class="sign">With thanks,<br><span class="name">Nkechi Eze</span><br>Sable Point Cleaning Co.</p>
+  </article>
+
+  <article class="sheet" id="second-reminder" aria-labelledby="second-title">
+    <header class="letterhead">
+      <div>
+        <span class="brand-logo" role="img" aria-label="Sable Point Cleaning logo"></span>
+        <p class="seller-name">Sable Point Cleaning Co.</p>
+      </div>
+      <p class="which second">Second reminder</p>
+    </header>
+    <p class="sent">Sent Tuesday, December 1, 2026 · Copied to Ruth Abernathy, director</p>
+    <address>Gideon Marsh, operations manager<br>Tamarack Arts Center<br>210 Ferry Street, Portland, ME 04101</address>
+
+    <h2 id="second-title">Invoice INV-0412 is now 31 days overdue</h2>
+
+    <div class="letter">
+      <p>Dear Gideon,</p>
+      <p>Invoice INV-0412 for $4,860.00 was due on October 31. I wrote about it on November 10 and have not had a reply, so I am writing again and copying Ruth.</p>
+      <p>Please pay it by <strong>Friday, December 11, 2026</strong>, or reply by then with the date it will be paid. Our agreement of March 2, 2026 asks for payment within 30 days of each invoice.</p>
+      <p>If something is holding it up, tell me: a question about the invoice or our work, or a month when one large payment is hard. I would rather sort it out with you, and we can split it in two if that helps.</p>
+    </div>
+
+    <dl class="facts">
+      <dt>Invoice</dt><dd>INV-0412, issued October 1, 2026</dd>
+      <dt>Amount due</dt><dd class="due-amount">$4,860.00</dd>
+      <dt>Due date</dt><dd>Saturday, October 31, 2026</dd>
+      <dt>Days overdue</dt><dd>31, on December 1, 2026</dd>
+      <dt>Please pay or reply by</dt><dd>Friday, December 11, 2026</dd>
+    </dl>
+
+    <h3>How to pay</h3>
+    <ul class="ways">
+      <li><strong>Bank transfer:</strong> Example Bank, account name Sable Point Cleaning Co., routing number 000000000, account number 0000 0000. Please quote INV-0412.</li>
+      <li><strong>Check:</strong> to Sable Point Cleaning Co., 88 Wharf Lane, Portland, ME 04101.</li>
+      <li><strong>Card:</strong> call me on (555) 010-0109 and I will take it over the phone.</li>
+    </ul>
+
+    <p class="questions"><strong>Questions:</strong> Nkechi Eze, accounts, <a href="mailto:accounts@example.com">accounts@example.com</a> or (555) 010-0109, Monday to Friday, 9:00 to 4:00.</p>
+
+    <p class="sign">Thank you,<br><span class="name">Nkechi Eze</span><br>Sable Point Cleaning Co.</p>
+  </article>
+
+</main>
+</body>
+</html>

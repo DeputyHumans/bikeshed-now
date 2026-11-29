@@ -1,0 +1,10 @@
+{
+  "title": "Receipt",
+  "slug": "template-receipt",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "earthen",
+  "description": "For a customer who has paid, to keep for their records: the receipt number and date, who paid, each item, the tax, the total paid, how it was paid, and a balance of zero."
+}

@@ -1,0 +1,533 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ironbark Cold Storage and Quayline: mutual action plan</title>
+<meta name="description" content="For a buyer and a seller working towards one decision, kept by both: each step with an owner on each side and a date worked back from go-live, the buyer's decision criteria, and the open risks.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.5in 0 0.65in; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0.5in 0 0.65in; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Every printed page carries its number */
+  @page {
+    @bottom-center {
+      content: "Page " counter(page) " of " counter(pages);
+      font: var(--type-label-sm);
+      color: var(--color-on-surface-variant);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, table { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page on a backdrop on screen; on paper it runs over as many pages as it needs */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0 0 0.7in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+  .body { padding: 0 0.7in; }
+
+  /* The masthead: the brand band, its pattern in a strip of its own above the words */
+  #masthead {
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .band-pattern {
+    display: block;
+    height: calc(var(--spacing-xl) * 1.5);
+    background: var(--pattern, none) left top / 100% auto no-repeat;
+  }
+  .masthead-words { padding: var(--spacing-md) 0.7in var(--spacing-lg); }
+  .brand-logo {
+    display: block;
+    width: 9rem;
+    height: 2.25rem;
+    margin-bottom: var(--spacing-md);
+    background: var(--logo-on-primary, var(--logo, none)) left center / contain no-repeat;
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  h1 {
+    margin-top: var(--spacing-xs);
+    font: var(--type-display-sm);
+    letter-spacing: var(--tracking-display-sm);
+    text-transform: var(--display-case, none);
+  }
+  .masthead-words p + p { margin-top: var(--spacing-sm); }
+  .masthead-words .dek { margin-top: var(--spacing-sm); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
+  #masthead a { color: var(--color-on-band); }
+
+  /* The three dates everything hangs from */
+  .key-dates {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-lg);
+    margin: var(--spacing-lg) 0 0;
+    padding-bottom: var(--spacing-lg);
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  .key-dates dd {
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    font-variant-numeric: lining-nums proportional-nums;
+  }
+  .key-dates .go-live dd { color: var(--color-primary); }
+  .key-dates .note { display: block; }
+
+  dt, th, .label {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+
+  section { padding-top: var(--spacing-xl); }
+  h2 {
+    margin-bottom: var(--spacing-sm);
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    text-transform: var(--display-case, none);
+  }
+  section > p { max-width: 68ch; }
+  section > p + p, section > p + table, section > table + p { margin-top: var(--spacing-sm); }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    padding: var(--spacing-sm);
+    text-align: left;
+    vertical-align: top;
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
+  }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  thead th { border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .phase th {
+    padding-top: var(--spacing-md);
+    font: var(--type-title-sm);
+    letter-spacing: var(--tracking-title-sm);
+    color: var(--color-primary);
+    border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary);
+  }
+  .steps .c-step { width: 34%; }
+  .steps .date.range { white-space: normal; }
+  .step-n { color: var(--color-on-surface-variant); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  .date { white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  .t { text-align: right; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; color: var(--color-on-surface-variant); }
+  th.t { text-align: right; }
+  .who { display: block; }
+  .role { display: block; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .milestone td { font-weight: var(--font-weight-title-md); }
+  .milestone .step { color: var(--color-primary); }
+
+  /* Status: a word and a shape, never colour alone */
+  .status { white-space: nowrap; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
+  .status::before {
+    content: "";
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    margin-right: var(--spacing-xs);
+    border: calc(var(--rule-weight, 1px) * 1.5) solid currentColor;
+    border-radius: var(--radius-full);
+    vertical-align: -0.05em;
+  }
+  .status.done::before { background: currentColor; }
+  .status.doing::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .status.risk { color: var(--color-error); }
+  .status.risk::before { border-radius: 0; transform: rotate(45deg) scale(0.85); background: currentColor; }
+
+  blockquote { margin: 0; }
+  .their-words { font-style: italic; }
+  .said { display: block; margin-top: var(--spacing-xs); }
+
+  .how-we-use {
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-left: calc(var(--rule-weight, 1px) * 3) var(--rule-style, solid) var(--color-primary);
+    background: var(--color-surface-variant);
+  }
+  .how-we-use p + p { margin-top: var(--spacing-xs); }
+
+  .teams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); }
+  .teams h3 { margin-bottom: var(--spacing-xs); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .teams ul { padding: 0; list-style: none; }
+  .teams li + li { margin-top: var(--spacing-xs); }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding-bottom: var(--spacing-xl); box-shadow: none; }
+    .body { padding: 0 var(--spacing-md); }
+    .masthead-words { padding: var(--spacing-md) var(--spacing-md) var(--spacing-lg); }
+  }
+  /* Phones: each row stacks, its label above its text */
+  @media screen and (max-width: 640px) {
+    h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .key-dates, .teams { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
+    .stack, .stack tbody, .stack tr, .stack td, .stack th { display: block; }
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .stack tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .stack .phase { padding: 0; border: 0; }
+    .stack td, .stack th, .stack td:first-child, .stack td:last-child { padding: 0; border: 0; text-align: left; }
+    .stack .phase th { padding-top: var(--spacing-md); border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); }
+    .stack td + td { margin-top: var(--spacing-xs); }
+    .stack td:empty { display: none; }
+    .stack td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font: var(--type-label-md);
+      letter-spacing: var(--tracking-label-md);
+      color: var(--color-on-surface-variant);
+    }
+    /* A step reads as three short lines: what, who, and when with its status */
+    .stack.steps tr:not(.phase) { display: flex; flex-wrap: wrap; column-gap: var(--spacing-sm); }
+    .stack.steps td { margin-top: 0; }
+    .stack.steps .step-n { flex: 0 0 1.6em; }
+    .stack.steps .step { flex: 1 1 0; min-width: 0; }
+    .stack.steps td[data-label="Ironbark"], .stack.steps td[data-label="Quayline"] { flex: 0 0 100%; padding-left: calc(1.6em + var(--spacing-sm)); }
+    .stack.steps td[data-label]::before { display: inline; margin-right: var(--spacing-xs); }
+    .stack.steps .date, .stack.steps .t, .stack.steps td[data-label="Status"] { flex: 0 0 auto; margin-top: var(--spacing-xs); }
+    .stack.steps .date { margin-left: calc(1.6em + var(--spacing-sm)); white-space: nowrap; }
+    .stack.steps td.date::before, .stack.steps td.t::before, .stack.steps td[data-label="Status"]::before { content: none; }
+    .stack.steps .t::after { content: " days before"; }
+    .stack.steps .who { display: inline; }
+    .stack.steps .who + .who::before { content: ", "; }
+  }
+
+  /* Paper: the band prints as the cover strip it is; type a step down; rows stay whole */
+  @media print {
+    body { background: none; }
+    .sheet {
+      width: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 9pt);
+      letter-spacing: var(--tracking-body-sm);
+    }
+    .body { padding: 0 0.65in; }
+    /* On paper the band sits inside the margins, so no printer trims it */
+    #masthead { margin: 0 0.65in; }
+    .masthead-words { padding: 0.15in 0.3in 0.25in; }
+    .band-pattern { height: 0.3in; }
+    #masthead a, a { color: inherit; text-decoration: none; }
+    h1 { font: var(--type-headline-lg); }
+    h2 { font: var(--type-title-lg); break-after: avoid; }
+    .brand-logo { height: 1.6rem; margin-bottom: 0.4em; }
+    .key-dates { margin-top: 0.8em; padding-bottom: 0.8em; }
+    .key-dates dd { font: var(--type-title-lg); }
+    section { padding-top: 1em; }
+    th, td { padding: 0.3em 0.45em; }
+    .phase th { padding-top: 0.6em; }
+    thead { display: table-header-group; }
+    tr, .how-we-use, .teams > div, blockquote { break-inside: avoid; }
+    .phase { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="masthead">
+    <span class="band-pattern" aria-hidden="true"></span>
+    <div class="masthead-words">
+      <span class="brand-logo" role="img" aria-label="Quayline logo"></span>
+      <p class="kicker">Mutual action plan · shared by both teams</p>
+      <h1>Ironbark Cold Storage and Quayline: from pilot to go-live on March 1, 2027</h1>
+      <p class="dek">Temperature monitoring for Ironbark's three warehouses, in Stockton, Fresno and Reno. Last updated Wednesday, December 9, 2026, by Rosa Delgado and Kwame Mensah.</p>
+    </div>
+  </header>
+
+  <div class="body">
+
+    <dl class="key-dates" id="key-dates">
+      <div class="go-live"><dt>Go-live</dt><dd>Mon, Mar 1, 2027</dd><span class="note">Before the spring produce season, set by Ironbark</span></div>
+      <div><dt>Ironbark decides</dt><dd>Fri, Jan 29, 2027</dd><span class="note">The latest date that keeps go-live on March 1</span></div>
+      <div><dt>Days to go-live</dt><dd>82</dd><span class="note">From December 9, 2026</span></div>
+    </dl>
+
+    <section id="how-we-use-it">
+      <div class="how-we-use">
+        <p><strong>How both teams use this plan.</strong> Each owner keeps the status of their own steps. A date moves only when Rosa and Kwame both agree, and the change note says why. Questions go in a comment on the step they are about.</p>
+        <p>This is a shared plan, not a contract: nothing in it commits Ironbark to buy. If the pilot misses a criterion, both teams meet within two business days to decide whether to fix it, extend the pilot or stop.</p>
+      </div>
+    </section>
+
+    <section id="steps">
+      <h2>Steps, worked back from go-live</h2>
+      <p>Go-live on March 1 needs the sensors installed and the shift leads trained the week before. Installing takes four days, and the sensor maker quotes 18 days from order to delivery, so the order goes in on Monday, February 1 and the decision has to be made by Friday, January 29.</p>
+      <table class="stack steps">
+        <colgroup><col class="c-n"><col class="c-step"><col class="c-who"><col class="c-who"><col class="c-date"><col class="c-t"><col class="c-status"></colgroup>
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">Step</th>
+            <th scope="col">Ironbark</th>
+            <th scope="col">Quayline</th>
+            <th scope="col">Date</th>
+            <th scope="col" class="t">Days before</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="phase"><th scope="rowgroup" colspan="7">Evaluate</th></tr>
+          <tr>
+            <td class="step-n">1</td>
+            <td class="step">Discovery call: what Ironbark needs, in its own words</td>
+            <td data-label="Ironbark"><span class="who">Rosa Delgado</span></td>
+            <td data-label="Quayline"><span class="who">Kwame Mensah</span></td>
+            <td class="date" data-label="Date">Wed, Nov 4</td>
+            <td class="t" data-label="Days before go-live">117</td>
+            <td data-label="Status"><span class="status done">Done</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">2</td>
+            <td class="step">Site walk at Stockton to place the pilot sensors</td>
+            <td data-label="Ironbark"><span class="who">Viktor Petrov</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date" data-label="Date">Wed, Nov 18</td>
+            <td class="t" data-label="Days before go-live">103</td>
+            <td data-label="Status"><span class="status done">Done</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">3</td>
+            <td class="step">Pilot: 40 sensors in Stockton freezer rooms 1 to 4</td>
+            <td data-label="Ironbark"><span class="who">Viktor Petrov</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date range" data-label="Date">Dec 1 to Jan 8</td>
+            <td class="t" data-label="Days before go-live">90 to 52</td>
+            <td data-label="Status"><span class="status doing">In progress</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">4</td>
+            <td class="step">Two sensors at Fresno, to count false door alarms on its older doors</td>
+            <td data-label="Ironbark"><span class="who">Grace Oduya</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date range" data-label="Date">Dec 14 to Jan 8</td>
+            <td class="t" data-label="Days before go-live">77 to 52</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">5</td>
+            <td class="step">Wi-Fi check in Reno freezer room 6</td>
+            <td data-label="Ironbark"><span class="who">Viktor Petrov</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date" data-label="Date">Wed, Jan 6</td>
+            <td class="t" data-label="Days before go-live">54</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">6</td>
+            <td class="step">Pilot review against the decision criteria</td>
+            <td data-label="Ironbark"><span class="who">Rosa Delgado</span><span class="who">Grace Oduya</span></td>
+            <td data-label="Quayline"><span class="who">Kwame Mensah</span><span class="who">Aisha Rahman</span></td>
+            <td class="date" data-label="Date">Tue, Jan 12</td>
+            <td class="t" data-label="Days before go-live">48</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+
+          <tr class="phase"><th scope="rowgroup" colspan="7">Decide</th></tr>
+          <tr>
+            <td class="step-n">7</td>
+            <td class="step">Proposal and draft contract sent</td>
+            <td data-label="Ironbark"></td>
+            <td data-label="Quayline"><span class="who">Kwame Mensah</span></td>
+            <td class="date" data-label="Date">Mon, Dec 14</td>
+            <td class="t" data-label="Days before go-live">77</td>
+            <td data-label="Status"><span class="status doing">In progress</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">8</td>
+            <td class="step">IT security questions answered</td>
+            <td data-label="Ironbark"><span class="who">Hyun-woo Park</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date" data-label="Date">Fri, Jan 15</td>
+            <td class="t" data-label="Days before go-live">45</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">9</td>
+            <td class="step">Contract reviewed by Ironbark's counsel</td>
+            <td data-label="Ironbark"><span class="who">Rosa Delgado</span></td>
+            <td data-label="Quayline"><span class="who">Kwame Mensah</span></td>
+            <td class="date" data-label="Date">Tue, Jan 26</td>
+            <td class="t" data-label="Days before go-live">34</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr class="milestone">
+            <td class="step-n">10</td>
+            <td class="step">Decision: go ahead, or not</td>
+            <td data-label="Ironbark"><span class="who">Rosa Delgado</span><span class="who">Tobias Engel</span></td>
+            <td data-label="Quayline"></td>
+            <td class="date" data-label="Date">Fri, Jan 29</td>
+            <td class="t" data-label="Days before go-live">31</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+
+          <tr class="phase"><th scope="rowgroup" colspan="7">Go live</th></tr>
+          <tr>
+            <td class="step-n">11</td>
+            <td class="step">Purchase order sent; 100 sensors ordered for Fresno and Reno (risk 1)</td>
+            <td data-label="Ironbark"><span class="who">Tobias Engel</span></td>
+            <td data-label="Quayline"><span class="who">Kwame Mensah</span></td>
+            <td class="date" data-label="Date">Mon, Feb 1</td>
+            <td class="t" data-label="Days before go-live">28</td>
+            <td data-label="Status"><span class="status risk">At risk</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">12</td>
+            <td class="step">Sensors delivered to Fresno and Reno</td>
+            <td data-label="Ironbark"><span class="who">Viktor Petrov</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date" data-label="Date">Fri, Feb 19</td>
+            <td class="t" data-label="Days before go-live">10</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">13</td>
+            <td class="step">Sensors installed at Fresno and Reno</td>
+            <td data-label="Ironbark"><span class="who">Viktor Petrov</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date range" data-label="Date">Feb 22 to 25</td>
+            <td class="t" data-label="Days before go-live">7 to 4</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr>
+            <td class="step-n">14</td>
+            <td class="step">Shift leads trained, one hour at each site</td>
+            <td data-label="Ironbark"><span class="who">Viktor Petrov</span></td>
+            <td data-label="Quayline"><span class="who">Aisha Rahman</span></td>
+            <td class="date" data-label="Date">Fri, Feb 26</td>
+            <td class="t" data-label="Days before go-live">3</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+          <tr class="milestone">
+            <td class="step-n">15</td>
+            <td class="step">Go-live: all three warehouses send alerts</td>
+            <td data-label="Ironbark"><span class="who">Rosa Delgado</span></td>
+            <td data-label="Quayline"><span class="who">Kwame Mensah</span></td>
+            <td class="date" data-label="Date">Mon, Mar 1</td>
+            <td class="t" data-label="Days before go-live">0</td>
+            <td data-label="Status"><span class="status">Not started</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="decision-criteria">
+      <h2>How Ironbark will decide</h2>
+      <p>Ironbark's four criteria, in the words of the person who set each one. The pilot review on January 12 checks every one of them.</p>
+      <table class="stack">
+        <thead>
+          <tr><th scope="col">Criterion</th><th scope="col">How it is checked</th><th scope="col">So far</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><blockquote class="their-words">“Every freezer room reports at least every five minutes, and someone hears about an open door within ten.”</blockquote><span class="said note">Rosa Delgado, November 4</span></td>
+            <td data-label="How it is checked">Readings on time and the time to each alert, from the pilot's log, checked by Grace Oduya.</td>
+            <td data-label="So far">99.6% of readings on time; the slowest door alert took 7 minutes. December 1 to 8.</td>
+          </tr>
+          <tr>
+            <td><blockquote class="their-words">“The auditor takes our temperature records as they are, with nothing retyped.”</blockquote><span class="said note">Grace Oduya, November 18</span></td>
+            <td data-label="How it is checked">Grace sends December's export to Ironbark's food safety auditor.</td>
+            <td data-label="So far">Not checked yet: the first full month ends December 31.</td>
+          </tr>
+          <tr>
+            <td><blockquote class="their-words">“Night shift learns it in under an hour, on their own phones.”</blockquote><span class="said note">Viktor Petrov, November 18</span></td>
+            <td data-label="How it is checked">Two night-shift leads use it for a week after one hour of training.</td>
+            <td data-label="So far">Not checked yet: training is on December 16.</td>
+          </tr>
+          <tr>
+            <td><blockquote class="their-words">“The first year comes in under $60,000 for all three sites, installation included.”</blockquote><span class="said note">Rosa Delgado, November 4</span></td>
+            <td data-label="How it is checked">Ironbark compares the proposal with its budget.</td>
+            <td data-label="So far">Not checked yet: the proposal goes out on December 14.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="risks">
+      <h2>Open risks</h2>
+      <table class="stack">
+        <thead>
+          <tr><th scope="col">#</th><th scope="col">Risk</th><th scope="col">Owner</th><th scope="col">What we are doing</th><th scope="col">By</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="step-n">1</td>
+            <td>Sensors may take longer than the 18 days quoted to arrive in February, which would push go-live past March 1.</td>
+            <td data-label="Owner">Kwame Mensah, Quayline</td>
+            <td data-label="What we are doing">Asking the sensor maker to confirm February lead times in writing. If it is longer, both teams decide together whether to bring the decision forward.</td>
+            <td class="date" data-label="By">Dec 18</td>
+          </tr>
+          <tr>
+            <td class="step-n">2</td>
+            <td>Ironbark's counsel is away from December 21 to January 4, which leaves three weeks for the contract.</td>
+            <td data-label="Owner">Rosa Delgado, Ironbark</td>
+            <td data-label="What we are doing">Quayline sends the draft contract on December 14, so the review starts on January 4.</td>
+            <td class="date" data-label="By">Jan 4</td>
+          </tr>
+          <tr>
+            <td class="step-n">3</td>
+            <td>Reno freezer room 6 has thick walls, and nobody has tested the Wi-Fi inside it.</td>
+            <td data-label="Owner">Aisha Rahman, Quayline</td>
+            <td data-label="What we are doing">Testing it on January 6. If it is weak, the proposal already prices a repeater as an option.</td>
+            <td class="date" data-label="By">Jan 6</td>
+          </tr>
+          <tr>
+            <td class="step-n">4</td>
+            <td>The pilot runs at Stockton only. Fresno's older doors may set off more false alarms.</td>
+            <td data-label="Owner">Grace Oduya, Ironbark</td>
+            <td data-label="What we are doing">Two sensors at Fresno from December 14 (step 4), counted at the pilot review.</td>
+            <td class="date" data-label="By">Jan 8</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="teams">
+      <h2>Who is involved</h2>
+      <div class="teams">
+        <div>
+          <h3>Ironbark Cold Storage</h3>
+          <ul>
+            <li><strong>Rosa Delgado</strong>, operations director, decides with Tobias · <a href="mailto:rosa@example.com">rosa@example.com</a></li>
+            <li><strong>Tobias Engel</strong>, finance director, signs the purchase order</li>
+            <li><strong>Grace Oduya</strong>, quality and food safety lead</li>
+            <li><strong>Viktor Petrov</strong>, facilities manager, all three sites</li>
+            <li><strong>Hyun-woo Park</strong>, IT manager</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Quayline</h3>
+          <ul>
+            <li><strong>Kwame Mensah</strong>, account executive, keeps this plan · <a href="mailto:kwame@example.com">kwame@example.com</a> · (555) 010-0136</li>
+            <li><strong>Aisha Rahman</strong>, solutions engineer, runs the pilot and the installation</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+</body>
+</html>

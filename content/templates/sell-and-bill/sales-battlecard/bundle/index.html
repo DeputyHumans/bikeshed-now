@@ -1,0 +1,260 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battlecard: Copperlane Rota against point-of-sale scheduling</title>
+<meta name="description" content="For sellers before a call where the buyer is weighing one kind of alternative: where you win and where it does, questions to ask, objections with honest answers, and what never to say, on one printed page.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, h3, p, ul, ol, dl, dd, blockquote { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The card: one sheet on screen and on paper */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0 0 0.6in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+  .body { padding: 0 0.6in; }
+
+  /* The band: the design's two inks, with the words on them */
+  #card-head {
+    padding: var(--spacing-lg) 0.6in;
+    background: var(--gradient-brand, var(--color-band));
+    color: var(--color-on-band);
+  }
+  .brand-logo {
+    display: block;
+    width: 8rem;
+    height: 2rem;
+    margin-bottom: var(--spacing-sm);
+    background: var(--logo-on-primary, var(--logo, none)) left center / contain no-repeat;
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  h1 {
+    margin-top: var(--spacing-xs);
+    font: var(--type-display-sm);
+    letter-spacing: var(--tracking-display-sm);
+    text-transform: var(--display-case, none);
+  }
+  .vs { display: block; font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); text-transform: none; }
+
+  h2 {
+    margin-bottom: var(--spacing-sm);
+    font: var(--type-headline-sm);
+    letter-spacing: var(--tracking-headline-sm);
+    text-transform: var(--display-case, none);
+  }
+  .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  section { padding-top: var(--spacing-lg); }
+
+  /* The alternative, fairly: the line every seller reads first */
+  #the-alternative p { font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); max-width: 40em; }
+
+  /* Where each wins: two columns, ours ruled in the first ink, theirs in the second */
+  .sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-lg); }
+  .side { padding-top: var(--spacing-sm); border-top: calc(var(--rule-weight, 1px) * 3) var(--rule-style, solid) var(--color-primary); }
+  .side.theirs { border-top-color: var(--color-secondary); }
+  .side ul { padding-left: 1.1em; }
+  .side li + li, .questions li + li { margin-top: var(--spacing-xs); }
+  .side li::marker { color: var(--color-primary); }
+  .side.theirs li::marker { color: var(--color-secondary); }
+
+  .two { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: var(--spacing-lg); }
+  .questions { padding-left: 1.3em; }
+  .questions li::marker { font-weight: var(--font-weight-title-md); color: var(--color-primary); }
+
+  .objections { display: grid; gap: var(--spacing-sm); }
+  .objections dt { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  .objections dd { margin-top: 0; }
+
+  /* Landmines: one hard-edged box, the design's offset shadow, no colour fill */
+  #landmines {
+    margin-top: var(--spacing-lg);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: calc(var(--rule-weight, 1px) * 1) var(--rule-style, solid) var(--color-on-surface);
+    box-shadow: var(--shadow-1, none);
+  }
+  #landmines ul { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xs) var(--spacing-lg); padding-left: 1.1em; }
+  #landmines li::marker { content: "\00D7  "; font-weight: var(--font-weight-title-md); color: var(--color-error); }
+
+  #proof .slot {
+    display: block;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: var(--rule-weight, 1px) dashed var(--color-outline);
+    color: var(--color-on-surface-variant);
+  }
+  #proof .slot + .slot { margin-top: var(--spacing-xs); }
+
+  footer { margin-top: var(--spacing-lg); padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+
+  /* Motion, on screen only: the band arrives once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    #card-head { animation: var(--motion-enter, none); }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding-bottom: var(--spacing-xl); box-shadow: none; }
+    .body { padding: 0 var(--spacing-md); }
+    #card-head { padding: var(--spacing-lg) var(--spacing-md); }
+  }
+  @media screen and (max-width: 700px) {
+    h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
+    .sides, .two, #landmines ul { grid-template-columns: minmax(0, 1fr); }
+    #the-alternative p { font: var(--type-body-md); }
+    #landmines { padding: var(--spacing-md); }
+  }
+
+  /* Paper: one page; type a step down, the band kept as the card's head */
+  @media print {
+    body { background: none; }
+    .sheet {
+      width: var(--page-width);
+      min-height: calc(var(--page-height) - 0.02in);
+      margin: 0;
+      padding: 0.5in;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-label-lg), 8.5pt);
+      line-height: var(--leading-label-md);
+      letter-spacing: var(--tracking-body-sm);
+    }
+    #card-head { padding: 0.2in 0.3in; }
+    .body { padding: 0; }
+    .brand-logo { height: 1.5rem; margin-bottom: 0.3em; }
+    h1 { font: var(--type-headline-md); }
+    .vs { font: var(--type-title-sm); }
+    h2 { margin-bottom: 0.3em; font: var(--type-title-md); break-after: avoid; }
+    section { padding-top: 0.5em; }
+    #the-alternative p { font: inherit; font-size: max(var(--text-body-sm), 8.5pt); }
+    .note { font-size: max(var(--text-label-sm), 7.5pt); }
+    .sides, .two { gap: 1.2em; }
+    .two { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr); }
+    .side li + li, .questions li + li, #landmines li { margin-top: 0.1em; }
+    .objections { gap: 0.35em; }
+    .objections dt { font-size: max(var(--text-title-sm), 9pt); }
+    #landmines { margin-top: 0.7em; padding: 0.45em 0.7em; }
+    #landmines ul { gap: 0.1em 1.2em; }
+    #proof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 0.6em; }
+    #proof h2 { grid-column: 1 / -1; }
+    #proof .slot { padding: 0.25em 0.6em; }
+    #proof .slot + .slot { margin-top: 0; }
+    footer { margin-top: 0.6em; padding-top: 0.3em; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header id="card-head">
+    <span class="brand-logo" role="img" aria-label="Copperlane logo"></span>
+    <p class="kicker">Sales battlecard · Copperlane sales team only</p>
+    <h1>Copperlane Rota <span class="vs">against the scheduling built into a restaurant's point-of-sale system</span></h1>
+  </header>
+
+  <div class="body">
+
+    <section id="the-alternative">
+      <h2>The alternative, fairly</h2>
+      <p>Most restaurant groups already pay for a point-of-sale system, and many of those systems include a rota. It is installed, it already knows every member of staff, and it costs nothing extra. For a single site with steady shifts it is often all they need, and saying so earns more trust than any feature.</p>
+    </section>
+
+    <section id="where-each-wins">
+      <div class="sides">
+        <div class="side ours">
+          <h2>Where we win</h2>
+          <ul>
+            <li><strong>Staff shared across sites.</strong> One rota for every site, so a cook can pick up a shift at another kitchen.</li>
+            <li><strong>Labour against the week's forecast.</strong> Each shift shows its cost against expected sales before the rota goes out.</li>
+            <li><strong>Swaps by text message.</strong> Staff swap shifts and managers approve by text, with no app to install.</li>
+            <li><strong>Overtime warned of early.</strong> The rota flags hours over the group's own limits before it is published.</li>
+          </ul>
+        </div>
+        <div class="side theirs">
+          <h2>Where they win</h2>
+          <ul>
+            <li><strong>Already paid for and installed.</strong> Nothing new to buy, set up or learn.</li>
+            <li><strong>One system at the till.</strong> Clock-ins, tips and sales sit with the rota.</li>
+            <li><strong>One supplier.</strong> One bill, one contract, one support line.</li>
+            <li><strong>Small, steady sites.</strong> One site with the same shifts every week rarely needs more.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="two">
+      <section id="questions">
+        <h2>Questions to ask</h2>
+        <ol class="questions">
+          <li>How many sites share staff, and how do you cover a shift at another site today?</li>
+          <li>How long does the weekly rota take, and who builds it?</li>
+          <li>When did you last find overtime only after the week was paid?</li>
+          <li>How do staff swap shifts now?</li>
+          <li>What would you lose if the rota lived outside the till system?</li>
+        </ol>
+      </section>
+
+      <section id="objections">
+        <h2>Objections, answered honestly</h2>
+        <dl class="objections">
+          <dt>“We already pay for scheduling in our till.”</dt>
+          <dd>True, and for one site it may be all they need. We earn our place when staff move between sites or overtime comes as a surprise. If neither happens, tell them to keep what they have.</dd>
+          <dt>“Another system is another login for managers.”</dt>
+          <dd>It is. Copperlane reads clock-ins from the till, so managers build the rota in one place and staff clock in where they do now. Check their till is on the current supported list before saying so.</dd>
+          <dt>“It costs more.”</dt>
+          <dd>It is $4.00 per member of staff a month, on top of the till: $240.00 a month, or $2,880.00 a year, for 60 staff. Set that against the overtime they found last quarter. If it does not cover the cost, say so.</dd>
+          <dt>“Our till company says multi-site rotas are coming.”</dt>
+          <dd>They may well be. Suggest the buyer asks for the date and what it will include, then compares what exists today. Never guess at another company's plans.</dd>
+        </dl>
+      </section>
+    </div>
+
+    <section id="landmines">
+      <h2>Landmines: never say or do</h2>
+      <ul>
+        <li>Never say their rota “can't” do something without checking their current version.</li>
+        <li>Never quote their prices; every restaurant pays something different.</li>
+        <li>Never suggest leaving their till system; we sit beside it.</li>
+        <li>Never sell a feature from our product plan as if it ships.</li>
+        <li>Never run the alternative down: say what we do, not what it lacks.</li>
+        <li>Never use a customer's name or figures without their written permission.</li>
+      </ul>
+    </section>
+
+    <section id="proof">
+      <h2>Proof you may use</h2>
+      <span class="slot">[A customer's words about covering shifts across sites, with their permission]</span>
+      <span class="slot">[Overtime before and after, from a named customer, with their approved figure and its period]</span>
+    </section>
+
+    <footer>
+      <p class="note">Kept by Leila Haddad, product marketing. Checked against the alternative's public help pages on November 16, 2026; price as of the same date. Something out of date? Comment on the line, or write to <a href="mailto:leila@example.com">leila@example.com</a>.</p>
+    </footer>
+
+  </div>
+</main>
+</body>
+</html>

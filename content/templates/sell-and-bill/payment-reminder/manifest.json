@@ -1,0 +1,10 @@
+{
+  "title": "Payment reminder",
+  "slug": "template-payment-reminder",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "template",
+  "design": "accessible",
+  "description": "For a client whose invoice is overdue: a polite first reminder with the invoice, amount, due date, days overdue, how to pay and who to ask, then a firmer second one, never going beyond what the agreement allows."
+}

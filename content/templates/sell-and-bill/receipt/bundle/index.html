@@ -1,0 +1,336 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt R-2026-0418</title>
+<meta name="description" content="For a customer who has paid, to keep for their records: the receipt number and date, who paid, each item, the tax, the total paid, how it was paid, and a balance of zero.">
+<link rel="stylesheet" href="_design/design.css">
+<style>
+  /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
+  @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    background: var(--gradient-surface, var(--color-surface-variant));
+    color: var(--color-on-surface);
+    font: var(--type-body-md);
+    letter-spacing: var(--tracking-body-md);
+  }
+  h1, h2, p, dl, dd, address, table, ul { margin: 0; }
+  a { color: var(--color-primary); text-underline-offset: 2px; }
+
+  /* The sheet: a page on a backdrop on screen, the page itself on paper. Its padding is the margin. */
+  .sheet {
+    width: var(--page-width);
+    min-height: var(--page-height);
+    margin: var(--spacing-lg) auto;
+    padding: 0 0.75in 0.7in;
+    background: var(--surface-raised, var(--color-surface));
+    box-shadow: var(--shadow-2, none);
+  }
+
+  /* A strip of the brand band along the top edge, its cut-paper shapes with no words on them */
+  .band {
+    display: block;
+    height: 0.45in;
+    margin: 0 -0.75in var(--spacing-xl);
+    background: var(--pattern, none) center / cover no-repeat, var(--gradient-brand, var(--color-band));
+  }
+
+  .label, h2, dt, th {
+    font: var(--type-label-md);
+    letter-spacing: var(--tracking-label-md);
+    color: var(--color-on-surface-variant);
+  }
+  h2 { margin-bottom: var(--spacing-xs); }
+  .num { text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+  .brand-logo {
+    display: block;
+    width: 10rem;
+    height: 2.5rem;
+    margin-bottom: var(--spacing-sm);
+    background: var(--logo, none) left center / contain no-repeat;
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    .brand-logo { background-image: var(--logo-dark, var(--logo, none)); }
+  }
+  @container style(--logo: none) {
+    .brand-logo { display: none; }
+  }
+
+  /* Who received it, the number, and what was paid */
+  #receipt-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: var(--spacing-lg);
+    padding-bottom: var(--spacing-lg);
+    border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+  }
+  .seller-name { margin-bottom: var(--spacing-xs); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); color: var(--color-primary); }
+  h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); }
+  #paid {
+    min-width: 15rem;
+    padding: var(--spacing-md);
+    border-radius: var(--radius-md);
+    border-left: 4px solid var(--color-primary);
+    /* No pattern here: nothing sits under the figure a reader came for. */
+    background: var(--color-surface-variant);
+    box-shadow: var(--shadow-1, none);
+  }
+  .amount {
+    display: block;
+    margin: var(--spacing-xs) 0;
+    font: var(--type-headline-md);
+    letter-spacing: var(--tracking-headline-md);
+    font-variant-numeric: lining-nums proportional-nums;
+  }
+  .balance { display: block; font-weight: var(--font-weight-title-md); }
+
+  /* From, received from, and the receipt's own details */
+  #parties {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(min-content, 1.3fr);
+    gap: var(--spacing-lg);
+    padding: var(--spacing-lg) 0;
+  }
+  address { font-style: normal; }
+  .party-name { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  #details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); }
+  #details dt { padding-top: 0.15em; }
+  #details dd { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+  /* Items */
+  .items { width: 100%; border-collapse: collapse; }
+  .items caption { caption-side: top; padding-bottom: var(--spacing-sm); text-align: left; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
+  .items th, .items td { padding: var(--spacing-sm); vertical-align: top; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .items th:first-child, .items td:first-child { padding-left: 0; }
+  .items th:last-child, .items td:last-child { padding-right: 0; }
+  .items thead th { text-align: left; border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
+  .items thead th.num { text-align: right; }
+  .item-name { display: block; }
+  .item-detail { display: block; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .tag {
+    display: inline-block;
+    margin-left: var(--spacing-xs);
+    padding: 0 var(--spacing-xs);
+    border: 1px solid var(--color-outline);
+    border-radius: var(--radius-sm);
+    font: var(--type-label-sm);
+    letter-spacing: var(--tracking-label-sm);
+    color: var(--color-on-surface-variant);
+    vertical-align: 0.1em;
+  }
+
+  /* Totals beside how it was paid */
+  .summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xl); padding-top: var(--spacing-lg); }
+  #totals { order: 2; }
+  #method { order: 1; }
+  .totals { width: 100%; border-collapse: collapse; }
+  .totals th, .totals td { padding: var(--spacing-xs) 0; text-align: left; font: var(--type-body-md); letter-spacing: var(--tracking-body-md); color: var(--color-on-surface); }
+  .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
+  .totals .total th, .totals .total td { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  .totals .zero th, .totals .zero td {
+    padding-top: var(--spacing-sm);
+    border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
+    font: var(--type-title-lg);
+    letter-spacing: var(--tracking-title-lg);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  #method dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--spacing-md); row-gap: var(--spacing-xs); }
+  #method dt { padding-top: 0.15em; }
+
+  #notes { margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+  #notes ul { padding-left: 1.2em; }
+  #notes li + li { margin-top: var(--spacing-xs); }
+  .thanks { margin-top: var(--spacing-lg); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+
+  /* Motion, on screen only: the sheet settles once */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .sheet { animation: var(--motion-enter, none); }
+  }
+
+  /* Narrower than the sheet: a plain full-width card */
+  @media screen and (max-width: 8.9in) {
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0 var(--spacing-md) var(--spacing-xl); box-shadow: none; }
+    .band { margin: 0 calc(var(--spacing-md) * -1) var(--spacing-lg); height: var(--spacing-xl); }
+  }
+  @media screen and (max-width: 760px) {
+    #parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #details { grid-column: 1 / -1; }
+    .summary { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg); }
+    #totals { order: 1; }
+    #method { order: 2; }
+  }
+  /* Phones: each item stacks, its numbers on one line beneath it */
+  @media screen and (max-width: 560px) {
+    #paid { width: 100%; }
+    #parties { grid-template-columns: minmax(0, 1fr); }
+    .items, .items tbody, .items caption { display: block; }
+    .items thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .items tbody tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: var(--spacing-sm); padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .items td, .items td:first-child, .items td:last-child { padding: 0; border: 0; }
+    .items td.desc { grid-column: 1 / -1; padding-bottom: var(--spacing-xs); }
+    .items td.qty, .items td.unit { text-align: left; color: var(--color-on-surface-variant); }
+    .items td.qty::after { content: " \00D7"; }
+  }
+
+  /* Paper: one page, type a step down; the strip stays inside the margin */
+  @media print {
+    body { background: none; }
+    .sheet {
+      margin: 0;
+      min-height: calc(var(--page-height) - 0.02in);
+      padding: 0.6in 0.7in;
+      background: none;
+      box-shadow: none;
+      font: var(--type-body-sm);
+      font-size: max(var(--text-body-sm), 9pt);
+      letter-spacing: var(--tracking-body-sm);
+    }
+    .band { margin: 0 0 0.35in; height: 0.3in; border-radius: var(--radius-sm); }
+    a { color: inherit; text-decoration: none; }
+    .brand-logo { height: 1.75rem; margin-bottom: 0.4em; }
+    h1 { font: var(--type-headline-sm); }
+    .amount { font: var(--type-headline-sm); }
+    #paid { padding: 0.5em 0.8em; box-shadow: none; }
+    #parties { padding: 0.5em 0; gap: 0.8em; }
+    .items caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .items th, .items td { padding: 0.25em 0.5em; line-height: var(--leading-label-md); }
+    .item-name, .item-detail { display: inline; font: inherit; line-height: inherit; }
+    .item-detail::before { content: " · "; }
+    .summary { padding-top: 0.6em; gap: 1.4em; }
+    #notes { margin-top: 0.8em; padding-top: 0.5em; }
+    .thanks { margin-top: 0.6em; }
+    .totals th, .totals td { padding: 0.15em 0; font: inherit; }
+    .totals .zero th, .totals .zero td { font: var(--type-title-md); }
+    tr, #paid, #parties > div, #totals, #method, #notes li { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <span class="band" aria-hidden="true"></span>
+
+  <header id="receipt-header">
+    <div>
+      <span class="brand-logo" role="img" aria-label="Quince Street Pottery logo"></span>
+      <p class="seller-name">Quince Street Pottery</p>
+      <h1>Receipt R-2026-0418</h1>
+    </div>
+    <div id="paid">
+      <span class="label">Paid in full</span>
+      <span class="amount">$472.72</span>
+      <span>on December 14, 2026</span>
+      <span class="balance">Balance due: $0.00</span>
+    </div>
+  </header>
+
+  <section id="parties" aria-label="From, received from and receipt details">
+    <div id="seller">
+      <h2>From</h2>
+      <address>
+        <span class="party-name">Quince Street Pottery LLC</span><br>
+        62 Quince Street<br>
+        Asheville, NC 28801<br>
+        <a href="mailto:studio@example.com">studio@example.com</a><br>
+        (555) 010-0184
+      </address>
+    </div>
+    <div id="payer">
+      <h2>Received from</h2>
+      <address>
+        <span class="party-name">Inés Carvalho</span><br>
+        19 Hollyhock Lane<br>
+        Weaverville, NC 28787<br>
+        <a href="mailto:ines@example.com">ines@example.com</a>
+      </address>
+    </div>
+    <div id="details">
+      <h2>Receipt details</h2>
+      <dl>
+        <dt>Receipt number</dt><dd>R-2026-0418</dd>
+        <dt>Date paid</dt><dd>December 14, 2026</dd>
+        <dt>For invoice</dt><dd>INV-2026-112</dd>
+        <dt>Invoiced</dt><dd>December 1, 2026</dd>
+        <dt>Currency</dt><dd>US dollars (USD)</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="items" aria-label="Items paid for">
+    <table class="items">
+      <caption>What was paid for</caption>
+      <thead>
+        <tr>
+          <th scope="col">Description</th>
+          <th scope="col" class="num">Qty</th>
+          <th scope="col" class="num">Unit price</th>
+          <th scope="col" class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="desc"><span class="item-name">Wheel throwing for beginners</span><span class="item-detail">Eight Tuesday evenings from January 12, 2027</span></td>
+          <td class="num qty">1</td><td class="num unit">340.00</td><td class="num">340.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Stoneware clay, 25 lb bag <span class="tag">Taxable</span></span><span class="item-detail">Collected December 14</span></td>
+          <td class="num qty">2</td><td class="num unit">36.00</td><td class="num">72.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Beginner's tool kit <span class="tag">Taxable</span></span><span class="item-detail">Wire, sponge, two ribs and a needle tool</span></td>
+          <td class="num qty">1</td><td class="num unit">24.00</td><td class="num">24.00</td>
+        </tr>
+        <tr>
+          <td class="desc"><span class="item-name">Glaze firing</span><span class="item-detail">Pieces from the November open studio</span></td>
+          <td class="num qty">6</td><td class="num unit">5.00</td><td class="num">30.00</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="summary">
+    <section id="totals" aria-label="Totals">
+      <table class="totals">
+        <tbody>
+          <tr><th scope="row">Subtotal</th><td>466.00</td></tr>
+          <tr class="subtle"><th scope="row">Sales tax 7.00% on 96.00</th><td>6.72</td></tr>
+          <tr class="total"><th scope="row">Total</th><td>472.72</td></tr>
+          <tr class="subtle"><th scope="row">Paid December 14, card ending 4242</th><td>−472.72</td></tr>
+          <tr class="zero"><th scope="row">Balance due (USD)</th><td>0.00</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="method" aria-label="How it was paid">
+      <h2>How it was paid</h2>
+      <dl>
+        <dt>Method</dt><dd>Card ending 4242</dd>
+        <dt>Where</dt><dd>In person, at the studio</dd>
+        <dt>Taken by</dt><dd>Sun-hee Park</dd>
+      </dl>
+    </section>
+  </div>
+
+  <section id="notes" aria-label="Notes">
+    <h2>Notes</h2>
+    <ul>
+      <li>Sales tax applies to the clay and the tool kit only.</li>
+      <li>The course fee is refunded in full if you cancel by Tuesday, January 5, 2027, a week before the first class.</li>
+      <li>Questions about this receipt: <a href="mailto:studio@example.com">studio@example.com</a>.</li>
+    </ul>
+    <p class="thanks">Thank you, Inés. See you at the wheel on January 12.</p>
+  </section>
+
+</main>
+</body>
+</html>
