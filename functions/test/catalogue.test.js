@@ -99,6 +99,8 @@ test("every built-in template meets the bar", () => {
       const own = new Set([...style.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((x) => x[1]));
       const unknown = [...new Set([...style.matchAll(/var\((--[a-z0-9-]+)/g)].map((x) => x[1]))].filter((n) => !vocabulary.has(n) && !own.has(n));
       assert.deepEqual(unknown, [], `${where}: custom properties the vocabulary does not define`);
+      // A link left to the browser shows in its own blue, whatever the design says.
+      if (/<a\s/i.test(text)) assert.match(style, /(^|[\s,}])a\s*\{[^}]*color:\s*var\(--color-/m, `${where}: links are styled through the vocabulary`);
     } else {
       assert.ok(describePage("markdown", text), `${where}: a first paragraph saying whose review it serves`);
     }
