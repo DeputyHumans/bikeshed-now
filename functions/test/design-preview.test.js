@@ -109,7 +109,7 @@ test("the specimen opens on the brand ground with its pattern, the logo, the nam
   assert.match(rule(".hero h1"), /text-transform: var\(--display-case\)/);
   assert.match(rule(".mark"), /var\(--logo\)/);
   for (const p of ["--surface-raised", "--shadow-2", "--backdrop", "--motion-enter"]) assert.ok(rule(".card").includes(`var(${p})`), `the card reads ${p}`);
-  assert.match(rule(".card .figure"), /box-shadow: var\(--glow\)/);
+  assert.match(rule(".card .figure"), /text-shadow: var\(--glow\)/, "a glow lights the letters, as a template does, never a pill round them");
   // It runs nothing and names no colour of its own: every look is the design's.
   assert.doesNotMatch(s, /<script|\son[a-z]+=/i);
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|url\(/i);

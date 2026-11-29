@@ -89,7 +89,8 @@
     padding: var(--spacing-md) var(--spacing-lg);
     border-top: 3px solid var(--color-primary);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--pattern, none), var(--color-surface-variant);
+    /* No pattern under the figures a reader came for. */
+    background: var(--color-surface-variant);
     box-shadow: var(--shadow-1, none);
   }
   #at-a-glance h2 { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); text-transform: none; color: var(--color-on-surface-variant); }
@@ -163,9 +164,22 @@
     margin-top: var(--spacing-xl);
     padding: var(--spacing-lg);
     border-radius: var(--radius-md);
-    background: var(--pattern, none), var(--gradient-brand, var(--color-band));
+    position: relative;
+    isolation: isolate;
+    background: var(--gradient-brand, var(--color-band));
     color: var(--color-on-band);
     box-shadow: var(--shadow-2, none);
+  }
+  /* The design's pattern beside the words, faded out before it reaches them. */
+  #work-with-us::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--pattern, none);
+    -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 85%); mask-image: linear-gradient(100deg, transparent 0 45%, black 85%);
+    pointer-events: none;
   }
   #work-with-us h2 { color: var(--color-on-band); }
   #work-with-us a { color: var(--color-on-band); }

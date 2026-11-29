@@ -116,7 +116,19 @@
   #cover {
     justify-content: flex-end;
     border-left: 8px solid var(--color-primary);
-    background: var(--pattern, none), var(--surface-raised, var(--color-surface));
+    position: relative;
+    isolation: isolate;
+    background: var(--surface-raised, var(--color-surface));
+  }
+  /* The design's pattern beside the words, faded out before it reaches them. */
+  #cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--pattern, none);
+    -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 85%); mask-image: linear-gradient(100deg, transparent 0 45%, black 85%);
+    pointer-events: none;
   }
   #cover .brand-logo { margin-bottom: auto; }
   #metrics { gap: var(--spacing-sm); }
