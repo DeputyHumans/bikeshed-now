@@ -33,6 +33,8 @@
     box-shadow: var(--shadow-2, none);
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+    /* The sheet's width in its own type: a large or wide face gets fewer columns, not broken addresses. */
+    container-type: inline-size;
   }
 
   .label, h2, dt, th {
@@ -203,6 +205,11 @@
   /* Narrower than the sheet: a plain full-width card */
   @media screen and (max-width: 8.9in) {
     .sheet { width: auto; min-height: 0; margin: 0; padding: var(--spacing-lg) var(--spacing-md); box-shadow: none; }
+  }
+  /* Three columns hold a 16 px face. A larger body text needs the room: the two parties side by side, and the details under them. */
+  @container (max-width: 41em) {
+    #parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #details { grid-column: 1 / -1; }
   }
   @media screen and (max-width: 760px) {
     #parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
