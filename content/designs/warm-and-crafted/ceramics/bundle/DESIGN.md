@@ -225,7 +225,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people a small pottery studio makes for, reading a commission and its invoice, a class schedule or a letter about a firing, at a kitchen table with time to spare. In the first second they should feel the hush of a studio between firings; in the next, that every date, size and price is set down with care.
+**Purpose.** For the people a small pottery studio makes for, reading a commission and its invoice, a class schedule or a letter about a firing, at a kitchen table with time to spare. Before they read a word they should feel the hush of a studio between firings, and then find every date, size and price set down with care.
 
 **Temperament.** Density 1, tempo 1, motion 1. A page holds little and gives it room; the eye moves slowly, through small steps of size and wide margins; and the only motion is a section coming into focus once, as a glaze clears in the kiln.
 

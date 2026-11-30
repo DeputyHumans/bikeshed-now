@@ -223,7 +223,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people a discount warehouse wants through its doors this weekend, reading a sale flyer on a phone in the car park, a price list taped to the counter or the quote and invoice that follow a bargain. In the first second they should feel the shove of a shop window plastered with sale posters; in the next, that every price is plain and every total adds up.
+**Purpose.** For the people a discount warehouse wants through its doors this weekend, reading a sale flyer on a phone in the car park, a price list taped to the counter or the quote and invoice that follow a bargain. The page should land like a shop window plastered with sale posters, and still leave every price plain and every total adding up.
 
 **Temperament.** Density 3, tempo 3, motion 1. A page holds as many lines and prices as a flyer can carry; the eye is pushed hard, from capitals as fat as a signwriter paints them down to small, steady text; and the only motion is a price tag stuck on once.
 
