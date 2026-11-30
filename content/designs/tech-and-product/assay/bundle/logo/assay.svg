@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Assay's sample logo: a dose-response curve, a sigmoid above a short baseline with five readings on it stepping
+     from pale at the lowest dose to deep crystal violet at the highest. No letters, so it never contradicts the lab a document names. -->
+  <path d="M3.5 43.5H44.5" stroke="#1c1b24" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M3.5 36.5H15C19.5 36.5 20.5 30 24 24C27.5 18 28.5 11.5 33 11.5H44.5" fill="none" stroke="#1c1b24" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="6.5" cy="36.5" r="3.6" fill="#c9a6e6" stroke="#1c1b24" stroke-width="1.9"/><circle cx="15" cy="36.5" r="3.6" fill="#c9a6e6" stroke="#1c1b24" stroke-width="1.9"/><circle cx="24" cy="24" r="3.6" fill="#8a6cb4" stroke="#1c1b24" stroke-width="1.9"/><circle cx="33" cy="11.5" r="3.6" fill="#4f197d" stroke="#1c1b24" stroke-width="1.9"/><circle cx="41.5" cy="11.5" r="3.6" fill="#4f197d" stroke="#1c1b24" stroke-width="1.9"/>
+</svg>

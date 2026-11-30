@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Abbots Yard Legal",
+  "tagline": "Advice on leases, wills and small business disputes, in plain words.",
+  "headline": "Our advice on your lease, in plain terms",
+  "paragraph": "You asked whether the landlord can end your lease early. In short, not before March 31, 2028, unless you break one of its terms. This letter sets out why, what we suggest you do now, and what the next step would cost if the landlord writes to you again.",
+  "quote": "We would rather give you a short answer you can act on than a long one you have to file.",
+  "figure": "$2,340.00",
+  "figureLabel": "Fee note 2026-041, due in 30 days",
+  "cta": "Book a first consultation",
+  "items": [
+    { "label": "Advice on the lease, 4 hours at $310", "amount": "$1,240.00" },
+    { "label": "Letter to the landlord", "amount": "$480.00" },
+    { "label": "Brief to counsel, preparation", "amount": "$620.00" }
+  ],
+  "total": "$2,340.00"
+}

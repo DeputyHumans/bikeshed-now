@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Pink Tape's effects (SPEC §25):
+   - the calling card: two strands of flat pink tape knotted across the top-right corner of the paper hero and of every
+     cover, opaque and keylined so they hold at half strength (`--pattern`); brighter by night, on a dimmed rose cover;
+   - the desk under every sheet is laid paper, its chain lines faint, with two strands of pink tape crossing its top-right
+     corner as a brief is tied (`--gradient-surface`);
+   - covers are the dusty rose of the tape, faintly laid like a backsheet (`--gradient-brand`, `--gradient-accent`);
+   - a sheet on the desk by day casts a soft shade; by night nothing does;
+   - no ornament: on the paper hero the page draws its own rule under the title, in the mauve ink;
+   - no motion. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(38 32 31 / 0.06);
+  --shadow-2: 0 1px 2px rgb(38 32 31 / 0.07), 0 10px 26px -14px rgb(38 32 31 / 0.22);
+  --shadow-3: 0 2px 4px rgb(38 32 31 / 0.08), 0 22px 44px -20px rgb(38 32 31 / 0.26);
+
+  /* A cover is the tape's dusty rose, laid like a backsheet: faint chain lines across it; by night the same rose, dimmed */
+  --gradient-brand:
+    repeating-linear-gradient(90deg, rgb(80 24 44 / 0) 0 71px, rgb(80 24 44 / 0.1) 71px 72px),
+    linear-gradient(175deg, #a45a70, #98526a);
+  --gradient-accent:
+    repeating-linear-gradient(90deg, rgb(80 24 44 / 0) 0 71px, rgb(80 24 44 / 0.1) 71px 72px),
+    linear-gradient(185deg, #a45a70, #96506a);
+  /* The desk: laid paper with its chain lines every 72 px, and two strands of pink tape crossing its top-right corner,
+     as a brief is tied, each opaque with a deep rose keyline */
+  --gradient-surface:
+    linear-gradient(225deg, transparent 0 96px, #5e2238 96px 99px, #f0bfcc 99px 129px, #5e2238 129px 132px, transparent 132px),
+    linear-gradient(200deg, transparent 0 170px, #5e2238 170px 173px, #e9b3c2 173px 201px, #5e2238 201px 204px, transparent 204px),
+    repeating-linear-gradient(90deg, rgb(120 96 80 / 0) 0 71px, rgb(120 96 80 / 0.08) 71px 72px),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  --surface-raised: #fbf7ef;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/pink-tape.svg");
+  --logo-dark: url("graphics/pink-tape-dark.svg");
+  --logo-on-primary: url("graphics/pink-tape-on-primary.svg");
+  --pattern: url("graphics/tape-knot.svg");
+  --ornament: none;
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px rgb(239 230 225 / 0.08);
+    --shadow-3: 0 0 0 1px rgb(239 230 225 / 0.12);
+
+    --gradient-brand:
+      repeating-linear-gradient(90deg, rgb(20 6 12 / 0) 0 71px, rgb(20 6 12 / 0.14) 71px 72px),
+      linear-gradient(175deg, #6c384a, #5f2f40);
+    --gradient-accent:
+      repeating-linear-gradient(90deg, rgb(20 6 12 / 0) 0 71px, rgb(20 6 12 / 0.14) 71px 72px),
+      linear-gradient(185deg, #6c384a, #5c2d3e);
+    --gradient-surface:
+      linear-gradient(225deg, transparent 0 96px, #3a1220 96px 99px, #c9849a 99px 129px, #3a1220 129px 132px, transparent 132px),
+      linear-gradient(200deg, transparent 0 170px, #3a1220 170px 173px, #b8738a 173px 201px, #3a1220 201px 204px, transparent 204px),
+      repeating-linear-gradient(90deg, rgb(239 230 225 / 0) 0 71px, rgb(239 230 225 / 0.04) 71px 72px),
+      linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: #22130e;
+
+    --logo: url("graphics/pink-tape-dark.svg");
+    --logo-on-primary: url("graphics/pink-tape-dark.svg");
+    --pattern: url("graphics/tape-knot-dark.svg");
+  }
+}

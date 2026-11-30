@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Assay Display and Text, renamed subsets of Geologica and Be Vietnam Pro. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Assay Display";
+  src: url("assay-display.woff2") format("woff2");
+  font-weight: 500 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Assay Text";
+  src: url("assay-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Assay Text";
+  src: url("assay-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Assay Text";
+  src: url("assay-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Guilloche's sample logo: a Breguet hand in blued steel, a blade from a round pivot with a hollow moon past its middle,
+     a needle beyond and a short counterweight tail. No letters, so it never contradicts the business a document names. -->
+  <g fill="#3b5984">
+    <path d="M17.32 41.17L24.30 26.06L20.74 24.25L12.68 38.83ZM29.63 15.75L34.50 1.50L25.89 13.86ZM16.96 40.99L12.41 48.22L9.91 46.95L13.04 39.01Z"/>
+    <path fill-rule="evenodd" d="M31.74 19.98A6.6 6.6 0 1 0 18.54 19.98A6.6 6.6 0 1 0 31.74 19.98ZM27.74 19.98A2.6 2.6 0 1 1 22.54 19.98A2.6 2.6 0 1 1 27.74 19.98Z"/>
+    <circle cx="15.00" cy="40.00" r="4.4"/>
+  </g>
+</svg>

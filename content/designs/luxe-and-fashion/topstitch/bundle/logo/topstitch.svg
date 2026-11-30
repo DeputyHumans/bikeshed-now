@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Topstitch's sample logo: a brown-paper pattern piece for the front of a jeans leg, its crotch curving out to the fork, a single-headed grainline
+     in indigo and two notches. No letters, so it never contradicts the workshop a document names. -->
+  <path d="M14 3H29L29.6 8.5Q30.6 15.6 40 17L32 45.5H16Z" fill="#d2aa78" stroke="#6b4a2a" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M22.5 40V10M20.4 13L22.5 9.8L24.6 13" fill="none" stroke="#2d3e77" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15.1 27.4L18.6 28.6L15.3 30.6ZM35.8 31.4L32.4 31.4L34.6 34.4Z" fill="#6b4a2a"/>
+</svg>

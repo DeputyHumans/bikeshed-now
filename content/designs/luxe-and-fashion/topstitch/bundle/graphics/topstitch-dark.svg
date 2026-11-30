@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Topstitch's sample logo for a dark ground and the night band: the kraft piece with a pale edge, so its shape reads on dark. -->
+  <path d="M14 3H29L29.6 8.5Q30.6 15.6 40 17L32 45.5H16Z" fill="#c9a271" stroke="#f0dcc0" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M22.5 40V10M20.4 13L22.5 9.8L24.6 13" fill="none" stroke="#16213a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15.1 27.4L18.6 28.6L15.3 30.6ZM35.8 31.4L32.4 31.4L34.6 34.4Z" fill="#f0dcc0"/>
+</svg>

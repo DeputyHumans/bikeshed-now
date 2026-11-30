@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Guilloche's pattern: the railway minute track of a dial's chapter ring, a quarter of it centred on the tile's top-right
+     corner, in opaque dial ink: rails 5 px wide, a 4 px tick every minute and an 8 x 40 px baton every five, with the
+     dial's hour batons inside it, 90 to 140 px from the corner. It lies within x 1360 to 1600 and y 0 to 240, so it
+     reaches no cover's title or lede. -->
+  <g fill="none" stroke="#1f120c" stroke-linecap="butt">
+    <path d="M1400 0A200 200 0 0 0 1600 200M1360 0A240 240 0 0 0 1600 240" stroke-width="5"/>
+    <path d="M1401.1 20.9L1361.3 25.1M1404.4 41.6L1365.2 49.9M1409.8 61.8L1371.7 74.2M1417.3 81.3L1380.7 97.6M1438.2 117.6L1405.8 141.1M1451.4 133.8L1421.6 160.6M1466.2 148.6L1439.4 178.4M1482.4 161.8L1458.9 194.2M1518.7 182.7L1502.4 219.3M1538.2 190.2L1525.8 228.3M1558.4 195.6L1550.1 234.8M1579.1 198.9L1574.9 238.7" stroke-width="4"/>
+    <path d="M1400.0 0.0L1360.0 0.0M1426.8 100.0L1392.2 120.0M1500.0 173.2L1480.0 207.8M1600.0 200.0L1600.0 240.0" stroke-width="8"/>
+    <path d="M1510.0 0.0L1460.0 0.0M1522.1 45.0L1478.8 70.0M1555.0 77.9L1530.0 121.2M1600.0 90.0L1600.0 140.0" stroke-width="12"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Pink Tape's sample logo for a dark ground and the night band: the backsheet drawn in pale ink. -->
+  <g transform="rotate(-12 24 24)">
+    <path d="M32 3.5H16.5V44.5H32" fill="#2a1c18" stroke="#efe6e1" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M32 3V45" stroke="#efe6e1" stroke-width="4.6" stroke-linecap="round"/>
+    <path d="M20.5 10.5H28M20.5 15H26M20.5 19.5H28" stroke="#efe6e1" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

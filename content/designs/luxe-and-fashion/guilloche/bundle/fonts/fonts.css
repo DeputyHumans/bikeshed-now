@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Guilloche Display and Text, renamed subsets of Libre Bodoni and Alegreya Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Guilloche Display";
+  src: url("guilloche-display.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Guilloche Text";
+  src: url("guilloche-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Guilloche Text";
+  src: url("guilloche-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Guilloche Text";
+  src: url("guilloche-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}

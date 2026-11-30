@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Wexcombe Choral Society",
+  "tagline": "An amateur choir of sixty voices, rehearsing on Tuesday evenings.",
+  "headline": "Spring term rehearsals, from first read to concert",
+  "paragraph": "We rehearse on Tuesdays from 7:30 pm to 9:30 pm in St Anne's hall, from January 13 to the concert on March 28. Scores are on hire from the music library: collect yours at the first rehearsal and return it on the night of the concert, pencil marks rubbed out.",
+  "quote": "Bring a pencil to every rehearsal, and rub your marks out before the score goes back.",
+  "figure": "$185.00",
+  "figureLabel": "Spring subscription, due January 13",
+  "cta": "Pay the spring subscription",
+  "items": [
+    { "label": "Spring subscription, full member", "amount": "$150.00" },
+    { "label": "Score hire, one term", "amount": "$20.00" },
+    { "label": "Rehearsal with the orchestra", "amount": "$15.00" }
+  ],
+  "total": "$185.00"
+}

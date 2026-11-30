@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Topstitch's pattern: a yoke seam across a cover's top-right corner, its fold a 24 px band of raw indigo at 0.6 with an
+     opaque 6 px crease, and two rows of opaque copper topstitching, 6 px with 20/12 dashes. It enters at the top edge from
+     x 1140 and leaves the right edge by y 120, so it never runs under a title or the figure card. -->
+  <g fill="none">
+    <path d="M1140 4C1300 36 1450 60 1604 76" stroke="#16213a" stroke-width="24" stroke-opacity="0.6"/>
+    <path d="M1140 -6C1300 26 1450 50 1604 66" stroke="#16213a" stroke-width="6"/>
+    <path d="M1140 26C1300 58 1450 82 1604 98M1140 42C1300 74 1450 98 1604 114" stroke="#d0914f" stroke-width="6" stroke-dasharray="20 12"/>
+  </g>
+</svg>

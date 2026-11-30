@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Kettle Creek Denim Works",
+  "tagline": "Jeans cut to your measurements, and repairs for the pairs you already wear.",
+  "headline": "Cut to your measurements, sewn in copper thread",
+  "paragraph": "We measure you once, cut a paper pattern that is yours alone, and sew the first pair in 14 oz selvedge denim. At the second fitting we pin the hem with your own shoes on. The pattern stays on our wall, so the next pair needs no first fitting.",
+  "quote": "Bring the shoes you will wear with them, so we can set the hem.",
+  "figure": "$468.00",
+  "figureLabel": "Balance due on collection, June 6",
+  "cta": "Book a first fitting",
+  "items": [
+    { "label": "Made-to-measure jeans, 14 oz selvedge", "amount": "$380.00" },
+    { "label": "Chain-stitched hem", "amount": "$28.00" },
+    { "label": "Repair, knee darned from inside", "amount": "$60.00" }
+  ],
+  "total": "$468.00"
+}

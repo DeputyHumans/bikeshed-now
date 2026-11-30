@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Topstitch Display and Text, renamed subsets of Anybody and Libre Franklin. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Topstitch Display";
+  src: url("topstitch-display.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Topstitch Text";
+  src: url("topstitch-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Topstitch Text";
+  src: url("topstitch-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

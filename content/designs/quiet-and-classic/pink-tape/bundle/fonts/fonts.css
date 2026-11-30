@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Pink Tape Display and Text, renamed subsets of Libre Baskerville and EB Garamond. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Pink Tape Display";
+  src: url("pink-tape-display.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Pink Tape Text";
+  src: url("pink-tape-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Pink Tape Text";
+  src: url("pink-tape-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

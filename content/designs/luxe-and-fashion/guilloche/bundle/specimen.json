@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Pellow & Vane",
+  "tagline": "Servicing, restoration and timing for mechanical watches.",
+  "headline": "Serviced, regulated and timed in five positions",
+  "paragraph": "Every watch is taken down to its last screw, cleaned, oiled and put back together on the bench. Then it spends three days on the timing machine, dial up, dial down and crown in three positions, and its daily rate goes on the certificate in the box.",
+  "quote": "A rate is the average the timing machine gave us, never a number rounded to please.",
+  "figure": "$1,045.00",
+  "figureLabel": "Due on collection, May 9",
+  "cta": "Request a service quotation",
+  "items": [
+    { "label": "Full service, automatic calibre", "amount": "$650.00" },
+    { "label": "Mainspring, replaced", "amount": "$95.00" },
+    { "label": "Sapphire crystal and gasket", "amount": "$180.00" },
+    { "label": "Timing certificate, five positions", "amount": "$120.00" }
+  ],
+  "total": "$1,045.00"
+}

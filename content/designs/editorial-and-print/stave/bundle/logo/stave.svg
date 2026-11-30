@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Stave's sample logo: the winged end-repeat sign of an engraved score, two dots, a thin bar and a thick bar with a
+     curved wing at each end, in umber ink.
+     No letters, so it never contradicts the society a document names. -->
+  <g fill="#572000">
+    <circle cx="13" cy="19.6" r="3.6"/>
+    <circle cx="13" cy="28.4" r="3.6"/>
+    <rect x="21" y="9" width="3.2" height="30"/>
+    <rect x="28.6" y="9" width="8.6" height="30"/>
+    <path d="M28.6 9.2C28.8 4.6 33 1.8 40.6 1.6L40 4.4C35 4.8 33 6.6 32.6 9.2Z"/>
+    <path d="M28.6 38.8C28.8 43.4 33 46.2 40.6 46.4L40 43.6C35 43.2 33 41.4 32.6 38.8Z"/>
+  </g>
+</svg>

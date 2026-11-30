@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Stave's pattern: one engraved stave of five hairlines across a cover's top-right corner, a bass clef at its head and
+     a short phrase of notes with a bar line, in gilt with a dark keyline, so it reads on music paper and on the plum band,
+     like the stamping on a score's cover. Drawn a quarter larger than its
+     coordinates about the clef, it lies from x 1150 and above y 110, fading in from the left, so it never runs under a title. -->
+  <defs>
+    <linearGradient id="fade" x1="1150" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="1600" height="1600">
+      <rect x="0" y="0" width="1600" height="1600" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <g mask="url(#m)" opacity="1">
+   <g transform="translate(1205 0) scale(1.25) translate(-1205 0)">
+    <path d="M1186 12H1600M1186 28H1600M1186 44H1600M1186 60H1600M1186 76H1600" stroke="#6e5020" stroke-width="5.6" stroke-opacity="0.65" fill="none"/>
+    <path d="M1186 12H1600M1186 28H1600M1186 44H1600M1186 60H1600M1186 76H1600" stroke="#dfbd78" stroke-width="3.6" fill="none"/>
+    <g fill="#e6c584" stroke="#6e5020" stroke-width="1.3" stroke-linejoin="round"><g transform="translate(1214.5 28.5) scale(1.333) translate(-1214.5 -36.5)"><path d="M1210 33C1211 22 1223 19 1232 23C1243 28 1243 45 1235 55C1228 64 1217 70 1205 75L1204 72.6C1216 67 1227 59 1232 48C1237 36 1232 26 1224 26C1218 26 1215 29 1216 33Z"/><circle cx="1214.5" cy="36.5" r="5.4"/><circle cx="1249" cy="30" r="2.9"/><circle cx="1249" cy="42" r="2.9"/></g><ellipse cx="1300" cy="60" rx="6.2" ry="4.2" transform="rotate(-22 1300 60)"/><rect x="1304.0" y="20" width="2.6" height="39"/><ellipse cx="1340" cy="52" rx="6.2" ry="4.2" transform="rotate(-22 1340 52)"/><rect x="1344.0" y="12" width="2.6" height="39"/><ellipse cx="1380" cy="44" rx="6.2" ry="4.2" transform="rotate(-22 1380 44)"/><rect x="1373.4" y="45" width="2.6" height="39"/><ellipse cx="1418" cy="36" rx="6.2" ry="4.2" transform="rotate(-22 1418 36)"/><rect x="1411.4" y="37" width="2.6" height="39"/><ellipse cx="1500" cy="28" rx="6.2" ry="4.2" transform="rotate(-22 1500 28)"/><rect x="1493.4" y="29" width="2.6" height="39"/><ellipse cx="1538" cy="36" rx="6.2" ry="4.2" transform="rotate(-22 1538 36)"/><rect x="1531.4" y="37" width="2.6" height="39"/><ellipse cx="1576" cy="44" rx="6.2" ry="4.2" transform="rotate(-22 1576 44)"/><rect x="1569.4" y="45" width="2.6" height="39"/><rect x="1458" y="12" width="3" height="64"/></g>
+   </g>
+  </g>
+</svg>

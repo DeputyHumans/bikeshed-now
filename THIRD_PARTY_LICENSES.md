@@ -123,6 +123,16 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Dot Matrix | Bikeshed Dot Matrix Mono (400–600) | Azeret Mono, version 1.002 | © 2021 The Azeret Project Authors | none |
 | Mid-Century | Bikeshed Mid-Century Display (400) | Fjalla One, version 1.002 | © 2012 The Fjalla One Project Authors | none |
 | Mid-Century | Bikeshed Mid-Century Text (roman, italic; 400–700) | Josefin Sans, version 2.001 | © 2010 The Josefin Sans Project Authors | "Josefin Sans" |
+| Guilloché | Bikeshed Guilloche Display (400–700) | Libre Bodoni, version 2.005 | © 2012 The Libre Bodoni Project Authors | none |
+| Guilloché | Bikeshed Guilloche Text (roman, italic; 400, 700) | Alegreya Sans, version 2.004 | © 2013 The Alegreya Sans Project Authors | none |
+| Topstitch | Bikeshed Topstitch Display (600–800) | Anybody, version 1.114 | © 2020 The Anybody Project Authors | none |
+| Topstitch | Bikeshed Topstitch Text (roman, italic; 400–700) | Libre Franklin, version 3.000 | © 2020 The Libre Franklin Project Authors | none |
+| Pink Tape | Bikeshed Pink Tape Display (400–700) | Libre Baskerville, version 2.005 | © 2012 The Libre Baskerville Project Authors | "Libre Baskerville" |
+| Pink Tape | Bikeshed Pink Tape Text (roman, italic; 400–700) | EB Garamond, version 1.003 | © 2017 The EB Garamond Project Authors | none |
+| Assay | Bikeshed Assay Display (500–700) | Geologica, version 1.010 | © 2020 The Geologisk Project Authors | none |
+| Assay | Bikeshed Assay Text (roman, italic; 400, 700) | Be Vietnam Pro, version 1.002 | © 2021 The Be Vietnam Pro Project Authors | none |
+| Stave | Bikeshed Stave Display (400) | Sorts Mill Goudy, version 3.101 | © 2010, Barry Schwartz | none |
+| Stave | Bikeshed Stave Text (roman, italic; 400, 700) | Cardo, version 1.0451 | © 2002-2011, David J. Perry | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

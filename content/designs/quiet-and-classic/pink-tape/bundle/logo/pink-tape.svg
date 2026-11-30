@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+     Pink Tape's sample logo: a brief folded lengthwise into a long, narrow packet at a slight tilt, its fold one heavier
+     long edge and its endorsement three short strokes across the top third. No letters, so it never contradicts the practice a document names. -->
+  <g transform="rotate(-12 24 24)">
+    <path d="M32 3.5H16.5V44.5H32" fill="#fbf6ec" stroke="#3a2d2b" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M32 3V45" stroke="#3a2d2b" stroke-width="4.6" stroke-linecap="round"/>
+    <path d="M20.5 10.5H28M20.5 15H26M20.5 19.5H28" stroke="#3a2d2b" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Stave's effects (SPEC §25):
+   - the calling card: manuscript paper. The desk under every sheet and slide is ruled in staves, groups of five hairlines
+     with a wide gap between groups (`--gradient-surface`); one engraved stave with a bass clef and a short phrase sits
+     high in the top-right corner of the paper hero and of every cover, in gilt (`--pattern`);
+   - covers are choir-robe plum, a shade deeper toward the foot (`--gradient-brand`, `--gradient-accent`);
+   - paper shadows by day, hairlines by night; no ornament, no glow;
+   - one slow fade as a section arrives. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(34 27 32 / 0.06);
+  --shadow-2: 0 1px 2px rgb(34 27 32 / 0.07), 0 12px 28px -16px rgb(34 27 32 / 0.22);
+  --shadow-3: 0 2px 4px rgb(34 27 32 / 0.08), 0 22px 44px -20px rgb(34 27 32 / 0.26);
+
+  /* A cover is the plum of a choir's robes, deepening a little toward its hem */
+  --gradient-brand: linear-gradient(172deg, #7a4166, #6a3658);
+  --gradient-accent: linear-gradient(188deg, #7a4166, #6a3658);
+  /* Manuscript paper: staves of five hairlines 8 px apart, then a gap of 71 px, ruled down the whole desk */
+  --gradient-surface:
+    repeating-linear-gradient(180deg, transparent 0 40px, rgb(87 40 10 / 0.16) 40px 41px, transparent 41px 48px, rgb(87 40 10 / 0.16) 48px 49px, transparent 49px 56px, rgb(87 40 10 / 0.16) 56px 57px, transparent 57px 64px, rgb(87 40 10 / 0.16) 64px 65px, transparent 65px 72px, rgb(87 40 10 / 0.16) 72px 73px, transparent 73px 104px),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  --surface-raised: #f8f6f2;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/stave.svg");
+  --logo-dark: url("graphics/stave-dark.svg");
+  --logo-on-primary: url("graphics/stave-on-primary.svg");
+  --pattern: url("graphics/stave-clef.svg");
+  --ornament: none;
+
+  --motion-enter: bs-stave-fade 420ms cubic-bezier(0.25, 0.6, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px rgb(239 230 234 / 0.08);
+    --shadow-3: 0 0 0 1px rgb(239 230 234 / 0.12);
+
+    --gradient-brand: linear-gradient(172deg, #522548, #431d3a);
+    --gradient-accent: linear-gradient(188deg, #522548, #431d3a);
+    --gradient-surface:
+      repeating-linear-gradient(180deg, transparent 0 40px, rgb(239 230 234 / 0.08) 40px 41px, transparent 41px 48px, rgb(239 230 234 / 0.08) 48px 49px, transparent 49px 56px, rgb(239 230 234 / 0.08) 56px 57px, transparent 57px 64px, rgb(239 230 234 / 0.08) 64px 65px, transparent 65px 72px, rgb(239 230 234 / 0.08) 72px 73px, transparent 73px 104px),
+      linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: #23121d;
+
+    --logo: url("graphics/stave-dark.svg");
+    --logo-on-primary: url("graphics/stave-dark.svg");
+    --pattern: url("graphics/stave-clef-dark.svg");
+  }
+}
+
+/* A section arrives the way a choir comes in after a rest: a slow fade, nothing else */
+@keyframes bs-stave-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

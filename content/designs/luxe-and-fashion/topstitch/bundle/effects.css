@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Topstitch's effects (SPEC §25):
+   - every rule is a seam: dashed, 2 px, so table rows, a letterhead's rule, a total and a card's edge read as copper
+     topstitching on the cloth (`--rule-style`, `--rule-weight`, with copper in the outline colour);
+   - every cover is washed indigo, its twill faintly drawn, with the white selvedge edge and its red thread down the
+     cover's right edge (`--gradient-brand`, `--gradient-accent`); by night the same in raw indigo;
+   - a yoke seam with twin copper stitching across a cover's top-right corner, opaque so it holds at half strength (`--pattern`);
+   - the desk under every sheet is the workshop's ecru with the selvedge down its right side (`--gradient-surface`);
+   - a card is separated by its stitched edge alone, so there are no shadows; no ornament, no glow;
+   - one short fade as a section arrives. */
+
+:root {
+  /* One edge to a card: its stitched seam. No shadow at all. */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+
+  --rule-weight: 2px;
+  --rule-style: dashed;
+  --display-case: none;
+
+  /* A cover is the cloth: washed indigo, its twill a faint diagonal, darker toward its edges, with the selvedge's white
+     edge and red thread along the right */
+  --gradient-brand:
+    linear-gradient(270deg, #f6f3ec 0 4px, #c3322b 4px 7px, #f6f3ec 7px 14px, #2f466f 14px 16px, transparent 16px),
+    repeating-linear-gradient(117deg, rgb(20 30 58 / 0) 0 3px, rgb(20 30 58 / 0.11) 3px 4px),
+    radial-gradient(120% 110% at 32% 40%, rgb(20 30 58 / 0) 40%, rgb(20 30 58 / 0.22) 100%),
+    linear-gradient(#5272a6, #5272a6);
+  /* A social card: the same cloth, its selvedge along the right */
+  --gradient-accent:
+    linear-gradient(270deg, #f6f3ec 0 4px, #c3322b 4px 7px, #f6f3ec 7px 14px, #2f466f 14px 16px, transparent 16px),
+    repeating-linear-gradient(117deg, rgb(20 30 58 / 0) 0 3px, rgb(20 30 58 / 0.11) 3px 4px),
+    radial-gradient(120% 110% at 40% 30%, rgb(20 30 58 / 0) 40%, rgb(20 30 58 / 0.22) 100%),
+    linear-gradient(#5272a6, #5272a6);
+  /* The cutting table: unbleached ecru, with the selvedge edge of a bolt of cloth laid down its right side */
+  --gradient-surface:
+    linear-gradient(270deg, #4a6798 0 28px, #2f466f 28px 30px, #f6f3ec 30px 34px, #c3322b 34px 37px, #f6f3ec 37px 44px, #2f466f 44px 46px, transparent 46px),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  --surface-raised: #fbf7f0;
+
+  --logo: url("logo/topstitch.svg");
+  --logo-dark: url("graphics/topstitch-dark.svg");
+  --logo-on-primary: url("graphics/topstitch-on-primary.svg");
+  --pattern: url("graphics/yoke-seam.svg");
+  --ornament: none;
+
+  --motion-enter: bs-cloth-in 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the cloth is raw indigo, the selvedge still white with its red thread */
+    --gradient-brand:
+      linear-gradient(270deg, #e9e5dc 0 4px, #d4473d 4px 7px, #e9e5dc 7px 14px, #0f182c 14px 16px, transparent 16px),
+      repeating-linear-gradient(117deg, rgb(5 9 20 / 0) 0 3px, rgb(5 9 20 / 0.22) 3px 4px),
+      radial-gradient(120% 110% at 32% 40%, rgb(5 9 20 / 0) 40%, rgb(5 9 20 / 0.35) 100%),
+      linear-gradient(#1d2c4a, #1d2c4a);
+    --gradient-accent:
+      linear-gradient(270deg, #e9e5dc 0 4px, #d4473d 4px 7px, #e9e5dc 7px 14px, #0f182c 14px 16px, transparent 16px),
+      repeating-linear-gradient(117deg, rgb(5 9 20 / 0) 0 3px, rgb(5 9 20 / 0.22) 3px 4px),
+      radial-gradient(120% 110% at 40% 30%, rgb(5 9 20 / 0) 40%, rgb(5 9 20 / 0.35) 100%),
+      linear-gradient(#1d2c4a, #1d2c4a);
+    --gradient-surface:
+      linear-gradient(270deg, #1d2c4a 0 28px, #0f182c 28px 30px, #d9d4c9 30px 34px, #c93f36 34px 37px, #d9d4c9 37px 44px, #0f182c 44px 46px, transparent 46px),
+      linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: #131a2d;
+
+    --logo: url("graphics/topstitch-dark.svg");
+    --logo-on-primary: url("graphics/topstitch-dark.svg");
+    --pattern: url("graphics/yoke-seam-dark.svg");
+  }
+}
+
+/* A section arrives like cloth laid on the table: a short fade and a small settle */
+@keyframes bs-cloth-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
