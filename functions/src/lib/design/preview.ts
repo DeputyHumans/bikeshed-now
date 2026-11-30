@@ -5,7 +5,7 @@ import { typeKind } from "./facets";
 import { escapeAttr, escapeText } from "../html";
 import { renderMarkdownFragment } from "../markdown/render";
 import { COLOR_ROLES, type ColorRole, EFFECT_DEFAULTS, EFFECT_PROPERTIES, resolved, SPACES, RADII, TYPE_ROLES, wcagContrast, type Contrast } from "./vocabulary";
-import { logoFiles } from "./graphics";
+import { GRAPHICS_DIR, logoFiles } from "./graphics";
 import { splitFrontMatter } from "./voice";
 import type { CompiledDesign } from "./compile";
 import type { Specimen } from "./specimen";
@@ -326,12 +326,18 @@ export interface PreviewInput {
  * either whatever the reader's system prefers. Kept in a style of its own:
  * the page's stylesheet names no colour, and this one names only the
  * design's.
+ *
+ * The style sits in the page, so an image in it is addressed from the page:
+ * `_design/graphics/…`, where the stylesheet's own `graphics/…` means the
+ * same file. Copied as the stylesheet writes it, every logo, pattern and
+ * ornament answered 404 once a reader chose Light or Dark.
  */
 function schemeStyle(c: CompiledDesign): string {
   const v = c.vocabulary;
   if (!v) return "";
+  const fromPage = (val: string) => val.replace(/url\("graphics\//g, `url("${GRAPHICS_DIR}/`);
   const block = (colors: Record<ColorRole, string>, effects: Record<string, string>, scheme: "light" | "dark") =>
-    [`color-scheme: ${scheme}`, ...COLOR_ROLES.map((r) => `--color-${r}: ${color(colors[r])}`), ...Object.entries(effects).map(([k, val]) => `${k}: ${val}`)].join("; ");
+    [`color-scheme: ${scheme}`, ...COLOR_ROLES.map((r) => `--color-${r}: ${color(colors[r])}`), ...Object.entries(effects).map(([k, val]) => `${k}: ${fromPage(val)}`)].join("; ");
   const fx = v.effects;
   const light = block(v.colors.light, fx?.light ?? {}, "light");
   const dark = v.colors.dark ? block(v.colors.dark, { ...(fx?.light ?? {}), ...(fx?.dark ?? {}) }, "dark") : light;

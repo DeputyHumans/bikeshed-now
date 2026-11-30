@@ -232,7 +232,25 @@ test("a Light and Dark switch with no script: each scheme's colours from the des
   assert.match(schemes, /#scheme-light:checked ~ main \{ color-scheme: light; --color-primary: #1a4d8f;/);
   assert.match(schemes, /#scheme-dark:checked ~ main \{ color-scheme: dark; --color-primary: #[0-9a-f]{6};/);
   assert.doesNotMatch(schemes, /<|expression|@import/i, "colours and checked effects only");
-  for (const [, href] of schemes.matchAll(/url\("([^"]*)"\)/g)) assert.match(href, /^graphics\//, "an image only from the design's own graphics");
+});
+
+test("Light and Dark keep the design's images: each url in the switch's style names a file the design carries, addressed from the page", async () => {
+  // The style sits in the page, so a url in it resolves against the page's
+  // folder, not _design/: written as the stylesheet writes it, every logo,
+  // pattern and ornament answered 404 once a reader chose Light or Dark.
+  const { compiled, html } = await preview({
+    "logo/acme-white.svg": "<svg/>",
+    "graphics/rings.svg": "<svg/>",
+    "effects.css": ':root { --logo-on-primary: url("logo/acme-white.svg"); --pattern: url("graphics/rings.svg"); --ornament: url("logo/acme.svg"); }',
+  });
+  const schemes = /<style id="bshd-design-schemes">([\s\S]*?)<\/style>/.exec(html)[1];
+  const carried = new Set(compiled.output.map((f) => f.rel));
+  const urls = [...schemes.matchAll(/url\("([^"]*)"\)/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 6, `both schemes name the images: ${urls.length}`);
+  for (const href of urls) {
+    assert.match(href, /^_design\/graphics\//, "addressed from the page, into the design's own graphics");
+    assert.ok(carried.has(href), `${href} is a file the design carries`);
+  }
 });
 
 test("a design with an error says so under its specimen, and links to the checks", async () => {
