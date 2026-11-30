@@ -67,10 +67,13 @@ describe("PresenceBar", () => {
     });
   }
 
-  test("the eye after the chips switches comments and others' activity, pressed while they show", () => {
+  test("the eye before the people switches comments and cursors, pressed while they show", () => {
     const onToggleOthers = vi.fn();
-    const { rerender } = render(<PresenceBar peers={PEERS} following={null} onToggleFollow={() => {}} othersShown onToggleOthers={onToggleOthers} />);
+    const { container, rerender } = render(<PresenceBar peers={PEERS} following={null} onToggleFollow={() => {}} othersShown onToggleOthers={onToggleOthers} />);
     const eye = screen.getByRole("button", { name: "Show comments and cursors" });
+    // First in the bar, beside the first person: after them it sat past the
+    // idle "+N" slot and the folded chips' room, adrift in blank space.
+    expect(container.querySelector(".presence-bar")?.firstElementChild).toBe(eye);
     expect(eye.getAttribute("aria-pressed")).toBe("true");
     expect(eye.title).toBe("Hide comments and cursors");
     fireEvent.click(eye);

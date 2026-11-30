@@ -53,7 +53,7 @@ export function PresenceBar({
   onToggleFollow: (uid: string) => void;
   /**
    * Whether comments and others' activity are drawn over the document (SPEC
-   * §6, §16), switched by the eye after the chips. The ⋮ menu has the same
+   * §6, §16), switched by the eye before the chips. The ⋮ menu has the same
    * switch for a reader alone, when there are no chips to sit beside.
    */
   othersShown?: boolean;
@@ -111,6 +111,21 @@ export function PresenceBar({
 
   return (
     <div ref={barRef} className="presence-bar" role="group" aria-label="People here now">
+      {/* First, beside the first person. After the people it sat past the idle
+          "+N" slot and the folded chips' room, adrift in blank space; here
+          everything the bar keeps invisible is at its end. */}
+      {onToggleOthers ? (
+        <button
+          type="button"
+          className="presence-others"
+          aria-pressed={othersShown !== false}
+          aria-label="Show comments and cursors"
+          title={othersShown !== false ? "Hide comments and cursors" : "Show comments and cursors"}
+          onClick={onToggleOthers}
+        >
+          <Icon name={othersShown !== false ? "eye" : "eye-off"} size={14} />
+        </button>
+      ) : null}
       {peers.map((peer, index) => (
         <button
           key={peer.uid}
@@ -157,18 +172,6 @@ export function PresenceBar({
           </button>
         )}
       />
-      {onToggleOthers ? (
-        <button
-          type="button"
-          className="presence-others"
-          aria-pressed={othersShown !== false}
-          aria-label="Show comments and cursors"
-          title={othersShown !== false ? "Hide comments and cursors" : "Show comments and cursors"}
-          onClick={onToggleOthers}
-        >
-          <Icon name={othersShown !== false ? "eye" : "eye-off"} size={14} />
-        </button>
-      ) : null}
     </div>
   );
 }
