@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" width="48" height="32" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Nightglow's sample logo: an orbit, a three-quarter ring running from aurora green into teal, with a gold star in its gap, in the sky's own colours.
-       No letters, so it never contradicts a document's own name. Deep tones, for a light ground. -->
+       Nightglow's sample logo: a long, low horizon glowing from aurora green into teal, and the ornament's four-pointed
+       spark in star gold high above its far end. No letters, so it never contradicts a document's own name. For a light page. -->
   <defs>
-    <linearGradient id="ng-ring" x1="0" y1="0.6" x2="1" y2="0.2">
+    <linearGradient id="ng-arc" gradientUnits="userSpaceOnUse" x1="5" y1="22" x2="43" y2="22">
       <stop offset="0" stop-color="#1a7f51"/>
       <stop offset="1" stop-color="#017272"/>
     </linearGradient>
   </defs>
-  <path d="M24 10a16 16 0 1 0 16 16" fill="none" stroke="url(#ng-ring)" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="37.5" cy="10.5" r="4.5" fill="#93691f"/>
+  <path d="M5 27Q24 15 43 27" fill="none" stroke="url(#ng-arc)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M36 2q0 7 7 7q-7 0-7 7q0-7-7-7q7 0 7-7z" fill="#93691f"/>
 </svg>

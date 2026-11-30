@@ -26,7 +26,7 @@ glossary:
     use: "who it is for, by name: families, printmakers, anyone with a day pass"
     avoid: "everyone, art lovers of all kinds"
   call to action:
-    use: "Buy a day pass; Pay the pitch fee; Read the June 14 line-up"
+    use: "Buy a day pass; Pay the stage hire; Read the June 14 line-up"
     avoid: "Learn more, Click here, Don't miss out!"
 mechanics:
   case: "sentence case as typed; the design sets display headlines in capitals"
@@ -40,7 +40,7 @@ naming:
     - "Line-up"
     - "Getting here"
     - "Tickets"
-    - "Stalls"
+    - "Stages"
 negatives:
   no-unproven-claims:
     text: "never a headline number without the fact that proves it"
@@ -77,11 +77,11 @@ Broadside writes the headline a passer-by remembers and the line underneath that
 | context | before | after |
 |---|---|---|
 | a day with no events yet | Coming soon! | The June 20 line-up is announced on May 15. |
-| a stall list with no names | Stallholders TBA | Stalls are confirmed by May 1. |
+| a stage with no companies yet | Acts TBA | The barge stage line-up is confirmed by May 1. |
 
 ### A confirmation
 
 | context | before | after |
 |---|---|---|
 | a booking | You're in!!! | You're booked for Friday, June 12, 7 pm. Doors at 6:30. |
-| a stall paid | Welcome to the family! | Your pitch is paid. Set up from 8 am on June 12. |
+| a stage hire paid | Welcome to the family! | Your stage hire is paid. Get-in from 8 am on June 12. |

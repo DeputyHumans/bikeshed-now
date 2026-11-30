@@ -71,7 +71,7 @@ Silverpoint writes the way the card looks: little on the page, and every word wo
 | context | before | after |
 |---|---|---|
 | an estimate's first line | We are delighted to present our exclusive, white-glove offering. | This estimate covers resetting three stones in a new platinum band, for $2,480.00. |
-| a CV's summary | Results-driven, world-class executive with unparalleled expertise in luxury retail. | Fifteen years leading jewellery retail; most recently, managing director of a 40-store group through its sale. |
+| a valuation's opening | Your stunning, one-of-a-kind heirloom has been expertly assessed by our world-class team. | We examined the ring on March 18: a 0.62 ct centre diamond and two sapphires in an 18 ct gold mount. |
 
 ### An empty state
 

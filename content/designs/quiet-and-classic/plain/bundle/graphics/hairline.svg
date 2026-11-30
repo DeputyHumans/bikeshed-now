@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 22" width="320" height="22">
-  <!-- SPDX-License-Identifier: Apache-2.0
-       Plain's ornament: a hairline and nothing else, across the whole width at mid-height, in the light scheme's outline grey.
-       Over a title's slate line it makes a ruled sheet's first two lines; on a rule it falls on the rule and adds nothing. -->
-  <rect x="0" y="10.5" width="320" height="1" fill="#b8bec5"/>
-</svg>

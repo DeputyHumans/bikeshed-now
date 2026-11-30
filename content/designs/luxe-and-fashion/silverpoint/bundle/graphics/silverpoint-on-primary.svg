@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Silverpoint's sample logo in one colour, ivory, for the graphite satin of the light scheme. -->
-  <circle cx="24" cy="24" r="18.5" fill="none" stroke="#faf8f5" stroke-width="1.4"/>
-  <circle cx="24" cy="24" r="15" fill="none" stroke="#faf8f5" stroke-opacity="0.5" stroke-width="0.6"/>
-  <path d="M24 13.5L29.2 24L24 34.5L18.8 24Z" fill="#faf8f5"/>
+       Silverpoint's sample logo in one colour, ivory, for the graphite satin by day and by night. -->
+  <path d="M8 19L15 10L19.8 10L17.2 19ZM21.2 10L26.8 10L29 19L19 19ZM28.2 10L33 10L40 19L30.8 19Z" fill="#faf8f5"/>
+  <path d="M8 20.6L23.3 20.6L23.6 39ZM24.7 20.6L40 20.6L24.4 39Z" fill="#faf8f5"/>
 </svg>

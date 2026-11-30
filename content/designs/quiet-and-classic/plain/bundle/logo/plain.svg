@@ -1,13 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Plain's sample logo: a loose-leaf sheet, cut square, with its three punched holes and the margin line beside them,
-       the plainest working paper there is. No letters, so it never contradicts a document's own name.
-       Grey slate, for the page and its pale band. -->
-  <rect x="9" y="5" width="30" height="38" fill="none" stroke="#4a5269" stroke-width="2.4"/>
-  <path d="M22 5V43" fill="none" stroke="#4a5269" stroke-width="1.4"/>
+       Plain's sample logo: a sheet torn from a tear-off pad, seen square-on, its top edge the row of tabs left
+       where it tore along the perforation. No letters, so it never contradicts a document's own name.
+       Grey slate, for the page. -->
   <g fill="#4a5269">
-    <circle cx="15.5" cy="13" r="2.6"/>
-    <circle cx="15.5" cy="24" r="2.6"/>
-    <circle cx="15.5" cy="35" r="2.6"/>
+    <rect x="8" y="7.5" width="3.6" height="4.5"/><rect x="13.68" y="7.5" width="3.6" height="4.5"/><rect x="19.36" y="7.5" width="3.6" height="4.5"/><rect x="25.04" y="7.5" width="3.6" height="4.5"/><rect x="30.72" y="7.5" width="3.6" height="4.5"/><rect x="36.4" y="7.5" width="3.6" height="4.5"/>
   </g>
+  <path d="M9.25 12V42.75H38.75V12" fill="none" stroke="#4a5269" stroke-width="2.5"/>
 </svg>

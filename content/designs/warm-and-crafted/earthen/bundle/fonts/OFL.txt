@@ -9,10 +9,10 @@ Bikeshed Earthen Display
     License  : SIL Open Font License, Version 1.1 (reproduced in full below)
     Reserved Font Name : none
     Changes  : subset to Basic Latin, Latin-1 Supplement, Latin Extended-A
-               and common punctuation and currency; the Regular static face only, keeping the
-               lining and proportional figure features but not the tabular ones; renamed.
+               and common punctuation and currency; the Regular static face only; lining figures made
+               the default, with the old-style ones kept for whoever asks; no tabular figures; renamed.
     Rebuild  : PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 \
-               python3 tools/build-font.py "YoungSerif-Regular.ttf" --family "Bikeshed Earthen Display" --features lnum,pnum --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/warm-and-crafted/earthen/bundle/fonts/earthen-display.woff2
+               python3 tools/build-font.py "YoungSerif-Regular.ttf" --family "Bikeshed Earthen Display" --freeze lnum --features onum,pnum --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/warm-and-crafted/earthen/bundle/fonts/earthen-display.woff2
 
 Bikeshed Earthen Text
     Upstream : Rosario 1.201, Copyright 2019 The Rosario Project Authors
@@ -23,11 +23,11 @@ Bikeshed Earthen Text
     License  : SIL Open Font License, Version 1.1 (reproduced in full below)
     Reserved Font Name : none
     Changes  : subset to Basic Latin, Latin-1 Supplement, Latin Extended-A
-               and common punctuation and currency; weight restricted to 400-700, roman and italic,
-               keeping the lining, proportional and tabular figure features; renamed.
+               and common punctuation and currency; weight restricted to 400-700, roman and italic;
+               lining figures made the default, keeping the old-style, tabular and slashed-zero features; renamed.
     Rebuild  : PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 \
-               python3 tools/build-font.py "Rosario[wght].ttf" --family "Bikeshed Earthen Text" --weight 400-700 --features tnum,lnum,pnum,zero --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/warm-and-crafted/earthen/bundle/fonts/earthen-text.woff2
-               python3 tools/build-font.py "Rosario-Italic[wght].ttf" --family "Bikeshed Earthen Text" --style Italic --weight 400-700 --features tnum,lnum,pnum,zero --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/warm-and-crafted/earthen/bundle/fonts/earthen-text-italic.woff2
+               python3 tools/build-font.py "Rosario[wght].ttf" --family "Bikeshed Earthen Text" --weight 400-700 --freeze lnum --features tnum,onum,pnum,zero --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/warm-and-crafted/earthen/bundle/fonts/earthen-text.woff2
+               python3 tools/build-font.py "Rosario-Italic[wght].ttf" --family "Bikeshed Earthen Text" --style Italic --weight 400-700 --freeze lnum --features tnum,onum,pnum,zero --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/warm-and-crafted/earthen/bundle/fonts/earthen-text-italic.woff2
 
 The rename is deliberate. Subsetting and restricting an axis are modifications,
 and a modified version may not carry an upstream Reserved Font Name. Where none

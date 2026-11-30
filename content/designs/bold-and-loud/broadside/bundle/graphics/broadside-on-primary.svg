@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Broadside's sample logo in one colour, white, for the red and cobalt blocks of the light scheme. -->
-  <rect x="5" y="17" width="26" height="26" fill="#ffffff" fill-opacity="0.55"/>
-  <circle cx="30" cy="18" r="13" fill="#ffffff"/>
+       Broadside's sample logo in one solid ink, white, for the red band by day and by night: the posted bill and its peeling corner,
+       parted by a hair of the band. -->
+  <path d="M9 8L21 8L39 16L39 44L9 44Z" fill="#ffffff"/>
+  <path d="M21.7 6.5L39.7 14.5L42 2Z" fill="#ffffff"/>
 </svg>

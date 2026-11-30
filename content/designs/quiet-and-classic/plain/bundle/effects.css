@@ -1,24 +1,26 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Plain's effects: a 1 px hairline and nothing else, as a rule, at the foot of a cover and as the
-   section break; covers on paper, not on a slab of colour; a loose-leaf sheet for its mark; no shadow,
-   no pattern, no motion and no fonts (SPEC §25). */
+   Plain's effects (SPEC §25):
+   - the calling card: the perforation of a tear-off pad. Every rule, edge and table row is a 1 px dotted line;
+     under a title and in a section break the ornament is the perforation itself, thirty 4 px holes, 240 px long,
+     in the slate;
+   - a cover is the pad's slate backing board, with a row of 4 px perforations on an 8 px pitch 8 px above its
+     foot: a band layer with a 4 px gap in it, over a row of holes in the band's ink, over the band;
+   - a sheet torn from the pad for its mark; no shadow, no pattern, no motion and no fonts. */
 
 :root {
-  /* A cover is a sheet of the raised paper with a slate hairline along its foot, never a slab of colour */
-  --gradient-brand: linear-gradient(0deg, var(--color-primary) 0 1px, var(--color-band) 1px);
-  --gradient-accent: linear-gradient(0deg, var(--color-primary) 0 1px, var(--color-band) 1px);
+  --gradient-brand: linear-gradient(0deg, var(--color-band) 0 8px, transparent 8px 12px, var(--color-band) 12px), repeating-linear-gradient(90deg, var(--color-on-band) 0 4px, transparent 4px 8px), linear-gradient(var(--color-band), var(--color-band));
+  --gradient-accent: linear-gradient(0deg, var(--color-band) 0 8px, transparent 8px 12px, var(--color-band) 12px), repeating-linear-gradient(90deg, var(--color-on-band) 0 4px, transparent 4px 8px), linear-gradient(var(--color-band), var(--color-band));
 
-  /* The calling card: every division is one hairline, so nothing casts a shadow or rings a card */
   --shadow-1: none;
   --shadow-2: none;
   --rule-weight: 1px;
-  --rule-style: solid;
+  --rule-style: dotted;
   --display-case: none;
 
   --logo: url("logo/plain.svg");
   --logo-dark: url("graphics/plain-dark.svg");
-  --logo-on-primary: url("logo/plain.svg");
-  --ornament: url("graphics/hairline.svg");
+  --logo-on-primary: url("graphics/plain-on-primary.svg");
+  --ornament: url("graphics/perforation.svg");
 
   --motion-enter: none;
   --motion-ambient: none;
@@ -27,7 +29,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --logo: url("graphics/plain-dark.svg");
-    --logo-on-primary: url("graphics/plain-dark.svg");
-    --ornament: url("graphics/hairline-dark.svg");
+    --ornament: url("graphics/perforation-dark.svg");
   }
 }

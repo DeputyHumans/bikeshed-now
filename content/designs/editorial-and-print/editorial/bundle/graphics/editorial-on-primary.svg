@@ -1,7 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 10 40 28" width="40" height="28" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Editorial's sample logo in paper, for the oxblood opener by day and by night. -->
-  <path d="M24 24H6a18 18 0 0 0 18 18z" fill="#fbf6f0"/>
-  <path d="M24 24h18A18 18 0 0 0 24 6z" fill="#fbf6f0" fill-opacity="0.72"/>
-  <circle cx="13" cy="13" r="4" fill="#fbf6f0" fill-opacity="0.85"/>
+       Editorial's sample logo on the oxblood opener, by day and by night: a paper title label laid on the binding,
+       its fillet and fleuron printed in oxblood. -->
+  <path d="M10 11H38A5 5 0 0 0 43 16V32A5 5 0 0 0 38 37H10A5 5 0 0 0 5 32V16A5 5 0 0 0 10 11Z" fill="#fbf6f0"/>
+  <path d="M12.07 13.5H35.93A7.5 7.5 0 0 0 40.5 18.07V29.93A7.5 7.5 0 0 0 35.93 34.5H12.07A7.5 7.5 0 0 0 7.5 29.93V18.07A7.5 7.5 0 0 0 12.07 13.5Z" fill="none" stroke="#7b242e" stroke-width="1.2"/>
+  <g fill="#7b242e">
+    <ellipse cx="24" cy="19.6" rx="1.7" ry="3.2"/>
+    <ellipse cx="24" cy="28.4" rx="1.7" ry="3.2"/>
+    <ellipse cx="19.6" cy="24" rx="3.2" ry="1.7"/>
+    <ellipse cx="28.4" cy="24" rx="3.2" ry="1.7"/>
+    <g transform="rotate(45 24 24)">
+      <ellipse cx="24" cy="20.4" rx="1.1" ry="2.2"/>
+      <ellipse cx="24" cy="27.6" rx="1.1" ry="2.2"/>
+      <ellipse cx="20.4" cy="24" rx="2.2" ry="1.1"/>
+      <ellipse cx="27.6" cy="24" rx="2.2" ry="1.1"/>
+    </g>
+    <circle cx="24" cy="24" r="1.5"/>
+    <circle cx="13.5" cy="24" r="1.1"/>
+    <circle cx="34.5" cy="24" r="1.1"/>
+  </g>
 </svg>

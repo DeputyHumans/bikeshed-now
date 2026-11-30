@@ -1,16 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Silverpoint's effects: a double silver hairline as the only edge of a card or sheet, graphite satin with
-   one band of light, a sheen that crosses it once and stops, a lozenge rule, the mark in each form, and a slow unveil (SPEC §25). */
+   Silverpoint's effects: the engraved double rule under a title, a head and a total, graphite satin with
+   one band of light to the right of the words, a silverpoint sketch of a ring in the corner, the mark in each form, and a slow unveil (SPEC §25). */
 
 :root {
-  /* No shade at all. A small element keeps its own edge; a card or a sheet is framed by two silver
-     hairlines with a hair of the paper between them, drawn as rings, so the frame is its one edge */
+  /* No shade and no frame: a sheet is told from its backdrop by tone, a card by its one hairline */
   --shadow-1: none;
-  --shadow-2: 0 0 0 1px var(--color-outline), 0 0 0 3px var(--color-surface), 0 0 0 4px var(--color-outline);
+  --shadow-2: none;
   --shadow-3: none;
 
-  /* Graphite satin: one hue's own range, dark at the edges and lit across the middle, as polished metal is */
-  --gradient-brand: linear-gradient(115deg, #26272b 0%, var(--color-primary) 38%, #5a5d63 50%, var(--color-primary) 62%, #26272b 100%);
+  /* Graphite satin: one hue's own range, dark where a cover's words sit and lit towards its right edge, as polished metal is */
+  --gradient-brand: linear-gradient(115deg, #26272b 0%, var(--color-primary) 70%, #5a5d63 80%, var(--color-primary) 90%, #26272b 100%);
   --gradient-accent: linear-gradient(180deg, #26272b 0%, var(--color-primary) 100%);
   --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
@@ -25,23 +24,25 @@
   --logo: url("logo/silverpoint.svg");
   --logo-on-primary: url("graphics/silverpoint-on-primary.svg");
   --logo-dark: url("graphics/silverpoint-dark.svg");
-  --pattern: url("graphics/sheen.svg");
-  --ornament: url("graphics/lozenge-rule.svg");
+  /* The design's own drawing: a solitaire ring sketched in silverpoint, grey lines heightened in white, in the corner */
+  --pattern: url("graphics/ring-sketch.svg");
+  /* The calling card: the engraved pair, thick over thin, under a title, as it is under a head and above a total */
+  --ornament: url("graphics/engraved-rule.svg");
 
   --motion-enter: bs-unveil 600ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
-  /* The shimmer: the sheen crosses the satin once, after the unveil, and is still within three seconds */
-  --motion-ambient: bs-shimmer 2400ms cubic-bezier(0.4, 0, 0.2, 1) 600ms 1 both;
+  --motion-ambient: none;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* By night the satin stays graphite, deeper, lit by a lamp across the middle, and the ivory sits on it */
-    --gradient-brand: linear-gradient(115deg, #1d1e22 0%, #2b2d32 38%, #45484e 50%, #2b2d32 62%, #1d1e22 100%);
+    /* By night the satin stays graphite, lit more softly towards its right edge, and the ivory sits on it */
+    --gradient-brand: linear-gradient(115deg, #26282d 0%, #33353b 70%, #4d5057 80%, #33353b 90%, #26282d 100%);
     --gradient-accent: linear-gradient(180deg, #1d1e22 0%, #34363c 100%);
     /* The backdrop is the night ground itself, so a sheet or a slide on it is lifted by lightness */
     --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
     --surface-raised: var(--color-surface-variant);
     --logo: url("graphics/silverpoint-dark.svg");
+    --ornament: url("graphics/engraved-rule-dark.svg");
   }
 }
 
@@ -49,10 +50,4 @@
 @keyframes bs-unveil {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
-}
-
-/* One pass of light: the sheen moves one tile, so it ends exactly where it rests */
-@keyframes bs-shimmer {
-  from { background-position: -720px 0; }
-  to { background-position: 0 0; }
 }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Accessible's pattern: a drawing pin leaning into the top-right corner, holding the notice up, light blue with a cream outline, for the night sheet and the dark page.
+       The rest of the tile is empty, so nothing ever sits under words. -->
+  <g transform="translate(1506 14) rotate(28 30 46)" stroke="#f1eee6" stroke-width="3.5" stroke-linejoin="round">
+    <path d="M30 55V86" stroke="#f1eee6" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M20 16L24 44H36L40 16Z" fill="#7f98d6"/>
+    <rect x="9" y="42" width="42" height="13" rx="6.5" fill="#b4c5ff"/>
+    <rect x="6" y="2" width="48" height="16" rx="8" fill="#b4c5ff"/>
+  </g>
+</svg>

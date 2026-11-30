@@ -1,11 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Plain's sample logo in the dark scheme's light slate, for the dark page and the dark band. -->
-  <rect x="9" y="5" width="30" height="38" fill="none" stroke="#abb7d5" stroke-width="2.4"/>
-  <path d="M22 5V43" fill="none" stroke="#abb7d5" stroke-width="1.4"/>
-  <g fill="#abb7d5">
-    <circle cx="15.5" cy="13" r="2.6"/>
-    <circle cx="15.5" cy="24" r="2.6"/>
-    <circle cx="15.5" cy="35" r="2.6"/>
+       Plain's sample logo in the dark scheme's mid slate, for the dark page. -->
+  <g fill="#8d99b4">
+    <rect x="8" y="7.5" width="3.6" height="4.5"/><rect x="13.68" y="7.5" width="3.6" height="4.5"/><rect x="19.36" y="7.5" width="3.6" height="4.5"/><rect x="25.04" y="7.5" width="3.6" height="4.5"/><rect x="30.72" y="7.5" width="3.6" height="4.5"/><rect x="36.4" y="7.5" width="3.6" height="4.5"/>
   </g>
+  <path d="M9.25 12V42.75H38.75V12" fill="none" stroke="#8d99b4" stroke-width="2.5"/>
 </svg>

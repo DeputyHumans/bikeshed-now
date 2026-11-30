@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 24" width="240" height="24">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Nightglow's ornament: a shooting star, a four-pointed spark trailing a long tapering tail of light behind it.
+       Drawn in two tones so it reads on every ground: a deep green edge that holds on the pale page, and a bright core
+       and a near-white spark that glow on the night page and the night sky. -->
+  <defs>
+    <linearGradient id="ng-edge" gradientUnits="userSpaceOnUse" x1="4" y1="12" x2="206" y2="12">
+      <stop offset="0" stop-color="#00634c" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#00634c" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#00634c"/>
+    </linearGradient>
+    <linearGradient id="ng-core" gradientUnits="userSpaceOnUse" x1="10" y1="12" x2="206" y2="12">
+      <stop offset="0" stop-color="#8ff0c4" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#8ff0c4" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#b9f7dc"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 17.6L207 8.8V14.6Z" fill="url(#ng-edge)"/>
+  <path d="M10 17.1L207 10.4V13Z" fill="url(#ng-core)"/>
+  <path d="M218 2.5q0 9 9 9q-9 0-9 9q0-9-9-9q9 0 9-9z" fill="#eef6ff" stroke="#00634c" stroke-width="1.3" stroke-linejoin="round"/>
+</svg>

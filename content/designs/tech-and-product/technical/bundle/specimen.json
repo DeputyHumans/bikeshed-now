@@ -1,16 +1,16 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Northbank Systems",
-  "tagline": "Architecture reviews and on-call runbooks for small engineering teams.",
+  "tagline": "Architecture reviews and design docs for small engineering teams.",
   "headline": "Design doc: move invoice exports to a queue",
   "paragraph": "Exports run inside the web request today, so a 40,000-row export holds a worker for up to 90 seconds. This doc proposes a queue with two workers, a retry limit of 15 minutes and an email when the file is ready. Review closes December 4 at 17:00 UTC.",
   "quote": "If the export takes longer than the request, the request is the wrong place for it.",
   "figure": "$4,860.00",
-  "figureLabel": "Invoice NB-0412, due January 8",
+  "figureLabel": "NB-0412, due January 8",
   "cta": "Book a design review",
   "items": [
     { "label": "Architecture review, 2 days", "amount": "$2,400.00" },
-    { "label": "Runbook rewrite, 12 hours at $145", "amount": "$1,740.00" },
+    { "label": "Decision records, 12 hours at $145", "amount": "$1,740.00" },
     { "label": "Load test, 40,000-row export", "amount": "$480.00" },
     { "label": "Report and walkthrough", "amount": "$240.00" }
   ],

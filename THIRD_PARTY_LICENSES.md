@@ -21,7 +21,7 @@ The rename is deliberate. Subsetting and restricting an axis are modifications, 
 
 ### content/designs/*/*/bundle/fonts/*.woff2 — the built-in designs' fonts
 
-Derivatives of upstream faces under the **SIL Open Font License 1.1**, each taken from the google/fonts repository at commit `5026800714d07231937d92eb4cceabf06e05d74e`, subset to Basic Latin, Latin-1 Supplement, Latin Extended-A and common punctuation and currency, restricted to the weights its design uses, and renamed. The Bikeshed design ships a byte-for-byte copy of Bikeshed Sans, above, and its italic (400–700), a derivative of Inter, version 4.001, © 2016 The Inter Project Authors, with no Reserved Font Name, renamed Bikeshed Sans.
+Derivatives of upstream faces under the **SIL Open Font License 1.1**, each taken from the google/fonts repository at commit `5026800714d07231937d92eb4cceabf06e05d74e`, subset to Basic Latin, Latin-1 Supplement, Latin Extended-A and common punctuation and currency, restricted to the weights its design uses, and renamed. The Bikeshed design ships Bikeshed Sans, above, and its italic (400–700), a derivative of Inter, version 4.001, © 2016 The Inter Project Authors, with no Reserved Font Name, renamed Bikeshed Sans; in both, the hyphen and the minus, and the forms that stand in for them, are taken out of the tabular figures, so an id keeps a hyphen of its own width.
 
 | Design | Shipped as | Derivative of | Upstream copyright | Reserved Font Name |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Broadside | Bikeshed Broadside Text (roman, italic; 400–700) | Archivo, version 2.001 | © 2020 The Archivo Project Authors | none |
 | Earthen | Bikeshed Earthen Display (400) | Young Serif, version 3.003 | © 2023 The Young Serif Project Authors | none |
 | Earthen | Bikeshed Earthen Text (roman, italic; 400–700) | Rosario, version 1.201 | © 2019 The Rosario Project Authors | none |
-| Silverpoint | Bikeshed Silverpoint Display (roman 500–600, italic 500) | Cormorant Garamond, version 4.001 | © 2015 The Cormorant Project Authors | none |
+| Silverpoint | Bikeshed Silverpoint Display (roman 500–700, italic 500) | Cormorant Garamond, version 4.001 | © 2015 The Cormorant Project Authors | none |
 | Silverpoint | Bikeshed Silverpoint Text (roman, italic; 400–600) | Jost, version 3.710 | © 2020 The Jost Project Authors | none |
 | Ledgerline | Bikeshed Ledgerline Display (400, 600) | Spectral, version 2.005 | © 2017 The Spectral Project Authors | none |
 | Ledgerline | Bikeshed Ledgerline Text (roman, italic; 400–700) | Public Sans, version 2.001 | © 2015 The Public Sans Project Authors | none |

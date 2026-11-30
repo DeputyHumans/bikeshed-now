@@ -34,7 +34,7 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 | D-42 to D-44 | `--motion-enter` and `--motion-ambient`, and the end frame of every `@keyframes` |
 | D-45 | the three logo properties |
 | D-53 to D-56 | the words a reader sees: `specimen.json`, and each template's page without its head, styles, scripts and code |
-| D-08 | across all designs: no shared display and text pair, no two closer than 0.08 in OKLab on primary plus ground, no repeated calling card |
+| D-08 | across all designs: no shared display and text pair, no two closer than 0.08 in OKLab on primary plus ground by day or by night, no two bands closer than 0.05, no repeated calling card |
 
 `tools/design-quality.test.mjs` breaks each rule once against a fixture that keeps them all, and holds that every id the check cites is defined in the rules, with each Never labelled as one.
 

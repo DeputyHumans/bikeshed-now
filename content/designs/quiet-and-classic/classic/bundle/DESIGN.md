@@ -16,7 +16,7 @@ colors:
   on-surface-variant: "#5f6873"
   outline: "#d3dae3"
   error: "#a3261c"
-  band: "#152235"
+  band: "#021c49"
   on-band: "#ffffff"
   dark:
     primary: "#a1b9de"
@@ -31,7 +31,7 @@ colors:
     on-surface-variant: "#aab3bf"
     outline: "#333a44"
     error: "#f4a497"
-    band: "#1b2a43"
+    band: "#021c49"
     on-band: "#e8ebef"
 typography:
   display-lg:
@@ -222,7 +222,7 @@ components:
 
 **Stance.** Quiet: navy only in the name, the section labels and one fine rule; everything else is ink on paper.
 
-**Calling card.** A navy hairline under the name: twice `--rule-weight`, 1.5 px of navy below the name on a CV or a letterhead, the only colour a printed page carries beside the name itself. On a page that opens on its paper the hairline runs under the name with `--ornament` above it, a short navy rule with a dot at its centre.
+**Calling card.** The blind-embossed seal, the mark a careful sender presses into good paper: pressed over the top edge, at the right, of every cover, title slide, social card and the page's first screen, large and tone-on-tone, carried by `--pattern`; pressed as two rings into the desk beside an invoice or a CV, carried by `--gradient-surface`; and small at the head of every letterhead and invoice, carried by `--logo`. A fine navy hairline under the name, and the same hairline in light navy across a cover's foot, support it.
 
 Classic is a well-made CV on good paper. It takes its look from the things it is printed beside: an engraved letterhead, a bound report, a certificate in a frame. A sturdy, open serif sets the name and the headings; a clear, slightly grotesque sans sets everything that is read; the paper is a near-white with the faintest cool tint, and the one colour is a deep navy, used as a printer would use a second ink.
 
@@ -230,7 +230,7 @@ Two faces share the page. Bikeshed Classic Serif, a renamed subset of Charis SIL
 
 It is set for print first, as fixed Letter sheets with their margins built in, and the screen shows the same sheets. Use it for a CV, a cover letter, a reference, a formal letter, a certificate or a one-page summary that goes into a pack of papers. For dense technical material or for decks, Technical and Bikeshed suit better.
 
-What is real and what is a stand-in: nothing here is a person's own material. The sample logo, a blank embossed seal with a scalloped edge and no letters, is a placeholder that most CVs leave out and a firm's letter replaces with its own mark; Imogen Hale and her figures are made up.
+What is real and what is a stand-in: nothing here is a person's own material. The sample logo and the cover's seal, a blind-embossed seal with a scalloped rim, a pressed quatrefoil and no letters, is a placeholder that most CVs leave out and a firm's letter replaces with its own mark; Imogen Hale and her figures are made up.
 
 ## Colors
 
@@ -245,9 +245,9 @@ Colour is used as a printer would use a second ink: rarely, and so that the page
 - **Surface-variant `#eceff5` and on-surface-variant `#5f6873`:** a pale panel for an aside on screen; dates, places, captions and the page footer.
 - **Outline `#d3dae3`:** the fine rules between sections and rows.
 - **Error `#a3261c`:** an error on screen. A printed CV has none.
-- **Band `#152235` and on-band, white:** the ground behind a cover or a letterhead's band, a deep navy-ink (`#152235` into `#101b2b`), darker than the accent so that navy in type still stands out against it.
+- **Band, navy ink `#021c49`, and on-band, white:** the ground behind a cover or a letterhead's band, drawn from `#0a2a63` into `#021c49`, darker than the accent so that navy in type still stands out against it, with the light navy hairline `#a1b9de` 9 px above its foot.
 
-In the dark scheme the paper becomes `#14171c`, the ink `#e8ebef`, the navy lightens to `#a1b9de` so links stay legible, and a sheet or a card is lifted a step to `#1b1f26` instead of throwing a shadow, with panels and table heads a step further at `#242a32`. The band stays deep by night, a navy-ink a step above the page (`#1f2f4b` into `#18263d`) with light type, so a cover is never the brightest thing in a dim room. Printing always uses the light scheme.
+In the dark scheme the paper becomes `#14171c`, the ink `#e8ebef`, the navy lightens to `#a1b9de` so links stay legible, and a sheet or a card is lifted a step to `#1b1f26` instead of throwing a shadow, with panels and table heads a step further at `#242a32`. The band is the same navy ink by night, with its light navy hairline and light type, so a cover is never the brightest thing in a dim room. Printing always uses the light scheme.
 
 | Pair | Light | Dark |
 |---|---|---|
@@ -257,7 +257,7 @@ In the dark scheme the paper becomes `#14171c`, the ink `#e8ebef`, the navy ligh
 | on-primary on primary | 12.4:1 | 9.0:1 |
 | on-secondary on secondary | 4.7:1 | 5.4:1 |
 | error on surface | 7.0:1 | 9.1:1 |
-| on-band on band | 16.0:1 | 12.0:1 |
+| on-band on band | 16.6:1 | 13.9:1 |
 
 **Charts** are rare in a CV and common in a summary pack. They take, in order: navy `#1a3363`, steel `#5c769b`, deep teal `#2b6460`, then the grey `#5f6873` and bronze `#7e5c2a`, each at 3.7:1 or more on the paper. Navy, teal and steel step from dark to light (OKLCH lightness 0.33, 0.46 and 0.56) as well as in hue, so they stay apart as bars side by side and in a black-and-white print; label each series directly. By night they step the other way round the light navy: steel `#758eb1`, light navy `#a1b9de`, pale teal `#b3e3dc`. Quantities use a ramp of the navy from `#eceff5` to `#1a3363`.
 
@@ -287,7 +287,7 @@ On paper, none: shadows and tints cost ink and look like a template in a reader'
 
 Corners are nearly square, because printed matter is: sm 2 px, md 3 px, lg 4 px, and full only for a small round marker. Rules are fine: 0.75 px (`--rule-weight`) in the outline colour between sections, and twice that, 1.5 px, in navy under the name.
 
-The **ornament** is a short navy rule with a dot at its centre, as an engraver sets one under a name, for the break between a letter's body and its enclosures, or under a certificate's title; by night it is the light navy. Use it at most once a document.
+There is no **ornament**: a break between a letter's body and its enclosures is the fine rule and space, and the one line under a name is the navy hairline itself. The one large shape is the **seal**, pressed over a cover's top edge at its right (`--pattern`): a scalloped rim, fine radial ribs, a pressed ring and a quatrefoil, about 190 px across with only its lower half on the sheet, in light navy at 45 %, never under a word. Small, as the mark, it keeps only the rim and the quatrefoil.
 
 ## Motion & Micro-interaction
 
@@ -334,20 +334,22 @@ Classic writes as a careful professional writes to someone they respect. `VOICE.
 
 ## Decisions
 
-- The text face is Hanken Grotesk, renamed Bikeshed Classic Text, in place of Nunito Sans, because a CV's reader should meet a clear, slightly old-fashioned grotesque with real italics and tabular figures, not the round face many interfaces already use (D-21).
-- The display face stays Charis SIL, renamed Bikeshed Classic Serif, at 700 for the name and headings and 400 for the line beneath a role, because the Purpose is a page that looks like careful printing, and Charis was drawn for exactly that; the pair is new in the catalogue (D-08).
+- The text face is Hanken Grotesk, renamed Bikeshed Classic Text, because a CV's reader should meet a clear, slightly old-fashioned grotesque with real italics and tabular figures, not the round face many interfaces already use (D-21).
+- The display face is Charis SIL, renamed Bikeshed Classic Serif, at 700 for the name and headings and 400 for the line beneath a role, because the Purpose is a page that looks like careful printing, and Charis was drawn for exactly that; the pair is new in the catalogue (D-08).
 - The paper is a near-white with the faintest cool tint (`#f7f9fc`) and the ink a cool near-black, so the page does not glare on screen and still prints as plain white paper (D-13).
-- The accent is a deep navy (`#1a3363`), darker and a little more saturated than before, because a second ink should read as nearly black from across a desk and as navy up close; it also keeps Classic apart from Plain's slate and Accessible's blue.
-- The calling card is the navy hairline under the name, carried by `--rule-weight` at 0.75 px and doubled under the name by the templates, because a ruled letterhead is the oldest sign of care on paper and it survives a black-and-white printer.
-- `--gradient-brand` is a deep navy-ink band (`#152235` into `#101b2b`), one hue's own range, because a cover or a letterhead band needs a ground for white type and the Stance keeps the navy accent itself to type and rules.
-- `--gradient-accent`, a social card's ground, is the navy itself into the navy-ink, and a step lighter by night, because a card shared on its own may carry the one colour more fully than a page, and its light type must read on it in both schemes.
+- The accent is a deep navy (`#1a3363`), because a second ink should read as nearly black from across a desk and as navy up close.
+- The calling card is the blind-embossed seal, because a certificate's or a notary's seal pressed into the paper is the one device a CV or a formal letter can carry that no plain document does, and a blind emboss is quiet: it shows only as the light catches it. `--pattern` (`graphics/seal-emboss.svg`) centres it just above the top edge of a 1600 by 1000 tile, at x 1440 and y −12, about 190 px across, so its lower half shows as a seal pressed over the sheet's edge, the way a notary's seal is pressed over the edge of a page; it is light navy at 45 % (34 % by night), strong enough to survive the half strength a deck gives a pattern and a 400 px gallery thumbnail, so on the navy-ink band it reads as a seal pressed into the cover and on the light page as its faint impression. It reaches no lower than y 84 of the tile, so it stays above the first screen's figure card and clear of every title, and of the line above a title on a phone's slide.
+- The navy hairline under the name supports the seal, carried by `--rule-weight` at 0.75 px and doubled under the name by the templates, because a ruled letterhead is the oldest sign of care on paper and it survives a black-and-white printer.
+- `band` is navy ink `#021c49`, and `--gradient-brand` draws it from `#0a2a63`, one hue's own range, with a 1.5 px hairline of light navy `#a1b9de` 9 px above its foot, because a cover or a letterhead band needs a ground for white type, the Stance keeps the navy accent itself to type and rules, and the hairline carries the letterhead's rule onto a cover, beside the seal in its corner.
+- `--gradient-accent`, a social card's ground, is the same band with the same hairline, because a card shared on its own should read as the letterhead it came from.
 - `--shadow-1` to `--shadow-3` are ink-tinted paper shadows from one light above, on screen by day only, because a sheet on a desk is the picture the Purpose wants; print drops them.
-- `--ornament` is a short navy rule with a centred dot (`graphics/dot-rule.svg`, and a light navy twin by night), for the one break a letter or certificate needs, drawn mid-height so on a page's rule it sits on the rule. The open lozenge it replaced was another design's motif (D-08).
-- The sample logo is a blank embossed seal with a scalloped edge, because a certificate's seal is the subject's own material; the ring round a lozenge it replaced was another design's mark (D-45). The three logo properties name it in navy for the page, in white for the deep band in either scheme and in light navy for the dark page.
-- The secondary is steel `#5c769b`, a tint of the navy, rather than a slate nearly as dark as the navy itself, so navy, teal and steel can be told apart as bars side by side and in grey (D-19).
-- By night `--shadow-1` to `--shadow-3` are none, `--surface-raised` is the lifted `#1b1f26` and `--gradient-surface` the page colour, because a soft shadow on a dark ground reads as a heavy black smear and a raised sheet should be lighter than its desk (D-17).
-- By night `--gradient-brand` stays a deep navy-ink a step lighter than the page, and the band's mark stays white, because a cover that turns pale at night is the brightest thing in a dim room (D-17).
+- `--ornament` is `none`, because the page then draws its own rule under a name, at `--rule-weight` in the navy; a flourish beside it would only compete with the seal.
+- The sample logo is the same seal drawn for small sizes: the scalloped rim as its only outline round a quatrefoil that fills about 60 % of the disc, with the ribs and the ring left to the large pattern, so at 16 px and in a deck's footer it reads as a pressed seal and not as a ring round a dot, with nothing written inside, because the seal pressed into a certificate or a notary's letter is the subject's own material, and a blind emboss is how good paper carries one (D-45). The three logo properties name it in navy for the page, in white for the navy-ink band in either scheme and in light navy for the dark page.
+- The secondary is steel `#5c769b`, a tint of the navy, so navy, teal and steel can be told apart as bars side by side and in grey (D-19).
+- `--gradient-surface`, the desk a sheet lies on, carries the seal as two pressed rings beside the sheet's top-right corner, `#dde3ed` on the pale desk by day and `#20252d` on the page colour by night, each about 1.1:1, so an invoice or a CV shows the seal without a word sitting on it, and nothing on the sheet changes.
+- By night `--shadow-1` to `--shadow-3` are none, `--surface-raised` is the lifted `#1b1f26` and `--gradient-surface` the page colour with its rings, because a soft shadow on a dark ground reads as a heavy black smear and a raised sheet should be lighter than its desk (D-17).
+- By night the band stays navy ink, with its hairline and a white mark, because a cover that turns pale at night is the brightest thing in a dim room (D-17); its navy hue alone tells it from the near-black page.
 - No motion at all, `--motion-enter: none` and both durations 0 ms, because the Temperament's motion is 0 and a sheet of paper does not arrive.
-- The scale ratio is 1.2 from 16 px, because tempo 1 wants one large name and small, even steps after it; body moved from 15 px to 16 px so a printed CV reads at 10.5 pt.
+- The scale ratio is 1.2 from 16 px, because tempo 1 wants one large name and small, even steps after it; body is 16 px so a printed CV reads at 10.5 pt.
 - Rejected: an all-serif book page with old-style figures and a centred title, because dates and contact lines in a serif at small sizes print less clearly than in a grotesque, and a centred CV reads as a wedding invitation.
 - Rejected: a modern two-column CV on a coloured sidebar, because a block of colour costs toner, breaks the black-and-white test and is the shape of a hundred templates.

@@ -44,8 +44,11 @@ export const STANCES = Object.freeze(["quiet", "marked", "bold", "immersed"]);
 /** Most fonts one design may ship, in bytes (D-30). */
 export const FONT_BUDGET_BYTES = 160 * 1024;
 
-/** How far apart two designs' primary and ground must be, summed, in OKLab (D-08). */
+/** How far apart two designs' primary and ground must be, summed, in OKLab, by day and by night (D-08). */
 export const MIN_DESIGN_DISTANCE = 0.08;
+
+/** How far apart two designs' bands must be in OKLab (D-08): a cover is mostly its band, whatever its accent. */
+export const MIN_COVER_DISTANCE = 0.05;
 
 /** Ink and ground roles read against each other (D-67). */
 const CONTRAST_PAIRS = Object.freeze([
@@ -532,7 +535,8 @@ export function readerText(source, format) {
 /**
  * Findings across every built-in design (D-08): no two share a display and
  * text pair, no two are closer than MIN_DESIGN_DISTANCE on primary plus
- * ground, and no two have the same calling card. Each design is {name, design, ofl}.
+ * ground by day or by night, no two bands are closer than MIN_COVER_DISTANCE,
+ * and no two have the same calling card. Each design is {name, design, ofl}.
  */
 export function checkDistinct(designs) {
   const findings = [];
@@ -543,7 +547,9 @@ export function checkDistinct(designs) {
       const fam = firstFamily(fm.typography[role]?.fontFamily);
       return up.get(fam) ?? fam;
     };
-    return { name: d.name, pair: `${face("display-lg")} + ${face("body-md")}`, primary: fm.colors.primary, surface: fm.colors.surface, card: (readBlocks(d.design).callingCard ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() };
+    // By night the compiler keeps a scheme's missing colours from the day, and a missing ground is its own default.
+    const night = { primary: fm.dark.primary ?? fm.colors.primary, surface: fm.dark.surface ?? "#121218" };
+    return { name: d.name, pair: `${face("display-lg")} + ${face("body-md")}`, primary: fm.colors.primary, surface: fm.colors.surface, night, band: fm.colors.band ?? fm.colors.primary, card: (readBlocks(d.design).callingCard ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() };
   });
   for (let i = 0; i < read.length; i++) {
     for (let j = i + 1; j < read.length; j++) {
@@ -552,6 +558,10 @@ export function checkDistinct(designs) {
       if (a.pair === c.pair) findings.push({ rule: "D-08", message: `${a.name} and ${c.name} share their type pair, ${a.pair}` });
       const d = deltaOk(a.primary, c.primary) + deltaOk(a.surface, c.surface);
       if (d < MIN_DESIGN_DISTANCE) findings.push({ rule: "D-08", message: `${a.name} and ${c.name} are ${d.toFixed(3)} apart on primary and ground, under ${MIN_DESIGN_DISTANCE}` });
+      const n = deltaOk(a.night.primary, c.night.primary) + deltaOk(a.night.surface, c.night.surface);
+      if (n < MIN_DESIGN_DISTANCE) findings.push({ rule: "D-08", message: `${a.name} and ${c.name} are ${n.toFixed(3)} apart on primary and ground by night, under ${MIN_DESIGN_DISTANCE}` });
+      const b = deltaOk(a.band, c.band);
+      if (b < MIN_COVER_DISTANCE) findings.push({ rule: "D-08", message: `${a.name} and ${c.name} have bands ${b.toFixed(3)} apart, under ${MIN_COVER_DISTANCE}: their covers read as one` });
       if (a.card && a.card === c.card) findings.push({ rule: "D-08", message: `${a.name} and ${c.name} have the same calling card` });
     }
   }

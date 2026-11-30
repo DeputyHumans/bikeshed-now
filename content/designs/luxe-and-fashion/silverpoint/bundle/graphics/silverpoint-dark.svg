@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Silverpoint's sample logo for the dark ground: the ring and the lozenge in light silver. -->
-  <circle cx="24" cy="24" r="18.5" fill="none" stroke="#c1c4c9" stroke-width="1.4"/>
-  <circle cx="24" cy="24" r="15" fill="none" stroke="#6a6d74" stroke-width="0.6"/>
-  <path d="M24 13.5L29.2 24L24 34.5L18.8 24Z" fill="#c1c4c9"/>
+       Silverpoint's sample logo for the dark ground: the crown in light silver and the pavilion in mid silver. -->
+  <path d="M8 19L15 10L19.8 10L17.2 19ZM21.2 10L26.8 10L29 19L19 19ZM28.2 10L33 10L40 19L30.8 19Z" fill="#cbced3"/>
+  <path d="M8 20.6L23.3 20.6L23.6 39ZM24.7 20.6L40 20.6L24.4 39Z" fill="#8c8f96"/>
 </svg>

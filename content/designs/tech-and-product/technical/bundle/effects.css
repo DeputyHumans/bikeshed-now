@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Technical's effects: small, crisp shadows on screen only, a blueprint ground, the faint grid of engineering graph paper,
-   a scale rule under a title, and a set square. Nothing moves (SPEC §25). */
+   Technical's effects: small, crisp shadows on screen only, an engineering-blue cover, the measure of graph paper on the desk
+   under every sheet and in the corner of every cover, a scale rule under a section title, and a set square. Nothing moves (SPEC §25). */
 
 :root {
   /* One light from above, ink-tinted, gone in print */
@@ -8,11 +8,15 @@
   --shadow-2: 0 1px 2px rgb(18 28 36 / 0.06), 0 8px 20px -10px rgb(18 28 36 / 0.2);
   --shadow-3: 0 2px 4px rgb(18 28 36 / 0.08), 0 16px 32px -14px rgb(18 28 36 / 0.26);
 
-  /* Blueprint: engineering blue a shade deeper than the accent, with the grid laid over it */
-  --gradient-brand: linear-gradient(135deg, #005f8c, #004d73);
+  /* The cover: an engineering blue a step clearer than the accent, with graph paper in its top corner */
+  --gradient-brand: linear-gradient(135deg, #0177aa, #016896);
   /* A social card or second band: the slate of a drawing's title block */
   --gradient-accent: linear-gradient(135deg, #1c2833, #141d26);
-  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  /* The desk under every sheet and slide: graph paper, a hairline every 8 px and a firmer line every 40, faint, on screen only */
+  --gradient-surface:
+    repeating-linear-gradient(0deg, rgb(108 187 230 / 0.2) 0 1px, transparent 1px 8px, rgb(108 187 230 / 0.1) 8px 9px, transparent 9px 16px, rgb(108 187 230 / 0.1) 16px 17px, transparent 17px 24px, rgb(108 187 230 / 0.1) 24px 25px, transparent 25px 32px, rgb(108 187 230 / 0.1) 32px 33px, transparent 33px 40px),
+    repeating-linear-gradient(90deg, rgb(108 187 230 / 0.2) 0 1px, transparent 1px 8px, rgb(108 187 230 / 0.1) 8px 9px, transparent 9px 16px, rgb(108 187 230 / 0.1) 16px 17px, transparent 17px 24px, rgb(108 187 230 / 0.1) 24px 25px, transparent 25px 32px, rgb(108 187 230 / 0.1) 32px 33px, transparent 33px 40px),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
   --rule-weight: 1px;
   --rule-style: solid;
@@ -34,10 +38,13 @@
     --shadow-1: 0 0 0 1px rgb(226 233 238 / 0.08);
     --shadow-2: 0 0 0 1px rgb(226 233 238 / 0.1);
     --shadow-3: 0 0 0 1px rgb(226 233 238 / 0.14);
-    --gradient-surface: linear-gradient(#091015, #091015);
+    --gradient-surface:
+      repeating-linear-gradient(0deg, rgb(159 214 242 / 0.1) 0 1px, transparent 1px 8px, rgb(159 214 242 / 0.05) 8px 9px, transparent 9px 16px, rgb(159 214 242 / 0.05) 16px 17px, transparent 17px 24px, rgb(159 214 242 / 0.05) 24px 25px, transparent 25px 32px, rgb(159 214 242 / 0.05) 32px 33px, transparent 33px 40px),
+      repeating-linear-gradient(90deg, rgb(159 214 242 / 0.1) 0 1px, transparent 1px 8px, rgb(159 214 242 / 0.05) 8px 9px, transparent 9px 16px, rgb(159 214 242 / 0.05) 16px 17px, transparent 17px 24px, rgb(159 214 242 / 0.05) 24px 25px, transparent 25px 32px, rgb(159 214 242 / 0.05) 32px 33px, transparent 33px 40px),
+      linear-gradient(#091015, #091015);
 
-    /* By night the blueprint stays a blueprint: deep blue under pale lines, as the print itself is */
-    --gradient-brand: linear-gradient(135deg, #0b3a57, #072b42);
+    /* By night the cover stays deep, a blueprint's own ground under pale lines */
+    --gradient-brand: linear-gradient(135deg, #0b5280, #083f62);
     --gradient-accent: linear-gradient(135deg, #18232d, #101820);
 
     --logo: url("graphics/technical-dark.svg");

@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
-  <!-- SPDX-License-Identifier: Apache-2.0
-       Accessible's sample logo in white, for the deep band in either scheme. -->
-  <path d="M5 41L30 24H43V41Z" fill="#ffffff"/>
-  <path d="M8 33L30 18H43" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

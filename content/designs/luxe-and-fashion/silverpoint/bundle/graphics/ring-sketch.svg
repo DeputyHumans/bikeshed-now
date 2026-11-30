@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Silverpoint's pattern: a jeweller's sketch of a solitaire ring in silverpoint, fine grey lines with a little white heightening,
+       in the top right corner of the tile, above where a page's first card begins. The grey reads on ivory, the white on the graphite satin. -->
+  <g fill="none" stroke="#7c7f86" stroke-width="1.2" stroke-opacity="0.85" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="1478" cy="70" rx="88" ry="24"/>
+    <ellipse cx="1478" cy="65" rx="72" ry="14"/>
+    <path d="M1460 30L1468 19L1488 19L1496 30ZM1468 19L1472 30M1488 19L1484 30M1478 19L1478 30"/>
+    <path d="M1460 30L1478 50L1496 30M1472 30L1478 50M1484 30L1478 50"/>
+    <path d="M1462 31L1459 47M1494 31L1497 47"/>
+    <path d="M1402 66L1398 79M1407 68.3L1403 81.6M1412 71.6L1408 83.5M1417 73.4L1413 85.2M1422 74.8L1418 86.6M1427 75.9L1423 87.7M1432 76.8L1428 88.7M1437 77.5L1433 89.6M1442 78.1L1438 90.4M1447 78.6L1443 91M1452 79.1L1448 91.6M1457 79.4L1453 92M1462 79.6L1458 92.4" stroke-width="0.9"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.4" stroke-linecap="round">
+    <path d="M1508.1 47.4L1513.8 48.1L1519.3 48.8L1524.6 49.6L1529.7 50.6L1534.6 51.6L1539.1 52.7L1543.4 53.9L1547.3 55.2L1551 56.6L1554.2 58L1557.1 59.5L1559.6 61L1561.7 62.6"/>
+    <path d="M1471 22L1480 22M1490 26L1492 28"/>
+  </g>
+</svg>

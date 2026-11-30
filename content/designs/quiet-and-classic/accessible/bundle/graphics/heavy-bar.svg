@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 22" width="320" height="22">
-  <!-- SPDX-License-Identifier: Apache-2.0
-       Accessible's ornament: a heavy bar, 6 units deep, in the deep blue, thick enough to find with a magnifier or
-       on a grey printout. Under a title it stands over the 2 px rule; on a rule it lies along the rule's middle. -->
-  <rect x="0" y="8" width="320" height="6" fill="#133796"/>
-</svg>

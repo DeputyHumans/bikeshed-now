@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 version: alpha
 name: Silverpoint
-description: Ivory, ink and silver, a tall engraved serif over a quiet sans, a double silver hairline round every panel, and a sheen that crosses the cover once. For jewellers' estimates, private letters and CVs that are judged before they are read.
+description: Ivory, ink and silver, a tall engraved serif over a quiet sans, an engraved double rule under a name, a head and a total, and a silverpoint sketch of a ring in the corner of every cover. For the estimates, valuations and letters a fine jeweller sends clients who judge them before they read them.
 colors:
   primary: "#3b3d43"
   on-primary: "#faf8f5"
@@ -31,7 +31,7 @@ colors:
     on-surface-variant: "#aeb0b6"
     outline: "#5f6268"
     error: "#f0a19a"
-    band: "#2b2d32"
+    band: "#33353b"
     on-band: "#e9e8e4"
 typography:
   display-lg:
@@ -40,42 +40,36 @@ typography:
     fontWeight: 500
     lineHeight: 1.08
     letterSpacing: -0.015em
-    fontFeature: '"lnum"'
   display-md:
     fontFamily: Bikeshed Silverpoint Display, serif
     fontSize: 51px
-    fontWeight: 500
+    fontWeight: 700
     lineHeight: 1.1
     letterSpacing: -0.01em
-    fontFeature: '"lnum"'
   display-sm:
     fontFamily: Bikeshed Silverpoint Display, serif
     fontSize: 42px
-    fontWeight: 500
+    fontWeight: 600
     lineHeight: 1.12
     letterSpacing: -0.01em
-    fontFeature: '"lnum"'
   headline-lg:
     fontFamily: Bikeshed Silverpoint Display, serif
     fontSize: 35px
     fontWeight: 500
     lineHeight: 1.15
     letterSpacing: -0.005em
-    fontFeature: '"lnum"'
   headline-md:
     fontFamily: Bikeshed Silverpoint Display, serif
     fontSize: 29.5px
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: 0em
-    fontFeature: '"lnum"'
   headline-sm:
     fontFamily: Bikeshed Silverpoint Display, serif
     fontSize: 24.5px
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: 0em
-    fontFeature: '"lnum"'
   title-lg:
     fontFamily: Bikeshed Silverpoint Text, sans-serif
     fontSize: 20.5px
@@ -225,21 +219,21 @@ components:
 
 ## Overview
 
-**Purpose.** For documents a client judges before reading a word: a jeweller's estimates, private letters, an executive's CV. The first second should feel like lifting a heavy engraved card, quiet and exact.
+**Purpose.** For a fine jeweller's clients, who judge a document before they read a word of it: an estimate for a commission, a valuation for the insurer, a letter about a fitting. The first second should feel like lifting a heavy engraved card, quiet and exact.
 
-**Temperament.** Density 1, tempo 1, motion 1. A page holds little and leaves the rest empty on purpose; the eye moves slowly, through small steps of size and wide space; and the only motion is an unveil and one pass of light across the cover.
+**Temperament.** Density 1, tempo 1, motion 1. A page holds little and leaves the rest empty on purpose; the eye moves slowly, through small steps of size and wide space; and the only motion is an unveil.
 
 **Stance.** Quiet: colour lives only in type and rules. The one block, the graphite cover, is a grey, not a colour.
 
-**Calling card.** A silver hairline frame: two silver hairlines with a hair of ivory between them round every card and sheet, carried by `--shadow-2` as a double ring, and the same pair under a document's head and above its total, carried by `--rule-style: double`.
+**Calling card.** The engraved double rule: a thick line over a thin one with a hair of ivory between them, under a title and a letterhead's name, carried by `--ornament`, and under a document's head and above its total, carried by `--rule-style: double`.
 
-Silverpoint is the card a fine jeweller sends with an estimate: ivory stock, ink-black type, a frame of two silver lines engraved round the edge, and a great deal of empty space that is clearly on purpose. Its one indulgence is light: the cover is graphite satin, lit across the middle like a polished plate, and when it opens a sheen crosses it once and is still. Everything else is restraint. The name comes from the old drawing method, a silver stylus on prepared paper that leaves a fine grey line nothing can thicken.
+Silverpoint is the card a fine jeweller sends with an estimate: ivory stock, ink-black type, a double rule engraved under the name, and a great deal of empty space that is clearly on purpose. Its one indulgence is light: the cover is graphite satin, dark where its words sit and lit towards its right edge like a polished plate. The name comes from the old drawing method, a silver stylus on prepared paper that leaves a fine grey line nothing can thicken, and the corner of every cover, and of the first page, carries a jeweller's sketch of a ring drawn that way, grey lines heightened with white. Everything else is restraint.
 
-Use it for documents where the reader judges quality before content: a jeweller's estimate or valuation, a private client's report, a letter of engagement, an executive CV and its cover letter, an invitation, a rate card. For everyday notes, Plain; for a printed CV that should stay sober and familiar, Classic.
+Use it for what a fine jeweller, a watchmaker or a goldsmith sends a client: an estimate for a commission, a valuation, a receipt for a repair, a letter of engagement, an invitation to a private view of new pieces, a rate card. For everyday notes, Plain; for a CV, Classic.
 
-Two faces with distinct jobs. Bikeshed Silverpoint Display, a renamed subset of Cormorant Garamond, is a high-contrast old-style serif drawn for large sizes, with a true italic; it sets display, headlines and the largest titles. Bikeshed Silverpoint Text, a renamed subset of Jost, a geometric sans with a quiet, even colour, sets everything read, and small labels tracked wide.
+Two faces with distinct jobs. Bikeshed Silverpoint Display, a renamed subset of Cormorant Garamond, is a high-contrast old-style serif drawn for large sizes, with a true italic and, in this subset, lining figures by default; it sets display and headlines. Bikeshed Silverpoint Text, a renamed subset of Jost, a geometric sans with a quiet, even colour, sets everything read, and small labels tracked wide.
 
-The sample logo is a point inside a ring: a hairline circle round a graphite lozenge, the mark a silver stylus leaves. It has no letters, so it never contradicts the name a document carries; a client replaces it with its own.
+The sample logo is a brilliant-cut stone in profile, its crown in silver and its pavilion in graphite, each facet a separate piece. It has no letters, so it never contradicts the name a document carries; a client replaces it with its own.
 
 ## Colors
 
@@ -247,13 +241,13 @@ Near-monochrome: ink, ivory, graphite and silver, with one old-gold note.
 
 - **Primary, graphite `#3b3d43`:** links, the main action and the satin cover, the grey of a silverpoint line pressed hard. Dark: a light silver `#cbced3`.
 - **On-primary, ivory `#faf8f5`:** text on graphite. Dark: the ink `#131416` on the light silver.
-- **Band `#3b3d43` and on-band ivory:** the satin a cover, a title slide or a letterhead band is drawn on, and its words. Dark: a deeper graphite `#2b2d32` with ivory `#e9e8e4`, so a cover stays dark at night.
+- **Band `#3b3d43` and on-band ivory:** the satin a cover, a title slide or a letterhead band is drawn on, and its words. Dark: a deeper graphite `#33353b` with ivory `#e9e8e4`, so a cover stays dark at night.
 - **Secondary, silver `#878990`:** a second button, with ink words, and the third series of a chart. Dark: a pewter `#83868d`.
 - **Tertiary, old gold `#76612f`:** a distinction such as "current", at most once a page, and the second series of a chart. Dark: `#bba578`.
 - **Neutral `#86888f`:** list markers and chart axes.
 - **Surface `#faf8f5` and on-surface `#1e1f23`:** ivory stock and a soft black ink, the ivory warm and the ink a little cool, as paper and metal are. Dark: `#131416` and `#e9e8e4`.
 - **Surface-variant `#f0eee9` and on-surface-variant `#55575e`:** a quiet panel, the backdrop behind a sheet; dates, places, captions. Dark: `#1c1d20` and `#aeb0b6`.
-- **Outline, silver `#a2a5aa`:** the frame and the hairline rules. Dark: `#5f6268`.
+- **Outline, silver `#a2a5aa`:** the hairline rules and a card's one edge. Dark: `#5f6268`.
 - **Error `#9e2b25`:** errors on screen only, always with the word. Dark: `#f0a19a`.
 
 | Pair | Light | Dark |
@@ -263,11 +257,11 @@ Near-monochrome: ink, ivory, graphite and silver, with one old-gold note.
 | primary on surface (links) | 10.2:1 | 11.7:1 |
 | primary on surface-variant | 9.4:1 | 10.7:1 |
 | on-primary on primary | 10.2:1 | 11.7:1 |
-| on-band on band | 10.2:1 | 11.2:1 |
+| on-band on band | 10.2:1 | 10.0:1 |
 | on-secondary on secondary | 4.7:1 | 5.1:1 |
 | error on surface | 7.0:1 | 9.0:1 |
 
-The satin runs from `#26272b` to `#5a5d63`, and ivory keeps at least 6.2:1 on its lit band. By night it stays graphite, a step deeper, from `#1d1e22` to `#45484e`, and ivory keeps at least 7.4:1: a cover is never the brightest thing in a dim room. The silver of the frame is a decoration, not a boundary: an input or a focus ring is drawn in the graphite, which keeps more than 3:1.
+The satin runs from `#26272b` to `#5a5d63`, its light gathered between 70 and 90 % of the way across, to the right of where a cover's title sits, and ivory keeps at least 6.2:1 even on that band. By night it stays graphite, a step deeper, from `#26282d` to `#4d5057`, and ivory keeps at least 6.5:1: a cover is never the brightest thing in a dim room. The silver of the rules is a decoration, not a boundary: an input or a focus ring is drawn in the graphite, which keeps more than 3:1.
 
 **Charts** take graphite, old gold and silver, in that order, then the muted ink. They sit a clear step of lightness apart (OKLCH 0.36, 0.50 and 0.63; by night 0.85, 0.73 and 0.62), so bars side by side differ in tone and not only in hue, and a greyscale copy keeps them apart; each keeps at least 3:1 on its ground. Label each series directly rather than in a key. Quantities use a ramp from the graphite.
 
@@ -275,7 +269,7 @@ The satin runs from `#26272b` to `#5a5d63`, and ivory keeps at least 6.2:1 on it
 
 Scale ratio 1.2, a minor third, from a 17 px body: 14, 17, 20.5, 24.5, 29.5, 35, 42, 51 and 61 px. The steps are small so that space, not size, makes the hierarchy, and the scale still climbs to 61 px for a name on a letterhead.
 
-- **Display, 61, 51 and 42 px at 500:** a name on a CV or letterhead, an estimate's title, a single figure. Cormorant at large sizes, where its hairlines are at their best, leading 1.08 to 1.12 and tracked in by 0.01 to 0.015 em.
+- **Display, 61 px at 500, 51 px at 700 and 42 px at 600:** a name on a letterhead, an estimate's title, a single figure. Cormorant at large sizes, where its hairlines are at their best, leading 1.08 to 1.12 and tracked in by 0.01 to 0.015 em. The middle size carries a slide's figures and a statement, so it is set heaviest: a figure in it leads a slide whose heading is set lighter beside it.
 - **Headline, 35, 29.5 and 24.5 px:** section headings, at 500 and, for the smallest, 600 so its hairlines hold. Mixed case, never tracked out.
 - **Title, 20.5, 17 and 14 px in the text face at 500:** a stone or a service, an employer, a date line, a field name, and the amount due at the foot of an estimate, where Jost's lining figures keep every nought a nought.
 - **Body, 20, 17 and 15 px at 400:** Jost at 17 px with a 1.6 line height for reading; 20 px for a letter's opening; 15 px for notes. Running text is never tracked.
@@ -283,29 +277,29 @@ Scale ratio 1.2, a minor third, from a 17 px body: 14, 17, 20.5, 24.5, 29.5, 35,
 
 Use the display italic for a quotation, the name of a piece or a single word of emphasis in a heading.
 
-Figures are set for their job. Cormorant's own figures are old-style, and its nought is a small round o, so the display and headline roles ask for its lining figures (`fontFeature: "lnum"`), and the face ships them: an estimate's total reads $2,480.00 at any size, never $2,48o.oo. The serif carries no tabular figures, so a lone figure set in it is never spaced out to fit a column it is not in. Titles are set in Jost, whose figures are lining by nature, so the total line of an estimate, set in a title, needs nothing asked of it; Jost's figures are tabular with `tabular-nums`, for any column of carats, sizes or amounts. Three weights of each face at most: Cormorant at 500 and 600 with its italic at 500, Jost at 400, 500 and, for bold, 600.
+Figures are lining wherever they appear. Cormorant's own figures are old-style, and its nought is a small round o, so its subset makes the lining figures the default: an invoice number reads INV-2026-013 and a total $2,480.00, never with an o for a nought, with nothing asked of a template. The old-style figures stay in the font for a template that asks for them in running text. The serif carries no tabular figures, so a lone figure set in it is never spaced out to fit a column it is not in. Titles are set in Jost, whose figures are lining by nature and tabular with `tabular-nums`, for the amount due at the foot of an estimate and any column of carats, sizes or amounts. Three weights of each face at most: Cormorant at 500, 600 and 700 with its italic at 500, Jost at 400, 500 and, for bold, 600.
 
 ## Layout
 
 Space is the luxury. Spacing runs xs 6 px, sm 12 px, md 20 px, lg 36 px, xl 64 px, wider than the other designs at every step. A letterhead takes xl beneath it; sections are separated by lg and a hairline; paragraphs by md.
 
-The grid is twelve columns with 36 px (lg) gutters and margins of at least xl on a wide screen; text takes the first seven or eight columns and the rest stays empty. Keep the measure short, about 60 characters. Align to a strong left edge; centre only a title page or an invitation. On a phone at 320 px, margins fall to md and the display sizes step down two levels; the space between sections stays generous. On paper a letter or an estimate is a Letter sheet with margins of at least 0.75 in; the sheet itself is the frame there, and the engraved pair prints under the head and above the total.
+The grid is twelve columns with 36 px (lg) gutters and margins of at least xl on a wide screen; text takes the first seven or eight columns and the rest stays empty. Keep the measure short, about 60 characters. Align to a strong left edge; centre only a title page or an invitation. On a phone at 320 px, margins fall to md and the display sizes step down two levels; the space between sections stays generous. On paper a letter or an estimate is a Letter sheet with margins of at least 0.75 in, and the engraved pair prints under its head and above its total.
 
 ## Elevation & Depth
 
-Flat. Nothing casts a shade. `--shadow-2` is not a shadow but the frame: two rings of silver, one pixel each, with two pixels of the ground between them, drawn round a card or a sheet so the frame is its only edge. `--shadow-1` and `--shadow-3` are none, so a quotation, a code block or the amount due keeps its single edge of its own and nothing is framed twice. A sheet on its backdrop is told apart by tone, and a raised panel in the dark scheme is lifted by lightness, on the surface-variant.
+Flat. Nothing casts a shade and nothing is framed (`--shadow-1` to `--shadow-3` are none). A sheet on its backdrop is told apart by tone, a card by its one silver hairline, and a raised panel in the dark scheme is lifted by lightness, on the surface-variant.
 
-There is no glow. Print drops the rings with every shadow and keeps the rules; the sheen does not move on paper.
+There is no glow. Print keeps the rules and the corner sketch as drawn.
 
 ## Shapes
 
 Crisp. Corners are 0 to 2 px; only a badge and an avatar are round. Rules are 1.5 px (`--rule-weight`) in `--rule-style: double`. A rule between rows is too fine to be doubled, so it draws as one silver hairline, and forty stones read as a schedule rather than a ledger. Where a document doubles its rule, under a table's head, above a total, under a letterhead, it comes out as the engraved pair, two lines of one pixel with one pixel of ground between them, drawn in ink.
 
-The **pattern** is the sheen: a soft diagonal band of light at 6 % white, one every 360 px across, on a 720 px tile with no seam. It is invisible on ivory and reads only on the satin and on dark grounds, as light on a polished plate. The **ornament** is a silver hairline interrupted by an open lozenge with a point at its centre, for the break between a letter's parts or a CV's sections.
+The **ornament** is the same pair drawn as an image, so it holds at any size and by night: a thick line of 1.5 px over a thin one of 0.75 px, about 3 px apart, in the ink by day and in light silver `#cbced3` by night, under a title on a quiet first page and under a section divider's heading. Two equal hairlines merge into one grey line at a slide's scale; thick over thin stays two. Nothing breaks it and nothing sits on it; it is a rule, not a decoration. The **pattern** is a jeweller's sketch of a solitaire ring drawn in silverpoint: the band in perspective, the stone in its prongs, a little hatching on the band's shaded side, in grey lines with white heightening, as silverpoint is drawn on toned paper. It sits in the top right corner of a 1600 × 1000 tile, about 180 by 80 px, above where a page's first card begins, so the quiet first page and every cover's corner carry the design's own drawing; the grey reads on ivory and the white on the graphite satin.
 
 ## Motion & Micro-interaction
 
-Slow and brief. Content is unveiled with `--motion-enter`: from 8 px below and transparent, into place over 600 ms on a soft ease. Then, once, the shimmer: `--motion-ambient` moves the sheen one tile across the satin in 2.4 s after a 600 ms pause, and it is still within three seconds. It never repeats.
+Slow and brief. Content is unveiled with `--motion-enter`: from 8 px below and transparent, into place over 600 ms on a soft ease. Then nothing moves (`--motion-ambient: none`): the corner sketch is a drawing, and a drawing stays where it was put.
 
 Interface feedback uses the tokens: 160 ms for a state change, 400 ms for something opening, 240 ms for something closing. On paper nothing moves, and a reader who asks for reduced motion sees the page at rest from the start.
 
@@ -323,10 +317,10 @@ Silverpoint writes as a discreet professional writes: few words, each chosen. `V
 
 - **Buttons:** graphite `button-primary` with ivory words and silver `button-secondary` with ink words, label-lg tracked wide, square, 46 px. Rare in a document.
 - **Link:** graphite, underlined, the underline offset well below the text.
-- **Card:** ivory inside the double silver frame (`--shadow-2`), 2 px corners, generous 36 px padding, no border of its own.
+- **Card:** ivory with one silver hairline round it, 2 px corners, generous 36 px padding, no shadow and no frame.
 - **Callout:** surface-variant, for an aside such as a fitting date or a note on the fee.
 - **Table:** `table-header` in tracked label-md over the ink double rule, rows divided by one silver hairline, the ink pair again above the total, figures tabular.
-- **Divider:** a silver hairline, or the lozenge ornament between major parts.
+- **Divider:** a silver hairline, or the engraved pair between major parts.
 - **Caption:** body-sm in on-surface-variant.
 - **Badge:** label-sm in graphite, tracked, outlined, for a status such as Ready to collect.
 - **Status done:** label-md in old gold, beside the word.
@@ -338,12 +332,12 @@ Silverpoint writes as a discreet professional writes: few words, each chosen. `V
 
 - Do leave space empty: it is what makes this design feel considered.
 - Do keep the display face at 20 px and above, where its hairlines hold.
-- Do let the frame be the only edge: no shadow, no fill behind a framed card.
+- Do keep the engraved pair for the places a reader looks first: under a name, under a head, above a total.
 - Do let the satin appear once: a cover, a letterhead band or a title slide.
 - Do write less: one strong line instead of three good ones.
 - Don't set body text in the display face, or display text in the sans.
 - Don't use colour for emphasis; the old gold is a note, not a voice.
-- Don't add icons, shadows under text or a second sheen.
+- Don't add icons, shadows, frames round cards or a second drawing.
 - Don't track mixed-case text; only labels are spaced out.
 - Don't use superlatives: "world-class", "best-in-class", "unparalleled".
 
@@ -352,24 +346,24 @@ Silverpoint writes as a discreet professional writes: few words, each chosen. `V
 - Ground: ivory `#faf8f5` with a cool soft-black ink, both barely tinted, because the Purpose is a heavy card stock and pure white reads as an office printer.
 - Type pair: Cormorant Garamond over Jost, because a high-contrast serif drawn for large sizes carries a name like engraving, and a geometric sans with an even colour stays out of its way in the small text.
 - Accent: graphite, the grey of a silverpoint line, as the one accent with jobs (links, the main action, the cover), because the stance is quiet and a colour would break the near-monochrome the Temperament asks for.
-- Calling card: the silver frame, carried by `--shadow-2` as two rings of silver with a ring of the ground between them, because two fine lines round an ivory panel are what a reader remembers of engraved stationery, and one property puts them round every card and sheet.
-- `--rule-weight: 1.5px` and `--rule-style: double`: a row's rule is too fine to double and draws as one hairline, while the rules a document draws at twice the weight, under its head and above its total, come out as the engraved pair. The earlier 3 px pair on every row would have read as a ledger at forty rows.
-- Twin check: the frame and the pair under a head are silver engraving, not a bookkeeper's double rule, because rows stay single; and the mark keeps the point in a ring, a motif no other built-in uses.
-- `--shadow-1` and `--shadow-3`: none, because the frame is the only edge and a second way of separating a quote or a code block would be noise; `--shadow-2` is the frame itself, so a card never carries a border and a ring at once.
-- `--gradient-brand`: graphite satin in one hue's own range, the look of polished metal with one lit band. By night the same graphite a step deeper, lit more softly, so a dark cover stays dark and its ivory words keep 7.4:1, where the earlier silver satin turned the cover into the brightest thing in a dim room.
+- Calling card: the engraved double rule, because two fine lines under a name are what a client remembers of a jeweller's engraved stationery. It reaches the first page and every section divider through `--ornament`, and an estimate's head and total through `--rule-style: double`, so the same pair is in every place a reader looks first.
+- `--rule-weight: 1.5px` and `--rule-style: double`: a row's rule is too fine to double and draws as one hairline, while the rules a document draws at twice the weight, under its head and above its total, come out as the engraved pair. Forty stones then read as a schedule, not a ledger.
+- `--ornament`: the engraved pair as an image, thick over thin in the ink, with a light silver twin by night, so it stays two lines at a slide's scale and on a dark page, and the rule under a title is the same pair as the rule under an estimate's head. Nothing breaks it, because the card is the rule itself.
+- `--shadow-1` to `--shadow-3`: none. Nothing on engraved stationery casts a shade, and a card keeps the one hairline every card has; the pair is kept for the rules a reader looks at, not spent on boxes.
+- `--gradient-brand`: graphite satin in one hue's own range, the look of polished metal with one lit band, set between 70 and 90 % so a cover's title and words sit on the dark graphite and the light falls beside them. By night the same graphite a step deeper, lit more softly, so a dark cover stays dark and its ivory words keep 6.5:1; a jeweller's client reading an estimate in the evening should not meet a pale slab.
 - `--gradient-accent`: graphite from dark to light, for a post or a second cover, so it is a sibling of the satin, and deeper by night like it.
-- Secondary and the chart colours: silver for the second button and a chart's third series, with old gold second, so graphite, gold and silver sit a clear step of lightness apart and bars side by side can be told apart in greyscale; the earlier ink secondary was too close to the graphite to tell from it as a bar.
-- Figures: lining figures in the serif's display and headline roles, which the face ships and those roles ask for, because Cormorant's old-style nought reads as an o in the most-read line of an estimate; no tabular figures in the serif at all, so a lone total is never spaced out; and titles in Jost, so the amount due at the foot of an estimate, which a template sets in a title with tabular figures only, comes out lining without asking.
-- `--gradient-surface`: the surface-variant, flat, so a sheet sits on a slightly deeper ivory.
+- Secondary and the chart colours: silver for the second button and a chart's third series, with old gold second, so graphite, gold and silver sit a clear step of lightness apart and bars side by side can be told apart in greyscale on a printed valuation.
+- Figures: lining by default in the serif's subset, because Cormorant's old-style nought reads as an o in an estimate's number and its total, the lines a client checks; the old-style figures stay for running text that asks for them. No tabular figures in the serif, so a lone total is never spaced out; titles in Jost, whose figures are lining and tabular, for the amount due at the foot of an estimate.
+- `display-md` at 700: a slide's figures and a statement are set in it, and at the serif's lighter weights a figure did not lead a slide whose heading sits beside it.
+- `--gradient-surface`: the surface-variant, flat, so a sheet sits on a slightly deeper ivory; by night the ground itself, so a sheet or a slide is lifted by lightness.
 - `--surface-raised`: the surface, and the surface-variant in the dark scheme, so night panels lift by lightness.
-- `--glow: none`: a halo is light from nowhere; the only light here is the sheen.
+- `--glow: none`: a halo is light from nowhere; the only light here is the satin's band.
 - `--display-case: none`: Cormorant's lower case is where its beauty is.
-- `--pattern`: the sheen, white at 6 %, invisible on ivory by design and quiet on a dark slide, so the shimmer lives only on the satin and on dark grounds.
-- `--ornament`: the lozenge rule, the one break between a letter's parts.
-- `--logo`, `--logo-on-primary` and `--logo-dark`: the ring and lozenge in graphite on ivory, in one colour (ivory, on the satin by day and by night, since the satin is dark in both) and in light silver on the dark ground.
+- `--pattern`: a ring sketched in silverpoint, because the drawing method the design is named for is the one thing no other quiet design can draw, and a quiet first page shows only its paper, its rule and its corner; grey lines with white heightening, so it reads on ivory and on the satin.
+- `--logo`, `--logo-on-primary` and `--logo-dark`: a cut stone in profile, the thing a jeweller sets, drawn in solid facets with nothing finer than a pixel at 16 px and no ring round it, in graphite on ivory, in one colour (ivory, on the satin by day and by night, since the satin is dark in both) and in light silver on the dark ground.
 - `--motion-enter`: an unveil in 600 ms, under the 700 ms a page may take, because motion 1 allows an arrival.
-- `--motion-ambient`: one pass of the sheen, 2.4 s after a 600 ms pause, ending exactly where it rests, because the shimmer is the design's one indulgence and the rule is that nothing keeps moving.
+- `--motion-ambient: none`: the corner holds a drawing, and a drawing that slid across a cover would look misplaced; the unveil is the only motion.
 - Scale ratio 1.2 from a 17 px body, because tempo 1 asks for small steps, and space does the work a larger ratio would.
 - Waives D-14: the graphite satin cover is more than a tenth of a first screen, because a cover is where this design spends its one block; it is a near-neutral grey, and away from covers graphite is only links and the main action.
-- Rejected: gold on black, a wide classical serif centred like an invitation, because a dark ground prints as toner on an estimate and centring breaks on a CV's second page.
+- Rejected: gold on black, a wide classical serif centred like an invitation, because a dark ground prints as toner on an estimate and centring breaks on an estimate's second page.
 - Rejected: a white gallery page with a single geometric sans and a loose, asymmetric layout, because a sans alone loses the engraved hand that a jeweller's valuation is judged by.

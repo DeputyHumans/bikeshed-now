@@ -300,9 +300,11 @@ inside this repository and are not covered by the Apache License above.
                                  (c) 2018 The Cabin Project Authors;
                                  https://github.com/impallari/Cabin
 
-   content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
-   Sans, with its OFL.txt, and its italic, bikeshed-sans-italic.woff2, a
-   derivative of Inter 4.001 (italic), (c) 2016 The Inter Project Authors,
+   content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds item 2, Bikeshed
+   Sans, with the hyphen and the minus, and the forms that stand in for
+   them, taken out of its tabular figures, with its OFL.txt; and its italic,
+   bikeshed-sans-italic.woff2, changed the same way, a derivative of Inter
+   4.001 (italic), (c) 2016 The Inter Project Authors,
    https://github.com/rsms/inter, which declares no Reserved Font Name.
 
    Each design's fonts/OFL.txt names the exact upstream files, the changes

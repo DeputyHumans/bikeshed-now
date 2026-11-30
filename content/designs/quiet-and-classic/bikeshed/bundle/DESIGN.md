@@ -294,7 +294,7 @@ Scale ratio 1.2, from 17 px body text. Every display, headline and title size is
 - **Body, 19, 17 and 15 px at 400:** 17 px at 1.65 is the reading size, about 70 characters to a line at the document's width. 19 px for a lead paragraph, 15 px for notes and footnotes. No tracking.
 - **Label, 15, 13 and 12 px at 600:** buttons, table headers, badges and metadata, tracked out by 0.04 to 0.05 em, because small bold text closes up.
 
-Three weights carry a page: 400 for reading, 600 for labels and 650 for structure. Emphasis is the true italic, never a slanted roman. The face keeps its tabular figures (`tnum`) and slashed zero (`zero`): every column of numbers and every total uses `font-variant-numeric: tabular-nums`. In print the scale is set in points: 17 px body prints at 11.25 pt.
+Three weights carry a page: 400 for reading, 600 for labels and 650 for structure. Emphasis is the true italic, never a slanted roman. The face keeps its tabular figures (`tnum`) and slashed zero (`zero`): every column of numbers and every total uses `font-variant-numeric: tabular-nums`. The hyphen and the minus stay out of the tabular set, so an id such as INV-2026-013 or PO-4471 reads as one word while its figures still line up. In print the scale is set in points: 17 px body prints at 11.25 pt.
 
 ## Layout
 
@@ -310,7 +310,7 @@ Documents are flat. Depth comes from the surface-variant panel and the outline r
 
 Corners are soft but small, and each size has one job: sm 4 px for badges, inline code and inputs; md 8 px for buttons, callouts and panels; lg 12 px for cards and framed figures; full for pills and avatars only. Tables and rules stay square. Rules are 1 px, solid.
 
-The stroke under a title is the only shape that is the paint: 3.5 rem long, 3 to 4 px tall with round ends, under a document's title and in the middle of a section break (`--ornament`), and 6 px tall along the foot of a brand band (`--gradient-brand`).
+The stroke under a title is the only shape that is the paint, always with round ends: 160 px long and 4 px tall under a page's title and in the middle of a section break (`--ornament`), 3.5 rem long under a Markdown document's title, and 6 px tall along the foot of a brand band (`--gradient-brand`).
 
 ## Motion & Micro-interaction
 
@@ -362,9 +362,10 @@ Bikeshed writes plainly and exactly, and never sells. `VOICE.md` holds the whole
 - Waives D-17: the dark scheme's ink is the app's light panel colour `#f4f3f8`, at lightness 0.966, a shade above the rule's 0.96, because the product's dark scheme is a swap of its own two colours and this design keeps it.
 - Waives D-21: the text face is Inter, renamed Bikeshed Sans, a face many interfaces use, because it is the face the app itself is set in, and the Purpose is the product's own voice on the page.
 - The italic is built from the same Inter, so emphasis is a true italic (D-20, D-29), and with it the fonts come to 138 KB, inside the 160 KB budget.
-- The scale ratio is 1.2 from the app's 17 px reading size, because tempo 1 wants small steps; the headings the app already uses (33.6, 24.8 and 20 px) moved by at most 1.4 px to sit on it.
-- The calling card is the stroke of the paint under a title, carried by `--ornament` and `--gradient-brand`, because it is the one violet mark the app already sets under every document title; a focus ring was the first idea, but no effect property can draw a ring into a document, so a ring would have shown on the design's page alone.
-- `--ornament` is that stroke, a 56 by 4 px violet bar with round ends (`graphics/paint-stroke.svg`, and a lavender twin by night), because a document opens on its paper with its rule and ornament under the title, and the stroke has to be there on the first screen; drawn small with room either side, it also sits in the middle of a Markdown rule as a section break.
+- Both files take the hyphen and the minus, with the raised forms Inter sets beside capitals and figures, out of its tabular figures, because the tabular hyphen is as wide as a figure and sets an id such as INV-2026-013 as three words; the figures stay tabular, so totals still line up.
+- The scale ratio is 1.2 from the app's 17 px reading size, because tempo 1 wants small steps; the app's own heading sizes sit within 1.4 px of it.
+- The calling card is the stroke of the paint under a title, carried by `--ornament` and `--gradient-brand`, because it is the one violet mark the app already sets under every document title; a focus ring could be the app's other signature, but no effect property can draw a ring into a document, so a ring would show on the design's page alone. On an invoice the same violet is the one edge beside the amount due, and on a deck it runs along the foot of the title and closing slides.
+- `--ornament` is that stroke, a 160 by 4 px violet bar with round ends (`graphics/paint-stroke.svg`, and a lavender twin by night), because a document opens on its paper with its ornament in the rule's place under the title, and the stroke has to be there on the first screen, long enough to be seen as the paint at a phone's width and on a slide; drawn mid-height, it also sits in the middle of a Markdown rule as a section break.
 - `band` is the ink and `--gradient-brand` an ink band with a 6 px violet stroke along its foot, because the Stance keeps violet off whole sections and the app never fills a ground with it.
 - By night the band is the dark panel colour `#25223f` with the lavender stroke, a step lighter than the page, because a cover that turned pale at night would be the brightest thing in a dim room (D-17), and one the colour of the page would not read as a cover.
 - `--motion-enter` is a 200 ms rise and fade, the app's own normal duration, because the Temperament allows one short arrival and nothing more; its keyframes end at full opacity with no transform.

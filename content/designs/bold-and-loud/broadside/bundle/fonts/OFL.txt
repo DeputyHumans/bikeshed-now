@@ -9,9 +9,10 @@ Bikeshed Broadside Display
     License  : SIL Open Font License, Version 1.1 (reproduced in full below)
     Reserved Font Name : none
     Changes  : subset to Basic Latin, Latin-1 Supplement, Latin Extended-A
-               and common punctuation and currency; width pinned to 62 (extra condensed); weight pinned to 900; renamed.
+               and common punctuation and currency; width pinned to 62 (extra condensed); weight pinned to 900;
+               the word space widened to 0.25 em, so words set small in the condensed face stay apart; renamed.
     Rebuild  : PYTHONHASHSEED=0 SOURCE_DATE_EPOCH=1795824000 \
-               python3 tools/build-font.py "Archivo[wdth,wght].ttf" --family "Bikeshed Broadside Display" --weight 900 --axis wdth=62 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/bold-and-loud/broadside/bundle/fonts/broadside-display.woff2
+               python3 tools/build-font.py "Archivo[wdth,wght].ttf" --family "Bikeshed Broadside Display" --weight 900 --axis wdth=62 --space 0.25 --licence fonts/OFL.txt --unicodes U+0000-017F,U+0192,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20A0-20C0,U+2113,U+2116,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD --output content/designs/bold-and-loud/broadside/bundle/fonts/broadside-display.woff2
 
 Bikeshed Broadside Text
     Upstream : Archivo 2.001, Copyright 2020 The Archivo Project Authors

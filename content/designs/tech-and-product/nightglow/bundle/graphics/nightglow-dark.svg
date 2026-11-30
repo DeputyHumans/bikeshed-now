@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" width="48" height="32" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Nightglow's sample logo as light, for the night ground: the orbit in luminous green into teal, the star in pale gold. -->
+       Nightglow's sample logo as light, for the night page: the horizon in luminous green into teal, the spark in pale gold. -->
   <defs>
-    <linearGradient id="ng-ring-dark" x1="0" y1="0.6" x2="1" y2="0.2">
+    <linearGradient id="ng-arc-dark" gradientUnits="userSpaceOnUse" x1="5" y1="22" x2="43" y2="22">
       <stop offset="0" stop-color="#7ae3b4"/>
       <stop offset="1" stop-color="#77cfcf"/>
     </linearGradient>
   </defs>
-  <path d="M24 10a16 16 0 1 0 16 16" fill="none" stroke="url(#ng-ring-dark)" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="37.5" cy="10.5" r="4.5" fill="#f3dca8"/>
+  <path d="M5 27Q24 15 43 27" fill="none" stroke="url(#ng-arc-dark)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M36 2q0 7 7 7q-7 0-7 7q0-7-7-7q7 0 7-7z" fill="#f3dca8"/>
 </svg>

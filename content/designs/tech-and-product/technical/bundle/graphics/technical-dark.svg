@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
        Technical's sample logo in the dark scheme's light blue, for a dark ground. -->
-  <path d="M7 7V41H41ZM12.5 20.3V35.5H27.7Z" fill="#72bfe7" fill-rule="evenodd"/>
+  <path d="M7 7V41H41ZM12.5 20.3V35.5H27.7Z" fill="#4fc3e8" fill-rule="evenodd"/>
 </svg>

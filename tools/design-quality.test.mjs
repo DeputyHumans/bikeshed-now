@@ -193,10 +193,16 @@ test("across the catalogue: a shared type pair, two designs too close, or one ca
   assert.match(checkDistinct([a, near])[0].message, /apart on primary and ground/);
   const samePair = { name: "c", design: DESIGN.replace('primary: "#8a3b12"', 'primary: "#1f5f8b"').replace('surface: "#f7f3ee"', 'surface: "#eef3f7"').replace("A brown rule under every total, carried by --rule-weight.", "Blue margins, carried by --pattern."), ofl: OFL };
   assert.match(checkDistinct([a, samePair])[0].message, /share their type pair/);
-  const sameCard = { ...samePair, design: samePair.design.replace("Blue margins, carried by --pattern.", "A brown rule under every total, carried by --rule-weight."), ofl: OFL.replace("Literata 3.103", "Newsreader 1.003") };
+  const sameCard = { ...samePair, design: samePair.design.replace("Blue margins, carried by --pattern.", "A brown rule under every total, carried by --rule-weight.").replace('primary: "#e8a47c"', 'primary: "#8fc3e8"'), ofl: OFL.replace("Literata 3.103", "Newsreader 1.003") };
   assert.match(checkDistinct([a, sameCard])[0].message, /same calling card/);
-  assert.deepEqual(checkDistinct([a, { ...samePair, ofl: OFL.replace("Literata 3.103", "Newsreader 1.003") }]), []);
+  const apart = { ...samePair, design: samePair.design.replace('primary: "#e8a47c"', 'primary: "#8fc3e8"'), ofl: OFL.replace("Literata 3.103", "Newsreader 1.003") };
+  assert.deepEqual(checkDistinct([a, apart]), []);
   assert.ok(checkDistinct([a, near]).every((f) => f.rule === "D-08"));
+  // Apart by day and on its band, the same by night: the night check alone finds it.
+  assert.deepEqual(checkDistinct([a, { ...samePair, ofl: apart.ofl }]).map((f) => f.message), ["a and c are 0.000 apart on primary and ground by night, under 0.08"]);
+  // Apart by day and by night, on the same band: the cover check alone finds it.
+  const sameBand = { ...apart, design: apart.design.replace('primary: "#1f5f8b"', 'primary: "#1f5f8b"\n  band: "#8b3c13"') };
+  assert.deepEqual(checkDistinct([a, sameBand]).map((f) => f.message), ["a and c have bands 0.003 apart, under 0.05: their covers read as one"]);
 });
 
 test("sample copy: what a reader sees, without head, styles, scripts, code or comments", () => {

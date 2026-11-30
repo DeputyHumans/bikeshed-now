@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 ## What this is
 
-Nightglow, a design system for launch decks, product announcements and release notes, drawn for the dark first: every cover a deep night sky with a northern-lights band of green into teal across its top, by day and by night, frosted panels and one soft white glow by night. Faces: Sora, Funnel Sans and JetBrains Mono, renamed.
+Nightglow, a design system for launch decks, product announcements and launch-night programmes, drawn for the dark first: every cover a deep night sky with a northern-lights band of green into teal across its top, by day and by night, frosted panels and one soft white glow by night. Faces: Sora, Funnel Sans and JetBrains Mono, renamed.
 
 ## Who reads it
 

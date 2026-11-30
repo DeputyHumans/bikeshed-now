@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Earthen's sample logo in one colour, cream, for the moss cover of the light scheme. -->
-  <path d="M10 36.5c0-4.2 6.4-6.8 14.6-6.8 8.2 0 13.8 2.4 13.8 6.4 0 4.4-6.2 7.1-14.4 7.1C15.8 43.2 10 40.8 10 36.5z" fill="#fbf7ee"/>
-  <path d="M13.6 23c.2-3.2 4.6-5.2 10.2-5.2 5.8 0 9.6 1.9 9.4 5.1-.2 3.3-4.6 5.1-10.2 5.1-5.6 0-9.6-1.8-9.4-5z" fill="#fbf7ee" fill-opacity="0.8"/>
-  <path d="M19 11.6c-.1-2.9 2.6-4.9 6.2-4.9 3.5 0 5.9 1.8 5.8 4.6-.1 2.8-2.7 4.5-6.1 4.5-3.4 0-5.8-1.6-5.9-4.2z" fill="#fbf7ee" fill-opacity="0.62"/>
+       Earthen's sample logo in one colour, cream, for the moss cover by day and by night. -->
+  <path d="M5.5 42.5L5.5 10A32.5 32.5 0 0 1 38 42.5Z" fill="none" stroke="#fbf7ee" stroke-width="2.5" stroke-linejoin="round"/>
+
+  <path d="M35.55 19.04Q39.65 24.05 34.27 27.63Q32.91 33.95 26.76 31.97Q20.97 34.85 18.67 28.81Q12.82 26.08 16.11 20.52Q14.59 14.24 20.99 13.34Q24.96 8.24 29.65 12.69Q36.11 12.61 35.55 19.04ZM23.9 22a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0 -4.2 0Z" fill="#fbf7ee" fill-rule="evenodd"/>
 </svg>

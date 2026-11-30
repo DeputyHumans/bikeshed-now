@@ -1,12 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Broadside's sample logo for the dark ground: the inks lifted to the dark scheme's red and cobalt, crossing in newsprint. -->
-  <defs>
-    <clipPath id="bs-square-dark">
-      <rect x="5" y="17" width="26" height="26"/>
-    </clipPath>
-  </defs>
-  <rect x="5" y="17" width="26" height="26" fill="#4764c2"/>
-  <circle cx="30" cy="18" r="13" fill="#e45f48"/>
-  <circle cx="30" cy="18" r="13" fill="#f2ecdf" clip-path="url(#bs-square-dark)"/>
+       Broadside's sample logo for the dark ground: the posted bill in the lifted red and its peeling corner in the lifted cobalt. -->
+  <path d="M9 8L21 8L39 16L39 44L9 44Z" fill="#e45f48"/>
+  <path d="M21.7 6.5L39.7 14.5L42 2Z" fill="#6e8ff1"/>
 </svg>

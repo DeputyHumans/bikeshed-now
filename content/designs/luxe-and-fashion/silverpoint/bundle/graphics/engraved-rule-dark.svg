@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 12" width="240" height="12">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Silverpoint's ornament for the dark scheme: the same thick and thin pair in light silver. -->
+  <path d="M0 3.5H240" stroke="#cbced3" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  <path d="M0 6.5H240" stroke="#cbced3" stroke-width="0.75" vector-effect="non-scaling-stroke"/>
+</svg>

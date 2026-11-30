@@ -16,22 +16,22 @@ colors:
   on-surface-variant: "#3d4149"
   outline: "#74716b"
   error: "#8d1b17"
-  band: "#161a1f"
-  on-band: "#ffffff"
+  band: "#f0e4bf"
+  on-band: "#161a1f"
   dark:
-    primary: "#a6c5fc"
+    primary: "#b4c5ff"
     on-primary: "#171613"
     secondary: "#dba475"
     on-secondary: "#171613"
     tertiary: "#b9f0d1"
     neutral: "#a7a49e"
-    surface: "#171613"
+    surface: "#1e1b12"
     on-surface: "#f1eee6"
-    surface-variant: "#262420"
+    surface-variant: "#2a261b"
     on-surface-variant: "#d0cec7"
     outline: "#8e8c85"
     error: "#f9aea7"
-    band: "#262420"
+    band: "#2c2820"
     on-band: "#f1eee6"
 typography:
   display-lg:
@@ -114,16 +114,16 @@ typography:
     letterSpacing: 0.04em
   label-md:
     fontFamily: Bikeshed Accessible Sans, sans-serif
-    fontSize: 17px
+    fontSize: 15px
     fontWeight: 700
     lineHeight: 1.4
     letterSpacing: 0.04em
   label-sm:
     fontFamily: Bikeshed Accessible Sans, sans-serif
-    fontSize: 16px
+    fontSize: 14px
     fontWeight: 700
     lineHeight: 1.4
-    letterSpacing: 0.05em
+    letterSpacing: 0.04em
   code-md:
     fontFamily: Bikeshed Accessible Mono, monospace
     fontSize: 17px
@@ -212,9 +212,9 @@ components:
 
 **Temperament.** Density 1, tempo 1, motion 0. A page that holds little and leaves room around it, sizes that step evenly, and nothing at all that moves.
 
-**Stance.** Quiet: one deep blue for links, the main action and the bar under a title, and everything else ink on cream, with structure drawn in heavy rules rather than colour.
+**Stance.** Quiet: one deep blue for links, the main action, the heavy rule under a title and the pin that holds a notice up, and everything else ink on cream, with structure drawn in heavy rules rather than colour. A cover is a public notice: a cream sheet in an ink frame, pinned at its top-right corner.
 
-**Calling card.** Heavy rules: every divider and table rule drawn at 2 px, twice that under a table's head or above a total, and a heavy blue bar under a title standing over its 2 px rule, thick enough to see with low vision, on a dim screen and on a grey printout, carried by `--rule-weight` and `--ornament`.
+**Calling card.** Heavy rules: every divider, table rule and the rule under a title drawn at 2 px, twice that under a table's head or above a total, thick enough to see with low vision, on a dim screen and on a grey printout, carried by `--rule-weight`. A cover carries the same weight as a 4 px ink frame round a cream notice, pinned up at its corner (`--gradient-brand`, `--pattern`).
 
 Accessible is built for the reader everything else forgets, and everyone else benefits. It takes its look from a good public notice and a large-print book: type set big and distinct, a soft cream page that does not glare, links always underlined, and lines heavy enough to find with a magnifier. Every text pair reaches WCAG AAA (7:1), in both schemes.
 
@@ -237,27 +237,27 @@ Every text colour reaches at least 7:1 against every ground it sits on, in both 
 - **Surface-variant `#eee9de` and on-surface-variant `#3d4149`:** panels, table headers and code on the first; secondary text in the second, still at 8.5:1 on the panel.
 - **Outline `#74716b`:** the edge of an input, a card or a table, at 4.5:1 on the page, well past the 3:1 a boundary needs.
 - **Error `#8d1b17`:** errors, with a heading and an explanation.
-- **Band, the ink `#161a1f`, and on-band, white:** behind a cover or a heading, with white type at 17.5:1 and a heavy bar of the blue along its foot.
+- **Band, notice cream `#f0e4bf`, and on-band, the ink:** a cover, a title slide or a masthead is a public notice, a cream sheet inside a 4 px frame of the ink, with ink type at 13.8:1 and the deep blue mark.
 
-In the dark scheme the page is a warm near-black `#171613`, the words a cream `#f1eee6` and links a light blue `#a6c5fc`. The band stays dark: a warm panel `#262420` a step above the page, with cream type at 13.4:1 and the light blue bar along its foot, so a cover never becomes the brightest thing on a dim screen. Print uses the light scheme.
+In the dark scheme the page is a warm near-black `#1e1b12`, the words a cream `#f1eee6` and links a light blue `#b4c5ff`. The notice turns dark with the page: a deep warm sheet `#2c2820`, a step above the page, framed and lettered in cream at 12.6:1, so a cover is never the brightest thing on a dim screen. Print uses the light scheme.
 
 | Pair | Light | Dark |
 |---|---|---|
-| on-surface on surface | 16.3:1 | 15.6:1 |
-| on-surface-variant on surface | 9.6:1 | 11.5:1 |
-| primary on surface (links) | 9.7:1 | 10.4:1 |
-| on-primary on primary | 10.4:1 | 10.4:1 |
-| error on surface | 8.5:1 | 10.0:1 |
-| on-surface on surface-variant | 14.4:1 | 13.4:1 |
+| on-surface on surface | 16.3:1 | 14.8:1 |
+| on-surface-variant on surface | 9.6:1 | 10.9:1 |
+| primary on surface (links) | 9.7:1 | 10.1:1 |
+| on-primary on primary | 10.4:1 | 10.7:1 |
+| error on surface | 8.5:1 | 9.5:1 |
+| on-surface on surface-variant | 14.4:1 | 13.0:1 |
 | primary on surface-variant | 8.6:1 | 8.9:1 |
-| on-band on band | 17.5:1 | 13.4:1 |
+| on-band on band | 13.8:1 | 12.6:1 |
 | on-secondary on secondary | 8.0:1 | 8.3:1 |
 
-**Charts** take, in order: deep blue `#133796`, bronze `#7a4210`, deep green `#033e22`, then the grey `#3d4149` and the ink. Every one is a text colour as well, so every one passes 7:1 on the page, which keeps them all dark; they are told apart by hue (blue and bronze sit opposite each other, the green between them) and by chroma and lightness (the green darkest, the bronze lightest). Every series is labelled in words on the chart itself, never in a legend alone, and every chart has its numbers in a table or a sentence. By night: light blue, a light bronze `#dba475` and a pale green `#b9f0d1`.
+**Charts** take, in order: deep blue `#133796`, bronze `#7a4210`, deep green `#033e22`, then the grey `#3d4149` and the ink. Every one is a text colour as well, so every one passes 7:1 on the page, which keeps them all dark; they are told apart by hue (blue and bronze sit opposite each other, the green between them) and by chroma and lightness (the green darkest, the bronze lightest). Every series is labelled in words on the chart itself, never in a legend alone, and every chart has its numbers in a table or a sentence. By night: light blue `#b4c5ff`, a light bronze `#dba475` and a pale green `#b9f0d1`.
 
 ## Typography
 
-Bikeshed Accessible Sans, weights 400 and 700 with a true italic, sets everything; Bikeshed Accessible Mono sets code. The smallest size in the design is 16 px, and the reading size is 19 px.
+Bikeshed Accessible Sans, weights 400 and 700 with a true italic, sets everything; Bikeshed Accessible Mono sets code. The smallest size in the design is 14 px, for the shortest labels only, and the reading size is 19 px.
 
 Scale ratio 1.2, from 19 px body text: 16, 19, 23, 27.5, 33, 39.5 and 47 px. In print, 19 px body is 12.5 pt and nothing prints below 10.5 pt.
 
@@ -265,7 +265,7 @@ Scale ratio 1.2, from 19 px body text: 16, 19, 23, 27.5, 33, 39.5 and 47 px. In 
 - **Headline, 33, 27.5 and 23 px at 700:** the title and section headings, in a strict order with no level skipped.
 - **Title, 23, 19 and 16 px at 700:** a step, a question in a list of questions, a card's heading.
 - **Body, 23, 19 and 17 px at 400:** 19 px at 1.6 is the reading size, tracked open by 0.01 em because a little more space between letters helps readers with dyslexia; 17 px for notes; 23 px for an opening summary.
-- **Label, 19, 17 and 16 px at 700, tracked 0.04 to 0.05 em:** buttons, table headers and form labels, in sentence case.
+- **Label, 19, 15 and 14 px at 700, tracked 0.04 em, the least short labels take:** buttons at 19 px; table headers, field names and dates at 15 and 14 px, in sentence case, small enough that "Invoice number" or "Amount due (USD)" stays on one line beside its value, and bold so it still reads at AAA.
 
 Line height is at least 1.5 for body text and paragraphs are separated by more than one line, so text stays readable when a reader overrides spacing. Use italic sparingly, for titles of works; never set a whole paragraph in it. Bold marks the one phrase that matters. The sans has proportional figures by default and tabular figures on request: every table and total uses `font-variant-numeric: tabular-nums`.
 
@@ -277,13 +277,13 @@ The grid is one column of about 60 characters (roughly 640 px at 19 px), because
 
 ## Elevation & Depth
 
-Flat. Boundaries are drawn with a visible line, never implied by a soft shadow, because a shadow is invisible to many low-vision readers and in high-contrast modes. A card's edge is its 2 px rule and nothing else, so `--shadow-1` and `--shadow-2` are none: a ring on top of the rule made a 5 px grey frame that read as a box inside a box. A sheet lies on its slightly darker desk without a frame. `--shadow-3` is a 3 px ring of the ink for the one thing that must stand out. There is no glow, no glass, no gradient behind text and no pattern.
+Flat. Boundaries are drawn with a visible line, never implied by a soft shadow, because a shadow is invisible to many low-vision readers and in high-contrast modes. A card's edge is its 2 px rule and nothing else, so `--shadow-1` and `--shadow-2` are none: a ring on top of the rule would make a 5 px grey frame, a box inside a box. A sheet lies on its slightly darker desk without a frame. `--shadow-3` is a 3 px ring of the ink for the one thing that must stand out. There is no glow, no glass and no gradient behind text, and the pattern is the pin in a corner, nothing more.
 
 ## Shapes
 
 Modest corners that keep shapes recognisable: sm 4 px for code and badges, md 6 px for buttons and callouts, lg 10 px for cards, full for pills. Every shape that can be clicked has a visible border or fill, not only a hover state.
 
-Rules are 2 px (`--rule-weight`), solid, in the outline colour. A template that doubles the rule for a table's head or an invoice's total draws 4 px in the ink. The **ornament** is a heavy bar of the deep blue, 6 px deep: under a title it stands over the 2 px blue rule, and between major parts of a page it lies along the middle of the rule, so a break is seen, not inferred from a blank line. By night it is the light blue. A Markdown document's title takes a short bar of the blue from the band's foot.
+Rules are 2 px (`--rule-weight`), solid, in the outline colour. A template that doubles the rule for a table's head or an invoice's total draws 4 px in the ink, and the rule under a title is the same 2 px in the deep blue. There is no **ornament**: a break between major parts is the heavy rule with space above and below it, seen rather than inferred from a blank line. The one drawn shape is the **pin** (`--pattern`): a drawing pin leaning into the top-right corner of a cover and of the page's first screen, deep blue in an ink outline by day, light blue in a cream outline by night, never under a word.
 
 ## Motion & Micro-interaction
 
@@ -317,7 +317,7 @@ Accessible writes in plain language for a reader who may be tired, stressed or r
 ## Do's and Don'ts
 
 - Do underline every link, in body text and everywhere else.
-- Do keep body text at 19 px or larger and never set any text below 16 px.
+- Do keep body text at 19 px or larger and never set any text below 14 px; keep 14 and 15 px for bold labels.
 - Do keep every text pair at 7:1 or more in both schemes.
 - Do give every image alt text and every chart its numbers in words or a table.
 - Do keep headings in order, with no level skipped.
@@ -334,16 +334,19 @@ Accessible writes in plain language for a reader who may be tired, stressed or r
 - The page is a soft cream (`#faf7ee`) rather than a cool white, because glare is the first thing that tires a reader with dyslexia or low vision; it leans away from the blue on purpose, and the ink and the blue still pass AAA on it.
 - The faces stay Atkinson Hyperlegible Next and Mono, renamed, because their letters were drawn to be told apart by readers with low vision, which is the Purpose itself.
 - The scale ratio is 1.2 from a 19 px body, because density 1 and tempo 1 want large type in calm, even steps; display sizes take the mildest negative tracking the rules allow, −0.01 em, because wider letters are easier to tell apart.
-- The accent is a deep blue (`#133796`), darker and stronger than before, because a link must stand apart from the ink by hue as well as by its underline, and it keeps Accessible apart from Technical's blue and Classic's navy.
+- The accent is a deep blue (`#133796`), because a link must stand apart from the ink by hue as well as by its underline; by night it is a light blue `#b4c5ff` on a warm near-black `#1e1b12`, which keeps 10:1 and keeps Accessible's night page apart from the cooler night pages of its neighbours.
 - The calling card is the heavy rule, carried by `--rule-weight` at 2 px, because a 1 px line disappears for many low-vision readers, on a dim screen and in a grey printout, and a heavy one organises the page without needing colour; 3 px was tried and made a forty-row invoice read as a grid of bars.
-- `band` is the ink and `--gradient-brand` an ink band with an 8 px bar of the blue along its foot, because a cover needs a ground for white type and the Stance keeps the blue to links, the main action and the bar under a title; the same token draws the short blue bar under a Markdown document's title. `--gradient-accent`, a social card's ground, is the same band.
-- By night the band is the warm dark panel `#262420`, a step above the page, with cream type and the light blue bar, because a cover that turns cream at night would be the brightest thing on a dim screen (D-17).
+- `band` is notice cream `#f0e4bf`, and `--gradient-brand` and `--gradient-accent` draw it inside a 4 px frame of the band's own ink, because the readers this design serves meet their most important pages as public notices: a cream sheet, framed, lettered in black, pinned where everyone can read it. The frame is drawn in `on-band`, so it is ink by day and cream by night, and it never needs the blue, which stays with links, the rule under a title and the pin.
+- By night the notice is a deep warm sheet `#2c2820` framed and lettered in cream, because a cream cover at night would be the brightest thing on a dim screen (D-17).
+- The cover's mark is the deep blue ramp on the cream notice and the light blue one on the night sheet, so the one colour a cover carries is the mark.
 - `--shadow-1` and `--shadow-2` are none, so a card's 2 px rule is its only edge (D-35); `--shadow-3` stays a 3 px ring of the ink, never a soft shadow, because a soft shadow is invisible to many readers this design is for.
-- `--ornament` is a heavy blue bar (`graphics/heavy-bar.svg`, and a light blue twin by night), because a page that opens on its paper sets its ornament over the primary rule under the title, and the bar is the calling card there; on a rule between parts it lies along the rule, so a major break is seen, not inferred from a blank line. The diamond marker it replaced was too near another design's lozenge.
-- The sample logo is a ramp rising to a landing under its handrail, because a ramp is the way into a building that everyone can take, which is the Purpose itself; the rounded square it replaced was a shape the catalogue's marks no longer use (D-45).
-- The secondary is a bronze `#7a4210` and the tertiary a darker green `#033e22`, in place of a violet and a green as light as the blue, so the first three chart colours differ in hue, chroma and lightness while each still passes 7:1 as text (D-19).
+- `--ornament` is `none`, so under a title the page draws the design's own 2 px rule in the deep blue: the heavy rule is the calling card, and a bar over it would only be a second underline.
+- `--pattern` is a drawing pin leaning into the top-right corner of a 1600 by 1000 tile (`graphics/pin.svg`, and a light blue twin by night), at x ≥ 1500 and y ≤ 110, because a public notice is pinned where everyone can read it: on a cover it holds the cream sheet up in its ink frame, and on the page's first screen it holds the page. It is drawn side-on and leaning, with a heavy outline, so it reads as a pin at a thumbnail's size and at the half strength a deck gives a pattern, and it keeps above the first screen's figure card and clear of every word.
+- The sample logo is a ramp rising to a landing under its handrail, because a ramp is the way into a building that everyone can take, which is the Purpose itself (D-45).
+- The secondary is a bronze `#7a4210` and the tertiary a deep green `#033e22`, so the first three chart colours differ in hue, chroma and lightness while each still passes 7:1 as text (D-19).
+- Label-md is 15 px and label-sm 14 px, bold, the AAA floor for small text, because a field name such as "Invoice number" or "Amount due (USD)" has to stay on one line beside its value in a three-column invoice; at 14 to 15 px in bold it does, and still passes 7:1.
 - The slashed zero stays in every role, display included, because the face has no other zero and a zero that cannot be read as an O is what the face was drawn for; a section number "01" reads as a zero and a one to the readers this design serves.
 - `--motion-enter` and `--motion-ambient` are both `none` and both durations 0 ms, with no keyframes at all, because the Temperament's motion is 0 and motion makes reading hard for some of this design's readers.
-- The three logo properties name a deep blue mark for the cream page, a light blue one for the dark page and a white one for the band in either scheme, so the mark is seen on every ground.
+- The three logo properties name a deep blue mark for the cream page and the cream notice, and a light blue one for the dark page and the night sheet, so the mark is seen on every ground.
 - Rejected: a reading-tool look, yellow type in a heavy slab face on a black ground, because it suits a few readers and tires many, and a black ground prints badly.
 - Rejected: an editorial page in a large serif across two columns, because two columns break the reading order for a screen reader and a magnifier, and a serif's fine strokes thin out at low vision.

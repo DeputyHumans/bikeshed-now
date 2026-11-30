@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 3 240 30" width="240" height="30">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Broadside's ornament: a manicule on a long arm, as a fingerpost or a handbill points the way, cut in one ink, the cobalt,
+       with a keyline of newsprint round every piece, so it reads on the red band and on the newsprint page alike. -->
+  <g fill="#172ec0" stroke="#f5f0e6" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+    <path d="M5 11L148 12.5L148 22.5L5 24Z"/>
+    <path d="M153 8L163 8L163 27L153 27Z"/>
+    <path d="M168 11.5C172 8.5 178 6.5 184 6.6C188 6.7 190.5 7.8 192 9.2L229 9.2C232.6 9.2 235 10.8 235 13C235 15.2 232.6 16.8 229 16.8L193 17.2L192.6 27.4C189 28.8 182 29.3 175.5 28.9C172.5 28.7 170 28 168 27.2Z"/>
+    <path d="M195.5 18.6L206 18.6C207.5 18.6 208.6 19.6 208.6 20.8C208.6 22 207.5 23 206 23L195.5 23Z"/>
+    <path d="M195.5 24.4L203.4 24.4C204.8 24.4 205.8 25.3 205.8 26.4C205.8 27.5 204.8 28.4 203.4 28.4L195.5 28.4Z"/>
+  </g>
+</svg>

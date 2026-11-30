@@ -1,20 +1,28 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Classic's effects: a paper shadow on screen by day and none on paper or by night, a deep navy-ink band
-   in both schemes, fine rules with a navy hairline under the name, a navy seal, a rule with a dot,
-   and no motion (SPEC §25). */
+   Classic's effects (SPEC §25):
+   - a sheet on a pale backdrop, lit from above: a contact shade and a soft fall on screen by day, gone in print;
+     by night nothing casts a shadow, and a sheet or a card is lifted a step in lightness from a desk the
+     colour of the page;
+   - a cover, a letterhead band or a social card: navy ink, with the calling card's hairline in light navy
+     9 px above its foot, the same in both schemes;
+   - the calling card: the blind-embossed seal, its lower half pressed over the top edge, at the right, of every
+     cover and of the page's first screen, in light navy at low opacity, a shade lower by night (`--pattern`),
+     and small as the mark on every letterhead;
+   - the desk a sheet lies on (`--gradient-surface`) carries the seal too, as two pressed rings tone-on-tone
+     beside the sheet's top-right corner, a step darker than the desk by day and a step lighter by night;
+   - fine rules, doubled to 1.5 px of navy under the name, supporting it;
+   - no ornament: under a name the page draws its own rule, the navy hairline;
+   - no motion. */
 
 :root {
-  /* A sheet on a pale backdrop, lit from above: a contact shade and a soft fall, gone in print */
   --shadow-1: 0 1px 2px rgb(26 30 36 / 0.06);
   --shadow-2: 0 1px 2px rgb(26 30 36 / 0.08), 0 12px 28px -14px rgb(26 30 36 / 0.22);
   --shadow-3: 0 2px 4px rgb(26 30 36 / 0.08), 0 24px 48px -20px rgb(26 30 36 / 0.28);
 
-  /* A cover or a letterhead band: navy-ink, darker than the navy of the type */
-  --gradient-brand: linear-gradient(160deg, #152235, #101b2b);
-  /* A social card: the navy itself into the navy-ink, a step brighter than a cover */
-  --gradient-accent: linear-gradient(160deg, #1a3363, #152235);
+  --gradient-brand: linear-gradient(0deg, transparent 0 9px, #a1b9de 9px 10.5px, transparent 10.5px), linear-gradient(160deg, #0a2a63, #021c49);
+  --gradient-accent: linear-gradient(0deg, transparent 0 9px, #a1b9de 9px 10.5px, transparent 10.5px), linear-gradient(160deg, #0a2a63, #021c49);
+  --gradient-surface: radial-gradient(circle at right 160px top 200px, transparent 0 66px, #dde3ed 66px 68px, transparent 68px 80px, #dde3ed 80px 84px, transparent 84.5px), linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
-  /* The calling card: fine rules, doubled to 1.5 px of navy under the name */
   --rule-weight: 0.75px;
   --rule-style: solid;
   --display-case: none;
@@ -22,7 +30,8 @@
   --logo: url("logo/classic.svg");
   --logo-dark: url("graphics/classic-dark.svg");
   --logo-on-primary: url("graphics/classic-on-primary.svg");
-  --ornament: url("graphics/dot-rule.svg");
+  --pattern: url("graphics/seal-emboss.svg");
+  --ornament: none;
 
   --motion-enter: none;
   --motion-ambient: none;
@@ -30,16 +39,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* By night nothing casts a shadow: a sheet or a card is lifted a step in lightness from a desk the colour of the page */
     --shadow-1: none;
     --shadow-2: none;
     --shadow-3: none;
     --surface-raised: #1b1f26;
-    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
-    /* The band stays deep: a navy-ink a step lighter than the page, never pale */
-    --gradient-brand: linear-gradient(160deg, #1f2f4b, #18263d);
-    --gradient-accent: linear-gradient(160deg, #263b5e, #1b2a43);
+    --gradient-surface: radial-gradient(circle at right 160px top 200px, transparent 0 66px, #20252d 66px 68px, transparent 68px 80px, #20252d 80px 84px, transparent 84.5px), linear-gradient(var(--color-surface), var(--color-surface));
     --logo: url("graphics/classic-dark.svg");
-    --ornament: url("graphics/dot-rule-dark.svg");
+    --pattern: url("graphics/seal-emboss-dark.svg");
   }
 }

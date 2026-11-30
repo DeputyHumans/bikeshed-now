@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
-   Earthen's effects: a moss cover strewn with hand-cut blobs, a clay second cover, soft shade as paper
-   casts it on a potting bench, a hand-drawn sprig, the cairn in each form, and a sheet that settles once (SPEC §25). */
+   Earthen's effects: a moss cover with a corner of a planting plan cut from paper, a clay second cover, soft shade as paper
+   casts it on a potting bench, an avenue of canopies, a tree in plan as the mark, and a sheet that settles once (SPEC §25). */
 
 :root {
   /* Paper on a bench: low, soft, tinted by the brown ink rather than grey */
@@ -12,7 +12,10 @@
   --gradient-brand: linear-gradient(155deg, #3a5022 0%, var(--color-band) 55%, #5c7234 100%);
   /* Clay for a second cover or a post, its own range of one hue */
   --gradient-accent: linear-gradient(155deg, #843821 0%, var(--color-secondary) 100%);
-  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  /* The desk behind a sheet: the mark's drawing at the size of the page's corner. A quarter-circle clay bed in the corner
+     with a pale pencil ring, a sage canopy with its trunk standing across the bed's curved edge, and a small ochre one
+     inside. Four layers, the grammar's limit, leave no layer to scallop a canopy's edge, so the canopies are round */
+  --gradient-surface: radial-gradient(circle at right 114px top 114px, #b4a684 0 4px, #d4dcb3 4px 42px, transparent 42.5px), radial-gradient(circle at right 50px top 58px, #b4a684 0 3px, #efd9a6 3px 22px, transparent 22.5px), radial-gradient(circle at right 0 top 0, #ecd8c6 0 170px, transparent 170.5px 174px, #bfa97f 174.5px 175.6px, transparent 176.1px), linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
 
   --surface-raised: var(--color-surface);
   --glow: none;
@@ -24,9 +27,9 @@
   --logo: url("logo/earthen.svg");
   --logo-on-primary: url("graphics/earthen-on-primary.svg");
   --logo-dark: url("graphics/earthen-dark.svg");
-  /* The calling card: shapes cut from sage, clay and ochre paper along the edges of a large tile, each traced by a pencil a little off its edge */
-  --pattern: url("graphics/blobs.svg");
-  --ornament: url("graphics/sprig-rule.svg");
+  /* The calling card: a corner of a planting plan, canopies and a bed cut from sage, clay and ochre paper, in the top right of a large tile */
+  --pattern: url("graphics/plan.svg");
+  --ornament: url("graphics/canopy-row.svg");
 
   --motion-enter: bs-settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --motion-ambient: none;
@@ -42,10 +45,10 @@
     --gradient-brand: linear-gradient(155deg, #26371b 0%, var(--color-band) 55%, #435a2e 100%);
     --gradient-accent: linear-gradient(155deg, #5e2a17 0%, #7a3720 100%);
     /* The backdrop is the soil itself, so a sheet or a slide on it is lifted by lightness */
-    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
+    --gradient-surface: radial-gradient(circle at right 114px top 114px, #4f4634 0 4px, #334027 4px 42px, transparent 42.5px), radial-gradient(circle at right 50px top 58px, #4f4634 0 3px, #43361d 3px 22px, transparent 22.5px), radial-gradient(circle at right 0 top 0, #30251c 0 170px, transparent 170.5px 174px, #5a4c35 174.5px 175.6px, transparent 176.1px), linear-gradient(var(--color-surface), var(--color-surface));
     --surface-raised: var(--color-surface-variant);
     --logo: url("graphics/earthen-dark.svg");
-    --pattern: url("graphics/blobs-dark.svg");
+    --pattern: url("graphics/plan-dark.svg");
   }
 }
 

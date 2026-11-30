@@ -1,16 +1,16 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Polaris Launch Studio",
-  "tagline": "Launch decks, release notes and launch nights for small product teams.",
+  "tagline": "Launch decks, announcements and launch nights for small product teams.",
   "headline": "Launch night, rehearsed twice before the doors open",
-  "paragraph": "We build the deck, write the release notes and run the night itself. Each launch gets two full rehearsals, one with the slides alone and one in the room with the lights down. Spring slots run from March 3 to April 25, and each one holds a single team.",
+  "paragraph": "We build the deck, write the announcement and run the night itself. Each launch gets two full rehearsals, one with the slides alone and one in the room with the lights down. Spring slots run from March 3 to April 25, and each one holds a single team.",
   "quote": "Every slide carries one idea, and the last one says what to try first.",
   "figure": "$7,450.00",
   "figureLabel": "Launch package, due March 3",
   "cta": "Book a spring launch slot",
   "items": [
     { "label": "Launch deck, 18 slides", "amount": "$3,200.00" },
-    { "label": "Release notes and launch page copy", "amount": "$1,650.00" },
+    { "label": "Announcement and launch page copy", "amount": "$1,650.00" },
     { "label": "Rehearsals, 2 sessions at $600", "amount": "$1,200.00" },
     { "label": "Launch night, room and crew", "amount": "$1,400.00" }
   ],

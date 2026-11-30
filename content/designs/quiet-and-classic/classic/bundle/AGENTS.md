@@ -12,7 +12,7 @@ People choosing a design for a CV, a letter or a printed pack, and agents stylin
 - Style documents only through the vocabulary (`--color-*`, `--type-*`, `--spacing-*`, `--radius-*`, `--rule-weight`), never a literal colour, family or size.
 - Keep every vocabulary pair at WCAG AA (4.5:1) in light and dark; the checks stay at 0 errors and 0 warnings.
 - Keep it print-first: check US Letter and A4, and keep anything that must survive black-and-white printing out of colour alone. Shadows are for the screen by day; print and the dark scheme drop them, and the band stays deep by night. Nothing moves.
-- Keep `effects.css` to its grammar: effect properties and `url()` only to this design's own SVGs. `logo/classic.svg` is a sample seal, scalloped and blank, with no letters.
+- Keep `effects.css` to its grammar: effect properties and `url()` only to this design's own SVGs. `logo/classic.svg` is a sample seal with no letters, and `graphics/seal-emboss.svg` the same seal pressed over a cover's top edge; keep the pattern's art in the tile's top-right corner, above y 100, never under words.
 - Never load a font, image or stylesheet from another site; ship every file in the bundle, with its licence.
 - Write any text in this design as `VOICE.md` says.
 
