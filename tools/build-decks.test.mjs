@@ -55,6 +55,13 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   // A table of six rows under a two-line title fits a slide: its text is smaller than the body's, and still above the floor of 1/34 of the slide's height.
   const table = Number(/\.slide table \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1]);
   assert.ok(table < 4.6 && table >= 100 / 34, `table text at ${table}u`);
+  // Sentences are never set in the design's capitals: a slide title and a closing statement take none, a section title and the title slide's do.
+  assert.match(DECK_CSS, /\.slide h2 \{[^}]*text-transform: none;/);
+  assert.match(DECK_CSS, /\.slide-statement p\.big \{[^}]*text-transform: none;/);
+  assert.match(DECK_CSS, /\.slide-section h2 \{ text-transform: var\(--display-case, none\); \}/);
+  assert.match(DECK_CSS, /\.slide h1 \{[^}]*text-transform: var\(--display-case, none\);/);
+  // A table's rules are the design's own, as an invoice's are.
+  assert.match(DECK_CSS, /\.slide th, \.slide td \{[^}]*border-bottom: var\(--rule-weight, 1px\) var\(--rule-style, solid\)/);
   // A figure takes the design's glow, as the invoice's amount and the design page's figure do.
   assert.match(DECK_CSS, /\.figure \.value \{[^}]*text-shadow: var\(--glow\)/);
   assert.match(DECK_CSS, /\.big-figure \.value \{[^}]*text-shadow: var\(--glow\)/);
