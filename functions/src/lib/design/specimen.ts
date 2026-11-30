@@ -77,7 +77,8 @@ function text(value: unknown, max: number, name: string, problems: string[]): st
     problems.push(`${name} is not text`);
     return null;
   }
-  const v = value.replace(/\s+/g, " ").trim();
+  // A no-break space (U+00A0, U+202F) holds a date or a time together, so it stays; any other run of space is one.
+  const v = value.replace(/[^\S\u00a0\u202f]+/g, " ").trim();
   if (!v) return null;
   if (/[<>]/.test(v)) {
     problems.push(`${name} holds markup; it is shown as plain text, so it is left out`);

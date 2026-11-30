@@ -188,6 +188,14 @@ test("seven documents worn in the design, each a frame of its own, saying the de
   assert.doesNotMatch(inUse, /<script|\son[a-z]+=|<a\s/i, "a composition is a picture of a document: nothing in it runs or goes anywhere");
 });
 
+test("a specimen keeps its no-break spaces, so a date or a time holds together on the page; other runs of space collapse", async () => {
+  const words = { figureLabel: "Due December 5", tagline: "Open at 6:40 pm,\n  every   night." };
+  const { html } = await preview({ "specimen.json": JSON.stringify(words) });
+  const inUse = /<section id="in-use">([\s\S]*?)<\/section>/.exec(html)[1];
+  assert.ok(inUse.includes("Due December 5"), "the no-break space stays");
+  assert.ok(inUse.includes("Open at 6:40 pm, every night."), "a narrow no-break space stays; a newline and a run of spaces become one space");
+});
+
 test("a specimen.json that fails is a warning, and the page shows neutral words where it failed", async () => {
   const bad = await preview({ "specimen.json": JSON.stringify({ headline: "<b>Loud</b>", cta: "x".repeat(40), mood: "warm", items: [{ label: "A" }] }) });
   const problems = bad.compiled.findings.filter((f) => f.rule === "bikeshed/specimen");
