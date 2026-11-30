@@ -568,7 +568,7 @@ scenario("A32.3 Design… on a Markdown document previews it in the owner's desi
   const since = o.toastMark();
   await o.dismissToasts();
   await dlg.getByRole("button", { name: `Use ${D.name}`, exact: true }).click();
-  await o.waitForToast(`Published v2 in ${D.name}.`, { since, timeout: UI_MS });
+  await o.waitForToast(`Now wearing ${D.name}, as v2.`, { since, timeout: UI_MS });
   const listed = await om.ok("list_versions", { id });
   assert.deepEqual(listed.versions.map((v) => [v.version, v.note ?? null]), [["v2", `Design: ${D.name} v1`], ["v1", null]], "list_versions notes the design");
 

@@ -71,7 +71,7 @@ scenario("A27.1 the emailed code deletes a trashed document forever: its record 
   const available = await owner.http.get("/purge");
   assert.deepEqual({ status: available.status, json: available.json, cache: available.headers.get("cache-control") }, { status: 200, json: { available: true, retentionDays: 30 }, cache: "private, no-store" }, "GET /purge: possible here, and uncached");
   const { asked, code, mail } = await codeFor(owner, { kind: "document", id: doc.docId });
-  assert.deepEqual(asked.summary, { kind: "document", title, versions: 1 }, "the code is asked for with what will go");
+  assert.deepEqual(asked.summary, { kind: "document", item: "document", title, versions: 1 }, "the code is asked for with what will go, and what kind of thing it is");
   assert.match(asked.sentTo, /^.•••@/, "and says where the code went, masked");
   assert.ok(String(mail.Text).includes(`“${title}”`), "the mail names what the code deletes");
   assert.equal(await readDoc(target, `users/${owner.account.uid}`).then((u) => JSON.stringify(u ?? {}).includes(code)), false, "the code is on no record its account can read");
