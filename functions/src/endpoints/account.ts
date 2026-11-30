@@ -16,7 +16,7 @@ import {
   publicOrigin,
 } from "../config";
 import { verifySessionCookie } from "../lib/auth";
-import { describePurge, inOwnTrash, purgeOwn, type PurgeSummary } from "../lib/purge";
+import { countedByKind, describePurge, inOwnTrash, nounOf, purgeOwn, type PurgeSummary } from "../lib/purge";
 import {
   checkPurgeCode,
   maskAddress,
@@ -56,14 +56,21 @@ import { sixDigitCode } from "./verification";
 const PURGE_FROM_BROWSER_ONLY =
   "Deleting forever is done in the browser, with a code sent to the account's email. An agent can move things to the Trash and back, never delete them.";
 
-/** What a code deletes, as the object of a sentence in its email. */
+/**
+ * What a code deletes, as the object of a sentence in its email: what each
+ * thing is, a document, a template or a design system, counted by kind, since
+ * the email has no Trash beside it to say so (SPEC §4).
+ */
 function purgeObject(s: PurgeSummary): string {
-  const n = (count: number, one: string, many: string) => (count === 1 ? `1 ${one}` : `${count} ${many}`);
-  if (s.kind === "document") return s.versions > 1 ? `“${s.title}” and its ${s.versions} versions` : `“${s.title}”`;
-  if (s.kind === "folder") {
-    return s.documents > 0 ? `the folder “${s.title}” and ${n(s.documents, "document", "documents")} of yours in it` : `the folder “${s.title}”`;
+  if (s.kind === "document") {
+    const what = `the ${nounOf(s.item)} “${s.title}”`;
+    return s.versions > 1 ? `${what} and its ${s.versions} versions` : what;
   }
-  return `everything in your Trash (${n(s.documents, "document", "documents")} and ${n(s.folders, "folder", "folders")})`;
+  if (s.kind === "folder") {
+    const inside = countedByKind(s.items);
+    return inside ? `the folder “${s.title}” and ${inside} of yours in it` : `the folder “${s.title}”`;
+  }
+  return `everything in your Trash (${countedByKind(s.items, s.folders)})`;
 }
 
 /**

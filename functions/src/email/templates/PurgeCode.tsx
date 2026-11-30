@@ -13,7 +13,7 @@ export interface PurgeCodeProps {
   origin: string;
   code: string;
   minutes: number;
-  /** What goes, as a sentence's object: "“Plan” and its 7 versions". */
+  /** What goes, as a sentence's object, each kind named: "the template “Plan” and its 7 versions". */
   what: string;
 }
 

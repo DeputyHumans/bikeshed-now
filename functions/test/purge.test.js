@@ -231,11 +231,55 @@ test("the daily job stops at its deadline and says there is more", async () => {
 
 test("what a code is asked for says what will go, counted as the purge counts", async () => {
   const w = world();
-  assert.deepEqual(await describePurge(w.db, uidOf(owner), { kind: "document", id: "plan" }), { kind: "document", title: "Plan", versions: 2 });
-  assert.deepEqual(await describePurge(w.db, uidOf(owner), { kind: "folder", id: "top" }), { kind: "folder", title: "Top", documents: 2, folders: 1, theirs: 1 });
-  assert.deepEqual(await describePurge(w.db, uidOf(owner), { all: true }), { kind: "all", documents: 3, folders: 2 });
+  const documents = (n) => ({ document: n, template: 0, design: 0 });
+  assert.deepEqual(await describePurge(w.db, uidOf(owner), { kind: "document", id: "plan" }), { kind: "document", item: "document", title: "Plan", versions: 2 });
+  assert.deepEqual(await describePurge(w.db, uidOf(owner), { kind: "folder", id: "top" }), { kind: "folder", title: "Top", documents: 2, folders: 1, theirs: 1, items: documents(2), theirItems: documents(1) });
+  assert.deepEqual(await describePurge(w.db, uidOf(owner), { all: true }), { kind: "all", documents: 3, folders: 2, items: documents(3) });
   assert.equal(await describePurge(w.db, uidOf(owner), { kind: "document", id: "theirs" }), null, "someone else's is not in this Trash");
   assert.equal(await describePurge(w.db, uidOf(owner), { kind: "document", id: "live" }), null, "nor is what is not in a Trash");
+});
+
+/**
+ * A Trash of the other two spaces (SPEC §26): the owner's Templates folder
+ * `letters` went with two templates of theirs and someone else's, and their
+ * design system `acme` went on its own.
+ */
+function spaces() {
+  const { db, store } = fakeFirestore({
+    "folders/letters": owned(owner, { name: "Letters", kind: "template", parentId: null, trashed: mark("b-letters") }),
+    "docs/cv": owned(owner, { title: "CV", kind: "template", currentVersion: "v3", folderId: "letters", trashed: mark("b-letters", DAY, { folderId: "letters", name: "Letters" }) }),
+    "docs/cv/versions/v1": { entry: "index.html" },
+    "docs/cv/versions/v2": { entry: "index.html" },
+    "docs/cv/versions/v3": { entry: "index.html" },
+    "docs/note": owned(owner, { title: "Note", kind: "template", currentVersion: "v1", folderId: "letters", trashed: mark("b-letters", DAY, { folderId: "letters", name: "Letters" }) }),
+    "docs/theirs": owned(other, { title: "Theirs", kind: "template", currentVersion: "v1", folderId: "letters", trashed: mark("b-letters", DAY, { folderId: "letters", name: "Letters" }) }),
+    "docs/acme": owned(owner, { title: "Acme", kind: "design", currentVersion: "v1", trashed: mark("b-acme") }),
+    "docs/acme/versions/v1": { entry: "DESIGN.md" },
+  });
+  return { db, store };
+}
+
+test("what a code is asked for counts each kind, as the Trash names it, and the email says it in those words", async () => {
+  const w = spaces();
+  const none = { document: 0, template: 0, design: 0 };
+  assert.deepEqual(await describePurge(w.db, uidOf(owner), { kind: "document", id: "cv" }), { kind: "document", item: "template", title: "CV", versions: 3 });
+  assert.deepEqual(await describePurge(w.db, uidOf(owner), { kind: "folder", id: "letters" }), {
+    kind: "folder", title: "Letters", documents: 2, folders: 0, theirs: 1, items: { ...none, template: 2 }, theirItems: { ...none, template: 1 },
+  });
+  assert.deepEqual(await describePurge(w.db, uidOf(owner), { all: true }), { kind: "all", documents: 3, folders: 1, items: { ...none, template: 2, design: 1 } });
+  await withEmail(true, () => endpoint(w)(async (post) => {
+    for (const target of [{ kind: "document", id: "acme" }, { kind: "folder", id: "letters" }, { all: true }]) {
+      const sent = await post({ op: "code", target });
+      assert.equal(sent.status, 200, JSON.stringify(sent.body));
+      // Another code may be asked for a minute after the last.
+      w.store.delete(`purgeCodes/${uidOf(owner)}`);
+    }
+  }));
+  assert.deepEqual(mailed.map((m) => m[3]), [
+    "the design system “Acme”",
+    "the folder “Letters” and 2 templates of yours in it",
+    "everything in your Trash (2 templates, 1 design system and 1 folder)",
+  ]);
 });
 
 // --- POST /purge -------------------------------------------------------------
@@ -290,9 +334,9 @@ test("a code is sent for exactly one thing, kept where no client can read it, an
   await withEmail(true, () => endpoint(w)(async (post) => {
     assert.equal((await post({ op: "code", target: { kind: "document", id: "theirs" } })).status, 404, "not in this account's Trash");
     const sent = await post({ op: "code", target: { kind: "document", id: "plan" } });
-    assert.deepEqual(sent.body, { sentTo: "o•••@example.com", expiresInMinutes: 10, summary: { kind: "document", title: "Plan", versions: 2 } });
+    assert.deepEqual(sent.body, { sentTo: "o•••@example.com", expiresInMinutes: 10, summary: { kind: "document", item: "document", title: "Plan", versions: 2 } });
     const [to, code, minutes, what] = mailed[0];
-    assert.deepEqual([to, minutes, what], [owner, 10, "“Plan” and its 2 versions"]);
+    assert.deepEqual([to, minutes, what], [owner, 10, "the document “Plan” and its 2 versions"]);
     assert.match(code, /^\d{6}$/);
     const kept = w.store.get(`purgeCodes/${uidOf(owner)}`);
     assert.equal(kept.key, "document:plan");

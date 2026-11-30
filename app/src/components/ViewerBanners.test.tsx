@@ -121,12 +121,28 @@ describe("a design updated since it was applied", () => {
 describe("a document in its owner's Trash", () => {
   test("says so first, above an archived version's notice, and Restore is one press", () => {
     const onRestore = vi.fn();
-    const { container } = render(<ViewerBanners trashed={{ onRestore }} historical onOpenNewVersion={() => {}} />);
+    const { container } = render(<ViewerBanners trashed={{ onRestore, kind: "document" }} historical onOpenNewVersion={() => {}} />);
     const rows = Array.from(container.querySelectorAll(".banner")).map((b) => b.textContent ?? "");
     expect(rows[0]).toContain("This document is in your Trash.");
     expect(rows[1]).toContain("archived version");
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
     expect(onRestore).toHaveBeenCalledTimes(1);
+  });
+
+  test("a template and a design system say what they are, and Restore is still one press", () => {
+    for (const [kind, says] of [
+      ["template", "This template is in your Trash."],
+      ["design", "This design system is in your Trash."],
+    ] as const) {
+      const onRestore = vi.fn();
+      const { container, unmount } = render(<ViewerBanners trashed={{ onRestore, kind }} />);
+      const banner = container.querySelector(".banner")?.textContent ?? "";
+      expect(banner).toContain(says);
+      expect(banner).toContain("Only you can open it, its links and sharing are off, and nobody can edit it until you restore it.");
+      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      expect(onRestore).toHaveBeenCalledTimes(1);
+      unmount();
+    }
   });
 
   test("says nothing when it is not in the Trash", () => {

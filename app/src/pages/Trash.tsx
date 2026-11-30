@@ -106,7 +106,10 @@ export function Trash() {
     void restoreFromTrash(toast, row.kind, row.id, row.title).finally(() => setRestoring(null));
   };
   const deleteRow = (row: Row) =>
-    setDeleting({ target: targetFor(row.kind, row.id), what: row.kind === "folder" ? `The folder “${row.title}” and what of yours went with it` : `“${row.title}”` });
+    setDeleting({
+      target: targetFor(row.kind, row.id),
+      what: row.kind === "folder" ? `The folder “${row.title}” and what of yours went with it` : `The ${SPACE[row.space].noun.toLowerCase()} “${row.title}”`,
+    });
   const deletesWhen = (row: Row) => {
     const at = expiryMs(row.at);
     return at === null ? "" : ` · deleted forever on ${formatDay(at + purge.retentionDays * 86_400_000)}`;

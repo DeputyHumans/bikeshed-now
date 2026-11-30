@@ -122,7 +122,9 @@ test("a superadmin manages a platform folder and what is in it as its owner does
   await setAccess(ctx(db, SUPER), "folder", "builtin-t", { add: [{ email: ANA.emailLower, role: "editor" }] });
   assert.ok(store.get("folders/builtin-t").editors.includes(ANA.emailLower));
   await trashDocument(ctx(db, SUPER), "cv");
-  assert.ok(store.get("docs/cv").trashed);
+  // `by` records who moved it there, the superadmin, and it stays its owner's (SPEC §4).
+  const cv = store.get("docs/cv");
+  assert.deepEqual([cv.trashed.by, cv.ownerUid, cv.members], [SUPER.uid, OP.uid, [OP.emailLower]]);
 
   // An editor of a platform folder is not its manager, and a superadmin is nobody's elsewhere.
   await assert.rejects(setFolderVisibility(ctx(db, ANA), "builtin-t", { visibility: "private" }), { status: 403 });

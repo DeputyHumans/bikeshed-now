@@ -172,6 +172,32 @@ describe("the Trash page", () => {
     expect(await screen.findByText("Deleted forever.")).toBeTruthy();
   });
 
+  it("deleting a template or a design system forever names what it is, before the code and after", async () => {
+    api.available = true;
+    api.post.mockImplementation(async (_p: string, body: { op: string; target?: { id?: string } }) =>
+      body.target?.id === "cv"
+        ? { sentTo: "m•••@example.com", expiresInMinutes: 10, summary: { kind: "document", item: "template", title: "CV", versions: 3 } }
+        : { sentTo: "m•••@example.com", expiresInMinutes: 10, summary: { kind: "all", documents: 2, folders: 1, items: { document: 0, template: 1, design: 1 } } },
+    );
+    mount();
+    deliver({
+      docs: [
+        { docId: "cv", title: "CV", kind: "template", trashed: mark(2) } as unknown as DocMeta,
+        { docId: "acme", title: "Acme", kind: "design", trashed: mark(1) } as unknown as DocMeta,
+      ],
+    });
+    await act(async () => {});
+    const row = screen.getAllByRole("listitem").find((li) => li.textContent?.startsWith("CV"))!;
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Delete forever" })));
+    expect(screen.getByRole("dialog").textContent).toContain("The template “CV” will be deleted for good");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Email me a code" })));
+    expect(screen.getByRole("dialog").textContent).toContain("The template “CV” and all 3 of its versions, with their comments, will be deleted for good.");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep it" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Empty trash" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Email me a code" })));
+    expect(screen.getByRole("dialog").textContent).toContain("Everything in your Trash, 1 template, 1 design system and 1 folder, will be deleted for good.");
+  });
+
   it("keeps the dialog open and says why when the code is refused", async () => {
     api.available = true;
     api.post.mockImplementation(async (_p: string, body: { op: string }) => {

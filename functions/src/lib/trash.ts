@@ -24,10 +24,11 @@ type Data = admin.firestore.DocumentData;
  * deleted: its versions, feedback, grants and links stay where they are, so
  * Restore gives back exactly what it took.
  *
- * `trashed` on the record says so: `{ at, by, batch, with? }`. `by` is a uid,
- * never an address: only the owner trashes a document and only a folder's
- * owner trashes a folder, so "by you" or "with the folder, by its owner" is
- * all a reader needs. `batch` is shared by everything trashed together, which
+ * `trashed` on the record says so: `{ at, by, batch, with? }`. `by` is the
+ * uid of whoever moved it there, never an address: its owner, the owner of
+ * the folder it went with, or, for a built-in, a superadmin (`maintainer`,
+ * SPEC §26), whose uid it then is while the item stays its owner's.
+ * `batch` is shared by everything trashed together, which
  * is what restoring a folder brings back. `with` names the folder a document
  * or subfolder went with, as it was named then, because its owner may not be
  * able to read that folder once it is in the Trash. Where an item was is its

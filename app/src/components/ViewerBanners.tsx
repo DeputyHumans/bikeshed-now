@@ -3,6 +3,7 @@
 
 import { Icon } from "./Icon";
 import { Person } from "./Person";
+import { SPACE, type Kind } from "../workspace/spaces";
 
 /**
  * Presentational only: every decision is made in a hook, and this file just
@@ -11,8 +12,12 @@ import { Person } from "./Person";
  */
 
 export function ViewerBanners(props: {
-  /** Its owner reading it in the Trash (SPEC §4), and the Restore that thaws it. */
-  trashed?: { onRestore: () => void } | null;
+  /**
+   * Its owner reading it in the Trash (SPEC §4), and the Restore that thaws
+   * it. `kind` says what it is, since a template and a design system go to
+   * the same Trash as a document.
+   */
+  trashed?: { onRestore: () => void; kind: Kind } | null;
   /**
    * A copy made from a template, not published yet (SPEC §26): who will read
    * it once it is, and, while reading rather than editing, the ways on.
@@ -63,7 +68,7 @@ export function ViewerBanners(props: {
   if (props.trashed) {
     rows.push(
       <div key="trashed" className="banner banner-warn" role="status">
-        <span>This document is in your Trash. Only you can open it, its links and sharing are off, and nobody can edit it until you restore it.</span>
+        <span>This {SPACE[props.trashed.kind].noun.toLowerCase()} is in your Trash. Only you can open it, its links and sharing are off, and nobody can edit it until you restore it.</span>
         <button type="button" className="btn btn-sm" onClick={props.trashed.onRestore}>Restore</button>
       </div>,
     );

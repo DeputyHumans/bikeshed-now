@@ -3,15 +3,24 @@
 
 import { get, post } from "./api";
 import type { OrganizeKind } from "./folders";
+import { KINDS, SPACE, type Kind } from "./workspace/spaces";
 
 /** One item, or everything in the Trash: what a code is for. */
 export type PurgeTarget = { all: true } | { kind: "document" | "folder"; id: string };
 
-/** What a purge will take, as the server counts it before sending the code. */
+/** How many of each kind a purge takes (functions/src/lib/purge.ts KindCounts). */
+export type KindCounts = Record<Kind, number>;
+
+/**
+ * What a purge will take, as the server counts it before sending the code.
+ * `documents` is every kind together; `item`, `items` and `theirItems` say
+ * which kinds, and a server from before they were counted sends none of
+ * them, when everything is a document.
+ */
 export type PurgeSummary =
-  | { kind: "document"; title: string; versions: number }
-  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number }
-  | { kind: "all"; documents: number; folders: number };
+  | { kind: "document"; item?: Kind; title: string; versions: number }
+  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number; items?: KindCounts; theirItems?: KindCounts }
+  | { kind: "all"; documents: number; folders: number; items?: KindCounts };
 
 export interface PurgeAvailability {
   /** Only where email is on: the code has to arrive. */
@@ -39,19 +48,36 @@ export function confirmPurge(target: PurgeTarget, code: string): Promise<{ docum
   return post("/purge", { op: "confirm", target, code });
 }
 
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+/** All of them documents: what a server that counted no kinds meant. */
+const allDocuments = (n: number): KindCounts => ({ document: n, template: 0, design: 0 });
 
-/** What goes, as the dialog says it before the code is sent. */
+/**
+ * "1 template, 1 design system and 1 folder": each kind counted in the words
+ * the Trash's rows use (SPACE's noun, and its space's name for more than
+ * one), in the order the spaces are listed, folders last, and none there is
+ * none of. Empty when there is nothing at all.
+ */
+export function countedByKind(items: KindCounts, folders = 0): string {
+  const rows: Array<readonly [number, string, string]> = [
+    ...KINDS.map((k) => [items[k] ?? 0, SPACE[k].noun.toLowerCase(), SPACE[k].name.toLowerCase()] as const),
+    [folders, "folder", "folders"],
+  ];
+  const parts = rows.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** What goes, as the dialog says it before the code is sent: one sentence, each thing named by what it is (SPEC §4). */
 export function purgeSentence(s: PurgeSummary): string {
   if (s.kind === "document") {
+    const what = `The ${SPACE[s.item ?? "document"].noun.toLowerCase()} “${s.title}”`;
     return s.versions > 1
-      ? `“${s.title}” and all ${s.versions} of its versions, with their comments, will be deleted for good.`
-      : `“${s.title}” will be deleted for good, with its comments.`;
+      ? `${what} and all ${s.versions} of its versions, with their comments, will be deleted for good.`
+      : `${what} will be deleted for good, with its comments.`;
   }
   if (s.kind === "folder") {
-    const inside = s.documents > 0 ? ` and ${count(s.documents, "document", "documents")} of yours in it` : "";
-    const theirs = s.theirs > 0 ? ` ${count(s.theirs, "document", "documents")} that other people own will stay in their Trash.` : "";
-    return `The folder “${s.title}”${inside} will be deleted for good.${theirs}`;
+    const inside = countedByKind(s.items ?? allDocuments(s.documents));
+    const theirs = countedByKind(s.theirItems ?? allDocuments(s.theirs));
+    return `The folder “${s.title}”${inside ? ` and ${inside} of yours in it` : ""} will be deleted for good.${theirs ? ` ${theirs} that other people own will stay in their Trash.` : ""}`;
   }
-  return `Everything in your Trash, ${count(s.documents, "document", "documents")} and ${count(s.folders, "folder", "folders")}, will be deleted for good.`;
+  return `Everything in your Trash, ${countedByKind(s.items ?? allDocuments(s.documents), s.folders)}, will be deleted for good.`;
 }

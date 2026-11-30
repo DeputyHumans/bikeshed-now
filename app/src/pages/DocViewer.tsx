@@ -1546,7 +1546,7 @@ export function DocViewer() {
         </div>
       ) : null}
       <ViewerBanners
-        trashed={trashed && isOwner ? { onRestore: restoreTrashed } : null}
+        trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
         unpublished={
           unpublished && firstPublish
             ? editingNow

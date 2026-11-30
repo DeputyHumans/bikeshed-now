@@ -6,7 +6,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { TRASH_RETENTION_MS, bucketName } from "../config";
 import { batchOf, isPurged, isTrashed, trashedAtMs } from "./acl";
 import { FORKS } from "./fork";
-import { persistDocMembership, persistFolderMembership, recomputeSubtree } from "./folders";
+import { kindOf, persistDocMembership, persistFolderMembership, recomputeSubtree, type Kind } from "./folders";
 import { clearPresence } from "./presence";
 
 type Db = admin.firestore.Firestore;
@@ -134,14 +134,18 @@ interface Subtree {
   folders: Ref[];
   /** The documents it would delete forever. */
   documents: Ref[];
+  /** Those, counted by kind. */
+  items: KindCounts;
   /** Documents that went with it but are someone else's, which stay in their Trash. */
   theirs: number;
+  /** Those, counted by kind. */
+  theirItems: KindCounts;
   /** Anything still out of the Trash inside it, which goes to its owner's root. */
   live: { documents: Ref[]; folders: Ref[] };
 }
 
 async function subtreeOf(db: Db, root: Ref, contents: PurgeScope): Promise<Subtree> {
-  const tree: Subtree = { folders: [], documents: [], theirs: 0, live: { documents: [], folders: [] } };
+  const tree: Subtree = { folders: [], documents: [], items: noKinds(), theirs: 0, theirItems: noKinds(), live: { documents: [], folders: [] } };
   const queue: Ref[] = [root];
   const seen = new Set<string>();
   while (queue.length > 0) {
@@ -156,8 +160,13 @@ async function subtreeOf(db: Db, root: Ref, contents: PurgeScope): Promise<Subtr
     for (const d of docs.docs) {
       const data = d.data();
       if (!isTrashed(data)) tree.live.documents.push(d.ref);
-      else if (inScope(data, contents)) tree.documents.push(d.ref);
-      else if (batchOf(data) === contents.batch) tree.theirs += 1;
+      else if (inScope(data, contents)) {
+        tree.documents.push(d.ref);
+        tree.items[kindOf(data)] += 1;
+      } else if (batchOf(data) === contents.batch) {
+        tree.theirs += 1;
+        tree.theirItems[kindOf(data)] += 1;
+      }
     }
     for (const child of children.docs) {
       const data = child.data();
@@ -215,11 +224,52 @@ export async function purgeFolder(db: Db, id: string, scope: PurgeScope = {}): P
   return counts;
 }
 
-/** What a purge would take, said before anyone is asked for a code. */
+/**
+ * How many of each kind a purge takes, so the dialog and the email say
+ * "1 template, 1 design system and 1 folder" rather than call every one a
+ * document (SPEC §4, §26).
+ */
+export type KindCounts = Record<Kind, number>;
+
+function noKinds(): KindCounts {
+  return { document: 0, template: 0, design: 0 };
+}
+
+/** One of each kind and more than one, in the product's words (the Trash's rows, app/src/workspace/spaces.ts). */
+const NOUNS: Record<Kind, readonly [string, string]> = {
+  document: ["document", "documents"],
+  template: ["template", "templates"],
+  design: ["design system", "design systems"],
+};
+
+/** What one item is, in a sentence: "template". */
+export function nounOf(kind: Kind): string {
+  return NOUNS[kind][0];
+}
+
+/**
+ * "1 template, 1 design system and 1 folder": each kind counted, in the
+ * order the spaces are listed, folders last, leaving out any kind there is
+ * none of. Empty when there is nothing at all.
+ */
+export function countedByKind(items: KindCounts, folders = 0): string {
+  const rows: Array<readonly [number, string, string]> = [
+    ...(["document", "template", "design"] as const).map((k) => [items[k], ...NOUNS[k]] as const),
+    [folders, "folder", "folders"],
+  ];
+  const parts = rows.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * What a purge would take, said before anyone is asked for a code.
+ * `documents` counts every kind together, as it always has; `items`, and a
+ * folder's `theirItems`, count them by kind, and one item says its own.
+ */
 export type PurgeSummary =
-  | { kind: "document"; title: string; versions: number }
-  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number }
-  | { kind: "all"; documents: number; folders: number };
+  | { kind: "document"; item: Kind; title: string; versions: number }
+  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number; items: KindCounts; theirItems: KindCounts }
+  | { kind: "all"; documents: number; folders: number; items: KindCounts };
 
 /**
  * What an early purge of `target` would delete, or null when the target is
@@ -230,14 +280,16 @@ export async function describePurge(db: Db, ownerUid: string, target: PurgeTarge
   const scope = { ownerUid };
   if ("all" in target) {
     const { docs, folders } = await ownTrash(db, ownerUid);
-    return docs.length + folders.length === 0 ? null : { kind: "all", documents: docs.length, folders: folders.length };
+    const items = noKinds();
+    for (const d of docs) items[kindOf(d.data())] += 1;
+    return docs.length + folders.length === 0 ? null : { kind: "all", documents: docs.length, folders: folders.length, items };
   }
   if (target.kind === "document") {
     const ref = db.collection("docs").doc(target.id);
     const data = (await ref.get()).data();
     if (!data || !inScope(data, scope)) return null;
     const versions = (await ref.collection("versions").count().get()).data().count;
-    return { kind: "document", title: String(data.title ?? target.id), versions };
+    return { kind: "document", item: kindOf(data), title: String(data.title ?? target.id), versions };
   }
   const found = await folderInScope(db, target.id, scope);
   if (!found) return null;
@@ -248,6 +300,8 @@ export async function describePurge(db: Db, ownerUid: string, target: PurgeTarge
     documents: tree.documents.length,
     folders: tree.folders.length - 1,
     theirs: tree.theirs,
+    items: tree.items,
+    theirItems: tree.theirItems,
   };
 }
 
