@@ -443,108 +443,110 @@ export function DesignPicker({
 
   return (
     <div className="design-picker">
-      <nav className="design-sources" aria-label="Where to look">
-        <ul>
-          {sourceButton("suggested", "Suggested", counts.suggested)}
-          {sources.recent.length ? sourceButton("recent", "Recent", counts.recent) : null}
-          {sources.team.length ? sourceButton("team", "Your team", counts.team) : null}
-          {sources.yours.length ? sourceButton("yours", "Yours", counts.yours) : null}
-          {sourceButton("all", "Everything", counts.everything)}
-          {sourceButton("builtin", "Built in", counts.builtIn)}
-          {fams.map((f) => sourceButton(`builtin:${f.folderId}`, f.name, counts.perFamily.get(f.folderId) ?? 0, " design-source-family"))}
-        </ul>
-      </nav>
-      <div className="design-browse">
-        <input
-          ref={searchRef}
-          type="search"
-          className="input design-filter"
-          placeholder="Search by name, mood or use"
-          aria-label="Search designs"
-          aria-controls={`${id}-list`}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      <div className="design-picker-layout">
+        <nav className="design-sources" aria-label="Where to look">
+          <ul>
+            {sourceButton("suggested", "Suggested", counts.suggested)}
+            {sources.recent.length ? sourceButton("recent", "Recent", counts.recent) : null}
+            {sources.team.length ? sourceButton("team", "Your team", counts.team) : null}
+            {sources.yours.length ? sourceButton("yours", "Yours", counts.yours) : null}
+            {sourceButton("all", "Everything", counts.everything)}
+            {sourceButton("builtin", "Built in", counts.builtIn)}
+            {fams.map((f) => sourceButton(`builtin:${f.folderId}`, f.name, counts.perFamily.get(f.folderId) ?? 0, " design-source-family"))}
+          </ul>
+        </nav>
+        <div className="design-browse">
+          <input
+            ref={searchRef}
+            type="search"
+            className="input design-filter"
+            placeholder="Search by name, mood or use"
+            aria-label="Search designs"
+            aria-controls={`${id}-list`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                onSubmit?.();
+                return;
+              }
+              if (e.key === "Enter" && visible[0]) {
+                e.preventDefault();
+                onChoose(visible[0].design, { commit: true });
+                return;
+              }
+              if (e.key !== "ArrowDown" || !stop) return;
               e.preventDefault();
-              onSubmit?.();
-              return;
-            }
-            if (e.key === "Enter" && visible[0]) {
-              e.preventDefault();
-              onChoose(visible[0].design, { commit: true });
-              return;
-            }
-            if (e.key !== "ArrowDown" || !stop) return;
-            e.preventDefault();
-            focusKey(stop);
-          }}
-        />
-        <div className="design-facets" role="group" aria-label="Narrow by">
-          {FACETS.map((f) => (
-            <span key={f.key} className={`design-facet design-facet-${f.key}`} role="group" aria-label={f.label}>
-              {f.values.map((v) => (
-                <button
-                  key={v.value}
-                  type="button"
-                  className="chip design-facet-chip"
-                  aria-pressed={filter[f.key] === v.value}
-                  aria-label={v.colour ? v.label : undefined}
-                  title={v.colour ? v.label : undefined}
-                  onClick={() => toggle(f.key, v.value)}
-                >
-                  {v.colour ? <span className="design-hue" style={{ background: v.colour }} aria-hidden="true" /> : v.label}
-                </button>
-              ))}
-            </span>
-          ))}
-        </div>
-        <p className="visually-hidden" role="status" aria-live="polite">
-          {searching ? `${found} ${found === 1 ? "design" : "designs"} found` : ""}
-        </p>
-        <div ref={listRef} id={`${id}-list`} className="design-cards" role="listbox" aria-label={label} onKeyDown={onKeyDown} onMouseLeave={onPreview ? () => onPreview(null) : undefined}>
-          {drawn.map((g, i) => (
-            <div key={g.title} role="group" className="design-group" aria-labelledby={`${id}-g${i}`}>
-              <div className="design-group-title" id={`${id}-g${i}`} role="presentation">
-                {g.title}
-              </div>
-              {g.options.map(card)}
-            </div>
-          ))}
-          {tailDrawn ? card(tailDrawn) : null}
-          {more ? (
-            <div ref={moreRef} className="design-more">
-              <button type="button" className="btn btn-quiet btn-sm" onClick={() => setPages((p) => p + 1)}>
-                Show more ({all.length - limit} left)
-              </button>
-            </div>
-          ) : null}
-          {all.length === 0 ? (
-            <div className="design-empty">
-              <p className="field-hint">
-                {searching
-                  ? `No design here is ${[...active.map(([k, v]) => facetLabel(k, v)), ...(words.length ? [`“${query.trim()}”`] : [])].join(", ")}.`
-                  : "Nothing here yet."}
-              </p>
-              <div className="design-empty-actions">
-                {active.map(([k, v]) => (
-                  <button key={k} type="button" className="btn btn-quiet btn-sm" onClick={() => toggle(k, v)}>
-                    Clear {facetLabel(k, v)}
+              focusKey(stop);
+            }}
+          />
+          <div className="design-facets" role="group" aria-label="Narrow by">
+            {FACETS.map((f) => (
+              <span key={f.key} className={`design-facet design-facet-${f.key}`} role="group" aria-label={f.label}>
+                {f.values.map((v) => (
+                  <button
+                    key={v.value}
+                    type="button"
+                    className="chip design-facet-chip"
+                    aria-pressed={filter[f.key] === v.value}
+                    aria-label={v.colour ? v.label : undefined}
+                    title={v.colour ? v.label : undefined}
+                    onClick={() => toggle(f.key, v.value)}
+                  >
+                    {v.colour ? <span className="design-hue" style={{ background: v.colour }} aria-hidden="true" /> : v.label}
                   </button>
                 ))}
-                {words.length ? (
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => setQuery("")}>
-                    Clear the search
-                  </button>
-                ) : null}
-                {looking !== "all" && searching ? (
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => pick("all")}>
-                    Look everywhere
-                  </button>
-                ) : null}
+              </span>
+            ))}
+          </div>
+          <p className="visually-hidden" role="status" aria-live="polite">
+            {searching ? `${found} ${found === 1 ? "design" : "designs"} found` : ""}
+          </p>
+          <div ref={listRef} id={`${id}-list`} className="design-cards" role="listbox" aria-label={label} onKeyDown={onKeyDown} onMouseLeave={onPreview ? () => onPreview(null) : undefined}>
+            {drawn.map((g, i) => (
+              <div key={g.title} role="group" className="design-group" aria-labelledby={`${id}-g${i}`}>
+                <div className="design-group-title" id={`${id}-g${i}`} role="presentation">
+                  {g.title}
+                </div>
+                {g.options.map(card)}
               </div>
-            </div>
-          ) : null}
+            ))}
+            {tailDrawn ? card(tailDrawn) : null}
+            {more ? (
+              <div ref={moreRef} className="design-more">
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setPages((p) => p + 1)}>
+                  Show more ({all.length - limit} left)
+                </button>
+              </div>
+            ) : null}
+            {all.length === 0 ? (
+              <div className="design-empty">
+                <p className="field-hint">
+                  {searching
+                    ? `No design here is ${[...active.map(([k, v]) => facetLabel(k, v)), ...(words.length ? [`“${query.trim()}”`] : [])].join(", ")}.`
+                    : "Nothing here yet."}
+                </p>
+                <div className="design-empty-actions">
+                  {active.map(([k, v]) => (
+                    <button key={k} type="button" className="btn btn-quiet btn-sm" onClick={() => toggle(k, v)}>
+                      Clear {facetLabel(k, v)}
+                    </button>
+                  ))}
+                  {words.length ? (
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => setQuery("")}>
+                      Clear the search
+                    </button>
+                  ) : null}
+                  {looking !== "all" && searching ? (
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => pick("all")}>
+                      Look everywhere
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

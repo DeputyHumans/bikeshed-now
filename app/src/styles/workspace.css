@@ -661,7 +661,8 @@
 .gallery-search { max-width: 420px; }
 .gallery-filters { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0 0 var(--s-2); }
 .gallery-filters-sub { padding-inline-start: var(--s-3); border-inline-start: 2px solid var(--color-line); margin-bottom: var(--s-4); }
-.gallery-filter { cursor: pointer; font-size: var(--fs-small); }
+/* A chip keeps its words' width: in the phone's row, which does not wrap, the coarse-pointer 44 px floor would otherwise let it shrink below them. */
+.gallery-filter { flex: none; cursor: pointer; font-size: var(--fs-small); }
 .gallery-filter[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-ink); font-weight: 600; }
 .gallery-filter-count { margin-inline-start: 4px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-4); margin-top: var(--s-4); }

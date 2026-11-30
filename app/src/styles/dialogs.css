@@ -376,14 +376,22 @@
 /* The picker lays itself out by its own width: where to look on the side and
    the cards in a grid beside it when there is room, the sources a row of
    chips above them when there is not. */
+/* The picker is the container; the grid inside it is what the width query
+   styles, because a container query cannot restyle its own container. */
 .design-picker {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: var(--s-2);
+}
+.design-picker-layout {
+  flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--s-2);
   min-height: 0;
-  margin-top: var(--s-2);
 }
 .design-sources ul { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--s-1); overflow-x: auto; }
 .design-source {
@@ -469,7 +477,7 @@
 .design-empty { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-1); }
 .design-empty-actions { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 @container (min-width: 560px) {
-  .design-picker { grid-template-columns: 168px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .design-picker-layout { grid-template-columns: 168px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .design-sources { min-height: 0; overflow-y: auto; }
   .design-sources ul { flex-direction: column; overflow-x: visible; }
   .design-source-family { padding-inline-start: var(--s-4); }
