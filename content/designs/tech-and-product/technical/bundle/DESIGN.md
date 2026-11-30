@@ -215,7 +215,7 @@ components:
 
 ## Overview
 
-**Purpose.** For an engineering team and the people who sign off on its work: a design doc read before a review, a decision record kept for whoever inherits the system, an architecture review sent to a client. The first second should feel like a page of engineering graph paper under a sharp pencil: ruled, exact and calm.
+**Purpose.** For an engineering team and the people who sign off on its work: a design doc read before a review, a decision record kept for whoever inherits the system, an architecture review sent to a client. Engineering graph paper under a sharp pencil sets the tone: ruled, exact and calm.
 
 **Temperament.** Density 3, tempo 1, motion 0. A page holds a lot, the scale steps are small and even, and nothing moves.
 

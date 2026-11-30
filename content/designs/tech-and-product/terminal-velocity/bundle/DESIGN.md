@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For developers deciding whether to upgrade a tool or how to use it: reading a changelog before they bump a version, a command-line reference with a terminal open beside it, or a README on the day they first install. The first second should feel like a terminal that is already logged in: the prompt is waiting, and every line on the screen means something.
+**Purpose.** For developers deciding whether to upgrade a tool or how to use it: reading a changelog before they bump a version, a command-line reference with a terminal open beside it, or a README on the day they first install. Already logged in, the prompt waiting: every line on the screen means something.
 
 **Temperament.** Density 3, tempo 2, motion 1. A full screen of entries and tables, a clear jump from a version's heading to its changes, and one redraw as a section arrives.
 

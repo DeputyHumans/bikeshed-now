@@ -205,7 +205,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people who read what a survey team writes in the field and back at the desk: a client reading a site survey, a volunteer reading a field guide, a manager reading a project diary week by week. The first second should feel like opening a field notebook that has been out in the weather: careful, handwritten in spirit, and dated.
+**Purpose.** For the people who read what a survey team writes in the field and back at the desk: a client reading a site survey, a volunteer reading a field guide, a manager reading a project diary week by week. Every page could have come from a field notebook that has been out in the weather: careful, handwritten in spirit, and dated.
 
 **Temperament.** Density 2, tempo 1, motion 1. Room for notes and tables side by side, an even step from heading to text, and one settle into place as a section arrives.
 

@@ -194,7 +194,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people a drawing office works for and with: a client reading a design proposal, a planning officer reading a drawing set, a builder reading a specification on site. The first second should feel like unrolling a sheet on the table: exact, measured, and drawn by someone who checked every dimension.
+**Purpose.** For the people a drawing office works for and with: a client reading a design proposal, a planning officer reading a drawing set, a builder reading a specification on site. A sheet unrolled on the table is the picture: exact, measured, and drawn by someone who checked every dimension.
 
 **Temperament.** Density 2, tempo 1, motion 1. Room for a drawing and its notes side by side, an even step from heading to text, and one sheet laid down as a section arrives.
 

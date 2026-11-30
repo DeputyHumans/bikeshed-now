@@ -236,7 +236,7 @@ components:
 
 ## Overview
 
-**Purpose.** For teams who work in Bikeshed and the people they send documents to: proposals, plans, launch notes and decks that should read as Bikeshed's own. The first second should feel like the app itself: calm ink on white, and one stroke of the paint.
+**Purpose.** For teams who work in Bikeshed and the people they send documents to: proposals, plans, launch notes and decks that should read as Bikeshed's own. Calm ink on white, and one stroke of the paint: it looks like the app itself.
 
 **Temperament.** Density 2, tempo 1, motion 1. A working page that holds a fair amount without crowding, an even and unhurried rhythm with small steps of size, and one short fade as a section arrives.
 

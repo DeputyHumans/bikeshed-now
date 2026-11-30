@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For readers who sit down with a long piece and mean to finish it: a magazine feature, an essay, a case study told as a story. The first second should feel like opening a well-printed quarterly, unhurried and sure of itself.
+**Purpose.** For readers who sit down with a long piece and mean to finish it: a magazine feature, an essay, a case study told as a story. Each piece reads as a well-printed quarterly does, unhurried and sure of itself.
 
 **Temperament.** Density 2, tempo 2, motion 1. Room around the text but no wasted page, a clear jump from a large headline to the reading size, and one fade when the page opens.
 

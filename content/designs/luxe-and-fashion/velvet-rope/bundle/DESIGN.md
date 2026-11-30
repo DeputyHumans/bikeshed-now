@@ -206,7 +206,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the guests and members of a supper club reading its menu, an invitation, a private-dining proposal or the bill, mostly on a phone in a dim room and sometimes on a printed card at the table. The first second should feel like the curtain drawn back at the door: velvet, candlelight and a line of gold.
+**Purpose.** For the guests and members of a supper club reading its menu, an invitation, a private-dining proposal or the bill, mostly on a phone in a dim room and sometimes on a printed card at the table. Velvet, candlelight and a line of gold greet the reader, like the curtain drawn back at the door.
 
 **Temperament.** Density 1, tempo 2, motion 1. A page holds a menu's courses or one proposal and no more; the eye is moved firmly, from engraved capitals down to small print; and the only motion is a slow arrival, like a curtain.
 

@@ -198,7 +198,7 @@ components:
 
 ## Overview
 
-**Purpose.** For people who read a community newsletter, a council bulletin, a monthly report or a notice written as news, on paper as often as on a screen. The first second should feel like unfolding the morning paper: a lot to read, set in order, and dated.
+**Purpose.** For people who read a community newsletter, a council bulletin, a monthly report or a notice written as news, on paper as often as on a screen. Unfolding the morning paper is the gesture: a lot to read, set in order, and dated.
 
 **Temperament.** Density 3, tempo 1, motion 0. A full page in narrow columns, an even march from headline to text with no sudden leaps of size, and nothing that moves.
 

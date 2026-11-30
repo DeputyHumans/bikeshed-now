@@ -221,7 +221,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the guests of a grand hotel and the staff who look after them, reading what the front desk hands across the counter: the welcome letter waiting in the room, the guest folio at checkout, the confirmation for a wedding party's block of rooms, and the concierge's itinerary for a guest's day, on a phone in the lift or printed on the desk's cream card. The first second should feel like stepping up to the front desk: the brass is polished, someone has already looked up, and everything is in hand.
+**Purpose.** For the guests of a grand hotel and the staff who look after them, reading what the front desk hands across the counter: the welcome letter waiting in the room, the guest folio at checkout, the confirmation for a wedding party's block of rooms, and the concierge's itinerary for a guest's day, on a phone in the lift or printed on the desk's cream card. Someone at the front desk has already looked up: the brass is polished, and everything is in hand.
 
 **Temperament.** Density 2, tempo 1, motion 0. A folio holds a dozen lines and an itinerary a whole day, so the page carries a fair amount; the eye moves slowly, from a name set large to the reading size in one calm step; nothing moves.
 

@@ -215,7 +215,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the crews, stage managers and suppliers on the production side of an event, reading tomorrow's run sheet on a phone in a loading bay, ticking a countdown checklist, ringing down the supplier call sheet, and then paying the invoice. The first second should feel like a colleague grabbing your arm, cheerfully: something is about to happen, everything is written down, and it is all perfectly legible.
+**Purpose.** For the crews, stage managers and suppliers on the production side of an event, reading tomorrow's run sheet on a phone in a loading bay, ticking a countdown checklist, ringing down the supplier call sheet, and then paying the invoice. A colleague grabs your arm, cheerfully: something is about to happen, everything is written down, and it is all perfectly legible.
 
 **Temperament.** Density 2, tempo 3, motion 1. A run sheet holds a lot, but a big claim jumps a long way from the reading size, and a card arrives with one small jolt.
 

@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people a ballroom prints for: the dancers who carry its season's dance cards and ball tickets, and the hosts who sign a gala hire agreement and settle its invoice. A ballroom is a black-tie room and its papers dress for it, black lacquer covers and gold on ivory card, so in the first second the reader should feel they are holding something from the hall itself, made for an evening out.
+**Purpose.** For the people a ballroom prints for: the dancers who carry its season's dance cards and ball tickets, and the hosts who sign a gala hire agreement and settle its invoice. A ballroom is a black-tie room and its papers dress for it, black lacquer covers and gold on ivory card, so the reader is holding something from the hall itself, made for an evening out.
 
 **Temperament.** Density 1, tempo 2, motion 1. Little on a page and wide margins round it, as on a dance card; a tall line of thin letters over sturdy text; and one sheet that rises into place.
 

@@ -206,7 +206,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the customers and stockists of a small perfume house reading a new scent's release card, a fragrance sheet, a wholesale order or the newsletter, on a phone or printed and kept by the till. The first second should feel like lifting the cap off a scent: soft, rosy and a little smoky.
+**Purpose.** For the customers and stockists of a small perfume house reading a new scent's release card, a fragrance sheet, a wholesale order or the newsletter, on a phone or printed and kept by the till. Here is the cap lifted off a scent: soft, rosy and a little smoky.
 
 **Temperament.** Density 1, tempo 1, motion 2. A page holds one scent or one order; the eye drifts from a delicate title to its notes; and a label clears into focus as it arrives, the way a mist settles.
 

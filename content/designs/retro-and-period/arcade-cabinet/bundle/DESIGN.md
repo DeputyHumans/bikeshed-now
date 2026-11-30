@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the players and regulars of an arcade corner, and whoever runs it: the leaderboard pinned up by the change machine, a tournament bracket, the notice on a cabinet that is out of order, and the invoice for a private tournament night. It should feel like a cabinet switching on.
+**Purpose.** For the players and regulars of an arcade corner, and whoever runs it: the leaderboard pinned up by the change machine, a tournament bracket, the notice on a cabinet that is out of order, and the invoice for a private tournament night. Think of the moment a cabinet switches on.
 
 **Temperament.** Density 2, tempo 3, motion 1. A page holds a full bracket or a forty-row leaderboard without crowding; the rhythm jumps, from a pixel title to plain text to a big score in one look; and a sheet arrives once, like a tube warming up, then stays still.
 

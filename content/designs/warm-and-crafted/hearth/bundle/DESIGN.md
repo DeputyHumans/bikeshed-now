@@ -213,7 +213,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the knitters and customers of a small wool company, reading a pattern leaflet, a workshop invoice, a shade card of the season's colourways or the newsletter, on a phone by the stove or printed for the workbasket. The first second should feel like pulling on a thick sweater in a warm cabin: plain, warm and made by hand.
+**Purpose.** For the knitters and customers of a small wool company, reading a pattern leaflet, a workshop invoice, a shade card of the season's colourways or the newsletter, on a phone by the stove or printed for the workbasket. Imagine pulling on a thick sweater in a warm cabin: plain, warm and made by hand.
 
 **Temperament.** Density 2, tempo 1, motion 1. A page holds a full pattern or a season's shade card; the eye moves slowly, in small steps of size; and the only motion is a page settling into place.
 

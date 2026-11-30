@@ -223,7 +223,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the parents and carers of children under five, and the daycare staff who write to them: the note home, the trip permission slip, the packing list and the monthly fees invoice, read on a phone at the gate at pick-up or stuck to the fridge with a magnet. The first second should feel like opening a child's sticker book: soft colour, round chunky letters, and every piece of paper pressed down with a white border and nothing sharp.
+**Purpose.** For the parents and carers of children under five, and the daycare staff who write to them: the note home, the trip permission slip, the packing list and the monthly fees invoice, read on a phone at the gate at pick-up or stuck to the fridge with a magnet. Opening it is opening a child's sticker book: soft colour, round chunky letters, and every piece of paper pressed down with a white border and nothing sharp.
 
 **Temperament.** Density 2, tempo 3, motion 1. A note home holds a few short paragraphs and one list; a big friendly heading jumps straight to plain reading text; a sheet or a slide arrives once, pressed on like a sticker.
 

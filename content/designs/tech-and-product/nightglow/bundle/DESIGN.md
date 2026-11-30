@@ -229,7 +229,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people a launch is for, investors, customers and the team, watching a launch deck in a dim room, reading the product announcement on a phone that evening, or holding the programme for the launch night itself. The first second should feel like stepping outside and seeing the northern lights: quiet, then bright.
+**Purpose.** For the people a launch is for, investors, customers and the team, watching a launch deck in a dim room, reading the product announcement on a phone that evening, or holding the programme for the launch night itself. Quiet, then bright, the way the northern lights are when you step outside.
 
 **Temperament.** Density 2, tempo 2, motion 2. Room for one idea per slide, a clear jump from a big claim to the reading size, and one rise into focus as a section or slide arrives.
 

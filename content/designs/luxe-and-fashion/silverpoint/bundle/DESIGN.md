@@ -219,7 +219,7 @@ components:
 
 ## Overview
 
-**Purpose.** For a fine jeweller's clients, who judge a document before they read a word of it: an estimate for a commission, a valuation for the insurer, a letter about a fitting. The first second should feel like lifting a heavy engraved card, quiet and exact.
+**Purpose.** For a fine jeweller's clients, who judge a document before they read a word of it: an estimate for a commission, a valuation for the insurer, a letter about a fitting. Like a heavy engraved card lifted from its envelope, it is quiet and exact.
 
 **Temperament.** Density 1, tempo 1, motion 1. A page holds little and leaves the rest empty on purpose; the eye moves slowly, through small steps of size and wide space; and the only motion is an unveil.
 
