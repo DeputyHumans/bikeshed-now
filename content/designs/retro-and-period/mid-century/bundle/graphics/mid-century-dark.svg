@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 36" width="64" height="36" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Mid-Century's sample logo for the night page and the night cover: the case and legs in cream, the doors in deep teal and mustard. -->
+  <path d="M11 22L5.5 34M17 22L15 34M47 22L49 34M53 22L58.5 34" stroke="#efe7d6" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="3" y="4" width="58" height="19" rx="2.5" fill="#efe7d6"/>
+  <rect x="7" y="8" width="24" height="11" rx="1.2" fill="#0f3e3d"/>
+  <rect x="33" y="8" width="24" height="11" rx="1.2" fill="#e8bd4a"/>
+</svg>

@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Dot Matrix's effects: every cover is a sheet of continuous stationery, broad green bars each three lines of type tall;
+   its top-right corner carries the margin strip with feed holes every half inch; the desk under every sheet is the same
+   green-bar paper, paler; a plain shadow by day, a hairline by night, and nothing moves (SPEC §25). */
+
+:root {
+  /* A sheet on a stack of printout: one light from above, in the ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(24 32 27 / 0.07);
+  --shadow-2: 0 1px 2px rgb(24 32 27 / 0.08), 0 10px 24px -14px rgb(24 32 27 / 0.24);
+  --shadow-3: 0 2px 4px rgb(24 32 27 / 0.08), 0 20px 40px -18px rgb(24 32 27 / 0.3);
+
+  /* The calling card on every cover: green-bar paper, bars 48 px tall, half an inch, as a line printer's stationery is */
+  --gradient-brand: repeating-linear-gradient(180deg, #b7e5c4 0 48px, #eef8f1 48px 96px);
+  --gradient-accent: repeating-linear-gradient(180deg, #b7e5c4 0 48px, #eef8f1 48px 96px);
+  /* The desk: the same stationery, paler, so an invoice or a payslip lies on a printout */
+  --gradient-surface: repeating-linear-gradient(180deg, #d5ecdb 0 48px, #f2f6f1 48px 96px);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/dot-matrix.svg");
+  --logo-on-primary: url("graphics/dot-matrix-on-primary.svg");
+  --logo-dark: url("graphics/dot-matrix-dark.svg");
+  /* The corner of the printout: its bars on the cover's own period, and the margin strip with its feed holes */
+  --pattern: url("graphics/tractor-feed.svg");
+  /* No ornament: under a title on paper the page draws its own green rule */
+  --ornament: none;
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The machine room with the lights down: no shadows, a hairline edge, panels lifted by lightness */
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px rgb(216 240 222 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(216 240 222 / 0.14);
+
+    /* The stationery by night: the same bars in two deep greens, far enough apart to read as bars */
+    --gradient-brand: repeating-linear-gradient(180deg, #1a4029 0 48px, #0f2a1b 48px 96px);
+    --gradient-accent: repeating-linear-gradient(180deg, #1a4029 0 48px, #0f2a1b 48px 96px);
+    --gradient-surface: repeating-linear-gradient(180deg, #163821 0 48px, #0e2016 48px 96px);
+
+    --surface-raised: var(--color-surface-variant);
+
+    --logo: url("graphics/dot-matrix-dark.svg");
+    --logo-on-primary: url("graphics/dot-matrix-dark.svg");
+    --pattern: url("graphics/tractor-feed-dark.svg");
+  }
+}

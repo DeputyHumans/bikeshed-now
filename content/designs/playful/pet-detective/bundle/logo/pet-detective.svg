@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 34" width="96" height="34" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Pet Detective's sample logo: the case folder's tab, its shoulders slanted as the cover cuts them, standing at the left end of the folder's long top edge, as the cover shows it, with one paw print knocked out of it. No letters, so it never contradicts the name on a case report. Detective navy, for the paper and the manila cover. -->
+  <defs><mask id="pd-paw" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="34"><rect width="96" height="34" fill="#ffffff"/><g transform="translate(28.0 16.4) rotate(10.0) scale(0.56)" fill="#000000"><path d="M0 -1.6c5.2 0 9.8 4.6 9.8 8.9c0 3.5-2.7 5.1-5.2 5.1c-2 0-3-1-4.6-1s-2.6 1-4.6 1c-2.5 0-5.2-1.6-5.2-5.1c0-4.3 4.6-8.9 9.8-8.9z"/><ellipse cx="-10.6" cy="-6.4" rx="3.7" ry="4.7" transform="rotate(-24 -10.6 -6.4)"/><ellipse cx="-4.2" cy="-13.4" rx="3.9" ry="5.1" transform="rotate(-8 -4.2 -13.4)"/><ellipse cx="4.2" cy="-13.4" rx="3.9" ry="5.1" transform="rotate(8 4.2 -13.4)"/><ellipse cx="10.6" cy="-6.4" rx="3.7" ry="4.7" transform="rotate(24 10.6 -6.4)"/></g></mask></defs>
+  <path d="M6 27L11.2 6.2Q12 3 15.3 3H40.7Q44 3 44.8 6.2L50 27ZM2 26.5H94Q96 26.5 96 28.5V33H2Z" fill="#1b2a4a" mask="url(#pd-paw)"/>
+</svg>

@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Four more built-in designs:** Office Party and Pet Detective in Playful; Dot Matrix and Mid-Century in Retro and period.
 - **Four more built-in designs:** Art Deco, Arcade Cabinet and Groovy in a new family, Retro and period; Desert Bloom in Nature.
 - **Five more built-in designs:** Moss, Tidepool, Alpine and Orchard in a new family, Nature; Grain Field in a new family, Experimental.
 - **Four more built-in designs:** Concierge in Luxe and fashion; Bureaucracy Deluxe, Mild Panic and Sticker Book in a new family, Playful.

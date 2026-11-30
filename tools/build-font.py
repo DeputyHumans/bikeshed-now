@@ -21,6 +21,8 @@ way, for the built-in designs under content/designs/:
         [--features tnum,zero]        # layout features kept beside the default set
         [--freeze lnum]               # make these features' forms the default ones
         [--space 0.25]                # the word space's width, in em
+        [--compose "U+002D=U+00B7@-100,0;U+00B7@0,0;U+00B7@100,0"]
+                                      # redraw a character from copies of another
         [--licence fonts/OFL.txt]     # the licence file the copyright note points at
 
 A static input (no fvar table) is subset and renamed only; --weight and --axis
@@ -150,6 +152,47 @@ def widen_space(font: TTFont, em: float) -> None:
             hmtx[glyph] = (width, hmtx[glyph][1])
 
 
+def compose(font: TTFont, spec: str) -> None:
+    """Redraw a character as copies of other glyphs of the face, each moved by an offset in font units.
+
+    A face that draws one character badly but draws its parts well (a dot-matrix
+    face whose full stop is a cross of five dots, while its middle dot is one) gets
+    that character made of its own parts. The new glyph is a composite, so it
+    follows the parts through every weight the face keeps.
+    """
+    from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphComponent
+
+    if "glyf" not in font:
+        raise SystemExit("--compose needs a TrueType-outlined face")
+    cmap = font.getBestCmap()
+    glyf = font["glyf"]
+    target_text, _, parts = spec.partition("=")
+    target = cmap.get(int(target_text.upper().removeprefix("U+"), 16))
+    if not target or not parts:
+        raise SystemExit(f"--compose {spec}: expected U+XXXX=U+YYYY@DX,DY;..., with both characters in the face")
+    glyph = Glyph()
+    glyph.numberOfContours = -1
+    glyph.components = []
+    for part in parts.split(";"):
+        source_text, _, offset = part.partition("@")
+        source = cmap.get(int(source_text.upper().removeprefix("U+"), 16))
+        if not source:
+            raise SystemExit(f"--compose {spec}: {source_text} is not in the face")
+        dx, _, dy = offset.partition(",")
+        component = GlyphComponent()
+        component.glyphName = source
+        component.x, component.y = int(dx or 0), int(dy or 0)
+        component.flags = 0
+        glyph.components.append(component)
+    glyf[target] = glyph
+    glyph.recalcBounds(glyf)
+    advance = font["hmtx"][target][0]
+    font["hmtx"][target] = (advance, glyph.xMin)
+    # The old outline's variations no longer fit the new glyph; a composite takes its parts' own.
+    if "gvar" in font:
+        font["gvar"].variations[target] = []
+
+
 def rename(font: TTFont, source_note: str, family: str = FAMILY, style: str = "Regular") -> None:
     """Point every family/name record at the derivative's own name."""
     name = font["name"]
@@ -206,6 +249,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--features", default=",".join(FEATURES), help="layout features kept beside the subsetter's default set")
     p.add_argument("--freeze", default="", help="features whose single substitutions become the default forms, such as lnum")
     p.add_argument("--space", type=float, default=None, help="the advance of the space and the no-break space, in em")
+    p.add_argument("--compose", action="append", default=[], help="U+XXXX=U+YYYY@DX,DY;...: redraw a character from copies of other glyphs; repeatable")
     p.add_argument("--licence", default=LICENCE, help="the licence file the copyright record points at")
     return p.parse_args(argv)
 
@@ -257,6 +301,8 @@ def main() -> int:
         freeze(font, [tag for tag in args.freeze.split(",") if tag])
     if args.space is not None:
         widen_space(font, args.space)
+    for spec in args.compose:
+        compose(font, spec)
 
     options = subset.Options()
     options.flavor = "woff2"

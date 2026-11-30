@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Office Party Display and Text, renamed subsets of Gluten and Sarabun. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Office Party Display";
+  src: url("office-party-display.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Office Party Text";
+  src: url("office-party-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Office Party Text";
+  src: url("office-party-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Office Party Text";
+  src: url("office-party-text-extrabold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Office Party Text";
+  src: url("office-party-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Office Party Text";
+  src: url("office-party-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

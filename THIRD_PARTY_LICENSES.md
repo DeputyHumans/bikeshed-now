@@ -114,6 +114,15 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Groovy | Bikeshed Groovy Text (roman, italic; 400, 700) | Kanit, version 2.000 | © 2020 The Kanit Project Authors | none |
 | Desert Bloom | Bikeshed Desert Bloom Display (700–800) | Epilogue, version 2.112 | © 2020 The Epilogue Project Authors | none |
 | Desert Bloom | Bikeshed Desert Bloom Text (roman, italic; 400–700) | Reddit Sans, version 1.014 (roman) and 1.013 (italic) | © 2020-2023, Reddit, Inc | none |
+| Office Party | Bikeshed Office Party Display (600–800) | Gluten, version 1.300 | © 2020 The Gluten Project Authors | none |
+| Office Party | Bikeshed Office Party Text (roman, italic; 400, 700, 800) | Sarabun, version 1.000 | © 2018 The Sarabun Project Authors | none |
+| Pet Detective | Bikeshed Pet Detective Display (700–800) | Grandstander, version 1.200 | © 2020 The Grandstander Project Authors | none |
+| Pet Detective | Bikeshed Pet Detective Text (roman, italic; 400–700) | Aleo, version 2.001 | © 2018 The Aleo Project Authors | none |
+| Dot Matrix | Bikeshed Dot Matrix Display (700–900) | Doto, version 1.000 | © 2024 The Doto Project Authors | none |
+| Dot Matrix | Bikeshed Dot Matrix Text (roman, italic; 400, 700) | Titillium Web, version 1.002 | © 2009-2011 by Accademia di Belle Arti di Urbino and students of MA course of Visual design | none |
+| Dot Matrix | Bikeshed Dot Matrix Mono (400–600) | Azeret Mono, version 1.002 | © 2021 The Azeret Project Authors | none |
+| Mid-Century | Bikeshed Mid-Century Display (400) | Fjalla One, version 1.002 | © 2012 The Fjalla One Project Authors | none |
+| Mid-Century | Bikeshed Mid-Century Text (roman, italic; 400–700) | Josefin Sans, version 2.001 | © 2010 The Josefin Sans Project Authors | "Josefin Sans" |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

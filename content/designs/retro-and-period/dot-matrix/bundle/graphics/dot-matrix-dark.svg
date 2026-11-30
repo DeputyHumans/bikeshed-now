@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 46" width="60" height="46" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Dot Matrix's sample logo for the night page and the night cover: the sheet in deep green with pale edges and holes. -->
+  <path d="M2 1.2H58V7H2Z" fill="#1d3a29" stroke="#d8f0de" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="7" cy="4.1" r="1.7" fill="#d8f0de"/><circle cx="53" cy="4.1" r="1.7" fill="#d8f0de"/>
+  <path d="M18 7V10" stroke="#d8f0de" stroke-width="2" stroke-linecap="round"/><path d="M30 7V10" stroke="#d8f0de" stroke-width="2" stroke-linecap="round"/><path d="M42 7V10" stroke="#d8f0de" stroke-width="2" stroke-linecap="round"/>
+  <path d="M2 10H58V44H2Z" fill="#1d3a29"/>
+  <path d="M12 14H48V21H12ZM12 28.5H48V35.5H12Z" fill="#4aa06c"/>
+  <path d="M2 10H58V44H2Z" fill="none" stroke="#d8f0de" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M12 11.5V42.5M48 11.5V42.5" stroke="#d8f0de" stroke-width="1.1" stroke-opacity="0.55"/>
+  <circle cx="7" cy="17.5" r="2.2" fill="#d8f0de"/><circle cx="7" cy="27" r="2.2" fill="#d8f0de"/><circle cx="7" cy="36.5" r="2.2" fill="#d8f0de"/><circle cx="53" cy="17.5" r="2.2" fill="#d8f0de"/><circle cx="53" cy="27" r="2.2" fill="#d8f0de"/><circle cx="53" cy="36.5" r="2.2" fill="#d8f0de"/>
+</svg>

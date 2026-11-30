@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Whiskers & Clues",
+  "tagline": "We find lost cats, dogs and the occasional tortoise, and write down every step.",
+  "headline": "Biscuit was seen on Larch Street at 6:40\u00a0pm",
+  "paragraph": "Three sightings since Tuesday, all within two blocks of the bakery on Larch Street. We have put up twelve posters, left a feeding station by the bins behind number 418 and set a camera on it overnight. We will call you at 8:00\u00a0am with what it saw.",
+  "quote": "Orange tabby, white chin, answers to Biscuit and to the sound of a tin being opened.",
+  "figure": "$485.00",
+  "figureLabel": "Search to date, due March\u00a020",
+  "cta": "Report a sighting",
+  "items": [
+    { "label": "Search, 6 hours at $55.00", "amount": "$330.00" },
+    { "label": "Feeding station and camera, 2 nights", "amount": "$80.00" },
+    { "label": "Posters printed, 40", "amount": "$48.00" },
+    { "label": "Mileage, 54 miles", "amount": "$27.00" }
+  ],
+  "total": "$485.00"
+}

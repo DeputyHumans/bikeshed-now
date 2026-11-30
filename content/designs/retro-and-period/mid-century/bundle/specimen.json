@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Atomic Lounge Furniture",
+  "tagline": "Mid-century furniture, restored by hand and delivered to your door.",
+  "headline": "A 1962 walnut sideboard, back to its first finish",
+  "paragraph": "Four sliding doors, two cutlery drawers and the original brass pulls. We stripped six coats of varnish, filled a split in the top with matched walnut and finished it in oil, as it left the workshop. It measures 72 by 18 by 31 inches and stands on its own splayed legs.",
+  "quote": "Every scratch we left in, we left in on purpose. The others are gone.",
+  "figure": "$2,860.00",
+  "figureLabel": "Balance due on delivery, May\u00a09",
+  "cta": "Book a delivery date",
+  "items": [
+    { "label": "Walnut sideboard, 1962, restored", "amount": "$2,400.00" },
+    { "label": "Delivery and setup, 2 people", "amount": "$280.00" },
+    { "label": "Brass pulls, cleaned and refitted, 4", "amount": "$120.00" },
+    { "label": "Care kit: oil, cloths, felt pads", "amount": "$60.00" }
+  ],
+  "total": "$2,860.00"
+}

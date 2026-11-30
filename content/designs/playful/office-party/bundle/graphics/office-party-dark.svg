@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 36" width="96" height="36" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Office Party's sample logo for the night page: a pale string, and pennants in the night's pink, gold, periwinkle and orange. -->
+  <path d="M4 7Q48 25 92 7" fill="none" stroke="#f4e9f0" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M8.82 9.13L23.82 13.54L11.52 27.64Z" fill="#f2709c" stroke="#f2709c" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M29.94 14.75L44.94 16.22L35.78 32.40Z" fill="#ffc65c" stroke="#ffc65c" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M51.06 16.22L66.06 14.75L60.22 32.40Z" fill="#a3a6ff" stroke="#a3a6ff" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M72.18 13.54L87.18 9.13L84.48 27.64Z" fill="#ff9f43" stroke="#ff9f43" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

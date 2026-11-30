@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Dot Matrix's pattern by night: the same corner of the printout in deep greens, its bars on the night cover's own colours, the feed holes black with a pale rim so the strip shows on the night cover. -->
+  <rect x="1200" y="0" width="336" height="48" fill="#1a4029"/><rect x="1200" y="96" width="336" height="48" fill="#1a4029"/><rect x="1200" y="192" width="336" height="48" fill="#1a4029"/><rect x="1200" y="288" width="336" height="48" fill="#1a4029"/><rect x="1200" y="384" width="336" height="48" fill="#1a4029"/>
+  <rect x="1536" y="0" width="64" height="400" fill="#0b1a12"/>
+  <path d="M1536 0V400" stroke="#3b6b4e" stroke-width="1.5"/>
+  <circle cx="1570" cy="24" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="72" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="120" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="168" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="216" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="264" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="312" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/><circle cx="1570" cy="360" r="8.5" fill="#050b08" stroke="#d8f0de" stroke-width="1.6" stroke-opacity="0.5"/>
+</svg>

@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Mainframe Payroll Bureau",
+  "tagline": "Payroll run overnight: payslips, remittances and the reports that prove them.",
+  "headline": "Your pay for March, run on March 27",
+  "paragraph": "Gross pay, every deduction and what reaches your bank, line by line as the run printed them. Deductions are shown in brackets. If a line looks wrong, write to the bureau by April 3, quoting your employee number and the run number at the foot of the slip.",
+  "quote": "Tear along the perforation, not through your net pay.",
+  "figure": "$3,604.17",
+  "figureLabel": "Net pay, paid March 31",
+  "cta": "Open your payslip",
+  "items": [
+    { "label": "Gross pay, 168 hours", "amount": "$4,812.50" },
+    { "label": "Federal income tax", "amount": "($752.60)" },
+    { "label": "Social Security and Medicare", "amount": "($368.16)" },
+    { "label": "Health plan", "amount": "($87.57)" }
+  ],
+  "total": "$3,604.17"
+}

@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Pet Detective Display and Text, renamed subsets of Grandstander and Aleo. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Pet Detective Display";
+  src: url("pet-detective-display.woff2") format("woff2");
+  font-weight: 700 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Pet Detective Text";
+  src: url("pet-detective-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Pet Detective Text";
+  src: url("pet-detective-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

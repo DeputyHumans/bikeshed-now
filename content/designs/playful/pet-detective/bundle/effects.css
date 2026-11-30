@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Pet Detective's effects: every cover is a manila case folder with its tab cut into the top edge, a trail of paw prints
+   walks out of its top-right corner, and under every sheet the desk is the folder lying open, its crease down the middle
+   and its tab at the top. Soft shadows of paper on card, and a sheet slid out of the folder as it arrives (SPEC §25). */
+
+:root {
+  /* Paper on card: one light from above, in the navy ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(27 42 74 / 0.08);
+  --shadow-2: 0 1px 2px rgb(27 42 74 / 0.08), 0 12px 26px -12px rgb(27 42 74 / 0.24);
+  --shadow-3: 0 2px 4px rgb(27 42 74 / 0.09), 0 22px 44px -18px rgb(27 42 74 / 0.3);
+
+  /* The calling card: a closed manila folder, its tab standing 36 px up from the top edge between 8% and 36% of the width
+     with slanted shoulders, the same depth on a phone as on a slide; beside the tab shows the next folder in the
+     drawer, a deeper manila, so the cut never runs the page's colour under a word */
+  --gradient-brand:
+    conic-gradient(from -14deg at 36% 36px, #d4a866 0deg 104deg, transparent 104deg),
+    conic-gradient(from 270deg at 8% 36px, #d4a866 0deg 104deg, transparent 104deg),
+    linear-gradient(180deg, #edc98e 0%, #e8c184 45%, #e1b876 100%);
+  /* A post: the same folder, its tab at the other end */
+  --gradient-accent:
+    conic-gradient(from -14deg at 92% 36px, #d4a866 0deg 104deg, transparent 104deg),
+    conic-gradient(from 270deg at 64% 36px, #d4a866 0deg 104deg, transparent 104deg),
+    linear-gradient(180deg, #edc98e 0%, #e8c184 45%, #e1b876 100%);
+  /* The desk: the folder lying open under the sheet, its back cover's tab up at the top right, the inside of the front
+     cover a shade darker, and a pressed crease between the two */
+  --gradient-surface:
+    linear-gradient(90deg, transparent 0 66%, #ecca90 66% 86%, transparent 86%),
+    linear-gradient(180deg, var(--color-surface-variant) 0 24px, transparent 24px),
+    linear-gradient(90deg, var(--color-surface-variant) 0 5%, #e4bf84 5% 49.85%, #c79f63 49.85% 50%, #f3d7a4 50% 50.2%, #ecca90 50.2% 95%, var(--color-surface-variant) 95%);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/pet-detective.svg");
+  --logo-on-primary: url("logo/pet-detective.svg");
+  --logo-dark: url("graphics/pet-detective-dark.svg");
+  /* A trail of paw prints walking up and out of the cover's top-right corner, above the figure card, never under words */
+  --pattern: url("graphics/paw-trail.svg");
+  /* No ornament: the folder is the card, and a cover carries no line under its title */
+  --ornament: none;
+
+  --motion-enter: bs-slide-out 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a sheet is lifted a step in lightness, with a hairline edge */
+    --shadow-1: 0 0 0 1px rgb(236 220 184 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(236 220 184 / 0.11);
+    --shadow-3: 0 0 0 1px rgb(236 220 184 / 0.15);
+
+    /* The case folder by night is a navy one, the same tab cut into its top edge */
+    --gradient-brand:
+      conic-gradient(from -14deg at 36% 36px, #1b2848 0deg 104deg, transparent 104deg),
+      conic-gradient(from 270deg at 8% 36px, #1b2848 0deg 104deg, transparent 104deg),
+      linear-gradient(180deg, #2a3b66 0%, #24345c 45%, #1f2e53 100%);
+    --gradient-accent:
+      conic-gradient(from -14deg at 92% 36px, #1b2848 0deg 104deg, transparent 104deg),
+      conic-gradient(from 270deg at 64% 36px, #1b2848 0deg 104deg, transparent 104deg),
+      linear-gradient(180deg, #2a3b66 0%, #24345c 45%, #1f2e53 100%);
+    /* The open navy folder on the night desk, its crease a line of light */
+    --gradient-surface:
+      linear-gradient(90deg, transparent 0 66%, #202f55 66% 86%, transparent 86%),
+      linear-gradient(180deg, var(--color-surface) 0 24px, transparent 24px),
+      linear-gradient(90deg, var(--color-surface) 0 5%, #1b294b 5% 49.85%, #0f1730 49.85% 50%, #34466f 50% 50.2%, #202f55 50.2% 95%, var(--color-surface) 95%);
+
+    --surface-raised: var(--color-surface-variant);
+
+    --logo: url("graphics/pet-detective-dark.svg");
+    --logo-on-primary: url("graphics/pet-detective-dark.svg");
+    --pattern: url("graphics/paw-trail-dark.svg");
+  }
+}
+
+/* A sheet slid out of the folder: up from a little lower, and there */
+@keyframes bs-slide-out {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}

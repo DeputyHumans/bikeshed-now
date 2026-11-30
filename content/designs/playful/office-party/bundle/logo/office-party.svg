@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 36" width="96" height="36" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Office Party's sample logo: a run of paper bunting, four pennants on a sagging string, as the committee hangs it over the kitchen door. No letters, so it never contradicts the name a notice gives. On the paper: ink string, pennants in the party's magenta, amber, blue and raspberry. -->
+  <path d="M4 7Q48 25 92 7" fill="none" stroke="#2a1d26" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M8.82 9.13L23.82 13.54L11.52 27.64Z" fill="#ad36a7" stroke="#ad36a7" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M29.94 14.75L44.94 16.22L35.78 32.40Z" fill="#e08a00" stroke="#e08a00" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M51.06 16.22L66.06 14.75L60.22 32.40Z" fill="#2b2a9e" stroke="#2b2a9e" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M72.18 13.54L87.18 9.13L84.48 27.64Z" fill="#c0124b" stroke="#c0124b" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

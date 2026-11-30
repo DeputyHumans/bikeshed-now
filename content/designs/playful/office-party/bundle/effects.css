@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Office Party's effects: a magenta cover with a fistful of confetti thrown into its top-right corner, a bunch of three
+   balloons tied at the top right of the desk under every sheet, a blue ground for a post, soft shadows from one light,
+   and a pop as a card arrives (SPEC §25). */
+
+:root {
+  /* One light from above, in the plum ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(42 29 38 / 0.07);
+  --shadow-2: 0 1px 3px rgb(42 29 38 / 0.07), 0 14px 32px -14px rgb(42 29 38 / 0.24);
+  --shadow-3: 0 2px 6px rgb(42 29 38 / 0.08), 0 26px 52px -22px rgb(42 29 38 / 0.3);
+
+  /* The cover: party magenta, a touch lighter where the room's light falls on it, one hue's own range */
+  --gradient-brand: linear-gradient(160deg, #b941b2 0%, #ad36a7 46%, #9f2c99 100%);
+  /* A post: the cobalt of the links, so the confetti shows on a second ground and white words keep 7:1 */
+  --gradient-accent: linear-gradient(160deg, #2a46d4 0%, #1736c8 55%, #122ca8 100%);
+  /* The calling card on the desk: three balloons tied in a bunch at its top right, magenta in front with a shine on it,
+     yellow and blue behind, each lit from the front; the last one's colour gives way to the desk */
+  --gradient-surface:
+    radial-gradient(7px 11px at right 183px top 92px, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 100%),
+    radial-gradient(56px 68px at right 166px top 120px, #cc5cc4 0%, #ad36a7 52%, #8d2588 95%, transparent 96%),
+    radial-gradient(50px 60px at right 104px top 176px, #ffe489 0%, #f7c531 52%, #d6a00c 95%, transparent 96%),
+    radial-gradient(48px 58px at right 226px top 190px, #5d62e4 0%, #3337c4 52%, #262a9c 95%, var(--color-surface-variant) 96%);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/office-party.svg");
+  --logo-on-primary: url("graphics/office-party-on-primary.svg");
+  --logo-dark: url("graphics/office-party-dark.svg");
+  /* The calling card on every cover: paper rectangles, folded squares and ribbon curls in the corner, nothing under words */
+  --pattern: url("graphics/confetti.svg");
+  /* No ornament: the confetti and the balloons are the card, and a cover carries no line under its title */
+  --ornament: none;
+
+  --motion-enter: bs-pop 300ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The party after dark: no drop shadows, panels lifted a step in lightness with a hairline of the plum's own light */
+    --shadow-1: 0 0 0 1px rgb(244 233 240 / 0.07);
+    --shadow-2: 0 0 0 1px rgb(244 233 240 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(244 233 240 / 0.14);
+
+    /* The cover by night: deep plum magenta, the same confetti bright on it */
+    --gradient-brand: linear-gradient(160deg, #561a51 0%, #4a1446 50%, #3f103c 100%);
+    --gradient-accent: linear-gradient(160deg, #262a8c 0%, #20237a 100%);
+    /* The same bunch of balloons with the lights down, on the night desk */
+    --gradient-surface:
+      radial-gradient(7px 11px at right 183px top 92px, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0) 100%),
+      radial-gradient(56px 68px at right 166px top 120px, #9a3c94 0%, #7d2a78 52%, #621f5e 95%, transparent 96%),
+      radial-gradient(50px 60px at right 104px top 176px, #c2982c 0%, #a67f18 52%, #84640e 95%, transparent 96%),
+      radial-gradient(48px 58px at right 226px top 190px, #4a4fc2 0%, #3539a6 52%, #282b86 95%, var(--color-surface) 96%);
+
+    --surface-raised: var(--color-surface-variant);
+
+    --logo: url("graphics/office-party-dark.svg");
+  }
+}
+
+/* A card or a slide arrives with a small pop: from a touch smaller and tilted, to rest */
+@keyframes bs-pop {
+  from { opacity: 0; transform: scale(0.96) rotate(-1deg); }
+  to { opacity: 1; transform: none; }
+}

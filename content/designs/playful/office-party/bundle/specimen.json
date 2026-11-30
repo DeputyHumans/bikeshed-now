@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Mandatory Fun Committee",
+  "tagline": "The third floor's social committee: parties, bake-offs and the card going round.",
+  "headline": "The winter party is on December\u00a012",
+  "paragraph": "Food and drinks from five in the fourth-floor kitchen, the quiz at half past six, music until nine. Bring a plate if you like cooking and nothing if you don't. Tell Dana about allergies by Friday, December 5, so the caterer can label every dish.",
+  "quote": "The committee bought more balloons than the kitchen can hold. Take one home.",
+  "figure": "$1,248.00",
+  "figureLabel": "Finance's share, due December\u00a05",
+  "cta": "Sign up for the bake-off",
+  "items": [
+    { "label": "Catering, 64 guests at $14.50", "amount": "$928.00" },
+    { "label": "Quiz prizes, 6", "amount": "$144.00" },
+    { "label": "Kitchen clean, after", "amount": "$90.00" },
+    { "label": "Balloons and bunting", "amount": "$86.00" }
+  ],
+  "total": "$1,248.00"
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Mid-Century's pattern: seven boomerangs in cream and a pale butter yellow and one atom, two orbits each with its electron, in cream, scattered at a slant in the top-right corner of a 1600 px tile, x 1180 to 1600 and y 0 to 290, as on a laminate tabletop of the 1950s; thickest above where a cover's figure card begins, nothing under words. Drawn for the teal cover and the walnut post, by day and by night. -->
+  <path transform="translate(1250 50) rotate(-14) scale(1.15)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#ffe9a0"/>
+  <path transform="translate(1372 36) rotate(22) scale(1.0)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#fbf0d6"/>
+  <path transform="translate(1440 98) rotate(-32) scale(1.05)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#ffe9a0"/>
+  <path transform="translate(1300 122) rotate(8) scale(0.85)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#fbf0d6"/>
+  <path transform="translate(1572 168) rotate(64) scale(0.95)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#ffe9a0"/>
+  <path transform="translate(1560 272) rotate(-20) scale(0.85)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#fbf0d6"/>
+  <path transform="translate(1470 218) rotate(12) scale(0.9)" d="M-48 20L0 -9L36 27Q14 6 0 5Q-22 6 -48 20Z" fill="#ffe9a0"/>
+  <g transform="translate(1528 60) rotate(-18)" fill="none" stroke="#fbf0d6" stroke-width="3"><ellipse rx="40" ry="13" transform="rotate(30)"/><ellipse rx="40" ry="13" transform="rotate(-30)"/><circle r="7" fill="#fbf0d6" stroke="none"/><circle cx="34.6" cy="20" r="4.5" fill="#fbf0d6" stroke="none"/><circle cx="-34.6" cy="20" r="4.5" fill="#fbf0d6" stroke="none"/></g>
+</svg>
