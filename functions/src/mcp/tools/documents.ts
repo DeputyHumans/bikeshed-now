@@ -33,7 +33,7 @@ import { pagePath, publishNewDocument, reviseDocument, versionNote } from "../..
 import { compileUpload, designResult, isDesignVersion } from "../../lib/design/bundle";
 import { designForNew, restyleDocument } from "../../lib/design/restyle";
 import { publishFirst, templateRefusal, useTemplate } from "../../lib/templates";
-import { listCatalogue, pageCatalogue, readSource, sourceCounts, type CatalogueItem } from "../../lib/catalogue";
+import { capCatalogue, listCatalogue, pageCatalogue, readSource, sourceCounts, type CatalogueItem } from "../../lib/catalogue";
 import { ENERGIES, HUES, TYPES, parseFacetFilter } from "../../lib/design/facets";
 import { externalFetches } from "../../lib/design/fetches";
 import {
@@ -184,7 +184,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "built-in ones; pick by description and folder; if nothing fits well, write without one rather than force a poor fit. Read a template's brief " +
       "with get_document before using it, then publish_document with `template`. `query` narrows every list by words in the title, description, folder " +
       "or a design's purpose; `facets` narrows designs by ground, hue, type and energy (\"a dark, loud design with a serif\"). `recent` holds the " +
-      "designs your person applied last. Among hundreds, page one list with `source` and `cursor`, 25 at a time, with every list's count.",
+      "designs your person applied last. Each list holds at most 50 and `sources` says how many each has in all; among hundreds, page one list with " +
+      "`source` and `cursor`, 25 at a time, to its end.",
     inputSchema: {
       type: "object",
       properties: {
@@ -217,20 +218,22 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const kinds: Array<"template" | "design"> = space === "templates" ? ["template"] : space === "designs" ? ["design"] : ["template", "design"];
       const raw = args.facets && typeof args.facets === "object" ? (args.facets as Record<string, unknown>) : {};
       const facets = parseFacetFilter(Object.entries(raw).map(([k, v]) => `${k}:${String(v)}`).join(","));
-      const listed = await listCatalogue(ctx.db, ctx.caller, { kinds, query: str(args, "query"), facets });
+      const whole = await listCatalogue(ctx.db, ctx.caller, { kinds, query: str(args, "query"), facets, whole: true });
       const withUrl = (items: CatalogueItem[]) => items.map((i) => withReaderAddress(i, i.id));
       const source = args.source === undefined ? null : readSource(args.source);
       if (args.source !== undefined && !source) throw new Error('source is "recent", "team", "yours", "builtin", "builtin:<folderId>" or "all"');
       if (source) {
-        const page = pageCatalogue(listed, source, args.cursor);
-        return { items: withUrl(page.items), next: page.next, total: page.total, sources: sourceCounts(listed) };
+        const page = pageCatalogue(whole, source, args.cursor);
+        return { items: withUrl(page.items), next: page.next, total: page.total, sources: sourceCounts(whole) };
       }
+      const listed = capCatalogue(whole);
       return {
         yours: withUrl(listed.yours),
         shared: withUrl(listed.shared),
         usedBefore: withUrl(listed.usedBefore),
         builtIn: withUrl(listed.builtIn),
         ...(kinds.includes("design") ? { recent: withUrl(listed.recent) } : {}),
+        sources: sourceCounts(whole),
       };
     },
   },

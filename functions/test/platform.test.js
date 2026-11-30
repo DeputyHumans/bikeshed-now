@@ -256,6 +256,51 @@ test("GET /template pages one source 25 at a time and counts every source under 
   assert.doesNotMatch(JSON.stringify(out.body), /@/);
 });
 
+/** designWorld, and more designs of Ana's own and her team's than a whole answer lists of either. */
+function crowdedWorld() {
+  const w = designWorld();
+  const pad = (i) => String(i).padStart(2, "0");
+  for (let i = 0; i < 60; i++) {
+    w.store.set(`docs/own-${pad(i)}`, item(`own-${pad(i)}`, null, { kind: "design", title: `Own ${pad(i)}`, ownerUid: ANA.uid, ownerEmail: ANA.emailLower, ...sets([ANA.emailLower]) }));
+  }
+  for (let i = 0; i < 55; i++) {
+    w.store.set(`docs/mate-${pad(i)}`, item(`mate-${pad(i)}`, null, { kind: "design", title: `Mate ${pad(i)}`, ...sets([OP.emailLower, ANA.emailLower], [OP.emailLower]) }));
+  }
+  return w;
+}
+
+test("a source's count and pages cover every design in it, past what a whole answer lists of it", async () => {
+  const { db } = crowdedWorld();
+  const sessions = { a: { uid: ANA.uid, email: ANA.emailLower, email_verified: true } };
+  const get = (query) => withFakeAdmin({ db, sessions }, () => invoke(createDoc, { method: "GET", path: "/template", headers: { cookie: "__session=a" }, query: { space: "designs", ...query } }));
+  // 61 of Ana's own (ana-brand and sixty more), 56 of her team's (team-brand and fifty-five more), 30 built in.
+  const whole = await get({});
+  assert.equal(whole.body.yours.length, 50, "a whole answer still lists at most 50 of a list");
+  assert.deepEqual(whole.body.sources, { recent: 3, team: 56, yours: 61, builtIn: 30, folders: { "builtin-d": 30, quiet: 27, loud: 3 } }, "and says how many each holds");
+
+  const ids = [];
+  let cursor;
+  let pages = 0;
+  do {
+    const page = await get({ source: "yours", ...(cursor ? { cursor } : {}) });
+    assert.equal(page.body.total, 61);
+    assert.equal(page.body.sources.yours, 61);
+    ids.push(...page.body.items.map((i) => i.id));
+    cursor = page.body.next;
+    pages += 1;
+  } while (cursor && pages < 10);
+  assert.equal(pages, 3);
+  assert.equal(new Set(ids).size, 61, "every own design once");
+  assert.equal(ids.at(-1), "own-59", "the last by title is reached");
+  const team = await get({ source: "team", cursor: "50" });
+  assert.deepEqual(team.body.items.map((i) => i.id), ["mate-50", "mate-51", "mate-52", "mate-53", "mate-54", "team-brand"]);
+  assert.equal((await get({ source: "all" })).body.total, 61 + 56 + 30);
+  // A search reaches one past the cut, and counts under it.
+  const found = await get({ source: "all", q: "own 59" });
+  assert.deepEqual(found.body.items.map((i) => i.id), ["own-59"]);
+  assert.equal(found.body.sources.yours, 1);
+});
+
 test("an agent finds a design the way the picker does: list_templates with facets, Recent, and one source paged", async () => {
   const { TOOLS } = require("../lib/mcp/tools.js");
   const list = (args) => TOOLS.find((t) => t.name === "list_templates").run(ctx(designWorld().db, ANA), args);
@@ -268,4 +313,17 @@ test("an agent finds a design the way the picker does: list_templates with facet
   assert.equal(page.sources.folders.quiet, 27);
   assert.equal((await list({ space: "templates" })).recent, undefined, "Recent is of designs");
   await assert.rejects(list({ source: "everything" }), /source is/);
+});
+
+test("an agent pages every one of its person's designs, and a whole answer says how many each list holds", async () => {
+  const { TOOLS } = require("../lib/mcp/tools.js");
+  const list = (args) => TOOLS.find((t) => t.name === "list_templates").run(ctx(crowdedWorld().db, ANA), args);
+  const whole = await list({ space: "designs" });
+  assert.equal(whole.yours.length, 50);
+  assert.equal(whole.sources.yours, 61, "the cut is said, so an agent knows to page");
+  const last = await list({ space: "designs", source: "yours", cursor: "50" });
+  assert.equal(last.items.length, 11);
+  assert.equal(last.items.at(-1).id, "own-59");
+  assert.equal(last.next, null);
+  assert.equal(last.total, 61);
 });

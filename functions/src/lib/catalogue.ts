@@ -58,7 +58,10 @@ export interface Catalogue {
   maintains: boolean;
 }
 
-/** At most this many in each list; a person with more narrows them with `query`. */
+/**
+ * At most this many in each list of a whole answer; a person with more finds
+ * the rest by `query`, or pages one list, whose count and pages cover all of it.
+ */
 export const CATALOGUE_LIMIT = 50;
 
 /**
@@ -89,7 +92,7 @@ export function matches(item: Pick<CatalogueItem, "title" | "description" | "fol
 export async function listCatalogue(
   db: Db,
   caller: Principal | null,
-  opts: { kinds?: Kind[]; query?: string; facets?: Partial<DesignFacets> } = {},
+  opts: { kinds?: Kind[]; query?: string; facets?: Partial<DesignFacets>; whole?: boolean } = {},
 ): Promise<Catalogue> {
   const kinds = opts.kinds ?? ["template", "design"];
   const query = (opts.query ?? "").trim().slice(0, 200);
@@ -162,27 +165,43 @@ export async function listCatalogue(
       updatedAt: iso(d.updatedAt),
     };
   };
-  const section = (snaps: admin.firestore.DocumentSnapshot[], folderOf: (s: admin.firestore.DocumentSnapshot) => string | null, limit = CATALOGUE_LIMIT) =>
+  const section = (snaps: admin.firestore.DocumentSnapshot[], folderOf: (s: admin.firestore.DocumentSnapshot) => string | null) =>
     snaps
       .map((s) => item(s, folderOf(s)))
       .filter(wanted)
-      .sort((a, b) => (a.folder ?? "").localeCompare(b.folder ?? "") || a.title.localeCompare(b.title))
-      .slice(0, limit);
+      .sort((a, b) => (a.folder ?? "").localeCompare(b.folder ?? "") || a.title.localeCompare(b.title));
   const folderPath = (s: admin.firestore.DocumentSnapshot) => {
     const id = s.data()?.folderId;
     return typeof id === "string" && id ? paths.get(id)?.path ?? "…" : null;
   };
-  return {
+  const builtInFolder = new Map(builtIn.map((s) => [s.id, s.data()?.folderId]));
+  const all: Catalogue = {
     yours: section(own.filter((s) => s.data()?.ownerEmail === me), folderPath),
     shared: section(own.filter((s) => s.data()?.ownerEmail !== me), folderPath),
     usedBefore: section(used, () => null),
     recent: recent.map((s) => item(s, platform.paths.get(String(s.data()?.folderId)) ?? folderPath(s))).filter(wanted),
-    builtIn: section(builtIn, (s) => platform.paths.get(String(s.data()?.folderId)) ?? null, PLATFORM_LIMIT).map((i) => {
-      const folderId = builtIn.find((s) => s.id === i.id)?.data()?.folderId;
+    builtIn: section(builtIn, (s) => platform.paths.get(String(s.data()?.folderId)) ?? null).map((i) => {
+      const folderId = builtInFolder.get(i.id);
       return typeof folderId === "string" ? { ...i, folderId } : i;
     }),
     folders: platform.folders.filter((f) => (kinds as string[]).includes(f.kind)),
     maintains: isSuperadmin(caller?.emailLower),
+  };
+  return opts.whole ? all : capCatalogue(all);
+}
+
+/**
+ * A whole answer's lists, cut to CATALOGUE_LIMIT, Built in to PLATFORM_LIMIT.
+ * Each list is already in its order, so what is cut is the end of it; what a
+ * source counts and pages is the catalogue before the cut (`whole: true`).
+ */
+export function capCatalogue(c: Catalogue): Catalogue {
+  return {
+    ...c,
+    yours: c.yours.slice(0, CATALOGUE_LIMIT),
+    shared: c.shared.slice(0, CATALOGUE_LIMIT),
+    usedBefore: c.usedBefore.slice(0, CATALOGUE_LIMIT),
+    builtIn: c.builtIn.slice(0, PLATFORM_LIMIT),
   };
 }
 
@@ -216,7 +235,7 @@ function everything(c: Catalogue): CatalogueItem[] {
   return [...c.yours, ...c.shared, ...c.builtIn].filter((i) => !seen.has(i.id) && seen.add(i.id));
 }
 
-/** How many each source holds, under the same query and facets as the items. */
+/** How many each source holds, under the same query and facets as the items: of a whole catalogue, every one. */
 export function sourceCounts(c: Catalogue): SourceCounts {
   const folders: Record<string, number> = {};
   for (const f of c.folders) folders[f.folderId] = inFolder(c, f.folderId).length;
@@ -226,7 +245,8 @@ export function sourceCounts(c: Catalogue): SourceCounts {
 /**
  * One page of one source: PAGE_SIZE items from the cursor, the next cursor
  * while more remain, and the total. The cursor is the offset, as a decimal
- * string, so a stale one simply starts further on.
+ * string, so a stale one simply starts further on. Given a whole catalogue
+ * (`whole: true`), the pages reach the end of the source.
  */
 export function pageCatalogue(c: Catalogue, source: Source, cursor: unknown): { items: CatalogueItem[]; next: string | null; total: number } {
   const list =

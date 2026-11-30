@@ -7,6 +7,7 @@ import {
   copyAsTemplate,
   detailsDesignLine,
   fetchCatalogue,
+  fetchDesignPage,
   firstPublishWords,
   folderDesign,
   LANDING_TEMPLATES,
@@ -132,6 +133,22 @@ describe("the catalogue", () => {
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({ builtIn: [] }), { status: 200 }));
     expect(await fetchCatalogue("designs")).toMatchObject({ folders: [], maintains: false });
     expect((fetchMock.mock.calls[1] as unknown as [string])[0]).toBe("/template?space=designs");
+  });
+
+  it("keeps how many each list holds in all, which says when a list was cut", async () => {
+    const sources = { recent: 2, team: 150, yours: 350, builtIn: 62, folders: { quiet: 7 } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ yours: [], sources }), { status: 200 })));
+    expect((await fetchCatalogue("designs")).sources).toEqual(sources);
+  });
+
+  it("asks for one page of one list of designs, under a search and facets, from a cursor", async () => {
+    const page = { items: [item("zinnia", "Zinnia Notebook", null, "design")], next: null, total: 1, sources: { recent: 0, team: 0, yours: 1, builtIn: 0, folders: {} } };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchDesignPage({ source: "all", q: "zinnia notebook", facets: "ground:dark,type:serif", cursor: "25" })).toEqual(page);
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/template?space=designs&source=all&q=zinnia+notebook&facets=ground%3Adark%2Ctype%3Aserif&cursor=25");
+    await fetchDesignPage({ source: "yours", q: "", facets: "", cursor: "50" });
+    expect((fetchMock.mock.calls[1] as unknown as [string])[0]).toBe("/template?space=designs&source=yours&cursor=50");
   });
 });
 

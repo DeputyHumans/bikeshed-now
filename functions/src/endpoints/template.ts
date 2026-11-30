@@ -4,7 +4,7 @@
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { actorFrom, resolveCaller } from "../lib/actor";
-import { catalogueMarkdown, listCatalogue, pageCatalogue, readSource, sourceCounts } from "../lib/catalogue";
+import { capCatalogue, catalogueMarkdown, listCatalogue, pageCatalogue, readSource, sourceCounts } from "../lib/catalogue";
 import { parseFacetFilter } from "../lib/design/facets";
 import { badRequest, jsonBody, noStore, rejectMethod, strParam } from "../lib/http";
 import { publicOrigin } from "../config";
@@ -35,17 +35,20 @@ export async function handleTemplate(req: Request, res: Response): Promise<void>
   if (req.method === "GET") {
     const space = strParam(req, "space");
     const kinds: Array<"template" | "design"> = space === "templates" ? ["template"] : space === "designs" ? ["design"] : ["template", "design"];
-    const catalogue = await listCatalogue(db(), caller, { kinds, query: strParam(req, "q"), facets: parseFacetFilter(strParam(req, "facets")) });
+    // Counted and paged before any cut, so every design the caller may use is reached (§25).
+    const whole = await listCatalogue(db(), caller, { kinds, query: strParam(req, "q"), facets: parseFacetFilter(strParam(req, "facets")), whole: true });
     if (caller) noStore(res);
     else res.setHeader("Cache-Control", `public, max-age=${CATALOGUE_CACHE_SECONDS}`);
     // A picker's page of one source, with every source's count beside it (§25).
     const source = readSource(strParam(req, "source"));
     if (source) {
-      const seen = caller ? catalogue : { ...catalogue, yours: [], shared: [], usedBefore: [], recent: [] };
-      res.status(200).json({ ...pageCatalogue(seen, source, strParam(req, "cursor")), sources: sourceCounts(seen), folders: seen.folders, maintains: caller ? catalogue.maintains : false });
+      const seen = caller ? whole : { ...whole, yours: [], shared: [], usedBefore: [], recent: [] };
+      res.status(200).json({ ...pageCatalogue(seen, source, strParam(req, "cursor")), sources: sourceCounts(seen), folders: seen.folders, maintains: caller ? whole.maintains : false });
       return;
     }
-    res.status(200).json(caller ? catalogue : { builtIn: catalogue.builtIn, folders: catalogue.folders, maintains: false });
+    const catalogue = capCatalogue(whole);
+    // Signed in, how many each list holds beside it, so a list cut short says so.
+    res.status(200).json(caller ? { ...catalogue, sources: sourceCounts(whole) } : { builtIn: catalogue.builtIn, folders: catalogue.folders, maintains: false });
     return;
   }
 

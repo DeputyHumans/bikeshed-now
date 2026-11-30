@@ -81,6 +81,32 @@ export interface Catalogue {
   folders: PlatformFolder[];
   /** The caller is a superadmin, who keeps them as their owners keep any folder. */
   maintains: boolean;
+  /**
+   * How many each list holds in all, signed in. A list is cut at 50 (Built
+   * in at 500), so a list shorter here than its count was cut, and the rest
+   * of it is a page away (`fetchDesignPage`).
+   */
+  sources?: SourceCounts;
+}
+
+/** How many designs each list holds under a search and facets: Recent, Your team, Yours, Built in and each of its folders. */
+export interface SourceCounts {
+  recent: number;
+  team: number;
+  yours: number;
+  builtIn: number;
+  /** Each platform folder's, those under it included. */
+  folders: Record<string, number>;
+}
+
+/** One page of one list, as `GET /template?source=` answers it (SPEC §25 "Choosing one among hundreds"). */
+export interface CataloguePage {
+  items: CatalogueItem[];
+  /** The cursor of the next page, or null at the end of the list. */
+  next: string | null;
+  /** How many the list holds under the search and facets. */
+  total: number;
+  sources: SourceCounts;
 }
 
 export const NO_CATALOGUE: Catalogue = { yours: [], shared: [], usedBefore: [], recent: [], builtIn: [], folders: [], maintains: false };
@@ -103,7 +129,25 @@ export async function fetchCatalogue(space: "templates" | "designs" | null, q = 
     builtIn: got.builtIn ?? [],
     folders: got.folders ?? [],
     maintains: got.maintains === true,
+    ...(got.sources && typeof got.sources === "object" ? { sources: got.sources } : {}),
   };
+}
+
+/**
+ * One page of one list of designs: `source` is `recent`, `team`, `yours`,
+ * `builtin`, `builtin:<folderId>` or `all`; `q` the words a design must hold,
+ * `facets` as the server reads them ("ground:dark,type:serif"), and `cursor`
+ * where to start. The server counts and pages the whole list, past what a
+ * catalogue carries of it.
+ */
+export function fetchDesignPage(args: { source: string; q: string; facets: string; cursor: string }): Promise<CataloguePage> {
+  return get<CataloguePage>("/template", {
+    space: "designs",
+    source: args.source,
+    ...(args.q ? { q: args.q } : {}),
+    ...(args.facets ? { facets: args.facets } : {}),
+    cursor: args.cursor,
+  });
 }
 
 /** Every item the catalogue lists, once each, for finding one by id. */

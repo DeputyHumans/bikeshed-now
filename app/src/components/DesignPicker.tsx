@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { coverUrl } from "../thumbs";
-import type { Catalogue, CatalogueItem, DesignFacets, DesignRef } from "../templates";
+import { fetchDesignPage, type Catalogue, type CatalogueItem, type CataloguePage, type DesignFacets, type DesignRef, type SourceCounts } from "../templates";
 import { Icon } from "./Icon";
 
 /** The key the card for wearing none goes by: no design id is ever this. */
@@ -82,6 +82,71 @@ function builtInPath(item: CatalogueItem, catalogue: Catalogue): string {
   return [...folder.ancestors.map((id) => byId.get(id)?.name ?? "…"), folder.name].join(" ▸ ");
 }
 
+/** The facets chosen as the server reads them, in a fixed order: "ground:dark,type:serif". */
+function facetParam(filter: Filter): string {
+  return FACETS.flatMap((f) => (filter[f.key] ? [`${f.key}:${filter[f.key]}`] : [])).join(",");
+}
+
+/**
+ * The catalogue's lists that hold less than the server counts in them. A
+ * whole answer cuts each list, so these are the ones the rest of is asked
+ * for a page at a time. With no counts, nothing is taken to be cut.
+ */
+function cutLists(c: Catalogue) {
+  const s = c.sources;
+  return { yours: !!s && s.yours > c.yours.length, team: !!s && s.team > c.shared.length, builtIn: !!s && s.builtIn > c.builtIn.length };
+}
+
+/**
+ * What the server paged for where the picker looks, past what the catalogue
+ * carries, and whether a page brought nothing new or failed, either of which
+ * ends the asking.
+ */
+interface Paged {
+  items: CatalogueItem[];
+  ended?: true;
+}
+
+/** Each list's pages asked for, by where, words and facets; and each search's counts, by words and facets. */
+interface Asked {
+  pages: Map<string, Paged>;
+  counts: Map<string, SourceCounts>;
+}
+
+const NOTHING_ASKED: Asked = { pages: new Map(), counts: new Map() };
+
+/** One page asked for: where, under which words and facets, of which catalogue, from which cursor. */
+interface Job {
+  key: string;
+  qf: string;
+  of: Catalogue;
+  args: { source: string; q: string; facets: string; cursor: string };
+}
+
+const tagOf = (job: Job) => `${job.key}\u0001${job.args.cursor}`;
+
+/**
+ * A page landed, or failed, added to what was asked, each item once. A
+ * failure, or a page with nothing new in it, ends the asking where it is, so
+ * nothing is asked again and again. Its counts are the search's, wherever it
+ * looked.
+ */
+function took(a: Asked, job: Job, page: CataloguePage | null): Asked {
+  const had = a.pages.get(job.key);
+  if (had?.ended) return a;
+  const pages = new Map(a.pages);
+  const counts = new Map(a.counts);
+  const items = had?.items ?? [];
+  if (!page) pages.set(job.key, { items, ended: true });
+  else {
+    const seen = new Set(items.map((i) => i.id));
+    const fresh = (Array.isArray(page.items) ? page.items : []).filter((i) => !seen.has(i.id) && seen.add(i.id));
+    pages.set(job.key, { items: [...items, ...fresh], ...(fresh.length ? {} : { ended: true as const }) });
+    if (page.sources && typeof page.sources === "object") counts.set(job.qf, page.sources);
+  }
+  return { pages, counts };
+}
+
 /** Every word of the search in the name, what it is for, its folder or its Purpose; and every facet chosen. */
 function matches(o: Option, words: string[], filter: Filter, noneLabel: string): boolean {
   const facetKeys = Object.keys(filter) as FacetKey[];
@@ -107,13 +172,18 @@ function families(catalogue: Catalogue): Array<{ folderId: string; name: string;
  * What each source holds, before any search. Suggested is what this page
  * wears, its folder's and the last few applied; a design is listed once in
  * each source, and a built-in once, under Built in, even to a superadmin
- * who is a member of it.
+ * who is a member of it. `more` is what the server paged past the
+ * catalogue's cut, each after its own list's, in the server's order: a
+ * built-in comes with its folder, and the rest are theirs or the team's.
  */
-function sourcesOf(catalogue: Catalogue, folder: DesignRef | null, current: DesignRef | null | undefined) {
+function sourcesOf(catalogue: Catalogue, folder: DesignRef | null, current: DesignRef | null | undefined, more: CatalogueItem[] = []) {
+  const moreBuiltIn = more.filter((i) => i.folderId !== undefined);
+  const moreYours = more.filter((i) => i.folderId === undefined && i.mine);
+  const moreTeam = more.filter((i) => i.folderId === undefined && !i.mine);
   // Later wins: a design's entry in its own list, which carries its cover, facets and purpose, over Recent's.
-  const all = [...(catalogue.recent ?? []), ...catalogue.shared, ...catalogue.yours, ...catalogue.builtIn];
+  const all = [...(catalogue.recent ?? []), ...catalogue.shared, ...moreTeam, ...catalogue.yours, ...moreYours, ...catalogue.builtIn, ...moreBuiltIn];
   const byId = new Map(all.map((i) => [i.id, i]));
-  const builtIn = new Set(catalogue.builtIn.map((i) => i.id));
+  const builtIn = new Set([...catalogue.builtIn, ...moreBuiltIn].map((i) => i.id));
   const option = (design: DesignRef, item = byId.get(design.id)): Option => ({
     key: design.id,
     design: { id: design.id, title: item?.title ?? design.title },
@@ -131,9 +201,9 @@ function sourcesOf(catalogue: Catalogue, folder: DesignRef | null, current: Desi
     ...(catalogue.recent ?? []).filter((i) => i.id !== current?.id && i.id !== folder?.id).slice(0, SUGGESTED_RECENT),
   ]);
   const recent = once(catalogue.recent ?? []);
-  const team = once(catalogue.shared.filter((i) => !builtIn.has(i.id)));
-  const yours = once(catalogue.yours.filter((i) => !builtIn.has(i.id)));
-  const built = once(catalogue.builtIn);
+  const team = once([...catalogue.shared, ...moreTeam].filter((i) => !builtIn.has(i.id)));
+  const yours = once([...catalogue.yours, ...moreYours].filter((i) => !builtIn.has(i.id)));
+  const built = once([...catalogue.builtIn, ...moreBuiltIn]);
   return { suggested, recent, team, yours, builtIn: built, byId };
 }
 
@@ -231,7 +301,6 @@ export function DesignPicker({
   // Keyed on what the designs are, not on the objects, which callers make anew each render.
   const folderKey = folder ? `${folder.id}\u0000${folder.title}` : "";
   const wornKey = current ? `${current.id}\u0000${current.title}` : String(current);
-  const sources = useMemo(() => (catalogue ? sourcesOf(catalogue, folder, current) : null), [catalogue, folderKey, wornKey]);
   const fams = useMemo(() => (catalogue ? families(catalogue) : []), [catalogue]);
   const noneOption: Option | null = none ? { key: NONE_KEY, design: null, description: none.description, builtIn: false } : null;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -239,10 +308,29 @@ export function DesignPicker({
   const keep = (o: Option) => matches(o, words, filter, none?.label ?? "");
 
   // Where it opens: what it suggests, else what is built in.
-  const opening: SourceKey = sources && (sources.suggested.length || noneOption) ? "suggested" : "builtin";
+  const suggests = !!current || !!folder || (catalogue?.recent ?? []).length > 0;
+  const opening: SourceKey = catalogue && (suggests || noneOption) ? "suggested" : "builtin";
   const source: SourceKey = chosenSource ?? opening;
   // A search from Suggested looks everywhere: what to suggest is no place to search.
   const looking: SourceKey = searching && source === "suggested" ? "all" : source;
+
+  // A list the catalogue carries cut short is paged from the server where the
+  // picker looks, from where the catalogue stops, and a search counts there.
+  const cut = useMemo(() => (catalogue ? cutLists(catalogue) : { yours: false, team: false, builtIn: false }), [catalogue]);
+  const anyCut = cut.yours || cut.team || cut.builtIn;
+  const paged =
+    looking === "yours" ? cut.yours
+    : looking === "team" ? cut.team
+    : looking === "builtin" || looking.startsWith("builtin:") ? cut.builtIn
+    : looking === "all" ? anyCut
+    : false;
+  const qf = `${words.join(" ")}\u0000${facetParam(filter)}`;
+  const pageKey = `${looking}\u0000${qf}`;
+  const [asked, setAsked] = useState<Asked>(NOTHING_ASKED);
+  const here = paged ? asked.pages.get(pageKey) : undefined;
+  const sources = useMemo(() => (catalogue ? sourcesOf(catalogue, folder, current, here?.items) : null), [catalogue, folderKey, wornKey, here]);
+
+  const base = catalogue?.sources;
 
   const groups: Group[] = useMemo(() => {
     if (!sources || !catalogue) return [];
@@ -265,30 +353,129 @@ export function DesignPicker({
     ];
   }, [sources, catalogue, fams, looking, query, filter]);
   const shownGroups = groups.filter((g) => g.options.length);
-  // No design is offered with what it suggests and with everything, and found by a search for it.
-  const tail = noneOption && (looking === "suggested" || looking === "all") && (!searching || keep(noneOption)) ? noneOption : null;
+  const shownCount = shownGroups.reduce((n, g) => n + g.options.length, 0);
+
+  // How many where it looks holds in all under the search, where a list is cut: what the server counted, once it has.
+  const counted = searching ? asked.counts.get(qf) : base;
+  const total: number | null =
+    !paged || !counted ? null
+    : looking === "yours" ? counted.yours
+    : looking === "team" ? counted.team
+    : looking === "builtin" ? counted.builtIn
+    : looking.startsWith("builtin:") ? (counted.folders?.[looking.slice("builtin:".length)] ?? 0)
+    : counted.yours + counted.team + counted.builtIn;
+  const serverMore = paged && !here?.ended && total !== null && shownCount < total;
+  // A search past the cut, before the server has answered it.
+  const waiting = paged && searching && !here;
+
+  /**
+   * Where the next page starts: how much of where it looks is in hand from
+   * its start, in the server's order. A cut list is the start of the whole
+   * one, so what of it matches is the start of what matches, and each page
+   * carries on from there. Everything is theirs, then the team's, then what
+   * is built in, each counted only once the one before it is whole.
+   */
+  const known = () => {
+    if (looking !== "all" || !sources) return shownCount;
+    const n = (options: Option[]) => options.filter(keep).length;
+    const whole = (have: number, of: number | undefined, isCut: boolean) => (of === undefined ? !isCut : have >= of);
+    const yours = n(sources.yours);
+    const team = n(sources.team);
+    return yours + (whole(yours, counted?.yours, cut.yours) ? team + (whole(team, counted?.team, cut.team) ? n(sources.builtIn) : 0) : 0);
+  };
+
+  // One request at a time, the latest asked waiting behind it: a burst of keys asks for the last.
+  const live = useRef(true);
+  const queued = useRef<Job | null>(null);
+  const flying = useRef<string | null>(null);
+  const askedFor = useRef(catalogue);
+  const endedRef = useRef(new Set<string>());
+  endedRef.current = new Set([...asked.pages].filter(([, p]) => p.ended).map(([k]) => k));
+  const pump = () => {
+    const job = queued.current;
+    if (flying.current !== null || !job) return;
+    queued.current = null;
+    flying.current = tagOf(job);
+    fetchDesignPage(job.args)
+      .then(
+        (page) => live.current && askedFor.current === job.of && setAsked((a) => took(a, job, page)),
+        () => live.current && askedFor.current === job.of && setAsked((a) => took(a, job, null)),
+      )
+      .finally(() => {
+        flying.current = null;
+        pump();
+      });
+  };
+  const request = (cursor: string) => {
+    if (!catalogue) return;
+    const job: Job = { key: pageKey, qf, of: catalogue, args: { source: looking, q: words.join(" "), facets: facetParam(filter), cursor } };
+    if (endedRef.current.has(job.key) || flying.current === tagOf(job)) return;
+    queued.current = job;
+    pump();
+  };
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  // What was asked of one catalogue says nothing of the next.
+  useEffect(() => {
+    if (askedFor.current === catalogue) return;
+    askedFor.current = catalogue;
+    setAsked(NOTHING_ASKED);
+  }, [catalogue]);
+  // A search with any list cut asks the server: for its first page where it looks, and every list's count.
+  useEffect(() => {
+    if (!catalogue || !searching || !anyCut) return;
+    if (paged ? asked.pages.has(pageKey) : asked.counts.has(qf)) return;
+    request(String(known()));
+  }, [catalogue, pageKey, anyCut]);
+
+  // No design is offered with what it suggests and with everything, and found by a search for it: last, once the list is whole.
+  const tail = noneOption && (looking === "suggested" || looking === "all") && (!searching || keep(noneOption)) && !serverMore ? noneOption : null;
   const all = [...shownGroups.flatMap((g) => g.options), ...(tail ? [tail] : [])];
   // Drawn 25 at a time: the rest when the last of them scrolls into view.
   const limit = pages * PICKER_PAGE;
   const visible = all.slice(0, limit);
-  const more = all.length > limit;
+  const more = all.length > limit || serverMore;
+  const found = total ?? shownCount;
+  const remaining = Math.max(found + (tail ? 1 : 0), all.length) - visible.length;
   const chosenKey = value === undefined ? null : value ? value.id : NONE_KEY;
   const stop = visible.some((o) => o.key === chosenKey) ? chosenKey : visible[0]?.key ?? null;
+  // The next lot: drawn from what is in hand, else asked for from where what is in hand stops.
+  const loadMore = () => {
+    setPages((p) => p + 1);
+    if (all.length <= limit && serverMore) request(String(known()));
+  };
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
 
-  // How many each source holds under the search, for the side.
+  // How many each source holds under the search, for the side: what the server counted, where a list is cut.
   const counts = useMemo(() => {
     if (!sources) return null;
     const n = (options: Option[]) => options.filter(keep).length;
     const perFamily = new Map(fams.map((f) => [f.folderId, n(sources.builtIn.filter((o) => !!o.item?.folderId && f.under.has(o.item.folderId)))]));
     const everything = new Set([...sources.yours, ...sources.team, ...sources.builtIn].filter(keep).map((o) => o.key)).size;
-    return { suggested: n(sources.suggested), recent: n(sources.recent), team: n(sources.team), yours: n(sources.yours), builtIn: n(sources.builtIn), everything, perFamily };
-  }, [sources, fams, query, filter]);
+    const held = { suggested: n(sources.suggested), recent: n(sources.recent), team: n(sources.team), yours: n(sources.yours), builtIn: n(sources.builtIn), everything, perFamily };
+    const server = counted;
+    if (!server) return held;
+    const atLeast = (shown: number, counted: number | undefined) => Math.max(shown, counted ?? 0);
+    return {
+      ...held,
+      team: atLeast(held.team, server.team),
+      yours: atLeast(held.yours, server.yours),
+      builtIn: atLeast(held.builtIn, server.builtIn),
+      everything: atLeast(everything, server.team + server.yours + server.builtIn),
+      perFamily: new Map([...perFamily].map(([k, shown]) => [k, atLeast(shown, server.folders?.[k])])),
+    };
+  }, [sources, fams, query, filter, counted]);
 
   useEffect(() => setPages(1), [looking, query, filter]);
   useEffect(() => {
     const el = moreRef.current;
     if (!el || !more || typeof IntersectionObserver === "undefined") return;
-    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setPages((p) => p + 1), { root: listRef.current, rootMargin: "200px" });
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && loadMoreRef.current(), { root: listRef.current, rootMargin: "200px" });
     seen.observe(el);
     return () => seen.disconnect();
   }, [more, visible.length]);
@@ -344,7 +531,7 @@ export function DesignPicker({
     e.preventDefault();
     const next = visible[to];
     if (next.key !== visible[at].key) onChoose(next.design, { commit: false });
-    if (to === visible.length - 1 && more) setPages((p) => p + 1);
+    if (to === visible.length - 1 && more) loadMore();
     focusKey(next.key);
   };
 
@@ -439,7 +626,6 @@ export function DesignPicker({
     .filter((g) => g.options.length);
   const tailDrawn = tail && left > 0 ? tail : null;
   const active = Object.entries(filter) as Array<[FacetKey, string]>;
-  const found = all.length - (tail ? 1 : 0);
 
   return (
     <div className="design-picker">
@@ -501,7 +687,7 @@ export function DesignPicker({
             ))}
           </div>
           <p className="visually-hidden" role="status" aria-live="polite">
-            {searching ? `${found} ${found === 1 ? "design" : "designs"} found` : ""}
+            {searching && !waiting ? `${found} ${found === 1 ? "design" : "designs"} found` : ""}
           </p>
           <div ref={listRef} id={`${id}-list`} className="design-cards" role="listbox" aria-label={label} onKeyDown={onKeyDown} onMouseLeave={onPreview ? () => onPreview(null) : undefined}>
             {drawn.map((g, i) => (
@@ -515,12 +701,13 @@ export function DesignPicker({
             {tailDrawn ? card(tailDrawn) : null}
             {more ? (
               <div ref={moreRef} className="design-more">
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setPages((p) => p + 1)}>
-                  Show more ({all.length - limit} left)
+                <button type="button" className="btn btn-quiet btn-sm" onClick={loadMore}>
+                  Show more ({remaining} left)
                 </button>
               </div>
             ) : null}
-            {all.length === 0 ? (
+            {all.length === 0 && waiting ? <p className="field-hint">Searching…</p> : null}
+            {all.length === 0 && !waiting ? (
               <div className="design-empty">
                 <p className="field-hint">
                   {searching

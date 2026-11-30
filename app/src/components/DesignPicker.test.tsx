@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one design picker, for hundreds: Suggested first, sources with counts, a search and facets, 25 cards at a time, a listbox a keyboard drives (SPEC §25).
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DesignPicker, PICKER_PAGE } from "./DesignPicker";
 import { Icon } from "./Icon";
@@ -65,6 +65,63 @@ function Harness({
   );
 }
 
+/**
+ * A person with more designs than a whole answer lists of a list: 350 of
+ * their own and 150 of their team's, of which the catalogue carries the first
+ * 50 of each by title, and says how many there are. The last of each by title
+ * is past the cut.
+ */
+const pad = (i: number) => String(i).padStart(3, "0");
+const OWN = Array.from({ length: 350 }, (_, i) =>
+  i === 349 ? item("zinnia-notebook", "Zinnia Notebook", { mine: true, facets: facets("dark", "pink", "serif", "calm") }) : item(`own-${pad(i)}`, `Own ${pad(i)}`, { mine: true }),
+);
+const TEAM = Array.from({ length: 150 }, (_, i) => (i === 149 ? item("zinnia-transit", "Zinnia Transit") : item(`mate-${pad(i)}`, `Mate ${pad(i)}`)));
+const CROWDED: Catalogue = {
+  ...CATALOGUE,
+  yours: OWN.slice(0, 50),
+  shared: TEAM.slice(0, 50),
+  recent: [],
+  sources: { recent: 0, team: 150, yours: 350, builtIn: 3, folders: { "d-root": 3, quiet: 2, loud: 1 } },
+};
+
+/**
+ * The server's side of `GET /template?space=designs&source=…`, as
+ * lib/catalogue.ts answers it: every word in the name, description, folder or
+ * purpose, every facet, theirs then the team's then what is built in, 25 from
+ * the cursor, and every list's count under the same search. Each request it
+ * was asked is kept.
+ */
+function serve(): URLSearchParams[] {
+  const asked: URLSearchParams[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const p = new URL(url, "http://localhost").searchParams;
+      asked.push(p);
+      const words = (p.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const want = (p.get("facets") ?? "").split(",").filter(Boolean).map((kv) => kv.split(":") as [keyof DesignFacets, string]);
+      const ok = (i: CatalogueItem) =>
+        want.every(([k, v]) => i.facets?.[k] === v) && words.every((w) => `${i.title} ${i.description ?? ""} ${i.folder ?? ""} ${i.purpose ?? ""}`.toLowerCase().includes(w));
+      const yours = OWN.filter(ok);
+      const team = TEAM.filter(ok);
+      const builtIn = CATALOGUE.builtIn.filter(ok);
+      const source = p.get("source");
+      const list = source === "yours" ? yours : source === "team" ? team : source === "builtin" ? builtIn : [...yours, ...team, ...builtIn];
+      const at = Number(p.get("cursor") ?? "0");
+      const sources = {
+        recent: 0,
+        team: team.length,
+        yours: yours.length,
+        builtIn: builtIn.length,
+        folders: { "d-root": builtIn.length, quiet: builtIn.filter((i) => i.folderId === "quiet").length, loud: builtIn.filter((i) => i.folderId === "loud").length },
+      };
+      const page = { items: list.slice(at, at + 25), next: at + 25 < list.length ? String(at + 25) : null, total: list.length, sources };
+      return new Response(JSON.stringify(page), { status: 200 });
+    }),
+  );
+  return asked;
+}
+
 const list = () => screen.getByRole("listbox", { name: "Design" });
 const names = () => within(list()).queryAllByRole("option").map((o) => o.getAttribute("aria-label"));
 const card = (name: string) => screen.getByRole("option", { name });
@@ -77,6 +134,8 @@ const search = () => screen.getByRole("searchbox", { name: "Search designs" });
 const facet = (name: string) => screen.getByRole("button", { name });
 
 describe("the design picker", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("opens on Suggested: what it wears, this folder's and the last three applied, each once, and no design last where offered", () => {
     render(<Harness current={{ id: "house", title: "House" }} folder={{ id: "plain", title: "Plain" }} none={{ label: "No design", description: "Bikeshed's own look for Markdown" }} />);
     expect(source("Suggested").getAttribute("aria-current")).toBe("true");
@@ -266,6 +325,93 @@ describe("the design picker", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(search(), { key: "ArrowDown" });
     expect(document.activeElement).toBe(card("Editorial"));
+  });
+
+  it("counts every design each list holds, not only those the catalogue carries", () => {
+    serve();
+    render(<Harness catalogue={CROWDED} />);
+    expect([count("Your team"), count("Yours"), count("Everything"), count("Built in")]).toEqual(["150", "350", "503", "3"]);
+  });
+
+  it("finds by name a design past what the catalogue carries, and Enter in the search picks it", async () => {
+    const asked = serve();
+    const onChoose = vi.fn();
+    const onSubmit = vi.fn();
+    // Wearing one, it opens on Suggested, and a search from there looks everywhere.
+    render(<Harness catalogue={CROWDED} current={{ id: "own-000", title: "Own 000" }} onChoose={onChoose} onSubmit={onSubmit} />);
+    expect(source("Suggested").getAttribute("aria-current")).toBe("true");
+    fireEvent.change(search(), { target: { value: "Zinnia Notebook" } });
+    expect(await screen.findByRole("option", { name: "Zinnia Notebook" })).toBeTruthy();
+    expect(names()).toEqual(["Zinnia Notebook"]);
+    expect(Object.fromEntries(asked[0])).toEqual({ space: "designs", source: "all", q: "zinnia notebook", cursor: "0" });
+    expect([count("Yours"), count("Your team"), count("Everything")]).toEqual(["1", "0", "1"]);
+    expect(screen.getByRole("status").textContent).toBe("1 design found");
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(onChoose).toHaveBeenLastCalledWith({ id: "zinnia-notebook", title: "Zinnia Notebook" }, { commit: true });
+    fireEvent.keyDown(search(), { key: "Enter", ctrlKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    // The team's last by name, and a facet with no words at all, reach past the cut too.
+    fireEvent.change(search(), { target: { value: "zinnia transit" } });
+    expect(await screen.findByRole("option", { name: "Zinnia Transit" })).toBeTruthy();
+    expect(groupTitles()).toEqual(["Your team"]);
+    fireEvent.change(search(), { target: { value: "" } });
+    fireEvent.click(facet("Dark"));
+    expect(await screen.findByRole("option", { name: "Zinnia Notebook" })).toBeTruthy();
+    expect(Object.fromEntries(asked.at(-1)!)).toEqual({ space: "designs", source: "all", facets: "ground:dark", cursor: "0" });
+    expect(names()).toEqual(["Zinnia Notebook", "Aurora"]);
+    // A search that holds more than a page is counted by the server, not by the cards in hand.
+    fireEvent.click(facet("Dark"));
+    fireEvent.change(search(), { target: { value: "own" } });
+    await waitFor(() => expect(count("Yours")).toBe("349"));
+    expect(Object.fromEntries(asked.at(-1)!)).toEqual({ space: "designs", source: "all", q: "own", cursor: "50" });
+    expect(screen.getByRole("status").textContent).toBe("349 designs found");
+  });
+
+  it("draws a list past what the catalogue carries as it scrolls, asking for the rest from where the catalogue stops", async () => {
+    const asked = serve();
+    render(<Harness catalogue={CROWDED} />);
+    fireEvent.click(source("Yours"));
+    expect(names()).toHaveLength(PICKER_PAGE);
+    fireEvent.click(screen.getByRole("button", { name: "Show more (325 left)" }));
+    expect(names()).toHaveLength(50);
+    expect(asked).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Show more (300 left)" }));
+    await waitFor(() => expect(names()).toHaveLength(75));
+    expect(Object.fromEntries(asked[0])).toEqual({ space: "designs", source: "yours", cursor: "50" });
+    expect(names()[50]).toBe("Own 050");
+    for (let left = 275; left > 0; left -= PICKER_PAGE) {
+      fireEvent.click(screen.getByRole("button", { name: `Show more (${left} left)` }));
+      await waitFor(() => expect(names()).toHaveLength(350 - left + PICKER_PAGE));
+    }
+    expect(names().at(-1)).toBe("Zinnia Notebook");
+    expect(new Set(names()).size).toBe(350);
+    expect(screen.queryByRole("button", { name: /^Show more/ })).toBeNull();
+    expect(asked.map((p) => p.get("cursor"))).toEqual(["50", "75", "100", "125", "150", "175", "200", "225", "250", "275", "300", "325"]);
+  });
+
+  it("draws Everything to its end, every design once, never asking again for what the catalogue carries", async () => {
+    const asked = serve();
+    render(<Harness catalogue={CROWDED} />);
+    fireEvent.click(source("Everything"));
+    for (let i = 0; i < 40 && screen.queryByRole("button", { name: /^Show more/ }); i += 1) {
+      const before = names().length;
+      fireEvent.click(screen.getByRole("button", { name: /^Show more/ }));
+      await waitFor(() => expect(names().length).toBeGreaterThan(before));
+    }
+    expect(names()).toHaveLength(503);
+    expect(new Set(names()).size).toBe(503);
+    expect(groupTitles()).toEqual(["Yours", "Your team", "Built in ▸ Quiet", "Built in ▸ Loud"]);
+    // Theirs from where the catalogue's 50 stop, then the team's from where its 50 stop.
+    const yours = Array.from({ length: 12 }, (_, i) => String(50 + 25 * i));
+    expect(asked.map((p) => p.get("cursor"))).toEqual([...yours, "400", "425", "450", "475"]);
+  });
+
+  it("asks the server nothing when the catalogue carries every design", () => {
+    const asked = serve();
+    render(<Harness catalogue={{ ...CATALOGUE, sources: { recent: 4, team: 2, yours: 2, builtIn: 3, folders: { "d-root": 3, quiet: 2, loud: 1 } } }} />);
+    fireEvent.change(search(), { target: { value: "edit" } });
+    fireEvent.click(source("Yours"));
+    expect(asked).toEqual([]);
   });
 
   it("starts the tab stop on the first card when nothing is chosen, and says so while the list is on its way", () => {
