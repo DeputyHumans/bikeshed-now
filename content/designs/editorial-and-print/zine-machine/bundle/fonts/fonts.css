@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Zine Machine Display, Text and Mono, renamed subsets of Rubik Mono One, Bitter and Courier Prime. OFL 1.1: see OFL.txt.
+ * The display face sets letters only: its 0 and O are one shape, so figures, spaces and punctuation in a display line
+ * fall through to the typewriter's bold, typed among the cut-out capitals. It has one weight, declared as the bold
+ * its headings ask for, so nothing is ever thickened by the browser. The text face is a sturdy slab that holds up on a
+ * copier; the typewriter sets headings, labels, figures and code. */
+
+@font-face {
+  font-family: "Bikeshed Zine Machine Display";
+  src: url("zine-machine-display.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  unicode-range: U+0041-005A, U+0061-007A, U+00C0-00D6, U+00D8-00F6, U+00F8-017F;
+}
+
+@font-face {
+  font-family: "Bikeshed Zine Machine Text";
+  src: url("zine-machine-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Zine Machine Text";
+  src: url("zine-machine-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Zine Machine Mono";
+  src: url("zine-machine-mono.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Zine Machine Mono";
+  src: url("zine-machine-mono-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}

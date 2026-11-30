@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Timetable's effects: covers in the line's own cyan with a fragment of the line diagram in the corner, a route strip
+   under section titles as a supporting detail, fine timetable rules, hairline edges instead of soft shadows, the
+   split-flap mark, and one flap settling into place (SPEC §25). */
+
+:root {
+  /* One edge to a card: a hairline ring in the ink, with a contact shade from one light above; gone in print */
+  --shadow-1: 0 0 0 1px rgb(20 24 30 / 0.1);
+  --shadow-2: 0 0 0 1px rgb(20 24 30 / 0.14), 0 2px 4px rgb(20 24 30 / 0.06);
+  --shadow-3: 0 0 0 1px rgb(20 24 30 / 0.16), 0 8px 20px -8px rgb(20 24 30 / 0.24);
+
+  /* The calling card: a cover is the line's own colour, cyan, a shade deeper at its foot */
+  --gradient-brand: linear-gradient(180deg, #1cb6d1, #15a9c4);
+  /* Behind a sheet or a slide on screen: a pale wash of the line, so a timetable sits pinned on its line's colour */
+  --gradient-surface: linear-gradient(#d0ecf3, #c6e7f0);
+  /* A post or a notice block: the same line cyan, run the other way */
+  --gradient-accent: linear-gradient(0deg, #1cb6d1, #15a9c4);
+
+  /* A card is a white timetable sheet on the blue-white page */
+  --surface-raised: #ffffff;
+  --backdrop: none;
+  --glow: none;
+
+  /* Timetable rules: 1 px under each row, doubled to 2 px of ink under a head and above a total */
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/timetable.svg");
+  --logo-dark: url("graphics/timetable-dark.svg");
+  --logo-on-primary: url("graphics/timetable-on-primary.svg");
+  /* A fragment of the line diagram, in the tile's outer quarter only */
+  --pattern: url("graphics/route-map.svg");
+  /* A supporting detail: the route strip under a section title (departure dot, stops, terminus) */
+  --ornament: url("graphics/route-strip.svg");
+
+  /* One flap settling: down into place and opaque, once */
+  --motion-enter: bs-flap-settle 260ms cubic-bezier(0.2, 0, 0, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a card is lifted by lightness and keeps only its hairline edge */
+    --shadow-1: 0 0 0 1px rgb(230 235 241 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(230 235 241 / 0.12);
+    --shadow-3: 0 0 0 1px rgb(230 235 241 / 0.16);
+
+    /* By night the line deepens: a deep teal cover that carries light ink, never a bright slab in a dark room */
+    --gradient-brand: linear-gradient(180deg, #036479, #005a6c);
+    --gradient-accent: linear-gradient(0deg, #036479, #005a6c);
+    /* Behind a sheet or a slide by night: the page itself, so both stand up from it */
+    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
+
+    --surface-raised: #232a33;
+
+    --logo: url("graphics/timetable-dark.svg");
+    --logo-on-primary: url("graphics/timetable-dark.svg");
+    --ornament: url("graphics/route-strip-dark.svg");
+  }
+}
+
+/* A flap settling into place: from just above, transparent, to rest */
+@keyframes bs-flap-settle {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}

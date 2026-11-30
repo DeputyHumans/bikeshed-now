@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sunday Supplement's sample logo for the dark page: the crossword corner as a lit tile, its open squares and frame a warm
+       light ink, its blacked-out ones deep ink blue, the first square saffron. -->
+  <rect x="6" y="6" width="36" height="36" fill="#e2dccf"/>
+  <rect x="6" y="6" width="9" height="9" fill="#e8b65c"/>
+  <g fill="#1c3478">
+    <rect x="33" y="6" width="9" height="9"/>
+    <rect x="24" y="15" width="9" height="9"/>
+    <rect x="15" y="24" width="9" height="9"/>
+    <rect x="6" y="33" width="9" height="9"/>
+  </g>
+  <path d="M15 6v36M24 6v36M33 6v36M6 15h36M6 24h36M6 33h36" fill="none" stroke="#1c3478" stroke-width="1.25"/>
+  <rect x="5.25" y="5.25" width="37.5" height="37.5" fill="none" stroke="#e2dccf" stroke-width="2.5"/>
+</svg>

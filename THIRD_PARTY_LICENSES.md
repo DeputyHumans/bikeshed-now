@@ -42,6 +42,16 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Earthen | Bikeshed Earthen Text (roman, italic; 400–700) | Rosario, version 1.201 | © 2019 The Rosario Project Authors | none |
 | Silverpoint | Bikeshed Silverpoint Display (roman 500–600, italic 500) | Cormorant Garamond, version 4.001 | © 2015 The Cormorant Project Authors | none |
 | Silverpoint | Bikeshed Silverpoint Text (roman, italic; 400–600) | Jost, version 3.710 | © 2020 The Jost Project Authors | none |
+| Ledgerline | Bikeshed Ledgerline Display (400, 600) | Spectral, version 2.005 | © 2017 The Spectral Project Authors | none |
+| Ledgerline | Bikeshed Ledgerline Text (roman, italic; 400–700) | Public Sans, version 2.001 | © 2015 The Public Sans Project Authors | none |
+| Timetable | Bikeshed Timetable (roman, italic; 400–700) | Instrument Sans, version 1.000 | © 2022 The Instrument Sans Project Authors | none |
+| Sunday Supplement | Bikeshed Sunday Supplement Display (400) | Gloock, version 1.000 | © 2022 The Gloock Project Authors | none |
+| Sunday Supplement | Bikeshed Sunday Supplement Text (roman, italic; 400–700) | Source Serif 4, version 4.004 | © 2014-2021 Adobe Systems Incorporated | "Source" |
+| Two Ink | Bikeshed Two Ink Display (600–800) | Bricolage Grotesque, version 1.001 | © 2022 The Bricolage Grotesque Project Authors | none |
+| Two Ink | Bikeshed Two Ink Text (roman, italic; 400–700) | Work Sans, version 2.012 | © 2019 The Work Sans Project Authors | none |
+| Zine Machine | Bikeshed Zine Machine Display (700) | Rubik Mono One, version 2.000 | © 2015 The Rubik Project Authors | none |
+| Zine Machine | Bikeshed Zine Machine Text (roman, italic; 400–700) | Bitter, version 3.021 | © 2011 The Bitter Project Authors | "Bitter Pro" |
+| Zine Machine | Bikeshed Zine Machine Mono (400, 700) | Courier Prime, version 3.018 | © 2015 The Courier Prime Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

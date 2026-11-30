@@ -146,6 +146,43 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Silverpoint Text   Jost 3.710
                                  (c) 2020 The Jost Project Authors;
                                  https://github.com/indestructible-type/Jost
+     Bikeshed Ledgerline Display Spectral 2.005
+                                 (c) 2017 The Spectral Project Authors;
+                                 https://github.com/productiontype/Spectral
+     Bikeshed Ledgerline Text    Public Sans 2.001
+                                 (c) 2015 The Public Sans Project Authors;
+                                 https://github.com/uswds/public-sans
+     Bikeshed Timetable          Instrument Sans 1.000
+                                 (c) 2022 The Instrument Sans Project
+                                 Authors;
+                                 https://github.com/Instrument/instrument-sans
+     Bikeshed Sunday Supplement Display
+                                 Gloock 1.000
+                                 (c) 2022 The Gloock Project Authors;
+                                 https://github.com/duartp/gloock
+     Bikeshed Sunday Supplement Text
+                                 Source Serif 4 4.004
+                                 (c) 2014-2021 Adobe Systems Incorporated;
+                                 Reserved Font Name "Source";
+                                 https://github.com/adobe-fonts/source-serif
+     Bikeshed Two Ink Display    Bricolage Grotesque 1.001
+                                 (c) 2022 The Bricolage Grotesque Project
+                                 Authors;
+                                 https://github.com/ateliertriay/bricolage
+     Bikeshed Two Ink Text       Work Sans 2.012
+                                 (c) 2019 The Work Sans Project Authors;
+                                 https://github.com/weiweihuanghuang/Work-Sans
+     Bikeshed Zine Machine Display
+                                 Rubik Mono One 2.000
+                                 (c) 2015 The Rubik Project Authors;
+                                 https://github.com/alexeiva/rubikmonoone
+     Bikeshed Zine Machine Text  Bitter 3.021
+                                 (c) 2011 The Bitter Project Authors;
+                                 Reserved Font Name "Bitter Pro";
+                                 https://github.com/solmatas/BitterPro
+     Bikeshed Zine Machine Mono  Courier Prime 3.018
+                                 (c) 2015 The Courier Prime Project Authors;
+                                 https://github.com/quoteunquoteapps/CourierPrime
 
    content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
    Sans, with its OFL.txt, and its italic, bikeshed-sans-italic.woff2, a

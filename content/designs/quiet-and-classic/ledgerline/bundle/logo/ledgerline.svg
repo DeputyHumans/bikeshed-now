@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Ledgerline's sample logo: a five-bar tally gate, four upright strokes in ink and the fifth struck
+       across them in ledger red, as a bookkeeper counts in a margin. No letters, so it never contradicts
+       a document's own name. For the grey-green paper. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12.2 10.5L11.6 37.5M19.6 9.8L19.2 38M27 10.4L26.8 37.6M34.4 9.9L34.6 38.2" stroke="#1d2721" stroke-width="3.4"/>
+    <path d="M6.5 33.8L41.5 14.6" stroke="#9b1838" stroke-width="3.4"/>
+  </g>
+</svg>

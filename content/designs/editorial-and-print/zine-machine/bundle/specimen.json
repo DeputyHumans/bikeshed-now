@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Basement Tapes Quarterly",
+  "tagline": "A photocopied zine about cassettes, home recordings and the people who still make them.",
+  "headline": "Issue 31 is out. Forty pages, two staples, no ads.",
+  "paragraph": "Issue 31 runs to 40 pages, copied 300 times on the machine in the back of the shop, folded on the floor and stapled twice. Subscribers get theirs in the mail by March 14. The spring tape swap, Hiss and Tell, takes padded mailers until April 30.",
+  "quote": "If it plays, it counts. Every tape reviewed in this issue was swapped, not bought.",
+  "figure": "$64.00",
+  "figureLabel": "Order 31-118, due March 14",
+  "cta": "Subscribe for four issues",
+  "items": [
+    { "label": "Subscription, 4 issues at $9.00", "amount": "$36.00" },
+    { "label": "Back issues 24 to 27, $4.00 each", "amount": "$16.00" },
+    { "label": "Tape swap mailer, padded", "amount": "$3.50" },
+    { "label": "Postage, first class", "amount": "$8.50" }
+  ],
+  "total": "$64.00"
+}

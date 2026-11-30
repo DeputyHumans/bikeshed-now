@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Two Ink's effects: a fluorescent pink band, the key figure's echo printed in the other ink a few points off register,
+   a halftone screen in both inks along a cover's top edge, keylines for edges, and one short settle into register
+   (SPEC §25). */
+
+:root {
+  /* Edges are printed keylines in the ink, as on a proof sheet; nothing is lit, nothing blurs */
+  --shadow-1: 0 0 0 1px rgb(28 30 40 / 0.16);
+  --shadow-2: 0 0 0 1.5px rgb(28 30 40 / 0.88);
+  --shadow-3: 0 0 0 1.5px rgb(28 30 40 / 0.88);
+
+  /* The band: a solid of fluorescent pink, a touch heavier at its foot where the drum laid more ink */
+  --gradient-brand: linear-gradient(172deg, #ff55b6 0%, #ff48b0 60%, #ff45ae 100%);
+  --gradient-surface: linear-gradient(#ebe5d9, #ebe5d9);
+  --gradient-accent: linear-gradient(200deg, #ff5cb8 0%, #ff45ae 100%);
+
+  --surface-raised: #fcfaf6;
+  --backdrop: none;
+
+  /* The calling card: the figure's echo in the other ink, federal blue printed as a light screen, 3 px down and right,
+     no blur, so it parts from pink letters and from the blue-black ink alike */
+  --glow: 3px 3px 0 #8ea2ee;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/two-ink.svg");
+  --logo-dark: url("graphics/two-ink-dark.svg");
+  --logo-on-primary: url("graphics/two-ink-on-primary.svg");
+  --pattern: url("graphics/two-ink-halftone.svg");
+  --ornament: none;
+
+  --motion-enter: bs-register 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night an edge is a keyline of light ink; raised paper is lifted by lightness, never by a dark drop */
+    --shadow-1: 0 0 0 1px rgb(236 230 220 / 0.14);
+    --shadow-2: 0 0 0 1.5px rgb(236 230 220 / 0.5);
+    --shadow-3: 0 0 0 1.5px rgb(236 230 220 / 0.6);
+
+    /* The night band is the second ink, a deep federal blue, carrying the warm paper's ink */
+    --gradient-brand: linear-gradient(172deg, #263a7a 0%, #22346f 60%, #1f2f66 100%);
+    --gradient-surface: linear-gradient(#101118, #101118);
+    --gradient-accent: linear-gradient(200deg, #283d80 0%, #1f2f66 100%);
+
+    --surface-raised: #202230;
+    /* By night the echo is the blue lifted, so it reads on the dark paper beside light letters */
+    --glow: 3px 3px 0 #6f8be0;
+
+    --logo: url("graphics/two-ink-dark.svg");
+    --logo-on-primary: url("graphics/two-ink-on-primary-dark.svg");
+    --pattern: url("graphics/two-ink-halftone-dark.svg");
+  }
+}
+
+/* Into register: the sheet lands a few points off and settles, once */
+@keyframes bs-register {
+  from { opacity: 0; transform: translate(4px, 3px); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Ledgerline's effects: the ruled ledger paper (fine green rules between rows, the ruling and a red money column beside
+   covers), covers in ledger green, an auditor's tick, a tally-gate mark, paper shadows on screen only, and no motion (SPEC §25). */
+
+:root {
+  /* A loose sheet on the ledger, lit from above: a contact shade and a short fall, gone in print */
+  --shadow-1: 0 1px 2px rgb(29 39 33 / 0.07);
+  --shadow-2: 0 1px 2px rgb(29 39 33 / 0.08), 0 10px 24px -14px rgb(29 39 33 / 0.24);
+  --shadow-3: 0 2px 4px rgb(29 39 33 / 0.08), 0 20px 40px -18px rgb(29 39 33 / 0.28);
+
+  /* A cover is ledger green, darkening a little toward its foot like a bound book's cloth */
+  --gradient-brand: linear-gradient(170deg, #00461c, #00331a);
+  --gradient-accent: linear-gradient(200deg, #0a4a24, #002f16);
+  --surface-raised: #edf3e9;
+
+  /* The ruling: a fine solid rule between rows, in the faint green the outline carries */
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/ledgerline.svg");
+  --logo-dark: url("graphics/ledgerline-dark.svg");
+  --logo-on-primary: url("graphics/ledgerline-on-primary.svg");
+  --pattern: url("graphics/ledger-ruling.svg");
+  --ornament: url("graphics/tick.svg");
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a sheet is lifted by lightness, with a hairline at its edge and no fall */
+    --shadow-1: 0 0 0 1px rgb(226 232 223 / 0.07);
+    --shadow-2: 0 0 0 1px rgb(226 232 223 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(226 232 223 / 0.13);
+    --gradient-brand: linear-gradient(170deg, #003c1d, #002b15);
+    --gradient-accent: linear-gradient(200deg, #04401f, #002a15);
+    --surface-raised: #17261d;
+    --logo: url("graphics/ledgerline-dark.svg");
+    --pattern: url("graphics/ledger-ruling-dark.svg");
+    --ornament: url("graphics/tick-dark.svg");
+  }
+}

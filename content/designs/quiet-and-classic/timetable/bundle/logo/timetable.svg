@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Timetable's sample logo: one split-flap tile from a departures board, square-cornered, its two flaps parted by an
+       open split and held on two signal-red hinge pins. The top flap shows the upper half of a figure as it turns, cut out
+       of the tile, so the ground shows through. No letters, so it never contradicts a document's own name. For a light ground. -->
+  <path fill-rule="evenodd" d="M10 5H38V22H10ZM15 9H33V12.5L27.5 22H23L28.2 13H15Z" fill="#1d2229"/>
+  <path d="M10 26H38V43H10Z" fill="#1d2229"/>
+  <path d="M4.5 22h5.5v4H4.5zM38 22h5.5v4H38z" fill="#c8003a"/>
+</svg>

@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Zine Machine's effects: covers printed on fluorescent orange copy paper in black toner, with the specks a copier
+   leaves, a 1 px toner keyline as the only edge, fat ruled lines, no ornament under a title,
+   and no motion (SPEC §25). */
+
+:root {
+  /* The only edge: a pasted scrap's 1 px toner outline, with at most a hairline of copier shadow under it */
+  --shadow-1: 0 0 0 1px #14120f;
+  --shadow-2: 0 0 0 1px #14120f, 1px 1px 0 rgb(20 18 15 / 0.5);
+  --shadow-3: 0 0 0 1px #14120f, 1px 1px 0 rgb(20 18 15 / 0.5);
+
+  /* The cover: fluorescent orange copy paper, a little brighter where the copier's lamp fell hardest */
+  --gradient-brand: radial-gradient(120% 100% at 30% 35%, #ffa24f 0%, #ff963d 55%, #f78b30 100%);
+  /* A social post or a flyer: the same orange sheet, in one direction */
+  --gradient-accent: linear-gradient(160deg, #ffa04c, #f78b30);
+  /* Behind a document's sheets on screen: the orange stack its copies sit on, paler than a cover */
+  --gradient-surface: linear-gradient(180deg, #ffc48f, #ffb877);
+
+  /* A pasted scrap is a whiter sheet than the copy paper under it */
+  --surface-raised: #f9f8f4;
+  --backdrop: none;
+  --glow: none;
+
+  /* Ruled lines come off the copier fat */
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/zine-machine.svg");
+  --logo-dark: url("graphics/zine-machine-dark.svg");
+  --logo-on-primary: url("logo/zine-machine.svg");
+  --pattern: url("graphics/toner-speckle.svg");
+  --ornament: none;
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing throws a shadow: a scrap is lifted by being lighter, with a faint keyline of the light ink */
+    --shadow-1: 0 0 0 1px rgb(233 231 226 / 0.16);
+    --shadow-2: 0 0 0 1px rgb(233 231 226 / 0.2);
+    --shadow-3: 0 0 0 1px rgb(233 231 226 / 0.26);
+    /* By night the orange sheet is seen under a lamp: a deep burnt orange, never pale, with light ink on it */
+    --gradient-brand: radial-gradient(120% 100% at 30% 35%, #8d4610 0%, #84400c 55%, #793a0a 100%);
+    --gradient-accent: linear-gradient(160deg, #8a440f, #793a0a);
+    --gradient-surface: linear-gradient(180deg, #1f1d1a, #191816);
+    --surface-raised: #262421;
+    --logo: url("graphics/zine-machine-dark.svg");
+    --logo-on-primary: url("graphics/zine-machine-dark.svg");
+  }
+}

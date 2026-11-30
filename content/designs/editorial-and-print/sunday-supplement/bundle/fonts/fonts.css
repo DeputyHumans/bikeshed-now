@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Sunday Supplement Display and Text, renamed subsets of Gloock and Source Serif 4. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Sunday Supplement Display";
+  src: url("sunday-supplement-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Sunday Supplement Text";
+  src: url("sunday-supplement-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Sunday Supplement Text";
+  src: url("sunday-supplement-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

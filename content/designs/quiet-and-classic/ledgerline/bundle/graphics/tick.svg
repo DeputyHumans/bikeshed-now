@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22" width="24" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Ledgerline's ornament: the auditor's tick in ledger red, the mark set against a figure once it agrees. -->
+  <path d="M3.4 11.8L8.5 17.2L20.7 4.2" fill="none" stroke="#9b1838" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

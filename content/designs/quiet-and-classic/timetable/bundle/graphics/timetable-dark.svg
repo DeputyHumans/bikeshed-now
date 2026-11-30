@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Timetable's sample logo for the dark ground and the deep night band: the split-flap tile in a soft board white, the
+       half figure cut out of its top flap, and the hinge pins in the night's signal red. -->
+  <path fill-rule="evenodd" d="M10 5H38V22H10ZM15 9H33V12.5L27.5 22H23L28.2 13H15Z" fill="#e6ebf1"/>
+  <path d="M10 26H38V43H10Z" fill="#e6ebf1"/>
+  <path d="M4.5 22h5.5v4H4.5zM38 22h5.5v4H38z" fill="#ff8a94"/>
+</svg>

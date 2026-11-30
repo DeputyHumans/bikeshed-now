@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1600" width="1600" height="1600">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sunday Supplement's pattern: the top right corner of a crossword, five squares along the top and one fewer on each row
+       down, as the back page's grid is cut off by a cover's edge. Open squares warm white, blacked-out squares ink blue, one
+       square lit in turmeric, ruled in ink blue with a heavier frame on the two outer edges. All of it sits in the tile's
+       top right corner (x 1440 to 1600, y 0 to 160), so it keeps to a cover's corner and never runs under its words. -->
+  <rect x="1440" y="0" width="32" height="32" fill="#e3a73b"/>
+  <rect x="1472" y="0" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1504" y="0" width="32" height="32" fill="#16306e"/>
+  <rect x="1536" y="0" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1568" y="0" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1472" y="32" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1504" y="32" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1536" y="32" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1568" y="32" width="32" height="32" fill="#16306e"/>
+  <rect x="1504" y="64" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1536" y="64" width="32" height="32" fill="#16306e"/>
+  <rect x="1568" y="64" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1536" y="96" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1568" y="96" width="32" height="32" fill="#fbf6ee"/>
+  <rect x="1568" y="128" width="32" height="32" fill="#fbf6ee"/>
+  <path d="M1440 0h32v32h-32zM1472 0h32v32h-32zM1504 0h32v32h-32zM1536 0h32v32h-32zM1568 0h32v32h-32zM1472 32h32v32h-32zM1504 32h32v32h-32zM1536 32h32v32h-32zM1568 32h32v32h-32zM1504 64h32v32h-32zM1536 64h32v32h-32zM1568 64h32v32h-32zM1536 96h32v32h-32zM1568 96h32v32h-32zM1568 128h32v32h-32z" fill="none" stroke="#16306e" stroke-width="1.5"/>
+  <path d="M1440 1.5H1598.5V160" fill="none" stroke="#16306e" stroke-width="3"/>
+</svg>

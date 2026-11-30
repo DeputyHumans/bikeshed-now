@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22" width="24" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Ledgerline's ornament for the dark ground: the auditor's tick in the night's ledger red. -->
+  <path d="M3.4 11.8L8.5 17.2L20.7 4.2" fill="none" stroke="#e98aa3" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

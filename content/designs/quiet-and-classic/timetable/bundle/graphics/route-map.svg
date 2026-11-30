@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Timetable's pattern: two routes of a line diagram running in along a cover's top edge, side by side, and turning
+       off it together at forty-five degrees, with their stops. Drawn only in the tile's outer corner (x 900 and over,
+       y 100 and under) so that, anchored top right, it sits above a cover's words on a desk and on a phone alike.
+       White and deep ink at low strength: it reads on the line-cyan band by day and the deep line band by night, and
+       vanishes on paper. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="10">
+    <path d="M1200 40H966L926 0" stroke="#ffffff" stroke-opacity="0.5"/>
+    <path d="M1200 76H1000L924 0" stroke="#0b1d24" stroke-opacity="0.22"/>
+  </g>
+  <g fill="#ffffff" fill-opacity="0.55" stroke="#ffffff" stroke-opacity="0.7" stroke-width="3">
+    <circle cx="1040" cy="40" r="9"/>
+    <circle cx="1130" cy="40" r="9"/>
+  </g>
+  <path d="M1086 64V88" stroke="#0b1d24" stroke-opacity="0.26" stroke-width="5" stroke-linecap="round"/>
+</svg>

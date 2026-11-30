@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 24" width="320" height="24">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Timetable's ornament: a route strip, as a line diagram draws one. A solid signal-red departure dot, the line itself
+       in deep petrol, three hollow station stops on it and a terminus bar at its end. Petrol reads on white and on the
+       line-cyan band alike; the stops are white so they stay open on both. -->
+  <path d="M12 12H312" stroke="#006070" stroke-width="6" fill="none"/>
+  <path d="M311 2.5h6v19h-6z" fill="#006070"/>
+  <g fill="#ffffff" stroke="#006070" stroke-width="3">
+    <circle cx="96" cy="12" r="6"/>
+    <circle cx="170" cy="12" r="6"/>
+    <circle cx="244" cy="12" r="6"/>
+  </g>
+  <circle cx="11" cy="12" r="9" fill="#c8003a" stroke="#ffffff" stroke-width="2"/>
+</svg>

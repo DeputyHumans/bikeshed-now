@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sunday Supplement's sample logo: a corner of a crossword, four squares by four, four blacked out, the first square lit in saffron.
+       No letters, so it never contradicts a document's own name. Deep ink blue, for the warm white page. -->
+  <rect x="6" y="6" width="9" height="9" fill="#bb7d18"/>
+  <g fill="#16306e">
+    <rect x="33" y="6" width="9" height="9"/>
+    <rect x="24" y="15" width="9" height="9"/>
+    <rect x="15" y="24" width="9" height="9"/>
+    <rect x="6" y="33" width="9" height="9"/>
+  </g>
+  <g fill="none" stroke="#16306e">
+    <path d="M15 6v36M24 6v36M33 6v36M6 15h36M6 24h36M6 33h36" stroke-width="1.25"/>
+    <rect x="6" y="6" width="36" height="36" stroke-width="2.5"/>
+  </g>
+</svg>

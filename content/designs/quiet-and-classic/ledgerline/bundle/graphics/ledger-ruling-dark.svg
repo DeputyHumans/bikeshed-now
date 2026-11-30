@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Ledgerline's pattern for a dark ground: the same ruling in a lighter green, and the money column in the night's red.
+       All of it lies in the tile's outer quarter, from x 940, so anchored top right it sits beside a cover's words and never
+       under them. The rows run off the top, bottom and right edges, so the tile repeats without a seam. -->
+  <defs>
+    <linearGradient id="in" x1="940" y1="0" x2="1040" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9fc2a8" stop-opacity="0"/>
+      <stop offset="1" stop-color="#9fc2a8" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+  <path d="M940 12.5H1200M940 36.5H1200M940 60.5H1200M940 84.5H1200M940 108.5H1200M940 132.5H1200M940 156.5H1200M940 180.5H1200M940 204.5H1200M940 228.5H1200M940 252.5H1200M940 276.5H1200M940 300.5H1200M940 324.5H1200M940 348.5H1200M940 372.5H1200M940 396.5H1200M940 420.5H1200M940 444.5H1200M940 468.5H1200M940 492.5H1200M940 516.5H1200M940 540.5H1200M940 564.5H1200M940 588.5H1200M940 612.5H1200M940 636.5H1200M940 660.5H1200M940 684.5H1200M940 708.5H1200M940 732.5H1200M940 756.5H1200M940 780.5H1200M940 804.5H1200M940 828.5H1200M940 852.5H1200M940 876.5H1200M940 900.5H1200M940 924.5H1200M940 948.5H1200M940 972.5H1200M940 996.5H1200M940 1020.5H1200M940 1044.5H1200M940 1068.5H1200M940 1092.5H1200M940 1116.5H1200M940 1140.5H1200M940 1164.5H1200M940 1188.5H1200" fill="none" stroke="url(#in)" stroke-width="1"/>
+  <path d="M1060.5 0V1200M1064.5 0V1200" fill="none" stroke="#e46a83" stroke-width="1.6"/>
+</svg>

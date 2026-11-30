@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Sunday Supplement's effects: a two-line drop cap opening every feature, a deep ink-blue cover band with a crossword corner
+   at its top right, a paper shadow on screen and none on paper, and one short settle as a section arrives (SPEC §25). */
+
+:root {
+  /* The calling card: a drop cap two lines deep opening every feature, in the headline face */
+  --initial-letter: 2;
+  /* A sheet on a table in morning light: a contact shade and a soft fall, in the blue-black ink, gone in print */
+  --shadow-1: 0 1px 2px rgb(28 30 39 / 0.07);
+  --shadow-2: 0 1px 2px rgb(28 30 39 / 0.08), 0 14px 30px -16px rgb(28 30 39 / 0.26);
+  --shadow-3: 0 2px 4px rgb(28 30 39 / 0.08), 0 26px 50px -22px rgb(28 30 39 / 0.32);
+
+  /* The cover: flat ink blue, a shade deeper at its foot, as a heavy solid prints on a magazine's cover stock */
+  --gradient-brand: linear-gradient(180deg, #18347a, #132a64);
+  --gradient-surface: linear-gradient(#f3ecdf, #f3ecdf);
+  /* A social post or a feature's opener: the brighter royal ink, still dark enough for warm white type */
+  --gradient-accent: linear-gradient(165deg, #1f4fae, #173c8a);
+
+  --surface-raised: var(--color-surface);
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/sunday-supplement.svg");
+  --logo-dark: url("graphics/sunday-supplement-dark.svg");
+  --logo-on-primary: url("graphics/sunday-supplement-on-primary.svg");
+  /* The back page's crossword, its corner cut off by a cover's edge: art only in the tile's top right, never under words */
+  --pattern: url("graphics/sunday-supplement-crossword-corner.svg");
+  /* No ornament: the drop cap is the flourish, and a headline on paper takes the primary hairline */
+  --ornament: none;
+
+  --motion-enter: bs-supplement-settle 320ms cubic-bezier(0.2, 0, 0, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a card is lifted by lightness, with one faint edge, and casts nothing */
+    --shadow-1: 0 0 0 1px rgb(236 230 218 / 0.07);
+    --shadow-2: 0 0 0 1px rgb(236 230 218 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(236 230 218 / 0.14);
+
+    /* The cover stays deep ink blue by night, with warm white type */
+    --gradient-brand: linear-gradient(180deg, #1c3a84, #16306e);
+    --gradient-surface: linear-gradient(#130f0b, #130f0b);
+    --gradient-accent: linear-gradient(165deg, #1f4aa2, #183a82);
+
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/sunday-supplement-dark.svg");
+    /* The crossword corner by night: faint squares ruled in warm white, never the brightest thing in a dim room */
+    --pattern: url("graphics/sunday-supplement-crossword-corner-dark.svg");
+  }
+}
+
+/* A section settles onto the page, once */
+@keyframes bs-supplement-settle {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

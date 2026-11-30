@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Fenwick & Daughters, Bookkeepers",
+  "tagline": "Monthly books, payroll and year-end for shops, trades and small practices.",
+  "headline": "Your March books are closed and balanced",
+  "paragraph": "We reconciled both bank accounts and the card to March 31, posted 214 transactions and matched each invoice to a payment or a reminder. Payroll for 6 staff ran on March 28. Two receipts are still missing; they are listed on page 2 with what we need.",
+  "quote": "A column is finished when it agrees with the bank, and not before; then it is ticked and ruled off.",
+  "figure": "$1,465.00",
+  "figureLabel": "Invoice 0412, due April 15",
+  "cta": "Pay the March invoice",
+  "items": [
+    { "label": "Monthly bookkeeping, March", "amount": "$640.00" },
+    { "label": "Payroll, 6 staff, 2 runs", "amount": "$330.00" },
+    { "label": "Bank and card reconciliation", "amount": "$270.00" },
+    { "label": "Sales tax return, first quarter", "amount": "$225.00" }
+  ],
+  "total": "$1,465.00"
+}

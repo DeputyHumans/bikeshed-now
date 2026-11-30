@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Small Hours Press",
+  "tagline": "Two-ink printing for gig posters, art prints and short runs, open late on Thursdays.",
+  "headline": "Pink, blue and the paper in between",
+  "paragraph": "Send one PDF for each ink and we print on 70 lb uncoated paper. The pink goes down first and the blue a day later, so expect the two to sit a hair apart. A run of 150 gig posters takes three days, trimmed and rolled for collection.",
+  "quote": "Every sheet goes through the drum twice, once for each ink, and no two sheets drift quite the same way.",
+  "figure": "$1,186.00",
+  "figureLabel": "Poster run, due April 18",
+  "cta": "Book a print slot",
+  "items": [
+    {"label": "Gig poster, 11 × 17 in, 150 copies", "amount": "$585.00"},
+    {"label": "Art print, 8 × 10 in, 60 copies", "amount": "$310.00"},
+    {"label": "Postcards, 4 × 6 in, 400 copies", "amount": "$200.00"},
+    {"label": "Cover stock upgrade, 80 lb", "amount": "$91.00"}
+  ],
+  "total": "$1,186.00"
+}

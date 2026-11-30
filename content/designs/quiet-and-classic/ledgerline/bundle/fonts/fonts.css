@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Ledgerline Display and Text, renamed subsets of Spectral and Public Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Ledgerline Display";
+  src: url("ledgerline-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Ledgerline Display";
+  src: url("ledgerline-display-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Ledgerline Text";
+  src: url("ledgerline-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Ledgerline Text";
+  src: url("ledgerline-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}
