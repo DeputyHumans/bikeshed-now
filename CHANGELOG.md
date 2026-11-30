@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Five more built-in designs:** Moss, Tidepool, Alpine and Orchard in a new family, Nature; Grain Field in a new family, Experimental.
 - **Four more built-in designs:** Concierge in Luxe and fashion; Bureaucracy Deluxe, Mild Panic and Sticker Book in a new family, Playful.
 - **Each built-in design says what it is for in words of its own.** The design rules asked for "what the reader should feel in the first second", and the built-in designs had answered in that same sentence, one after another. The rule now asks for the feeling in a sentence of the design's own, and no two built-ins share a sentence frame.
 - **Five more built-in designs:** Clearance Sale in Bold and loud; Sourdough, Ceramics, Letterpress and Market Stall in Warm and crafted.

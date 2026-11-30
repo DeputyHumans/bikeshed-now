@@ -93,6 +93,16 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Mild Panic | Bikeshed Mild Panic (roman, italic; 400–800, 400) | Shantell Sans, version 1.011 | © 2022 The Shantell Sans Project Authors | none |
 | Sticker Book | Bikeshed Sticker Book Display (600–800) | Baloo 2, version 1.700 | © 2019 The Baloo 2 Project Authors | none |
 | Sticker Book | Bikeshed Sticker Book Text (roman, italic; 400–700) | Gantari, version 1.000 | © 2022 The Gantari Project Authors | none |
+| Moss | Bikeshed Moss Display (400) | Alike Angular, version 1.300 | © 2009 The Alike Angular Project Authors | "Alike" and "Alike Angular" |
+| Moss | Bikeshed Moss Text (roman, italic; 400–700) | Merriweather Sans, version 2.001 | © 2019 The Merriweather Project Authors | "Merriweather" |
+| Tidepool | Bikeshed Tidepool Display (500) | Fredoka, version 2.001 | © 2016 The Fredoka Project Authors | none |
+| Tidepool | Bikeshed Tidepool Text (roman, italic; 400, 700) | Livvic, version 1.001 | © 2019 The Livvic Project Authors | none |
+| Alpine | Bikeshed Alpine Display (500, 600) | Barlow Condensed, version 1.408 | © 2017 The Barlow Project Authors | none |
+| Alpine | Bikeshed Alpine Text (roman, italic; 400, 700) | Barlow, version 1.408 | © 2017 The Barlow Project Authors | none |
+| Orchard | Bikeshed Orchard Display (600–700) | Vollkorn, version 5.001 | © 2017 The Vollkorn Project Authors | none |
+| Orchard | Bikeshed Orchard Text (roman, italic; 400–700) | Overpass, version 4.000 | © 2021 The Overpass Project Authors | none |
+| Grain Field | Bikeshed Grain Field Display (roman, italic; 400–600) | Noto Serif Display, version 2.003 | © 2012 Google Inc. All Rights Reserved | none |
+| Grain Field | Bikeshed Grain Field Text (roman, italic; 400–700) | Host Grotesk, version 1.003 | © 2023 The Host Grotesk Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Alpine's effects (SPEC §25):
+   - the calling card: the corner of a walker's map, a summit in contour lines with a red trig point at its top, in the
+     top-right corner of every cover, title slide, social card and the page's first screen (`--pattern`), glacier blue on
+     snow by day and pale ice on the night band;
+   - the desk a sheet lies on (`--gradient-surface`) carries three of the map's closed contour lines beside the sheet's
+     top-right corner: a small loop round each of two summits and one line round both, as a saddle is drawn, a step
+     darker than the desk by day and a step lighter by night;
+   - a cover is a snowfield: snow white shading to glacier shadow toward its foot, the same hue all the way; by night
+     a deep glacier night with the map in pale ice;
+   - a sheet on a pale desk lit from above, as paper on a hut's table; by night lifted by lightness, with one hairline;
+   - the route's height profile under a title (`--ornament`), with the trig point at its summit;
+   - one short arrival: a sheet clears into view, as a summit does out of cloud. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(23 35 45 / 0.07);
+  --shadow-2: 0 1px 2px rgb(23 35 45 / 0.08), 0 14px 30px -16px rgb(23 35 45 / 0.24);
+  --shadow-3: 0 2px 4px rgb(23 35 45 / 0.08), 0 24px 48px -20px rgb(23 35 45 / 0.28);
+
+  /* Snow in light, shading to the glacier's blue shadow toward the foot: one hue's own range */
+  --gradient-brand: linear-gradient(168deg, #eef6fb 0%, #e4f1f9 45%, #d3e6f3 100%);
+  --gradient-accent: linear-gradient(168deg, #eef6fb 0%, #e4f1f9 45%, #d3e6f3 100%);
+  /* The desk: three closed contour lines in its top-right corner, a loop round each of two summits and one round both,
+     so they read as a map's saddle and never as rings round one centre */
+  --gradient-surface: radial-gradient(ellipse 96px 46px at right 150px top 60px, transparent 0 92px, #b4c9d9 92px 96px, transparent 96.5px), radial-gradient(ellipse 34px 20px at right 40px top 112px, transparent 0 31px, #b4c9d9 31px 34px, transparent 34.5px), radial-gradient(ellipse 262px 140px at right 70px top 26px, transparent 0 257px, #bccfdd 257px 262px, transparent 262.5px), linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+  --surface-raised: #fbfdfe;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/alpine.svg");
+  --logo-dark: url("graphics/alpine-dark.svg");
+  --logo-on-primary: url("graphics/alpine-on-primary.svg");
+  --pattern: url("graphics/contours.svg");
+  --ornament: url("graphics/ridge.svg");
+
+  --motion-enter: bs-clear 360ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px #2a3742;
+    --shadow-3: 0 0 0 1px #334350;
+    --gradient-brand: linear-gradient(168deg, #203445 0%, #1a2b39 50%, #142330 100%);
+    --gradient-accent: linear-gradient(168deg, #203445 0%, #1a2b39 50%, #142330 100%);
+    --gradient-surface: radial-gradient(ellipse 96px 46px at right 150px top 60px, transparent 0 92px, #2b3c4b 92px 96px, transparent 96.5px), radial-gradient(ellipse 34px 20px at right 40px top 112px, transparent 0 31px, #2b3c4b 31px 34px, transparent 34.5px), radial-gradient(ellipse 262px 140px at right 70px top 26px, transparent 0 257px, #26394a 257px 262px, transparent 262.5px), linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: #142029;
+    --logo: url("graphics/alpine-dark.svg");
+    --logo-on-primary: url("graphics/alpine-dark.svg");
+    --pattern: url("graphics/contours-dark.svg");
+    --ornament: url("graphics/ridge-dark.svg");
+  }
+}
+
+/* Out of cloud: up a little, from a soft haze, and there */
+@keyframes bs-clear {
+  from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}

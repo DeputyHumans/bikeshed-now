@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 48" width="36" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Moss's sample logo: an acorn from an old oak, its scaled cup on a short stalk over the nut, with a glint of light
+       on the nut's shoulder. No letters, so it never contradicts the name on a quote or a notice. Deep olive, for the paper. -->
+  <path d="M17.2 8.4C17.8 5.6 19.6 3.2 22.6 1.8" fill="none" stroke="#383500" stroke-width="2.8" stroke-linecap="round"/>
+  <path fill="#383500" fill-rule="evenodd" d="M2.6 19.4C2.6 11.6 9.2 7.2 18 7.2C26.8 7.2 33.4 11.6 33.4 19.4C33.4 21.4 32.2 22.4 30.4 22.4L5.6 22.4C3.8 22.4 2.6 21.4 2.6 19.4ZM9.6 12.6Q11.4 14.4 9.4 16.2Q7.6 14.4 9.6 12.6ZM15 11.2Q16.8 13 14.8 14.8Q13 13 15 11.2ZM21 11.2Q22.8 13 20.8 14.8Q19 13 21 11.2ZM26.4 12.6Q28.2 14.4 26.2 16.2Q24.4 14.4 26.4 12.6ZM12.2 16.8Q14 18.6 12 20.4Q10.2 18.6 12.2 16.8ZM18 16.2Q19.8 18 17.8 19.8Q16 18 18 16.2ZM23.8 16.8Q25.6 18.6 23.6 20.4Q21.8 18.6 23.8 16.8Z"/>
+  <path fill="#383500" fill-rule="evenodd" d="M6.4 24.2L29.6 24.2C29.6 34.2 25.4 41.6 18 46.6C10.6 41.6 6.4 34.2 6.4 24.2ZM10.2 27.4C10.4 31.6 11.6 35.2 13.6 38.2C12.4 34.8 12 31.4 12.2 27.4Z"/>
+</svg>

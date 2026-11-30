@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Orchard's effects (SPEC §25):
+   - the calling card: a fruiting bough of cider apples reaching in past the top-right corner of every cover, title
+     slide and social card (`--pattern`), drawn a shade lower by night for the deeper band;
+   - the desk under every sheet, invoice and slide: two windfall apples from the bough lying in its top-right corner,
+     on cider held up to the light, straw at the top deepening to amber at the foot; by night the same in a dark
+     cellar (`--gradient-surface`);
+   - a russet cover, one hue's own range, deeper by night;
+   - soft shade tinted with the bark-brown ink, by day only; by night a sheet is lifted by lightness and edged by a line;
+   - no ornament, no glow, no glass;
+   - one settle into place when a sheet opens, and nothing after it. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(34 26 18 / 0.08), 0 4px 10px -5px rgb(34 26 18 / 0.16);
+  --shadow-2: 0 1px 3px rgb(34 26 18 / 0.08), 0 18px 38px -18px rgb(34 26 18 / 0.34);
+  --shadow-3: 0 2px 6px rgb(34 26 18 / 0.08), 0 30px 60px -24px rgb(34 26 18 / 0.38);
+
+  /* Russet: a lighter russet at the top left into a deeper one at the foot */
+  --gradient-brand: linear-gradient(160deg, #8e4630 0%, #833f29 52%, #70351f 100%);
+  /* A social card: the same russet, the other way round */
+  --gradient-accent: linear-gradient(200deg, #8e4630 0%, #833f29 48%, #70351f 100%);
+  /* Two windfalls lying in the desk's top-right corner, seen from above as the desk is: a golden russet against a red
+     cider apple with its stalk standing in its dimple, each shaded from the dark dimple through the light on its
+     shoulders to its darker sides, on cider held up to the light, straw deepening to amber toward the foot */
+  --gradient-surface: radial-gradient(1px 3.5px at right 126px top 153px, #4a2c18 0 60%, transparent 100%), radial-gradient(circle 28px at right 176px top 190px, #5a3a14 0 1.5px, #9a6a26 4px, #d9ac52 8px, #efc964 11px, #e2b04a 16px, #c58a34 22px, #9a5f24 27px, transparent 28px), radial-gradient(circle 34px at right 126px top 160px, #4a1e10 0 2px, #7d2419 4.5px, #e4604c 10px, #e05442 13px, #c83c33 21px, #a42c27 28px, #7a201c 33px, transparent 34px), linear-gradient(180deg, #f6eed3 0%, #f0dfae 46%, #e8cb87 100%);
+
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --logo: url("logo/orchard.svg");
+  --logo-on-primary: url("graphics/orchard-on-primary.svg");
+  --logo-dark: url("graphics/orchard-dark.svg");
+  --pattern: url("graphics/branch.svg");
+  --ornament: none;
+
+  --motion-enter: bs-settle 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* In the dark nothing casts a long shade: a sheet is lifted by lightness and edged by one line */
+    --shadow-1: 0 0 0 1px var(--color-outline);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 12px 24px -12px rgb(0 0 0 / 0.45);
+
+    --gradient-brand: linear-gradient(160deg, #763a25 0%, #6c311e 52%, #5c2918 100%);
+    --gradient-accent: linear-gradient(200deg, #763a25 0%, #6c311e 48%, #5c2918 100%);
+    /* The same windfalls in a dark cellar, a shade lower, on deep amber-brown */
+    --gradient-surface: radial-gradient(1px 3.5px at right 126px top 153px, #24120a 0 60%, transparent 100%), radial-gradient(circle 28px at right 176px top 190px, #2a1808 0 1.5px, #644216 4px, #b98a3a 8px, #d0a44a 11px, #c0923e 16px, #9e6e2c 22px, #6f4219 27px, transparent 28px), radial-gradient(circle 34px at right 126px top 160px, #2a0c06 0 2px, #5a1912 4.5px, #c8513f 10px, #c44a3a 13px, #a8352d 21px, #872823 28px, #5e1916 33px, transparent 34px), linear-gradient(180deg, #26170a 0%, #2e1d0b 55%, #3a260e 100%);
+
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/orchard-dark.svg");
+    --pattern: url("graphics/branch-dark.svg");
+  }
+}
+
+/* A sheet laid on the table: up a little, and there */
+@keyframes bs-settle {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Quiet Hours Sound Studio",
+  "tagline": "Treated rooms for voices, booked by the hour, open until eleven at night.",
+  "headline": "Booth 2 is yours on Thursday evening",
+  "paragraph": "We have Booth 2 for you on Thursday, March 12, from 6 to 10 pm, with an engineer for the first two hours. Bring your marked-up script and we will print a clean copy for the stand. Retakes booked the same week are billed at this rate.",
+  "quote": "We open the booth at half past five, so the room has settled before you start.",
+  "figure": "$506.00",
+  "figureLabel": "Due March 19",
+  "cta": "Confirm the session",
+  "items": [
+    { "label": "Booth 2, evening rate, 4 hours", "amount": "$260.00" },
+    { "label": "Engineer, first 2 hours", "amount": "$150.00" },
+    { "label": "Edit pass, chapters 1 to 3", "amount": "$96.00" }
+  ],
+  "total": "$506.00"
+}

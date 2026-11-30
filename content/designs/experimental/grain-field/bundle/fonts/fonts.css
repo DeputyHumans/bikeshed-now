@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Grain Field Display and Text, renamed subsets of Noto Serif Display and Host Grotesk. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Grain Field Display";
+  src: url("grain-field-display.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Grain Field Display";
+  src: url("grain-field-display-italic.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Grain Field Text";
+  src: url("grain-field-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Grain Field Text";
+  src: url("grain-field-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

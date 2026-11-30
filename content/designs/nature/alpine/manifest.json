@@ -1,0 +1,8 @@
+{
+  "title": "Alpine",
+  "slug": "design-alpine",
+  "entry": "DESIGN.md",
+  "owner": "owner@example.com",
+  "label": "v1",
+  "kind": "design"
+}

@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Moss Display and Text, renamed subsets of Alike Angular and Merriweather Sans. OFL 1.1: see OFL.txt.
+ * Moss Text is a wide face, so it is drawn at 96% of the size asked for. */
+
+@font-face {
+  font-family: "Bikeshed Moss Display";
+  src: url("moss-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Moss Text";
+  src: url("moss-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  size-adjust: 96%;
+}
+
+@font-face {
+  font-family: "Bikeshed Moss Text";
+  src: url("moss-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+  size-adjust: 96%;
+}

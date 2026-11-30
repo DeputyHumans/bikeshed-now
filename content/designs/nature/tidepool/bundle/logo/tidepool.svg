@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Tidepool's sample logo: a frond of bladder wrack as it lies on a rock at low tide, forked twice, with two of its
+       air bladders, apart, on the stem and on a branch. No letters, so it never contradicts a lab's own name.
+       Sea-glass teal, for the paper. -->
+  <g fill="none" stroke="#3f7a6b" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.8">
+    <path d="M7.5 43C11.5 38.8 16.4 35.6 21.6 32.6"/>
+    <path d="M21.6 32.6C21.8 26.4 19.6 21.4 15 17.6"/>
+    <path d="M15 17.6C11.6 15.4 9.4 12 9.8 7.6"/>
+    <path d="M15 17.6C19.4 16.4 22.2 13 22.6 8.4"/>
+    <path d="M21.6 32.6C27.4 32.4 32.2 29.8 35.2 25.4"/>
+    <path d="M35.2 25.4C35.4 20.8 38 17.6 42.4 16.4"/>
+    <path d="M35.2 25.4C38.8 27 40.6 30.4 40.4 34.6"/>
+  </g>
+  <g fill="#3f7a6b">
+    <ellipse cx="13.6" cy="39.4" rx="4.9" ry="6.8" transform="rotate(54 13.6 39.4)"/>
+    <ellipse cx="29.4" cy="30.6" rx="4.6" ry="6.2" transform="rotate(76 29.4 30.6)"/>
+  </g>
+  <g fill="#a3d0c3">
+    <ellipse cx="13.6" cy="39.4" rx="2.2" ry="3.6" transform="rotate(54 13.6 39.4)"/>
+    <ellipse cx="29.4" cy="30.6" rx="2.1" ry="3.3" transform="rotate(76 29.4 30.6)"/>
+  </g>
+</svg>

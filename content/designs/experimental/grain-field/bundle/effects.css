@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Grain Field's effects (SPEC §25):
+   - the calling card, the dusk: every cover, title slide and the page's first screen is a grey-mauve sky, deeper
+     overhead, with one copper glow low in its bottom right where the sun went down, the light a quarter of an hour
+     after sunset (`--gradient-brand`); a social card is the same sky with the glow wider (`--gradient-accent`);
+   - the same dusk, faint, on the desk under every sheet: lavender at its head and a peach sunset rising beside the
+     sheet's right edge in the first screen (`--gradient-surface`), so an invoice or a take sheet lies in the evening
+     light;
+   - film grain gathered in the cover's top-right corner, mostly dark grains thinning out along the top edge,
+     as the supporting detail (`--pattern`);
+   - paper lit from one lamp above by day, a soft contact shade and a soft fall; by night no shadow, a sheet lifted
+     by lightness and edged by one line;
+   - no ornament: the dusk carries the cover, and a heading needs nothing under it;
+   - one fade as a page arrives, and nothing that moves after it. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(30 27 37 / 0.06), 0 4px 12px -6px rgb(30 27 37 / 0.12);
+  --shadow-2: 0 1px 2px rgb(30 27 37 / 0.06), 0 18px 40px -20px rgb(30 27 37 / 0.28);
+  --shadow-3: 0 2px 6px rgb(30 27 37 / 0.08), 0 30px 60px -26px rgb(30 27 37 / 0.34);
+
+  /* The dusk: a grey-mauve sky, deeper overhead and rosier toward the foot, and one copper glow where the sun went down,
+     low in the bottom right, where no template sets words. The glow is the only saturated colour, and still holds the
+     cover's light ink at 4.8:1 at its brightest. */
+  --gradient-brand: radial-gradient(62% 80% at 80% 100%, #aa5830 0%, rgb(170 88 48 / 0.6) 34%, rgb(170 88 48 / 0) 74%), linear-gradient(180deg, #413754 0%, #594a6e 34%, #70597b 70%, #7f5d73 100%);
+  /* A social card: the same sky a few minutes earlier, the glow wider and higher up a taller frame */
+  --gradient-accent: radial-gradient(80% 62% at 80% 100%, #aa5830 0%, rgb(170 88 48 / 0.62) 36%, rgb(170 88 48 / 0) 78%), linear-gradient(180deg, #413754 0%, #594a6e 38%, #70597b 66%, #7f5d73 100%);
+  /* The desk under every sheet: the same evening, faint. Lavender at its head, a peach sunset rising beside the
+     sheet's right edge a screen down, where the invoice's first screen shows it, and a pale peach below */
+  --gradient-surface: radial-gradient(460px 340px at right -80px top 620px, #eeb28e 0%, rgb(238 178 142 / 0.5) 42%, rgb(238 178 142 / 0) 100%), linear-gradient(180deg, #e4dcee 0, #ebe0ec 380px, #f3ded6 760px, #f6e8e1 1100px, #f6e8e1 100%);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --logo: url("logo/grain-field.svg");
+  --logo-on-primary: url("graphics/grain-field-on-primary.svg");
+  --logo-dark: url("graphics/grain-field-dark.svg");
+  --pattern: url("graphics/grain.svg");
+  --ornament: none;
+
+  --motion-enter: bs-dusk-in 420ms cubic-bezier(0.25, 1, 0.5, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a sheet is lifted by lightness and edged by one line */
+    --shadow-1: 0 0 0 1px var(--color-outline);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 16px 32px -16px rgb(0 0 0 / 0.5);
+
+    /* The same sky an hour on: deeper overhead, the glow an ember of copper in the same corner */
+    --gradient-brand: radial-gradient(62% 80% at 80% 100%, #7b4125 0%, rgb(123 65 37 / 0.6) 34%, rgb(123 65 37 / 0) 74%), linear-gradient(180deg, #292237 0%, #3b2f4b 36%, #4b3751 72%, #583e4f 100%);
+    --gradient-accent: radial-gradient(80% 62% at 80% 100%, #7b4125 0%, rgb(123 65 37 / 0.62) 36%, rgb(123 65 37 / 0) 78%), linear-gradient(180deg, #292237 0%, #3b2f4b 40%, #4b3751 68%, #583e4f 100%);
+    /* The desk is the night itself, with the same sunset an hour on: an ember beside the sheet */
+    --gradient-surface: radial-gradient(460px 340px at right -80px top 620px, #5a3024 0%, rgb(90 48 36 / 0.5) 42%, rgb(90 48 36 / 0) 100%), linear-gradient(180deg, #120f18 0, #17121d 380px, #21161d 760px, #1c151c 1100px, #1c151c 100%);
+
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/grain-field-dark.svg");
+    /* By night the grain keeps its dark grains and dims its light ones, so a deep sky shows grain, not stars */
+    --pattern: url("graphics/grain-dark.svg");
+  }
+}
+
+/* A page arrives as the light fades: in, once */
+@keyframes bs-dusk-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

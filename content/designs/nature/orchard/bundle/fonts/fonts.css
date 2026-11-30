@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Orchard Display and Text, renamed subsets of Vollkorn and Overpass. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Orchard Display";
+  src: url("orchard-display.woff2") format("woff2");
+  font-weight: 600 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Orchard Text";
+  src: url("orchard-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Orchard Text";
+  src: url("orchard-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

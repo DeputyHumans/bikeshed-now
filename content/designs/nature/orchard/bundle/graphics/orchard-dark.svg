@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Orchard's sample logo: an apple halved from stalk to eye, as a cider maker cuts one to look at it: the skin, the
+       pale flesh, the stalk in its dimple, and the heart-shaped core with its two pips. No letters, so it never
+       contradicts the name on a letterhead. Light apple red skin and straw flesh, for the dark page. -->
+  <path d="M24.4 13.6C24.6 10 25.6 6.6 27.9 3.6" fill="none" stroke="#d8b48c" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M24 13.62C28.29 8.65 41.94 8.1 43.5 21.35C44.67 33.86 36.87 44.16 28.68 43.8C26.34 43.61 25.17 42.51 24 42.51C22.83 42.51 21.66 43.61 19.32 43.8C11.13 44.16 3.33 33.86 4.5 21.35C6.06 8.1 19.71 8.65 24 13.62ZM24 15.98C27.72 11.77 39.55 11.3 40.9 22.53C41.91 33.14 35.15 41.88 28.06 41.56C26.03 41.41 25.01 40.47 24 40.47C22.99 40.47 21.97 41.41 19.94 41.56C12.85 41.88 6.09 33.14 7.1 22.53C8.45 11.3 20.28 11.77 24 15.98Z" fill="#fb979a" fill-rule="evenodd"/>
+  <path d="M24 15.98C27.72 11.77 39.55 11.3 40.9 22.53C41.91 33.14 35.15 41.88 28.06 41.56C26.03 41.41 25.01 40.47 24 40.47C22.99 40.47 21.97 41.41 19.94 41.56C12.85 41.88 6.09 33.14 7.1 22.53C8.45 11.3 20.28 11.77 24 15.98Z" fill="#f0dcb0"/>
+  
+  <path d="M24 13.4L24 19.2M24 34.6L24 40.6" fill="none" stroke="#a87d2c" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M24 19.6C22.3 16.9 17.6 17.6 17.8 22.7C18 27.6 21.4 31.4 24 34.2C26.6 31.4 30 27.6 30.2 22.7C30.4 17.6 25.7 16.9 24 19.6Z" fill="none" stroke="#a87d2c" stroke-width="1.5" stroke-linejoin="round"/>
+  <g fill="#231409"><g transform="translate(0 2.6)"><path d="M21.97 23.23C22.46 24.82 22.91 27 22.63 28.27C22.31 29.84 19.83 29.5 19.95 27.9C20.04 26.6 21.07 24.62 21.97 23.23Z"/></g><g transform="translate(0 -1.6)"><path d="M26.03 23.23C26.93 24.62 27.96 26.6 28.05 27.9C28.17 29.5 25.69 29.84 25.37 28.27C25.09 27 25.54 24.82 26.03 23.23Z"/></g></g>
+</svg>

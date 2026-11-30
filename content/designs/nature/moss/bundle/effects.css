@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Moss's effects (SPEC §25):
+   - the calling card is the light of an old wood. In the top-right corner of every cover, title slide, social card and
+     the page's first screen, the edge of a canopy seen from below against the sun: dark leaf silhouettes with bright
+     chartreuse light in the gaps (`--pattern`). On a cover, the sunflecks that light casts on the moss below it
+     (`--gradient-brand`). Under every sheet and slide, the desk's top-right corner lies in leaf shade with three
+     sunflecks in it (`--gradient-surface`);
+   - by night the same moss a step deeper, the canopy near-black against a dimmer light;
+   - paper is lit from above: a contact shade and a soft fall, tinted by the moss ink, on screen by day only; by night
+     nothing casts a shadow, and a sheet or a card is lifted a step in lightness with one fine edge;
+   - an acorn as the mark; no ornament, so under a title the page draws its own fine olive rule;
+   - one slow arrival, as light comes up in a wood, and nothing that keeps moving. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(27 29 21 / 0.07);
+  --shadow-2: 0 1px 2px rgb(27 29 21 / 0.08), 0 14px 30px -16px rgb(27 29 21 / 0.24);
+  --shadow-3: 0 2px 4px rgb(27 29 21 / 0.08), 0 26px 52px -22px rgb(27 29 21 / 0.3);
+
+  /* Deep moss, darker toward its foot, with three sunflecks of lighter moss at its upper right, under the canopy and
+     clear of every title, lede and byline: one hue's own range. Each fleck is solid to 60% and gone by 78% */
+  --gradient-brand: radial-gradient(11% 9% at 84% 52%, rgb(150 168 44 / 0.5) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(6% 5% at 93% 34%, rgb(150 168 44 / 0.46) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(5% 4% at 96% 66%, rgb(150 168 44 / 0.46) 0 60%, rgb(150 168 44 / 0) 78%), linear-gradient(168deg, #434f0a 0%, #384301 46%, #2e3700 100%);
+  /* A social card: the same moss, its sunflecks under the canopy at the top of a tall card, above its words */
+  --gradient-accent: radial-gradient(15% 5% at 80% 28%, rgb(150 168 44 / 0.5) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(7% 3% at 95% 16%, rgb(150 168 44 / 0.46) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(8% 3% at 64% 31%, rgb(150 168 44 / 0.46) 0 60%, rgb(150 168 44 / 0) 78%), linear-gradient(172deg, #434f0a 0%, #384301 46%, #2e3700 100%);
+  /* The desk under every sheet and slide: damp stone whose top-right corner lies in leaf shade, deep moss at a fifth
+     of its strength, with three sunflecks of different sizes in the shade, paler than the stone. The shade's outer
+     colour is the stone itself, so it is also the desk */
+  --gradient-surface: radial-gradient(ellipse 120px 74px at right 156px top 204px, #f7f7e1 0 66%, rgb(247 247 225 / 0) 88%), radial-gradient(ellipse 62px 40px at right 52px top 304px, #f7f7e1 0 66%, rgb(247 247 225 / 0) 88%), radial-gradient(ellipse 84px 52px at right 236px top 330px, #f7f7e1 0 66%, rgb(247 247 225 / 0) 88%), radial-gradient(ellipse 560px 520px at right 0 top 0, #c0c5af 0 38%, #e2e6da 100%);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/moss.svg");
+  --logo-dark: url("graphics/moss-dark.svg");
+  --logo-on-primary: url("graphics/moss-on-primary.svg");
+  --pattern: url("graphics/canopy.svg");
+  --ornament: none;
+
+  --motion-enter: bs-dapple 480ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline);
+    --surface-raised: #1a1b15;
+    /* By night the moss is a step deeper and its sunflecks keep the day's lighter moss, a little fainter */
+    --gradient-brand: radial-gradient(11% 9% at 84% 52%, rgb(150 168 44 / 0.42) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(6% 5% at 93% 34%, rgb(150 168 44 / 0.38) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(5% 4% at 96% 66%, rgb(150 168 44 / 0.38) 0 60%, rgb(150 168 44 / 0) 78%), linear-gradient(168deg, #2b3305 0%, #232a05 46%, #1c2203 100%);
+    --gradient-accent: radial-gradient(15% 5% at 80% 28%, rgb(150 168 44 / 0.42) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(7% 3% at 95% 16%, rgb(150 168 44 / 0.38) 0 60%, rgb(150 168 44 / 0) 78%), radial-gradient(8% 3% at 64% 31%, rgb(150 168 44 / 0.38) 0 60%, rgb(150 168 44 / 0) 78%), linear-gradient(172deg, #2b3305 0%, #232a05 46%, #1c2203 100%);
+    /* The desk at dusk: the page's own stone, its corner in a moss shade, the sunflecks a step lighter than the stone */
+    --gradient-surface: radial-gradient(ellipse 120px 74px at right 156px top 204px, #2f3222 0 66%, rgb(47 50 34 / 0) 88%), radial-gradient(ellipse 62px 40px at right 52px top 304px, #2f3222 0 66%, rgb(47 50 34 / 0) 88%), radial-gradient(ellipse 84px 52px at right 236px top 330px, #2f3222 0 66%, rgb(47 50 34 / 0) 88%), radial-gradient(ellipse 560px 520px at right 0 top 0, #1a1d0b 0 38%, #13130e 100%);
+    --logo: url("graphics/moss-dark.svg");
+    --pattern: url("graphics/canopy-dark.svg");
+  }
+}
+
+/* Light coming up in a wood: from a little too bright and nothing, to the page as it is */
+@keyframes bs-dapple {
+  from { opacity: 0; filter: brightness(1.08); }
+  to { opacity: 1; filter: none; }
+}

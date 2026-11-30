@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Tidepool Display and Text, renamed subsets of Fredoka and Livvic. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Tidepool Display";
+  src: url("tidepool-display.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Tidepool Text";
+  src: url("tidepool-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Tidepool Text";
+  src: url("tidepool-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Tidepool Text";
+  src: url("tidepool-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Tidepool Text";
+  src: url("tidepool-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

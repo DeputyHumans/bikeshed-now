@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Tidepool's effects (SPEC §25):
+   - the calling card: a rock pool seen from above, cut by the top-right corner of every cover, title slide, social
+     card and the page's first screen, with a beadlet anemone, wrack and two pebbles of sea glass in it (`--pattern`);
+     by night the same pool drawn lighter than the deep green band;
+   - the desk under every sheet and slide is the shore: shallow sea-glass water at the top fading into coral sand at
+     the foot, with the pool in its lip of rock in the corner (`--gradient-surface`);
+   - a cover is beadlet coral, lit from the top left, in one hue's range; by night the pool's deep green;
+   - a social card is the shallow water itself;
+   - soft shade from one light above by day, a fine line by night; no ornament; one rise into place. */
+
+:root {
+  /* A card on wet sand: low, soft, tinted with the deep sea ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(26 39 38 / 0.07), 0 4px 10px -4px rgb(26 39 38 / 0.12);
+  --shadow-2: 0 2px 6px rgb(26 39 38 / 0.06), 0 16px 36px -16px rgb(26 39 38 / 0.26);
+  --shadow-3: 0 4px 10px rgb(26 39 38 / 0.08), 0 28px 56px -22px rgb(26 39 38 / 0.32);
+
+  /* Beadlet coral, lit from the top left like wet rock: one hue's own range */
+  --gradient-brand: linear-gradient(160deg, #ec918f 0%, #e68485 48%, #dd7a7e 100%);
+  /* A social card: the shallow water, sea-glass fading into coral sand, both pale */
+  --gradient-accent: linear-gradient(180deg, #b7e2d3 0%, #c9e8dc 52%, #f1cdc3 100%);
+  /* The desk: the pool in the top-right corner, its water deeper toward the edge, held by a lip of wet rock that runs
+     from about 6 px at its upper end to 26 px at its foot, over shallow water that fades into coral sand */
+  --gradient-surface: radial-gradient(300px 180px at right -34px top -66px, #cdece1 0, #aedbcb 99.3%, transparent 99.7%), radial-gradient(300px 190px at right -40px top -50px, #b3a097 0 99.3%, transparent 99.7%), linear-gradient(180deg, #d9eee5 0%, #e8f1e9 38%, #f4e4da 74%, #f4dcd2 100%);
+
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/tidepool.svg");
+  --logo-on-primary: url("graphics/tidepool-on-band.svg");
+  --logo-dark: url("graphics/tidepool-dark.svg");
+  --pattern: url("graphics/rock-pool.svg");
+  --ornament: none;
+
+  --motion-enter: bs-surface 360ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a card is lifted by lightness and edged by one line */
+    --shadow-1: 0 0 0 1px var(--color-outline);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 12px 24px -12px rgb(0 0 0 / 0.45);
+    /* The cover is the pool's deep green with light ink */
+    --gradient-brand: linear-gradient(160deg, #17483f 0%, #123c35 50%, #0e322c 100%);
+    --gradient-accent: linear-gradient(180deg, #17483f 0%, #123c35 60%, #102c28 100%);
+    /* The shore by night: deep water fading into dark wet sand, the pool and its lip of rock a step lighter */
+    --gradient-surface: radial-gradient(300px 180px at right -34px top -66px, #1d4c44 0, #17403a 99.3%, transparent 99.7%), radial-gradient(300px 190px at right -40px top -50px, #3a4d49 0 99.3%, transparent 99.7%), linear-gradient(180deg, #122a26 0%, #0a1f1d 46%, #1a1817 78%, #1f1918 100%);
+    --surface-raised: #142a27;
+    --logo: url("graphics/tidepool-dark.svg");
+    --logo-on-primary: url("graphics/tidepool-dark.svg");
+    --pattern: url("graphics/rock-pool-dark.svg");
+  }
+}
+
+/* Surfacing as the water clears: up a little, and there */
+@keyframes bs-surface {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

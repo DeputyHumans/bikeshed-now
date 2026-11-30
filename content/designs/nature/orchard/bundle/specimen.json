@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Ledbury Lane Cider",
+  "tagline": "Cider pressed from our own orchard and three neighbours' old trees.",
+  "headline": "Picking starts September 14 in the top orchard",
+  "paragraph": "We pick by hand, one variety at a time, as each one starts to drop. Bring gloves and a hat; we supply the bags, the ladders and lunch at one. Pickers are paid $18.50 an hour, every Friday, and the last Saturday of the harvest ends with the first pressing.",
+  "quote": "Take what comes away when you lift it. Leave the rest another week.",
+  "figure": "$1,195.00",
+  "figureLabel": "Due October 9",
+  "cta": "Send the barrel order",
+  "items": [
+    { "label": "Medium dry cider, keg, 4", "amount": "$760.00" },
+    { "label": "Perry, 5-gallon box, 2", "amount": "$230.00" },
+    { "label": "Keg deposit, 4", "amount": "$160.00" },
+    { "label": "Delivery, Thursday round", "amount": "$45.00" }
+  ],
+  "total": "$1,195.00"
+}

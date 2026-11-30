@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.2 3.4 49.6 29.6" width="49.6" height="29.6" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Alpine's sample logo by night: the waymarked boulder in moonlit granite, its stripes in snow and a red lightened
+       for the dark, for the dark page and for a cover's night band. -->
+  <defs><clipPath id="face"><path d="M2 31L7 22L21 19L37 15L36 32.3L33 32.5L19 32.5Z"/></clipPath></defs>
+  <path d="M2 31L7 22L21 19L37 15L36 32.3L33 32.5L19 32.5Z" fill="#8494a4" stroke="#8494a4" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M7 22L14 15L24 11.5L35 4L43 8L37 15L21 19Z" fill="#b6c2cd" stroke="#b6c2cd" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M43 8L49 17.5L50 26.5L46 31L36 32.3L37 15Z" fill="#5f6f7f" stroke="#5f6f7f" stroke-width="0.8" stroke-linejoin="round"/>
+  <g clip-path="url(#face)"><path d="M16.84 23.38L34.64 19.46L34.52 21.05L33.11 21.93L15.91 25.85L15.92 24.97Z" fill="#f4f7fa"/><path d="M15.21 25.93L33.81 21.84L33.5 23.86L31.49 25.89L13.49 29.98L13.78 27.96Z" fill="#ef4a43"/><path d="M13.79 29.85L31.19 26.02L30.98 26.9L29.66 28.49L12.86 32.32L12.94 30.72Z" fill="#f4f7fa"/></g>
+</svg>

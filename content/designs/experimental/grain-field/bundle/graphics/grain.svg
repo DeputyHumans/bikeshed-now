@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Grain Field's pattern: the grain of a dusk photographed on fast film, gathered in the top-right corner of a cover
+       and thinning out along its top edge. A fine noise, one pixel to a grain: dark grains in the sky's shadow, covering
+       far more of the corner than the few soft light grains among them, so it reads as grain and never as stars; faded
+       out by a soft elliptical mask. It lies right of x 1180 and above y 170, and is thin by y 110, so it stays above the
+       first screen's figure card and clear of every word. The noise is seeded, so every rendering is the same. -->
+  <defs>
+    <filter id="grain" x="1180" y="0" width="420" height="170" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" seed="11" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" result="light" values="0 0 0 0 0.851  0 0 0 0 0.776  0 0 0 0 0.776  8 0 0 0 -5.2"/>
+      <feColorMatrix in="noise" type="matrix" result="dark" values="0 0 0 0 0.043  0 0 0 0 0.024  0 0 0 0 0.071  -12 0 0 0 6.1"/>
+      <feMerge><feMergeNode in="dark"/><feMergeNode in="light"/></feMerge>
+    </filter>
+    <radialGradient id="fade" gradientUnits="userSpaceOnUse" cx="1600" cy="0" r="420" gradientTransform="translate(1600 0) scale(1 0.36) translate(-1600 0)">
+      <stop offset="0" stop-color="#fff" stop-opacity="1"/>
+      <stop offset="0.45" stop-color="#fff" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="corner" maskUnits="userSpaceOnUse" x="1180" y="0" width="420" height="170">
+      <rect x="1180" y="0" width="420" height="170" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <g mask="url(#corner)">
+    <rect x="1180" y="0" width="420" height="170" fill="#000" filter="url(#grain)"/>
+  </g>
+</svg>

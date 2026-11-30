@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 24" width="240" height="24">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Alpine's ornament: the height profile of a route, as a route description draws it, from the valley up a long
+       slope and a steep last pull to the summit, with the red trig point at the top. Drawn in glacier blue on paper. -->
+  <path d="M0 21.5L14 20.5L26 18.8L36 19.6L50 16.6L62 17.4L76 14.2L88 15L100 11.8L110 12.6L124 9.6L134 10.4L146 7.4L156 8.4L166 8.6L176 12L188 15.6L198 15L212 18.6L226 19.8L240 21.5L240 24L0 24Z" fill="#cfe1ee"/>
+  <path d="M0 21.5L14 20.5L26 18.8L36 19.6L50 16.6L62 17.4L76 14.2L88 15L100 11.8L110 12.6L124 9.6L134 10.4L146 7.4L156 8.4L166 8.6L176 12L188 15.6L198 15L212 18.6L226 19.8L240 21.5" fill="none" stroke="#3a6a8c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M146 0.4L151.4 7.4L140.6 7.4Z" fill="#db000e"/>
+</svg>
