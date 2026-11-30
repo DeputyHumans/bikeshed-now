@@ -156,6 +156,13 @@ test("every built-in template meets the bar", () => {
       // Chrome's print dialog lays a Letter page out about 740 px wide, so a phone rule
       // not limited to screens laid the Invoice out for a phone on paper, two pages.
       assert.deepEqual(style.match(/@media\s*\((?:max|min)-width[^)]*\)/g) ?? [], [], `${where}: a width rule applies on paper too; say screen`);
+      // An italic is the text face's own (D-29): a display, headline or title role is often a face with no italic, so a rule that
+      // slants one sets the text family, whose true italic every design ships, or the browser fakes a slant.
+      for (const [rule] of style.matchAll(/[^{}]+\{[^}]*\}/g)) {
+        if (/font-style:\s*italic/.test(rule) && /font:\s*var\(--type-(?:display|headline|title)-/.test(rule)) {
+          assert.match(rule, /font-family:\s*var\(--font-body\)/, `${where}: an italic on a display, headline or title role is faked where that face has none; set font-family: var(--font-body)`);
+        }
+      }
       // A link left to the browser shows in its own blue, whatever the design says.
       if (/<a\s/i.test(text)) assert.match(style, /(^|[\s,}])a\s*\{[^}]*color:\s*var\(--color-/m, `${where}: links are styled through the vocabulary`);
     } else {
