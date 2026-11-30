@@ -152,6 +152,19 @@ describe("the design picker", () => {
     expect(names()).toEqual(["Plain", "Editorial", "Aurora"]);
   });
 
+  it("searches everywhere from Built in when it opened there, and only in a place the person chose", () => {
+    // Someone who made a design and has applied none: it opens on Built in, and
+    // typing their design's name must find it, not say no design here is called that.
+    render(<Harness catalogue={{ ...CATALOGUE, recent: [] }} />);
+    fireEvent.change(search(), { target: { value: "mine" } });
+    expect(names()).toEqual(["Mine"]);
+    fireEvent.change(search(), { target: { value: "" } });
+    fireEvent.click(source("Built in"));
+    fireEvent.change(search(), { target: { value: "mine" } });
+    expect(names()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Look everywhere" })).toBeTruthy();
+  });
+
   it("names where to look with how many each holds, and shows one place at a time", () => {
     render(<Harness />);
     expect(sources().map((b) => b.querySelector(".design-source-name")?.textContent)).toEqual(["Suggested", "Recent", "Your team", "Yours", "Everything", "Built in", "Quiet", "Loud"]);

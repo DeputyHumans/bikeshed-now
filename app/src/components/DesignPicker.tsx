@@ -311,8 +311,10 @@ export function DesignPicker({
   const suggests = !!current || !!folder || (catalogue?.recent ?? []).length > 0;
   const opening: SourceKey = catalogue && (suggests || noneOption) ? "suggested" : "builtin";
   const source: SourceKey = chosenSource ?? opening;
-  // A search from Suggested looks everywhere: what to suggest is no place to search.
-  const looking: SourceKey = searching && source === "suggested" ? "all" : source;
+  // A search from Suggested looks everywhere: what to suggest is no place to
+  // search. So does one from where the picker opened, Built in when it had
+  // nothing to suggest, because the person never chose to look only there.
+  const looking: SourceKey = searching && (source === "suggested" || chosenSource === null) ? "all" : source;
 
   // A list the catalogue carries cut short is paged from the server where the
   // picker looks, from where the catalogue stops, and a search counts there.
