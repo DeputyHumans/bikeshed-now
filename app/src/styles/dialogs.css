@@ -546,6 +546,12 @@
   .modal-design .modal-body { padding: var(--s-2) var(--s-3); }
   .modal-design .modal-foot { padding: var(--s-2) var(--s-3); }
   .design-group { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  /* A phone keeps the cards in reach: the preview a little shorter, and the facets one row that scrolls sideways, each chip
+     its words' width, where the coarse-pointer 44 px floor had wrapped them into five rows over the cards. */
+  .design-stage { height: min(28vh, 240px); }
+  .design-facets { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .design-facet { flex: none; flex-wrap: nowrap; }
+  .design-facet-chip { flex: none; }
 }
 
 .restyle-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); }
