@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Apiary's pattern by night: the same piece of comb, lit as if a lamp were behind it: walls of golden wax, honey
+       cells a bright amber, caps in wax gold and the empty cells dark, all lifted a step so that at the half strength
+       a slide lays a pattern at it is still honey and wax on the night band, never a muddy grid. -->
+  <g>
+    <path d="M1580.9 -48.0L1619.1 -26.0L1619.1 18.0L1580.9 40.0L1542.8 18.0L1542.8 -26.0Z" fill="#ffd970"/>
+    <path d="M1504.7 -48.0L1542.8 -26.0L1542.8 18.0L1504.7 40.0L1466.6 18.0L1466.6 -26.0Z" fill="#ffd970"/>
+    <path d="M1428.5 -48.0L1466.6 -26.0L1466.6 18.0L1428.5 40.0L1390.4 18.0L1390.4 -26.0Z" fill="#f29c16"/>
+    <path d="M1352.3 -48.0L1390.4 -26.0L1390.4 18.0L1352.3 40.0L1314.2 18.0L1314.2 -26.0Z" fill="#ffd970"/>
+    <path d="M1276.1 -48.0L1314.2 -26.0L1314.2 18.0L1276.1 40.0L1238.0 18.0L1238.0 -26.0Z" fill="#ffd970"/>
+    <path d="M1542.8 18.0L1580.9 40.0L1580.9 84.0L1542.8 106.0L1504.7 84.0L1504.7 40.0Z" fill="#ffd970"/>
+    <path d="M1466.6 18.0L1504.7 40.0L1504.7 84.0L1466.6 106.0L1428.5 84.0L1428.5 40.0Z" fill="#f29c16"/>
+    <path d="M1390.4 18.0L1428.5 40.0L1428.5 84.0L1390.4 106.0L1352.3 84.0L1352.3 40.0Z" fill="#f29c16"/>
+    <path d="M1314.2 18.0L1352.3 40.0L1352.3 84.0L1314.2 106.0L1276.1 84.0L1276.1 40.0Z" fill="#4a3014"/>
+  </g>
+  <path d="M1580.9 -48.0L1619.1 -26.0L1619.1 18.0L1580.9 40.0L1542.8 18.0L1542.8 -26.0Z M1504.7 -48.0L1542.8 -26.0L1542.8 18.0L1504.7 40.0L1466.6 18.0L1466.6 -26.0Z M1428.5 -48.0L1466.6 -26.0L1466.6 18.0L1428.5 40.0L1390.4 18.0L1390.4 -26.0Z M1352.3 -48.0L1390.4 -26.0L1390.4 18.0L1352.3 40.0L1314.2 18.0L1314.2 -26.0Z M1276.1 -48.0L1314.2 -26.0L1314.2 18.0L1276.1 40.0L1238.0 18.0L1238.0 -26.0Z M1542.8 18.0L1580.9 40.0L1580.9 84.0L1542.8 106.0L1504.7 84.0L1504.7 40.0Z M1466.6 18.0L1504.7 40.0L1504.7 84.0L1466.6 106.0L1428.5 84.0L1428.5 40.0Z M1390.4 18.0L1428.5 40.0L1428.5 84.0L1390.4 106.0L1352.3 84.0L1352.3 40.0Z M1314.2 18.0L1352.3 40.0L1352.3 84.0L1314.2 106.0L1276.1 84.0L1276.1 40.0Z" fill="none" stroke="#f2c43a" stroke-width="8" stroke-linejoin="round"/>
+</svg>

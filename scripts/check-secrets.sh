@@ -396,6 +396,15 @@ content/designs/experimental/variable-lab/bundle/fonts/variable-lab-text.woff2
 content/designs/warm-and-crafted/gingham/bundle/fonts/gingham-display-bold.woff2
 content/designs/warm-and-crafted/gingham/bundle/fonts/gingham-text-italic.woff2
 content/designs/warm-and-crafted/gingham/bundle/fonts/gingham-text.woff2
+content/designs/nature/apiary/bundle/fonts/apiary-display.woff2
+content/designs/nature/apiary/bundle/fonts/apiary-text-italic.woff2
+content/designs/nature/apiary/bundle/fonts/apiary-text.woff2
+content/designs/playful/airmail/bundle/fonts/airmail-display.woff2
+content/designs/playful/airmail/bundle/fonts/airmail-text-italic.woff2
+content/designs/playful/airmail/bundle/fonts/airmail-text.woff2
+content/designs/retro-and-period/flash-sheet/bundle/fonts/flash-sheet-display-bold.woff2
+content/designs/retro-and-period/flash-sheet/bundle/fonts/flash-sheet-text-italic.woff2
+content/designs/retro-and-period/flash-sheet/bundle/fonts/flash-sheet-text.woff2
 docs/assets/readme/comment-thread.png
 docs/assets/readme/deck.png
 docs/assets/readme/explainer.png

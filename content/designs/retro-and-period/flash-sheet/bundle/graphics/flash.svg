@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Flash Sheet's pattern: the top right corner of a sheet of tattoo flash, drawn as flash is, in heavy black
+       outline 9 px wide with flat fills and no gradient: a nautical star, each point half black and half red, with
+       an empty banner scroll running out from behind it to the right and folding back into a red forked tail, two
+       sparks, and a tack in the corner. It is kept to the top right of a 1600 by 1000 tile (x from 1300, y to
+       about 112, a spark a little lower at the right edge), above where a cover's figure card begins, so a cover's
+       words stay on plain paper. The banner carries no name: words never go in an image. -->
+  <!-- the banner: a scroll running out from behind the star to the right, its end folded back into a forked tail,
+       the fold's underside in blue, left empty for a name -->
+  <g stroke="#17140f" stroke-width="9" stroke-linejoin="round">
+    <path d="M1538 62L1594 58L1574 84L1594 110L1538 106Z" fill="#c4412e"/>
+    <path d="M1552 86L1538 106L1528 88Z" fill="#2c45ae"/>
+    <path d="M1428 44C1468 28 1510 58 1552 42L1552 86C1510 100 1468 72 1428 88Z" fill="#f4ead0"/>
+  </g>
+  <!-- the nautical star, each point half ink and half red, over the banner's other end -->
+  <g><path d="M1405.0 62.0L1392.4 44.6L1405.0 10.0Z" fill="#17140f"/><path d="M1405.0 62.0L1405.0 10.0L1417.6 44.6Z" fill="#c4412e"/><path d="M1405.0 62.0L1417.6 44.6L1454.5 45.9Z" fill="#17140f"/><path d="M1405.0 62.0L1454.5 45.9L1425.4 68.6Z" fill="#c4412e"/><path d="M1405.0 62.0L1425.4 68.6L1435.6 104.1Z" fill="#17140f"/><path d="M1405.0 62.0L1435.6 104.1L1405.0 83.5Z" fill="#c4412e"/><path d="M1405.0 62.0L1405.0 83.5L1374.4 104.1Z" fill="#17140f"/><path d="M1405.0 62.0L1374.4 104.1L1384.6 68.6Z" fill="#c4412e"/><path d="M1405.0 62.0L1384.6 68.6L1355.5 45.9Z" fill="#17140f"/><path d="M1405.0 62.0L1355.5 45.9L1392.4 44.6Z" fill="#c4412e"/></g>
+  <path d="M1392.4 44.6L1405.0 10.0L1417.6 44.6L1454.5 45.9L1425.4 68.6L1435.6 104.1L1405.0 83.5L1374.4 104.1L1384.6 68.6L1355.5 45.9Z" fill="none" stroke="#17140f" stroke-width="9" stroke-linejoin="round"/>
+  <!-- two sparks, as a flash sheet scatters them between its designs -->
+  <path d="M1318 19Q1321.3 30.7 1333 34Q1321.3 37.3 1318 49Q1314.7 37.3 1303 34Q1314.7 30.7 1318 19Z" fill="#17140f"/>
+  <path d="M1588 127Q1590.42 135.58 1599 138Q1590.42 140.42 1588 149Q1585.58 140.42 1577 138Q1585.58 135.58 1588 127Z" fill="#17140f"/>
+  <!-- a tack through the sheet's top right corner: a solid head in a black line, never a ring -->
+  <circle cx="1591" cy="9" r="4.5" fill="#c4412e" stroke="#17140f" stroke-width="2"/>
+</svg>

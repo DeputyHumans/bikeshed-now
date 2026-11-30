@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Apiary's effects: a clover-honey cover with a broken piece of honeycomb hanging in its top right, some cells capped in
+   wax and some poured full of honey; a pale honey desk under every sheet; warm, low shadows; the skep in each form; and a
+   sheet that settles once (SPEC §25). */
+
+:root {
+  /* A hive record on a sunlit bench: one light above, warm and low, tinted by the propolis brown, never coloured */
+  --shadow-1: 0 1px 2px rgb(58 31 6 / 0.08), 0 4px 10px -4px rgb(58 31 6 / 0.14);
+  --shadow-2: 0 2px 5px rgb(58 31 6 / 0.07), 0 16px 34px -16px rgb(58 31 6 / 0.26);
+  --shadow-3: 0 4px 10px rgb(58 31 6 / 0.08), 0 28px 56px -22px rgb(58 31 6 / 0.32);
+
+  /* A cover is flat clover honey: the comb in --pattern carries the card, and nothing runs under a word */
+  --gradient-brand: linear-gradient(var(--color-band), var(--color-band));
+  --gradient-accent: linear-gradient(var(--color-band), var(--color-band));
+  /* The desk under every sheet and slide: pale set honey, a step lighter than the cover's clover honey, so a report or
+     an invoice lies on honey as a frame comes out of the hive coated in it */
+  --gradient-surface: linear-gradient(#f2e1a2, #f2e1a2);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/apiary.svg");
+  --logo-on-primary: url("graphics/apiary-on-primary.svg");
+  --logo-dark: url("graphics/apiary-dark.svg");
+  /* The calling card: a broken piece of comb hanging from the top right of a large tile, where a cover's corner is */
+  --pattern: url("graphics/comb.svg");
+  /* No ornament: the comb carries the card, and a cover carries no rule under its title */
+  --ornament: none;
+
+  --motion-enter: bs-settle 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By lamplight: a card is lifted by lightness and edged by a hairline, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(241 235 220 / 0.06);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 10px 24px -12px rgb(0 0 0 / 0.45);
+    /* By night the desk is dark honey in a hive with the lid off, a clear step lighter than the night sheet laid on it */
+    --gradient-surface: linear-gradient(#3b2a12, #3b2a12);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/apiary-dark.svg");
+    --logo-on-primary: url("graphics/apiary-dark.svg");
+    /* By night the comb is lit as if a lamp stood behind it: wax walls, the day's honey and pale caps on the dark band */
+    --pattern: url("graphics/comb-dark.svg");
+  }
+}
+
+/* A frame set back down in its box: up a little, and there */
+@keyframes bs-settle {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

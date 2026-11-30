@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Three more built-in designs:** Airmail in Playful; Apiary in Nature; Flash Sheet in Retro and period.
 - **Six more built-in designs:** Bingo in Bold and loud; Gingham in Warm and crafted; Swiss Glitch, Concrete, Variable Lab and Holo Foil in Experimental.
 - **Five more built-in designs:** Guilloché and Topstitch in Luxe and fashion; Pink Tape in Quiet and classic; Assay in Tech and product; Stave in Editorial and print.
 - **Four more built-in designs:** Office Party and Pet Detective in Playful; Dot Matrix and Mid-Century in Retro and period.

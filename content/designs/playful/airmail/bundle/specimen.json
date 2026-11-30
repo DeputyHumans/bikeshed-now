@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Far Corners Letter Club",
+  "tagline": "Pen pals matched by post: one handwritten letter a month, in any language.",
+  "headline": "The slowest letter of the month took 41 days",
+  "paragraph": "This month 46 members asked for a new pen pal, and every one of them has been matched. Your match letter gives your pen pal's first name, town and language, and the address to write to. Post your first letter by December 5 so it arrives before the holidays.",
+  "quote": "Write your first letter by hand, on one sheet, both sides if you like. Say where you live and what you can see from your window.",
+  "figure": "$36.00",
+  "figureLabel": "Annual dues, due January 15",
+  "cta": "Pay this year's dues",
+  "items": [
+    { "label": "Membership, January to December", "amount": "$24.00" },
+    { "label": "Newsletter by post, 12 issues", "amount": "$9.00" },
+    { "label": "Pen-pal match, one new partner", "amount": "$3.00" }
+  ],
+  "total": "$36.00"
+}

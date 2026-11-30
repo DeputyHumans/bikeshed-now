@@ -1,0 +1,16 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Anchor & Thread Tattoo",
+  "tagline": "Traditional tattooing by appointment, every design drawn by hand before the session.",
+  "headline": "A guest artist in the second chair, March 3 to 14",
+  "paragraph": "Bookings for March open on February 10. A deposit holds your time and comes off the price on the day. Read the consent form before you come in, eat beforehand and bring photo ID. Your aftercare card goes home with you, and you can call us with any question while it heals.",
+  "quote": "Keep the dressing on for three hours, then wash with clean hands and plain soap. Pat dry; never rub.",
+  "figure": "$120.00",
+  "figureLabel": "Deposit for March 6, due February 24",
+  "cta": "Pay the booking deposit",
+  "items": [
+    { "label": "Booking deposit, 3-hour session", "amount": "$80.00" },
+    { "label": "Custom drawing time, 1 hour", "amount": "$40.00" }
+  ],
+  "total": "$120.00"
+}

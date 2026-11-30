@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Apiary Display and Text, renamed subsets of Bevan and Gelasio. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Apiary Display";
+  src: url("apiary-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Apiary Text";
+  src: url("apiary-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Apiary Text";
+  src: url("apiary-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

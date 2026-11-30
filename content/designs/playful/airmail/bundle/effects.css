@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Airmail's effects: an onionskin-blue cover edged top and bottom with the airmail border, red and blue bars slanted at
+   45 degrees with paper between; the same border along the top edge of the desk under every sheet; light, papery shadows;
+   the envelope in each form; and a sheet that slides in once, as a letter leaves its envelope (SPEC §25). */
+
+:root {
+  /* Thin paper on a writing desk: one light above, low and soft, tinted by the navy ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(19 35 61 / 0.07), 0 4px 10px -4px rgb(19 35 61 / 0.12);
+  --shadow-2: 0 1px 3px rgb(19 35 61 / 0.06), 0 14px 32px -14px rgb(19 35 61 / 0.24);
+  --shadow-3: 0 3px 8px rgb(19 35 61 / 0.07), 0 26px 52px -22px rgb(19 35 61 / 0.3);
+
+  /* The calling card on a cover: the airmail border along its top and bottom edges. Red and blue bars at 45 degrees with
+     paper between run under everything, and two layers of the band, one from each edge, cover all but a strip 3.6 per
+     cent deep at the top and at the foot, so every word sits on plain onionskin blue */
+  --gradient-brand:
+    linear-gradient(to bottom, transparent 0 3.6%, var(--color-band) 3.6% 60%, transparent 60%),
+    linear-gradient(to top, transparent 0 3.6%, var(--color-band) 3.6% 60%, transparent 60%),
+    repeating-linear-gradient(-45deg, #c9253a 0 15px, #fbfcfe 15px 22px, #234a9e 22px 37px, #fbfcfe 37px 44px);
+  /* A social post: the same border, a little shallower, along its top and its foot */
+  --gradient-accent:
+    linear-gradient(to bottom, transparent 0 3%, var(--color-band) 3% 60%, transparent 60%),
+    linear-gradient(to top, transparent 0 3%, var(--color-band) 3% 60%, transparent 60%),
+    repeating-linear-gradient(-45deg, #c9253a 0 13px, #fbfcfe 13px 19px, #234a9e 19px 32px, #fbfcfe 32px 38px);
+  /* The desk under every sheet and slide: the border along its top edge, 14 px deep, above the sheet's own margin */
+  --gradient-surface:
+    linear-gradient(to bottom, transparent 0 14px, var(--color-surface-variant) 14px),
+    repeating-linear-gradient(-45deg, #c9253a 0 11px, #fbfcfe 11px 16px, #234a9e 16px 27px, #fbfcfe 27px 32px);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/airmail.svg");
+  --logo-on-primary: url("graphics/airmail-on-primary.svg");
+  --logo-dark: url("graphics/airmail-dark.svg");
+  /* No pattern and no ornament: the border is the card, drawn in the cover's own ground and the desk's */
+  --pattern: none;
+  --ornament: none;
+
+  --motion-enter: bs-post 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By lamplight: a card is lifted by lightness and edged by a hairline, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(231 237 245 / 0.06);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 10px 24px -12px rgb(0 0 0 / 0.45);
+    /* By night the cover is a deep envelope navy, and the border keeps the day's red and blue on a paper dimmed a little,
+       so it is still an airmail edge and never a dark barber's pole */
+    --gradient-brand:
+      linear-gradient(to bottom, transparent 0 3.6%, var(--color-band) 3.6% 60%, transparent 60%),
+      linear-gradient(to top, transparent 0 3.6%, var(--color-band) 3.6% 60%, transparent 60%),
+      repeating-linear-gradient(-45deg, #d23548 0 15px, #dfe6ef 15px 22px, #2f58b4 22px 37px, #dfe6ef 37px 44px);
+    --gradient-accent:
+      linear-gradient(to bottom, transparent 0 3%, var(--color-band) 3% 60%, transparent 60%),
+      linear-gradient(to top, transparent 0 3%, var(--color-band) 3% 60%, transparent 60%),
+      repeating-linear-gradient(-45deg, #d23548 0 13px, #dfe6ef 13px 19px, #2f58b4 19px 32px, #dfe6ef 32px 38px);
+    --gradient-surface:
+      linear-gradient(to bottom, transparent 0 14px, var(--color-surface) 14px),
+      repeating-linear-gradient(-45deg, #b8384a 0 11px, #c3ccd8 11px 16px, #3a5ea8 16px 27px, #c3ccd8 27px 32px);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/airmail-dark.svg");
+    --logo-on-primary: url("graphics/airmail-dark.svg");
+  }
+}
+
+/* A letter slid out of its envelope: up a little, and there */
+@keyframes bs-post {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

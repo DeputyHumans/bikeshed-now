@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Flash Sheet's sample logo for the night page and the night band: the swallow outlined in paper rather than black,
+       its blue lifted a step, so it holds on the dark. -->
+  <g stroke="#f4ead0" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M22 21L2 21.5L12 24.5L4 32.5L23 24Z" fill="#3a58cc"/>
+    <path d="M31 15C25 7 14 2.5 2.5 2C9 8 15 15 20.5 21Z" fill="#3a58cc"/>
+    <path d="M29 20C26 27 21 33.5 12.5 39C16 31 19 25.5 21 21Z" fill="#3a58cc"/>
+    <path d="M20.5 21C25 15 31 10.5 37 8.6C39.5 6.6 43 6.6 44.6 9.2L48 10.6L44.4 12.2C43 17 38 22 31.5 25C27.5 26.6 23.8 26.6 21 25.4Z" fill="#f4ead0"/>
+    <path d="M20.5 21C25 15 31 10.5 37 8.6C39.5 6.6 43 6.6 44.6 9.2L48 10.6L44.4 12.2L40.4 13L37.6 14.8C33 17.6 27.4 20.8 21.2 23.2Z" fill="#3a58cc"/>
+    <path d="M44.4 12.2L40.4 13L37.6 14.8C35.4 17 34.2 20 33.6 23.8C39.6 22 43.4 17.4 44.4 12.2Z" fill="#c4412e"/>
+  </g>
+  <circle cx="41.6" cy="9.6" r="1.1" fill="#f4ead0"/>
+</svg>

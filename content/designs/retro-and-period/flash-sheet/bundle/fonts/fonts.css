@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Flash Sheet Display and Text, renamed subsets of Passion One and Radio Canada. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Flash Sheet Display";
+  src: url("flash-sheet-display-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Flash Sheet Text";
+  src: url("flash-sheet-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Flash Sheet Text";
+  src: url("flash-sheet-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Flash Sheet's effects: a cover of yellowed flash paper with a corner of tattoo flash in its top right and a tack in each
+   of its corners, the same yellowed paper as the desk a clean sheet is pinned on, soft shadows from one light, the
+   swallow in each form, and a sheet that lands once (SPEC §25). */
+
+:root {
+  /* A clean drawing pinned on the studio's wall: one light above, low and soft, tinted by the black ink, never a ring
+     and never coloured */
+  --shadow-1: 0 1px 2px rgb(23 20 15 / 0.1), 0 4px 10px -4px rgb(23 20 15 / 0.16);
+  --shadow-2: 0 1px 3px rgb(23 20 15 / 0.12), 0 16px 32px -16px rgb(23 20 15 / 0.34);
+  --shadow-3: 0 3px 8px rgb(23 20 15 / 0.12), 0 26px 52px -22px rgb(23 20 15 / 0.38);
+
+  /* A cover is a sheet of yellowed flash paper tacked to the wall: a tack at its top left, bottom left and bottom right
+     corners, each a solid red head drawn round in a black line as flash draws everything, never a ring; the fourth is in
+     the pattern, with the flash. Set 9 px in from the cover's edges, so each tack is whole on every carrier, from the
+     design page's phone card to a slide, and clears a slide's number by 40 px */
+  --gradient-brand:
+    radial-gradient(circle 6px at left 9px top 9px, #c4412e 0 3.4px, #17140f 3.8px 5.2px, transparent 5.6px),
+    radial-gradient(circle 6px at left 9px bottom 9px, #c4412e 0 3.4px, #17140f 3.8px 5.2px, transparent 5.6px),
+    radial-gradient(circle 6px at right 9px bottom 9px, #c4412e 0 3.4px, #17140f 3.8px 5.2px, transparent 5.6px),
+    linear-gradient(var(--color-band), var(--color-band));
+  --gradient-accent:
+    radial-gradient(circle 6px at left 12px top 12px, #c4412e 0 3.4px, #17140f 3.8px 5.2px, transparent 5.6px),
+    radial-gradient(circle 6px at left 12px bottom 12px, #c4412e 0 3.4px, #17140f 3.8px 5.2px, transparent 5.6px),
+    radial-gradient(circle 6px at right 12px bottom 12px, #c4412e 0 3.4px, #17140f 3.8px 5.2px, transparent 5.6px),
+    linear-gradient(var(--color-band), var(--color-band));
+  /* The desk under every sheet and slide is the studio's wall of yellowed flash: the cover's own aged paper, so a clean
+     sheet lies pinned on it */
+  --gradient-surface: linear-gradient(var(--color-band), var(--color-band));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/flash-sheet.svg");
+  --logo-on-primary: url("graphics/flash-sheet-on-primary.svg");
+  --logo-dark: url("graphics/flash-sheet-dark.svg");
+  /* The calling card: the top right corner of a sheet of flash, kept to the top right of a large tile */
+  --pattern: url("graphics/flash.svg");
+  /* No ornament: the flash carries the card, and a cover carries no rule under its title */
+  --ornament: none;
+
+  --motion-enter: bs-land 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a card is lifted by lightness and edged by a hairline in the outline colour, never a drop shadow */
+    --shadow-1: 0 0 0 1px var(--color-outline);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 10px 24px -12px rgb(0 0 0 / 0.45);
+    /* By night the cover is the studio wall in deep green-black, and the tacks are brass */
+    --gradient-brand:
+      radial-gradient(circle 6px at left 9px top 9px, #c9a24a 0 4.6px, transparent 5.2px),
+      radial-gradient(circle 6px at left 9px bottom 9px, #c9a24a 0 4.6px, transparent 5.2px),
+      radial-gradient(circle 6px at right 9px bottom 9px, #c9a24a 0 4.6px, transparent 5.2px),
+      linear-gradient(var(--color-band), var(--color-band));
+    --gradient-accent:
+      radial-gradient(circle 6px at left 12px top 12px, #c9a24a 0 4.6px, transparent 5.2px),
+      radial-gradient(circle 6px at left 12px bottom 12px, #c9a24a 0 4.6px, transparent 5.2px),
+      radial-gradient(circle 6px at right 12px bottom 12px, #c9a24a 0 4.6px, transparent 5.2px),
+      linear-gradient(var(--color-band), var(--color-band));
+    /* The wall of flash with the lights down: the yellowed paper darkened to a deep olive brown, kept apart from the
+       night sheet laid on it */
+    --gradient-surface: linear-gradient(#3a3224, #3a3224);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/flash-sheet-dark.svg");
+    --logo-on-primary: url("graphics/flash-sheet-dark.svg");
+    --pattern: url("graphics/flash-dark.svg");
+  }
+}
+
+/* A stencil laid down on paper: from a touch larger, and there */
+@keyframes bs-land {
+  from { opacity: 0; transform: scale(1.02); }
+  to { opacity: 1; transform: none; }
+}

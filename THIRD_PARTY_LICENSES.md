@@ -144,6 +144,12 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Variable Lab | Bikeshed Variable Lab Text (roman, italic; 400–700) | Recursive, version 1.085 | © 2020 The Recursive Project Authors | none |
 | Holo Foil | Bikeshed Holo Foil Display (400) | Michroma, version 1.100 | © 2011 The Michroma Project Authors | none |
 | Holo Foil | Bikeshed Holo Foil Text (roman, italic; 400, 600, 700) | Prompt, version 1.001 | © 2015, Cadson Demak | none |
+| Airmail | Bikeshed Airmail Display (400) | Bree Serif, version 1.002 | © 2011, TypeTogether (www.type-together.com) | "Bree" and "Bree Serif" |
+| Airmail | Bikeshed Airmail Text (roman, italic; 400–700) | Alegreya, version 2.009 | © 2011 The Alegreya Project Authors | none |
+| Apiary | Bikeshed Apiary Display (400) | Bevan, version 2.100 | © 2016 The Bevan Project Authors | none |
+| Apiary | Bikeshed Apiary Text (roman, italic; 400–700) | Gelasio, version 1.008 | © 2022 The Gelasio Project Authors | none |
+| Flash Sheet | Bikeshed Flash Sheet Display (700) | Passion One, version 1.002 | © 2011 Fontstage | "Passion" |
+| Flash Sheet | Bikeshed Flash Sheet Text (roman, italic; 400–700) | Radio Canada, version 2.104 | © 2017 The Radio-Canada Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 
