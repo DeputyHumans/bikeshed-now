@@ -137,6 +137,8 @@
   .totals th, .totals td { padding: var(--spacing-xs) 0; text-align: left; font: var(--type-body-md); letter-spacing: var(--tracking-body-md); color: var(--color-on-surface); }
   .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
+  .totals th, .totals td { vertical-align: baseline; }
+  .totals th .base { display: block; font: var(--type-body-sm); color: var(--color-on-surface-variant); }
   .totals .total th, .totals .total td { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
   .totals .zero th, .totals .zero td {
     padding-top: var(--spacing-sm);
@@ -230,7 +232,7 @@
     <div id="paid">
       <span class="label">Paid in full</span>
       <span class="amount">$472.72</span>
-      <span>on December 14, 2026</span>
+      <span>on December&nbsp;14,&nbsp;2026</span>
       <span class="balance">Balance due: $0.00</span>
     </div>
   </header>
@@ -259,9 +261,9 @@
       <h2>Receipt details</h2>
       <dl>
         <dt>Receipt number</dt><dd>R-2026-0418</dd>
-        <dt>Date paid</dt><dd>December 14, 2026</dd>
+        <dt>Date paid</dt><dd>December&nbsp;14,&nbsp;2026</dd>
         <dt>For invoice</dt><dd>INV-2026-112</dd>
-        <dt>Invoiced</dt><dd>December 1, 2026</dd>
+        <dt>Invoiced</dt><dd>December&nbsp;1,&nbsp;2026</dd>
         <dt>Currency</dt><dd>US dollars (USD)</dd>
       </dl>
     </div>
@@ -280,11 +282,11 @@
       </thead>
       <tbody>
         <tr>
-          <td class="desc"><span class="item-name">Wheel throwing for beginners</span><span class="item-detail">Eight Tuesday evenings from January 12, 2027</span></td>
+          <td class="desc"><span class="item-name">Wheel throwing for beginners</span><span class="item-detail">Eight Tuesday evenings from January&nbsp;12,&nbsp;2027</span></td>
           <td class="num qty">1</td><td class="num unit">340.00</td><td class="num">340.00</td>
         </tr>
         <tr>
-          <td class="desc"><span class="item-name">Stoneware clay, 25 lb bag <span class="tag">Taxable</span></span><span class="item-detail">Collected December 14</span></td>
+          <td class="desc"><span class="item-name">Stoneware clay, 25 lb bag <span class="tag">Taxable</span></span><span class="item-detail">Collected December&nbsp;14</span></td>
           <td class="num qty">2</td><td class="num unit">36.00</td><td class="num">72.00</td>
         </tr>
         <tr>
@@ -304,9 +306,9 @@
       <table class="totals">
         <tbody>
           <tr><th scope="row">Subtotal</th><td>466.00</td></tr>
-          <tr class="subtle"><th scope="row">Sales tax 7.00% on 96.00</th><td>6.72</td></tr>
+          <tr class="subtle"><th scope="row">Sales tax 7.00% <span class="base">on&nbsp;96.00</span></th><td>6.72</td></tr>
           <tr class="total"><th scope="row">Total</th><td>472.72</td></tr>
-          <tr class="subtle"><th scope="row">Paid December 14, card ending 4242</th><td>−472.72</td></tr>
+          <tr class="subtle"><th scope="row">Paid December&nbsp;14, card ending 4242</th><td>−472.72</td></tr>
           <tr class="zero"><th scope="row">Balance due (USD)</th><td>0.00</td></tr>
         </tbody>
       </table>
@@ -326,10 +328,10 @@
     <h2>Notes</h2>
     <ul>
       <li>Sales tax applies to the clay and the tool kit only.</li>
-      <li>The course fee is refunded in full if you cancel by Tuesday, January 5, 2027, a week before the first class.</li>
+      <li>The course fee is refunded in full if you cancel by Tuesday, January&nbsp;5,&nbsp;2027, a week before the first class.</li>
       <li>Questions about this receipt: <a href="mailto:studio@example.com">studio@example.com</a>.</li>
     </ul>
-    <p class="thanks">Thank you, Inés. See you at the wheel on January 12.</p>
+    <p class="thanks">Thank you, Inés. See you at the wheel on January&nbsp;12.</p>
   </section>
 
 </main>

@@ -159,7 +159,7 @@
   /* How to pay, beside the totals */
   .summary {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     gap: var(--spacing-xl);
     padding-top: var(--spacing-lg);
   }
@@ -175,6 +175,8 @@
   }
   .totals td { padding-left: var(--spacing-md); text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .totals .subtle th, .totals .subtle td { color: var(--color-on-surface-variant); }
+  .totals th, .totals td { vertical-align: baseline; }
+  .totals th .base { display: block; font: var(--type-body-sm); color: var(--color-on-surface-variant); }
   .totals .total th, .totals .total td { padding-top: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
   .totals .due th, .totals .due td {
     padding-top: var(--spacing-sm);
@@ -296,7 +298,7 @@
     <div id="amount-due">
       <span class="label">Amount due</span>
       <span class="amount">$12,564.80</span>
-      <span>by December 3, 2026</span>
+      <span>by December&nbsp;3,&nbsp;2026</span>
     </div>
   </header>
 
@@ -326,8 +328,8 @@
       <h2>Invoice details</h2>
       <dl>
         <dt>Invoice number</dt><dd>INV-2026-013</dd>
-        <dt>Issue date</dt><dd>November 3, 2026</dd>
-        <dt>Due date</dt><dd>December 3, 2026</dd>
+        <dt>Issue date</dt><dd>November&nbsp;3,&nbsp;2026</dd>
+        <dt>Due date</dt><dd>December&nbsp;3,&nbsp;2026</dd>
         <dt>Your PO</dt><dd>PO-4471</dd>
         <dt>Currency</dt><dd>US dollars (USD)</dd>
       </dl>
@@ -347,7 +349,7 @@
       </thead>
       <tbody>
         <tr>
-          <td class="desc"><span class="item-name">Brand discovery workshop</span><span class="item-detail">Half a day on site, October 7</span></td>
+          <td class="desc"><span class="item-name">Brand discovery workshop</span><span class="item-detail">Half a day on site, October&nbsp;7</span></td>
           <td class="num qty">1</td><td class="num unit">1,200.00</td><td class="num">1,200.00</td>
         </tr>
         <tr>
@@ -371,11 +373,11 @@
           <td class="num qty">12</td><td class="num unit">95.00</td><td class="num">1,140.00</td>
         </tr>
         <tr>
-          <td class="desc"><span class="item-name">Printed menu cards <span class="tag">Taxable</span></span><span class="item-detail">Heavy card, delivered October 29</span></td>
+          <td class="desc"><span class="item-name">Printed menu cards <span class="tag">Taxable</span></span><span class="item-detail">Heavy card, delivered October&nbsp;29</span></td>
           <td class="num qty">400</td><td class="num unit">1.85</td><td class="num">740.00</td>
         </tr>
         <tr>
-          <td class="desc"><span class="item-name">Window and cup stickers <span class="tag">Taxable</span></span><span class="item-detail">Delivered October 29</span></td>
+          <td class="desc"><span class="item-name">Window and cup stickers <span class="tag">Taxable</span></span><span class="item-detail">Delivered October&nbsp;29</span></td>
           <td class="num qty">1,000</td><td class="num unit">0.32</td><td class="num">320.00</td>
         </tr>
         <tr>
@@ -391,11 +393,11 @@
       <table class="totals">
         <tbody>
           <tr><th scope="row">Subtotal</th><td>16,480.00</td></tr>
-          <tr class="subtle"><th scope="row">State sales tax 6.50% on 1,060.00</th><td>68.90</td></tr>
-          <tr class="subtle"><th scope="row">Local sales tax 1.50% on 1,060.00</th><td>15.90</td></tr>
+          <tr class="subtle"><th scope="row">State sales tax 6.50% <span class="base">on&nbsp;1,060.00</span></th><td>68.90</td></tr>
+          <tr class="subtle"><th scope="row">Local sales tax 1.50% <span class="base">on&nbsp;1,060.00</span></th><td>15.90</td></tr>
           <tr class="total"><th scope="row">Total</th><td>16,564.80</td></tr>
-          <tr class="subtle"><th scope="row">Deposit received October 6</th><td>−4,000.00</td></tr>
-          <tr class="due"><th scope="row">Amount due (USD)</th><td>12,564.80</td></tr>
+          <tr class="subtle"><th scope="row">Deposit, October&nbsp;6</th><td>−4,000.00</td></tr>
+          <tr class="due"><th scope="row">Amount&nbsp;due (USD)</th><td>12,564.80</td></tr>
         </tbody>
       </table>
     </section>
@@ -403,7 +405,7 @@
     <section id="payment" aria-label="Payment">
       <div class="pay-block" id="payment-terms">
         <h2>Terms</h2>
-        <p>Net 30: please pay by December 3, 2026, quoting <strong class="ref">INV-2026-013</strong>.</p>
+        <p>Net 30: please pay by December&nbsp;3,&nbsp;2026, quoting <strong class="ref">INV-2026-013</strong>.</p>
       </div>
       <div class="pay-block" id="payment-details">
         <h2>How to pay</h2>
@@ -422,7 +424,7 @@
     <h2>Notes</h2>
     <ul>
       <li>Sales tax applies to the printed items only.</li>
-      <li>The deposit was billed on <span class="ref">INV-2026-009</span> and received on October 6, 2026.</li>
+      <li>The deposit was billed on <span class="ref">INV-2026-009</span> and received on October&nbsp;6,&nbsp;2026.</li>
       <li>Questions: <a href="mailto:billing@example.com">billing@example.com</a>. Thank you for working with us.</li>
     </ul>
   </section>

@@ -6,7 +6,7 @@
 - **Seller's details:** take them from the design system's `AGENTS.md` when it has them; otherwise ask. Never reuse the example's.
 - **Never invent:** a tax rate, tax id, bank detail, PO number, price, quantity or date. Include the tax fields the person confirms. Never say the invoice complies with anything, and say that you are not giving tax advice.
 - **Number it:** continue from the last invoice in the folder (INV-2026-014 after INV-2026-013). Ask when the folder has none, or the sequence has gaps, duplicates or two formats.
-- **Keep the shape:** amount due and due date at the top; From, Bill to, Invoice details; one row per line item; totals; terms; how to pay; notes. Delete what does not apply: the deposit line, a second tax line, the Taxable tags.
+- **Keep the shape:** amount due and due date at the top; From, Bill to, Invoice details; one row per line item; totals; terms; how to pay; notes. Delete what does not apply: the deposit line, a second tax line, the Taxable tags. Write each date with non-breaking spaces (`December&nbsp;3,&nbsp;2026`), so it never breaks across a line.
 - **Paper:** one US Letter page. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Logo:** the empty `brand-logo` slot at the top draws the logo of the design the document wears. Leave it empty; never put an image or a client's logo in it.
 - **A built-in design's logo is a sample mark**, not your person's: when the document wears one (anything under Design systems ▸ Built in), say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`), which brings their real logo to this and every later document.

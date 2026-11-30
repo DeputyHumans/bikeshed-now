@@ -181,7 +181,7 @@ test("the invoice's every amount is its quantity times its price, and its totals
   }
   const cell = (label) => cents(new RegExp(`<th scope="row">${label}[^<]*</th><td>([^<]+)</td>`).exec(html)[1]);
   assert.equal(cell("Subtotal"), subtotal);
-  const taxes = [...html.matchAll(/<th scope="row">[^<]*tax ([\d.]+)% on ([\d,.]+)<\/th><td>([\d,.]+)<\/td>/g)];
+  const taxes = [...html.matchAll(/<th scope="row">[^<]*tax ([\d.]+)% <span class="base">on&nbsp;([\d,.]+)<\/span><\/th><td>([\d,.]+)<\/td>/g)];
   assert.equal(taxes.length, 2);
   let tax = 0;
   for (const [, rate, base, amount] of taxes) {
@@ -190,7 +190,7 @@ test("the invoice's every amount is its quantity times its price, and its totals
     tax += cents(amount);
   }
   assert.equal(cell("Total"), subtotal + tax);
-  assert.equal(cell("Amount due \\(USD\\)"), cell("Total") + cell("Deposit received"));
+  assert.equal(cell("Amount(?: |&nbsp;)due \\(USD\\)"), cell("Total") + cell("Deposit,"));
   assert.match(html, /\$12,564\.80/, "the amount due in the header matches");
 });
 
@@ -209,7 +209,7 @@ test("the quote's lines, taxes, optional line and payment schedule all add up", 
   }
   const cell = (label) => cents(new RegExp(`<th scope="row">${label}[^<]*</th><td>([^<]+)</td>`).exec(html)[1]);
   assert.equal(cell("Subtotal"), subtotal, "the optional line is not in the subtotal");
-  const taxes = [...html.matchAll(/<th scope="row">[^<]*tax ([\d.]+)% on ([\d,.]+)<\/th><td>([\d,.]+)<\/td>/g)];
+  const taxes = [...html.matchAll(/<th scope="row">[^<]*tax ([\d.]+)% <span class="base">on&nbsp;([\d,.]+)<\/span><\/th><td>([\d,.]+)<\/td>/g)];
   assert.equal(taxes.length, 2);
   let tax = 0;
   for (const [, rate, base, amount] of taxes) {
