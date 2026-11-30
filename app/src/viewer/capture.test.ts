@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cropOnCanvas, embedFontCss, inlineSvgStyles, isUniform, lightColorScheme } from "./capture";
+import { cropOnCanvas, embedFontCss, fontsFor, inlineSvgStyles, isUniform, lightColorScheme } from "./capture";
 
 /** An RGBA buffer of `n` pixels, each from `colour(i)`. */
 function pixels(n: number, colour: (i: number) => [number, number, number]): Uint8ClampedArray {
@@ -74,6 +74,28 @@ describe("embedFontCss", () => {
     const load = vi.fn();
     expect(await embedFontCss(document, load)).toBe("");
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("fontsFor", () => {
+  const docAt = (base: string) =>
+    new DOMParser().parseFromString(`<!doctype html><html><head><base href="${base}"></head><body></body></html>`, "text/html");
+
+  it("reads a document's fonts once for all its slides, and another document's afresh", async () => {
+    // One capturer makes every cover a workspace visit or the operator's run
+    // owes, one document after another. Kept for the whole run, the first
+    // document's fonts dressed every later one, whose names then broke in a
+    // fallback face.
+    const embed = vi.fn(async (doc: Document) => `fonts of ${doc.baseURI}`);
+    const fonts = fontsFor(embed);
+    const a = "https://bikeshed.example/content/a/v1/";
+    const b = "https://bikeshed.example/content/b/v3/";
+    expect(await fonts(docAt(a))).toBe(`fonts of ${a}`);
+    expect(await fonts(docAt(a))).toBe(`fonts of ${a}`);
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect(await fonts(docAt(b))).toBe(`fonts of ${b}`);
+    expect(embed).toHaveBeenCalledTimes(2);
+    expect(await fonts(docAt(a))).toBe(`fonts of ${a}`);
   });
 });
 

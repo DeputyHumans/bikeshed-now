@@ -372,9 +372,25 @@ function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null
   return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
 }
 
+/**
+ * The fonts a capture embeds, read once per document. Every slide of one
+ * carries the same stylesheets, so its fonts are fetched once for all of them;
+ * another document carries its own, at another base. Only the document in
+ * hand is kept: one capturer makes every cover a workspace visit or the
+ * operator's run owes, one document after another, and the first document's
+ * fonts used to dress every later one, whose names then broke in a fallback.
+ */
+export function fontsFor(embed: (doc: Document) => Promise<string> = embedFontCss): (doc: Document) => Promise<string> {
+  let held: { base: string; fonts: Promise<string> } | null = null;
+  return (doc) => {
+    if (held?.base !== doc.baseURI) held = { base: doc.baseURI, fonts: embed(doc) };
+    return held.fonts;
+  };
+}
+
 export function createCapturer(host: Document = document): Capturer {
   let frame: HTMLIFrameElement | null = null;
-  let fonts: Promise<string> | null = null;
+  const fontsOf = fontsFor();
 
   function ensureFrame(): HTMLIFrameElement {
     if (frame) return frame;
@@ -427,9 +443,8 @@ export function createCapturer(host: Document = document): Capturer {
       crop = fit?.crop ?? null;
     }
 
-    // Every preview of one document carries the same stylesheets, so the
-    // fonts are read and fetched once per capture run, not once per slide.
-    fonts ??= embedFontCss(doc);
+    // Read once per document, not once per slide (fontsFor).
+    const fonts = fontsOf(doc);
 
     const drawn = await toCanvas(doc.body, {
       width: layout.width,
