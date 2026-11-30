@@ -28,6 +28,7 @@ Everyone in the company, in the room or afterwards, including the people on shif
 - Numbers from the company's own systems, with last month's beside them; never round a bad one up.
 - The customer's words stay a placeholder until there are real ones, used with permission.
 - A deep dive says what changed, not who was at fault.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 

@@ -28,6 +28,7 @@ Investors already in the company, reading before the call or instead of it, and 
 - Never move the plan to meet the actuals: a miss stays a miss.
 - A figure on several slides or in the notes changes everywhere at once, and runway is worked out again.
 - Keep the asks specific and few, and the slide ids stable, because comments point at them.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 

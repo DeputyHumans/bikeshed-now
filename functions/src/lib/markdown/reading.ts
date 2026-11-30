@@ -526,6 +526,24 @@ function createReadingService(): TurndownService {
     replacement: (content, node) => `${touchGap(asNode(node))}${content}`,
   });
 
+  // Speaker notes, the deck kit's aside after a slide or another tool's inside
+  // one, are said to be notes: as plain paragraphs, an agent revising the
+  // deck could not tell what the audience sees from what the presenter says
+  // (SPEC §6, lib/conventions.ts).
+  service.addRule("speakerNotes", {
+    filter: filter((node) => {
+      if (tagOf(node) !== "aside" && !/(?:^|\s)speaker-notes(?:\s|$)/.test(attr(node, "class") ?? "")) return false;
+      const classes = ` ${(attr(node, "class") ?? "").trim()} `;
+      return classes.includes(" speaker-notes ") || (tagOf(node) === "aside" && classes.includes(" notes "));
+    }),
+    replacement: (content) => {
+      const body = content.trim();
+      if (!body) return "";
+      const quoted = `**Speaker notes:** ${body}`.split("\n").map((line) => (line ? `> ${line}` : ">")).join("\n");
+      return `\n\n${quoted}\n\n`;
+    },
+  });
+
   service.addRule("listItem", {
     filter: "li",
     replacement: (content, node) => {

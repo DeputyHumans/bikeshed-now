@@ -29,6 +29,7 @@ Practitioners from other companies in the same trade, in the room and later from
 - Quotations only with permission, word for word; otherwise a bracketed placeholder.
 - It is a talk, not a pitch: no product or sales slide.
 - One idea per slide; the method and the caveats go in the speaker notes.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 

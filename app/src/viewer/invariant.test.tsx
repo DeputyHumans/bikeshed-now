@@ -9,6 +9,7 @@ import { useAnnotationLayer } from "./useAnnotationLayer";
 import { useInlineEditor } from "./useInlineEditor";
 import { useSharedDocument } from "./useSharedDocument";
 import { usePeerPresence } from "./usePeerPresence";
+import { useSpeakerNotes } from "./useSpeakerNotes";
 import { useSuggestionReview } from "./useSuggestionReview";
 import { ANN_ATTR, HL_CLASS, HL_SELECTOR, HL_STYLE_ID, LINK_ATTR, OWN_ATTR, SUG_ATTR, SUG_LAYER_ID } from "../brand/dom";
 import { hasPaint } from "../annotation/paint";
@@ -190,6 +191,9 @@ function Harness({
     mode: mode.kind === "editing" ? "edit" : "view",
     enabled: true,
   });
+
+  // Hidden, so it puts its stylesheet in while reading; nothing while editing.
+  useSpeakerNotes({ doc, epoch: 1, hidden: true, editing: mode.kind === "editing" });
 
   // Between the annotation layer and the editor, mirroring DocViewer. This one
   // matters more than the others: it does not merely put something in the

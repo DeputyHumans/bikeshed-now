@@ -75,7 +75,8 @@ Before writing a new document, look for something to start from. Every account h
 
 What some templates make needs one more step:
 
-- **A deck** from Pitch and present has speaker notes after each slide. Keep them, and put the source of every figure there; printing leaves them out.
+- **A deck** from Pitch and present has speaker notes after each slide. Keep them, and put the source of every figure there.
+- **Speaker notes.** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 - **Social posts, ads and screens** are artboards (below). Never change an artboard's size, and tell your person the images come from ⋮ → **Download images…**.
 - **A newsletter** reads in Bikeshed in its design. Asked for a copy to send by email, follow its instructions to add an email-safe `email.html` beside it, with the design's values written inline. Bikeshed sends nothing.
 - **Deep notes and Bullshit notes** analyse named people: publish them readable by your person alone, as their instructions say.
@@ -147,14 +148,16 @@ In HTML, write them:
 
 No external URLs. Images, stylesheets and fonts from another site do load — nothing blocks them — but each one tells that site when the document is read, breaks when the site moves, and is missing from a download. A document is something somebody will download, print, or open in three years.
 
-Put what the page uses beside it, and refer to each file by relative path: `style.css`, `app.js`, `img/chart.png`, `clip.mp4`. A path starting with `/` resolves against the deployment, not your document. Each file is stored once, a reader's browser keeps pictures, stylesheets and fonts between visits, and a revision sends only what changed.
+Publish a page with its pictures, stylesheets, scripts and fonts as separate files beside it, each referenced by a relative path such as `img/chart.png`: over MCP in `files`, from a shell as a folder or a `.zip`. Never embed them in the page as `data:` URIs or base64 unless your person asks for one self-contained file.
+
+Paths are relative: `style.css`, `app.js`, `img/chart.png`, `clip.mp4`. A path starting with `/` resolves against the deployment, not your document. Each file is stored once, a reader's browser keeps pictures, stylesheets and fonts between visits, and a revision sends only what changed.
 
 - **Through MCP**, put stylesheets, scripts, SVG, JSON and captions in `files` as text, exactly as you would have written them inline: it costs the same tokens. A small binary goes as base64, with `encoding: "base64"` and no `data:` prefix. A picture or a video you have on disk is not something to spell out in base64: publish its folder with the CLI.
 - **A large film** goes through the CLI too: `bikeshed publish <folder>` sends anything over the request size straight to storage, resumes a dropped connection, and on `update` names a film the document already stores instead of sending it again.
 - **From a shell**, write the folder and `bikeshed publish <folder>`. It leaves out dotfiles and node_modules, never follows a symbolic link, and refuses before sending anything over a limit. Folders, loose files and large media need `bikeshed-now` 0.24.0 or later. Check `bikeshed --version` before sending anything but a page or a `.zip`: an older one stops on a folder, but sends any other file as the page, so a stylesheet or an SVG would replace the page and a picture is refused. `npm i -g bikeshed-now` updates it.
 - **Video and audio** are a file and one line: `<video controls src="clip.mp4"></video>`, which works in Markdown too, as raw HTML. They play from a link that answers the ranges a player asks for, so they seek, in Safari as well.
 - **A script in its own file is blocked until somebody trusts the document**, exactly as an inline one is.
-- **Inline only a few lines**, an icon you style with CSS say. A `data:` URI still works, but it makes the page larger, every revision resends it, and every agent that reads the page reads it too.
+- **Inline only a few lines**, an icon you style with CSS say. A picture inlined makes the page larger, every revision resends it, and every agent that reads the page reads it too.
 
 ## Publishing
 

@@ -40,6 +40,7 @@ export const OWN_MARKERS = [
   "sug-labels",
   "sug-label-style",
   "source-label-style",
+  "notes-style",
 ] as const;
 
 export type OwnMarker = (typeof OWN_MARKERS)[number];
@@ -74,6 +75,8 @@ export const SUG_LAYER_ID = "bshd-sug-labels";
 export const SUG_LABEL_STYLE_ID = "bshd-sug-label-style";
 /** The stylesheet that labels a source file's settings block while it is edited (wysiwyg/sourceLabel.ts). */
 export const SOURCE_LABEL_ID = "bshd-source-label";
+/** Speaker notes hidden for this tab, in print or while presenting (viewer/useSpeakerNotes.ts). */
+export const NOTES_STYLE_ID = "bshd-notes-style";
 
 // --- Classes and attributes inside the document ----------------------------
 

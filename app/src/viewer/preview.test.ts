@@ -8,6 +8,7 @@ import { hasTranslation, scanSlides, type Slide } from "./deck";
 import {
   FINAL_STATE_CSS,
   buildPagePreviewDoc,
+  buildPreviewDoc,
   fitPreview,
   previewOverrides,
   revealHidden,
@@ -212,6 +213,18 @@ describe("slideStateTokens", () => {
     expect(slideStateTokens(deckOf(["slide active", "slide", "slide"]))).toBe("active");
   });
 
+  it("draws no speaker notes in a slide's image, not even notes written inside the slide (SPEC §6)", () => {
+    const doc = new DOMParser().parseFromString(
+      `<body><main class="deck"><section class="slide"><h2>One</h2><aside class="notes">inside</aside></section><section class="slide"><h2>Two</h2></section></main></body>`,
+      "text/html",
+    );
+    const scan = scanSlides(doc);
+    if (scan.kind !== "slides") throw new Error("fixture is not a deck");
+    const out = new DOMParser().parseFromString(buildPreviewDoc(scan.slides[0], "/content/d/v1/"), "text/html");
+    const css = Array.from(out.querySelectorAll("style")).map((s) => s.textContent).join("");
+    expect(css).toContain(".speaker-notes, aside.notes{display:none!important}");
+  });
+
   it("knows a state class by its suffix, the way frameworks name them", () => {
     // bespoke.js writes `bespoke-active`; plenty of decks write `is-active`.
     expect(
@@ -253,6 +266,16 @@ describe("buildPagePreviewDoc", () => {
   const BASE = "/content/doc1/v3/";
   const built = (doc = page()) =>
     new DOMParser().parseFromString(buildPagePreviewDoc(doc, BASE), "text/html");
+
+  it("leaves speaker notes out, after a slide or inside one (SPEC §6)", () => {
+    const deck = new DOMParser().parseFromString(
+      `<html><head></head><body><section class="slide" id="s1"><h2>One</h2><aside class="notes">inside</aside></section>` +
+        `<aside class="speaker-notes"><p>after</p></aside></body></html>`,
+      "text/html",
+    );
+    const css = Array.from(built(deck).querySelectorAll("style")).map((s) => s.textContent).join("");
+    expect(css).toContain(".speaker-notes, aside.notes{display:none!important}");
+  });
 
   it("is the whole page, marked as the previewed root, against the content proxy", () => {
     const out = built();

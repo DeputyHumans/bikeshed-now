@@ -53,6 +53,9 @@ import { itemKind } from "../workspace/spaces";
 import { usePlatform, viewerTrail } from "../workspace/platform";
 import { useRailPeople } from "../viewer/railPeople";
 import { othersMenuEntry, useOthersShown } from "../viewer/othersShown";
+import { notesMenuEntry, useNotesShown } from "../viewer/notesShown";
+import { speakerNotesIn } from "../viewer/notes";
+import { useSpeakerNotes } from "../viewer/useSpeakerNotes";
 import { nameFromEmail, personName, shortName, usePeople } from "../people";
 import { baseFilesOf, combine, type Pick } from "../bundleInput";
 import { contentBase, readingSandboxed, readsDraft, type FrameMode } from "../viewer/frameMode";
@@ -227,6 +230,9 @@ export function DocViewer() {
   // the reader's switch, and never drawn over a deck being presented (SPEC §6, §16).
   const [othersShown, setOthersShown] = useOthersShown();
   const othersDrawn = othersShown && !presenting;
+  // Speaker notes, for this tab: shown until the reader hides them, never
+  // while presenting, never in print (SPEC §6).
+  const [notesShown, setNotesShown] = useNotesShown();
   // Beside the document, above this component (viewer/explorer.tsx); told when to step aside.
   const explorer = useExplorer();
   // Closed to start with in one column, where it is a drawer over the slide it lists.
@@ -504,6 +510,11 @@ export function DocViewer() {
     enabled: signedIn && !throughFolder,
     overlayShown: othersDrawn,
   });
+
+  // A stylesheet in the frame that hides speaker notes, adopted or marked as
+  // ours; nothing at all while editing. Before the editor, like the rest.
+  useSpeakerNotes({ doc: frame.doc, epoch: frame.epoch, hidden: !notesShown || presenting, editing: mode.kind === "editing" });
+  const notesCount = useMemo(() => speakerNotesIn(frame.doc), [frame.doc, frame.epoch]);
 
   // Their names, for the upload dialog's "has it open in the editor". Reads
   // nothing from the document and puts nothing in it.
@@ -1266,6 +1277,17 @@ export function DocViewer() {
     // For every reader, alone or not: the eye beside the people is there only
     // while somebody else is (SPEC §6, §16).
     entries.push(othersMenuEntry(othersShown, setOthersShown));
+    // Only for a document that has notes, and not while editing them. Hiding
+    // or showing them moves every slide below, so the reader stays on theirs.
+    if (notesCount > 0 && mode.kind !== "editing") {
+      entries.push(
+        notesMenuEntry(notesShown, (next) => {
+          const at = deck.slides.length > 0 ? deck.locate() : -1;
+          setNotesShown(next);
+          if (at >= 0) requestAnimationFrame(() => deck.goTo(at));
+        }),
+      );
+    }
     // For every reader, owner and anonymous alike — a reader who is not signed
     // in is sent to sign in and comes back to the fork (SPEC §21).
     // A template's fork is a copy of the template itself, for making your own version of it.
@@ -1337,7 +1359,7 @@ export function DocViewer() {
       }
     }
     return entries;
-  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount]);
+  }, [doc, docId, linkKey, isOwner, navigate, toast, fork, forking, forkVersion, offersUpload, openUpload, condensed, printCurrent, trashed, trashThis, restoreTrashed, isDeck, deck.slides, deck.locate, copyLinkTo, othersShown, setOthersShown, notesCount, notesShown, setNotesShown, deck.goTo, mode.kind, isTemplate, unpublished, kind, signedIn, isDocEditor, canWrite, artboardCount]);
 
   const showComments = commentsOpen && Boolean(doc.currentVersion) && !throughFolder;
 

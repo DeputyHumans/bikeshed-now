@@ -51,6 +51,14 @@ import {
  */
 
 /**
+ * How a page carries its files, in one sentence (SPEC §26): a copy of
+ * `FILES_CONVENTION_SHORT` in functions/src/lib/conventions.ts, which
+ * functions/test/conventions.test.js finds in this help.
+ */
+const FILES_CONVENTION_SHORT =
+  "Put a page's pictures, stylesheets, scripts and fonts in files beside it, referenced by relative paths, never embedded as data: URIs or base64 unless your person asks for one self-contained file.";
+
+/**
  * The paragraph every surface an agent reads states word for word (SPEC §26).
  * A copy of `AGENTS_RULE` in functions/src/lib/agentsRule.ts, because this
  * package ships alone; cli.test.mjs holds the two to each other.
@@ -193,6 +201,9 @@ What you can publish
   A DESIGN.md, or a folder or .zip with one at its root, is a design system:
   the server compiles it, and its checks are printed. An error keeps it off
   every document until it is fixed. An AGENTS.md is never the page.
+
+A page's files
+${indented(FILES_CONVENTION_SHORT)}
 
 Instructions for agents
 ${indented(AGENTS_RULE)}

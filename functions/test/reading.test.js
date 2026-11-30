@@ -67,6 +67,19 @@ test("an inline image's bytes never reach the parser, let alone the reading", ()
   assert.equal(r.leftOut.inlineImages, 1);
 });
 
+test("speaker notes are said to be notes, after a slide or inside one, so an agent tells them from what the audience sees", () => {
+  const html =
+    '<section class="slide" id="s1"><h2>Where we are</h2><p>Revenue grew.</p><aside class="notes"><p>Source: the March ledger.</p></aside></section>' +
+    '<aside class="speaker-notes" aria-label="Speaker notes for slide 1"><p>Pause here.</p><p>Then the chart.</p></aside>' +
+    '<section class="slide" id="s2"><h2>Next</h2></section>';
+  const r = read(html);
+  assert.match(r.body, /^> \*\*Speaker notes:\*\* Source: the March ledger\.$/m);
+  assert.match(r.body, /^> \*\*Speaker notes:\*\* Pause here\.\n>\n> Then the chart\.$/m);
+  assert.match(r.body, /^Revenue grew\.$/m, "the slide's own words stay plain");
+  // An aside that is not a note is not called one.
+  assert.doesNotMatch(read('<aside class="sidebar"><p>Also see</p></aside>').body, /Speaker notes/);
+});
+
 test("scripts, stylesheets and comments are removed and counted, not read as prose", () => {
   const leftOut = none();
   const stripped = stripForReading(

@@ -5,6 +5,7 @@ import { serializeCleanHtml } from "../annotation/highlighter";
 import { PRINT_FOOTER_CLASS, PRINT_MARK_CLASS } from "../brand/dom";
 import { markingIsVisible } from "./labels";
 import { resolveFooter } from "../marking";
+import { SPEAKER_NOTES_SELECTOR } from "../viewer/notes";
 import type { Marking } from "../types";
 
 /**
@@ -163,6 +164,9 @@ export function buildPrintHtml(sourceDoc: Document, opts: PrintOptions = {}): st
 
   parsed.querySelectorAll("script").forEach((s) => s.remove());
   scrubActiveContent(parsed);
+  // Speaker notes are for whoever presents, never for paper: a deck's own
+  // stylesheet usually says so, and a page made elsewhere may not (SPEC §6).
+  parsed.querySelectorAll(SPEAKER_NOTES_SELECTOR).forEach((n) => n.remove());
   // The print frame is 0×0 and hidden, so a lazy picture or frame is never
   // near its viewport: it would not be fetched, and the wait would run to its
   // ceiling for it. The snapshot fetches everything at once.

@@ -4,6 +4,7 @@
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions } from "../../lib/instructions";
 import { AGENTS_RULE } from "../../lib/agentsRule";
+import { FILES_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -72,7 +73,7 @@ import type { ToolDefinition } from "./shared";
 const FILES_SCHEMA = {
   type: "array",
   description:
-    "Files beside the page, at the relative paths it references them by: a stylesheet, a script, an SVG, a small picture. " +
+    "Files beside the page, at the relative paths it references them by: every picture, stylesheet, script and font it uses, never inlined in it as data: or base64. " +
     "Text files (css, js, mjs, json, svg, vtt, txt, csv, md, html, xml) go as text, as you would write them inline. " +
     "Binary files (png, jpg, gif, webp, avif, ico, woff2, pdf, audio, video) go as base64, without a data: prefix. " +
     "Up to 10 MB in all; anything larger is a folder for bikeshed publish.",
@@ -498,7 +499,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     name: "publish_document",
     description:
       "Create a new document from content you supply. Markdown is rendered server-side; HTML is stored as authored. " +
-      "Put stylesheets, scripts and pictures in `files` beside the page and reference them by relative path, rather than inlining them. " +
+      FILES_CONVENTION_SHORT + " " +
       "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
@@ -737,6 +738,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     description:
       "Publish a new version of an existing document. Identical content is a no-op, so this is safe to retry. " +
       "Send `content` to replace the page, `files` to replace or add files beside it at their paths, or both; every other file is kept, so send only what changed. " +
+      FILES_CONVENTION_SHORT + " " +
       "Pass the `baseVersion` you read and revised: if somebody has published since, the update is refused and names the current version, " +
       "instead of replacing their work. `threadsLeftBehind` counts the open threads that stay on the version this replaces. " +
       'An HTML document takes HTML: revise what get_document returns with as: "source", never its Markdown reading. ' +

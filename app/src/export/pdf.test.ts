@@ -157,6 +157,20 @@ describe("the export stamp", () => {
 });
 
 describe("inerting the snapshot", () => {
+  it("leaves speaker notes off paper, after a slide or inside one, whatever the page's own CSS says (SPEC §6)", () => {
+    const out = parse(
+      buildPrintHtml(
+        makeDoc(
+          '<section class="slide" id="s1"><h2>One</h2><aside class="notes">inside</aside></section>' +
+            '<aside class="speaker-notes"><p>after</p></aside><section class="slide" id="s2"><h2>Two</h2></section>',
+        ),
+      ),
+    );
+    expect(out.querySelectorAll(".speaker-notes, aside.notes").length).toBe(0);
+    expect(out.body.textContent).not.toMatch(/inside|after/);
+    expect(out.querySelectorAll("section.slide").length).toBe(2);
+  });
+
   it("removes scripts even when marking is disabled", () => {
     // Every hardening property is unconditional. Only the stamp depends on
     // whether somebody turned marking on.

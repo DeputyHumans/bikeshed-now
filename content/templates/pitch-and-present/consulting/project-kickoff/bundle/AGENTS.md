@@ -29,6 +29,7 @@ The client's sponsor and team in the room, and afterwards everyone on both sides
 - Every role has a named person on both sides.
 - Every risk has an action, and every decision a date.
 - One idea per slide; the detail goes in the speaker notes.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 

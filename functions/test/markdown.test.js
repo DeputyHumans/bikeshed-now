@@ -84,6 +84,18 @@ test("raw HTML the author wrote is never silently dropped", () => {
   assert.match(out, /<script>go\(\)<\/script>/);
 });
 
+test("speaker notes written as the convention says render as notes, survive an edit, and never print (SPEC §6)", () => {
+  const source = '# Talk\n\n## Where we are\n\nRevenue grew.\n\n<aside class="speaker-notes"><p>Source: the March ledger.</p></aside>\n\n## Next\n\nThe plan.\n';
+  const { html } = renderMarkdown(source);
+  assert.match(html, /<aside class="speaker-notes"><p>Source: the March ledger\.<\/p><\/aside>/);
+  assert.match(htmlToMarkdown(html), /<aside class="speaker-notes"><p>Source: the March ledger\.<\/p><\/aside>/);
+  const { MARKDOWN_THEME_CSS, MARKDOWN_DESIGN_THEME_CSS } = require("../lib/lib/markdown/theme.js");
+  for (const css of [MARKDOWN_THEME_CSS, MARKDOWN_DESIGN_THEME_CSS]) {
+    assert.match(css, /\.speaker-notes::before \{ content: "Speaker notes";/);
+    assert.match(css, /@media print \{[\s\S]*?\.speaker-notes, aside\.notes \{ display: none; \}/);
+  }
+});
+
 // --- Raw text: script, style, textarea --------------------------------------
 //
 // Turndown collapses whitespace in every text node before any rule runs, and

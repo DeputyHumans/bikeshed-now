@@ -29,6 +29,7 @@ Practitioners watching live or from the recording, who will try the method on th
 - The steps keep the same numbers and names on every slide and in the notes.
 - Keep the slide on when not to use it, and keep it honest.
 - One idea per slide; commands, thresholds and caveats go in the speaker notes.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 

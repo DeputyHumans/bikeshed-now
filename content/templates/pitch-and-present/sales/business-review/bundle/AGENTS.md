@@ -29,6 +29,7 @@ The customer's team in the review, and afterwards their managers and procurement
 - A miss stays on the scorecard as a miss; never soften it by changing the measure.
 - A figure changed on one slide is changed on every slide and note that repeats it.
 - Keep slide ids stable, because comments and links point at them.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 

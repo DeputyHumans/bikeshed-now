@@ -5,6 +5,7 @@ import { stripDecoration } from "../annotation/highlighter";
 import { OWN_SELECTOR, PREVIEW_ATTR, REVEAL_ATTR } from "../brand/dom";
 import { contentBox, stageBox, type Box, type StageSize } from "./deck";
 import { hasTranslation, readComputed, type Slide, type SlideComputed } from "./deck";
+import { NOTES_HIDDEN_CSS } from "./notes";
 
 /**
  * A preview is a SEPARATE document this app builds. It is never the frame the
@@ -278,7 +279,7 @@ export function buildPagePreviewDoc(doc: Document, baseHref: string): string {
   stripDecoration(preview.documentElement);
 
   const style = preview.createElement("style");
-  style.textContent = "html,body{overflow:hidden}" + FINAL_STATE_CSS;
+  style.textContent = "html,body{overflow:hidden}" + FINAL_STATE_CSS + NOTES_HIDDEN_CSS;
   preview.head.appendChild(style);
 
   return `<!doctype html>${preview.documentElement.outerHTML}`;
@@ -354,7 +355,8 @@ export function buildPreviewDoc(slide: Slide, baseHref: string, state = ""): str
   style.textContent =
     "html,body{margin:0;padding:0;overflow:hidden;background:#fff}" +
     previewOverrides(computed, donor) +
-    FINAL_STATE_CSS;
+    FINAL_STATE_CSS +
+    NOTES_HIDDEN_CSS;
   // Last in head, so an `!important` tie against a guest rule of equal
   // specificity is broken by source order in our favour.
   preview.head.appendChild(style);

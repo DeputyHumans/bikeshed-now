@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Comment highlights painted by the browser over live ranges, adding no node to the document (SPEC §6, ADR 0043).
 
-import { HL_STYLE_ID, markOwn } from "../brand/dom";
+import { HL_STYLE_ID, markOwn, type OwnMarker } from "../brand/dom";
 import { TOKENS } from "../brand/tokens";
 import { isVisible } from "./visible";
 
@@ -102,12 +102,21 @@ export function canPaint(doc: Document): boolean {
  * the browser can; a `<style>` of ours otherwise, which the strip removes like
  * any injection. Either way, replaced whole.
  */
-interface Sheet {
+export interface Sheet {
   set: (css: string) => void;
   remove: () => void;
 }
 
 function sheetFor(doc: Document): Sheet {
+  return frameSheet(doc, HL_STYLE_ID, "hl-style");
+}
+
+/**
+ * A stylesheet of ours in a document's frame, by the same two routes: adopted
+ * where the browser can, so no node enters the document; otherwise a `<style>`
+ * with this id, marked as ours so the strip removes it before any save.
+ */
+export function frameSheet(doc: Document, id: string, marker: OwnMarker): Sheet {
   const win = doc.defaultView as HighlightWindow | null;
   const host = doc as SheetDocument;
   if (win?.CSSStyleSheet && Array.isArray(host.adoptedStyleSheets)) {
@@ -122,11 +131,11 @@ function sheetFor(doc: Document): Sheet {
       };
     }
   }
-  let style = doc.getElementById(HL_STYLE_ID) as HTMLStyleElement | null;
+  let style = doc.getElementById(id) as HTMLStyleElement | null;
   if (!style) {
     style = doc.createElement("style");
-    style.id = HL_STYLE_ID;
-    markOwn(style, "hl-style");
+    style.id = id;
+    markOwn(style, marker);
     (doc.head ?? doc.documentElement).appendChild(style);
   }
   const node = style;

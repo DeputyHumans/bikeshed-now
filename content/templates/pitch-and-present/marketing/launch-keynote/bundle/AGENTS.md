@@ -29,6 +29,7 @@ The audience in the room, and afterwards the people who watch the recording or a
 - Screenshots are the person's own, of the product as it ships, never a mock-up passed off as one.
 - The product's name stays off the slides until the reveal.
 - One idea per slide; the detail and the stage directions go in the speaker notes.
+- **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 ### When you change it
 
