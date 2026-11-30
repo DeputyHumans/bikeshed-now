@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Neo Brutal's pattern: a scrap of hot-pink card cut square, edged in black marker and held by a strip of tape.
+       Drawn in the tile's top-right corner and nowhere else, above where a cover keeps its card, so it never meets words;
+       nothing touches the tile's edges, so it repeats without a seam. -->
+  <path d="M1452 38L1578 24L1584 80L1458 88Z" fill="#ff5fa2" stroke="#1a1b16" stroke-width="3" stroke-linejoin="miter"/>
+  <rect x="1486" y="18" width="70" height="26" fill="#f4efd6" fill-opacity="0.85" transform="rotate(-7 1521 31)"/>
+</svg>

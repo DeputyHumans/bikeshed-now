@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Neo Brutal Display and Bikeshed Neo Brutal Text, renamed subsets of Archivo Black and Rubik. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Neo Brutal Display";
+  src: url("neo-brutal-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Neo Brutal Text";
+  src: url("neo-brutal-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Neo Brutal Text";
+  src: url("neo-brutal-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

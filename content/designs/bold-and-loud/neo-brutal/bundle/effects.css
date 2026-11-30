@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Neo Brutal's effects: every card pinned on a second sheet of hot-pink card stock, offset and never blurred, each edged in
+   black marker; acid-lime bands in a black frame, deep magenta by night; a square-cut scrap of pink card taped to every cover; a cut-card bang for a mark; and one blunt drop into place (SPEC §25). */
+
+:root {
+  /* The calling card: a black ring as the card's only edge, a hot-pink sheet of card 6 px down and right, and that sheet's own black edge */
+  --shadow-1: 0 0 0 2px #1a1b16, 5px 5px 0 2px #ff5fa2, 5px 5px 0 4px #1a1b16;
+  --shadow-2: 0 0 0 3px #1a1b16, 6px 6px 0 3px #ff5fa2, 6px 6px 0 6px #1a1b16;
+  --shadow-3: 0 0 0 3px #1a1b16, 10px 10px 0 3px #ff5fa2, 10px 10px 0 6px #1a1b16;
+
+  /* A band is a flat sheet of acid-lime card with a 3 px black frame: three edges, then the foot and the fill in one layer */
+  --gradient-brand:
+    linear-gradient(90deg, #1a1b16 0px 3px, transparent 3px),
+    linear-gradient(270deg, #1a1b16 0px 3px, transparent 3px),
+    linear-gradient(180deg, #1a1b16 0px 3px, transparent 3px),
+    linear-gradient(0deg, #1a1b16 0px 3px, #c4f03b 3px);
+  /* The second stock, hot pink in the same frame, for a post or a second cover */
+  --gradient-accent:
+    linear-gradient(90deg, #1a1b16 0px 3px, transparent 3px),
+    linear-gradient(270deg, #1a1b16 0px 3px, transparent 3px),
+    linear-gradient(180deg, #1a1b16 0px 3px, transparent 3px),
+    linear-gradient(0deg, #1a1b16 0px 3px, #ff5fa2 3px);
+
+  --surface-raised: #ffffff;
+  --glow: none;
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/neo-brutal.svg");
+  --logo-on-primary: url("graphics/neo-brutal-on-primary.svg");
+  --logo-dark: url("graphics/neo-brutal-dark.svg");
+  /* A scrap of pink card taped to the top-right corner of every cover, post and phone screen */
+  --pattern: url("graphics/pinned-scrap.svg");
+
+  --motion-enter: bs-brutal-drop 260ms cubic-bezier(0.3, 1.5, 0.6, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night every edge is the light ink, the pink stock keeps its place, and a card is lifted by lightness, not by blur */
+    --shadow-1: 0 0 0 2px #efefe6, 5px 5px 0 2px #ff6fb0, 5px 5px 0 4px #efefe6;
+    --shadow-2: 0 0 0 3px #efefe6, 6px 6px 0 3px #ff6fb0, 6px 6px 0 6px #efefe6;
+    --shadow-3: 0 0 0 3px #efefe6, 10px 10px 0 3px #ff6fb0, 10px 10px 0 6px #efefe6;
+    /* By night the cover is a deep magenta card with its 3 px frame in acid lime, so it stays a cut sheet, never a light slab */
+    --gradient-brand:
+      linear-gradient(90deg, #c4f03b 0px 3px, transparent 3px),
+      linear-gradient(270deg, #c4f03b 0px 3px, transparent 3px),
+      linear-gradient(180deg, #c4f03b 0px 3px, transparent 3px),
+      linear-gradient(0deg, #c4f03b 0px 3px, #5a1040 3px);
+    --gradient-accent:
+      linear-gradient(90deg, #c4f03b 0px 3px, transparent 3px),
+      linear-gradient(270deg, #c4f03b 0px 3px, transparent 3px),
+      linear-gradient(180deg, #c4f03b 0px 3px, transparent 3px),
+      linear-gradient(0deg, #c4f03b 0px 3px, #5a1040 3px);
+    --surface-raised: #2a2b23;
+    --logo: url("graphics/neo-brutal-dark.svg");
+    --logo-on-primary: url("graphics/neo-brutal-dark.svg");
+    --pattern: url("graphics/pinned-scrap-dark.svg");
+  }
+}
+
+/* Dropped into place: from up and left, as if lifted off the page, with one blunt overshoot, and still */
+@keyframes bs-brutal-drop {
+  from { opacity: 0; transform: translate(-8px, -8px); }
+  to { opacity: 1; transform: none; }
+}

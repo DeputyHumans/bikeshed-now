@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Spec Sheet's sample logo in the dark scheme's softer yellow, for the graphite page by night. -->
+  <path d="M24 3L42.19 13.5V34.5L24 45L5.81 34.5V13.5Z M32.5 24A8.5 8.5 0 1 0 15.5 24A8.5 8.5 0 1 0 32.5 24Z" fill="#f2c94c" fill-rule="evenodd"/>
+</svg>

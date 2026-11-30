@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Velo Club Riverside",
+  "tagline": "Club rides, race nights and a Saturday workshop, from the boathouse on the river path.",
+  "headline": "Race nights start Tuesday, April 7",
+  "paragraph": "Ten laps of the river circuit, flag at 7 pm, every Tuesday until September 29. Juniors ride first. Members race free and day riders pay at the gate. From August the last lap finishes after sunset, so bring lights for the ride home.",
+  "quote": "Ride in pairs on the river path, and single file under the bridges.",
+  "figure": "$315.00",
+  "figureLabel": "Season membership, due March 31",
+  "cta": "Renew your membership",
+  "items": [
+    { "label": "Adult membership, 2027 season", "amount": "$180.00" },
+    { "label": "Race licence, club level", "amount": "$65.00" },
+    { "label": "Club jersey, short sleeve", "amount": "$50.00" },
+    { "label": "Workshop key, refundable deposit", "amount": "$20.00" }
+  ],
+  "total": "$315.00"
+}

@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Spec Sheet's effects: a hazard stripe along the top of every cover and a caution-yellow top edge on every panel,
+   a blued-steel band, hairline frames, a hex-nut mark in each form, and no motion (SPEC §25). */
+
+:root {
+  /* Panels are framed, not floated: a graphite hairline is the edge; a caution-yellow top edge marks each one, as on a stores bin */
+  --shadow-1: inset 0 4px 0 #f5c518, 0 0 0 1px rgb(26 31 38 / 0.18);
+  --shadow-2: inset 0 6px 0 #f5c518, 0 0 0 1px rgb(26 31 38 / 0.22), 0 1px 2px rgb(26 31 38 / 0.1);
+  --shadow-3: 0 0 0 1px rgb(26 31 38 / 0.24), 0 8px 20px -8px rgb(26 31 38 / 0.3);
+
+  /* The calling card: a 12 px hazard stripe along the top of the band, then blued steel with the sheen of a rolled sheet */
+  --gradient-brand:
+    linear-gradient(180deg, transparent 0px 12px, #2c5571 12px, #21465d 100%),
+    repeating-linear-gradient(-45deg, #f5c518 0px 10px, #1d252e 10px 20px);
+  --gradient-accent:
+    linear-gradient(180deg, transparent 0px 12px, #2c5571 12px, #1d3e53 100%),
+    repeating-linear-gradient(-45deg, #f5c518 0px 10px, #1d252e 10px 20px);
+
+  --surface-raised: #f6f8fa;
+
+  /* Tables carry the density, so rules are hairlines */
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/spec-sheet.svg");
+  --logo-on-primary: url("graphics/spec-sheet-on-primary.svg");
+  --logo-dark: url("graphics/spec-sheet-dark.svg");
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a panel is lifted by lightness, with a hairline of the ink and a softer yellow top edge */
+    --shadow-1: inset 0 4px 0 #e6bd3c, 0 0 0 1px rgb(230 232 230 / 0.12);
+    --shadow-2: inset 0 6px 0 #e6bd3c, 0 0 0 1px rgb(230 232 230 / 0.16);
+    --shadow-3: 0 0 0 1px rgb(230 232 230 / 0.18), 0 8px 20px -8px rgb(0 0 0 / 0.5);
+    --gradient-brand:
+      linear-gradient(180deg, transparent 0px 12px, #27495f 12px, #1d3c4f 100%),
+      repeating-linear-gradient(-45deg, #e6bd3c 0px 10px, #161d25 10px 20px);
+    --gradient-accent:
+      linear-gradient(180deg, transparent 0px 12px, #27495f 12px, #182f3f 100%),
+      repeating-linear-gradient(-45deg, #e6bd3c 0px 10px, #161d25 10px 20px);
+    --surface-raised: #1d2732;
+    --logo: url("graphics/spec-sheet-dark.svg");
+  }
+}

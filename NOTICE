@@ -234,6 +234,31 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Perfumery Text     Rethink Sans 1.001
                                  (c) 2022 The Rethink Sans Project Authors;
                                  https://github.com/hans-thiessen/Rethink-Sans
+     Bikeshed Spec Sheet Display Big Shoulders Display 2.002
+                                 (c) 2019 The Big Shoulders Project Authors;
+                                 https://github.com/xotypeco/big_shoulders
+     Bikeshed Spec Sheet Text    Red Hat Text 1.030
+                                 (c) 2024 The Red Hat Project Authors;
+                                 https://github.com/RedHatOfficial/RedHatFont
+     Bikeshed Neo Brutal Display Archivo Black 1.006
+                                 (c) 2017 The Archivo Black Project Authors;
+                                 https://github.com/Omnibus-Type/ArchivoBlack
+     Bikeshed Neo Brutal Text    Rubik 2.300
+                                 (c) 2015 The Rubik Project Authors;
+                                 https://github.com/googlefonts/rubik
+     Bikeshed Poster Child Display
+                                 Anton 2.116
+                                 (c) 2020 The Anton Project Authors;
+                                 https://github.com/googlefonts/AntonFont
+     Bikeshed Poster Child Text  Asap Condensed 3.001
+                                 (c) 2018 The Asap Project Authors;
+                                 https://github.com/Omnibus-Type/Asap
+     Bikeshed Stadium Display    Saira Stencil One 1.004
+                                 (c) 2019 The Saira Stencil Project Authors;
+                                 https://github.com/Omnibus-Type/Saira
+     Bikeshed Stadium Text       Saira 1.101
+                                 (c) 2020 The Saira Project Authors;
+                                 https://github.com/Omnibus-Type/Saira
 
    content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
    Sans, with its OFL.txt, and its italic, bikeshed-sans-italic.woff2, a

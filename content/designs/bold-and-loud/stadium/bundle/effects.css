@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Stadium's effects: the mown pitch on every cover, post and night cover, and pale behind every sheet; the penalty area
+   in a cover's corner; figures hung in framed number plates; a floodlight mark; and one flip into place (SPEC §25). */
+
+:root {
+  --shadow-1: 0 0 0 1px rgb(3 69 0 / 0.3);
+  /* A number plate's frame: the board's green round the plate, and a short soft fall beneath it as it hangs */
+  --shadow-2: 0 0 0 3px #0b3d14, 0 4px 8px -3px rgb(11 61 20 / 0.28);
+  --shadow-3: 0 0 0 3px #1c2b20, 0 10px 24px -8px rgb(18 26 20 / 0.3);
+
+  /* The calling card: the pitch, deep green mown in 96 px stripes, one hue's own range */
+  --gradient-brand: repeating-linear-gradient(90deg, #0f5a24 0px 96px, #0c5020 96px 192px);
+  /* A post is the pitch under the floodlights: a deeper green, mown the same way */
+  --gradient-accent: repeating-linear-gradient(90deg, #0e3a1a 0px 96px, #0b3316 96px 192px);
+  /* The same mowing, pale, as the ground every sheet and slide is laid on */
+  --gradient-surface: repeating-linear-gradient(90deg, #dde7de 0px 96px, #d5e0d6 96px 192px);
+
+  /* A plate is white, ready for a stencilled figure */
+  --surface-raised: #f9fbf8;
+  --glow: none;
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/stadium.svg");
+  --logo-on-primary: url("graphics/stadium-on-primary.svg");
+  --logo-dark: url("graphics/stadium-on-primary.svg");
+  --pattern: url("graphics/penalty-area.svg");
+
+  --motion-enter: bs-score-flip 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a plate is the lit scoreboard: lifted by lightness, ringed in floodlight so it holds its edge on the pitch */
+    --shadow-1: 0 0 0 1px rgb(232 239 233 / 0.2);
+    --shadow-2: 0 0 0 2px rgb(232 239 233 / 0.4), inset 0 1px 0 rgb(232 239 233 / 0.08);
+    --shadow-3: 0 0 0 1px rgb(232 239 233 / 0.24), 0 12px 28px -12px rgb(0 0 0 / 0.55);
+    /* By night the cover is the same pitch as by day, under the floodlights */
+    --gradient-brand: repeating-linear-gradient(90deg, #0f5a24 0px 96px, #0c5020 96px 192px);
+    --gradient-accent: repeating-linear-gradient(90deg, #0e3a1a 0px 96px, #0b3316 96px 192px);
+    --gradient-surface: repeating-linear-gradient(90deg, #0d1710 0px 96px, #0b140e 96px 192px);
+    --surface-raised: #17281c;
+    --logo: url("graphics/stadium-on-primary.svg");
+  }
+}
+
+/* A plate flipped onto the board: it drops open from a fold, once, and hangs still */
+@keyframes bs-score-flip {
+  from { opacity: 0; transform: translateY(-6px) scale(1, 0.7); }
+  to { opacity: 1; transform: none; }
+}

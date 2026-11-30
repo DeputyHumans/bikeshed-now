@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Stadium's sample logo for the pitch-green band and the dark page: the tower in floodlight white, its lamps lit amber. -->
+  <path d="M21 21H27L30.5 45H17.5Z" fill="#f3f6f1"/>
+  <rect x="8" y="4" width="32" height="18" fill="#f3f6f1"/>
+  <g fill="#e8a52c">
+    <rect x="11" y="7" width="7" height="5"/>
+    <rect x="20.5" y="7" width="7" height="5"/>
+    <rect x="30" y="7" width="7" height="5"/>
+    <rect x="11" y="14" width="7" height="5"/>
+    <rect x="20.5" y="14" width="7" height="5"/>
+    <rect x="30" y="14" width="7" height="5"/>
+  </g>
+</svg>

@@ -67,6 +67,14 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Velvet Rope | Bikeshed Velvet Rope Text (roman, italic; 400–700) | Sofia Sans, version 4.101 | © 2019 The Sofia Sans Project Authors | none |
 | Perfumery | Bikeshed Perfumery Display (400) | Bellefair, version 1.003 | © 2015 The Bellefair Project Authors | none |
 | Perfumery | Bikeshed Perfumery Text (roman, italic; 400–700) | Rethink Sans, version 1.001 | © 2022 The Rethink Sans Project Authors | none |
+| Spec Sheet | Bikeshed Spec Sheet Display (700–800) | Big Shoulders Display, version 2.002 | © 2019 The Big Shoulders Project Authors | none |
+| Spec Sheet | Bikeshed Spec Sheet Text (roman, italic; 400–700) | Red Hat Text, version 1.030 | © 2024 The Red Hat Project Authors | none |
+| Neo Brutal | Bikeshed Neo Brutal Display (400) | Archivo Black, version 1.006 | © 2017 The Archivo Black Project Authors | none |
+| Neo Brutal | Bikeshed Neo Brutal Text (roman, italic; 400–700) | Rubik, version 2.300 | © 2015 The Rubik Project Authors | none |
+| Poster Child | Bikeshed Poster Child Display (400) | Anton, version 2.116 | © 2020 The Anton Project Authors | none |
+| Poster Child | Bikeshed Poster Child Text (roman, italic; 400, 700) | Asap Condensed, version 3.001 | © 2018 The Asap Project Authors | none |
+| Stadium | Bikeshed Stadium Display (400) | Saira Stencil One, version 1.004 | © 2019 The Saira Stencil Project Authors | none |
+| Stadium | Bikeshed Stadium Text (roman, italic; 400–700) | Saira, version 1.101 | © 2020 The Saira Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

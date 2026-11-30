@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Poster Child Display and Bikeshed Poster Child Text, renamed subsets of Anton and Asap Condensed. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Poster Child Display";
+  src: url("poster-child-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Poster Child Text";
+  src: url("poster-child-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Poster Child Text";
+  src: url("poster-child-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Poster Child Text";
+  src: url("poster-child-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Poster Child Text";
+  src: url("poster-child-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

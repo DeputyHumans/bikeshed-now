@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Stadium Display and Bikeshed Stadium Text, renamed subsets of Saira Stencil One and Saira. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Stadium Display";
+  src: url("stadium-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Stadium Text";
+  src: url("stadium-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Stadium Text";
+  src: url("stadium-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

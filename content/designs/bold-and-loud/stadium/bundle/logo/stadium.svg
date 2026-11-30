@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Stadium's sample logo: a floodlight tower, a tapered mast under a head of six lamps lit amber, in pitch green.
+       No letters, so it never contradicts a document's own name. For the floodlight-white page. -->
+  <path d="M21 21H27L30.5 45H17.5Z" fill="#034500"/>
+  <rect x="8" y="4" width="32" height="18" fill="#034500"/>
+  <g fill="#f2b33a">
+    <rect x="11" y="7" width="7" height="5"/>
+    <rect x="20.5" y="7" width="7" height="5"/>
+    <rect x="30" y="7" width="7" height="5"/>
+    <rect x="11" y="14" width="7" height="5"/>
+    <rect x="20.5" y="14" width="7" height="5"/>
+    <rect x="30" y="14" width="7" height="5"/>
+  </g>
+</svg>

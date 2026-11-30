@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Stadium's pattern: a football pitch's penalty area in floodlight white at low strength, drawn open in the top-right corner of a
+       1600 by 1000 px tile and nowhere else: the goal line, the penalty box, the goal area, the penalty spot and the arc. The arc
+       bottoms out near y 98, above where a cover keeps its card, so it never meets words, and nothing touches the tile's edges,
+       so it repeats without a seam. -->
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="4">
+    <path d="M1371.5 24H1586"/>
+    <path d="M1416.5 24V84H1566.5V24"/>
+    <path d="M1457 24V44.25H1526V24"/>
+    <path d="M1464.5 84A33.75 33.75 0 0 0 1518.5 84"/>
+  </g>
+  <circle cx="1491.5" cy="63.75" r="3" fill="#ffffff" fill-opacity="0.24"/>
+</svg>
