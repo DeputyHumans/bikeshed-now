@@ -1084,6 +1084,10 @@ scenario("A11.9 an editor revoked mid-edit can no longer write the live log, and
 
 // --- A11.10 --------------------------------------------------------------------
 
+// Negative control: controls-a11-presence-arm, rules that refuse to arm the
+// removal on a session path with no record yet. The record is still written,
+// so only a closed tab shows it: its node stays.
+
 scenario("A11.10 closing an editor's tab removes their peer node and their chip within 5 s", { tiers: ["local", "prod"], timeoutMs: CASE_MS, ...ON_STACK }, async (ctx) => {
   const w = await world(ctx, { roles: { editor: "editor" }, browsers: [["owner", "owner"], ["editor", "editor"]], title: "A11.10 disconnect" });
   const ed = w.people.editor;

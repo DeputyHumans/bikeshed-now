@@ -1,13 +1,13 @@
 {
-  "oracle": "a new reader can announce presence after arming disconnect cleanup",
-  "what": "require an existing owner before arming removal on the new random session path",
+  "oracle": "a closed tab leaves presence (A11.10): the removal its session armed on disconnect, on a path that had no record yet, runs when the tab closes",
+  "what": "require an existing owner before arming removal on the new random session path, so the arm is refused and nothing removes the record when the tab closes. (A11.2, the old target, no longer sees it: only the first write waits for the arm, and the session's later writes, its place in the document and its mode, still record it, so presence is announced as before.)",
   "target": {
     "spec": "e2e/specs/functional/a11-live.spec.mjs",
-    "case": "A11.2 a peer's presence chip shows data-mode=edit while they edit, in one colour that survives a mode change, a reload and the caret overlay",
+    "case": "A11.10 closing an editor's tab removes their peer node and their chip within 5 s",
     "suite": "functional"
   },
   "stack": [],
   "expect": {
-    "message": "owner sees .* announced view presence"
+    "message": "the closed tab's peer node is removed within 5 s"
   }
 }

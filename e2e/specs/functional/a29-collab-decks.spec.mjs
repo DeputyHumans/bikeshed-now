@@ -104,11 +104,34 @@ async function shown(u) {
   return (await u.frame()).evaluate(() => document.querySelector(".slide.is-active")?.id ?? null);
 }
 
-/** Move u's deck by the viewer's own keys, from the parent page. */
+/**
+ * Ready for the viewer's own keys: the deck measured, its slide list drawn,
+ * and the frames after it, in which the viewer binds its key handler (useDeck
+ * binds one only once a deck is known to be paged, in an effect after the
+ * render that draws the list). A press before that moves nothing. Measured
+ * with the page's CPU slowed 6×: an arrow pressed as soon as the frame had
+ * loaded was not taken in 2 of 15 opens, 6 ms after the list was drawn, and on
+ * a loaded stack A29.8's leader once ended a slide short.
+ */
+async function deckReady(u) {
+  await u.page.locator(".slide-rail .slide-thumb").nth(SLIDES - 1).waitFor({ state: "attached", timeout: UI_MS });
+  await u.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+/**
+ * Move u's deck by the viewer's own keys, from the parent page, a slide a
+ * press: each waits for the slide it moves to, so a press that is lost says
+ * which, rather than leaving the deck a slide short for a later wait to find.
+ */
 async function pressKeys(u, key, times) {
+  await deckReady(u);
+  const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : null;
+  if (step === null) throw new Error(`pressKeys: ${key} is not an arrow this deck answers`);
   for (let i = 0; i < times; i += 1) {
+    const from = await shown(u);
+    const to = `slide-${Number(String(from).replace(/^slide-/, "")) + step}`;
     await u.page.keyboard.press(key);
-    await u.page.waitForTimeout(80);
+    await eventually(async () => (await shown(u)) === to, { timeout: UI_MS, message: `${u.name}'s ${key} (press ${i + 1} of ${times}) moved the deck from ${from} to ${to}` });
   }
 }
 

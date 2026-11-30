@@ -95,6 +95,13 @@ const LISTEN_MS = 90_000;
 
 /** The phone of A24: a touch device 400 CSS px wide, 800 tall (plan, A24.1). */
 const PHONE = Object.freeze({ width: 400, height: 800, touch: true });
+/**
+ * A role whose address a chip names "Bartholomaeus X": about 101 px in the
+ * chip's font, where 12ch is 94.5 px ("Maximilianus X", 88.5 px, fits inside
+ * it), and its chip, about 133 px, still leaves the phone's bar room for two
+ * "Viewer" chips beside it (measured on a 400 px phone: 328 px for chips).
+ */
+const LONG_NAME_ROLE = "bartholomaeus";
 /** A touch tablet: wider than ONE_COLUMN_MAX (860, hooks/breakpoints.ts), so the panel sits beside the document. */
 const TABLET = Object.freeze({ width: 1024, height: 800, touch: true });
 /** --tap (styles/tokens.css): the minimum comfortable touch target. */
@@ -1505,7 +1512,11 @@ scenario("A24.5d with three others in a document, on a phone and on a desktop, t
   timeoutMs: 240_000,
   inconclusiveOnCaseTimeout: true,
 }, async (ctx) => {
-  const { u: desk, owner, accounts } = await ownerOnPage(ctx, { roles: ["viewer", "viewer", "viewer"], name: "owner-desktop" });
+  // The third reader's address makes a name wider than the 12ch a chip once
+  // cut names to (cast takes 16 characters of a role), where "Viewer Q" is
+  // not: without one, a cap put back would cut nothing, and its negative
+  // control, controls-a24-presence-names, would stay green.
+  const { u: desk, owner, accounts } = await ownerOnPage(ctx, { roles: ["viewer", "viewer", LONG_NAME_ROLE], name: "owner-desktop" });
   const { docId } = await publishPlain(owner, "presence");
   const others = accounts.slice(1);
   for (const account of others) await share(target, { owner, doc: docId, account, role: "viewer" });
@@ -1514,6 +1525,8 @@ scenario("A24.5d with three others in a document, on a phone and on a desktop, t
   for (const [i, account] of others.entries()) readers.push(await signInAs(ctx, account, `viewer-${i + 1}`));
   await Promise.all([desk, phone, ...readers].map((u) => openDoc(ctx, u, docId)));
   const names = others.map((a) => nameOfAddress(a.email)).sort();
+  const long = nameOfAddress(others[2].email);
+  const shownLong = [];
 
   for (const [label, u] of [["phone", phone], ["desktop", desk]]) {
     ctx.step(`the ${label} shows a chip for each of the three, shown or folded`);
@@ -1528,6 +1541,7 @@ scenario("A24.5d with three others in a document, on a phone and on a desktop, t
       assert.ok(c.whole, `${label}: "${c.name}" is whole, on one line: ${JSON.stringify(m)}`);
       assert.ok(c.inBar, `${label}: "${c.name}" lies inside the bar, not cut by its edge: ${JSON.stringify(m)}`);
     }
+    if (m.shown.some((c) => c.name === long)) shownLong.push(label);
     assert.deepEqual([...m.shown.map((c) => c.name), ...m.folded].sort(), names, `${label}: every other person is in the bar, shown or folded`);
     if (m.folded.length === 0) continue;
     assert.ok(m.plus?.reachable, `${label}: +N is on screen and uncovered: ${JSON.stringify(m.plus)}`);
@@ -1538,6 +1552,8 @@ scenario("A24.5d with three others in a document, on a phone and on a desktop, t
     await u.page.keyboard.press("Escape");
     for (const name of m.folded) assert.ok(listed.some((t) => t.includes(name)), `${label}: +N's list names ${name}: ${JSON.stringify(listed)}`);
   }
+  // Folded everywhere, the long name was never measured, and the case would pass a cap that cuts it.
+  precondition(shownLong.length >= 1, `"${long}", the name wider than 12ch, is shown in at least one bar, so its wholeness was measured`);
 });
 
 /** The text a sighted reader sees in a node: text inside a clipped or 1-px box (.visually-hidden) left out. */

@@ -1,6 +1,6 @@
 {
-  "oracle": "A17.3c the section's PNG, exported while the reader's comment is highlighted in it, is drawn from markup without the highlight (DECOR 0 on what html-to-image rasterized)",
-  "what": "The image snapshot keeps reader highlights before computing styles",
+  "oracle": "A17.3c each section's PNG, exported while the reader's comments are highlighted in it, is drawn from markup without the highlight (DECOR 0 on what html-to-image rasterized). Since ADR 0043 a highlight in HTML text is painted, no node, so only #s-fig's, a <tspan> in the diagram's label, can still reach a PNG",
+  "what": "The image snapshot keeps reader highlights: imageSnapshot no longer strips decoration, so the diagram label's <tspan> wrapper reaches the clean copy html-to-image rasterizes",
   "target": {
     "spec": "e2e/specs/functional/a17-export.spec.mjs",
     "case": "A17.3c the section's PNG, exported while the reader's comment is highlighted in it, is drawn from markup without the highlight (DECOR 0 on what html-to-image rasterized)"

@@ -1124,8 +1124,15 @@ scenario("A17.3 Export an image: a section's PNG at 1×, 2× and 3× and a diagr
 const BOX_QUOTE = "passage in the box";
 const FIG_QUOTE = "Label in a figure";
 
-/** What A17.3b leaves for A17.3c: the markup html-to-image rasterized for the section's PNG, the reader's highlight live, and the v1 bytes it is judged against. */
-const highlightedPng = { rasterized: null, html: null };
+/**
+ * What A17.3b leaves for A17.3c: the markup html-to-image rasterized for each
+ * section's PNG, the reader's highlights live, and the v1 bytes it is judged
+ * against. Two sections, because since ADR 0043 a highlight in HTML text is
+ * painted and is no node at all: #s-box's comment cannot reach any markup,
+ * whatever the export does, and only #s-fig's, a `<tspan>` in the diagram's
+ * label, still can (controls-a17-png-decoration, controls-a17-png-live-source).
+ */
+const highlightedPng = { rasterized: null, figRasterized: null, html: null };
 
 /**
  * X-a17-export-1, class P: the downloaded SVG FILE. SPEC §6,
@@ -1171,11 +1178,17 @@ async function captureHighlightedExport(ctx) {
   const parser = await ctx.users.parser();
   const fp1 = await fingerprint(parser, html);
   const dialog = await openImageDialog(u);
-  ctx.step("the section as PNG at 2× (left for A17.3c), then the diagram as an SVG file");
+  ctx.step("the sections #s-box and #s-fig as PNG at 2× (left for A17.3c), then the diagram as an SVG file");
   const png = await exportPng(u, dialog, "s-box", 2, 'id="s-box"');
   precondition(png.rasterized, "html-to-image's foreignObject markup was captured");
   ctx.ev.text("rasterized-s-box.svg", png.rasterized);
+  // The wrapper is in the reading frame as the PNG is made, so a clean PNG is the export's doing.
+  precondition((await (await u.frame()).locator("#s-fig #fig tspan.bshd-hl").count()) >= 1, "the diagram's label is wrapped in its highlight as its section is exported");
+  const figPng = await exportPng(u, dialog, "s-fig", 2, 'id="s-fig"');
+  precondition(figPng.rasterized?.includes(FIG_QUOTE), "html-to-image's foreignObject markup for #s-fig was captured, the diagram's label in it");
+  ctx.ev.text("rasterized-s-fig.svg", figPng.rasterized);
   highlightedPng.rasterized = png.rasterized;
+  highlightedPng.figRasterized = figPng.rasterized;
   highlightedPng.html = html;
   const svg = await exportSvgFile(u, dialog, "Diagram one");
   const svgText = svg.bytes.toString("utf8");
@@ -1190,6 +1203,7 @@ async function captureHighlightedExport(ctx) {
   const found = {
     svg: decorations(await fingerprint(parser, svgText), fp1),
     png: decorations(await fingerprint(parser, png.rasterized), fp1), // A17.3c's, recorded here too
+    figPng: decorations(await fingerprint(parser, figPng.rasterized), fp1), // and A17.3c's
   };
   ctx.ev.json("decorations", found);
   ctx.step(`decoration found: ${JSON.stringify(found)}`);
@@ -1207,10 +1221,14 @@ scenario("A17.3b the diagram's SVG file, exported while the reader's comment is 
 scenario("A17.3c the section's PNG, exported while the reader's comment is highlighted in it, is drawn from markup without the highlight (DECOR 0 on what html-to-image rasterized)", { tiers: BOTH, inconclusiveOnCaseTimeout: true, timeoutMs: 600_000 }, async (ctx) => {
   await captureHighlightedExport(ctx);
   const parser = await ctx.users.parser();
-  const found = decorations(await fingerprint(parser, highlightedPng.rasterized), await fingerprint(parser, highlightedPng.html));
+  const v1 = await fingerprint(parser, highlightedPng.html);
+  const found = {
+    "s-box": decorations(await fingerprint(parser, highlightedPng.rasterized), v1),
+    "s-fig": decorations(await fingerprint(parser, highlightedPng.figRasterized), v1),
+  };
   ctx.ev.json("decorations", found);
-  ctx.step(`decoration in what the PNG was drawn from: ${JSON.stringify(found)}`);
-  assert.deepEqual(found, [], "the PNG is drawn from clean markup without reader highlights (SPEC §20)");
+  ctx.step(`decoration in what each PNG was drawn from: ${JSON.stringify(found)}`);
+  assert.deepEqual(found, { "s-box": [], "s-fig": [] }, "each section's PNG is drawn from clean markup without reader highlights (SPEC §20)");
 });
 
 // --- A17.4 and A17.4b ------------------------------------------------------------------
