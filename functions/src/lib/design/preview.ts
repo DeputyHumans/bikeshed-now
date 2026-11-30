@@ -72,7 +72,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .mark.on-paper { width: 168px; border-radius: 0; background: var(--logo) left center / contain no-repeat; box-shadow: none; }
 #scheme-dark:checked ~ main .mark.on-paper { background-image: var(--logo-dark, var(--logo)); }
 @media (prefers-color-scheme: dark) { #scheme-auto:checked ~ main .mark.on-paper { background-image: var(--logo-dark, var(--logo)); } }
-.card { padding: 24px; border-radius: var(--radius-lg); color: var(--color-on-surface); background: var(--surface-raised); border: var(--rule-weight) var(--rule-style) var(--color-outline); box-shadow: var(--shadow-2); -webkit-backdrop-filter: var(--backdrop); backdrop-filter: var(--backdrop); animation: var(--motion-enter); }
+.card { padding: 24px; border-radius: var(--radius-lg); color: var(--color-on-surface); background: var(--surface-raised); background-clip: padding-box; border: var(--rule-weight) var(--rule-style) var(--color-outline); box-shadow: var(--shadow-2); -webkit-backdrop-filter: var(--backdrop); backdrop-filter: var(--backdrop); animation: var(--motion-enter); }
 .card .label { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); margin: 0 0 8px; }
 .card .figure { display: inline-block; margin: 0 0 12px; font: var(--type-display-sm); color: var(--color-primary); text-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
 /* A glow lights the figure's own letters, as a template's does, never a pill round it; and one edge to a card, never a border and a ring. */
