@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 52" width="44" height="52" shape-rendering="crispEdges" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Arcade Cabinet's sample logo: the odd sock every laundromat keeps, drawn as a game sprite on a grid of square pixels, its
+       cuff, heel and toe in a second colour. No letters, so it never contradicts a document's own name. For the dark page: the night magenta, with pale cyan cuff, heel and toe. -->
+  <path d="M4 12h20v4h-20ZM4 16h20v4h-20ZM4 20h20v4h-20ZM4 24h20v4h-20ZM4 28h24v4h-24ZM8 32h28v4h-28ZM12 36h24v4h-24ZM12 40h20v4h-20ZM12 44h20v4h-20Z" fill="#f07fe0"/>
+  <path d="M4 4h20v4h-20ZM4 8h20v4h-20ZM4 32h4v4h-4ZM4 36h8v4h-8ZM8 40h4v4h-4ZM36 32h4v4h-4ZM36 36h4v4h-4ZM32 40h8v4h-8ZM32 44h4v4h-4Z" fill="#86e2ee"/>
+</svg>

@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Groovy Display and Text, renamed subsets of Shrikhand and Kanit. The display face takes its figures, dollar and
+ * per cent sign from Bikeshed Groovy Figures, a subset of Kanit Black Italic, because Shrikhand draws its zero as its O
+ * and its one as its I. The text face and the figures leave out Kanit's hyphen, which reads as a dash, so the
+ * fallback draws it in the text roles and Shrikhand's own draws it in the display roles. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Groovy Display";
+  src: url("groovy-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Groovy Display";
+  src: url("groovy-figures.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+0024-0025, U+0030-0039;
+}
+
+@font-face {
+  font-family: "Bikeshed Groovy Text";
+  src: url("groovy-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Groovy Text";
+  src: url("groovy-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Groovy Text";
+  src: url("groovy-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Groovy Text";
+  src: url("groovy-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

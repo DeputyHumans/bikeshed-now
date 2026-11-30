@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 48" width="36" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Art Deco's sample mark: the ballroom's lacquered double doors, split down the middle, the hall's light showing through their
+       tall glass, and a small three-step gold head over them. No letters, so it never contradicts a document's own name. Leaf gold leaves, their glass the night page's black, for the page by night. -->
+  <rect x="15" y="1" width="6" height="3" fill="#e2bd62"/>
+  <rect x="12" y="4" width="12" height="3" fill="#e2bd62"/>
+  <rect x="9" y="7" width="18" height="3" fill="#e2bd62"/>
+  <rect x="5" y="11.5" width="11.8" height="35.5" fill="#e2bd62"/>
+  <rect x="19.2" y="11.5" width="11.8" height="35.5" fill="#e2bd62"/>
+  <rect x="8.8" y="15" width="5.5" height="19" fill="#140f09"/>
+  <rect x="21.7" y="15" width="5.5" height="19" fill="#140f09"/>
+</svg>

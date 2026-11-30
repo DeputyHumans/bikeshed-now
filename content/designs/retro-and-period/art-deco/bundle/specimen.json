@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "The Gilded Ferry Ballroom",
+  "tagline": "Saturday dances, dance classes and gala nights in the old ferry hall on the quay.",
+  "headline": "The winter season opens on Saturday, January 9",
+  "paragraph": "Twelve Saturday dances from January 9 to March 27, each with the house orchestra from 8:00 pm until midnight. A season card holds your place at all twelve and brings a dance card for each night. A foxtrot class runs at 7:00 pm before every dance.",
+  "quote": "Black tie or your best. Dancing shoes may be left at the cloakroom.",
+  "figure": "$4,860.00",
+  "figureLabel": "Gala hire, due December 4",
+  "cta": "Book a season card",
+  "items": [
+    { "label": "Ballroom hire, Friday evening", "amount": "$2,400.00" },
+    { "label": "House orchestra, four hours", "amount": "$1,600.00" },
+    { "label": "Dance cards and tickets, 200", "amount": "$480.00" },
+    { "label": "Cloakroom and door staff", "amount": "$380.00" }
+  ],
+  "total": "$4,860.00"
+}

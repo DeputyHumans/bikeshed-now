@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Art Deco's effects: covers of lacquer black with a soft sheen; the calling card, the stepped crown over the ballroom's
+   doors, drawn as nested gold setbacks in the top right of every cover; the same setbacks as a cornice of three gold lines,
+   stepping from heavy to fine, along the top of the desk every sheet and slide lies on, ivory by day and lacquer by night;
+   the hall's doors as the mark; and a sheet that rises into place once (SPEC §25). */
+
+:root {
+  /* Ivory card under a chandelier: one light from above, in the lacquer's own brown, never coloured */
+  --shadow-1: 0 1px 2px rgb(25 15 3 / 0.1), 0 4px 10px -6px rgb(25 15 3 / 0.2);
+  --shadow-2: 0 2px 4px rgb(25 15 3 / 0.1), 0 22px 44px -22px rgb(25 15 3 / 0.42);
+  --shadow-3: 0 4px 8px rgb(25 15 3 / 0.12), 0 32px 64px -24px rgb(25 15 3 / 0.48);
+
+  /* Lacquer black with a warm sheen where the light falls on it: one hue's own range */
+  --gradient-brand: linear-gradient(160deg, #2e200b 0%, #190f03 46%, #110a02 100%);
+  /* A post: the same lacquer, its sheen from the other shoulder */
+  --gradient-accent: linear-gradient(200deg, #2e200b 0%, #190f03 50%, #110a02 100%);
+  /* The desk: the deeper ivory, with the cornice along its top, three gilt lines stepping from heavy to fine. It stays light by
+     day because some pages set their words on it */
+  --gradient-surface: linear-gradient(180deg, transparent 0 6px, #a8822f 6px 11px, transparent 11px 15px, #a8822f 15px 17.5px, transparent 17.5px 21px, #a8822f 21px 22px, transparent 22px), linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/art-deco.svg");
+  --logo-on-primary: url("graphics/art-deco-on-primary.svg");
+  --logo-dark: url("graphics/art-deco-dark.svg");
+  /* The calling card: the crown's setbacks, nested in gold, in the top right corner of a large tile */
+  --pattern: url("graphics/setbacks.svg");
+  --ornament: none;
+
+  --motion-enter: bs-setback-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shade on lacquer: a sheet is lifted by lightness, and a card keeps one faint edge */
+    --shadow-1: none;
+    --shadow-2: 0 0 0 1px rgb(241 233 216 / 0.08);
+    --shadow-3: 0 0 0 1px rgb(241 233 216 / 0.12);
+    --gradient-brand: linear-gradient(160deg, #36260e 0%, #20160a 48%, #170f05 100%);
+    --gradient-accent: linear-gradient(200deg, #36260e 0%, #20160a 50%, #170f05 100%);
+    --gradient-surface: linear-gradient(180deg, transparent 0 6px, #a98739 6px 11px, transparent 11px 15px, #a98739 15px 17.5px, transparent 17.5px 21px, #a98739 21px 22px, transparent 22px), linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: #211a10;
+    --logo: url("graphics/art-deco-dark.svg");
+  }
+}
+
+/* A sheet set down on the lacquer: up a little, and there */
+@keyframes bs-setback-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}

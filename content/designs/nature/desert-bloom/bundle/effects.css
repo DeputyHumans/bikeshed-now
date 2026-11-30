@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Desert Bloom's effects: a light sage cover with a mesa of banded sandstone in its top right corner, a deep sage
+   cover by night, the same sandstone beds laid faint and uneven across the desk under every sheet and slide, short
+   warm shadows by day and lift by lightness by night, and one rise at first light (SPEC §25). */
+
+:root {
+  /* Paper in the sun: short, warm, tinted with umber, from one light above */
+  --shadow-1: 0 1px 2px rgb(60 44 28 / 0.08);
+  --shadow-2: 0 1px 2px rgb(60 44 28 / 0.08), 0 14px 32px -16px rgb(60 44 28 / 0.3);
+  --shadow-3: 0 2px 4px rgb(60 44 28 / 0.08), 0 26px 52px -22px rgb(60 44 28 / 0.34);
+
+  /* Sage after rain, lighter where the sky is: the band's own range, every stop at least as light as the band */
+  --gradient-brand: linear-gradient(176deg, #8ba585 0%, #7c9477 58%, #7c9477 100%);
+  --gradient-accent: linear-gradient(196deg, #8ba585 0%, #7c9477 62%, #7c9477 100%);
+  /* The calling card on the desk: level beds of ochre, rose and umber, faint and uneven, each edge softened over a pixel,
+     in two long repeats of different spacing, so no bed recurs on one screen, and one thick ochre bed on a layer of its own,
+     once, beside the head of every sheet and slide */
+  --gradient-surface:
+    repeating-linear-gradient(180deg, transparent 0 64px, rgb(201 128 108 / 0.13) 65px 70px, transparent 71px 158px, rgb(210 152 84 / 0.15) 159px 183px, transparent 184px 236px, rgb(122 78 58 / 0.12) 237px 238px, transparent 239px 470px, rgb(201 128 108 / 0.12) 471px 475px, transparent 476px 640px, rgb(210 152 84 / 0.12) 641px 672px, transparent 673px 1010px, rgb(201 128 108 / 0.1) 1011px 1030px, transparent 1031px 1180px),
+    repeating-linear-gradient(180deg, transparent 0 40px, rgb(210 152 84 / 0.17) 41px 52px, transparent 53px 120px, rgb(201 128 108 / 0.15) 121px 125px, transparent 126px 318px, rgb(122 78 58 / 0.13) 319px 320px, transparent 321px 410px, rgb(201 128 108 / 0.12) 411px 436px, transparent 437px 560px, rgb(210 152 84 / 0.15) 561px 566px, transparent 567px 880px, rgb(122 78 58 / 0.13) 881px 882px, transparent 883px 960px),
+    linear-gradient(180deg, transparent 0 186px, rgb(200 128 46 / 0.22) 187px 254px, transparent 255px),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/desert-bloom.svg");
+  --logo-on-primary: url("graphics/desert-bloom-on-primary.svg");
+  --logo-dark: url("graphics/desert-bloom-dark.svg");
+  /* The calling card on every cover: a mesa and a butte in banded sandstone, in the tile's top right corner */
+  --pattern: url("graphics/mesa.svg");
+  --ornament: none;
+
+  --motion-enter: bs-first-light 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a card is lifted by lightness and edged by one faint line of sand */
+    --shadow-1: 0 0 0 1px rgb(239 230 212 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(239 230 212 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(239 230 212 / 0.14), 0 16px 32px -16px rgb(0 0 0 / 0.5);
+    --surface-raised: #25211b;
+
+    /* The cover by night: a deep sage, still its own range */
+    --gradient-brand: linear-gradient(176deg, #34452a 0%, #2e3d25 58%, #2e3d25 100%);
+    --gradient-accent: linear-gradient(196deg, #34452a 0%, #2e3d25 62%, #2e3d25 100%);
+    /* The same beds on the night ground, a little stronger so they still show */
+    --gradient-surface:
+      repeating-linear-gradient(180deg, transparent 0 64px, rgb(201 128 108 / 0.1) 65px 70px, transparent 71px 158px, rgb(210 152 84 / 0.09) 159px 183px, transparent 184px 236px, rgb(0 0 0 / 0.26) 237px 238px, transparent 239px 470px, rgb(201 128 108 / 0.08) 471px 475px, transparent 476px 640px, rgb(210 152 84 / 0.08) 641px 672px, transparent 673px 1010px, rgb(201 128 108 / 0.07) 1011px 1030px, transparent 1031px 1180px),
+      repeating-linear-gradient(180deg, transparent 0 40px, rgb(210 152 84 / 0.1) 41px 52px, transparent 53px 120px, rgb(201 128 108 / 0.1) 121px 125px, transparent 126px 318px, rgb(0 0 0 / 0.28) 319px 320px, transparent 321px 410px, rgb(201 128 108 / 0.08) 411px 436px, transparent 437px 560px, rgb(210 152 84 / 0.09) 561px 566px, transparent 567px 880px, rgb(0 0 0 / 0.28) 881px 882px, transparent 883px 960px),
+      linear-gradient(180deg, transparent 0 186px, rgb(200 128 46 / 0.13) 187px 254px, transparent 255px),
+      linear-gradient(var(--color-surface), var(--color-surface));
+
+    --logo: url("graphics/desert-bloom-dark.svg");
+    --logo-on-primary: url("graphics/desert-bloom-on-band-night.svg");
+  }
+}
+
+/* First light: up a little, out of shadow, once */
+@keyframes bs-first-light {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

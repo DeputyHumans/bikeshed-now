@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Groovy's effects (SPEC §25):
+   - the calling card, the three-colour wave: gold, orange and brown stripes swooping through the top right corner of every
+     cover, title slide and post (`--pattern`), and the same three as straight bands across the top right corner of the desk
+     behind every sheet, invoice and slide (`--gradient-surface`);
+   - a burnt orange cover, a shade lighter at its top left: one hue's own range, and a deep burnt orange by night;
+   - soft brown shade from one light above by day; by night a sheet is lifted by lightness and edged by one fine line;
+   - no ornament: the wave is the only drawing;
+   - a sheet or slide rolls in from the left, once. */
+
+:root {
+  --shadow-1: 0 1px 2px rgb(42 34 28 / 0.08), 0 4px 10px -4px rgb(42 34 28 / 0.14);
+  --shadow-2: 0 2px 6px rgb(42 34 28 / 0.06), 0 18px 38px -18px rgb(42 34 28 / 0.3);
+  --shadow-3: 0 4px 10px rgb(42 34 28 / 0.08), 0 30px 60px -24px rgb(42 34 28 / 0.34);
+
+  --gradient-brand: linear-gradient(160deg, #a85700 0%, #a35400 55%, #974c00 100%);
+  --gradient-accent: linear-gradient(200deg, #a85700 0%, #a35400 50%, #924900 100%);
+  /* The desk: gold, orange and brown bands, straight and parallel, crossing its top right corner at 45 degrees */
+  --gradient-surface: linear-gradient(225deg, transparent 0 60px, #e5a227 60px 94px, transparent 94px 102px, #c8561a 102px 136px, transparent 136px 144px, #5a3216 144px 178px, transparent 178px), linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/groovy.svg");
+  --logo-on-primary: url("graphics/groovy-on-primary.svg");
+  --logo-dark: url("graphics/groovy-dark.svg");
+  --pattern: url("graphics/wave.svg");
+  --ornament: none;
+
+  --motion-enter: bs-roll-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 0 0 1px var(--color-outline);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 12px 24px -12px rgb(0 0 0 / 0.45);
+
+    --gradient-brand: linear-gradient(160deg, #774808 0%, #683f00 55%, #5c3700 100%);
+    --gradient-accent: linear-gradient(200deg, #774808 0%, #683f00 50%, #5a3500 100%);
+    --gradient-surface: linear-gradient(225deg, transparent 0 60px, #8a6418 60px 94px, transparent 94px 102px, #8a3f12 102px 136px, transparent 136px 144px, #4e2c14 144px 178px, transparent 178px), linear-gradient(var(--color-surface), var(--color-surface));
+
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/groovy-dark.svg");
+    --pattern: url("graphics/wave-dark.svg");
+  }
+}
+
+/* A sheet or a slide rolls in from the left, and stops */
+@keyframes bs-roll-in {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: none; }
+}

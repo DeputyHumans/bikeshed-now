@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Desert Bloom Display and Text, renamed subsets of Epilogue and Reddit Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Desert Bloom Display";
+  src: url("desert-bloom-display.woff2") format("woff2");
+  font-weight: 700 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Desert Bloom Text";
+  src: url("desert-bloom-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Desert Bloom Text";
+  src: url("desert-bloom-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

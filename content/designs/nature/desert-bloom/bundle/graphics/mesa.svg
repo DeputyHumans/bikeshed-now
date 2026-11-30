@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Desert Bloom's pattern: a mesa and a butte beside it, their cliffs cut into the strata of the rock, a dark umber cap,
+       then ochre, rose and sand in uneven beds, opaque and outlined by a 2 px umber edge so the form holds at half strength
+       on the sage, lit from the east so the far face of each is in shade, standing on slopes of fallen sand that fade into
+       the ground. All of it in the tile's top right corner and above y 90, so on any cover it sits beside the logo and above
+       the words, and it has faded before the hero's figure card begins. The rest of the tile is empty, so it repeats
+       without a seam. -->
+  <defs>
+    <clipPath id="rock">
+      <path d="M1170 12L1382 12L1386 18L1440 18L1445 25L1452 27L1458 40L1466 43L1476 62L1134 62L1144 43L1152 40L1158 24L1165 22Z"/>
+      <path d="M1522 34L1559 34L1563 42L1568 44L1575 68L1510 68L1515 45L1519 42Z"/>
+    </clipPath>
+    <linearGradient id="talus" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2c48f"/>
+      <stop offset="0.45" stop-color="#e2c48f" stop-opacity="0.65"/>
+      <stop offset="1" stop-color="#e2c48f" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M1134 61L1476 61L1510 67L1575 67L1588 88L1086 88Z" fill="url(#talus)"/>
+  <g clip-path="url(#rock)">
+    <rect x="1120" y="8" width="470" height="11" fill="#4a2a1c"/>
+    <rect x="1120" y="19" width="470" height="10" fill="#c8802e"/>
+    <rect x="1120" y="29" width="470" height="4" fill="#b8604f"/>
+    <rect x="1120" y="33" width="470" height="11" fill="#e2c48f"/>
+    <rect x="1120" y="44" width="470" height="6" fill="#c8802e"/>
+    <rect x="1120" y="50" width="470" height="6" fill="#b8604f"/>
+    <rect x="1120" y="56" width="470" height="14" fill="#e2c48f"/>
+    <rect x="1500" y="34" width="80" height="7" fill="#4a2a1c"/>
+    <rect x="1500" y="41" width="80" height="6" fill="#c8802e"/>
+    <path d="M1396 8L1500 8L1500 70L1424 70Z" fill="#2e180f" fill-opacity="0.26"/>
+    <path d="M1548 28L1590 28L1590 70L1558 70Z" fill="#2e180f" fill-opacity="0.26"/>
+  </g>
+  <g fill="none" stroke="#4a2a1c" stroke-width="2" stroke-linejoin="round">
+    <path d="M1134 62L1144 43L1152 40L1158 24L1165 22L1170 12L1382 12L1386 18L1440 18L1445 25L1452 27L1458 40L1466 43L1476 62"/>
+    <path d="M1510 68L1515 45L1519 42L1522 34L1559 34L1563 42L1568 44L1575 68"/>
+  </g>
+</svg>

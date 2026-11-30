@@ -103,6 +103,17 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Orchard | Bikeshed Orchard Text (roman, italic; 400–700) | Overpass, version 4.000 | © 2021 The Overpass Project Authors | none |
 | Grain Field | Bikeshed Grain Field Display (roman, italic; 400–600) | Noto Serif Display, version 2.003 | © 2012 Google Inc. All Rights Reserved | none |
 | Grain Field | Bikeshed Grain Field Text (roman, italic; 400–700) | Host Grotesk, version 1.003 | © 2023 The Host Grotesk Project Authors | none |
+| Art Deco | Bikeshed Art Deco Display (400) | Poiret One, version 1.101 | © 2011 The Poiret One Project Authors | none |
+| Art Deco | Bikeshed Art Deco Text (roman, italic; 400, 700) | Arvo, version 1.006 | © 2010-2013, Anton Koovit | "Arvo" |
+| Art Deco | Bikeshed Art Deco Figures (figures only, set with the display face; 400) | Outfit, version 1.100 | © 2021 The Outfit Project Authors | none |
+| Arcade Cabinet | Bikeshed Arcade Cabinet Display (400) | Jersey 10, version 1.001 | © 2023 The Soft Type Project Authors | none |
+| Arcade Cabinet | Bikeshed Arcade Cabinet Text (roman, italic; 400, 700) | Chakra Petch, version 1.000 | © 2018 The Chakra Petch Project Authors | none |
+| Arcade Cabinet | Bikeshed Arcade Cabinet Mono (400, 700) | Space Mono, version 1.003 | © 2016 The Space Mono Project Authors | none |
+| Groovy | Bikeshed Groovy Display (400) | Shrikhand, version 1.001 | © 2015 Jonny Pinhorn | none |
+| Groovy | Bikeshed Groovy Figures (figures only, set with the display face; 400) | Kanit, version 2.000 | © 2020 The Kanit Project Authors | none |
+| Groovy | Bikeshed Groovy Text (roman, italic; 400, 700) | Kanit, version 2.000 | © 2020 The Kanit Project Authors | none |
+| Desert Bloom | Bikeshed Desert Bloom Display (700–800) | Epilogue, version 2.112 | © 2020 The Epilogue Project Authors | none |
+| Desert Bloom | Bikeshed Desert Bloom Text (roman, italic; 400–700) | Reddit Sans, version 1.014 (roman) and 1.013 (italic) | © 2020-2023, Reddit, Inc | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

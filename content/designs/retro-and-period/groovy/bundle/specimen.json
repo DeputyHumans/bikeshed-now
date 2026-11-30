@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Groove Street Roller Rink",
+  "tagline": "Public skate, skate school and birthday parties on a maple floor.",
+  "headline": "Friday night skate runs 7 to 10, with rentals in every size",
+  "paragraph": "Public sessions run Wednesday to Sunday, and the floor is resurfaced every Monday. Skate school starts its spring term on March 7: eight Saturday mornings, grouped by age and by how steady you are on wheels. Party dates open six weeks ahead.",
+  "quote": "Helmets are free at the skate counter, and wrist guards are a dollar for the night.",
+  "figure": "$592.00",
+  "figureLabel": "Party booking, due May 9",
+  "cta": "Book a party date",
+  "items": [
+    { "label": "Party rink and room, 2 hours", "amount": "$280.00" },
+    { "label": "Skate rental, 14 pairs at $6", "amount": "$84.00" },
+    { "label": "Pizza and lemonade, 14 skaters", "amount": "$168.00" },
+    { "label": "Party host", "amount": "$60.00" }
+  ],
+  "total": "$592.00"
+}

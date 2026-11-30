@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" shape-rendering="crispEdges">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Arcade Cabinet's pattern: the corner of the cabinet's marquee, a small screen with a lavender bezel showing its high-score
+       table. Four rows ranked from the top, each a cyan rank, three blocks for initials and the score as a bar, the bars
+       shortening row by row and the leader's row in magenta; dark scanlines every 3 px cross the screen and only the screen. No
+       letters or figures: the table is the shape of one, never words. All of it sits in the tile's top right, x 1236 to 1580
+       and y 16 to 104, above the line where a page's figure card begins and clear of the tile's edges, so it repeats without a
+       seam and never runs under words. Opaque and bright, so it holds at the half strength a title slide gives a pattern. -->
+  <rect x="1237" y="17" width="342" height="86" rx="4" fill="#2b0a5a" stroke="#e4d8ff" stroke-width="2"/>
+  <path d="M1276 28h12v12h-12ZM1292 28h12v12h-12ZM1308 28h12v12h-12ZM1336 28h228v12h-228Z" fill="#ff5fd7"/>
+  <path d="M1276 46h12v12h-12ZM1292 46h12v12h-12ZM1308 46h12v12h-12ZM1336 46h186v12h-186ZM1276 64h12v12h-12ZM1292 64h12v12h-12ZM1308 64h12v12h-12ZM1336 64h146v12h-146ZM1276 82h12v12h-12ZM1292 82h12v12h-12ZM1308 82h12v12h-12ZM1336 82h108v12h-108Z" fill="#e4d8ff"/>
+  <path d="M1252 28h12v12h-12ZM1252 46h12v12h-12ZM1252 64h12v12h-12ZM1252 82h12v12h-12Z" fill="#45e3f2"/>
+  <path d="M1239 20h338v1h-338ZM1239 23h338v1h-338ZM1239 26h338v1h-338ZM1239 29h338v1h-338ZM1239 32h338v1h-338ZM1239 35h338v1h-338ZM1239 38h338v1h-338ZM1239 41h338v1h-338ZM1239 44h338v1h-338ZM1239 47h338v1h-338ZM1239 50h338v1h-338ZM1239 53h338v1h-338ZM1239 56h338v1h-338ZM1239 59h338v1h-338ZM1239 62h338v1h-338ZM1239 65h338v1h-338ZM1239 68h338v1h-338ZM1239 71h338v1h-338ZM1239 74h338v1h-338ZM1239 77h338v1h-338ZM1239 80h338v1h-338ZM1239 83h338v1h-338ZM1239 86h338v1h-338ZM1239 89h338v1h-338ZM1239 92h338v1h-338ZM1239 95h338v1h-338ZM1239 98h338v1h-338Z" fill="#12032b" fill-opacity="0.6"/>
+</svg>

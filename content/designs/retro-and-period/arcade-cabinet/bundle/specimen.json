@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "High Score Laundromat",
+  "tagline": "Coin laundry with twelve arcade cabinets at the back, open until midnight.",
+  "headline": "Private tournament nights on Fridays",
+  "paragraph": "Book the arcade corner for your group: four cabinets on free play, a bracket on the board and a printed leaderboard to take home. The dryers keep running, so bring a load. Nights run from 7:00 to 11:00 pm, and each one holds a single group of up to 24 players.",
+  "quote": "Cabinet 3 takes tokens and gives nothing back. A new coin mechanism is on order for May 12.",
+  "figure": "$640.00",
+  "figureLabel": "Tournament night, due May 8",
+  "cta": "Book a tournament night",
+  "items": [
+    { "label": "Arcade corner, 4 hours", "amount": "$360.00" },
+    { "label": "Free play, 4 cabinets", "amount": "$160.00" },
+    { "label": "Printed bracket and leaderboard", "amount": "$40.00" },
+    { "label": "Dryer tokens, 40 at $2.00", "amount": "$80.00" }
+  ],
+  "total": "$640.00"
+}

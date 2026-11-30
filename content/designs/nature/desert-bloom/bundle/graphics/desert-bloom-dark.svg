@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Desert Bloom's sample logo: a prickly pear, one broad pad with a smaller pad growing from its shoulder, and a single
+       cactus flower open on the pad's rim. No letters, so it never contradicts a document's own name. For the night page. -->
+  <ellipse cx="35.4" cy="18.4" rx="5.9" ry="9.2" transform="rotate(38 35.4 18.4)" fill="#9fba93"/>
+  <path d="M20.5 46C14.2 45.6 10.4 39.4 10.2 31.6C10 23.4 13.6 15.6 20 14.2C26.4 12.8 31.6 18.4 32 26.4C32.4 34.4 28.4 42.6 23.6 45.3C22.6 45.8 21.6 46.1 20.5 46Z" fill="#7f9c74"/>
+  <path d="M15.2 26.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM23.6 22.4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM19.6 33.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM26.2 31.4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM35.6 16.4a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0Z" fill="#1e1a16"/>
+  <path d="M20.8 15.4C17.6 14.6 15.6 11.2 15.4 6.6C17.6 8.2 19 9.4 19.8 10.8C19.9 7.6 20.6 5 22.4 2.6C24.2 5 24.9 7.6 25 10.8C25.8 9.4 27.2 8.2 29.4 6.6C29.2 11.2 27.2 14.6 24 15.4C22.9 15.7 21.9 15.7 20.8 15.4Z" fill="#c98bd0"/>
+  <path d="M20.6 13.6C21.4 12 22 10.6 22.4 8.6C22.8 10.6 23.4 12 24.2 13.6C23 14.2 21.8 14.2 20.6 13.6Z" fill="#f3d6f1"/>
+</svg>

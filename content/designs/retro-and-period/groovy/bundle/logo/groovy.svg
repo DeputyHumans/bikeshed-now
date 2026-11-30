@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Groovy's sample logo: a quad roller skate in profile, a high chocolate boot with the wave's gold and orange stripes
+       swept along its side, a plate, a toe stop and two orange wheels. No letters, so it never contradicts a document's
+       own name. For the cream paper. -->
+  <defs>
+    <clipPath id="boot"><path d="M9.5 34L8.6 23.5Q8 13.5 9.2 6.8Q9.4 5 11.2 5H21.6Q23.4 5 23.4 6.8L23.6 15.2Q23.7 17.4 26 18.2L36.6 21.4Q42.2 23.2 42.6 28.6L42.8 34Z"/></clipPath>
+  </defs>
+  <path d="M9.5 34L8.6 23.5Q8 13.5 9.2 6.8Q9.4 5 11.2 5H21.6Q23.4 5 23.4 6.8L23.6 15.2Q23.7 17.4 26 18.2L36.6 21.4Q42.2 23.2 42.6 28.6L42.8 34Z" fill="#47270f"/>
+  <g clip-path="url(#boot)">
+    <path d="M6 21.2Q13 17.6 19 19.8Q25 22 31 22.6Q37 23 44 21.4V25.6Q37 27.4 31 27Q25 26.4 19 24.2Q13 22 6 25.6Z" fill="#e5a227"/>
+    <path d="M6 27.6Q13 24 19 26.2Q25 28.4 31 29Q37 29.4 44 27.8V32Q37 33.8 31 33.4Q25 32.8 19 30.6Q13 28.4 6 32Z" fill="#c8561a"/>
+  </g>
+  <path d="M7.5 33.5H43.5Q45 33.5 45 35V36Q45 37.5 43.5 37.5H7.5Q6 37.5 6 36V35Q6 33.5 7.5 33.5Z" fill="#47270f"/>
+  <path d="M40.6 37H45.4Q46.4 37 46.4 38V40.4Q46.4 41.6 45.2 41.6H41.6Q40.6 41.6 40.6 40.6Z" fill="#983b00"/>
+  <circle cx="14" cy="41.5" r="5.5" fill="#983b00"/>
+  <circle cx="35" cy="41.5" r="5.5" fill="#983b00"/>
+</svg>

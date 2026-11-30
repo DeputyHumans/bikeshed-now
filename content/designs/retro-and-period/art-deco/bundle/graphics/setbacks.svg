@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Art Deco's pattern: the stepped crown over the ballroom's doors, five setbacks drawn as three nested gold outlines round a
+       block of solid gold. It stands in the tile's top right corner, so on every cover it rises beside the logo and above the
+       words, and it fades out toward its foot, so no line runs down to a card beneath it. It keeps clear of the tile's right edge,
+       so it repeats without a seam. Leaf gold, for the lacquer black of a cover by day and by night. -->
+  <defs>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.5" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="foot" maskUnits="userSpaceOnUse" x="1200" y="0" width="400" height="108">
+      <rect x="1200" y="0" width="400" height="108" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <g mask="url(#foot)">
+    <path d="M1250 108 L1250 88 L1275 88 L1275 68 L1300 68 L1300 48 L1325 48 L1325 28 L1350 28 L1350 8 L1490 8 L1490 28 L1515 28 L1515 48 L1540 48 L1540 68 L1565 68 L1565 88 L1590 88 L1590 108" fill="none" stroke="#d9b35e" stroke-width="5"/>
+    <path d="M1263 121 L1263 101 L1288 101 L1288 81 L1313 81 L1313 61 L1338 61 L1338 41 L1363 41 L1363 21 L1477 21 L1477 41 L1502 41 L1502 61 L1527 61 L1527 81 L1552 81 L1552 101 L1577 101 L1577 121" fill="none" stroke="#d9b35e" stroke-width="4"/>
+    <path d="M1276 134 L1276 114 L1301 114 L1301 94 L1326 94 L1326 74 L1351 74 L1351 54 L1376 54 L1376 34 L1464 34 L1464 54 L1489 54 L1489 74 L1514 74 L1514 94 L1539 94 L1539 114 L1564 114 L1564 134" fill="none" stroke="#d9b35e" stroke-width="3"/>
+    <path d="M1289 147 L1289 127 L1314 127 L1314 107 L1339 107 L1339 87 L1364 87 L1364 67 L1389 67 L1389 47 L1451 47 L1451 67 L1476 67 L1476 87 L1501 87 L1501 107 L1526 107 L1526 127 L1551 127 L1551 147Z" fill="#d9b35e"/>
+  </g>
+</svg>

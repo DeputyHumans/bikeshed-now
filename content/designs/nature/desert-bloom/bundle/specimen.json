@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Saguaro Springs Retreat",
+  "tagline": "A week of dawn walks, clay and cool water in the high desert.",
+  "headline": "Your week at the springs, from first light to supper",
+  "paragraph": "Walks leave the gate at 6:15 am, before the rock warms, and are back by 9:30. Clay and drawing classes run in the shade house from 10:00 to noon. Afternoons are yours: the pool, a book, a nap. Supper is at 7:00 pm on the terrace, and the kitchen keeps a plate for late walkers.",
+  "quote": "Bring a hat and a full bottle to every walk. The tap at the gate runs cold all day.",
+  "figure": "$2,940.00",
+  "figureLabel": "Balance due March 2",
+  "cta": "Confirm your arrival time",
+  "items": [
+    { "label": "Casita for two, 6 nights", "amount": "$1,860.00" },
+    { "label": "Dawn walks, 2 guests", "amount": "$420.00" },
+    { "label": "Clay classes, 2 sessions", "amount": "$380.00" },
+    { "label": "Terrace suppers, 2 nights", "amount": "$280.00" }
+  ],
+  "total": "$2,940.00"
+}
