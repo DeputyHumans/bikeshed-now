@@ -221,7 +221,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the cafés, shops and regulars a neighbourhood bakery bakes for, reading an order sheet, a standing-order letter, a weekly menu or an invoice, on the counter or on a phone at six in the morning. In the first second they should feel a warm bakery on a cold street; in the next, that every loaf, price and delivery time is plain.
+**Purpose.** For the cafés, shops and regulars a neighbourhood bakery bakes for, reading an order sheet, a standing-order letter, a weekly menu or an invoice, on the counter or on a phone at six in the morning. It should feel like stepping into a warm bakery off a cold street, with every loaf, price and delivery time set out as plainly as the shelves.
 
 **Temperament.** Density 2, tempo 2, motion 1. A page holds a week's order without crowding; the eye moves at a walking pace, from round fat headlines down to plain, roomy text; and the only motion is a section rising into place once.
 

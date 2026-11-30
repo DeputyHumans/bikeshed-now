@@ -31,7 +31,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 ## 1. The brief
 
-**D-01 · Do · Write the Purpose first.** One short paragraph: who reads documents in this design, which kinds of documents they are (at least two), and what the reader should feel in the first second. *Why:* a design with no reader is only a palette, and every later choice needs something to be right for. *Check:* the Purpose names a reader, two document kinds and one feeling.
+**D-01 · Do · Write the Purpose first.** One short paragraph: who reads documents in this design, which kinds of documents they are (at least two), and what the reader should feel at first sight, said in a sentence of the design's own. *Why:* a design with no reader is only a palette, and every later choice needs something to be right for; a Purpose written to a formula reads as a template beside every other design's. *Check:* the Purpose names a reader, two document kinds and one feeling, and shares no sentence frame with another built-in's.
 
 **D-02 · Avoid · Describing a direction with words every design claims.** "Clean", "modern", "professional", "sleek", "minimal" and "elegant" choose nothing on their own. *Why:* they make the brief Generic before anything is drawn. *Check:* any of them in the Purpose comes with a concrete reference that narrows it ("minimal the way a railway timetable is minimal").
 
@@ -47,7 +47,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-07 · Do · Sketch three directions before choosing.** Two lines each. They must differ on at least two of: the ground (light, dark or colour), the type voice (serif, sans, mono, display) and the structure (strict grid, editorial columns, free composition). Record the two you did not take in Decisions. *Why:* the first idea is usually the Generic one; three far-apart sketches make it a choice instead of a default.
 
-**D-08 · Do · Run the twin check.** Ask whether a neighbouring brief (a different company in the same field) would have produced the same design. If yes, change one decision, usually the calling card or the type voice. *Why:* the catalogue holds many designs, and each has to be told apart from the rest. *Check:* across the catalogue, no two designs share a display and text pair, sit closer than 0.08 in OKLab on primary plus ground, or have the same calling card.
+**D-08 · Do · Run the twin check.** Ask whether a neighbouring brief (a different company in the same field) would have produced the same design. If yes, change one decision, usually the calling card or the type voice. *Why:* the catalogue holds many designs, and each has to be told apart from the rest. *Check:* across the catalogue, no two designs share a display and text pair, sit closer than 0.08 in OKLab on primary plus ground by day or by night, have bands closer than 0.05 (a cover is mostly its band, whatever its accent), or have the same calling card.
 
 **D-09 · Do · Run the blank-label check.** Cover the logo and the name on the first screen. It must still read as this design. *Why:* a design carried by its logo alone is a colour scheme. *Check:* a reviewer shown the catalogue with names and logos hidden picks this design out.
 

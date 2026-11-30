@@ -232,7 +232,7 @@ components:
 
 ## Overview
 
-**Purpose.** For home cooks reading a long recipe feature, a market report or a weekly recipe letter over a late breakfast, on a tablet propped against the bread bin or printed and splashed at the hob, and for the small food publishers who send them, with the subscription letters and invoices that go with them. In the first second it should feel like the weekend has begun: one headline three times the size of the column under it, a drop cap in ink blue, warm paper and nothing in a hurry.
+**Purpose.** For home cooks reading a long recipe feature, a market report or a weekly recipe letter over a late breakfast, on a tablet propped against the bread bin or printed and splashed at the hob, and for the small food publishers who send them, with the subscription letters and invoices that go with them. It reads as if the weekend has begun: one headline three times the size of the column under it, a drop cap in ink blue, warm paper and nothing in a hurry.
 
 **Temperament.** Density 2, tempo 2, motion 1. A page holds one feature with air around it; the eye drops hard from a headline three times the column's size to a calm, generous column, a drop cap and a wide pull quote break the long read, and a section settles into place once as it arrives.
 

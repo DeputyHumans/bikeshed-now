@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For a team reading the week's work: an agent's report, meeting notes, an update, an invoice. It downloads nothing, so it opens at once anywhere, offline, years from now. In the first second the reader should feel nothing stands between them and the words.
+**Purpose.** For a team reading the week's work: an agent's report, meeting notes, an update, an invoice. It downloads nothing, so it opens at once anywhere, offline, years from now. Nothing should stand between the reader and the words.
 
 **Temperament.** Density 2, tempo 1, motion 0. A page that holds a fair amount, even steps of size, and nothing that moves.
 

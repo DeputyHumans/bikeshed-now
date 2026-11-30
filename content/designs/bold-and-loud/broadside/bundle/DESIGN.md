@@ -232,7 +232,7 @@ components:
 
 ## Overview
 
-**Purpose.** For an arts festival and the people it wants on the riverbank: festival-goers reading the programme on a phone in a queue, the companies booked onto its stages reading their running order and their hire, passers-by reading the announcement pasted on a hoarding. In the first second they should feel the jolt of a two-ink street poster; the facts wait underneath in plain type.
+**Purpose.** For an arts festival and the people it wants on the riverbank: festival-goers reading the programme on a phone in a queue, the companies booked onto its stages reading their running order and their hire, passers-by reading the announcement pasted on a hoarding. It should hit like a two-ink street poster, with the facts waiting underneath in plain type.
 
 **Temperament.** Density 2, tempo 3, motion 1. A page holds a fair amount; the eye is moved fast, by capitals as tall as the page allows beside small, steady text; and the only motion is a block arriving once.
 

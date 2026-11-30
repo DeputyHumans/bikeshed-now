@@ -221,7 +221,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the engineers, buyers and site foremen who read a fastener maker's datasheets, delivery notes and inspection reports, at a workbench, in a site cabin or on a phone between deliveries. In the first second they should feel they are holding a proper datasheet: dense, exact, and in no doubt about which number matters.
+**Purpose.** For the engineers, buyers and site foremen who read a fastener maker's datasheets, delivery notes and inspection reports, at a workbench, in a site cabin or on a phone between deliveries. In hand it is a proper datasheet: dense, exact, and in no doubt about which number matters.
 
 **Temperament.** Density 3, tempo 2, motion 0. A page holds a full table of part numbers, sizes and torques; the eye goes from a condensed heading to the figure it came for at a steady pace; nothing moves at all.
 

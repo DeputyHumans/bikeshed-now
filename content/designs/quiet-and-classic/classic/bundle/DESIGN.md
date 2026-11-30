@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For whoever reads a CV, a cover letter or a reference, on paper or as a PDF, and decides something about its writer. In the first second they should feel a careful person sent it: a name set with weight, a fine navy rule beneath it, nothing that shouts.
+**Purpose.** For whoever reads a CV, a cover letter or a reference, on paper or as a PDF, and decides something about its writer. A careful person sent it, and it shows: a name set with weight, a fine navy rule beneath it, nothing that shouts.
 
 **Temperament.** Density 2, tempo 1, motion 0. A page that holds a career on two sheets, a slow and even rhythm with one large name, and nothing that moves.
 

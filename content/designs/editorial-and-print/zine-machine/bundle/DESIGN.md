@@ -216,7 +216,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the readers of a music fanzine made at a kitchen table, and the friends who fold and staple it: they read an issue's pages, a gig list, a tape-swap sheet, a mail-order list and the invoice for a box of back issues, in a record shop queue or on the bus home. In the first second it should feel like pulling a fresh copy off the stack: a loud orange cover, black toner, typed headings, a bit rough at the edges and easy to read all the same.
+**Purpose.** For the readers of a music fanzine made at a kitchen table, and the friends who fold and staple it: they read an issue's pages, a gig list, a tape-swap sheet, a mail-order list and the invoice for a box of back issues, in a record shop queue or on the bus home. Each one is a fresh copy pulled off the stack: a loud orange cover, black toner, typed headings, a bit rough at the edges and easy to read all the same.
 
 **Temperament.** Density 3, tempo 3, motion 0. A page crowded the way a fanzine spread is crowded, headlines that jump straight from the size of a poster to the size of a typewriter, and nothing that moves, because paper does not.
 

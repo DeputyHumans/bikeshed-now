@@ -222,7 +222,7 @@ components:
 
 ## Overview
 
-**Purpose.** For players, coaches and parents checking a Sunday football league's fixtures, table or season fees, on a phone at the touchline or pinned up in the clubhouse. In the first second they should feel the lift of walking out under the floodlights: the pitch, the board, and their number on it.
+**Purpose.** For players, coaches and parents checking a Sunday football league's fixtures, table or season fees, on a phone at the touchline or pinned up in the clubhouse. Opening one should feel like walking out under the floodlights: the pitch, the board, and their number on it.
 
 **Temperament.** Density 2, tempo 3, motion 1. A page holds a full round of fixtures or a table of twelve teams without crowding; the eye is thrown from big stencilled figures to steady small type; the only motion is a plate flipping once into place.
 

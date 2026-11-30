@@ -31,7 +31,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 ## 1. The brief
 
-**D-01 · Do · Write the Purpose first.** One short paragraph: who reads documents in this design, which kinds of documents they are (at least two), and what the reader should feel in the first second. *Why:* a design with no reader is only a palette, and every later choice needs something to be right for. *Check:* the Purpose names a reader, two document kinds and one feeling.
+**D-01 · Do · Write the Purpose first.** One short paragraph: who reads documents in this design, which kinds of documents they are (at least two), and what the reader should feel at first sight, said in a sentence of the design's own. *Why:* a design with no reader is only a palette, and every later choice needs something to be right for; a Purpose written to a formula reads as a template beside every other design's. *Check:* the Purpose names a reader, two document kinds and one feeling, and shares no sentence frame with another built-in's.
 
 **D-02 · Avoid · Describing a direction with words every design claims.** "Clean", "modern", "professional", "sleek", "minimal" and "elegant" choose nothing on their own. *Why:* they make the brief Generic before anything is drawn. *Check:* any of them in the Purpose comes with a concrete reference that narrows it ("minimal the way a railway timetable is minimal").
 

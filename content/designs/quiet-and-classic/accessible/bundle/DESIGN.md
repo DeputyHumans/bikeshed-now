@@ -206,7 +206,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the reader who has the hardest time with a page: low vision, dyslexia, a second language, an old phone in bright sun. They read public notices, course material and letters about their own care. In the first second the page should feel easy: big, clear words that hold still.
+**Purpose.** For the reader who has the hardest time with a page: low vision, dyslexia, a second language, an old phone in bright sun. They read public notices, course material and letters about their own care. The page should feel easy at once: big, clear words that hold still.
 
 **Contrast.** AAA
 

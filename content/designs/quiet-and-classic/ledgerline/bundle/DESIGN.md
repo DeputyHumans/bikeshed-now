@@ -231,7 +231,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the clients of a small bookkeeping practice and the partners who run it, reading a monthly statement, an invoice, a payroll summary or a year-end pack, on paper or as a PDF at the end of the month. In the first second they should feel the books are kept: grey-green paper ruled in faint green, figures standing in straight columns, and a red rule where the money column starts.
+**Purpose.** For the clients of a small bookkeeping practice and the partners who run it, reading a monthly statement, an invoice, a payroll summary or a year-end pack, on paper or as a PDF at the end of the month. One look says the books are kept: grey-green paper ruled in faint green, figures standing in straight columns, and a red rule where the money column starts.
 
 **Temperament.** Density 3, tempo 1, motion 0. A page that holds forty rows of figures without crowding, a slow and even rhythm with one modest title, and nothing that moves.
 

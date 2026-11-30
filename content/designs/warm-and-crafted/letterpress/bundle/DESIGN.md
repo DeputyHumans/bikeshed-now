@@ -223,7 +223,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the clients of a small hand press, reading the press's own papers about their job: a proof to approve, an estimate, a stationery order and its invoice, opened on a phone or laid on a desk beside the samples. In the first second they should feel the bite of type pressed deep into thick paper; in the next, that every line has been set with care and every figure checked.
+**Purpose.** For the clients of a small hand press, reading the press's own papers about their job: a proof to approve, an estimate, a stationery order and its invoice, opened on a phone or laid on a desk beside the samples. The bite of type pressed deep into thick paper comes first, and close behind it the sense that every line was set with care and every figure checked.
 
 **Temperament.** Density 2, tempo 1, motion 0. A page holds what a printed sheet holds and no more; the eye moves slowly down a page set to the start, from one fat title through calm book type; and nothing moves at all, because ink on paper does not.
 

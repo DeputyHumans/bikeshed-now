@@ -227,7 +227,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the shoppers, stallholders and volunteers of a Saturday farmers' market, reading a stall list, a price board, a market newsletter or a pitch invoice, often on a phone in a queue or pinned to a stall. In the first second they should feel a Saturday morning at the market, the boards out and the prices chalked up; in the next, that every price and time can be read from the aisle.
+**Purpose.** For the shoppers, stallholders and volunteers of a Saturday farmers' market, reading a stall list, a price board, a market newsletter or a pitch invoice, often on a phone in a queue or pinned to a stall. Saturday morning is the feeling, boards out and prices chalked up, and every price and time has to read from across the aisle.
 
 **Temperament.** Density 2, tempo 2, motion 1. A page holds a market's worth of stalls without crowding; the eye moves at a stroll, from big brush-lettered headlines to plain, sturdy text; and the only motion is a board set down once.
 

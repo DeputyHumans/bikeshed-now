@@ -222,7 +222,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the clients, landlords and festival bookers who open a small studio's pitch, campaign plan or invoice between thirty other emails. In the first second they should feel a jolt of fun and certainty: this studio makes things people notice, and it knows exactly what it is charging for.
+**Purpose.** For the clients, landlords and festival bookers who open a small studio's pitch, campaign plan or invoice between thirty other emails. A jolt of fun and certainty comes first: this studio makes things people notice, and it knows exactly what it is charging for.
 
 **Temperament.** Density 2, tempo 3, motion 1. A page holds a plan and a price without crowding; the eye is moved fast, by heavy black display type, flat colour blocks and hard edges; the only motion is a card dropping once into place.
 

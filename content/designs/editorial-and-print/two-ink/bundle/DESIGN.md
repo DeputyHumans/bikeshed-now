@@ -224,7 +224,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the artists, bands and venues a small two-ink print studio prints for, and the people who stop in front of what it prints: a gig poster on a wall, an art print in a frame, a stack of postcards, and the studio's price sheet, quote and invoice open on a phone. In the first second it should feel like a sheet just off the drum: loud pink, deep blue, and the slight drift between them that says it was printed, not rendered.
+**Purpose.** For the artists, bands and venues a small two-ink print studio prints for, and the people who stop in front of what it prints: a gig poster on a wall, an art print in a frame, a stack of postcards, and the studio's price sheet, quote and invoice open on a phone. A page looks just off the drum: loud pink, deep blue, and the slight drift between them that says it was printed, not rendered.
 
 **Temperament.** Density 2, tempo 3, motion 1. A page holds a moderate amount; the eye is thrown from a huge headline straight down to the reading size, with little in between; and a section settles into register once as it arrives.
 

@@ -228,7 +228,7 @@ components:
 
 ## Overview
 
-**Purpose.** For the people who ship goods by rail and plan their week around it: shippers booking slots, dispatchers and yard crews reading a timetable, a rate sheet, a service notice or an operations deck, on a phone in the yard or printed and pinned beside the gate. In the first second they should know which line they are looking at and where it goes, the way a station's line diagram tells a traveller before any word does.
+**Purpose.** For the people who ship goods by rail and plan their week around it: shippers booking slots, dispatchers and yard crews reading a timetable, a rate sheet, a service notice or an operations deck, on a phone in the yard or printed and pinned beside the gate. Before any word, they should know which line they are looking at and where it goes, the way a station's line diagram tells a traveller.
 
 **Temperament.** Density 2, tempo 2, motion 1. A page that holds a week of departures without crowding, a clear step from a large figure to the reading size, and one short settling movement as a part arrives.
 

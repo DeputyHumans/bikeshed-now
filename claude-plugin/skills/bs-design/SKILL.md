@@ -17,7 +17,7 @@ A template's `AGENTS.md` has two parts: `## Making a document from this template
 
 Before you make, change or review a design system, or build a page with no template and no design, read the design rules: `references/design-rules.md` beside this file, or https://bikeshed.now/skills/bs-design/references/design-rules.md. Each rule has an id you cite when you waive it. The core:
 
-1. Write the **Purpose** (the reader, two kinds of document, what they feel in the first second), the **Temperament** (density, tempo and motion, 1 to 3), the **Stance** (quiet, marked, bold or immersed) and one **Calling card** before choosing anything, and open the Overview with them as labelled paragraphs (`**Purpose.** …`). Pickers match a search against the Purpose, and read the Stance as the design's energy.
+1. Write the **Purpose** (the reader, two kinds of document, and what they should feel at first sight, in a sentence of your own), the **Temperament** (density, tempo and motion, 1 to 3), the **Stance** (quiet, marked, bold or immersed) and one **Calling card** before choosing anything, and open the Overview with them as labelled paragraphs (`**Purpose.** …`). Pickers match a search against the Purpose, and read the Stance as the design's energy.
 2. Sketch three directions far apart; keep one only if a neighbouring brief would not have produced it, and if it still reads as itself with the logo covered.
 3. Colour by role, built in OKLCH: tinted neutrals, one accent with a job, and no gradient between distant hues or glow without a reason.
 4. At most three type families and three weights; no face every interface already uses as the text face without a reason; body at least 16 px, lines of 50 to 75 characters.

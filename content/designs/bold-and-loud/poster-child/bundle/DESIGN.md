@@ -222,7 +222,7 @@ components:
 
 ## Overview
 
-**Purpose.** For riders, members and passers-by reading a cycling club's race posters, event programmes and start lists, on a noticeboard, a lamp post or a phone at the roadside. In the first second they should feel the punch of a good race poster: one big headline in the club's colour, the date, and the finish line underneath.
+**Purpose.** For riders, members and passers-by reading a cycling club's race posters, event programmes and start lists, on a noticeboard, a lamp post or a phone at the roadside. The punch of a good race poster is the point: one big headline in the club's colour, the date, and the finish line underneath.
 
 **Temperament.** Density 1, tempo 3, motion 1. A page holds very little and gives it room; the eye is thrown from a headline taller than anything else to small steady facts; the only motion is a block rising once into place.
 
