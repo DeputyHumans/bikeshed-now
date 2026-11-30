@@ -10,7 +10,9 @@ import { familyList } from "./vocabulary";
  * blocks are read, and only the descriptors below; everything else in the
  * file is ignored. Each rule is written out again from its parsed parts, so
  * nothing the author typed reaches a document's stylesheet except a family
- * name, a weight, a style and a range, each checked, and a font file of ours.
+ * name, a weight, a style, a range and a scale, each checked, and a font file
+ * of ours. The scale, `size-adjust`, lets a wide face set at the size its
+ * neighbours do without shrinking every token that names it.
  */
 
 export const FONT_SHEETS = ["fonts.css", "fonts/fonts.css"];
@@ -26,6 +28,8 @@ export interface ShippedFont {
   weight: string;
   style: "normal" | "italic";
   unicodeRange?: string;
+  /** `size-adjust`, a percentage from 50% to 200%. */
+  sizeAdjust?: string;
 }
 
 export interface FontProblem {
@@ -34,6 +38,7 @@ export interface FontProblem {
 }
 
 const WEIGHT = /^(?:[1-9]\d{0,2}|1000)(?:\s+(?:[1-9]\d{0,2}|1000))?$/;
+const SCALE = /^(?:[5-9]\d|1\d\d|200)(?:\.\d{1,2})?%$/;
 const RANGE = /^U\+[0-9A-Fa-f?]{1,6}(?:-[0-9A-Fa-f]{1,6})?(?:\s*,\s*U\+[0-9A-Fa-f?]{1,6}(?:-[0-9A-Fa-f]{1,6})?)*$/;
 
 export function readFontSheet(sheetPath: string, css: string, files: ReadonlySet<string>): { fonts: ShippedFont[]; problems: FontProblem[] } {
@@ -74,6 +79,7 @@ export function readFontSheet(sheetPath: string, css: string, files: ReadonlySet
     const weight = (decl.get("font-weight") ?? "400").replace(/\s+/g, " ").trim();
     const style = (decl.get("font-style") ?? "normal").trim().toLowerCase();
     const range = decl.get("unicode-range")?.trim();
+    const scale = decl.get("size-adjust")?.trim();
     const file = posix.basename(source);
     if (fonts.some((f) => f.file === file && f.source !== source)) {
       problems.push({ severity: "warning", message: `${sheetPath}: two font files are named ${file}; the second is left out.` });
@@ -87,6 +93,7 @@ export function readFontSheet(sheetPath: string, css: string, files: ReadonlySet
       weight: WEIGHT.test(weight) ? weight : "400",
       style: style === "italic" ? "italic" : "normal",
       ...(range && RANGE.test(range) ? { unicodeRange: range } : {}),
+      ...(scale && SCALE.test(scale) && parseFloat(scale) <= 200 ? { sizeAdjust: scale } : {}),
     });
   }
   return { fonts, problems };
@@ -103,6 +110,7 @@ export function fontFaceCss(fonts: readonly ShippedFont[]): string {
         `  font-style: ${f.style};`,
         "  font-display: swap;",
         ...(f.unicodeRange ? [`  unicode-range: ${f.unicodeRange};`] : []),
+        ...(f.sizeAdjust ? [`  size-adjust: ${f.sizeAdjust};`] : []),
         "}",
       ].join("\n"),
     )

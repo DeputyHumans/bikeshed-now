@@ -219,6 +219,19 @@ test("a font loaded from another site is an error; one shipped is written out fr
   assert.doesNotMatch(c.css, /fonts\.example/);
 });
 
+test("a shipped face may be scaled with size-adjust, a percentage from 50% to 200%; anything else is left out", async () => {
+  const sheet = (v) => `@font-face { font-family: "Acme Sans"; src: url("AcmeSans-Regular.woff2") format("woff2"); size-adjust: ${v}; }`;
+  const ok = await compileDesign({ source: acmeSource, files: acmeFiles({ "fonts/fonts.css": sheet("93%") }) });
+  assert.match(ok.css, /@font-face \{[^}]*size-adjust: 93%;[^}]*\}/);
+  const decimal = await compileDesign({ source: acmeSource, files: acmeFiles({ "fonts/fonts.css": sheet("92.5%") }) });
+  assert.match(decimal.css, /size-adjust: 92\.5%;/);
+  for (const bad of ["93", "0%", "49.9%", "200.1%", "250%", "calc(93%)", "1e2%", "-93%"]) {
+    const c = await compileDesign({ source: acmeSource, files: acmeFiles({ "fonts/fonts.css": sheet(bad) }) });
+    assert.doesNotMatch(c.css, /size-adjust/, bad);
+    assert.match(c.css, /@font-face \{[^}]*font-family: "Acme Sans";/, `${bad}: the face itself is still shipped`);
+  }
+});
+
 test("a family named but not shipped is a warning; shipped or installed is not", async () => {
   const named = minimal('colors:\n  primary: "#000000"\ntypography:\n  body-md:\n    fontFamily: Inter\n    fontSize: 16px');
   const missing = await compile(named);
