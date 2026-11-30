@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Clearance Sale Display, Headline and Text, renamed subsets of Bungee, Lilita One and Bai Jamjuree. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Clearance Sale Display";
+  src: url("clearance-sale-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Clearance Sale Headline";
+  src: url("clearance-sale-headline.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Clearance Sale Text";
+  src: url("clearance-sale-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Clearance Sale Text";
+  src: url("clearance-sale-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Clearance Sale Text";
+  src: url("clearance-sale-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Clearance Sale Text";
+  src: url("clearance-sale-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

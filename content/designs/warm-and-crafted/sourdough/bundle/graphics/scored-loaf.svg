@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="108 2 114 36" width="114" height="36">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sourdough's ornament, a divider: the dome of a golden loaf cut with three scores, alone. Two tones: a crust-brown outline
+       that holds 3.7:1 on flour-white paper and a golden fill that holds 5:1 on the dark-bake cover, so it reads on both. -->
+  <path d="M113 34.5C116 33 118 31 121 26C130 11.5 145 5 165 5C185 5 200 11.5 209 26C212 31 214 33 217 34.5Z" fill="#d9a35f" stroke="#b07330" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(25 0)" fill="#f6e6c4" stroke="#8c5512" stroke-width="1.1" stroke-linejoin="round">
+    <path d="M106 28C111 19 118 13.5 128 10.6C124.4 15.6 118.4 21 108.4 29.4Z"/>
+    <path d="M126 27C131 18 138 12.5 148 9.6C144.4 14.6 138.4 20 128.4 28.4Z"/>
+    <path d="M146 28C151 19 158 13.5 168 10.6C164.4 15.6 158.4 21 148.4 29.4Z"/>
+  </g>
+</svg>

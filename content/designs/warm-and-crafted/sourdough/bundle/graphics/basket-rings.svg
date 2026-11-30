@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sourdough's pattern and calling card: the coil a cane proving basket presses into a loaf, as broad, soft bands of flour white
+       at one low strength, centred on the top edge in the top-right corner of a 1600 by 1000 tile, so it hangs from the edge
+       and ends above y 110, where a cover's figure card begins. -->
+  <path d="M1510.5 4A15.75 15.75 0 0 1 1473.75 4A26.25 26.25 0 0 1 1536.75 4A36.75 36.75 0 0 1 1452.75 4A47.25 47.25 0 0 1 1557.75 4A57.75 57.75 0 0 1 1431.75 4A68.25 68.25 0 0 1 1578.75 4A78.75 78.75 0 0 1 1410.75 4A89.25 89.25 0 0 1 1599.75 4" fill="none" stroke="#fbf3e2" stroke-width="8" stroke-opacity="0.26"/>
+</svg>

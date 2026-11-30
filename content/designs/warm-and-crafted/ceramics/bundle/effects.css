@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Ceramics' effects: a celadon glaze band from a thin coat to a pool, the foot of a glazed pot in every cover's corner,
+   bare clay behind every sheet with a glaze line along its top, the glaze strip under a title on paper, faint shade from
+   north light, the tea bowl in each form, and a glaze clearing once (SPEC §25). */
+
+:root {
+  /* North light on a shelf: faint, close and in the iron-grey of the ink */
+  --shadow-1: 0 1px 2px rgb(31 38 34 / 0.06), 0 6px 16px -8px rgb(31 38 34 / 0.14);
+  --shadow-2: 0 1px 3px rgb(31 38 34 / 0.05), 0 18px 40px -20px rgb(31 38 34 / 0.22);
+  --shadow-3: 0 2px 6px rgb(31 38 34 / 0.06), 0 30px 60px -24px rgb(31 38 34 / 0.26);
+
+  /* Celadon from a thin coat at the top to the pool at the foot: one glaze's own range */
+  --gradient-brand: linear-gradient(180deg, #44756e 0%, #376960 55%, #2b544d 100%);
+  /* Cobalt, deep to mid, for a post or a second cover */
+  --gradient-accent: linear-gradient(180deg, #3a5577 0%, #2c4462 100%);
+  /* The calling card behind every sheet: celadon glaze along the top, stopping on a hard edge with a few drips over bare stoneware */
+  --gradient-surface: radial-gradient(ellipse 7px 24px at 6% 44px, #9cc2b5 0 95%, transparent 100%), radial-gradient(ellipse 9px 34px at 14% 44px, #9cc2b5 0 95%, transparent 100%), radial-gradient(ellipse 8px 28px at 90% 44px, #9cc2b5 0 95%, transparent 100%), linear-gradient(180deg, #9cc2b5 0px, #9cc2b5 44px, #e2d7c3 44px, #ddd0b9 100%);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/ceramics.svg");
+  --logo-on-primary: url("graphics/ceramics-on-primary.svg");
+  --logo-dark: url("graphics/ceramics-dark.svg");
+  /* The calling card on covers: a glaze edge over speckled clay, in the corner */
+  --pattern: url("graphics/stoneware-corner.svg");
+  /* The same edge in small, under a title on paper: a strip of celadon glaze dripping over bare, speckled clay */
+  --ornament: url("graphics/glaze-line.svg");
+
+  --motion-enter: bs-clear 600ms cubic-bezier(0.25, 1, 0.5, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* A dark clay body: a hairline a shade lighter, and lift by lightness, never a drop shadow */
+    --shadow-1: 0 0 0 1px #2f3633;
+    --shadow-2: 0 0 0 1px #2f3633;
+    --shadow-3: 0 0 0 1px #3a423d;
+    --gradient-surface: radial-gradient(ellipse 7px 24px at 6% 44px, #2f4f48 0 95%, transparent 100%), radial-gradient(ellipse 9px 34px at 14% 44px, #2f4f48 0 95%, transparent 100%), radial-gradient(ellipse 8px 28px at 90% 44px, #2f4f48 0 95%, transparent 100%), linear-gradient(180deg, #2f4f48 0px, #2f4f48 44px, #2a2622 44px, #26231f 100%);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/ceramics-dark.svg");
+    --pattern: url("graphics/stoneware-corner-dark.svg");
+    --ornament: url("graphics/glaze-line-dark.svg");
+  }
+}
+
+/* A glaze clearing in the kiln: from a soft blur to sharp, and there */
+@keyframes bs-clear {
+  from { opacity: 0; filter: blur(3px); }
+  to { opacity: 1; filter: none; }
+}

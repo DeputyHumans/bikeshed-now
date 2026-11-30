@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Clearance Sale's effects: the sunburst band of a sale sign on every cover, the same rays in two yellows behind every
+   sheet and slide, boxes ruled in black rather than shadowed, starbursts in a cover's corner, the swing tag in each form,
+   and a tag pressed on once (SPEC §25). */
+
+:root {
+  /* Print has no soft shadows: a printer boxes an offer with a black rule, and the ring is the card's only edge */
+  --shadow-1: none;
+  --shadow-2: 0 0 0 2px var(--color-on-surface);
+  --shadow-3: 0 0 0 3px var(--color-on-surface);
+
+  /* The calling card: a sale sign's sunburst, two hot reds in alternating rays from the band's top corner */
+  --gradient-brand: repeating-conic-gradient(from 0deg at 86% 0%, #f41752 0deg 6deg, #f72f64 6deg 12deg);
+  /* The same rays in two yellows, for a post or a second cover, with the black ink on them */
+  --gradient-accent: repeating-conic-gradient(from 0deg at 86% 0%, #ffdc3c 0deg 6deg, #ffd02a 6deg 12deg);
+  /* And behind every sheet and slide, so an invoice sits on the sunburst too */
+  --gradient-surface: repeating-conic-gradient(from 0deg at 90% 0%, #ffdc3c 0deg 5deg, #ffd42a 5deg 10deg);
+
+  /* Pale tag stock, so a sheet prints light with colour in its rules, band and prices */
+  --surface-raised: #fffbe3;
+  --glow: none;
+
+  --rule-weight: 2px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/clearance-sale.svg");
+  --logo-on-primary: url("graphics/clearance-sale-on-primary.svg");
+  --logo-dark: url("graphics/clearance-sale-dark.svg");
+  /* One whole starburst in black outline, kept to the top right of the tile, where a cover's corner is */
+  --pattern: url("graphics/price-bursts.svg");
+  /* No ornament: the band is the card, and a cover carries no rule under its title */
+  --ornament: none;
+
+  --motion-enter: bs-stick 280ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The warehouse with the lights off: a hairline edge, and panels lifted by lightness, never a drop shadow */
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 2px var(--color-outline);
+    /* By night the sign is a deep red, its rays still two reds, with yellow capitals */
+    --gradient-brand: repeating-conic-gradient(from 0deg at 86% 0%, #7a0b22 0deg 6deg, #86102a 6deg 12deg);
+    --gradient-accent: repeating-conic-gradient(from 0deg at 86% 0%, #1b1810 0deg 6deg, #26221a 6deg 12deg);
+    --gradient-surface: repeating-conic-gradient(from 0deg at 90% 0%, #17140b 0deg 5deg, #1c180d 5deg 10deg);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/clearance-sale-dark.svg");
+    --logo-on-primary: url("graphics/clearance-sale-on-primary-dark.svg");
+    --pattern: url("graphics/price-bursts-dark.svg");
+  }
+}
+
+/* A price tag pressed flat: from a touch larger, and there */
+@keyframes bs-stick {
+  from { opacity: 0; transform: scale(1.04); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Saturday Green Market",
+  "tagline": "Forty stalls of produce, bread and flowers in the school yard, 8 am to 1 pm.",
+  "headline": "Your pitch for the summer season",
+  "paragraph": "Your pitch is number 14, by the gate, every Saturday from May 2 to September 26. We open at 8 and you can set up from 6:30. The fee covers the pitch, a trestle table and a chalkboard; bring your own awning, and take it home each week.",
+  "quote": "Write the price big enough to read from the gate.",
+  "figure": "$1,014.00",
+  "figureLabel": "Due April 18",
+  "cta": "Pay for the pitch",
+  "items": [
+    { "label": "Pitch 14, 22 Saturdays", "amount": "$880.00" },
+    { "label": "Trestle table, 22 days", "amount": "$66.00" },
+    { "label": "Power for a till, 22 days", "amount": "$44.00" },
+    { "label": "Chalkboard sign and chalk", "amount": "$24.00" }
+  ],
+  "total": "$1,014.00"
+}

@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Five more built-in designs:** Clearance Sale in Bold and loud; Sourdough, Ceramics, Letterpress and Market Stall in Warm and crafted.
 - **Four more built-in designs:** Spec Sheet in Tech and product; Neo Brutal, Poster Child and Stadium in Bold and loud.
 - **Three more built-in designs:** Hearth in Warm and crafted; Velvet Rope and Perfumery in Luxe and fashion.
 - **Four more built-in designs:** Broadsheet and Field Notes in Editorial and print; Terminal Velocity and Blueprint in Tech and product.

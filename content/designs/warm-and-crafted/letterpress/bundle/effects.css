@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Letterpress's effects: the deep impression, every card, sheet, slide and cover pressed into the paper, with shade
+   along its top and left walls; a solid of vermilion for covers; the hand press in each form; and no motion at all,
+   because ink on paper does not move (SPEC §25). */
+
+:root {
+  /* The calling card, the deep impression: pressed into the sheet from one light above and to the left, so shade
+     falls along the top and left walls of the dip and nothing else; the same depth on a card, a sheet and a slide */
+  --shadow-1: inset 5px 5px 7px -1px rgb(28 29 32 / 0.3);
+  --shadow-2: inset 5px 5px 7px -1px rgb(28 29 32 / 0.32);
+  /* The one thing that lifts: a card laid on another sheet */
+  --shadow-3: 0 1px 2px rgb(28 29 32 / 0.08), 0 10px 24px -12px rgb(28 29 32 / 0.24);
+
+  /* A printed solid of vermilion, a little denser at its foot, pressed in like everything else: shade along its top
+     and left edges, so a cover, a title slide and a thumbnail of either carry the impression too */
+  --gradient-brand: linear-gradient(180deg, rgb(28 29 32 / 0.3) 0px, rgb(28 29 32 / 0) 18px), linear-gradient(90deg, rgb(28 29 32 / 0.22) 0px, rgb(28 29 32 / 0) 16px), linear-gradient(180deg, #d47442 0%, #d06d3d 100%);
+  /* A lighter pull of the vermilion, for a post or a second cover, with the black words printed over it, pressed in the same way */
+  --gradient-accent: linear-gradient(180deg, rgb(28 29 32 / 0.3) 0px, rgb(28 29 32 / 0) 18px), linear-gradient(90deg, rgb(28 29 32 / 0.22) 0px, rgb(28 29 32 / 0) 16px), linear-gradient(180deg, #e08656 0%, #da7d4f 100%);
+  /* A grey press bed, so a pressed sheet stands in it */
+  --gradient-surface: linear-gradient(#e4e8ec, #e4e8ec);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/letterpress.svg");
+  --logo-on-primary: url("graphics/letterpress-on-primary.svg");
+  --logo-dark: url("graphics/letterpress-dark.svg");
+  /* A printed solid is flat, and a page is opened by its heading: no pattern and no ornament */
+  --pattern: none;
+  --ornament: none;
+
+  /* Motion 0: nothing moves */
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The press room with the lamps low: the same impression, shade at the top left and a faint lit edge, no drop shadow */
+    --shadow-1: inset 5px 5px 7px -1px rgb(0 0 0 / 0.55), inset -2px -2px 4px -1px rgb(255 255 255 / 0.06);
+    --shadow-2: inset 5px 5px 7px -1px rgb(0 0 0 / 0.6), inset -2px -2px 4px -1px rgb(255 255 255 / 0.07);
+    --shadow-3: 0 0 0 1px #3b3e44;
+    /* By night the solid is a deep vermilion, with paper-white words, its top and left edges in shade */
+    --gradient-brand: linear-gradient(180deg, rgb(0 0 0 / 0.5) 0px, rgb(0 0 0 / 0) 18px), linear-gradient(90deg, rgb(0 0 0 / 0.38) 0px, rgb(0 0 0 / 0) 16px), linear-gradient(180deg, #5e2410 0%, #511e0c 100%);
+    /* By night a post is a solid of press black, with paper-white words, pressed in the same way */
+    --gradient-accent: linear-gradient(180deg, rgb(0 0 0 / 0.55) 0px, rgb(0 0 0 / 0) 18px), linear-gradient(90deg, rgb(0 0 0 / 0.45) 0px, rgb(0 0 0 / 0) 16px), linear-gradient(180deg, #2b2c31 0%, #1c1d20 100%);
+    --gradient-surface: linear-gradient(#0c1116, #0c1116);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/letterpress-dark.svg");
+    --logo-on-primary: url("graphics/letterpress-on-primary-dark.svg");
+  }
+}

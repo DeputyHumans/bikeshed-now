@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Uncle Bernard's Discount Carpets",
+  "tagline": "Rolls, remnants and runners, cut to size while you wait.",
+  "headline": "Everything on the floor must go by Sunday",
+  "paragraph": "Bernard has bought too much carpet again. Every roll in the back warehouse is marked down until Sunday, March 15, and we fit any room under 20 square yards by the Friday after. Bring your measurements, or borrow our tape at the door.",
+  "quote": "If it fits in your car, it leaves today.",
+  "figure": "$1,186.00",
+  "figureLabel": "Due on fitting day, March 20",
+  "cta": "Book the fitting",
+  "items": [
+    { "label": "Berber twist, 18 sq yd", "amount": "$612.00" },
+    { "label": "Underlay, 18 sq yd", "amount": "$234.00" },
+    { "label": "Fitting, living room and hall", "amount": "$280.00" },
+    { "label": "Door bars, 3", "amount": "$60.00" }
+  ],
+  "total": "$1,186.00"
+}

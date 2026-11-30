@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Sourdough Display and Text, renamed subsets of Bagel Fat One and Karla. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Sourdough Display";
+  src: url("sourdough-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Sourdough Text";
+  src: url("sourdough-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Sourdough Text";
+  src: url("sourdough-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

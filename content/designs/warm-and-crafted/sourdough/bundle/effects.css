@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Sourdough's effects: a crust-brown cover with a proving basket's flour coil in its corner, a rye second cover, soft shade
+   as a loaf casts it on a board, the scored loaf between sections, the floured boule in each form, and dough rising once (SPEC §25). */
+
+:root {
+  /* A loaf on a board: low, soft, tinted by the brown ink rather than grey */
+  --shadow-1: 0 1px 2px rgb(43 35 29 / 0.07), 0 3px 8px -2px rgb(43 35 29 / 0.1);
+  --shadow-2: 0 1px 3px rgb(43 35 29 / 0.06), 0 14px 30px -14px rgb(43 35 29 / 0.26);
+  --shadow-3: 0 2px 6px rgb(43 35 29 / 0.08), 0 26px 50px -20px rgb(43 35 29 / 0.3);
+
+  /* The browns of one loaf, dark bake to golden crust: one hue's own range */
+  --gradient-brand: linear-gradient(160deg, #4a2a0e 0%, #6a3d12 50%, #8c5512 100%);
+  /* Rye, deep to mid, for a second cover or a post */
+  --gradient-accent: linear-gradient(160deg, #24493b 0%, #30604f 100%);
+  /* Behind every sheet: faint flour rings from the top-right corner, so an invoice sits on the basket's coil too */
+  --gradient-surface: repeating-radial-gradient(circle at 100% 0%, #f2ede4 0 22px, #eee7dc 22px 30px);
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/sourdough.svg");
+  --logo-on-primary: url("graphics/sourdough-on-primary.svg");
+  --logo-dark: url("graphics/sourdough-dark.svg");
+  /* The calling card: one flour coil from a cane proving basket, in the top-right corner of the tile */
+  --pattern: url("graphics/basket-rings.svg");
+  /* A divider: a scored loaf alone, in a crust-brown outline and a golden fill, so it reads on paper and on the band */
+  --ornament: url("graphics/scored-loaf.svg");
+
+  --motion-enter: bs-rise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The bakery before the lights go on: a hairline edge and lift by lightness, never a drop shadow */
+    --shadow-1: 0 0 0 1px #3a3129;
+    --shadow-2: 0 0 0 1px #3a3129;
+    --shadow-3: 0 0 0 1px #4a3f35;
+    --surface-raised: var(--color-surface-variant);
+    --gradient-surface: repeating-radial-gradient(circle at 100% 0%, #28211b 0 22px, #2d251f 22px 30px);
+    --logo: url("graphics/sourdough-dark.svg");
+  }
+}
+
+/* Dough rising: up a little and a touch larger, and there */
+@keyframes bs-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}

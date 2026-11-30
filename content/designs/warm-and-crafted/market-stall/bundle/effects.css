@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Market Stall's effects: a chalkboard cover with eraser wipes and last week's chalk in its corner, chalk on a strip of
+   board under a headline, kraft paper behind a sheet, paper pinned to a board, the crate and its price card in each form, and a board
+   set down once (SPEC §25). */
+
+:root {
+  /* Paper pinned to a board: a little lift from one light above, in the board-green ink */
+  --shadow-1: 0 1px 2px rgb(32 38 33 / 0.1), 0 4px 10px -4px rgb(32 38 33 / 0.16);
+  --shadow-2: 0 1px 3px rgb(32 38 33 / 0.08), 0 12px 26px -12px rgb(32 38 33 / 0.28);
+  --shadow-3: 0 2px 6px rgb(32 38 33 / 0.1), 0 24px 48px -18px rgb(32 38 33 / 0.32);
+
+  /* A chalkboard: dark board with two lighter wipes where an eraser has passed, all one hue */
+  --gradient-brand: radial-gradient(ellipse 55% 45% at 78% 28%, #0a5c55 0%, transparent 100%), radial-gradient(ellipse 45% 40% at 30% 92%, #06544d 0%, transparent 100%), linear-gradient(165deg, #004b44 0%, #003d37 100%);
+  /* Tomato, deep to bright, for a "today only" post or a second cover */
+  --gradient-accent: linear-gradient(165deg, #86351f 0%, #9f422b 100%);
+  /* A sheet sits on kraft paper, as a list sits on a stall */
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/market-stall.svg");
+  --logo-on-primary: url("graphics/market-stall-on-primary.svg");
+  --logo-dark: url("graphics/market-stall-dark.svg");
+  /* Last week's chalk, half wiped, in the top right of the tile, where a cover's corner is */
+  --pattern: url("graphics/chalk-wipes.svg");
+  /* The calling card: a stroke of chalk on a short strip of framed board, under a headline */
+  --ornament: url("graphics/chalk-underline.svg");
+
+  --motion-enter: bs-set-down 320ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The market after dark: a hairline edge and lift by lightness, never a drop shadow */
+    --shadow-1: 0 0 0 1px #2e3635;
+    --shadow-2: 0 0 0 1px #2e3635;
+    --shadow-3: 0 0 0 1px #3c4544;
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/market-stall-dark.svg");
+  }
+}
+
+/* A board set down: a few pixels up, and there */
+@keyframes bs-set-down {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

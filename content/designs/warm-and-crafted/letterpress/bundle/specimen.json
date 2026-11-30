@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Albion Hand Press",
+  "tagline": "Stationery set by hand and printed on cotton paper, proof first.",
+  "headline": "Your letterhead and cards, set in type and ready to proof",
+  "paragraph": "Your letterhead and cards are set by hand in 10 point and printed in two inks, black for the words and vermilion for the rule, on 300 gsm cotton. We print the week after you approve the proof, and the impression is deep enough to feel with a fingertip.",
+  "quote": "Read the proof aloud. That is how a missing comma is found.",
+  "figure": "$1,095.00",
+  "figureLabel": "Due when the proof is approved",
+  "cta": "Approve the proof",
+  "items": [
+    { "label": "Letterhead, 500, two inks", "amount": "$480.00" },
+    { "label": "Business cards, 500, two inks", "amount": "$395.00" },
+    { "label": "Compliment slips, 250, one ink", "amount": "$160.00" },
+    { "label": "Hand-setting and one proof", "amount": "$60.00" }
+  ],
+  "total": "$1,095.00"
+}

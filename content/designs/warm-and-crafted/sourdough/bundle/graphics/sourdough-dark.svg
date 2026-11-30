@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sourdough's sample logo for the dark ground: a lifted crust ringed with flour. -->
+  <path d="M4.5 33C4.5 18.5 13 9 24 9C35 9 43.5 18.5 43.5 33C43.5 37.6 34.8 40.4 24 40.4C13.2 40.4 4.5 37.6 4.5 33Z" fill="#c98a3d"/>
+  
+  <g fill="none" stroke="#fbf3e2" stroke-opacity="0.8" stroke-linecap="round">
+    <ellipse cx="24" cy="21.5" rx="4.6" ry="2.2" stroke-width="1.7"/>
+    <ellipse cx="24" cy="22.2" rx="9.8" ry="4.6" stroke-width="1.7"/>
+    <ellipse cx="24" cy="23.2" rx="15.2" ry="7.4" stroke-width="1.7"/>
+  </g>
+</svg>

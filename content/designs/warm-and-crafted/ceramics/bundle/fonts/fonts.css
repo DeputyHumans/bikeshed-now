@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Ceramics Display and Text, renamed subsets of Brygada 1918 and Mulish. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Ceramics Display";
+  src: url("ceramics-display.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Ceramics Text";
+  src: url("ceramics-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Ceramics Text";
+  src: url("ceramics-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

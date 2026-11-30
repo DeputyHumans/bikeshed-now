@@ -75,6 +75,17 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Poster Child | Bikeshed Poster Child Text (roman, italic; 400, 700) | Asap Condensed, version 3.001 | © 2018 The Asap Project Authors | none |
 | Stadium | Bikeshed Stadium Display (400) | Saira Stencil One, version 1.004 | © 2019 The Saira Stencil Project Authors | none |
 | Stadium | Bikeshed Stadium Text (roman, italic; 400–700) | Saira, version 1.101 | © 2020 The Saira Project Authors | none |
+| Clearance Sale | Bikeshed Clearance Sale Display (400) | Bungee, version 2.000 | © 2023 The Bungee Project Authors | none |
+| Clearance Sale | Bikeshed Clearance Sale Headline (400) | Lilita One, version 1.002 | © 2011 Juan Montoreano | "Lilita" |
+| Clearance Sale | Bikeshed Clearance Sale Text (roman, italic; 400, 700) | Bai Jamjuree, version 1.000 | © 2018 Bai Jamjuree | none |
+| Sourdough | Bikeshed Sourdough Display (400) | Bagel Fat One, version 1.000 | © 2022 The Bagel Fat Project Authors | none |
+| Sourdough | Bikeshed Sourdough Text (roman, italic; 400–700) | Karla, version 2.004 | © 2019 The Karla Project Authors | none |
+| Ceramics | Bikeshed Ceramics Display (400–700) | Brygada 1918, version 3.006 | © 2020 The Brygada 1918 Project Authors | none |
+| Ceramics | Bikeshed Ceramics Text (roman, italic; 400–700) | Mulish, version 3.603 | © 2016 The Mulish Project Authors | none |
+| Letterpress | Bikeshed Letterpress Display (400) | Abril Fatface, version 1.001 | © 2011 TypeTogether | "Abril" and "Abril Fatface" |
+| Letterpress | Bikeshed Letterpress Text (roman, italic; 400–700) | Crimson Pro, version 1.003 | © 2018 The Crimson Pro Project Authors | none |
+| Market Stall | Bikeshed Market Stall Display (400) | Caveat Brush, version 1.096 | © 2015 Google Inc. All Rights Reserved | none |
+| Market Stall | Bikeshed Market Stall Text (roman, italic; 400–700) | Cabin, version 3.001 | © 2018 The Cabin Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

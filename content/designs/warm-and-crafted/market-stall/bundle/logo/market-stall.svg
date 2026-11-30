@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Market Stall's sample logo: a kraft-wood crate heaped with tomatoes and squash, and a small chalkboard price card on a stake.
+       No letters, so it never contradicts a document's own name. Drawn for butcher paper and kraft. -->
+  <path d="M35 27V12" stroke="#7d5a33" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="26.5" y="3" width="17" height="11" rx="1.5" fill="#1c5154" stroke="#a97f4f" stroke-width="1.8"/>
+  <path d="M29.6 9.2C30.8 7.4 32 10.6 33.2 8.8C34.4 7 35.6 10.2 37 8.6M29.4 11.8H39.6" fill="none" stroke="#f6f2e8" stroke-width="1.3" stroke-linecap="round"/>
+  <circle cx="11.5" cy="25" r="6.6" fill="#c4502f"/>
+  <circle cx="23" cy="23.6" r="7.2" fill="#d29a2a"/>
+  <circle cx="35.6" cy="25.4" r="6.4" fill="#a63c24"/>
+  <circle cx="17.4" cy="27.6" r="5.6" fill="#a63c24"/>
+  <circle cx="29.4" cy="28" r="5.8" fill="#c4502f"/>
+  <path d="M4 29.5H44V43.5Q44 45 42.5 45H5.5Q4 45 4 43.5Z" fill="#b8895a"/>
+  <path d="M4 34.4H44M4 39.6H44" stroke="#7d5a33" stroke-width="1.6"/>
+</svg>

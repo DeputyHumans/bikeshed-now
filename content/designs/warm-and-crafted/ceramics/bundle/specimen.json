@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Kiln & Kettle Studio",
+  "tagline": "Wheel-thrown stoneware, commissions and a Thursday evening class.",
+  "headline": "Your commission: twelve celadon tea bowls",
+  "paragraph": "We throw the bowls in the week of May 4, let them dry slowly for two weeks, and fire them twice. Celadon is fussy about the kiln, so expect the green to differ a little from bowl to bowl. They are ready to collect on June 12, each wrapped in paper.",
+  "quote": "Each bowl is a little different. That is the glaze, not a fault.",
+  "figure": "$1,140.00",
+  "figureLabel": "Balance due June 12",
+  "cta": "Pay the balance",
+  "items": [
+    { "label": "Tea bowls, 12 at $78.00", "amount": "$936.00" },
+    { "label": "Celadon glaze and two firings", "amount": "$144.00" },
+    { "label": "Studio visit to choose the clay", "amount": "$36.00" },
+    { "label": "Paper wrapping and a box", "amount": "$24.00" }
+  ],
+  "total": "$1,140.00"
+}

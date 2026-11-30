@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Harbor & Pine Bakery",
+  "tagline": "Sourdough and rye from a wood-fired oven, open from 7 am, Tuesday to Sunday.",
+  "headline": "Your standing order for the café, from April 1",
+  "paragraph": "We bake your order overnight and deliver by 6:30 am, Tuesday to Sunday. The price below covers four weeks: 12 country loaves and 6 rye each morning, with the seeded batch on Saturdays. Tell us by 2 pm if you need more for the next morning.",
+  "quote": "Rye keeps better on its second day. Slice it thin.",
+  "figure": "$2,016.00",
+  "figureLabel": "Due April 28",
+  "cta": "Confirm the standing order",
+  "items": [
+    { "label": "Country loaves, 288", "amount": "$1,296.00" },
+    { "label": "Rye loaves, 144", "amount": "$576.00" },
+    { "label": "Seeded batch, 4 Saturdays", "amount": "$96.00" },
+    { "label": "Delivery, 24 mornings", "amount": "$48.00" }
+  ],
+  "total": "$2,016.00"
+}
