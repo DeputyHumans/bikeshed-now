@@ -1,6 +1,6 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -273,7 +273,8 @@
+@@ -476,7 +476,8 @@
   * the race on demand, so `wiring.test.js` pins that every new-document write
   * uses this.
   */

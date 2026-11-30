@@ -484,6 +484,14 @@ scenario("A14.1 the workspace lists Recently updated first (by the current versi
   await u.page.getByRole("button", { name: /^Name/ }).click();
   assert.equal(await sort.inputValue(), "name", "the Name header picks the Name sort");
   assert.deepEqual(await rowOrder(), [ids.A, ids.B, ids.C], "List: by title");
+  // A reload takes the account's choices over this browser's copy of them
+  // (ADR 0041: the copy is a cache, the account's answer replaces it), so the
+  // writes of List and Name must have landed first: reloaded while one is in
+  // flight, the page rightly shows the Recently updated the account still holds.
+  await eventually(async () => {
+    const view = (await readDoc(target, `users/${O.uid}`))?.view;
+    return view?.sort === "name" && view?.layout?.folders === "list" ? view : false;
+  }, { timeout: PAGE_LOAD_MS, interval: 250, message: "the account holds the List layout and the Name sort before the reload" });
   await u.page.reload();
   await u.page.getByRole("table", { name: "Documents" }).waitFor({ timeout: PAGE_LOAD_MS });
   await eventually(async () => (await rowOrder()).length === 3, { timeout: PAGE_LOAD_MS, message: "the list after a reload draws all three rows" });

@@ -194,6 +194,17 @@ const grant = (ctx, owner, docId, account, role) => share(target, { owner, doc: 
 const docRecord = (docId) => readDoc(target, `docs/${docId}`);
 const versionRecord = (docId, v) => readDoc(target, `docs/${docId}/versions/${v}`);
 
+/**
+ * A version record once the version trigger has counted it. The trigger
+ * writes `words` onto the version a moment after it is minted
+ * (functions/src/lib/latest.ts refreshLatest), once and never again, so a
+ * snapshot taken before that write differs from every later one by it alone.
+ */
+const countedVersion = (docId, v) => eventually(async () => {
+  const record = await versionRecord(docId, v);
+  return typeof record?.words === "number" ? record : false;
+}, { timeout: FRAME_MS, interval: 250, message: `the version trigger counted the words of ${docId}/${v}` });
+
 scenario("A12.8 a failed postcommit projection refresh still returns 200 for the durable draft and serves its exact bytes", {
   tiers: ["local"], needs: ["admin-emulator", "logs", "patch:a12-projection-unavailable"], timeoutMs: 180_000, ...STALLS,
 }, async (ctx) => {
@@ -1200,7 +1211,9 @@ scenario("A12.6 (racing a commit) a POST /draft on the base a concurrent commit 
     const title = `A12.6 race ${tag()}`;
     const docId = await publishDoc(ctx, owner, { title, name: "a126-race" });
     await owner.http.postJson("/draft", { docId, baseVersion: "v1", html: docHtml(title, 2) }, { expect: 200 });
-    const beforeVersion = plain(await versionRecord(docId, "v1"));
+    // After the trigger's word count, which would otherwise land between this
+    // snapshot and the refused commit's and read as a change to v1.
+    const beforeVersion = plain(await countedVersion(docId, "v1"));
     const beforeBytes = await versionObject(docId, "v1", "index.html");
     const lateHtml = docHtml(title, 2, " A late autosave.") + padding(RACE_PAD_BYTES);
     const ms = {};
@@ -1449,9 +1462,20 @@ scenario("A12.7 (public projection) withdrawing the current version of a public 
 
     ctx.step("delete-version withdraws v2");
     const run = await deleteVersion(ctx, ["--doc", docId, "--project", target.projectId, "--yes", "--account", ownerEmail, "--version", "v2"], "real run");
-    precondition(run.code === 0 && (await docRecord(docId)).currentVersion === "v1", `the withdrawal ran: exit ${run.code} ${scrub(run.stderr).slice(0, 300)}`);
-    const current = await docRecord(docId);
+    // Read at once. Deleting versions/v2 fires the version trigger, which
+    // re-projects public/{docId} from the record a moment later (triggers.ts
+    // recordVersionEvent → refreshLatest → syncPublicProjection), so a later
+    // read cannot tell the withdrawal's own repoint from that repair, and the
+    // window between them is one in which a public reader is sent to v2.
     const publicAfter = await readDoc(target, `public/${docId}`);
+    const current = await docRecord(docId);
+    precondition(run.code === 0 && current?.currentVersion === "v1", `the withdrawal ran: exit ${run.code} ${scrub(run.stderr).slice(0, 300)}`);
+    ctx.ev.json("public-after-withdrawal", { publicAfter, record: { currentVersion: current.currentVersion, liveEpoch: current.liveEpoch } });
+    assert.deepEqual(
+      { currentVersion: publicAfter?.currentVersion ?? null, liveEpoch: publicAfter?.liveEpoch ?? null },
+      { currentVersion: "v1", liveEpoch: current.liveEpoch },
+      "public/{docId} follows the repoint as the withdrawal leaves it, before the version trigger can repair it: the version that remains, and its new live epoch for public readers",
+    );
 
     ctx.step("an anonymous reader opens /d/<doc>, which resolves the version from public/{docId} (useDocument.ts resolveReader)");
     const anon = await reader(ctx, "anonymous");
@@ -1462,9 +1486,8 @@ scenario("A12.7 (public projection) withdrawing the current version of a public 
     const observed = { projection, frameVersion: srcVersion(src, docId), contentStatus };
     ctx.ev.json("anonymous", { src, ...observed });
     ctx.step(`observed ${JSON.stringify(observed)}`);
-    assert.deepEqual(observed, { projection: "v1", frameVersion: "v1", contentStatus: 200 }, "public/{docId} follows the repoint, and the anonymous reader loads v1");
+    assert.deepEqual(observed, { projection: "v1", frameVersion: "v1", contentStatus: 200 }, "the anonymous reader loads v1, which public/{docId} still names");
     assert.notEqual(current.liveEpoch, row.liveEpoch ?? "initial", "public withdrawal retires the previous live epoch");
-    assert.equal(publicAfter?.liveEpoch, current.liveEpoch, "public readers receive the repointed live epoch");
   } finally {
     await setVisibility(target, { owner, doc: docId, visibility: "private", timeoutMs: HTTP_MS }).catch(() => undefined);
   }

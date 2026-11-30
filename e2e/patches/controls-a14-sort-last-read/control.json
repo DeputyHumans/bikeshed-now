@@ -6,6 +6,6 @@
     "case": "A14.1 the workspace lists Recently updated first (by the current version's publish, which a rename does not move), a sort with nothing to sort on keeps the query's createdAt desc, Name sorts by title, and searching narrows the cards with no network request and reaches into folders"
   },
   "expect": {
-    "message": "Recently read uses distinct last-read times"
+    "message": "Last read by anyone uses distinct last-read times"
   }
 }

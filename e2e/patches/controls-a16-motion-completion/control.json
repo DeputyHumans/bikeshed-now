@@ -1,6 +1,6 @@
 {
   "oracle": "navigator follows settled animated slides",
-  "what": "controls-a16-motion-completion",
+  "what": "useDeck no longer measures a stacked deck when its motion ends (transitionend, animationend and their cancels), and the aim a move it drove sets is spent at once (since 3b3beac5 it alone hid the first): with both gone, the rail reads the slide still fading out and stays there",
   "target": {
     "spec": "e2e/specs/functional/a16-decks.spec.mjs",
     "case": "A16.2b on the animated deck, trusted (stacked), four ArrowRight presses on the parent show slides 2 to 5 and the rail marks each",

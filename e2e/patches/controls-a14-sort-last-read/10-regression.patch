@@ -1,6 +1,6 @@
 --- a/app/src/workspace/tree.ts
 +++ b/app/src/workspace/tree.ts
-@@ -161,7 +161,7 @@
+@@ -212,7 +212,7 @@
        return list.sort((a, b) => (b.stats?.views ?? 0) - (a.stats?.views ?? 0));
      case "lastViewed":
        return list.sort(

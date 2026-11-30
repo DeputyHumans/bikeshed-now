@@ -1,0 +1,11 @@
+--- a/app/src/viewer/useSharedDocument.ts
++++ b/app/src/viewer/useSharedDocument.ts
+@@ -60,7 +60,7 @@
+ 
+   useEffect(() => {
+     if (!editing || !doc?.body || !enabled) {
+-      setState("off");
++      setState(editing && doc?.body ? "shared" : "off"); // Control: an editor that shares nothing live is still labelled Shared.
+       setError(null);
+       return;
+     }

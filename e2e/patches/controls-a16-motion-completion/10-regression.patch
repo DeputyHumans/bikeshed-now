@@ -1,7 +1,12 @@
 --- a/app/src/viewer/useDeck.ts
 +++ b/app/src/viewer/useDeck.ts
-@@ -186,3 +186,3 @@
+@@ -300,3 +300,3 @@
      const motionEvents = ["transitionend", "transitioncancel", "animationend", "animationcancel"];
 -    if (stacked) for (const event of motionEvents) doc.addEventListener(event, measure, true);
 +    // Control: observe attributes only, never final computed motion state.
      const observer = stacked && doc.body ? new view.MutationObserver(measure) : null;
+@@ -363,3 +363,3 @@
+           if (pressArrows(doc, view, locate(), slide.index)) {
+-            aim.current = { index: slide.index, until: Date.now() + AIM_MS };
++            aim.current = { index: slide.index, until: Date.now() - AIM_MS }; // Control: an aim already spent, so a mutation mid-move reads the slide still fading out.
+             setCurrent(slide.index);

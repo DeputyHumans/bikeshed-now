@@ -20,9 +20,10 @@
  *       publisher sent, whose hash is the version's contentHash (REHASH, I7);
  *       the Storage objects under the id belong to those N documents only;
  *       on a stack with the Storage shim, every object of each document's
- *       v1 reached Storage as a create-only write that Storage judged and
- *       stored (SPEC §4 "a new document's bytes are written only where no
- *       object exists yet"; judgeCreateOnly).
+ *       v1 (its claim and the stored files its record lists) reached Storage
+ *       as a create-only write that Storage judged and stored (SPEC §4 "a
+ *       new document's bytes are written only where no object exists yet";
+ *       judgeCreateOnly).
  *         race (SYNC-T; needs storage-preconditions, see below), serial
  *         positive control (the same publishes one after another: every
  *         one after the first finds the id's record and is suffixed, SPEC §4
@@ -110,8 +111,9 @@
  * (functionWorkers). Production resolves all three at once.
  *
  * STORAGE PRECONDITIONS. C17a and the one-click forks rest on Storage
- * refusing a second create-only write (functions/src/lib/publish.ts:276,
- * CREATE_ONLY = ifGenerationMatch: 0, used by placeNewDocument and fork.ts).
+ * refusing a second create-only write (functions/src/lib/publish.ts
+ * CREATE_ONLY = ifGenerationMatch: 0, on the claim placeNewDocument's and
+ * fork.ts's creates write first).
  * Both declare `needs: ["storage-preconditions"]`: only a Storage that the
  * stack's readiness probe saw refuse a second create-only write and copy
  * gives that capability (lib/storage-preconditions.mjs).
@@ -209,7 +211,7 @@ import { idToken, openSessions } from "../../lib/session.mjs";
 import { docIdFor, ledgerDoc, publish } from "../../lib/seed.mjs";
 import { setVisibility } from "../../lib/grant.mjs";
 import { grantEditors } from "../../lib/live.mjs";
-import { adminFor, closeAdmin, listObjects, queryCollection, readCollection, readDoc } from "../../lib/admin.mjs";
+import { adminFor, closeAdmin, listObjects, queryCollection, readCollection, readDoc, versionObjects } from "../../lib/admin.mjs";
 import { mailbox, MAIL_SETTLE_MS } from "../../lib/mail/reader.mjs";
 import { gates, requireHeld } from "../../lib/gates.mjs";
 import { requireConclusive, syncHttp } from "../../lib/sync.mjs";
@@ -639,26 +641,40 @@ async function shimSince(ctx, mark, label, { ids, base = null }) {
 
 /**
  * SPEC §4 "a new document's bytes are written only where no object exists
- * yet": every object of each new document's v1 reached Storage as a
- * create-only write (an upload or a copy with ifGenerationMatch=0) that the
- * shim judged and stored. A write sent without the precondition is never
- * judged, so it leaves no decision, and its object is named here. Only where
- * the shim is (`view` null elsewhere: not checked, as shimMark said).
+ * yet": each new document's claim (docs/<id>/claim, the write that tells two
+ * creates of one id apart: publish.ts claimDocument) and every stored file
+ * its v1 lists (docs/<id>/blobs/<sha256>, ADR 0036; lib/admin.mjs
+ * versionObjects) reached Storage as a create-only write (an upload or a copy
+ * with ifGenerationMatch=0) that the shim judged and stored. A write sent
+ * without the precondition is never judged, so it leaves no decision, and its
+ * object is named here. Only where the shim is (`view` null elsewhere: not
+ * checked, as shimMark said).
  */
 async function judgeCreateOnly(view, ids, label) {
   if (!view) return;
   const bad = [];
   let total = 0;
   for (const id of ids) {
-    const objects = await listObjects(target, `docs/${id}/v1/`);
-    if (objects.length === 0) bad.push(`docs/${id}/v1/ (no object at all)`);
-    total += objects.length;
-    for (const name of objects) {
+    const record = await readDoc(target, `docs/${id}/versions/v1`);
+    if (!record) {
+      bad.push(`docs/${id}/versions/v1 (no version record)`);
+      continue;
+    }
+    const files = await versionObjects(target, id, "v1", record);
+    if (files.length === 0) bad.push(`docs/${id}/versions/v1 (lists no file)`);
+    const stored = new Set(await listObjects(target, `docs/${id}/`));
+    const names = [`docs/${id}/claim`, ...new Set(files.map((f) => f.key))];
+    total += names.length;
+    for (const name of names) {
+      if (!stored.has(name)) {
+        bad.push(`${name} (not stored)`);
+        continue;
+      }
       const ok = view.decisions.some((d) => d.name === name && d.decision === "forward" && d.ifGenerationMatch === "0" && d.status === 200 && ["upload", "rewrite", "copy"].includes(d.kind));
       if (!ok) bad.push(name);
     }
   }
-  assert.ok(bad.length === 0, `${label}: every object of each new document's v1 reached Storage create-only (ifGenerationMatch=0), judged and stored by Storage (SPEC §4: "a new document's bytes are written only where no object exists yet") — of ${total} object(s) under ${ids.length} document(s), not: ${brief(bad, 400)}`);
+  assert.ok(bad.length === 0, `${label}: every object of each new document's v1 reached Storage create-only (ifGenerationMatch=0), its claim and its stored files, judged and stored by Storage (SPEC §4: "a new document's bytes are written only where no object exists yet") — of ${total} object(s) under ${ids.length} document(s), not: ${brief(bad, 400)}`);
 }
 
 /** What the measurement keeps of shimSince's view: null where there is no shim. */

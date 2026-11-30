@@ -1,6 +1,6 @@
 {
   "oracle": "an unlisted open-editing link holder is not shown as Shared unless merged live (A11.8, suspect S24)",
-  "what": "Label an isolated editor Shared while it receives no member keystrokes",
+  "what": "Label an isolated editor Shared while it receives no member keystrokes: useSharedDocument reports \"shared\" for an editor that may not share live (the link holder), instead of \"off\". The earlier plant, letting the link holder join the live log, no longer reaches the label: the rules refuse the join, and the editor then stops with \"Live editing could not start\" rather than pretend",
   "target": {
     "spec": "e2e/specs/functional/a11-live.spec.mjs",
     "case": "A11.8 an unlisted open-editing link holder in the editor is not shown as Shared, or receives a member's probe keystroke within 2 s"

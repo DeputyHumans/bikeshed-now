@@ -121,6 +121,20 @@ function noPageErrors(users) {
 }
 
 /**
+ * Every JS file the stack's build emitted, as the paths Hosting serves them
+ * at: the scripts index.html names and every chunk under app/dist/assets. A
+ * constant can live in a shared chunk rather than the entry (the measurement
+ * id sits in the one outboundLinks shares), so reading only index.html's
+ * scripts misses it. Without a local tree only index.html's scripts are known.
+ */
+function emittedScripts(indexHtml) {
+  const named = [...indexHtml.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+  const assets = target.stack?.treeDir ? join(target.stack.treeDir, "app", "dist", "assets") : null;
+  const chunks = assets && existsSync(assets) ? readdirSync(assets).filter((f) => f.endsWith(".js")).sort().map((f) => `/assets/${f}`) : [];
+  return { named, all: [...new Set([...named, ...chunks])] };
+}
+
+/**
  * A signed-in visitor who already declined analytics (`consent: "denied"`): on
  * a deployment with analytics (production, or the a19-analytics-live stack)
  * the consent banner otherwise lies over the bottom of every page and takes
@@ -356,10 +370,12 @@ scenario("A19.2 with a measurement id built in but running under emulators, ther
   ctx.step("the served bundle carries the dummy id, so what follows is the emulator guard, not a missing id");
   const http = ctx.http({ actor: "bundle" });
   const index = await http.get("/", { expect: 200 });
-  const scripts = [...index.text.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
-  let carried = false;
-  for (const src of scripts) if ((await http.get(src, { expect: 200 })).text.includes(id)) carried = true;
-  precondition(carried, `the bundle carries the dummy id (looked in ${scripts.join(", ")})`);
+  const { named, all: scripts } = emittedScripts(index.text);
+  precondition(scripts.length > named.length, `the stack's tree lists the build's chunks beside index.html's ${named.join(", ")}`);
+  const carriers = [];
+  for (const src of scripts) if ((await http.get(src, { expect: 200 })).text.includes(id)) carriers.push(src);
+  ctx.ev.json("bundle", { scripts, carriers });
+  precondition(carriers.length > 0, `the bundle carries the dummy id (looked in ${scripts.length} scripts: ${scripts.join(", ")})`);
 
   const u = await ctx.users.user({ name: "visitor" });
   const seen = await u.fulfilAnalytics();
@@ -608,7 +624,7 @@ scenario("A19.3 the deployment default marking (VITE_EXPORT_MARK_*) seeds a new 
   // the deployment label at all (a constant nothing imports is tree-shaken).
   const http = ctx.http({ actor: "bundle" });
   const index = await http.get("/", { expect: 200 });
-  const scripts = [...index.text.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+  const { all: scripts } = emittedScripts(index.text);
   let inBundle = false;
   for (const src of scripts) if ((await http.get(src, { expect: 200 })).text.includes(deployment.label)) inBundle = true;
   ctx.ev.json("bundle", { scripts, deploymentLabelInBundle: inBundle });
