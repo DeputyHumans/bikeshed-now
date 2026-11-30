@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" width="48" height="32" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Bureaucracy Deluxe's sample logo: a filing-cabinet drawer front seen head-on, in carbon ink, its pressed face edged
+       a little in from the rim, a small steel card holder round a blank white card near the top, and a wide steel cup pull
+       across its middle: the pull's flange and the half-round cup that hangs from it. No letters, so it never contradicts
+       a document's own name. For a light page. -->
+  <rect x="4" y="3" width="40" height="26" fill="#2f2b78"/>
+  <path d="M6.5 5.5H41.5V26.5H6.5Z" fill="none" stroke="#c9c5e0" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="18" y="8" width="12" height="5.5" fill="#c9c5e0"/>
+  <rect x="19.5" y="9.5" width="9" height="2.5" fill="#ffffff"/>
+  <path d="M14 16.5H34V18.5H31.5C31.5 20.6 28.4 21.9 24 21.9C19.6 21.9 16.5 20.6 16.5 18.5H14Z" fill="#c9c5e0"/>
+</svg>

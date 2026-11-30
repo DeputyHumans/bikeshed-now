@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Concierge's effects: the front desk's brass. A plate of brushed brass on every cover with the lift's floor dial
+   engraved in its top right corner, and the desk under every sheet and slide with a brass rail along its top and a
+   brass kick plate along its foot. By night the cover is navy lacquer, the dial is drawn in brass and a brass plate
+   runs along its foot. Shadows from one light above by day, hairlines by night, no ornament and no motion (SPEC §25). */
+
+:root {
+  /* One light from the chandelier above, in navy ink at low opacity, never coloured */
+  --shadow-1: 0 1px 2px rgb(20 26 45 / 0.08), 0 3px 8px -3px rgb(20 26 45 / 0.12);
+  --shadow-2: 0 1px 2px rgb(20 26 45 / 0.08), 0 14px 32px -14px rgb(20 26 45 / 0.28);
+  --shadow-3: 0 2px 4px rgb(20 26 45 / 0.08), 0 26px 52px -22px rgb(20 26 45 / 0.32);
+
+  /* The calling card: a plate of brushed brass, fine streaks across it and one soft sheen. Every stop is brass's own
+     range, and the streaks barely darken it, so the navy type keeps 4.5:1 everywhere. */
+  --gradient-brand:
+    linear-gradient(104deg, rgb(255 240 200 / 0) 16%, rgb(255 240 200 / 0.2) 40%, rgb(255 240 200 / 0) 62%),
+    repeating-linear-gradient(180deg, rgb(255 238 196 / 0) 0 2px, rgb(255 238 196 / 0.09) 2px 3px, rgb(255 238 196 / 0) 3px 7px, rgb(255 238 196 / 0.05) 7px 8px, rgb(255 238 196 / 0) 8px 11px),
+    repeating-linear-gradient(180deg, rgb(110 82 28 / 0) 0 4px, rgb(110 82 28 / 0.07) 4px 5px, rgb(110 82 28 / 0) 5px 13px, rgb(110 82 28 / 0.05) 13px 14px, rgb(110 82 28 / 0) 14px 17px),
+    linear-gradient(180deg, #b39350 0%, #a9873e 52%, #a5843c 100%);
+  /* A social post: the same plate, its sheen toward the far side */
+  --gradient-accent:
+    linear-gradient(104deg, rgb(255 240 200 / 0) 44%, rgb(255 240 200 / 0.2) 70%, rgb(255 240 200 / 0) 92%),
+    repeating-linear-gradient(180deg, rgb(255 238 196 / 0) 0 2px, rgb(255 238 196 / 0.09) 2px 3px, rgb(255 238 196 / 0) 3px 7px, rgb(255 238 196 / 0.05) 7px 8px, rgb(255 238 196 / 0) 8px 11px),
+    repeating-linear-gradient(180deg, rgb(110 82 28 / 0) 0 4px, rgb(110 82 28 / 0.07) 4px 5px, rgb(110 82 28 / 0) 5px 13px, rgb(110 82 28 / 0.05) 13px 14px, rgb(110 82 28 / 0) 14px 17px),
+    linear-gradient(180deg, #b39350 0%, #a9873e 52%, #a5843c 100%);
+  /* The desk under every sheet and slide: the front desk itself. A round brass rail 26 px deep runs along its top, the
+     counter's edge, lit from above and casting a soft shade on the desk; along its foot a brushed brass kick plate 132 px
+     deep with a darker top edge. The third layer paints the desk, and the plate's edge, over everything above the plate,
+     so the streaks stay on the brass. */
+  --gradient-surface:
+    linear-gradient(180deg, #7d6128 0, #dcc07b 4px, #c4a45d 9px, #a9873e 17px, #8a6b2e 23px, #5e4a1f 26px, transparent 26px),
+    linear-gradient(180deg, transparent 0 26px, rgb(20 26 45 / 0.14) 26px, rgb(20 26 45 / 0) 36px),
+    linear-gradient(0deg, transparent 0 129px, #7a5e26 129px 132px, var(--color-surface-variant) 132px),
+    repeating-linear-gradient(180deg, #a98943 0 3px, #b89852 3px 4px, #a68640 4px 9px);
+
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --logo: url("logo/concierge.svg");
+  --logo-dark: url("graphics/concierge-dark.svg");
+  --logo-on-primary: url("graphics/concierge-on-primary.svg");
+  /* The lift's floor dial, engraved in the top right corner of a cover, clear of every word */
+  --pattern: url("graphics/floor-dial.svg");
+  /* No ornament: a heading carries nothing under it */
+  --ornament: none;
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a panel is a step lighter than the navy page, with a hairline of cream */
+    --shadow-1: 0 0 0 1px rgb(239 230 207 / 0.07);
+    --shadow-2: 0 0 0 1px rgb(239 230 207 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(239 230 207 / 0.14);
+
+    /* The night cover: navy lacquer, and along its foot a plate of brushed brass under a dark edge */
+    --gradient-brand:
+      linear-gradient(0deg, transparent 0 3.2%, #2a2414 3.2% 3.6%, #142451 3.6%, #172856 55%, #1c2e5f 100%),
+      repeating-linear-gradient(180deg, rgb(255 238 196 / 0) 0 2px, rgb(255 238 196 / 0.09) 2px 3px, rgb(255 238 196 / 0) 3px 7px, rgb(255 238 196 / 0.05) 7px 8px, rgb(255 238 196 / 0) 8px 11px),
+      linear-gradient(0deg, #8c6e31 0, #b09049 3.2%);
+    --gradient-accent:
+      linear-gradient(0deg, transparent 0 3.2%, #2a2414 3.2% 3.6%, #142451 3.6%, #172856 45%, #1d3062 100%),
+      repeating-linear-gradient(180deg, rgb(255 238 196 / 0) 0 2px, rgb(255 238 196 / 0.09) 2px 3px, rgb(255 238 196 / 0) 3px 7px, rgb(255 238 196 / 0.05) 7px 8px, rgb(255 238 196 / 0) 8px 11px),
+      linear-gradient(0deg, #8c6e31 0, #b09049 3.2%);
+    /* The desk is the navy page, and its rail and kick plate are brass with the lights down */
+    --gradient-surface:
+      linear-gradient(180deg, #3e3119 0, #a68b55 4px, #8c7240 9px, #735d32 17px, #594726 23px, #3a2e17 26px, transparent 26px),
+      linear-gradient(180deg, transparent 0 26px, rgb(4 7 16 / 0.4) 26px, rgb(4 7 16 / 0) 36px),
+      linear-gradient(0deg, transparent 0 129px, #2a2414 129px 132px, var(--color-surface) 132px),
+      repeating-linear-gradient(180deg, #5a4822 0 3px, #66532b 3px 4px, #574620 4px 9px);
+
+    --surface-raised: var(--color-surface-variant);
+
+    --logo: url("graphics/concierge-dark.svg");
+    --logo-on-primary: url("graphics/concierge-dark.svg");
+    --pattern: url("graphics/floor-dial-dark.svg");
+  }
+}

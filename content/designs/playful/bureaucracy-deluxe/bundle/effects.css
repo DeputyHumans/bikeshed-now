@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Bureaucracy Deluxe's effects: a carbon-copy cover with the satin of a fresh carbon sheet, a rubber stamp pressed in red
+   across every cover's top-right corner, the carbon itself as the desk under every sheet and slide with the same stamp
+   pressed once in its top-right corner, plain paper shadows by day and none by night, and one sheet set down on the pile
+   (SPEC §25). */
+
+:root {
+  /* A sheet of form paper on the carbon, lit from one light above, in carbon ink and never coloured */
+  --shadow-1: 0 1px 2px rgb(20 18 42 / 0.1);
+  --shadow-2: 0 1px 2px rgb(20 18 42 / 0.2), 0 12px 28px -14px rgb(20 18 42 / 0.5);
+  --shadow-3: 0 2px 4px rgb(20 18 42 / 0.2), 0 24px 48px -20px rgb(20 18 42 / 0.55);
+
+  /* The cover is a carbon copy: blue-violet, with the satin sheen a fresh carbon sheet has along its top */
+  --gradient-brand:
+    linear-gradient(176deg, rgb(255 255 255 / 0.08) 0%, rgb(255 255 255 / 0) 34%),
+    linear-gradient(160deg, #5853ad 0%, #544fa9 48%, #4c479f 100%);
+  /* A post wears the same carbon, its sheen falling from the other corner */
+  --gradient-accent:
+    linear-gradient(184deg, rgb(255 255 255 / 0.08) 0%, rgb(255 255 255 / 0) 34%),
+    linear-gradient(200deg, #5853ad 0%, #544fa9 48%, #4c479f 100%);
+  /* The desk is the carbon sheet every form lies on, and the stamp has been pressed on it once, in its top-right corner:
+     a 214 by 64 px impression ten degrees off square, a solid frame of even width round two blank boxes for a date and
+     initials, with a ruled line under them. Four layers, top first: a clip at the impression's top-left corner and one at
+     its bottom-right, which keep the carbon everywhere else; the two short sides and the split between the boxes, laid
+     in ink; and the ink itself, with the boxes and the line left blank in carbon. Every stop is hard, so the red never
+     blends into the carbon. */
+  --gradient-surface:
+    conic-gradient(from 100deg at right 227.818px top 95.906px, transparent 0deg 89.75deg, #322e82 90deg 359.75deg, transparent 360deg),
+    conic-gradient(from 280deg at right 28.182px top 196.094px, transparent 0deg 89.75deg, #322e82 90deg 359.75deg, transparent 360deg),
+    conic-gradient(at right -913.889px top -5762.847px, transparent 188.974deg, #fe9180 188.978deg 189.074deg, transparent 189.078deg 189.786deg, #fe9180 189.79deg 189.876deg, transparent 189.88deg 190.922deg, #fe9180 190.926deg 191.022deg, transparent 191.026deg),
+    linear-gradient(190deg, #fe9180 143.409px, #322e82 144.009px 173.009px, #fe9180 173.609px 180.409px, #322e82 181.009px 186.009px, #fe9180 186.609px);
+
+  /* The top copy is white bond, a step whiter than the form paper round it */
+  --surface-raised: #ffffff;
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --logo: url("logo/bureaucracy-deluxe.svg");
+  --logo-dark: url("graphics/bureaucracy-deluxe-dark.svg");
+  --logo-on-primary: url("graphics/bureaucracy-deluxe-on-primary.svg");
+  /* The calling card: one rubber stamp, pressed off square in a cover's top-right corner */
+  --pattern: url("graphics/stamp.svg");
+  /* No ornament: the stamp is the card, and nothing is drawn under a title */
+  --ornament: none;
+
+  --motion-enter: bs-set-down 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a sheet is lifted a step in lightness from the carbon under it */
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: none;
+
+    --gradient-brand:
+      linear-gradient(176deg, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 34%),
+      linear-gradient(160deg, #3c3787 0%, #38337f 48%, #312c73 100%);
+    --gradient-accent:
+      linear-gradient(184deg, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 34%),
+      linear-gradient(200deg, #3c3787 0%, #38337f 48%, #312c73 100%);
+    /* The same impression on a carbon gone deep, its red a shade softer */
+    --gradient-surface:
+      conic-gradient(from 100deg at right 227.818px top 95.906px, transparent 0deg 89.75deg, #19143f 90deg 359.75deg, transparent 360deg),
+      conic-gradient(from 280deg at right 28.182px top 196.094px, transparent 0deg 89.75deg, #19143f 90deg 359.75deg, transparent 360deg),
+      conic-gradient(at right -913.889px top -5762.847px, transparent 188.974deg, #ee8679 188.978deg 189.074deg, transparent 189.078deg 189.786deg, #ee8679 189.79deg 189.876deg, transparent 189.88deg 190.922deg, #ee8679 190.926deg 191.022deg, transparent 191.026deg),
+      linear-gradient(190deg, #ee8679 143.409px, #19143f 144.009px 173.009px, #ee8679 173.609px 180.409px, #19143f 181.009px 186.009px, #ee8679 186.609px);
+
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/bureaucracy-deluxe-dark.svg");
+    --pattern: url("graphics/stamp-dark.svg");
+  }
+}
+
+/* A sheet set down on the pile: from a few pixels above, and there */
+@keyframes bs-set-down {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}

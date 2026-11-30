@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" width="48" height="32" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Bureaucracy Deluxe's sample logo for the dark ground: the drawer front in lifted carbon, its pressed face edged a
+       little in from the rim, the small steel card holder round a pale card, and the wide cup pull across its middle. -->
+  <rect x="4" y="3" width="40" height="26" fill="#5b55b5"/>
+  <path d="M6.5 5.5H41.5V26.5H6.5Z" fill="none" stroke="#d9d6ec" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="18" y="8" width="12" height="5.5" fill="#d9d6ec"/>
+  <rect x="19.5" y="9.5" width="9" height="2.5" fill="#f6f5fb"/>
+  <path d="M14 16.5H34V18.5H31.5C31.5 20.6 28.4 21.9 24 21.9C19.6 21.9 16.5 20.6 16.5 18.5H14Z" fill="#d9d6ec"/>
+</svg>

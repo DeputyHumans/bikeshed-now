@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Bureaucracy Deluxe Display and Text, renamed subsets of Stardos Stencil and IBM Plex Serif. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Bureaucracy Deluxe Display";
+  src: url("bureaucracy-deluxe-display.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Bureaucracy Deluxe Text";
+  src: url("bureaucracy-deluxe-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Bureaucracy Deluxe Text";
+  src: url("bureaucracy-deluxe-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Bureaucracy Deluxe Text";
+  src: url("bureaucracy-deluxe-text-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Bureaucracy Deluxe Text";
+  src: url("bureaucracy-deluxe-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Bureaucracy Deluxe Text";
+  src: url("bureaucracy-deluxe-text-bold-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}

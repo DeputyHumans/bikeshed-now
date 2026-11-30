@@ -1,0 +1,17 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Tiny Tent Daycare",
+  "tagline": "Full and half days for children from six months to five years.",
+  "headline": "Sun hats on Thursday for the meadow walk",
+  "paragraph": "On Thursday, March 12, Hedgehog room walks to Fenn Meadow and back before lunch. Please send closed shoes, a named sun hat and a full water bottle. We leave at 9:30 and are back by 11:45. Sign the slip by Tuesday so we can plan the helpers.",
+  "quote": "Every bag, bottle and boot has a name in it, so nothing goes home with the wrong child.",
+  "figure": "$1,342.00",
+  "figureLabel": "March fees, due March 1",
+  "cta": "Sign the trip slip",
+  "items": [
+    { "label": "Full-day place, 20 days", "amount": "$1,180.00" },
+    { "label": "Hot lunches, 20 at $6.50", "amount": "$130.00" },
+    { "label": "Late pick-up, 2 at $16.00", "amount": "$32.00" }
+  ],
+  "total": "$1,342.00"
+}

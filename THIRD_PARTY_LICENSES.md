@@ -86,6 +86,13 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Letterpress | Bikeshed Letterpress Text (roman, italic; 400–700) | Crimson Pro, version 1.003 | © 2018 The Crimson Pro Project Authors | none |
 | Market Stall | Bikeshed Market Stall Display (400) | Caveat Brush, version 1.096 | © 2015 Google Inc. All Rights Reserved | none |
 | Market Stall | Bikeshed Market Stall Text (roman, italic; 400–700) | Cabin, version 3.001 | © 2018 The Cabin Project Authors | none |
+| Concierge | Bikeshed Concierge Display (400) | Forum, version 1.000 | © 2011, Denis Masharov | "Forum" |
+| Concierge | Bikeshed Concierge Text (roman, italic; 400–700) | Libre Caslon Text, version 2.000 | © 2018 The Libre Caslon Text Project Authors | none |
+| Bureaucracy Deluxe | Bikeshed Bureaucracy Deluxe Display (700) | Stardos Stencil, version 1.001 | © 2011 by vernon adams | "Stardos" and "Stardos Stencil" |
+| Bureaucracy Deluxe | Bikeshed Bureaucracy Deluxe Text (roman, italic; 400, 600, 700) | IBM Plex Serif, version 2.6 | © 2017 IBM Corp | "Plex" |
+| Mild Panic | Bikeshed Mild Panic (roman, italic; 400–800, 400) | Shantell Sans, version 1.011 | © 2022 The Shantell Sans Project Authors | none |
+| Sticker Book | Bikeshed Sticker Book Display (600–800) | Baloo 2, version 1.700 | © 2019 The Baloo 2 Project Authors | none |
+| Sticker Book | Bikeshed Sticker Book Text (roman, italic; 400–700) | Gantari, version 1.000 | © 2022 The Gantari Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

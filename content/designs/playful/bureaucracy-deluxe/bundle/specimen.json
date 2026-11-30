@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Department of Further Paperwork",
+  "tagline": "Request forms, approvals and sign-off sheets, kept in triplicate.",
+  "headline": "Every request has a form, and every form has a stamp",
+  "paragraph": "We draft the forms an office runs on: the request, the approval that answers it and the sign-off sheet that closes it. Each form has numbered sections, a box for every signature and a carbon for the file. Form 27-B covers a change request from first draft to final stamp.",
+  "quote": "A form is finished when the last box is signed, dated and stamped.",
+  "figure": "$2,940.00",
+  "figureLabel": "Form set 27-B, due March 14",
+  "cta": "Request form 27-B",
+  "items": [
+    { "label": "Request form, 3 drafts", "amount": "$640.00" },
+    { "label": "Approval chain, 4 signatories", "amount": "$880.00" },
+    { "label": "Carbon sets, 500 in triplicate", "amount": "$1,050.00" },
+    { "label": "Sign-off sheet and filing", "amount": "$370.00" }
+  ],
+  "total": "$2,940.00"
+}

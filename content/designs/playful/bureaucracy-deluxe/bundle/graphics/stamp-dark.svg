@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" width="1600" height="1200">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Bureaucracy Deluxe's pattern for the dark scheme: the same impression, its red a shade softer, 356 px wide and pressed
+       eight degrees off square in the top right of a 1600 by 1200 tile (x from 1214 to 1578, y from 4 to 126), clear of
+       where a cover's figure card begins. A heavy frame with one pressure gap in its foot, the inked mass of a stamped
+       word in three blocks of uneven length, and two ruled fields for a date and initials. Its edges are softened by the
+       rubber and a few flecks show where the pad ran dry, but the ink is solid and light enough to hold on the carbon at
+       half strength. No letters: the plate is ink, not words. Drawn for the deeper carbon cover by night. -->
+  <defs>
+    <filter id="ink" x="-6%" y="-20%" width="112%" height="140%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="11" result="warp"/>
+      <feDisplacementMap in="SourceGraphic" in2="warp" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="rubber"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.42" numOctaves="3" seed="4" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  9 0 0 0 -1.4" result="flecks"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.014 0.032" numOctaves="2" seed="2" result="pad"/>
+      <feColorMatrix in="pad" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.4 0 0 0 0.4" result="pressure"/>
+      <feComposite in="flecks" in2="pressure" operator="in" result="inked"/>
+      <feComposite in="rubber" in2="inked" operator="in"/>
+    </filter>
+  </defs>
+  <g filter="url(#ink)" transform="translate(1395.3 64.5) rotate(8)" fill="#ee8679">
+    <rect x="-178" y="-36" width="356" height="11"/>
+    <rect x="-178" y="-36" width="11" height="72"/>
+    <rect x="168" y="-36" width="10" height="72"/>
+    <rect x="-178" y="25" width="298" height="11"/>
+    <rect x="146" y="25" width="32" height="11"/>
+    <rect x="-158" y="-17" width="128" height="24"/>
+    <rect x="-20" y="-17" width="78" height="24"/>
+    <rect x="68" y="-17" width="90" height="24"/>
+    <rect x="-158" y="13" width="148" height="5"/>
+    <rect x="10" y="13" width="148" height="5"/>
+  </g>
+</svg>

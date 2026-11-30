@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Mild Panic's pattern: three hand-drawn exclamation marks of three sizes, leaning different ways, with shake lines either
+       side and one sweat drop flying off, in heavy, opaque marker ink, so it still reads at a deck's half strength. It sits
+       whole in the top right of a 1600 by 1000 tile (x from 1374,
+       y to 107), above where a cover's figure card begins, so the rest of the tile is clear and nothing runs under words. -->
+  <g fill="#1f1c26" stroke="#1f1c26" stroke-width="4" stroke-linejoin="round">
+    <path d="M1458 15C1467 9 1484 10 1492 16C1490 35 1481 56 1474 71C1471 75 1466 75 1464 71C1460 53 1456 33 1458 15Z"/>
+    <path d="M1458.5 88.5C1459 82.7 1464.4 79.6 1469.6 80.6C1474.9 81.8 1477.2 86.9 1475.6 91.6C1473.9 96.4 1468.4 98.3 1463.8 96.6C1460 95.1 1458.2 92.3 1458.5 88.5Z"/>
+    <path d="M1520 29C1526 23 1537 24 1542 29C1537 42 1530 56 1525 67C1523 70 1519 70 1518 66C1516 54 1516 41 1520 29Z"/>
+    <path d="M1514.6 80.2C1515.4 76.1 1519.5 74.3 1523.2 75.3C1526.9 76.5 1528.2 80.2 1526.8 83.5C1525.4 86.8 1521.4 87.9 1518.2 86.4C1515.6 85.2 1514.2 83 1514.6 80.2Z"/>
+    <path d="M1413 39C1418 34 1428 33 1432 37C1431 48 1427 59 1423 67C1421 70 1418 70 1417 67C1414 58 1411 48 1413 39Z"/>
+    <path d="M1412.9 79.3C1413.6 75.9 1417 74.5 1420.1 75.4C1423.1 76.4 1424.2 79.5 1423 82.2C1421.8 84.9 1418.5 85.8 1415.9 84.5C1413.8 83.5 1412.6 81.6 1412.9 79.3Z"/>
+  </g>
+  <g fill="none" stroke="#1f1c26" stroke-width="7" stroke-linecap="round">
+    <path d="M1385 26Q1393 30 1399 39"/>
+    <path d="M1378 53Q1388 54 1397 58"/>
+    <path d="M1556 17Q1564 11 1573 9"/>
+    <path d="M1560 41Q1569 39 1578 41"/>
+  </g>
+  <path d="M1561 60C1567 69 1580 80 1580 90C1580 98.5 1573.5 104 1566 103.4C1558 102.8 1553.5 96 1555.2 88.6C1556.8 80.5 1559.6 70 1561 60Z" fill="#fcfaf1" stroke="#1f1c26" stroke-width="5.5" stroke-linejoin="round"/>
+  <path d="M1562.5 92Q1563 97 1568 98" fill="none" stroke="#1f1c26" stroke-width="3" stroke-linecap="round"/>
+</svg>

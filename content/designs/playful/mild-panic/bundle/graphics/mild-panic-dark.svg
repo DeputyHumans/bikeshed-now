@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Mild Panic's sample logo: a span of stage truss of three bays, drawn by hand and hung a few degrees off level, with one
+       stage lamp swinging low under its middle on a cable, held in its yoke and aimed down at the stage, its lens lit.
+       No letters, so it never contradicts a document's own name. For the dark page: the truss and lamp in night ink, the lens warning yellow. -->
+  <g transform="rotate(-3 24 9)" fill="none" stroke="#f0ece2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 4.4Q24 2.9 44.5 3.8M3.5 14.4Q24 12.9 44.5 13.8" stroke-width="3.4"/>
+    <path d="M3.5 4.4L3.5 14.4M44.5 3.8L44.5 13.8" stroke-width="3"/>
+    <path d="M3.5 14.4L17.2 3.6L30.8 13.6L44.5 3.8" stroke-width="2.8"/>
+  </g>
+  <g transform="rotate(8 24 14)">
+    <path d="M24 13.4Q22.8 19 24 24.4" fill="none" stroke="#f0ece2" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M15.2 33.4L15.2 24.6L32.8 24.6L32.8 33.4" fill="none" stroke="#f0ece2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="rotate(-30 24 32.6)">
+      <rect x="17.8" y="25.6" width="12.4" height="16" rx="2.2" fill="#f0ece2"/>
+      <path d="M16.6 43.8L31.4 43.8" fill="none" stroke="#f4d846" stroke-width="4.4" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

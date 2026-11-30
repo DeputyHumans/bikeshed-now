@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Mild Panic's effects (SPEC §25):
+   - every cover is warning yellow by day and deep olive by night, with the panic in its top right corner: three
+     hand-drawn exclamation marks, shake lines and a sweat drop (`--pattern`), in marker ink by day and in yellow by night;
+   - the figure everyone is worried about wears a soft warning-yellow halo round its letters (`--glow`): the amount due on an
+     invoice, a figure on a slide, the number on a run sheet;
+   - sheets and slides lie on a pale desk with a plain shadow from one light; by night they are lifted by lightness;
+   - a marker line for rules, a little heavier than a hairline;
+   - one small jolt as a card arrives, and nothing after it. */
+
+:root {
+  /* One light from above, in the marker ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(31 28 38 / 0.08);
+  --shadow-2: 0 1px 2px rgb(31 28 38 / 0.08), 0 12px 28px -14px rgb(31 28 38 / 0.3);
+  --shadow-3: 0 2px 4px rgb(31 28 38 / 0.08), 0 22px 44px -20px rgb(31 28 38 / 0.34);
+
+  /* The cover: warning yellow, a shade brighter where the light falls, never striped and never rayed */
+  --gradient-brand: linear-gradient(165deg, #f7df5c 0%, #f4d846 46%, #efd03a 100%);
+  /* A social post: the same yellow, so a post in a feed is the cover */
+  --gradient-accent: linear-gradient(165deg, #f7df5c 0%, #f4d846 46%, #efd03a 100%);
+  /* The desk under every sheet and slide: plain, so the one yellow halo on the sheet is the brightest thing there */
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  /* The worried figure: a tight warning-yellow edge and a soft halo round its letters, the blur kept to 12 px */
+  --glow: 0 0 3px #f4d846, 0 0 12px #f4d846;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+  --initial-letter: normal;
+
+  --logo: url("logo/mild-panic.svg");
+  --logo-dark: url("graphics/mild-panic-dark.svg");
+  --logo-on-primary: url("graphics/mild-panic-on-primary.svg");
+  --pattern: url("graphics/panic.svg");
+  /* No ornament: the panic lives in the cover's corner and on the figure, never as one more mark under a title */
+  --ornament: none;
+
+  --motion-enter: bs-jolt 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shadow: a sheet or a slide is lifted a step in lightness, with a faint edge */
+    --shadow-1: 0 0 0 1px rgb(240 236 226 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(240 236 226 / 0.12);
+    --shadow-3: 0 0 0 1px rgb(240 236 226 / 0.16);
+
+    /* The cover by night: a deep olive, the yellow in its own shadow, with the yellow panic in its corner and yellow words */
+    --gradient-brand: linear-gradient(165deg, #423700 0%, #3a3000 52%, #322a00 100%);
+    --gradient-accent: linear-gradient(165deg, #423700 0%, #3a3000 52%, #322a00 100%);
+    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface));
+
+    --surface-raised: var(--color-surface-variant);
+    /* A warning lamp in the dark: the same yellow, a firm edge and a soft halo round the figure's letters, so the halo stays yellow round a violet figure */
+    --glow: 0 0 2px rgb(244 216 70 / 0.9), 0 0 12px rgb(244 216 70 / 0.6);
+
+    --logo: url("graphics/mild-panic-dark.svg");
+    --logo-on-primary: url("graphics/mild-panic-on-primary-dark.svg");
+    --pattern: url("graphics/panic-dark.svg");
+  }
+}
+
+/* Arrives with a small jolt: up from a few pixels below, a degree off true, then still */
+@keyframes bs-jolt {
+  from { opacity: 0; transform: translateY(6px) rotate(-1deg); }
+  to { opacity: 1; transform: none; }
+}

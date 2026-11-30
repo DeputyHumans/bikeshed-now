@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Mild Panic, a renamed subset of Shantell Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Mild Panic";
+  src: url("mild-panic.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  size-adjust: 93%;
+}
+
+@font-face {
+  font-family: "Bikeshed Mild Panic";
+  src: url("mild-panic-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  size-adjust: 93%;
+}

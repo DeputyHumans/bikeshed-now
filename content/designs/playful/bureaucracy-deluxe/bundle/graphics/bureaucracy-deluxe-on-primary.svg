@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" width="48" height="32" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Bureaucracy Deluxe's sample logo in one colour, white, for the carbon cover by day and by night: the drawer front,
+       the edge of its pressed face, the small card holder round the blank card, and the wide cup pull, each cut out so the
+       carbon shows through. -->
+  <path fill="#ffffff" fill-rule="evenodd" d="M4 3H44V29H4Z M6.5 5.5H41.5V26.5H6.5Z M7.5 6.5H40.5V25.5H7.5Z M18 8H30V13.5H18Z M19.5 9.5H28.5V12H19.5Z M14 16.5H34V18.5H31.5C31.5 20.6 28.4 21.9 24 21.9C19.6 21.9 16.5 20.6 16.5 18.5H14Z"/>
+</svg>

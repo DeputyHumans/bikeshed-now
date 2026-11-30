@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Concierge's sample logo: the hotel's brass bell cart seen side on, its crowned arch between two posts with a brass
+       ball on each, a case on its deck and two small wheels. No letters, so it never contradicts a document's own name.
+       Navy with brass, for a light page. -->
+  <path d="M9 35V16M39 35V16" fill="none" stroke="#14224a" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M9 22C9 0.5 39 0.5 39 22" fill="none" stroke="#14224a" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="9" cy="13.4" r="3.3" fill="#a9873e"/>
+  <circle cx="39" cy="13.4" r="3.3" fill="#a9873e"/>
+  <path d="M20.5 23.6V20.4H27.5V23.6" fill="none" stroke="#14224a" stroke-width="1.9"/>
+  <rect x="15.5" y="23.2" width="17" height="11.6" rx="1.8" fill="#a9873e"/>
+  <rect x="4" y="34.4" width="40" height="4.8" rx="1.4" fill="#14224a"/>
+  <circle cx="12" cy="43.4" r="3.3" fill="#14224a"/>
+  <circle cx="36" cy="43.4" r="3.3" fill="#14224a"/>
+</svg>

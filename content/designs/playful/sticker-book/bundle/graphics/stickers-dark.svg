@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Sticker Book's pattern for the night band: the same four stickers under a dim lamp, their die-cut borders a soft pink-white
+       and their colours a step deeper, so the corner reads on deep plum without glaring. -->
+  <defs>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#000000" flood-opacity="0.3"/></filter>
+  </defs>
+  <g transform="translate(1252 66) rotate(-7)" filter="url(#lift)">
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-42 34L0 -34L42 34Z" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    <path d="M0 -34V-50" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    <path d="M0 -50L16 -44.5L0 -39Z" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    <path d="M-13 34L0 2L13 34Z" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    </g>
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-42 34L0 -34L42 34Z" fill="#86c9ad" stroke="#3d1033" stroke-width="4"/>
+    <path d="M0 -34V-50" fill="none" stroke="#3d1033" stroke-width="4"/>
+    <path d="M0 -50L16 -44.5L0 -39Z" fill="#9a5ccb" stroke="#3d1033" stroke-width="4"/>
+    <path d="M-13 34L0 2L13 34Z" fill="#f2c75c" stroke="#3d1033" stroke-width="4"/>
+    </g></g>
+  <g transform="translate(1358 52) rotate(14)" filter="url(#lift)">
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M0.0 -40.0L10.6 -14.6L38.0 -12.4L17.1 5.6L23.5 32.4L0.0 18.0L-23.5 32.4L-17.1 5.6L-38.0 -12.4L-10.6 -14.6Z" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    </g>
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M0.0 -40.0L10.6 -14.6L38.0 -12.4L17.1 5.6L23.5 32.4L0.0 18.0L-23.5 32.4L-17.1 5.6L-38.0 -12.4L-10.6 -14.6Z" fill="#f2c75c" stroke="#3d1033" stroke-width="4"/>
+    </g></g>
+  <g transform="translate(1460 62) rotate(-24)" filter="url(#lift)">
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-52 -12H32L56 0L32 12H-52Q-58 12 -58 6V-6Q-58 -12 -52 -12Z" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    <path d="M32 -12L56 0L32 12Z" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    <path d="M-40 -12V12M-30 -12V12M14 -12V12M24 -12V12" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    </g>
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-52 -12H32L56 0L32 12H-52Q-58 12 -58 6V-6Q-58 -12 -52 -12Z" fill="#7bbbe0" stroke="#3d1033" stroke-width="4"/>
+    <path d="M32 -12L56 0L32 12Z" fill="#4a8fbf" stroke="#3d1033" stroke-width="4"/>
+    <path d="M-40 -12V12M-30 -12V12M14 -12V12M24 -12V12" fill="none" stroke="#3d1033" stroke-width="4"/>
+    </g></g>
+  <g transform="translate(1536 66) rotate(8)" filter="url(#lift)">
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(0)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(45)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(90)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(135)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(180)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(225)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(270)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18" transform="rotate(315)"/>
+    <path d="M-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0" fill="#e6cfdb" stroke="#e6cfdb" stroke-width="18"/>
+    </g>
+    <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(0)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(45)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(90)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(135)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(180)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(225)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(270)"/>
+    <path d="M0 0m-9 -14a9 15 0 1 0 18 0a9 15 0 1 0 -18 0" fill="#d2bce9" stroke="#3d1033" stroke-width="4" transform="rotate(315)"/>
+    <path d="M-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0" fill="#f2c75c" stroke="#3d1033" stroke-width="4"/>
+    </g></g>
+</svg>

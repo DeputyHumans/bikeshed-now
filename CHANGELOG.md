@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Four more built-in designs:** Concierge in Luxe and fashion; Bureaucracy Deluxe, Mild Panic and Sticker Book in a new family, Playful.
 - **Five more built-in designs:** Clearance Sale in Bold and loud; Sourdough, Ceramics, Letterpress and Market Stall in Warm and crafted.
 - **Four more built-in designs:** Spec Sheet in Tech and product; Neo Brutal, Poster Child and Stadium in Bold and loud.
 - **Three more built-in designs:** Hearth in Warm and crafted; Velvet Rope and Perfumery in Luxe and fashion.

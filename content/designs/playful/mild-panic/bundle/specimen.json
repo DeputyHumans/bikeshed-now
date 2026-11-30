@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Last-Minute Events Co.",
+  "tagline": "Run sheets, supplier calls and crews for events that are happening rather soon.",
+  "headline": "Doors open at 7:00 pm. The marquee is mostly up",
+  "paragraph": "Tomorrow's run sheet lists every arrival to the minute. The caterer reaches Door C at 3:30 pm, sound check starts at 5:00 pm and the stage manager calls doors at 6:55 pm. If anything slips, the supplier call sheet has a second number for everyone on it.",
+  "quote": "If the van is not at Door C by 4:00 pm, ring the second number, then breathe.",
+  "figure": "$4,860.00",
+  "figureLabel": "Due March 28, after the doors",
+  "cta": "Send tomorrow's run sheet",
+  "items": [
+    { "label": "Marquee, 40 by 60 ft, one night", "amount": "$2,400.00" },
+    { "label": "Sound and lighting crew, 6 hours", "amount": "$1,380.00" },
+    { "label": "Generator, 20 kW, on standby", "amount": "$820.00" },
+    { "label": "Same-day courier, two runs", "amount": "$260.00" }
+  ],
+  "total": "$4,860.00"
+}
