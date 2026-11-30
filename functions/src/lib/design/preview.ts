@@ -186,6 +186,8 @@ th { font: var(--type-label-md); color: var(--color-on-surface-variant); }
 .findings li strong { font: var(--type-label-lg); margin-right: 8px; }
 .prose section { margin: 0 0 1.5em; }
 .prose h2 { border-top: 0; padding-top: 0; margin-top: 40px; }
+/* A headline evens its lines without adding one, so none ends on a word alone, whatever the face. */
+.hero h1, .landing .big, .social .big, .typeset .display, .typeset .headline, .prose h2 { text-wrap: balance; }
 .prose table th { background: var(--color-surface-variant); }
 .prose pre { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-surface-variant); overflow-x: auto; }
 @media (max-width: 900px) {

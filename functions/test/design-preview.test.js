@@ -188,6 +188,12 @@ test("seven documents worn in the design, each a frame of its own, saying the de
   assert.doesNotMatch(inUse, /<script|\son[a-z]+=|<a\s/i, "a composition is a picture of a document: nothing in it runs or goes anywhere");
 });
 
+test("the page's headlines balance their lines, so none ends on a word alone, whatever the face", async () => {
+  const { html } = await preview({});
+  const rule = /([^{}]+)\{ text-wrap: balance; \}/.exec(html.replace(/\/\*[\s\S]*?\*\//g, ""))?.[1].split(",").map((x) => x.trim()) ?? [];
+  for (const sel of [".hero h1", ".landing .big", ".social .big", ".typeset .display", ".typeset .headline", ".prose h2"]) assert.ok(rule.includes(sel), `${sel} balances its lines`);
+});
+
 test("a specimen keeps its no-break spaces, so a date or a time holds together on the page; other runs of space collapse", async () => {
   const words = { figureLabel: "Due December 5", tagline: "Open at 6:40 pm,\n  every   night." };
   const { html } = await preview({ "specimen.json": JSON.stringify(words) });
