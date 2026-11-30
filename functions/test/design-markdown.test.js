@@ -66,6 +66,12 @@ test("every custom property the theme reads is one the vocabulary defines", () =
   assert.deepEqual(EFFECT_PROPERTIES.filter((p) => !defined.has(p)), []);
 });
 
+test("a table head is a plain tint, never the desk a design may draw on", () => {
+  const th = /(?:^|\n)th \{([^}]*)\}/.exec(MARKDOWN_DESIGN_THEME_CSS)?.[1] ?? "";
+  assert.match(th, /background: var\(--color-surface-variant/);
+  assert.doesNotMatch(MARKDOWN_DESIGN_THEME_CSS, /th[^{]*\{[^}]*--gradient-surface/);
+});
+
 test("a drop cap opens the paragraph under the title, also when a comment before the title renders as a preamble", () => {
   // Every built-in Markdown template opens with its licence line, which renders as a section of its own.
   const html = renderMarkdown("<!-- SPDX-License-Identifier: Apache-2.0 -->\n\n# Title\n\nThe opening paragraph.\n", { title: "Title" }).html;

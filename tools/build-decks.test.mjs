@@ -62,6 +62,8 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   assert.match(DECK_CSS, /\.slide h1 \{[^}]*text-transform: var\(--display-case, none\);/);
   // A table's rules are the design's own, as an invoice's are.
   assert.match(DECK_CSS, /\.slide th, \.slide td \{[^}]*border-bottom: var\(--rule-weight, 1px\) var\(--rule-style, solid\)/);
+  // Speaker notes sit on a plain ground, not on the desk, where a design may draw its calling card.
+  assert.match(DECK_CSS, /\.speaker-notes \{[^}]*background: var\(--color-surface\);/);
   // A figure takes the design's glow, as the invoice's amount and the design page's figure do.
   assert.match(DECK_CSS, /\.figure \.value \{[^}]*text-shadow: var\(--glow\)/);
   assert.match(DECK_CSS, /\.big-figure \.value \{[^}]*text-shadow: var\(--glow\)/);

@@ -130,7 +130,8 @@ th, td {
   text-align: left;
   vertical-align: top;
 }
-th { background: var(--gradient-surface, var(--color-surface-variant, #f4f3f8)); font-weight: 650; }
+/* A table head is a plain raised tint. The desk (--gradient-surface) is drawn behind sheets and slides, and a design may draw on it: cropped into each head it would be a stray fragment over words. */
+th { background: var(--color-surface-variant, #f4f3f8); font-weight: 650; }
 img { max-width: 100%; height: auto; }
 del { color: var(--color-on-surface-variant, #55526b); }
 
