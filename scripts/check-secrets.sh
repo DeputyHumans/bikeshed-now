@@ -241,6 +241,15 @@ content/designs/tech-and-product/terminal-velocity/bundle/fonts/terminal-velocit
 content/designs/tech-and-product/terminal-velocity/bundle/fonts/terminal-velocity-text-bold.woff2
 content/designs/tech-and-product/terminal-velocity/bundle/fonts/terminal-velocity-text-italic.woff2
 content/designs/tech-and-product/terminal-velocity/bundle/fonts/terminal-velocity-text.woff2
+content/designs/luxe-and-fashion/perfumery/bundle/fonts/perfumery-display.woff2
+content/designs/luxe-and-fashion/perfumery/bundle/fonts/perfumery-text-italic.woff2
+content/designs/luxe-and-fashion/perfumery/bundle/fonts/perfumery-text.woff2
+content/designs/luxe-and-fashion/velvet-rope/bundle/fonts/velvet-rope-display.woff2
+content/designs/luxe-and-fashion/velvet-rope/bundle/fonts/velvet-rope-text-italic.woff2
+content/designs/luxe-and-fashion/velvet-rope/bundle/fonts/velvet-rope-text.woff2
+content/designs/warm-and-crafted/hearth/bundle/fonts/hearth-display.woff2
+content/designs/warm-and-crafted/hearth/bundle/fonts/hearth-text-italic.woff2
+content/designs/warm-and-crafted/hearth/bundle/fonts/hearth-text.woff2
 docs/assets/readme/comment-thread.png
 docs/assets/readme/deck.png
 docs/assets/readme/explainer.png

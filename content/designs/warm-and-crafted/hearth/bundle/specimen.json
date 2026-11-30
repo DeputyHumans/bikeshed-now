@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Stuga Wool Co.",
+  "tagline": "Wool spun and dyed in small batches, with patterns and evening workshops.",
+  "headline": "Woodpile mittens, knitted over two evenings",
+  "paragraph": "The mitten workshop meets on Saturday, March 14, and again on March 21, from 6:30 to 9 pm. You knit one pair in Fjell, our worsted wool, in Lingon and Snow. Bring 4.5 mm (US 7) double-pointed needles if you have them; we lend a set to anyone who does not.",
+  "quote": "Do not cut the yarn after the cuff: you will pick it up again for the thumb.",
+  "figure": "$154.00",
+  "figureLabel": "Due March 14",
+  "cta": "Book a workshop place",
+  "items": [
+    { "label": "Mitten workshop, 2 evenings", "amount": "$90.00" },
+    { "label": "Fjell wool, 3 skeins at $16", "amount": "$48.00" },
+    { "label": "Woodpile mittens pattern", "amount": "$7.00" },
+    { "label": "Postage", "amount": "$9.00" }
+  ],
+  "total": "$154.00"
+}

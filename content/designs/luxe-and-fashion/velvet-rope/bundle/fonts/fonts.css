@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Velvet Rope Display and Text, renamed subsets of Cinzel and Sofia Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Velvet Rope Display";
+  src: url("velvet-rope-display.woff2") format("woff2");
+  font-weight: 500 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Velvet Rope Text";
+  src: url("velvet-rope-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Velvet Rope Text";
+  src: url("velvet-rope-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "The Velvet Room Supper Club",
+  "tagline": "A supper club of twelve tables, open Thursday to Saturday from 7 pm.",
+  "headline": "The winter supper, five courses by candlelight",
+  "paragraph": "Your private room seats fourteen and is held for you from 7 pm on Saturday, February 13. The kitchen will serve the winter menu in five courses, with a pianist from 8 pm. Please send any dietary needs by February 6, and we will print a menu card for each place.",
+  "quote": "Coats are taken at the door, and the room is yours until midnight.",
+  "figure": "$2,940.00",
+  "figureLabel": "Due February 13",
+  "cta": "Confirm the private room",
+  "items": [
+    { "label": "Winter menu, 14 guests at $145", "amount": "$2,030.00" },
+    { "label": "Wine pairing, 10 guests at $60", "amount": "$600.00" },
+    { "label": "Pianist, 8 pm to 11 pm", "amount": "$250.00" },
+    { "label": "Printed menu cards, 14", "amount": "$60.00" }
+  ],
+  "total": "$2,940.00"
+}

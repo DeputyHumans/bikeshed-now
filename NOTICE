@@ -215,6 +215,25 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Blueprint Text     Albert Sans 1.025
                                  (c) 2021 The Albert Sans Project Authors;
                                  https://github.com/usted/Albert-Sans
+     Bikeshed Hearth Display     Petrona 2.001
+                                 (c) 2019 The Petrona Project Authors;
+                                 https://github.com/RingoSeeber/Petrona
+     Bikeshed Hearth Text        Figtree 2.002
+                                 (c) 2022 The Figtree Project Authors;
+                                 https://github.com/erikdkennedy/figtree
+     Bikeshed Velvet Rope Display
+                                 Cinzel 2.000
+                                 (c) 2020 The Cinzel Project Authors;
+                                 https://github.com/NDISCOVER/Cinzel
+     Bikeshed Velvet Rope Text   Sofia Sans 4.101
+                                 (c) 2019 The Sofia Sans Project Authors;
+                                 https://github.com/lettersoup/Sofia-Sans
+     Bikeshed Perfumery Display  Bellefair 1.003
+                                 (c) 2015 The Bellefair Project Authors;
+                                 https://github.com/shinntype/bellefair
+     Bikeshed Perfumery Text     Rethink Sans 1.001
+                                 (c) 2022 The Rethink Sans Project Authors;
+                                 https://github.com/hans-thiessen/Rethink-Sans
 
    content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
    Sans, with its OFL.txt, and its italic, bikeshed-sans-italic.woff2, a

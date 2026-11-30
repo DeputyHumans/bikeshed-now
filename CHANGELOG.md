@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Three more built-in designs:** Hearth in Warm and crafted; Velvet Rope and Perfumery in Luxe and fashion.
 - **Four more built-in designs:** Broadsheet and Field Notes in Editorial and print; Terminal Velocity and Blueprint in Tech and product.
 - **Five new built-in designs:** Ledgerline and Timetable in Quiet and classic; Sunday Supplement, Two Ink and Zine Machine in Editorial and print.
 - **A one-page plan** for a new venture in Plan and decide, its break-even worked out.

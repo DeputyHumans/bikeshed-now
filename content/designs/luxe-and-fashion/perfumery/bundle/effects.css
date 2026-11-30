@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Perfumery's effects: covers cut in facets of one pink range like a flacon's glass, smoke by night, an atomiser's mist,
+   a frosted-glass label with a lit top edge, faint facets behind every sheet, the flacon in each form, and a label that
+   clears into focus (SPEC §25). */
+
+:root {
+  /* One light from above, in the smoke colour at low chroma */
+  --shadow-1: 0 1px 2px rgb(37 28 32 / 0.06), 0 6px 16px -8px rgb(37 28 32 / 0.16);
+  /* The frosted label: light catching its top edge, a white rim of glass, which is its edge, and a soft fall below */
+  --shadow-2: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(255 255 255 / 0.55), 0 14px 32px -16px rgb(66 49 65 / 0.35);
+  --shadow-3: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(255 255 255 / 0.6), 0 24px 48px -20px rgb(66 49 65 / 0.4);
+
+  /* Glass in one pink range: one soft face where the words are, then facets with two bright bevels beside the label */
+  --gradient-brand: linear-gradient(64deg, #dca2ae 0%, #e4b2bb 79%, #efcbd1 79% 80.2%, #e1abb5 80.2% 91.4%, #efcbd1 91.4% 92.6%, #dda5b1 92.6% 100%);
+  --gradient-accent: linear-gradient(160deg, #ebc0c7 0% 30%, #e3adb8 30% 70%, #dca2ae 70% 100%);
+  /* Behind every sheet and slide: the same facets, faint as frosted glass */
+  --gradient-surface: linear-gradient(115deg, #f4e7ea 0% 22%, #f8eef0 22% 40%, #f2e3e7 40% 63%, #f7ecee 63% 100%);
+
+  /* The calling card: a frosted label, 36 per cent of the cover showing through, blurred */
+  --surface-raised: color-mix(in srgb, var(--color-surface) 64%, transparent);
+  --backdrop: blur(16px) saturate(1.2);
+  --glow: none;
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/perfumery.svg");
+  --logo-on-primary: url("graphics/perfumery-on-primary.svg");
+  --logo-dark: url("graphics/perfumery-dark.svg");
+  --pattern: url("graphics/mist.svg");
+  --ornament: none;
+
+  --motion-enter: bs-perfume-clear 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night: smoked glass with a faint blush rim and top edge, lifted by lightness */
+    --shadow-1: 0 0 0 1px rgb(241 230 233 / 0.07);
+    --shadow-2: inset 0 1px 0 rgb(241 230 233 / 0.3), inset 0 0 0 1px rgb(241 230 233 / 0.14), 0 10px 24px -14px rgb(0 0 0 / 0.45);
+    --shadow-3: inset 0 1px 0 rgb(241 230 233 / 0.34), inset 0 0 0 1px rgb(241 230 233 / 0.18), 0 18px 36px -18px rgb(0 0 0 / 0.5);
+    /* The facets in smoke: the cover darkens with the room */
+    --gradient-brand: linear-gradient(64deg, #31202a 0%, #41273a 79%, #553646 79% 80.2%, #3a2330 80.2% 91.4%, #553646 91.4% 92.6%, #4a2c3d 92.6% 100%);
+    --gradient-accent: linear-gradient(160deg, #46293a 0% 30%, #3a2230 30% 70%, #2c1a24 70% 100%);
+    --gradient-surface: linear-gradient(115deg, #1d1419 0% 22%, #22181e 22% 40%, #1b1317 40% 63%, #20161c 63% 100%);
+    --surface-raised: color-mix(in srgb, var(--color-surface-variant) 66%, transparent);
+    --logo: url("graphics/perfumery-dark.svg");
+    --logo-on-primary: url("graphics/perfumery-on-primary-dark.svg");
+    --pattern: url("graphics/mist-dark.svg");
+  }
+}
+
+/* A mist settling: blurred, a hair small and clear, once */
+@keyframes bs-perfume-clear {
+  from { opacity: 0; filter: blur(6px); transform: scale(0.985); }
+  to { opacity: 1; filter: none; transform: none; }
+}

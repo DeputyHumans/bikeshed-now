@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Nocturne Parfums",
+  "tagline": "Small-batch perfumes, blended and bottled by hand in our own studio.",
+  "headline": "Fig and Smoke, the new evening scent",
+  "paragraph": "Fig and Smoke opens on green fig and bergamot, settles on iris and black tea, and dries down to cedar and a little smoke. It ships to stockists from March 2 in 50 ml bottles, twelve to a case, with one tester for every case ordered.",
+  "quote": "It dries down to cedar and a little smoke.",
+  "figure": "$1,962.00",
+  "figureLabel": "Due March 30",
+  "cta": "Confirm the spring order",
+  "items": [
+    { "label": "Fig and Smoke, 50 ml, 24 at $58", "amount": "$1,392.00" },
+    { "label": "Night Iris, 30 ml, 12 at $38", "amount": "$456.00" },
+    { "label": "Counter display cards, 2 at $18", "amount": "$36.00" },
+    { "label": "Insured shipping", "amount": "$78.00" }
+  ],
+  "total": "$1,962.00"
+}

@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Hearth Display and Text, renamed subsets of Petrona and Figtree. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Hearth Display";
+  src: url("hearth-display.woff2") format("woff2");
+  font-weight: 600 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Hearth Text";
+  src: url("hearth-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Hearth Text";
+  src: url("hearth-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

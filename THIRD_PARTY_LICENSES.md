@@ -61,6 +61,12 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Terminal Velocity | Bikeshed Terminal Velocity Mono (400, 700) | Iosevka Charon Mono, version 34.100 | © 2025, the Iosevka Project authors | none |
 | Blueprint | Bikeshed Blueprint Display (500) | Tomorrow, version 2.002 | © 2019 The Tomorrow Project Authors | none |
 | Blueprint | Bikeshed Blueprint Text (roman, italic; 400–700) | Albert Sans, version 1.025 | © 2021 The Albert Sans Project Authors | none |
+| Hearth | Bikeshed Hearth Display (600–700) | Petrona, version 2.001 | © 2019 The Petrona Project Authors | none |
+| Hearth | Bikeshed Hearth Text (roman, italic; 400–700) | Figtree, version 2.002 | © 2022 The Figtree Project Authors | none |
+| Velvet Rope | Bikeshed Velvet Rope Display (500–600) | Cinzel, version 2.000 | © 2020 The Cinzel Project Authors | none |
+| Velvet Rope | Bikeshed Velvet Rope Text (roman, italic; 400–700) | Sofia Sans, version 4.101 | © 2019 The Sofia Sans Project Authors | none |
+| Perfumery | Bikeshed Perfumery Display (400) | Bellefair, version 1.003 | © 2015 The Bellefair Project Authors | none |
+| Perfumery | Bikeshed Perfumery Text (roman, italic; 400–700) | Rethink Sans, version 1.001 | © 2022 The Rethink Sans Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

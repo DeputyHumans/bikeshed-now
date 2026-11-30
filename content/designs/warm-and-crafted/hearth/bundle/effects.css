@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Hearth's effects: wool-red covers with a knitted band of cream stitches across their top, ribbing behind every sheet
+   and slide, a pine second block, soft shadows from one light, the mitten in each form, and one settle (SPEC §25). */
+
+:root {
+  /* One light from above, in the bark ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(37 28 24 / 0.08);
+  --shadow-2: 0 1px 2px rgb(37 28 24 / 0.08), 0 10px 24px -12px rgb(37 28 24 / 0.22);
+  --shadow-3: 0 2px 4px rgb(37 28 24 / 0.08), 0 20px 40px -18px rgb(37 28 24 / 0.28);
+
+  /* Wool red, lit from above: one hue's own range */
+  --gradient-brand: linear-gradient(180deg, #a9302f 0%, var(--color-band) 55%, #8c2329 100%);
+  /* The second yarn: pine, for a social post or a second cover */
+  --gradient-accent: linear-gradient(180deg, #0b4a3a 0%, #003a2d 100%);
+  /* Half the calling card: ribbing behind every sheet and slide, the knit of a cuff in two tones of oat */
+  --gradient-surface: repeating-linear-gradient(90deg, #ede1d4 0px, #ede1d4 5px, #e6d9c9 8px, #ede1d4 11px, #ede1d4 12px);
+
+  --surface-raised: var(--color-surface);
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/hearth.svg");
+  --logo-on-primary: url("graphics/hearth-on-primary.svg");
+  --logo-dark: url("graphics/hearth-dark.svg");
+  /* The calling card: a band of cream knit stitches across the top of every cover */
+  --pattern: url("graphics/knit-band.svg");
+  --ornament: none;
+
+  --motion-enter: bs-hearth-settle 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a panel is lifted by lightness, with a hairline of cream at its edge */
+    --shadow-1: 0 0 0 1px rgb(240 232 220 / 0.07);
+    --shadow-2: 0 0 0 1px rgb(240 232 220 / 0.09), 0 12px 28px -14px rgb(0 0 0 / 0.6);
+    --shadow-3: 0 0 0 1px rgb(240 232 220 / 0.12), 0 24px 48px -20px rgb(0 0 0 / 0.7);
+    /* By night the wool red deepens, as by firelight, and keeps its cream words */
+    --gradient-brand: linear-gradient(180deg, #922a2e 0%, var(--color-band) 55%, #741c22 100%);
+    --gradient-accent: linear-gradient(180deg, #0b4a3a 0%, #00302a 100%);
+    --gradient-surface: repeating-linear-gradient(90deg, #2d1f1c 0px, #2d1f1c 5px, #251915 8px, #2d1f1c 11px, #2d1f1c 12px);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/hearth-dark.svg");
+    --pattern: url("graphics/knit-band-dark.svg");
+  }
+}
+
+/* Settled into place: up a little, once */
+@keyframes bs-hearth-settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

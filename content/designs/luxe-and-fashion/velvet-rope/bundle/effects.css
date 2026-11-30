@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Velvet Rope's effects: every card and slide set in a velvet mount with a gold fillet inside it, burgundy velvet covers
+   lit from below as by a candle, the tassel in each form, and a slow arrival (SPEC §25). */
+
+:root {
+  /* The calling card. A narrow mount for a slide, a quote or a total: 4 px of velvet, then the gold fillet */
+  --shadow-1: inset 0 0 0 4px var(--color-band), inset 0 0 0 5.5px #95753c;
+  /* A card's mount: 6 px of velvet inside its edge, then the gold fillet */
+  --shadow-2: inset 0 0 0 6px var(--color-band), inset 0 0 0 7.5px #95753c;
+  /* The same mount over a cover, with one soft fall in the velvet's own dark */
+  --shadow-3: inset 0 0 0 6px var(--color-band), inset 0 0 0 7.5px #95753c, 0 18px 40px -20px rgb(36 10 15 / 0.45);
+
+  /* Velvet, lit from the foot of the page as if a candle stood below it: one hue's own range */
+  --gradient-brand:
+    radial-gradient(90% 70% at 50% 115%, #7a2338 0%, transparent 70%),
+    linear-gradient(180deg, #3d0a1a 0%, var(--color-band) 100%);
+  --gradient-accent: linear-gradient(160deg, #5a1027 0%, #2e0612 100%);
+  --gradient-surface: linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/velvet-rope.svg");
+  --logo-on-primary: url("graphics/velvet-rope-on-primary.svg");
+  --logo-dark: url("graphics/velvet-rope-dark.svg");
+  --ornament: none;
+  --pattern: none;
+
+  --motion-enter: bs-velvet-curtain 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the mount is the night velvet and the fillet a brighter gold; a card lifts by lightness */
+    --shadow-1: inset 0 0 0 4px var(--color-band), inset 0 0 0 5.5px #b8955a;
+    --shadow-2: inset 0 0 0 6px var(--color-band), inset 0 0 0 7.5px #b8955a;
+    --shadow-3: inset 0 0 0 6px var(--color-band), inset 0 0 0 7.5px #b8955a, 0 18px 40px -20px rgb(0 0 0 / 0.6);
+    --gradient-brand:
+      radial-gradient(90% 70% at 50% 115%, #82263d 0%, transparent 70%),
+      linear-gradient(180deg, #3f0a1b 0%, var(--color-band) 100%);
+    --gradient-surface: linear-gradient(var(--color-surface), var(--color-surface-variant));
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/velvet-rope-dark.svg");
+  }
+}
+
+/* A curtain falling still: down into place, once */
+@keyframes bs-velvet-curtain {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
