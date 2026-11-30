@@ -299,7 +299,7 @@ Corners are nearly square, because paper is guillotined: sm 2 px, md 3 px, lg 4 
 
 There is no **ornament**: the echo and the halftone already show the drift, and a stroke under a heading would be one more bar under a title.
 
-The **pattern** is a halftone screen along the whole top edge of a 1200 px tile: dots on a staggered grid, near-touching at the edge and shrinking to nothing by a third of the way down, printed once in federal blue and again in deep pink 5 px right and 4 px down. The lower two thirds of the tile are empty paper, so whatever sits on a cover's lower half stands clear, and the dots run off both side edges at the same rows, so the screen repeats without a seam. Anchored at a cover's top right and masked in from the right, it shows as a tint across the head of a band, a title slide or a social post, beside the logo on a phone, and never under running text.
+The **pattern** is a halftone screen along the whole top edge of a 1200 px tile: dots on a staggered grid, near-touching at the edge and shrinking to nothing within its top 160 px, so it tints a cover's head and never reaches its words, printed once in federal blue and again in deep pink 5 px right and 4 px down. The lower two thirds of the tile are empty paper, so whatever sits on a cover's lower half stands clear, and the dots run off both side edges at the same rows, so the screen repeats without a seam. Anchored at a cover's top right and masked in from the right, it shows as a tint across the head of a band, a title slide or a social post, beside the logo on a phone, and never under running text.
 
 ## Motion & Micro-interaction
 
