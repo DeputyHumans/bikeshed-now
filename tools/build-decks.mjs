@@ -33,7 +33,7 @@ const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").
 export const DECK_CSS = `
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); }
+body { margin: 0; background: var(--gradient-surface, var(--color-surface-variant)); color: var(--color-on-surface); font: var(--type-body-lg); letter-spacing: var(--tracking-body-lg); }
 h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
 a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide li::marker { color: var(--color-primary); }
@@ -42,10 +42,10 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
 /* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
 .slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)) calc(10 * var(--u)); display: flex; flex-direction: column; justify-content: safe center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
-.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: lining-nums tabular-nums; }
+.slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: lining-nums tabular-nums; }
 .slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 15em; }
 .slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: none; max-width: 24ch; }
-.slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
+.slide h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
 .kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
 .muted { color: var(--color-on-surface-variant); }
 .slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 30em; }
@@ -66,52 +66,52 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 @container style(--shadow-1: none) { .slide { outline: 1px solid var(--color-outline); } }
 .slide-figure .big-figure { display: grid; gap: calc(3 * var(--u)); }
 .slide-figure .big-figure .value { font: var(--type-display-lg); font-size: calc(26 * var(--u)); line-height: 0.95; letter-spacing: var(--tracking-display-lg); color: var(--color-primary); text-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
-.slide-figure .big-figure .label { font: var(--type-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-figure .big-figure .label { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); font-size: calc(6.4 * var(--u)); line-height: 1.2; max-width: 26ch; }
 .foot-mark { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4 * var(--u)); width: calc(14 * var(--u)); height: calc(3.6 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
 @media screen and (prefers-color-scheme: dark) { .foot-mark { background-image: var(--logo-dark, var(--logo, none)); } }
 @container style(--logo: none) { .foot-mark { display: none; } }
-.slide-section .number { font: var(--type-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
-.slide-statement p.big { font: var(--type-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: none; max-width: 22ch; }
+.slide-section .number { font: var(--type-display-lg); letter-spacing: var(--tracking-display-lg); font-size: calc(16 * var(--u)); line-height: 1; color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.slide-statement p.big { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); font-size: calc(8.6 * var(--u)); line-height: 1.12; text-transform: none; max-width: 22ch; }
 /* A section's title is a few words, a display line: it takes the design's case, as the title slide's does. */
 .slide-section h2 { text-transform: var(--display-case, none); }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10.7 * var(--u)); align-items: start; }
 .figures, .timeline, .people, .plans { --count: 3; }
 .legend li { --swatch: var(--color-primary); }
 .figures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(7.1 * var(--u)); }
-.figure .value { display: block; font: var(--type-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); text-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
+.figure .value { display: block; font: var(--type-display-md); letter-spacing: var(--tracking-display-md); font-size: calc(10 * var(--u)); line-height: 1; color: var(--color-primary); text-shadow: var(--glow); font-variant-numeric: lining-nums proportional-nums; }
 .figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
 .figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
-.chart text { font: var(--type-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
+.chart text { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
 .chart .axis { stroke: var(--color-outline); stroke-width: 1; }
 .chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
 .chart .l1 { stroke: var(--color-primary); } .chart .l2 { stroke: var(--color-secondary); } .chart .l3 { stroke: var(--color-tertiary); } .chart .l4 { stroke: var(--color-on-surface-variant); }
 .chart polyline { fill: none; stroke-width: 3; }
 .slide .legend { display: flex; gap: calc(5.3 * var(--u)); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); list-style: none; padding: 0; }
 .legend li::before { content: ""; display: inline-block; width: 1.4em; height: 0.5em; margin-right: 0.4em; vertical-align: middle; border-radius: var(--radius-sm); background: var(--swatch); }
-.takeaway { font: var(--type-title-lg); font-size: calc(4.6 * var(--u)); }
+.takeaway { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); font-size: calc(4.6 * var(--u)); }
 .timeline { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-primary); padding-top: calc(3 * var(--u)); }
-.timeline .when { display: block; font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums tabular-nums; }
+.timeline .when { display: block; font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums tabular-nums; }
 .timeline .what { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(4.6 * var(--u)); font-weight: 600; line-height: 1.2; }
 .timeline .detail { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
-.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); font-size: calc(4.4 * var(--u)); }
+.initials { display: grid; place-items: center; width: calc(12 * var(--u)); height: calc(12 * var(--u)); border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); font-size: calc(4.4 * var(--u)); }
 .people .name { display: block; margin-top: calc(2 * var(--u)); font-weight: 700; font-size: calc(4.6 * var(--u)); }
 .people .role, .people .note { display: block; font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
-.slide-quote blockquote p { font: var(--type-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
+.slide-quote blockquote p { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); font-size: calc(6.8 * var(--u)); line-height: 1.2; max-width: 26ch; }
 .slide-quote figcaption { margin-top: calc(3 * var(--u)); font-size: calc(3.6 * var(--u)); color: var(--color-on-surface-variant); }
 .slide table { width: 100%; border-collapse: collapse; font-size: calc(3.9 * var(--u)); line-height: 1.3; font-variant-numeric: lining-nums tabular-nums; }
 .slide th, .slide td { text-align: start; padding: calc(1.1 * var(--u)) calc(2.2 * var(--u)); border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); vertical-align: top; }
 .slide thead th { border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
 .slide tbody th { font: inherit; font-weight: 600; letter-spacing: normal; color: var(--color-on-surface); }
-.slide thead th { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
+.slide thead th { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .slide td.yes { color: var(--color-primary); font-weight: 700; }
 .plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
 .plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
-.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
 .plan > .muted { display: block; margin-bottom: calc(2 * var(--u)); font-size: calc(4 * var(--u)); }
 .plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
-.slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
+.slide-close .ask { font: var(--type-display-md); letter-spacing: var(--tracking-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
 .slide-close .contact { font-size: calc(4.6 * var(--u)); }
 /* Balancing evens a short block's lines without adding one, so a title or a quote never ends on a word alone, whatever the face. */
 .slide h1, .slide h2, .slide-statement p.big, .slide-quote blockquote p, .slide-close .ask, .slide-figure .big-figure .label { text-wrap: balance; }
@@ -119,7 +119,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide-image img, .slide-image .placeholder { width: 100%; height: calc(50 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
 /* A picture the person has still to supply: a framed space that says what goes in it. */
 .slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
-.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); background: var(--color-surface); font: var(--type-body-sm); color: var(--color-on-surface-variant); }
+.speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); background: var(--color-surface); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
 .speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
 @media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
 /* On a phone a slide is not shrunk to a picture: it reflows at a fixed unit, one column. */

@@ -59,6 +59,11 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   // A title, a statement, a quote and a closing ask balance their lines, so none ends on a word alone, whatever the face; balancing never adds a line.
   const balanced = /([^{}]+)\{ text-wrap: balance; \}/.exec(DECK_CSS.replace(/\/\*[\s\S]*?\*\//g, ""))?.[1].split(",").map((x) => x.trim()) ?? [];
   for (const sel of [".slide h1", ".slide h2", ".slide-statement p.big", ".slide-quote blockquote p", ".slide-close .ask"]) assert.ok(balanced.includes(sel), `${sel} balances its lines`);
+  // A type role is its face, size, weight and tracking: every rule that sets a role's font sets the same role's tracking, so a design's tracking reaches every slide.
+  for (const [, sel, body] of DECK_CSS.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const role = /font: var\(--type-([a-z]+-[a-z]+)\)/.exec(body)?.[1];
+    if (role) assert.match(body, new RegExp(`letter-spacing: var\\(--tracking-${role}\\)`), `${sel.trim()} sets ${role} without its tracking`);
+  }
   // A picture leaves room for a title of three lines.
   const picture = Number(/\.slide-image img, \.slide-image \.placeholder \{[^}]*height: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1]);
   assert.ok(picture <= 50, `picture at ${picture}u`);
