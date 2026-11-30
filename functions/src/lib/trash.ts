@@ -9,6 +9,7 @@ import { batchOf, canManageSharing, canManageFolder, isTrashed, trashedAtMs, typ
 import { eventActor, type EventInput } from "./events";
 import { kindOf, persistDocMembership, persistFolderMembership, SPACE_NAME, type Change } from "./folders";
 import { load, ManagementError, type ManagementContext } from "./management";
+import { isSuperadmin, platformFolders, platformTrash } from "./platform";
 import { ownTrash } from "./purge";
 
 type Db = admin.firestore.Firestore;
@@ -80,7 +81,7 @@ async function placeFor(db: Db, read: Parameters<Change>[1], folderId: unknown):
 
 /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
 export async function trashDocument(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string }> {
-  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true });
+  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true, trash: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a document to the Trash");
   }
@@ -99,7 +100,7 @@ export async function trashDocument(ctx: ManagementContext, id: string): Promise
 
 /** The document's owner brings it back, into its folder while that folder is still there. */
 export async function restoreDocument(ctx: ManagementContext, id: string): Promise<{ id: string; folderId: string | null }> {
-  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true });
+  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true, trash: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can restore a document");
   }
@@ -170,7 +171,7 @@ async function walk(
  * so restoring this folder later does not bring it back.
  */
 export async function trashFolder(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string; folders: number; documents: number }> {
-  const { data, maintainer } = await load(ctx, "folder", id, false);
+  const { data, maintainer } = await load(ctx, "folder", id, false, { trash: true });
   if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a folder to the Trash");
   }
@@ -198,7 +199,7 @@ export async function trashFolder(ctx: ManagementContext, id: string): Promise<{
  * while that is still there, otherwise to the owner's root.
  */
 export async function restoreFolder(ctx: ManagementContext, id: string): Promise<{ id: string; parentId: string | null; folders: number; documents: number }> {
-  const { data, maintainer } = await load(ctx, "folder", id, false);
+  const { data, maintainer } = await load(ctx, "folder", id, false, { trash: true });
   if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can restore a folder");
   }
@@ -244,15 +245,37 @@ export interface TrashedItem {
   with: { folderId: string; name: string } | null;
   /** The folder it was in, which Restore puts it back into while that is still there. */
   was: string | null;
+  /**
+   * Built in: filed in a platform tree, or a folder of one (SPEC §26). A
+   * superadmin's Trash lists every one of them, whoever owns it.
+   */
+  builtIn: boolean;
+}
+
+type Snapshot = admin.firestore.DocumentSnapshot;
+
+/** Each item once, the caller's own first. */
+function once(own: Snapshot[], more: Snapshot[]): Snapshot[] {
+  const seen = new Set(own.map((s) => s.id));
+  return [...own, ...more.filter((s) => !seen.has(s.id))];
 }
 
 /**
- * What is in the caller's Trash: what they own and is in it, newest first. By
- * owner uid, so it is right across an account's change of address, and with
- * no index beyond the one every equality query has.
+ * What is in the caller's Trash: what they own and is in it, and for a
+ * superadmin every built-in in the Trash too, whoever owns it or moved it
+ * there, a platform root included (SPEC §4, §26); newest first, each once.
+ * By owner uid, so it is right across an account's change of address, and
+ * with no index beyond the single-field ones.
  */
 export async function listTrash(ctx: ManagementContext): Promise<{ documents: TrashedItem[]; folders: TrashedItem[] }> {
-  const { docs, folders } = await ownTrash(ctx.db, ctx.caller.uid);
+  const own = await ownTrash(ctx.db, ctx.caller.uid);
+  const keeps = isSuperadmin(ctx.caller.emailLower);
+  // What makes something built in, asked only when there is something to ask it of.
+  const trees = keeps || own.docs.length + own.folders.length > 0 ? await platformFolders(ctx.db) : [];
+  const inTree = new Set(trees.map((s) => s.id));
+  const kept = keeps ? await platformTrash(ctx.db, trees) : { docs: [], folders: [] };
+  const docs = once(own.docs, kept.docs);
+  const folders = once(own.folders, kept.folders);
   const item = (kind: TrashedItem["kind"], id: string, d: Data): TrashedItem => {
     const t = d.trashed as { with?: { folderId?: unknown; name?: unknown } };
     const along = t.with && typeof t.with.folderId === "string" ? { folderId: t.with.folderId, name: String(t.with.name ?? "") } : null;
@@ -268,11 +291,12 @@ export async function listTrash(ctx: ManagementContext): Promise<{ documents: Tr
       batch: batchOf(d),
       with: along,
       was: typeof was === "string" && was ? was : null,
+      builtIn: inTree.has(kind === "document" ? String(d.folderId ?? "") : id),
     };
   };
   const newest = (a: TrashedItem, b: TrashedItem) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0);
   return {
-    documents: docs.map((s) => item("document", s.id, s.data())).sort(newest),
-    folders: folders.map((s) => item("folder", s.id, s.data())).sort(newest),
+    documents: docs.map((s) => item("document", s.id, s.data() ?? {})).sort(newest),
+    folders: folders.map((s) => item("folder", s.id, s.data() ?? {})).sort(newest),
   };
 }

@@ -9,7 +9,7 @@ import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
 import { getAccess, setAccess as changeAccess, organizeFolder } from "../lib/management";
-import { restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
+import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import {
   canEdit,
   canManageSharing,
@@ -764,19 +764,29 @@ export const setFolderAccess = onRequest(MAILING, async (req, res) => {
 /**
  * POST /organize — move, rename, trash or restore a document or folder.
  *
- * `trash` and `restore` are the owner's alone (SPEC §4): a folder goes with
- * everything in it, other people's documents too, and each owner restores
- * their own. Nothing here deletes anything forever: that is POST /purge,
- * from the browser only, and the daily job. `delete` on a folder is `trash`,
- * the word the CLI before 0.20 sends; on a document it is refused and says
- * to trash it.
+ * `trash` and `restore` are the owner's alone (SPEC §4), and for a built-in a
+ * superadmin's too (§26): a folder goes with everything in it, other people's
+ * documents too, and each owner restores their own. Nothing here deletes
+ * anything forever: that is POST /purge, from the browser only, and the daily
+ * job. `delete` on a folder is `trash`, the word the CLI before 0.20 sends; on
+ * a document it is refused and says to trash it.
+ *
+ * GET /organize is the caller's Trash, as `list_trash` answers it: the Trash
+ * page reads its own items live from Firestore, and from here which of them
+ * are built in and, for a superadmin, the built-ins no rule lets it read.
  */
 export const organize = onRequest(PLAIN, async (req, res) => {
   noStore(res);
-  if (rejectMethod(req, res, ["POST"])) return;
+  if (rejectMethod(req, res, ["GET", "POST"])) return;
   const caller = await resolveCaller(req);
   if (!caller) {
     res.status(401).end();
+    return;
+  }
+  if (req.method === "GET") {
+    try {
+      res.status(200).json(await listTrash({ db: db(), caller, actor: actorFrom(caller, req) }));
+    } catch (error) { managementFailure(error, res); }
     return;
   }
 

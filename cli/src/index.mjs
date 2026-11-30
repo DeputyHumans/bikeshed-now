@@ -123,7 +123,8 @@ Organising
   bikeshed restore [folder] <id>       bring it back, with its sharing, where it was
   bikeshed trash                       what is in your Trash, documents, templates
                                        and design systems alike: what each one
-                                       is, and the day it is deleted forever
+                                       is, and the day it is deleted forever; a
+                                       superadmin's lists every built-in too
 
 Templates and designs
   bikeshed templates [query]           templates and design systems to start
@@ -1301,12 +1302,14 @@ function trashedFolder(result) {
 
 /**
  * What a line of the Trash is: one Trash holds every space, so a template and
- * a design system say so (`space` on list_trash). A server from before spaces
- * sends none, and then everything but a folder is a document.
+ * a design system say so (`space` on list_trash), and a built-in says it is
+ * one beside it (`builtIn`), as a superadmin's Trash lists every built-in. A
+ * server from before spaces sends neither, and then everything but a folder
+ * is a document.
  */
 function trashedKind(item) {
-  if (item.kind === "folder") return "folder";
-  return item.space === "Templates" ? "template" : item.space === "Design systems" ? "design system" : "document";
+  const what = item.kind === "folder" ? "folder" : item.space === "Templates" ? "template" : item.space === "Design systems" ? "design system" : "document";
+  return item.builtIn === true ? `${what} · built in` : what;
 }
 
 /** The older name for `trash folder <id>`, kept because scripts call it. */

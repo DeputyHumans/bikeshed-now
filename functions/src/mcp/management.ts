@@ -84,7 +84,7 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "restore_from_trash",
-    description: "Owner-only: bring a document or folder of yours back from the Trash, with every grant it had. It returns to the folder it was in while that folder exists and is not in the Trash itself, otherwise to your root. A folder brings back what went to the Trash with it. Returns where it went (folderId or parentId; null is the root).",
+    description: "Owner-only, and for a built-in any superadmin: bring a document or folder of yours back from the Trash, with every grant it had. It returns to the folder it was in while that folder exists and is not in the Trash itself, otherwise to your root. A folder brings back what went to the Trash with it. Returns where it went (folderId or parentId; null is the root).",
     inputSchema: { type: "object", required: ["id", "kind"], properties: { id, kind: { type: "string", enum: ["document", "folder"], description: "What `id` names; list_trash says, for each item." } } },
     run: async (ctx, args) => {
       const kind = value(args, "kind");
@@ -94,7 +94,7 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_trash",
-    description: "What is in your Trash, one for every space: the documents, templates, design systems and folders you own that are in it, newest first, each with the space it is in (space: Documents, Templates or Design systems; a template or a design system is restored with kind document), when it went (trashedAt, epoch ms), when it will be deleted forever unless restored (deletesAt, epoch ms), the folder it went with if it went with one (with), the folder it was in (was), and its batch. Someone else's document that went with your folder is in their Trash, not yours.",
+    description: "What is in your Trash, one for every space: the documents, templates, design systems and folders you own that are in it, newest first, each with the space it is in (space: Documents, Templates or Design systems; a template or a design system is restored with kind document), when it went (trashedAt, epoch ms), when it will be deleted forever unless restored (deletesAt, epoch ms), the folder it went with if it went with one (with), the folder it was in (was), its batch, and whether it is built in (builtIn: filed in a Built in folder, or one of those folders). Someone else's document that went with your folder is in their Trash, not yours. A superadmin's Trash also lists every built-in in the Trash, whoever owns it.",
     inputSchema: { type: "object", properties: {} },
     run: (ctx) => listTrash(ctx),
   },

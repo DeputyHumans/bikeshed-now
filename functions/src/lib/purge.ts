@@ -7,6 +7,7 @@ import { TRASH_RETENTION_MS, bucketName } from "../config";
 import { batchOf, isPurged, isTrashed, trashedAtMs } from "./acl";
 import { FORKS } from "./fork";
 import { kindOf, persistDocMembership, persistFolderMembership, recomputeSubtree, type Kind } from "./folders";
+import { platformFolders } from "./platform";
 import { clearPresence } from "./presence";
 
 type Db = admin.firestore.Firestore;
@@ -57,10 +58,18 @@ export interface PurgeScope {
   trashedBefore?: number;
   /** Only what went to the Trash together, with one folder. */
   batch?: string;
+  /**
+   * Only what is in these folders, a folder being in its own: the platform
+   * trees, for a superadmin deleting one built-in early, whoever owns it
+   * (SPEC §4, §26). Asked again in every transaction, as the rest is.
+   */
+  within?: ReadonlySet<string>;
 }
 
-function inScope(data: Data, scope: PurgeScope): boolean {
+/** `place` is where `within` looks: the folder a document is filed in, or a folder's own id. */
+function inScope(data: Data, scope: PurgeScope, place?: unknown): boolean {
   if (!isTrashed(data)) return false;
+  if (scope.within !== undefined && !(typeof place === "string" && scope.within.has(place))) return false;
   if (scope.ownerUid !== undefined && data.ownerUid !== scope.ownerUid) return false;
   if (scope.batch !== undefined && batchOf(data) !== scope.batch) return false;
   if (scope.trashedBefore !== undefined) {
@@ -83,7 +92,7 @@ export async function purgeDocument(db: Db, id: string, scope: PurgeScope = {}):
     const data = (await tx.get(ref)).data();
     if (!data) return "skipped";
     if (isPurged(data)) return data.purgePending === true ? "pending" : "skipped";
-    if (!inScope(data, scope)) return "skipped";
+    if (!inScope(data, scope, data.folderId)) return "skipped";
     const fork = await tx.get(db.collection(FORKS).doc(id));
     const parentId = fork.exists ? fork.get("parentId") : null;
     const parent = typeof parentId === "string" && parentId ? await tx.get(db.collection("docs").doc(parentId)) : null;
@@ -160,7 +169,7 @@ async function subtreeOf(db: Db, root: Ref, contents: PurgeScope): Promise<Subtr
     for (const d of docs.docs) {
       const data = d.data();
       if (!isTrashed(data)) tree.live.documents.push(d.ref);
-      else if (inScope(data, contents)) {
+      else if (inScope(data, contents, data.folderId)) {
         tree.documents.push(d.ref);
         tree.items[kindOf(data)] += 1;
       } else if (batchOf(data) === contents.batch) {
@@ -171,7 +180,7 @@ async function subtreeOf(db: Db, root: Ref, contents: PurgeScope): Promise<Subtr
     for (const child of children.docs) {
       const data = child.data();
       if (!isTrashed(data)) tree.live.folders.push(child.ref);
-      else if (inScope(data, contents)) queue.push(child.ref);
+      else if (inScope(data, contents, child.id)) queue.push(child.ref);
     }
   }
   return tree;
@@ -181,10 +190,10 @@ async function subtreeOf(db: Db, root: Ref, contents: PurgeScope): Promise<Subtr
 async function folderInScope(db: Db, id: string, scope: PurgeScope): Promise<{ root: Ref; data: Data; contents: PurgeScope } | null> {
   const root = db.collection("folders").doc(id);
   const data = (await root.get()).data();
-  if (!data || !inScope(data, scope)) return null;
+  if (!data || !inScope(data, scope, id)) return null;
   // Everything in the batch went at the same moment, give or take the
   // seconds the walk took, so only the folder itself is held to the date.
-  const contents: PurgeScope = { batch: batchOf(data) as string, ownerUid: scope.ownerUid };
+  const contents: PurgeScope = { batch: batchOf(data) as string, ownerUid: scope.ownerUid, within: scope.within };
   return { root, data, contents };
 }
 
@@ -213,7 +222,7 @@ export async function purgeFolder(db: Db, id: string, scope: PurgeScope = {}): P
     const held = folder.id === id ? scope : found.contents;
     const gone = await db.runTransaction(async (tx) => {
       const snap = await tx.get(folder);
-      if (!snap.exists || !inScope(snap.data() as Data, held)) return false;
+      if (!snap.exists || !inScope(snap.data() as Data, held, folder.id)) return false;
       tx.delete(folder);
       return true;
     });
@@ -267,29 +276,52 @@ export function countedByKind(items: KindCounts, folders = 0): string {
  * folder's `theirItems`, count them by kind, and one item says its own.
  */
 export type PurgeSummary =
-  | { kind: "document"; item: Kind; title: string; versions: number }
-  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number; items: KindCounts; theirItems: KindCounts }
+  | { kind: "document"; item: Kind; title: string; versions: number; builtIn?: true }
+  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number; items: KindCounts; theirItems: KindCounts; builtIn?: true }
   | { kind: "all"; documents: number; folders: number; items: KindCounts };
 
 /**
- * What an early purge of `target` would delete, or null when the target is
- * not in this account's Trash. Counted as the purge will find it, so the
- * dialog and the email say what will actually go.
+ * Who may delete early beyond their own Trash: a superadmin, who keeps the
+ * built-ins, one at a time (SPEC §4, §26). Everything in a Trash at once is
+ * never more than its own account's, a superadmin's included.
  */
-export async function describePurge(db: Db, ownerUid: string, target: PurgeTarget): Promise<PurgeSummary | null> {
-  const scope = { ownerUid };
+export interface PurgeRights {
+  keeps?: boolean;
+}
+
+/**
+ * The scope one target is deleted in, and whether it is a built-in: its
+ * owner's, or for a superadmin's built-in every owner's within the platform
+ * trees, a root in the Trash included, as the daily job would take it.
+ */
+async function oneScope(db: Db, ownerUid: string, target: { kind: "document" | "folder"; id: string }, { keeps = false }: PurgeRights): Promise<{ scope: PurgeScope; builtIn: boolean }> {
+  const within = new Set((await platformFolders(db)).map((s) => s.id));
+  const place = target.kind === "folder" ? target.id : (await db.collection("docs").doc(target.id).get()).data()?.folderId;
+  const builtIn = typeof place === "string" && within.has(place);
+  return { scope: keeps && builtIn ? { within } : { ownerUid }, builtIn };
+}
+
+/**
+ * What an early purge of `target` would delete, or null when the target is
+ * not in this account's Trash, or for a superadmin not a built-in in the
+ * Trash either. Counted as the purge will find it, so the dialog and the
+ * email say what will actually go, and a built-in says it is one.
+ */
+export async function describePurge(db: Db, ownerUid: string, target: PurgeTarget, rights: PurgeRights = {}): Promise<PurgeSummary | null> {
   if ("all" in target) {
     const { docs, folders } = await ownTrash(db, ownerUid);
     const items = noKinds();
     for (const d of docs) items[kindOf(d.data())] += 1;
     return docs.length + folders.length === 0 ? null : { kind: "all", documents: docs.length, folders: folders.length, items };
   }
+  const { scope, builtIn } = await oneScope(db, ownerUid, target, rights);
+  const marked = builtIn ? { builtIn: true as const } : {};
   if (target.kind === "document") {
     const ref = db.collection("docs").doc(target.id);
     const data = (await ref.get()).data();
-    if (!data || !inScope(data, scope)) return null;
+    if (!data || !inScope(data, scope, data.folderId)) return null;
     const versions = (await ref.collection("versions").count().get()).data().count;
-    return { kind: "document", item: kindOf(data), title: String(data.title ?? target.id), versions };
+    return { kind: "document", item: kindOf(data), title: String(data.title ?? target.id), versions, ...marked };
   }
   const found = await folderInScope(db, target.id, scope);
   if (!found) return null;
@@ -302,6 +334,7 @@ export async function describePurge(db: Db, ownerUid: string, target: PurgeTarge
     theirs: tree.theirs,
     items: tree.items,
     theirItems: tree.theirItems,
+    ...marked,
   };
 }
 
@@ -324,14 +357,15 @@ export async function ownTrash(db: Db, ownerUid: string): Promise<{ docs: Snap[]
  * Is `target` in this account's Trash? What `describePurge` decides, without
  * counting: a confirm needs only the answer, and the purge walks again anyway.
  */
-export async function inOwnTrash(db: Db, ownerUid: string, target: PurgeTarget): Promise<boolean> {
+export async function inOwnTrash(db: Db, ownerUid: string, target: PurgeTarget, rights: PurgeRights = {}): Promise<boolean> {
   if ("all" in target) {
     const { docs, folders } = await ownTrash(db, ownerUid);
     return docs.length + folders.length > 0;
   }
-  if (target.kind === "folder") return (await folderInScope(db, target.id, { ownerUid })) !== null;
+  const { scope } = await oneScope(db, ownerUid, target, rights);
+  if (target.kind === "folder") return (await folderInScope(db, target.id, scope)) !== null;
   const data = (await db.collection("docs").doc(target.id).get()).data();
-  return !!data && inScope(data, { ownerUid });
+  return !!data && inScope(data, scope, data.folderId);
 }
 
 /** Add what one purge took to a running count. */
@@ -345,11 +379,16 @@ function add(into: FolderOutcome, out: FolderOutcome | null): boolean {
 /** A document's purge as a count: one document, or nothing. */
 const one = (outcome: DocumentOutcome): FolderOutcome | null => (outcome === "purged" ? { folders: 0, documents: 1 } : null);
 
-/** An early purge of `target`, which must be in this account's Trash. */
-export async function purgeOwn(db: Db, ownerUid: string, target: PurgeTarget): Promise<FolderOutcome> {
+/**
+ * An early purge of `target`, which must be in this account's Trash, or for
+ * a superadmin a built-in in the Trash. Everything at once is only ever the
+ * account's own.
+ */
+export async function purgeOwn(db: Db, ownerUid: string, target: PurgeTarget, rights: PurgeRights = {}): Promise<FolderOutcome> {
   if ("all" in target) return purgeAllOwn(db, ownerUid);
-  if (target.kind === "document") return one(await purgeDocument(db, target.id, { ownerUid })) ?? { folders: 0, documents: 0 };
-  return (await purgeFolder(db, target.id, { ownerUid })) ?? { folders: 0, documents: 0 };
+  const { scope } = await oneScope(db, ownerUid, target, rights);
+  if (target.kind === "document") return one(await purgeDocument(db, target.id, scope)) ?? { folders: 0, documents: 0 };
+  return (await purgeFolder(db, target.id, scope)) ?? { folders: 0, documents: 0 };
 }
 
 /** Everything in one account's Trash, deleted forever: its folders with what of theirs went with them, then the rest. */

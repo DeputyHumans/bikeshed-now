@@ -83,3 +83,28 @@ export function trashItem(kind: OrganizeKind, id: string): Promise<{ ok: true }>
 export function restoreItem(kind: OrganizeKind, id: string): Promise<{ ok: true }> {
   return organize({ kind, id, op: "restore" });
 }
+
+/** One line of a Trash as the server lists it (`list_trash`, functions/src/lib/trash.ts TrashedItem). */
+export interface TrashedLine {
+  kind: "document" | "folder";
+  /** The space's name: Documents, Templates or Design systems. */
+  space: string;
+  id: string;
+  title: string;
+  trashedAt: number | null;
+  deletesAt: number | null;
+  batch: string | null;
+  with: { folderId: string; name: string } | null;
+  was: string | null;
+  /** Filed in a platform tree, or a folder of one (SPEC §26). */
+  builtIn: boolean;
+}
+
+/**
+ * GET /organize: the caller's Trash as the server lists it, which says what
+ * is built in and, for a superadmin, holds the built-ins that no rule lets
+ * the page read itself (SPEC §4, §26).
+ */
+export function listTrash(): Promise<{ documents: TrashedLine[]; folders: TrashedLine[] }> {
+  return get("/organize", {});
+}

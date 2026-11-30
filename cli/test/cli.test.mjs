@@ -1702,6 +1702,20 @@ test("bare trash lists one Trash for every space, and each line says whether it 
   });
 });
 
+test("bare trash says of a built-in that it is one, beside what it is, as a superadmin's Trash lists them", async () => {
+  const at = Date.UTC(2026, 10, 1, 9, 30);
+  const item = (kind, space, id, builtIn) => ({ kind, space, id, title: id, trashedAt: at, deletesAt: at, batch: "b", with: null, was: null, builtIn });
+  const trash = {
+    documents: [item("document", "Templates", "cv", true), item("document", "Documents", "memo", false)],
+    folders: [item("folder", "Design systems", "builtin-d", true)],
+  };
+  await withServer(rpcOk(trash), async (origin) => {
+    const { stdout } = await runAsync(["trash", "--origin", origin, "--token", "test"]);
+    const kinds = Object.fromEntries(stdout.trim().split("\n").map((line) => line.split(/\s{2,}/)).map(([what, id]) => [id, what]));
+    assert.deepEqual(kinds, { cv: "template · built in", memo: "document", "builtin-d": "folder · built in" });
+  });
+});
+
 test("invalid management commands fail before reaching the server", async () => {
   await withServer(rpcOk({}), async (origin, seen) => {
     const cases = [

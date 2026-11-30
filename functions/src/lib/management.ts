@@ -38,8 +38,10 @@ const stamp = () => FieldValue.serverTimestamp();
  * alike for anything else. `unpublishedToo` lets a copy of a template not
  * published yet through, for the Trash alone: its owner puts away a copy made
  * by mistake as any document, without publishing it first (§4, §26).
+ * `trash` is the Trash's own question, also asked of a platform root in the
+ * Trash, so a superadmin restores a root and what went with it (§4, §26).
  */
-export async function load(ctx: ManagementContext, kind: ResourceKind, id: string, ownerOnly = true, { unpublishedToo = false } = {}) {
+export async function load(ctx: ManagementContext, kind: ResourceKind, id: string, ownerOnly = true, { unpublishedToo = false, trash = false } = {}) {
   if (!id || !safeSegment(id)) bad("invalid or missing id");
   const ref = ctx.db.collection(kind === "document" ? "docs" : "folders").doc(id);
   const snap = await ref.get();
@@ -49,7 +51,7 @@ export async function load(ctx: ManagementContext, kind: ResourceKind, id: strin
     ? canManageSharing(data as DocAclData, ctx.caller.emailLower)
     : canManageFolder(data as FolderAclData, ctx.caller.emailLower);
   // A superadmin manages what is in a platform folder as its owner does (§26).
-  const maintainer = !ownerOf && await maintainsPlatform(ctx.db, ctx.caller.emailLower, kind === "folder" ? id : data.folderId);
+  const maintainer = !ownerOf && await maintainsPlatform(ctx.db, ctx.caller.emailLower, kind === "folder" ? id : data.folderId, { trashedToo: trash });
   const owner = ownerOf || maintainer;
   const reads = kind === "document"
     ? canRead(data as DocAclData, ctx.caller, await linkProofFor(ref, data as DocAclData, ctx.caller, null))

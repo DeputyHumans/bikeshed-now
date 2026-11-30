@@ -117,7 +117,7 @@ bikeshed restore folder folder-id
 bikeshed trash
 ```
 
-Over MCP: `trash_document` takes `id`; `delete_folder` takes `id` and trashes the folder with everything in it; `restore_from_trash` takes `id` and `kind` (`document` or `folder`; a template or a design system is a `document` here); `list_trash` takes nothing, and gives each item the `space` it is in, so say whether what you trashed or found was a document, a template or a design system.
+Over MCP: `trash_document` takes `id`; `delete_folder` takes `id` and trashes the folder with everything in it; `restore_from_trash` takes `id` and `kind` (`document` or `folder`; a template or a design system is a `document` here); `list_trash` takes nothing, and gives each item the `space` it is in and whether it is `builtIn`, so say whether what you trashed or found was a document, a template or a design system, and whether it is built in. A superadmin's Trash lists every built-in in the Trash, whoever owns it, and they may restore any of them.
 
 Deleting moves to the owner's Trash, and only the owner can do it. A folder takes everything beneath it, other people's documents included. Nothing is deleted yet: in the Trash an item is its owner's alone and read-only, its links and grants stop working, and it cannot be shared, renamed or moved, nor can anything be filed into a trashed folder. Restore brings it back with every grant, into the folder it was in while that folder is still there, otherwise to the root; a folder brings back what went with it. Someone else's document that went with your folder is in their Trash, not yours: say so, and they can restore it. Whatever is not restored is deleted forever 30 days after it went; `list_trash` gives each item's `deletesAt`.
 

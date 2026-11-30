@@ -16,6 +16,7 @@ import {
   publicOrigin,
 } from "../config";
 import { verifySessionCookie } from "../lib/auth";
+import { isSuperadmin } from "../lib/platform";
 import { countedByKind, describePurge, inOwnTrash, nounOf, purgeOwn, type PurgeSummary } from "../lib/purge";
 import {
   checkPurgeCode,
@@ -62,13 +63,16 @@ const PURGE_FROM_BROWSER_ONLY =
  * the email has no Trash beside it to say so (SPEC §4).
  */
 function purgeObject(s: PurgeSummary): string {
+  // A built-in is everyone's catalogue, not the reader's own: it says so (§26).
+  const built = s.kind !== "all" && s.builtIn ? "built-in " : "";
   if (s.kind === "document") {
-    const what = `the ${nounOf(s.item)} “${s.title}”`;
+    const what = `the ${built}${nounOf(s.item)} “${s.title}”`;
     return s.versions > 1 ? `${what} and its ${s.versions} versions` : what;
   }
   if (s.kind === "folder") {
     const inside = countedByKind(s.items);
-    return inside ? `the folder “${s.title}” and ${inside} of yours in it` : `the folder “${s.title}”`;
+    const folder = `the ${built}folder “${s.title}”`;
+    return inside ? `${folder} and ${inside}${s.builtIn ? "" : " of yours"} in it` : folder;
   }
   return `everything in your Trash (${countedByKind(s.items, s.folders)})`;
 }
@@ -87,7 +91,9 @@ function purgeObject(s: PurgeSummary): string {
  * forever is the one thing an agent may not do for its person, and a token is
  * a credential that may be on a server nobody watches. Only the caller's own
  * items go; what went with their folder but is someone else's stays in that
- * person's Trash (lib/purge.ts).
+ * person's Trash (lib/purge.ts). A superadmin may also delete one built-in
+ * at a time, whoever owns it, the code coming to their own address;
+ * everything at once is still only their own (SPEC §4, §26).
  */
 export const purgeTrash = onRequest(MAILING, async (req, res) => {
   noStore(res);
@@ -116,9 +122,10 @@ export const purgeTrash = onRequest(MAILING, async (req, res) => {
   }
   const key = targetKey(target);
   const notInTrash = () => res.status(404).json({ error: "that is not in your Trash" });
+  const rights = { keeps: isSuperadmin(caller.emailLower) };
 
   if (op === "code") {
-    const summary = await describePurge(db(), caller.uid, target);
+    const summary = await describePurge(db(), caller.uid, target, rights);
     if (!summary) {
       notInTrash();
       return;
@@ -139,7 +146,7 @@ export const purgeTrash = onRequest(MAILING, async (req, res) => {
     return;
   }
 
-  if (!(await inOwnTrash(db(), caller.uid, target))) {
+  if (!(await inOwnTrash(db(), caller.uid, target, rights))) {
     notInTrash();
     return;
   }
@@ -149,7 +156,7 @@ export const purgeTrash = onRequest(MAILING, async (req, res) => {
     res.status(checked.status).json({ error: checked.error });
     return;
   }
-  const out = await purgeOwn(db(), caller.uid, target);
+  const out = await purgeOwn(db(), caller.uid, target, rights);
   await retirePurgeCode(db(), caller.uid);
   res.status(200).json(out);
 });

@@ -18,12 +18,15 @@ const RESEND_GAP_MS = 60_000;
 export function PurgeDialog({
   target,
   what,
+  note,
   onClose,
   onDone,
 }: {
   target: PurgeTarget;
   /** What the first step names, before the server has counted: "“Plan”", "everything in your Trash". */
   what: string;
+  /** One plain line said in both steps beside what goes: what stays, as the built-ins a superadmin does not own do. */
+  note?: string;
   onClose: () => void;
   onDone: (gone: { documents: number; folders: number }) => void;
 }) {
@@ -121,6 +124,7 @@ export function PurgeDialog({
           {what} will be deleted for good, with every version and comment, and can't be brought back. To make sure it's you, we'll email a code to your address first.
         </p>
       )}
+      {note ? <p className="field-hint">{note}</p> : null}
       {error ? (
         <p className="field-error" role="alert">
           {error}

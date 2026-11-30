@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Superadmins see the built-ins in the Trash.** A built-in template or design system someone moved to the Trash went to its owner's Trash alone, so a superadmin who moved it there, or found it gone, could not see it again, and a Built in folder in the Trash could be restored only by its owner. A superadmin's Trash now lists every built-in in it, whoever owns it, each row saying "Built in" beside what it is, as `list_trash` (`builtIn`) and `bikeshed trash` do; they restore any of them, a Built in folder included, and delete one forever at a time from the browser with a code sent to their own address. Empty trash still takes only what is theirs, and says so when built-ins of others are listed. `GET /organize` answers the Trash as `list_trash` does.
 - **Three more built-in designs:** Airmail in Playful; Apiary in Nature; Flash Sheet in Retro and period.
 - **Six more built-in designs:** Bingo in Bold and loud; Gingham in Warm and crafted; Swiss Glitch, Concrete, Variable Lab and Holo Foil in Experimental.
 - **Five more built-in designs:** Guilloché and Topstitch in Luxe and fashion; Pink Tape in Quiet and classic; Assay in Tech and product; Stave in Editorial and print.

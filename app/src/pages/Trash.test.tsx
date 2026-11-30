@@ -11,7 +11,11 @@ const listeners = vi.hoisted(() => ({
   folders: null as ((f: FolderMeta[]) => void) | null,
   asked: [] as string[],
 }));
-const { restoreItem } = vi.hoisted(() => ({ restoreItem: vi.fn(async () => ({ ok: true })) }));
+const { restoreItem, listTrash } = vi.hoisted(() => ({
+  restoreItem: vi.fn(async () => ({ ok: true })),
+  // GET /organize: the server's list of this Trash, which says what is built in.
+  listTrash: vi.fn(async (): Promise<{ documents: unknown[]; folders: unknown[] }> => ({ documents: [], folders: [] })),
+}));
 const api = vi.hoisted(() => ({
   available: false,
   get: vi.fn(async (path: string) => (path === "/purge" ? { available: api.available, retentionDays: 30 } : {})),
@@ -29,7 +33,7 @@ vi.mock("../firestore", () => ({
   formatRelative: () => "2h ago",
   formatTimestamp: () => "Oct 30, 2026, 9:00 AM",
 }));
-vi.mock("../folders", () => ({ restoreItem }));
+vi.mock("../folders", () => ({ restoreItem, listTrash }));
 vi.mock("../components/FolderTree", () => ({ FolderTree: () => <nav aria-label="Folders" /> }));
 
 import { Trash } from "./Trash";
@@ -49,6 +53,8 @@ function mount() {
 
 beforeEach(() => {
   restoreItem.mockClear();
+  listTrash.mockReset();
+  listTrash.mockImplementation(async () => ({ documents: [], folders: [] }));
   api.available = false;
   api.get.mockClear();
   api.post.mockReset();
@@ -214,5 +220,88 @@ describe("the Trash page", () => {
     await act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete forever" })));
     expect(screen.getByRole("alert").textContent).toBe("that code is not right");
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+/** A line of GET /organize, as `list_trash` gives it. */
+const line = (kind: "document" | "folder", id: string, title: string, space: string, extra: Record<string, unknown> = {}) => ({
+  kind, id, title, space, trashedAt: 5, deletesAt: 5 + 30 * 86_400_000, batch: `b-${id}`, with: null, was: null, builtIn: true, ...extra,
+});
+
+describe("a superadmin's Trash, which lists the built-ins too (SPEC §4, §26)", () => {
+  /** Built in is OP's: CV in Career, and the design Built in root, both trashed. Mine is this account's own built-in; Notes its own document. */
+  function superadmin() {
+    listTrash.mockImplementation(async () => ({
+      documents: [
+        line("document", "cv", "CV", "Templates", { was: "career" }),
+        line("document", "mine", "Mine", "Templates", { was: "career" }),
+        line("document", "notes", "Notes", "Documents", { builtIn: false }),
+      ],
+      folders: [line("folder", "builtin-d", "Built in", "Design systems")],
+    }));
+    mount();
+    deliver({
+      folders: [{ folderId: "career", name: "Career", kind: "template" } as FolderMeta],
+      docs: [
+        { docId: "mine", title: "Mine", kind: "template", folderId: "career", trashed: mark(4) } as unknown as DocMeta,
+        { docId: "notes", title: "Notes", trashed: mark(3) } as unknown as DocMeta,
+      ],
+    });
+  }
+  const caption = (title: string) =>
+    screen.getAllByRole("listitem").find((li) => li.querySelector(".trash-name > a, .trash-name > strong")?.textContent === title)?.querySelector(".caption")?.textContent;
+
+  it("lists every built-in once, its own included, each saying Built in beside its kind, in words", async () => {
+    superadmin();
+    await act(async () => {});
+    expect(listTrash).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("listitem").map((li) => li.querySelector(".trash-name > a, .trash-name > strong")?.textContent).sort()).toEqual(["Built in", "CV", "Mine", "Notes"]);
+    expect(caption("CV")).toMatch(/^Template · Built in · from “Career”/);
+    expect(caption("Mine")).toMatch(/^Template · Built in · from “Career”/);
+    expect(caption("Built in")).toMatch(/^Folder in Design systems · Built in, with everything in it/);
+    expect(caption("Notes")).toMatch(/^Document · deleted forever/);
+    expect(screen.getByRole("link", { name: "CV" }).getAttribute("href")).toBe("/d/cv");
+  });
+
+  it("restores a built-in it does not own, and reads the Trash again", async () => {
+    superadmin();
+    await act(async () => {});
+    const row = screen.getAllByRole("listitem").find((li) => li.textContent?.startsWith("CV"))!;
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Restore" })));
+    expect(restoreItem).toHaveBeenCalledWith("doc", "cv");
+    expect(listTrash).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes a built-in forever one at a time, naming it as built in, and says Empty trash leaves the built-ins it does not own", async () => {
+    api.available = true;
+    api.post.mockImplementation(async (_p: string, body: { op: string; target?: { id?: string } }) =>
+      body.target?.id === "cv"
+        ? { sentTo: "s•••@example.com", expiresInMinutes: 10, summary: { kind: "document", item: "template", title: "CV", versions: 1, builtIn: true } }
+        : { sentTo: "s•••@example.com", expiresInMinutes: 10, summary: { kind: "all", documents: 2, folders: 0, items: { document: 1, template: 1, design: 0 } } },
+    );
+    superadmin();
+    await act(async () => {});
+    const row = screen.getAllByRole("listitem").find((li) => li.textContent?.startsWith("CV"))!;
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Delete forever" })));
+    expect(screen.getByRole("dialog").textContent).toContain("The built-in template “CV” will be deleted for good");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Email me a code" })));
+    expect(screen.getByRole("dialog").textContent).toContain("The built-in template “CV” will be deleted for good, with its comments.");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep it" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Empty trash" })));
+    const LEAVES = "Built-ins that aren't yours stay in the Trash: delete them one at a time.";
+    expect(screen.getByRole("dialog").textContent).toContain(LEAVES);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Email me a code" })));
+    expect(screen.getByRole("dialog").textContent).toContain("Everything in your Trash, 1 document and 1 template, will be deleted for good.");
+    expect(screen.getByRole("dialog").textContent).toContain(LEAVES);
+  });
+
+  it("offers no Empty trash when only others' built-ins are listed, and says nothing of built-ins to anyone else", async () => {
+    api.available = true;
+    listTrash.mockImplementation(async () => ({ documents: [line("document", "cv", "CV", "Templates")], folders: [] }));
+    mount();
+    deliver({});
+    await act(async () => {});
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Empty trash" })).toBeNull();
   });
 });

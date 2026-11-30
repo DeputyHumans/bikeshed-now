@@ -38,8 +38,13 @@ function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
-/** The platform root a folder is in, itself included, or null. One or two reads. */
-export async function platformRootOf(db: Db, folderId: string | null | undefined): Promise<string | null> {
+/**
+ * The platform root a folder is in, itself included, or null. One or two
+ * reads. A root in the Trash is no root, for everything but the Trash itself
+ * (`trashedToo`): what is in it can still be restored or deleted forever by
+ * those who keep it (§4).
+ */
+export async function platformRootOf(db: Db, folderId: string | null | undefined, { trashedToo = false } = {}): Promise<string | null> {
   if (typeof folderId !== "string" || !folderId) return null;
   const folders = db.collection("folders");
   const own = await folders.doc(folderId).get();
@@ -47,7 +52,7 @@ export async function platformRootOf(db: Db, folderId: string | null | undefined
   const data = own.data() ?? {};
   const rootId = strings(data.ancestors)[0] ?? folderId;
   const root = rootId === folderId ? own : await folders.doc(rootId).get();
-  return root.exists && isPlatformRoot(root.data()) && !isTrashed(root.data()) ? rootId : null;
+  return root.exists && isPlatformRoot(root.data()) && (trashedToo || !isTrashed(root.data())) ? rootId : null;
 }
 
 /**
@@ -55,11 +60,41 @@ export async function platformRootOf(db: Db, folderId: string | null | undefined
  * as its owner does: its sharing, visibility and expiry, where it is filed,
  * the Trash? Any superadmin does, for what is in a platform folder (§26). It
  * is the only power over a built-in that a superadmin's grants do not give,
- * and every owner-only check asks it beside the owner's own.
+ * and every owner-only check asks it beside the owner's own. `trashedToo` is
+ * the Trash's own question, which a root in the Trash does not end.
  */
-export async function maintainsPlatform(db: Db, emailLower: string, folderId: unknown): Promise<boolean> {
+export async function maintainsPlatform(db: Db, emailLower: string, folderId: unknown, { trashedToo = false } = {}): Promise<boolean> {
   if (!isSuperadmin(emailLower)) return false;
-  return (await platformRootOf(db, typeof folderId === "string" ? folderId : null)) !== null;
+  return (await platformRootOf(db, typeof folderId === "string" ? folderId : null, { trashedToo })) !== null;
+}
+
+/**
+ * Every folder of every platform tree, roots included and whether or not it
+ * is in the Trash: what makes something a built-in (§26). Two queries per
+ * root's tree, the same ones `listPlatform` asks, so no index beyond the
+ * single-field ones.
+ */
+export async function platformFolders(db: Db): Promise<Snap[]> {
+  const folders = db.collection("folders");
+  const roots = (await folders.where("platform", "==", true).get()).docs.filter((s) => isPlatformRoot(s.data()));
+  const below = await Promise.all(roots.map((r) => folders.where("ancestors", "array-contains", r.id).get()));
+  return [...roots, ...below.flatMap((q) => q.docs)];
+}
+
+/**
+ * What of the platform trees is in the Trash, for those who keep them: every
+ * folder, a root included, and every item filed in one of them, whoever owns
+ * it and whoever moved it there. Reads what is filed in the trees, which is
+ * the catalogue, to find what of it is trashed, as `listPlatform` reads it.
+ */
+export async function platformTrash(db: Db, trees: Snap[]): Promise<{ docs: Snap[]; folders: Snap[] }> {
+  const ids = trees.map((s) => s.id);
+  const docs: Snap[] = [];
+  for (let i = 0; i < ids.length; i += 30) {
+    const chunk = await db.collection("docs").where("folderId", "in", ids.slice(i, i + 30)).get();
+    docs.push(...chunk.docs.filter((s) => isTrashed(s.data())));
+  }
+  return { docs, folders: trees.filter((s) => isTrashed(s.data())) };
 }
 
 /** A platform folder as anybody it opens to may see it: never its grants, members or key. */

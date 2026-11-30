@@ -43,6 +43,15 @@ describe("purgeSentence", () => {
     );
   });
 
+  it("names a built-in as one, and a built-in folder's contents as everyone's, not the reader's", () => {
+    expect(purgeSentence({ kind: "document", item: "template", title: "CV", versions: 3, builtIn: true })).toBe(
+      "The built-in template “CV” and all 3 of its versions, with their comments, will be deleted for good.",
+    );
+    expect(
+      purgeSentence({ kind: "folder", title: "Built in", documents: 1, folders: 0, theirs: 0, items: { ...none, design: 1 }, theirItems: none, builtIn: true }),
+    ).toBe("The built-in folder “Built in” and 1 design system in it will be deleted for good.");
+  });
+
   it("reads a server that counts no kinds as counting documents, as it did", () => {
     expect(purgeSentence({ kind: "all", documents: 2, folders: 1 })).toBe("Everything in your Trash, 2 documents and 1 folder, will be deleted for good.");
     expect(purgeSentence({ kind: "folder", title: "Q3", documents: 1, folders: 0, theirs: 2 })).toBe(

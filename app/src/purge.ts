@@ -18,8 +18,8 @@ export type KindCounts = Record<Kind, number>;
  * them, when everything is a document.
  */
 export type PurgeSummary =
-  | { kind: "document"; item?: Kind; title: string; versions: number }
-  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number; items?: KindCounts; theirItems?: KindCounts }
+  | { kind: "document"; item?: Kind; title: string; versions: number; builtIn?: boolean }
+  | { kind: "folder"; title: string; documents: number; folders: number; theirs: number; items?: KindCounts; theirItems?: KindCounts; builtIn?: boolean }
   | { kind: "all"; documents: number; folders: number; items?: KindCounts };
 
 export interface PurgeAvailability {
@@ -66,10 +66,15 @@ export function countedByKind(items: KindCounts, folders = 0): string {
   return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-/** What goes, as the dialog says it before the code is sent: one sentence, each thing named by what it is (SPEC §4). */
+/**
+ * What goes, as the dialog says it before the code is sent: one sentence,
+ * each thing named by what it is (SPEC §4), and a built-in as one, since it
+ * is everyone's catalogue and not the reader's own (§26).
+ */
 export function purgeSentence(s: PurgeSummary): string {
+  const built = s.kind !== "all" && s.builtIn ? "built-in " : "";
   if (s.kind === "document") {
-    const what = `The ${SPACE[s.item ?? "document"].noun.toLowerCase()} “${s.title}”`;
+    const what = `The ${built}${SPACE[s.item ?? "document"].noun.toLowerCase()} “${s.title}”`;
     return s.versions > 1
       ? `${what} and all ${s.versions} of its versions, with their comments, will be deleted for good.`
       : `${what} will be deleted for good, with its comments.`;
@@ -77,7 +82,8 @@ export function purgeSentence(s: PurgeSummary): string {
   if (s.kind === "folder") {
     const inside = countedByKind(s.items ?? allDocuments(s.documents));
     const theirs = countedByKind(s.theirItems ?? allDocuments(s.theirs));
-    return `The folder “${s.title}”${inside ? ` and ${inside} of yours in it` : ""} will be deleted for good.${theirs ? ` ${theirs} that other people own will stay in their Trash.` : ""}`;
+    const whose = s.builtIn ? "" : " of yours";
+    return `The ${built}folder “${s.title}”${inside ? ` and ${inside}${whose} in it` : ""} will be deleted for good.${theirs ? ` ${theirs} that other people own will stay in their Trash.` : ""}`;
   }
   return `Everything in your Trash, ${countedByKind(s.items ?? allDocuments(s.documents), s.folders)}, will be deleted for good.`;
 }
