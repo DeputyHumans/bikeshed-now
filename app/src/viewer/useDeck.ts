@@ -7,6 +7,7 @@ import { watchResize, watchScroll } from "./frameWatch";
 import { usePrefersReducedMotion } from "../hooks/useMediaQuery";
 import {
   activeIndex,
+  isLetterboxed,
   isPaged,
   isShown,
   isStacked,
@@ -291,9 +292,12 @@ export function useDeck({
       return;
     }
     const rects = slides.map((slide) => slide.outer.getBoundingClientRect());
-    setPaged(isPaged(rects.map((r) => r.height), view.innerHeight));
+    const viewport = { width: view.innerWidth, height: view.innerHeight };
+    // One screen tall, or one screen wide: a 16:9 slide the frame's width sets
+    // is a slide too, in a window too narrow for it to be a screen tall.
+    setPaged(isPaged(rects.map((r) => r.height), view.innerHeight) || isLetterboxed(rects, viewport));
     setStacked(isStacked(rects));
-    setShape(deckShape({ width: view.innerWidth, height: view.innerHeight }, slides));
+    setShape(deckShape(viewport, slides));
     setMeasuredEpoch(epoch);
   }, [doc, epoch, slides, scannedEpoch]);
 

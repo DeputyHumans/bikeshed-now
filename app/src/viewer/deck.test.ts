@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   activeIndex,
+  isLetterboxed,
   isPaged,
   isShown,
   isStacked,
@@ -349,6 +350,49 @@ describe("isPaged", () => {
     expect(isPaged([0, 0, 0], 0)).toBe(false);
     expect(isPaged([800, 800], 0)).toBe(false);
     expect(isPaged([800], 800)).toBe(false);
+  });
+});
+
+describe("isLetterboxed", () => {
+  // A window on half a laptop screen: the viewer's frame is 849 × 901.
+  const frame = { width: 849, height: 901 };
+  const box = (width: number, height: number) => ({ width, height });
+  const slide = box(801, 801 * (9 / 16));
+
+  it("pages 16:9 slides the frame's width sets, which isPaged alone reads as prose", () => {
+    // `width: min(100%, …); aspect-ratio: 16 / 9`, as the deck kit and most
+    // decks size a slide: in this frame each is half a viewport tall.
+    const slides = Array.from({ length: 15 }, () => slide);
+    expect(isPaged(slides.map((s) => s.height), frame.height)).toBe(false);
+    expect(isLetterboxed(slides, frame)).toBe(true);
+  });
+
+  it("keeps paging when a few slides overflow their box", () => {
+    // A title whose words outgrow its slide makes that one box taller.
+    const slides = [box(801, 502), ...Array.from({ length: 10 }, () => slide)];
+    expect(isLetterboxed(slides, frame)).toBe(true);
+  });
+
+  it("leaves prose its keys: sections that span the width but whose heights follow their words", () => {
+    expect(isLetterboxed([box(801, 430), box(801, 260), box(801, 520), box(801, 380)], frame)).toBe(false);
+  });
+
+  it("is not fooled by boxes that agree on a shape no slide has", () => {
+    // Short id'd sections the same height: a strip, not a slide.
+    expect(isLetterboxed([box(1200, 96), box(1200, 96), box(1200, 96)], { width: 1257, height: 801 })).toBe(false);
+    // Portrait pages the same size: a CV's A4 pages, not slides the width sets.
+    expect(isLetterboxed([box(801, 1133), box(801, 1133)], frame)).toBe(false);
+  });
+
+  it("wants the slides as wide as the frame lets them be, not small boxes of a slide's shape", () => {
+    expect(isLetterboxed([box(300, 169), box(300, 169), box(300, 169)], frame)).toBe(false);
+  });
+
+  it("refuses to decide without a measurement", () => {
+    // jsdom lays nothing out: no width, no height, no viewport.
+    expect(isLetterboxed([box(0, 0), box(0, 0)], frame)).toBe(false);
+    expect(isLetterboxed([slide, slide], { width: 0, height: 0 })).toBe(false);
+    expect(isLetterboxed([slide], frame)).toBe(false);
   });
 });
 

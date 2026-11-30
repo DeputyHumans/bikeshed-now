@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Deck keys reach the frame, and stop where they should (SPEC §6d).
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -249,6 +252,53 @@ describe("useDeck", () => {
 });
 
 describe("what counts as a deck", () => {
+  /**
+   * Every built-in deck is the deck kit's page (tools/build-decks.mjs), and its
+   * slide is 16:9 and as wide as the frame allows: `width: min(100%, (100vh -
+   * 2 × the deck's padding) × 16 / 9)`. In a frame narrower than that shape —
+   * a window on half a laptop screen — the width sets the height, and the
+   * slides come out about half a viewport tall. They were measured as prose:
+   * no rail, no overview, and Present scrolled instead of paging.
+   */
+  it("pages the deck kit's slides in a frame taller than they are wide enough to fill", () => {
+    const page = readFileSync(
+      resolve(__dirname, "../../../content/templates/pitch-and-present/deck/bundle/index.html"),
+      "utf8",
+    );
+    const main = /<main class="deck">[\s\S]*<\/main>/.exec(page)?.[0] ?? "";
+    // A 864×1000 window: the frame is 849×901 and the deck's padding 24 px each side.
+    const frame = { width: 849, height: 901 };
+    const padding = 24;
+    const width = Math.min(frame.width - 2 * padding, ((frame.height - 2 * padding) * 16) / 9);
+    const height = (width * 9) / 16;
+    const { doc, sections } = mountDeck(main, height, frame.height);
+    Object.defineProperty(doc.defaultView!, "innerWidth", { value: frame.width, configurable: true });
+    sections.forEach((el, i) => {
+      el.getBoundingClientRect = () =>
+        ({ top: padding + i * (height + 60), left: padding, width, height }) as DOMRect;
+    });
+    const { result } = renderHook(() => useDeck({ doc, epoch: 1, keysEnabled: true }));
+
+    expect(sections).toHaveLength(15);
+    expect(result.current.slides).toHaveLength(15);
+    expect(height / frame.height).toBeLessThan(0.6);
+    expect(result.current.paged).toBe(true);
+    press(window, "ArrowRight");
+    expect(sections[1].scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("still leaves its keys to sections in that frame that span its width but whose heights follow their words", () => {
+    const { doc, sections } = mountDeck(DECK, 0, 901);
+    Object.defineProperty(doc.defaultView!, "innerWidth", { value: 849, configurable: true });
+    [430, 260, 520].forEach((height, i) => {
+      sections[i].getBoundingClientRect = () => ({ top: i * 600, left: 24, width: 801, height }) as DOMRect;
+    });
+    const { result } = renderHook(() => useDeck({ doc, epoch: 1, keysEnabled: true }));
+
+    expect(result.current.slides).toHaveLength(3);
+    expect(result.current.paged).toBe(false);
+  });
+
   it("shapes every thumbnail by its slides, never by the frame they are read in", () => {
     // Slides 1000×600 in a 1200×700 frame: pages of their own size.
     const { doc, sections } = mountDeck(DECK);

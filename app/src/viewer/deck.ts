@@ -295,7 +295,8 @@ export function activeIndex(tops: number[]): number {
 }
 
 /**
- * Whether arrow keys should PAGE rather than scroll.
+ * Whether arrow keys should PAGE rather than scroll. A deck whose slides the
+ * frame's width sets passes `isLetterboxed` instead.
  *
  * A deck's slide is about one viewport tall; a long-form document's section is
  * not, and hijacking the arrow keys there would trap the reader — they could
@@ -313,6 +314,47 @@ export function isPaged(heights: number[], viewportHeight: number): boolean {
     (h) => h >= viewportHeight * 0.6 && h <= viewportHeight * 1.25,
   ).length;
   return slideLike >= heights.length * 0.7;
+}
+
+/** The shapes a slide of fixed shape comes in, from a little squarer than 4:3 to a 21:9 banner. */
+const SLIDE_SHAPE_MIN = 1.2;
+const SLIDE_SHAPE_MAX = 2.5;
+/** How nearly slides of one fixed shape agree on it: they are the same box. */
+const SAME_SHAPE = 0.02;
+/** How much of the frame's width a slide the width sets spans, the deck's own margins taken off. */
+const SPANS_WIDTH = 0.8;
+
+/**
+ * Whether the slides are one screen WIDE instead of one screen tall: every one
+ * of them the same landscape shape, 16:9 say, and as wide as the frame lets it
+ * be, so it is the frame's width that sets their height.
+ *
+ * That is how most decks size a slide (`width: min(100%, …); aspect-ratio:
+ * 16 / 9`), and in a frame narrower than the slide's own shape — a window on
+ * half a screen, the comments open — each slide is then well under the 0.6 of
+ * a viewport `isPaged` asks for. Measured once per document, a deck read that
+ * way had no rail, no overview and no paging, not even when presented full
+ * screen. Read in a wider window, the same deck is tall enough for `isPaged`.
+ *
+ * Prose stays out on the shape: its sections span the width too, but they are
+ * not one landscape box repeated. Their heights follow their words.
+ */
+export function isLetterboxed(
+  boxes: readonly { width: number; height: number }[],
+  viewport: StageSize,
+): boolean {
+  if (!(viewport.width > 0 && viewport.height > 0) || boxes.length < 2) return false;
+  const shapes = boxes.map((b) => (b.width > 0 && b.height > 0 ? b.width / b.height : 0));
+  // The median: when most slides share a shape, it is theirs.
+  const shape = [...shapes].sort((a, b) => a - b)[(shapes.length - 1) >> 1];
+  if (!(shape >= SLIDE_SHAPE_MIN && shape <= SLIDE_SHAPE_MAX)) return false;
+  const boxed = boxes.filter(
+    (b, i) =>
+      Math.abs(shapes[i] - shape) <= shape * SAME_SHAPE &&
+      b.width >= viewport.width * SPANS_WIDTH &&
+      b.height <= viewport.height * 1.25,
+  ).length;
+  return boxed >= boxes.length * 0.7;
 }
 
 /**
