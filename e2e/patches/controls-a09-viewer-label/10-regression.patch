@@ -1,9 +1,9 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1447,7 +1447,7 @@
-           folders={trail.folders}
-           kind={trail.kind}
-           signedIn={signedIn}
+@@ -1476,7 +1476,7 @@
+                 }
+               : null
+           }
 -          versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion}${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
 +          versionLabel={unpublished ? "Not published yet" : draftOnScreen ? `${doc.currentVersion} · draft` : `${doc.currentVersion} · draft${shownWords === undefined ? "" : ` · ${readingMinutes(shownWords)} min`}`}
            onDetails={() => setDialog("details")}

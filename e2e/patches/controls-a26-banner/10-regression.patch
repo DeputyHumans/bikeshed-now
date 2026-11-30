@@ -1,10 +1,10 @@
 --- a/app/src/pages/DocViewer.tsx
 +++ b/app/src/pages/DocViewer.tsx
-@@ -1503,7 +1503,7 @@
+@@ -1546,7 +1546,7 @@
          </div>
        ) : null}
        <ViewerBanners
--        trashed={trashed && isOwner ? { onRestore: restoreTrashed } : null}
+-        trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
 +        trashed={null}
          unpublished={
            unpublished && firstPublish

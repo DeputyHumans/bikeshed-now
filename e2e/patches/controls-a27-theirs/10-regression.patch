@@ -1,11 +1,11 @@
 --- a/functions/src/lib/purge.ts
 +++ b/functions/src/lib/purge.ts
-@@ -170,7 +170,7 @@
-   if (!data || !inScope(data, scope)) return null;
+@@ -193,7 +193,7 @@
+   if (!data || !inScope(data, scope, id)) return null;
    // Everything in the batch went at the same moment, give or take the
    // seconds the walk took, so only the folder itself is held to the date.
--  const contents: PurgeScope = { batch: batchOf(data) as string, ownerUid: scope.ownerUid };
-+  const contents: PurgeScope = { batch: batchOf(data) as string };
+-  const contents: PurgeScope = { batch: batchOf(data) as string, ownerUid: scope.ownerUid, within: scope.within };
++  const contents: PurgeScope = { batch: batchOf(data) as string, within: scope.within };
    return { root, data, contents };
  }
  

@@ -1,10 +1,13 @@
 --- a/app/src/hooks/useCoverBackfill.ts
 +++ b/app/src/hooks/useCoverBackfill.ts
-@@ -96,7 +96,6 @@
+@@ -89,9 +89,8 @@
        const base = contentBase(doc.docId, version);
        const html = await o.fetchHtml(`${base}${entry}`);
        if (!html || stopped) return;
 -      if (doc.trusted === true && /<script\b/i.test(html)) return;
-       const source = new DOMParser().parseFromString(html, "text/html");
        capturer ??= o.makeCapturer();
-       const shot = await capturer.capture(buildPagePreviewDoc(source, base), { page: true });
+-      const shot = await captureCover(capturer, html, base, doc.trusted === true);
++      const shot = await captureCover(capturer, html, base, false);
+       if (stopped || !shot) return;
+       if (!claimUpload(`${doc.docId}/${version}/cover`)) return;
+       await o.upload(doc.docId, version, "cover", [shot.blob]);

@@ -8,4 +8,4 @@
 +  const agents = sentAgents ? null : templateAgents;
  
    // The template's files are carried, by name; its page, its instructions and its
-   // design are what the new document gets its own of.
+   // design are what the new document gets its own of, and its method is the
