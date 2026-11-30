@@ -353,6 +353,129 @@ describe("what counts as a deck", () => {
 });
 
 /**
+ * A deck that scrolls, laid out as the deck kit lays it out: 16:9 slides as
+ * wide as the frame less its padding, one under the other with their speaker
+ * notes between. jsdom has no layout, so the frame's scroll offset is a number
+ * here, moved by `scrollIntoView` and `scrollBy` and read back through every
+ * slide's rect — the same reading `locate` makes.
+ */
+function mountScrollingDeck(width: number, height: number) {
+  const PAD = 32;
+  const NOTES = 106;
+  const { doc, sections } = mountDeck(`<main class="deck">${["One", "Two", "Three", "Four"].map((t) => `<section class="slide"><h2>${t}</h2></section>`).join("")}</main>`);
+  const view = doc.defaultView!;
+  const frame = { width, height };
+  let y = 0;
+  const slideWidth = () => frame.width - 2 * PAD;
+  const slideHeight = () => (slideWidth() * 9) / 16;
+  const top = (i: number) => PAD + i * (slideHeight() + NOTES);
+  Object.defineProperty(view, "innerWidth", { get: () => frame.width, configurable: true });
+  Object.defineProperty(view, "innerHeight", { get: () => frame.height, configurable: true });
+  sections.forEach((el, i) => {
+    el.getBoundingClientRect = () => ({ top: top(i) - y, left: PAD, width: slideWidth(), height: slideHeight() }) as DOMRect;
+    el.scrollIntoView = vi.fn(() => {
+      y = top(i);
+    });
+  });
+  view.scrollBy = vi.fn((opts?: ScrollToOptions | number, dy?: number) => {
+    y += typeof opts === "number" ? (dy ?? 0) : (opts?.top ?? 0);
+  }) as typeof view.scrollBy;
+  const fire = (type: string) => act(() => {
+    view.dispatchEvent(new Event(type));
+  });
+  return {
+    doc,
+    sections,
+    /** Which slide's top the frame is at, or -1 for somewhere between two. */
+    at: () => sections.findIndex((_, i) => Math.abs(top(i) - y) <= 1),
+    /** Where the frame's top is in the document. */
+    offset: () => y,
+    /** The reader scrolls the frame themselves, by the wheel, to slide `i`'s top. */
+    scrollTo(i: number) {
+      y = top(i);
+      fire("scroll");
+    },
+    /**
+     * The frame takes a new size, and the browser says so the way it does:
+     * resize, then scroll. `scrollBack` sets the offset first, as Chromium
+     * does to an offset from before a key pressed just ahead of the resize.
+     */
+    resize(w: number, h: number, scrollBack?: number) {
+      frame.width = w;
+      frame.height = h;
+      if (scrollBack !== undefined) y = scrollBack;
+      fire("resize");
+      fire("scroll");
+    },
+  };
+}
+
+/**
+ * A resize is not the reader moving. Entering present mode can resize the
+ * frame twice, the present style and then fullscreen, and the rail, the
+ * comments and the window resize it too. Read from the offset a resize
+ * leaves, the slide was lost two ways.
+ */
+describe("a resize on a deck that scrolls", () => {
+  /**
+   * Measured in a 864 × 1000 window: the frame is 681 × 836 beside the rail,
+   * 849 × 952 once presenting, and 849 × 1000 a frame later, with fullscreen.
+   * A key pressed between the last two was undone: Chromium put the scroll
+   * back to the offset before it, so the counter read 1 / 12 again, the
+   * address #title, and the frame slide 1.
+   */
+  it("keeps the slide a key moved to when present mode's second resize puts the scroll back", () => {
+    const deck = mountScrollingDeck(681, 836);
+    const { result } = renderHook(() => useDeck({ doc: deck.doc, epoch: 1, keysEnabled: true }));
+    expect(result.current.paged).toBe(true);
+    expect(result.current.current).toBe(0);
+
+    deck.resize(849, 952);
+    const beforeKey = deck.offset();
+    press(window, "ArrowRight");
+    expect(result.current.current).toBe(1);
+    expect(deck.at()).toBe(1);
+
+    deck.resize(849, 1000, beforeKey);
+    expect(result.current.current).toBe(1);
+    expect(deck.at()).toBe(1);
+  });
+
+  /**
+   * The same frame from 681 to 849 wide grows every slide, and the offset
+   * that was slide 3's top is now 146 px above it: present mode opened on
+   * the end of slide 2 and the start of slide 3.
+   */
+  it("keeps the reader's slide at the top, not the offset, when a resize grows the slides", () => {
+    const deck = mountScrollingDeck(681, 836);
+    const { result } = renderHook(() => useDeck({ doc: deck.doc, epoch: 1, keysEnabled: true }));
+    deck.scrollTo(2);
+    expect(result.current.current).toBe(2);
+
+    deck.resize(849, 952);
+    expect(deck.at()).toBe(2);
+    expect(result.current.current).toBe(2);
+  });
+
+  it("leaves the first slide where it was, padding and all, when nothing it shows has moved", () => {
+    const deck = mountScrollingDeck(681, 836);
+    renderHook(() => useDeck({ doc: deck.doc, epoch: 1, keysEnabled: true }));
+    deck.resize(849, 952);
+    deck.resize(849, 1000);
+    expect(deck.offset()).toBe(0);
+  });
+
+  it("moves nothing while the keys are not the reader's: the editor's text stays where it was", () => {
+    const deck = mountScrollingDeck(681, 836);
+    renderHook(() => useDeck({ doc: deck.doc, epoch: 1, keysEnabled: false }));
+    deck.scrollTo(2);
+    const offset = deck.offset();
+    deck.resize(849, 952);
+    expect(deck.offset()).toBe(offset);
+  });
+});
+
+/**
  * The reported bug: a trusted deck that stacks its slides and shows one at a
  * time. `scrollIntoView` on a box that is already at the top scrolls nothing,
  * so the rail, the overview and the parent's arrow keys were all dead on it.

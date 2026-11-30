@@ -173,6 +173,9 @@ export function useDeck({
   // Read by the key handler, so opening the overview does not re-bind it.
   const overviewOpenRef = useRef(overviewOpen);
   overviewOpenRef.current = overviewOpen;
+  // Read by a resize, so a dialog opening or the latch settling does not re-bind the watches.
+  const keepsSlideRef = useRef(false);
+  keepsSlideRef.current = paged && keysEnabled;
   const reduceMotion = usePrefersReducedMotion();
   /**
    * True while `goTo` is pressing keys into the frame. The keys it presses
@@ -181,6 +184,11 @@ export function useDeck({
    * overflows. Not an `isTrusted` gate — see `onKey` for why that matters.
    */
   const driving = useRef(false);
+  /**
+   * The slide the reader is on, and how far its top was from the frame's when
+   * that was last known: the slide a resize keeps (see the watches below).
+   */
+  const held = useRef<{ index: number; top: number } | null>(null);
 
   // Keyed on epoch, never on the iframe ref: `useDocFrame` bumps the epoch in
   // onLoad, and that is the only moment the document is known to be the new one.
@@ -195,6 +203,7 @@ export function useDeck({
   useEffect(() => {
     setCurrent(0);
     setOverviewOpen(false);
+    held.current = null;
   }, [doc, epoch]);
 
   const rescan = useCallback(() => setNonce((n) => n + 1), []);
@@ -207,8 +216,9 @@ export function useDeck({
    * reaches the parent window, so reading either from `window` gives a number
    * that looks plausible and tracks nothing.
    *
-   * Position tracks scroll and resize; whether this is a DECK does not. See
-   * the latch below for why that separation is load-bearing rather than tidy.
+   * Position tracks scroll, and a resize keeps it (below); whether this is a
+   * DECK is decided once. See the latch below for why that separation is
+   * load-bearing rather than tidy.
    *
    * A stacked deck moves by toggling a class or a style on a slide and fires
    * no scroll for it, so there position is which slide is shown, and the
@@ -233,14 +243,52 @@ export function useDeck({
       : activeIndex(slides.map((slide) => slide.outer.getBoundingClientRect().top));
   }, [doc, slides, stacked]);
 
+  /**
+   * A RESIZE IS NOT THE READER MOVING. On a paged deck that scrolls, the
+   * slide they were on is kept, at the same distance from the frame's top,
+   * rather than read again from the offset the resize left. The distance, not
+   * the top: a deck opened at its start keeps its own top margin.
+   *
+   * Read from the offset, it was lost two ways. A frame that widens grows
+   * every slide under an offset that stays put, so a deck presented from its
+   * third slide opened on the end of the second. And entering present mode
+   * can resize the frame twice, a frame or more apart: the present style,
+   * then fullscreen taking the screen. Chromium can put the frame's scroll
+   * back, with the second, to where it was before a key pressed just ahead
+   * of it, and the counter, the address and the frame all went back a
+   * slide. The rail, the comments and the window resize it too.
+   *
+   * Only while the reader pages it (`keysEnabled`): in the editor a resize must
+   * not move the text being edited. A deck that stacks its slides scrolls
+   * nothing, and prose keeps the browser's own scroll anchoring.
+   */
   useEffect(() => {
     const view = doc?.defaultView;
     if (!view || slides.length === 0) return;
+    const sizeOf = () => `${view.innerWidth}x${view.innerHeight}`;
+    let size = sizeOf();
+    const hold = (index: number) => {
+      const slide = slides[index];
+      held.current = slide ? { index, top: slide.outer.getBoundingClientRect().top } : null;
+    };
     const measure = () => {
       // Arrived, or never coming: the frame says where the deck is again.
       const heading = aim.current;
       if (heading && (Date.now() >= heading.until || !(stacked && moving(view, slides)))) aim.current = null;
-      setCurrent(locate());
+      const now = sizeOf();
+      const resized = now !== size;
+      size = now;
+      const kept = held.current;
+      if (resized && kept && !stacked && keepsSlideRef.current && slides[kept.index]) {
+        const drift = slides[kept.index].outer.getBoundingClientRect().top - kept.top;
+        // Instant whatever the document's scroll-behavior: a resize is no move to watch.
+        if (Math.abs(drift) >= 1) view.scrollBy({ top: drift, behavior: "instant" });
+        setCurrent(kept.index);
+        return;
+      }
+      const at = locate();
+      hold(at);
+      setCurrent(at);
     };
     measure();
     // Watched: an engine that delivers a sandboxed deck no events would
@@ -328,6 +376,9 @@ export function useDeck({
         behavior: reduceMotion ? "auto" : "smooth",
         block: "start",
       });
+      // Where it is going, not where a smooth scroll has got to: a resize in
+      // the meantime keeps this slide at the frame's top.
+      held.current = { index: slide.index, top: 0 };
       setCurrent(slide.index);
     },
     [doc, slides, stacked, reduceMotion, locate],
