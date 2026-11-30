@@ -691,10 +691,11 @@
 }
 @media (prefers-reduced-motion: reduce) { .gallery-card { transition: none; } }
 
-/* The landing's row of design systems: a swatch each, opening its page. */
-.landing-designs-row { list-style: none; margin: var(--s-3) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3); }
+/* The landing's row of design systems: each its cover, the 16:9 poster its page opens on, or its swatch until one is captured, opening its page. */
+.landing-designs-row { list-style: none; margin: var(--s-3) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-3); }
 .landing-design { display: grid; gap: var(--s-1); color: var(--color-ink); text-decoration: none; }
-.landing-design-swatch { display: block; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-md); }
+.landing-design-swatch { display: block; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-md); }
+.landing-design-swatch > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .landing-design-swatch .gallery-swatch-type { font-size: 2.4rem; }
 .landing-design-name { font-weight: 600; font-size: var(--fs-small); }
 .landing-design:hover .landing-design-swatch { border-color: var(--color-ink-muted); }

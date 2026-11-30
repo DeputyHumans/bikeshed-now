@@ -2,8 +2,8 @@
 // A design's sample words, specimen.json: what its page shows documents saying in it (SPEC §25).
 
 /**
- * A design's page shows documents worn in it: a landing hero, a page, a
- * slide, an invoice, a social post, a phone screen and a newsletter. They
+ * A design's page shows documents worn in it, its poster first: marketing
+ * pieces, product screens and printed documents, thirteen in all. They
  * say what the design's own `specimen.json` gives them, so a bakery's
  * design shows a bakery's words; a design without one shows neutral words.
  *

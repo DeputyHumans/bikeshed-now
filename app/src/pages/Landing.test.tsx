@@ -12,6 +12,7 @@ import { App } from "../App";
 import { AGENTS_RULE } from "../agent/rule";
 import { ToastProvider } from "../components/Toast";
 import { Landing, agentInstructions } from "./Landing";
+import { coverUrl } from "../thumbs";
 import type { AuthGate } from "../auth";
 import appPackage from "../../package.json";
 
@@ -553,6 +554,43 @@ describe("what a crawler reads in place of this page", () => {
 });
 
 describe("the landing's design systems", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /**
+   * Every card used to draw the swatch, "Aa" over colour stripes, in a face the
+   * app never loads, so the designs differed only by their stripes. A design's
+   * cover is the poster its page opens on: drawn where one was captured, as the
+   * gallery draws it, and the swatch only where none was.
+   */
+  it("draws each design's cover where one was captured, and its swatch only where none was", async () => {
+    const design = (id: string, folderId: string, thumb?: { versionId: string; cover: string }) => ({
+      id,
+      title: id === "d-bingo" ? "Bingo" : "Plain",
+      kind: "design",
+      description: null,
+      folder: "Built in",
+      folderId,
+      owner: "op@example.com",
+      updatedAt: null,
+      swatch: { colors: ["#4b14a8", "#1d8139", "#ce7600", "#f8fcf2", "#141b13"], font: "Bikeshed Bingo Display" },
+      ...(thumb ? { thumb } : {}),
+    });
+    const thumb = { versionId: "v7", cover: "k1" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ builtIn: [design("d-bingo", "loud", thumb), design("d-plain", "quiet")] }), { status: 200 })));
+    render(<MemoryRouter><ToastProvider><Landing /></ToastProvider></MemoryRouter>);
+    await act(async () => {});
+    const row = screen.getByRole("region", { name: "Dress it in a design" });
+    const bingo = within(row).getByRole("link", { name: "Bingo" });
+    const plain = within(row).getByRole("link", { name: "Plain" });
+    const img = bingo.querySelector("img");
+    expect(img?.getAttribute("src")).toBe(coverUrl("d-bingo", thumb));
+    expect(img?.getAttribute("alt")).toBe("");
+    expect(bingo.textContent).not.toContain("Aa");
+    expect(plain.querySelector("img")).toBeNull();
+    expect(plain.textContent).toContain("Aa");
+    expect(bingo.getAttribute("href")).toBe("/d/d-bingo");
+  });
+
   it("picks one from each Built in folder, in the catalogue's order, at most six", async () => {
     const { designPicks } = await import("./Landing");
     const d = (id: string, folderId: string) => ({ id, title: id, kind: "design" as const, description: null, folder: null, folderId, mine: false, updatedAt: null });

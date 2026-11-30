@@ -10,6 +10,7 @@ import { useToast } from "../components/Toast";
 import { APP_VERSION } from "../config";
 import { useIsSingleColumn } from "../hooks/useMediaQuery";
 import { landingPicks, type CatalogueItem } from "../templates";
+import { coverUrl } from "../thumbs";
 import { Swatch } from "./PublicGallery";
 import { LandingVideo } from "./LandingVideo";
 import { signUpToUse } from "./Templates";
@@ -90,9 +91,12 @@ function StartFromTemplate() {
 }
 
 /**
- * Design systems, after the templates: one from each Built in family, drawn
- * from its swatch, each opening its own page, and the gallery of them all
- * (SPEC §26 "The public galleries"). Not there at all when there are none.
+ * Design systems, after the templates: one from each Built in family, each
+ * opening its own page, and the gallery of them all (SPEC §26 "The public
+ * galleries"). Each is drawn by its cover, the poster its page opens on, as
+ * the gallery draws it; by its swatch only until a cover is captured, since
+ * the swatch's "Aa" is set in a face the app never loads. Not there at all
+ * when there are none.
  */
 function DressInADesign() {
   const catalogue = useCatalogue("designs");
@@ -103,16 +107,19 @@ function DressInADesign() {
       <h2 id="landing-designs-title">Dress it in a design</h2>
       <p className="landing-body">Every document can wear a design system: its colours, type, logo and voice, the same on screen, on a slide and on paper.</p>
       <ul className="landing-designs-row">
-        {(picks ?? []).map((item) => (
-          <li key={item.id}>
-            <Link to={`/d/${item.id}`} className="landing-design">
-              <span className="landing-design-swatch" aria-hidden="true">
-                <Swatch item={item} />
-              </span>
-              <span className="landing-design-name">{item.title}</span>
-            </Link>
-          </li>
-        ))}
+        {(picks ?? []).map((item) => {
+          const cover = coverUrl(item.id, item.thumb);
+          return (
+            <li key={item.id}>
+              <Link to={`/d/${item.id}`} className="landing-design">
+                <span className="landing-design-swatch" aria-hidden="true">
+                  {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <Swatch item={item} />}
+                </span>
+                <span className="landing-design-name">{item.title}</span>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
       <p>
         <Link to="/designs">See all design systems</Link>

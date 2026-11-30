@@ -178,14 +178,136 @@ test("downloads come from the library's emitters", async () => {
   assert.match(compiled.exports.find((e) => e.rel === "exports/tailwind.css").data.toString(), /--color-primary: #1a4d8f;/);
 });
 
-test("seven documents worn in the design, each a frame of its own, saying the design's own words", async () => {
+/** The compositions of "See it in use", in the order a reader meets them, under the heading of their group. */
+const COMPOSITIONS = {
+  Marketing: ["landing", "social", "story", "link", "newsletter"],
+  Product: ["app", "dashboard", "form", "table", "phone"],
+  Documents: ["page", "slide", "invoice"],
+};
+
+test("thirteen documents worn in the design, grouped under headings, each a frame of its own, saying the design's own words", async () => {
   const words = { $comment: "SPDX-License-Identifier: Apache-2.0", business: "Harbor & Pine", tagline: "Bread for the week, baked at four.", headline: "Fresh on Friday", paragraph: "Every loaf on the list is baked the morning it ships.", quote: "Order by Wednesday noon.", figure: "$842.50", figureLabel: "Due March 14", cta: "Order for Friday", items: [{ label: "Sourdough, 12 loaves", amount: "96.00" }], total: "96.00" };
   const { compiled, html } = await preview({ "specimen.json": JSON.stringify(words) });
   assert.deepEqual(compiled.findings.filter((f) => f.rule === "bikeshed/specimen"), []);
-  for (const id of ["landing", "social", "page", "slide", "invoice", "phone", "newsletter"]) assert.match(html, new RegExp(`<figure id="in-use-${id}" class="use use-${id}">`), id);
   const inUse = /<section id="in-use">([\s\S]*?)<\/section>/.exec(html)[1];
-  for (const w of ["Harbor &amp; Pine", "Fresh on Friday", "Order for Friday", "Sourdough, 12 loaves", "$842.50", "Order by Wednesday noon."]) assert.ok(inUse.includes(w), w);
+  const ids = [...inUse.matchAll(/<figure id="in-use-([a-z]+)" class="use use-\1">/g)].map((m) => m[1]);
+  assert.deepEqual(ids, Object.values(COMPOSITIONS).flat(), "every composition, once, in its group's order");
+  // Each group's heading comes before its compositions and after the last group's.
+  let at = 0;
+  for (const [group, members] of Object.entries(COMPOSITIONS)) {
+    const heading = inUse.indexOf(`>${group}</h3>`);
+    assert.ok(heading > at, `${group} has a heading of its own, after the group before it`);
+    for (const id of members) assert.ok(inUse.indexOf(`id="in-use-${id}"`) > heading, `${id} is under ${group}`);
+    at = heading;
+  }
+  for (const w of ["Harbor &amp; Pine", "Fresh on Friday", "Order for Friday", "Sourdough, 12 loaves", "$842.50", "Order by Wednesday noon.", "Due March 14", "Bread for the week, baked at four."]) assert.ok(inUse.includes(w), w);
   assert.doesNotMatch(inUse, /<script|\son[a-z]+=|<a\s/i, "a composition is a picture of a document: nothing in it runs or goes anywhere");
+});
+
+test("the form is controls in a labelled group, never a form that Enter would submit, and every control has a label", async () => {
+  const { html } = await preview();
+  assert.doesNotMatch(html, /<form[\s>]/i, "no <form> anywhere on the page");
+  const form = /<figure id="in-use-form"[^>]*>([\s\S]*?)<\/figure>/.exec(html)[1];
+  const group = /<div class="form" role="group" aria-labelledby="([^"]+)">/.exec(form);
+  assert.ok(group, "the controls are a group");
+  assert.match(form, new RegExp(`id="${group[1]}"`), "the group is named by its title");
+  const controls = [...form.matchAll(/<(input|select)\b[^>]*>/g)].map((m) => m[0]);
+  for (const type of ["text", "email", "checkbox", "radio"]) assert.ok(controls.some((c) => c.includes(`type="${type}"`)), `a ${type} field`);
+  assert.ok(controls.some((c) => c.startsWith("<select")), "a select");
+  assert.equal(controls.filter((c) => c.includes('type="radio"')).length, 2, "a radio pair");
+  for (const c of controls) {
+    const id = /\sid="([^"]+)"/.exec(c)?.[1];
+    assert.ok(id, `${c} has an id`);
+    assert.match(form, new RegExp(`<label for="${id}">`), `${id} has a label`);
+  }
+  // The radio pair is its own: the Light and Dark switch is the only bshd-scheme.
+  for (const c of controls.filter((x) => x.includes('type="radio"'))) assert.doesNotMatch(c, /name="bshd-scheme"/);
+  // One field in error, said in words and tied to its field; one focused; help text; two buttons that do nothing.
+  const invalid = /<input[^>]*aria-invalid="true"[^>]*aria-describedby="([^"]+)"/.exec(form);
+  assert.ok(invalid, "a field in error, described");
+  assert.match(form, new RegExp(`<p class="error" id="${invalid[1]}">`));
+  assert.match(form, /class="field focus"/);
+  assert.match(form, /<p class="help" id="[^"]+">/);
+  assert.match(form, /<button type="button" class="button solid">Send the invoice<\/button><button type="button" class="button ghost">/);
+});
+
+test("the table has header cells with their scope, status chips, right-aligned figures and a totals row", async () => {
+  const { html } = await preview();
+  const table = /<figure id="in-use-table"[^>]*>([\s\S]*?)<\/figure>/.exec(html)[1];
+  const ths = [...table.matchAll(/<th\b[^>]*>/g)].map((m) => m[0]);
+  assert.ok(ths.length >= 6);
+  for (const th of ths) assert.match(th, /\sscope="(?:col|row)"/, th);
+  assert.match(table, /<thead><tr><th scope="col">/);
+  assert.match(table, /<tbody><tr><th scope="row">Design work, 6 hours<\/th>/);
+  assert.match(table, /<tfoot><tr><th scope="row">Total<\/th>[\s\S]*<td class="num">1,280\.00<\/td><\/tr><\/tfoot>/);
+  assert.match(table, /<span class="badge paid">Paid<\/span>/);
+  assert.match(styleOf(html), /\.ledger \.num \{ text-align: right;/);
+});
+
+test("every chart is a picture with words for it, coloured through the vocabulary", async () => {
+  const { html } = await preview();
+  const inUse = /<section id="in-use">([\s\S]*?)<\/section>/.exec(html)[1];
+  const charts = [...inUse.matchAll(/<svg\b[^>]*>/g)].map((m) => m[0]);
+  assert.ok(charts.length >= 2, "a bar chart and a line chart");
+  for (const svg of charts) {
+    assert.match(svg, /\srole="img"/, svg);
+    assert.match(svg, /\saria-label="[^"]{12,}"/, svg);
+  }
+  assert.match(inUse, /<rect class="bar"/);
+  assert.match(inUse, /<polyline class="line"/);
+  assert.doesNotMatch(inUse.replace(/style="[^"]*"/g, ""), /\s(?:fill|stroke)="(?!none)/, "no colour written on a shape; its class gives it one");
+  const css = styleOf(html);
+  assert.match(css, /\.chart \.bar \{ fill: var\(--color-primary\); \}/);
+  assert.match(css, /\.chart \.line \{[^}]*stroke: var\(--color-primary\)/);
+});
+
+test("the first screen is a poster: the ground, the logo, the name large, the purpose, the buttons and a chip, a palette, and a post over a slide", async () => {
+  const { html } = await preview();
+  const s = specimenOf(html);
+  assert.match(s, /<div class="hero fit-1">/, "a short name is set at the largest size");
+  assert.match(s, /<h1>Acme<\/h1>/);
+  assert.match(s, /<p class="lead">Calm, exact and warm\.<\/p>/, "the purpose's first sentence");
+  assert.match(s, /<div class="actions"><span class="button">Send the invoice<\/span><span class="button ghost">[^<]+<\/span><span class="chip">[^<]+<\/span><\/div>/, "a primary and a secondary button and a chip, the first saying the specimen's call to action");
+  const palette = /<div class="palette" aria-hidden="true">([\s\S]*?)<\/div>/.exec(s);
+  assert.ok(palette, "a palette strip");
+  assert.deepEqual([...palette[1].matchAll(/style="background:var\(--color-([a-z-]+)\)"/g)].map((m) => m[1]), ["primary", "secondary", "tertiary", "surface", "on-surface"]);
+  assert.equal(palette[1].replace(/<[^>]*>/g, ""), "", "the strip carries no text");
+  const showcase = /<div class="showcase" role="img" aria-label="([^"]+)">([\s\S]*)$/.exec(s);
+  assert.ok(showcase, "the post and the slide are one picture, named");
+  assert.match(showcase[2], /<div class="frame shot-slide"><div class="slide">[\s\S]*<div class="card">/, "a 16:9 slide");
+  assert.match(showcase[2], /<div class="frame shot-post"><div class="social(?: plain)?">[\s\S]*Every document in one voice/, "a 4:5 post in the specimen's words");
+  assert.ok(showcase[2].indexOf("shot-slide") < showcase[2].indexOf("shot-post"), "the post is drawn over the slide");
+  const css = styleOf(html);
+  const rule = (sel) => new RegExp(`(?:^|\\n)${sel.replace(/[.()]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  assert.match(rule(".hero"), /min-height: 720px;/, "the poster fills the first 1280 by 720, which is the cover");
+  assert.match(rule(".hero h1"), /font-size: min\(120px, 20cqi\)/, "the name is about a sixth of the frame's height");
+  assert.match(rule(".palette span"), /flex: 1/);
+  // A long word is set smaller, so it fits its column; set in capitals, smaller still.
+  for (const size of [108, 96, 86, 76, 68, 60]) assert.ok(css.includes(`font-size: min(${size}px, `), `a step at ${size}px`);
+  const long = acmeSource.replace(/^name: .*$/m, "name: Bureaucracy Deluxe");
+  assert.match(specimenOf((await preview({ "DESIGN.md": long }, long)).html), /<div class="hero fit-7">/);
+  const nine = acmeSource.replace(/^name: .*$/m, "name: Concierge");
+  assert.match(specimenOf((await preview({ "DESIGN.md": nine }, nine)).html), /<div class="hero fit-5">/);
+  assert.match(specimenOf((await preview({ "DESIGN.md": nine, "effects.css": ":root { --display-case: uppercase; }" }, nine)).html), /<div class="hero fit-6">/);
+});
+
+test("the Light and Dark switch comes after the first screen, just above See it in use", async () => {
+  const { html } = await preview();
+  const switchAt = html.indexOf('<div class="schemes"');
+  assert.ok(switchAt > 0);
+  const specimenEnd = html.indexOf("</section>", html.indexOf('id="design-specimen"'));
+  assert.ok(switchAt > specimenEnd, "after the poster");
+  assert.ok(switchAt < html.indexOf('id="in-use"'), "before See it in use");
+  assert.equal(html.slice(specimenEnd, html.indexOf('<section id="in-use"')).replace(/<div class="schemes"[\s\S]*?<\/div>/, "").replace(/<[^>]*>|\s/g, ""), "", "and nothing else between them");
+});
+
+test("a design whose post has no accent gradient of its own sets the post's words in the ink its second colour is checked with", async () => {
+  const plain = await preview();
+  assert.match(plain.html, /<div class="social plain">/);
+  const own = await preview({ "effects.css": ":root { --gradient-accent: linear-gradient(var(--color-band), var(--color-primary)); }" });
+  assert.doesNotMatch(own.html, /class="social plain"/);
+  assert.match(own.html, /<div class="social">/);
+  assert.match(styleOf(plain.html), /\.social\.plain \{ color: var\(--color-on-secondary\); \}/);
 });
 
 test("the page's headlines balance their lines, so none ends on a word alone, whatever the face", async () => {
@@ -232,6 +354,17 @@ test("a Light and Dark switch with no script: each scheme's colours from the des
   assert.match(schemes, /#scheme-light:checked ~ main \{ color-scheme: light; --color-primary: #1a4d8f;/);
   assert.match(schemes, /#scheme-dark:checked ~ main \{ color-scheme: dark; --color-primary: #[0-9a-f]{6};/);
   assert.doesNotMatch(schemes, /<|expression|@import/i, "colours and checked effects only");
+});
+
+test("choosing Light or Dark brings no motion back for a reader who asked for none, and paper prints as the design prints", async () => {
+  // The switch sets every effect on main, motion included, so without this a
+  // reader who asked for reduced motion saw the entrance again on choosing a
+  // scheme; and on paper a chosen Dark overrode the light ink a design prints in.
+  const { html } = await preview({ "effects.css": ":root { --motion-enter: bs-rise 200ms ease both; } @keyframes bs-rise { from { opacity: 0; } to { opacity: 1; } }" });
+  const schemes = /<style id="bshd-design-schemes">([\s\S]*?)<\/style>/.exec(html)[1];
+  assert.match(schemes, /--motion-enter: bs-rise/, "the design's motion is in the switch");
+  assert.match(schemes, /^\n@media screen \{\n#scheme-light:checked ~ main \{[^}]*\}\n#scheme-dark:checked ~ main \{[^}]*\}\n\}/, "the schemes are for the screen; print keeps the design's own print rules");
+  assert.match(schemes, /\n@media \(prefers-reduced-motion: reduce\) \{ #scheme-light:checked ~ main, #scheme-dark:checked ~ main \{ --motion-enter: none; --motion-ambient: none; \} \}\n$/, "after the schemes, so it wins over them");
 });
 
 test("Light and Dark keep the design's images: each url in the switch's style names a file the design carries, addressed from the page", async () => {
