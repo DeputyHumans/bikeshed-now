@@ -56,6 +56,9 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   assert.match(DECK_CSS, /\.slide-title \.slide-body, \.slide-close \.slide-body \{ justify-content: safe flex-end; \}/);
   // A point is a phrase, not a paragraph: its measure is most of the slide's width, in em, so a wide or monospaced face keeps it on one line.
   assert.match(DECK_CSS, /\.slide ul, \.slide ol \{[^}]*max-width: 30em;/);
+  // A title, a statement, a quote and a closing ask balance their lines, so none ends on a word alone, whatever the face; balancing never adds a line.
+  const balanced = /([^{}]+)\{ text-wrap: balance; \}/.exec(DECK_CSS.replace(/\/\*[\s\S]*?\*\//g, ""))?.[1].split(",").map((x) => x.trim()) ?? [];
+  for (const sel of [".slide h1", ".slide h2", ".slide-statement p.big", ".slide-quote blockquote p", ".slide-close .ask"]) assert.ok(balanced.includes(sel), `${sel} balances its lines`);
   // A picture leaves room for a title of three lines.
   const picture = Number(/\.slide-image img, \.slide-image \.placeholder \{[^}]*height: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1]);
   assert.ok(picture <= 50, `picture at ${picture}u`);

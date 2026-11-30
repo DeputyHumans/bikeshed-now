@@ -113,6 +113,8 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
 .slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
 .slide-close .contact { font-size: calc(4.6 * var(--u)); }
+/* Balancing evens a short block's lines without adding one, so a title or a quote never ends on a word alone, whatever the face. */
+.slide h1, .slide h2, .slide-statement p.big, .slide-quote blockquote p, .slide-close .ask, .slide-figure .big-figure .label { text-wrap: balance; }
 .slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
 .slide-image img, .slide-image .placeholder { width: 100%; height: calc(50 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
 /* A picture the person has still to supply: a framed space that says what goes in it. */
