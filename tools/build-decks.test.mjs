@@ -52,6 +52,16 @@ test("its stylesheet holds the template bar: the vocabulary only, no literal col
   assert.match(DECK_CSS, /\.slide-title::before \{[^}]*background-position: right top;[^}]*mask-image: linear-gradient\(100deg, transparent 0 45%/);
   // A slide too full for its body runs into the foot, never past the slide's top edge, where its title would be cut.
   assert.match(DECK_CSS, /\.slide-body \{[^}]*justify-content: safe center;/);
+  // A title or closing slide stacks its words at the foot under the logo; too full, it runs into the foot too, so the logo is never pushed off the top.
+  assert.match(DECK_CSS, /\.slide-title \.slide-body, \.slide-close \.slide-body \{ justify-content: safe flex-end; \}/);
+  // A point is a phrase, not a paragraph: its measure is most of the slide's width, in em, so a wide or monospaced face keeps it on one line.
+  assert.match(DECK_CSS, /\.slide ul, \.slide ol \{[^}]*max-width: 30em;/);
+  // A picture leaves room for a title of three lines.
+  const picture = Number(/\.slide-image img, \.slide-image \.placeholder \{[^}]*height: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1]);
+  assert.ok(picture <= 50, `picture at ${picture}u`);
+  // A plan's period ("a shop a month") is a line under its price, no larger than the plan's own points.
+  const points = /\.plan ul \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1];
+  assert.match(DECK_CSS, new RegExp(`\\.plan > \\.muted \\{ display: block;[^}]*font-size: calc\\(${points?.replace(".", "\\.")} \\* var\\(--u\\)\\)`));
   // A table of six rows under a two-line title fits a slide: its text is smaller than the body's, and still above the floor of 1/34 of the slide's height.
   const table = Number(/\.slide table \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/.exec(DECK_CSS)?.[1]);
   assert.ok(table < 4.6 && table >= 100 / 34, `table text at ${table}u`);

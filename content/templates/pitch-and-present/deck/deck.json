@@ -7,7 +7,7 @@
       "id": "title",
       "kicker": "All-hands · January 14, 2027",
       "title": "Smaller releases, fewer surprises",
-      "subtitle": "What a year of weekly releases did to our incidents, and what we change next.",
+      "subtitle": "A year of weekly releases, and what we change next.",
       "presenter": "Morgan Ellis, engineering · morgan@halcyra.example.com",
       "notes": "Twenty minutes, then questions. Halcyra makes the booking and records software veterinary clinics run their day on, so a bad release lands in a waiting room. Every number in this deck comes from the incident log or from support's ticket tags, January to December 2026."
     },

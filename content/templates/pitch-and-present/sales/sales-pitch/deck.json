@@ -86,7 +86,7 @@
     {
       "type": "pricing",
       "id": "pricing",
-      "title": "Two plans, priced by the shop, with nothing to install.",
+      "title": "Two plans, priced by the shop.",
       "plans": [
         { "name": "Counter", "price": "$89", "period": "a shop a month", "points": ["Intake photographs and tags", "Texts at intake and when ready", "Up to 300 repairs a month"] },
         { "name": "Workshop", "price": "$149", "period": "a shop a month", "points": ["Everything in Counter", "The bench app", "Estimates approved by text", "No limit on repairs"] }

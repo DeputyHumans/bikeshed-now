@@ -48,12 +48,12 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide h3 { font: var(--type-title-lg); font-size: calc(4.8 * var(--u)); line-height: 1.2; }
 .kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
 .muted { color: var(--color-on-surface-variant); }
-.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 40ch; }
+.slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 30em; }
 .brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
 @media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
 @container style(--logo: none) { .brand-logo { display: none; } }
 .slide-title .brand-logo, .slide-close .brand-logo { position: static; flex: none; margin-bottom: auto; width: calc(18 * var(--u)); height: calc(9 * var(--u)); }
-.slide-title .slide-body, .slide-close .slide-body { justify-content: flex-end; }
+.slide-title .slide-body, .slide-close .slide-body { justify-content: safe flex-end; }
 .slide-title, .slide-close { background: var(--gradient-brand, var(--color-band)); color: var(--color-on-band); }
 .slide-title .brand-logo, .slide-close .brand-logo { background-image: var(--logo-on-primary, var(--logo, none)); }
 .slide-title .kicker, .slide-title .muted, .slide-close .kicker, .slide-close .muted, .slide-title::after, .slide-close::after { color: inherit; }
@@ -109,11 +109,12 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .plans { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: calc(5.3 * var(--u)); }
 .plan { padding: calc(3 * var(--u)) calc(4.3 * var(--u)); border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); border-radius: var(--radius-md); }
 .plan .price { display: block; margin: calc(1.4 * var(--u)) 0; font: var(--type-display-sm); font-size: calc(7 * var(--u)); color: var(--color-primary); font-variant-numeric: lining-nums proportional-nums; }
+.plan > .muted { display: block; margin-bottom: calc(2 * var(--u)); font-size: calc(4 * var(--u)); }
 .plan ul { font-size: calc(4 * var(--u)); gap: var(--u); }
 .slide-close .ask { font: var(--type-display-md); font-size: calc(8 * var(--u)); line-height: 1.1; max-width: 20ch; }
 .slide-close .contact { font-size: calc(4.6 * var(--u)); }
 .slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
-.slide-image img, .slide-image .placeholder { width: 100%; height: calc(56 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
+.slide-image img, .slide-image .placeholder { width: 100%; height: calc(50 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
 /* A picture the person has still to supply: a framed space that says what goes in it. */
 .slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
 .speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); background: var(--color-surface); font: var(--type-body-sm); color: var(--color-on-surface-variant); }

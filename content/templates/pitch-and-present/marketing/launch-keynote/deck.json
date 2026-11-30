@@ -97,19 +97,19 @@
     {
       "type": "pricing",
       "id": "price",
-      "title": "Included for Larchmere shops, and $49 a month on its own",
+      "title": "Included with Counter, or $49 a month",
       "plans": [
         {
           "name": "With Larchmere Counter",
           "price": "Included",
-          "period": "in every Counter plan, from tonight",
+          "period": "in every Counter plan",
           "points": ["Unlimited intakes", "Texts and email to customers", "Records kept for seven years"]
         },
         {
           "name": "Intake on its own",
           "price": "$49",
-          "period": "a month per shop, or $490 a year",
-          "points": ["Works beside the till you have", "The same counter, bench and collection", "Your open repairs imported free"]
+          "period": "a shop a month, or $490 a year",
+          "points": ["Works beside the till you have", "The same counter and bench", "Your open repairs imported free"]
         }
       ],
       "notes": "$490 a year is ten months' price for twelve. Say the price plainly, once, and do not do the arithmetic for the room."
