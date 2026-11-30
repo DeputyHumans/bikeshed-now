@@ -96,6 +96,7 @@ function Action({
   icon,
   label,
   keepLabel,
+  iconOnly,
   onClick,
   pressed,
   disabled,
@@ -104,6 +105,8 @@ function Action({
   icon: IconName;
   label: string;
   keepLabel?: boolean;
+  /** An icon at every width, named by aria-label and its tooltip, which then says the name too. */
+  iconOnly?: boolean;
   onClick: () => void;
   pressed?: boolean;
   disabled?: boolean;
@@ -120,7 +123,7 @@ function Action({
       onClick={onClick}
     >
       <Icon name={icon} size={15} />
-      <span className="btn-label">{label}</span>
+      {iconOnly ? null : <span className="btn-label">{label}</span>}
     </button>
   );
 }
@@ -302,7 +305,13 @@ export function ViewerToolbar({
     </button>
   ) : null;
   const sendAction = onSendToAgent ? (
-    <Action icon="agent" label="Send to your agent" title="Copy what your agent needs to work on this" onClick={onSendToAgent} />
+    <Action
+      icon="agent"
+      label="Send to your agent"
+      iconOnly
+      title="Send to your agent: copy what your agent needs to work on this"
+      onClick={onSendToAgent}
+    />
   ) : null;
   const templateChip = onUseTemplate ? (
     <span className="chip kind-chip" title="A template: use it to make a document of your own">
