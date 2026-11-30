@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Holo Foil Display and Text, renamed subsets of Michroma and Prompt. OFL 1.1: see OFL.txt.
+ * The display face's nought carries a centre dot, its own full stop, so a 0 in a title is never its O. */
+
+@font-face {
+  font-family: "Bikeshed Holo Foil Display";
+  src: url("holo-foil-display.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Holo Foil Text";
+  src: url("holo-foil-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Holo Foil Text";
+  src: url("holo-foil-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Holo Foil Text";
+  src: url("holo-foil-text-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Holo Foil Text";
+  src: url("holo-foil-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}

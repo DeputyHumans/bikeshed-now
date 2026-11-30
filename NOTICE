@@ -464,6 +464,45 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Stave Text         Cardo 1.0451
                                  (c) 2002-2011, David J. Perry;
                                  https://github.com/googlefonts/CardoFont
+     Bikeshed Bingo Display      Titan One 1.001
+                                 (c) 2011, Rodrigo Fuenzalida; Reserved Font
+                                 Name "Titan";
+                                 https://github.com/googlefonts/titanone
+     Bikeshed Bingo Text         Plus Jakarta Sans 2.071
+                                 (c) 2020 The Plus Jakarta Sans Project
+                                 Authors;
+                                 https://github.com/tokotype/PlusJakartaSans
+     Bikeshed Gingham Display    Corben 1.101
+                                 (c) 2010, 2011 by vernon adams; Reserved
+                                 Font Name "Corben";
+                                 https://github.com/librefonts/corben
+     Bikeshed Gingham Text       Faustina 1.200
+                                 (c) 2016 The Faustina Project Authors;
+                                 https://github.com/Omnibus-Type/Faustina
+     Bikeshed Swiss Glitch       Schibsted Grotesk 1.100
+                                 (c) 2023 The Schibsted-Grotesk Project
+                                 Authors;
+                                 https://github.com/schibsted/schibsted-grotesk
+     Bikeshed Concrete Display   Darker Grotesque 1.000
+                                 (c) 2019 The Darker Grotesque Project
+                                 Authors;
+                                 https://github.com/bettergui/DarkerGrotesque
+     Bikeshed Concrete Text      Chivo 2.002
+                                 (c) 2019 The Chivo Project Authors;
+                                 https://github.com/Omnibus-Type/Chivo
+     Bikeshed Variable Lab Display
+                                 Recursive 1.085
+                                 (c) 2020 The Recursive Project Authors;
+                                 https://github.com/arrowtype/recursive
+     Bikeshed Variable Lab Text  Recursive 1.085
+                                 (c) 2020 The Recursive Project Authors;
+                                 https://github.com/arrowtype/recursive
+     Bikeshed Holo Foil Display  Michroma 1.100
+                                 (c) 2011 The Michroma Project Authors;
+                                 https://github.com/googlefonts/Michroma-font
+     Bikeshed Holo Foil Text     Prompt 1.001
+                                 (c) 2015, Cadson Demak;
+                                 https://github.com/cadsondemak/prompt
 
    content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds item 2, Bikeshed
    Sans, with the hyphen and the minus, and the forms that stand in for

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 40" width="32" height="40" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Gingham's sample logo for the apricot band by day: a dark jar under cream cloth checked in deep jam brown. -->
+  <defs>
+    <pattern id="check" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="4" fill="#fbf2e1"/>
+      <rect width="4" height="2" fill="#9b540c" fill-opacity="0.45"/>
+      <rect width="2" height="4" fill="#9b540c" fill-opacity="0.45"/>
+    </pattern>
+  </defs>
+  <path d="M9 17H23Q27 17 27 21V34Q27 38 23 38H9Q5 38 5 34V21Q5 17 9 17Z" fill="#2a1a0c"/>
+  <rect x="8" y="22" width="2.4" height="11" rx="1.2" fill="#6b4a2a"/>
+  <path d="M7 12Q7 4 16 4Q25 4 25 12L28.5 18L26.5 16.6L24.5 18.4L22.5 16.6L20.5 18.4L18.5 16.6L16.5 18.4L14.5 16.6L12.5 18.4L10.5 16.6L8.5 18.4L6.5 16.6L3.5 18Z" fill="url(#check)" stroke="#2a1a0c" stroke-width="1" stroke-linejoin="round"/>
+  <rect x="6.5" y="11.6" width="19" height="1.8" rx="0.9" fill="#2a1a0c"/>
+</svg>

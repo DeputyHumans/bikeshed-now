@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Variable Lab's sample logo: the full stop at both ends of the casual axis, seated on the waterfall's baseline. The linear
+       one is a small square with sharp corners, half the other's height; the casual one is a dab laid down with a brush, pressed
+       flat on the line and lifting to its top right, where the dry brush splits its short tail into strands. No letters, so it never
+       contradicts a document's own name. Drawn for the lab-white page. -->
+  <path d="M2 40H46V42H2Z" fill="#1f1915"/>
+  <path d="M4 30H14V40H4Z" fill="#1f1915"/>
+  <mask id="dry" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+    <rect width="48" height="48" fill="#ffffff"/>
+    <path d="M40.2 24.6L46.4 20.6M41.6 26.9L46.6 22.6" stroke="#000000" stroke-width="0.8" stroke-linecap="round" fill="none"/>
+  </mask>
+  <path d="M19 40H44.8C45.5 36 45 31.6 42.8 28.2C40.2 24.2 34.6 21 28.4 21C22.8 21 19.2 25.4 18.9 31C18.7 34.6 18.8 37.6 19 40ZM38.6 22.9C41.6 22.6 44.6 21.4 47.2 19.4C46.6 23.2 45.6 26.4 44.2 29.2Z" fill="#e2531c" mask="url(#dry)"/>
+</svg>

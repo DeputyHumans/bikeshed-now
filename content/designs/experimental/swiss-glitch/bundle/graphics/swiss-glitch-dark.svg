@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Swiss Glitch's sample mark: a solid disc with one band, a third of its height and just above its middle, sheared sideways by a sixth of its width, the one deliberate error on a strict grid. No letters, so it never contradicts a document's business. -->
+  <path fill="#5e8eff" d="M8.34 13A17 17 0 0 1 34.26 13ZM4.33 25A17 17 0 0 0 38.27 25ZM14.04 13H39.96A17 17 0 0 1 43.97 25H10.03A17 17 0 0 1 14.04 13Z"/>
+</svg>

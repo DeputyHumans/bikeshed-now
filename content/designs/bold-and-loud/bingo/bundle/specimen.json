@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Legs Eleven Social Club",
+  "tagline": "Bingo at the Alder Street hall every Tuesday and Friday, eyes down at 7:30.",
+  "headline": "Eyes down at 7:30, doors open at half past six",
+  "paragraph": "Friday's session is eight games with a tea break after the fourth. A book of six tickets is $12, dabbers are $2 at the door, and the full house on the last game pays $150 in cash on the night. Volunteers set the tables out from 5:45.",
+  "quote": "Kelly's eye, number 1. Legs eleven, 11. Two little ducks, 22. Top of the shop, 90.",
+  "figure": "$412.50",
+  "figureLabel": "Hall hire for March, due April 4",
+  "cta": "Book the hall for a session",
+  "items": [
+    { "label": "Hall hire, 4 Fridays at $75", "amount": "$300.00" },
+    { "label": "Tables set out and stacked, 4 nights", "amount": "$45.00" },
+    { "label": "Kitchen and urn, 4 nights at $10", "amount": "$40.00" },
+    { "label": "Caller's microphone and speakers", "amount": "$27.50" }
+  ],
+  "total": "$412.50"
+}

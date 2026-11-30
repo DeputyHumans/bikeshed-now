@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Concrete's effects: a cover of raw concrete grey with the faint joints of its formwork, a corner where the form ties were
+   drawn out and a surveyor sprayed his mark, the same 2:1 panels on the desk under every sheet, low shade from one light,
+   and nothing that moves (SPEC §25). */
+
+:root {
+  /* Shade as a slab casts it under a work light: low, short, in the ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(31 28 25 / 0.12);
+  --shadow-2: 0 1px 2px rgb(31 28 25 / 0.1), 0 8px 20px -10px rgb(31 28 25 / 0.3);
+  --shadow-3: 0 2px 4px rgb(31 28 25 / 0.1), 0 18px 36px -16px rgb(31 28 25 / 0.36);
+
+  /* The cover is the cast wall: raw concrete grey, mottled lighter where the pour settled and never darker, so its dark
+     ink keeps its contrast, with no line anywhere a word may fall; the joints of its forms are drawn only in the
+     pattern's corner */
+  --gradient-brand:
+    radial-gradient(60% 70% at 22% 34%, rgb(255 255 255 / 0.08), transparent 72%),
+    radial-gradient(46% 60% at 78% 78%, rgb(255 255 255 / 0.05), transparent 70%),
+    radial-gradient(30% 40% at 58% 18%, rgb(255 255 255 / 0.05), transparent 70%),
+    linear-gradient(var(--color-band), var(--color-band));
+  /* A post: the same wall, its lighter patch to the other side */
+  --gradient-accent:
+    radial-gradient(60% 60% at 74% 70%, rgb(255 255 255 / 0.08), transparent 72%),
+    radial-gradient(50% 50% at 24% 24%, rgb(255 255 255 / 0.05), transparent 70%),
+    radial-gradient(30% 30% at 40% 86%, rgb(255 255 255 / 0.05), transparent 70%),
+    linear-gradient(var(--color-band), var(--color-band));
+  /* The desk under every sheet: a floor of cast panels 480 by 240 px, each joint a dark line with its ridge, and two
+     tie-hole pits in its top right margin, each a dark bore in a shallow recess with a pale rim, so an invoice lies on
+     the same cast concrete its cover is made of */
+  --gradient-surface:
+    radial-gradient(circle at right 120px top 120px, #4f4842 0 5.5px, #8f877f 6px 11px, #ece9e4 11.5px 13.5px, transparent 14px),
+    radial-gradient(circle at right 120px top 360px, #4f4842 0 5.5px, #8f877f 6px 11px, #ece9e4 11.5px 13.5px, transparent 14px),
+    repeating-linear-gradient(90deg, transparent 0 477px, rgb(43 39 36 / 0.14) 477px 479px, rgb(255 255 255 / 0.4) 479px 480px),
+    repeating-linear-gradient(180deg, var(--color-surface-variant) 0 237px, color-mix(in oklab, var(--color-surface-variant) 86%, #2b2724) 237px 239px, color-mix(in oklab, var(--color-surface-variant) 60%, #ffffff) 239px 240px);
+
+  /* A sheet is a sheet of fresh paper laid on the slab, lighter than the page and the desk */
+  --surface-raised: #f7f6f3;
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/concrete.svg");
+  --logo-dark: url("graphics/concrete-dark.svg");
+  --logo-on-primary: url("graphics/concrete-on-primary.svg");
+  /* The calling card's corner: two plywood joints, three tie-hole pits and a surveyor's sprayed mark, top right */
+  --pattern: url("graphics/formwork.svg");
+  --ornament: none;
+
+  /* Motion 0: a wall does not arrive */
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* At night nothing casts a shade: a sheet or a card is lifted by lightness, and its edge is its hairline border */
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: none;
+    --shadow-3: 0 12px 24px -12px rgb(0 0 0 / 0.5);
+    /* The cover is the same wall in the dark, mottled the same way */
+    --gradient-brand:
+      radial-gradient(60% 70% at 22% 34%, rgb(236 231 224 / 0.05), transparent 72%),
+      radial-gradient(46% 60% at 78% 78%, rgb(0 0 0 / 0.16), transparent 70%),
+      radial-gradient(30% 40% at 58% 18%, rgb(236 231 224 / 0.04), transparent 70%),
+      linear-gradient(var(--color-band), var(--color-band));
+    --gradient-accent:
+      radial-gradient(60% 60% at 74% 70%, rgb(236 231 224 / 0.05), transparent 72%),
+      radial-gradient(50% 50% at 24% 24%, rgb(0 0 0 / 0.16), transparent 70%),
+      radial-gradient(30% 30% at 40% 86%, rgb(236 231 224 / 0.04), transparent 70%),
+      linear-gradient(var(--color-band), var(--color-band));
+    /* The desk is the floor at night, darker than the sheet on it, its pits darker still */
+    --gradient-surface:
+      radial-gradient(circle at right 120px top 120px, #050404 0 5.5px, #0f0e0d 6px 11px, #4a4540 11.5px 13.5px, transparent 14px),
+      radial-gradient(circle at right 120px top 360px, #050404 0 5.5px, #0f0e0d 6px 11px, #4a4540 11.5px 13.5px, transparent 14px),
+      repeating-linear-gradient(90deg, transparent 0 477px, rgb(0 0 0 / 0.4) 477px 479px, rgb(236 231 224 / 0.07) 479px 480px),
+      repeating-linear-gradient(180deg, var(--color-surface) 0 237px, color-mix(in oklab, var(--color-surface) 70%, #000000) 237px 239px, color-mix(in oklab, var(--color-surface) 92%, #ece7e0) 239px 240px);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/concrete-dark.svg");
+    /* By night the band is deep, so the mark on it is pale cement like its words */
+    --logo-on-primary: url("graphics/concrete-dark.svg");
+    --pattern: url("graphics/formwork-dark.svg");
+  }
+}

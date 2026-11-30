@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Gingham's effects: an apricot cover with the corner of a woven check in its top right, the same check small and faint on
+   the desk under every sheet, warm paper shadows, the jar with its cloth in each form, and a sheet that settles once (SPEC §25). */
+
+:root {
+  /* A paper label on a scrubbed table: one light above, warm and low, tinted by the brown ink */
+  --shadow-1: 0 1px 2px rgb(33 25 20 / 0.07), 0 4px 10px -4px rgb(33 25 20 / 0.12);
+  --shadow-2: 0 2px 6px rgb(33 25 20 / 0.06), 0 16px 34px -16px rgb(33 25 20 / 0.24);
+  --shadow-3: 0 4px 10px rgb(33 25 20 / 0.07), 0 28px 56px -22px rgb(33 25 20 / 0.3);
+
+  /* The calling card on a cover: apricot cloth woven on cream, two sets of translucent stripes crossing at 0 and 90 degrees
+     so the crossings double in tone. The solid band is laid over all but the top right corner, cut on the diagonal like a
+     folded corner of cloth, so every word sits on plain apricot */
+  --gradient-brand:
+    linear-gradient(to left bottom, rgb(211 152 63 / 0) 0 14%, var(--color-band) 14.2%),
+    repeating-linear-gradient(0deg, rgb(211 152 63 / 0.55) 0 30px, rgb(211 152 63 / 0) 30px 60px),
+    repeating-linear-gradient(90deg, rgb(211 152 63 / 0.55) 0 30px, rgb(211 152 63 / 0) 30px 60px),
+    linear-gradient(#fbf2e1, #fbf2e1);
+  /* A social post: the cloth in its top right corner, cut on the diagonal like a folded corner, with plain apricot where the logo and the headline sit */
+  --gradient-accent:
+    linear-gradient(to left bottom, rgb(211 152 63 / 0) 0 18%, var(--color-band) 18.2%),
+    repeating-linear-gradient(0deg, rgb(211 152 63 / 0.55) 0 26px, rgb(211 152 63 / 0) 26px 52px),
+    repeating-linear-gradient(90deg, rgb(211 152 63 / 0.55) 0 26px, rgb(211 152 63 / 0) 26px 52px),
+    linear-gradient(#fbf2e1, #fbf2e1);
+  /* The desk under every sheet and slide: the kitchen's tablecloth, the same weave at a third of the size, faint */
+  --gradient-surface:
+    repeating-linear-gradient(0deg, rgb(211 152 63 / 0.16) 0 10px, rgb(211 152 63 / 0) 10px 20px),
+    repeating-linear-gradient(90deg, rgb(211 152 63 / 0.16) 0 10px, rgb(211 152 63 / 0) 10px 20px),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/gingham.svg");
+  --logo-on-primary: url("graphics/gingham-on-primary.svg");
+  --logo-dark: url("graphics/gingham-dark.svg");
+  /* No pattern and no ornament: the cloth is drawn in the cover's own ground and the desk */
+  --pattern: none;
+  --ornament: none;
+
+  --motion-enter: bs-settle 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By lamplight: a card is lifted by lightness and edged by a hairline, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(241 233 222 / 0.06);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 10px 24px -12px rgb(0 0 0 / 0.45);
+    /* By night the cover is damson, and the corner keeps the day's cloth, apricot on a dimmed cream, so it stays gingham and
+       never turns into a brown tartan */
+    --gradient-brand:
+      linear-gradient(to left bottom, rgb(54 17 49 / 0) 0 14%, var(--color-band) 14.2%),
+      repeating-linear-gradient(0deg, rgb(211 152 63 / 0.55) 0 30px, rgb(211 152 63 / 0) 30px 60px),
+      repeating-linear-gradient(90deg, rgb(211 152 63 / 0.55) 0 30px, rgb(211 152 63 / 0) 30px 60px),
+      linear-gradient(#d6c3a3, #d6c3a3);
+    --gradient-accent:
+      linear-gradient(to left bottom, rgb(54 17 49 / 0) 0 18%, var(--color-band) 18.2%),
+      repeating-linear-gradient(0deg, rgb(211 152 63 / 0.55) 0 26px, rgb(211 152 63 / 0) 26px 52px),
+      repeating-linear-gradient(90deg, rgb(211 152 63 / 0.55) 0 26px, rgb(211 152 63 / 0) 26px 52px),
+      linear-gradient(#d6c3a3, #d6c3a3);
+    --gradient-surface:
+      repeating-linear-gradient(0deg, rgb(211 152 63 / 0.08) 0 10px, rgb(211 152 63 / 0) 10px 20px),
+      repeating-linear-gradient(90deg, rgb(211 152 63 / 0.08) 0 10px, rgb(211 152 63 / 0) 10px 20px),
+      linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/gingham-dark.svg");
+    --logo-on-primary: url("graphics/gingham-on-primary-dark.svg");
+  }
+}
+
+/* A jar set down on a shelf: up a little, and there */
+@keyframes bs-settle {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

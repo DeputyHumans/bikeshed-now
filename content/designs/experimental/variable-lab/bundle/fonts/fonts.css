@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Variable Lab Display and Text, renamed subsets of Recursive at its casual and linear settings. OFL 1.1: see OFL.txt.
+ * The text face is wider than most, so it is set at 93% of its size, as its neighbours' text would sit. */
+
+@font-face {
+  font-family: "Bikeshed Variable Lab Display";
+  src: url("variable-lab-display.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Variable Lab Text";
+  src: url("variable-lab-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  size-adjust: 93%;
+}
+
+@font-face {
+  font-family: "Bikeshed Variable Lab Text";
+  src: url("variable-lab-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+  size-adjust: 93%;
+}

@@ -133,6 +133,17 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Assay | Bikeshed Assay Text (roman, italic; 400, 700) | Be Vietnam Pro, version 1.002 | © 2021 The Be Vietnam Pro Project Authors | none |
 | Stave | Bikeshed Stave Display (400) | Sorts Mill Goudy, version 3.101 | © 2010, Barry Schwartz | none |
 | Stave | Bikeshed Stave Text (roman, italic; 400, 700) | Cardo, version 1.0451 | © 2002-2011, David J. Perry | none |
+| Bingo | Bikeshed Bingo Display (400) | Titan One, version 1.001 | © 2011, Rodrigo Fuenzalida | "Titan" |
+| Bingo | Bikeshed Bingo Text (roman, italic; 400–800) | Plus Jakarta Sans, version 2.071 | © 2020 The Plus Jakarta Sans Project Authors | none |
+| Gingham | Bikeshed Gingham Display (700) | Corben, version 1.101 | © 2010, 2011 by vernon adams | "Corben" |
+| Gingham | Bikeshed Gingham Text (roman, italic; 400–700) | Faustina, version 1.200 | © 2016 The Faustina Project Authors | none |
+| Swiss Glitch | Bikeshed Swiss Glitch (roman, italic; 400–800, 400–700) | Schibsted Grotesk, version 1.100 | © 2023 The Schibsted-Grotesk Project Authors | none |
+| Concrete | Bikeshed Concrete Display (700, 800, 900) | Darker Grotesque, version 1.000 | © 2019 The Darker Grotesque Project Authors | none |
+| Concrete | Bikeshed Concrete Text (roman, italic; 400–700) | Chivo, version 2.002 | © 2019 The Chivo Project Authors | none |
+| Variable Lab | Bikeshed Variable Lab Display (800) | Recursive, version 1.085 | © 2020 The Recursive Project Authors | none |
+| Variable Lab | Bikeshed Variable Lab Text (roman, italic; 400–700) | Recursive, version 1.085 | © 2020 The Recursive Project Authors | none |
+| Holo Foil | Bikeshed Holo Foil Display (400) | Michroma, version 1.100 | © 2011 The Michroma Project Authors | none |
+| Holo Foil | Bikeshed Holo Foil Text (roman, italic; 400, 600, 700) | Prompt, version 1.001 | © 2015, Cadson Demak | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

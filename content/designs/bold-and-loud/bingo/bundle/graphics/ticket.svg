@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Bingo's pattern: the corner of a bingo ticket lying on a table, tipped six degrees, with three blank squares shaded and
+       two squares dabbed, one in green and one in violet, each blot paler inside and darker at the rim where the ink pools.
+       It is kept whole in the top right of a 1600 by 1000 tile (x from 1268, y to about 110), above where a cover's figure
+       card begins, so a cover's words stay on plain green. It carries no printed numbers: words never go in an image. -->
+  <defs>
+    <radialGradient id="dab-green">
+      <stop offset="0" stop-color="#2bd04f" stop-opacity="0.5"/>
+      <stop offset="0.74" stop-color="#2bd04f" stop-opacity="0.62"/>
+      <stop offset="0.92" stop-color="#0a8a33" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#0a8a33" stop-opacity="0.75"/>
+    </radialGradient>
+    <radialGradient id="dab-violet">
+      <stop offset="0" stop-color="#8a5cf0" stop-opacity="0.5"/>
+      <stop offset="0.74" stop-color="#8a5cf0" stop-opacity="0.62"/>
+      <stop offset="0.92" stop-color="#4b14a8" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#4b14a8" stop-opacity="0.75"/>
+    </radialGradient>
+  </defs>
+  <g transform="rotate(-6 1600 0)">
+    <rect x="1268" y="-70" width="400" height="140" rx="6" fill="#fbf6e4" stroke="#0b3d1c" stroke-width="3"/>
+    <g fill="#d6ead0">
+      <rect x="1284" y="6" width="54" height="52"/>
+      <rect x="1392" y="-48" width="54" height="54"/>
+      <rect x="1500" y="6" width="54" height="52"/>
+    </g>
+    <g fill="none" stroke="#0b3d1c" stroke-width="2" stroke-opacity="0.75">
+      <rect x="1284" y="-48" width="400" height="106"/>
+      <path d="M1284 6H1684M1338 -48V58M1392 -48V58M1446 -48V58M1500 -48V58M1554 -48V58M1608 -48V58"/>
+    </g>
+    <circle cx="1420" cy="32" r="31" fill="url(#dab-green)"/>
+    <circle cx="1529" cy="-1" r="30" fill="url(#dab-violet)"/>
+  </g>
+</svg>

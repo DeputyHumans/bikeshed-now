@@ -1,0 +1,30 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Offset Studio",
+  "tagline": "Brand handbooks, grids and type specifications for the teams who keep them after we leave.",
+  "headline": "Twelve columns, and one slice that moved on purpose",
+  "paragraph": "At the end of a project we hand over the handbook, the grid and type specification, the timeline of what was decided and when, and the files. Two workshops show your designers how the grid works, so the first page they make without us still sits on it.",
+  "quote": "Set the column before the headline: the grid decides where the words go, and the words decide nothing about the grid.",
+  "figure": "$11,600.00",
+  "figureLabel": "Hand-over, due June 12",
+  "cta": "Download the grid spec",
+  "items": [
+    {
+      "label": "Brand handbook, 64 pages",
+      "amount": "$6,400.00"
+    },
+    {
+      "label": "Grid and type specification",
+      "amount": "$2,800.00"
+    },
+    {
+      "label": "Workshops, 2 sessions at $750",
+      "amount": "$1,500.00"
+    },
+    {
+      "label": "Print proofs, 3 rounds",
+      "amount": "$900.00"
+    }
+  ],
+  "total": "$11,600.00"
+}

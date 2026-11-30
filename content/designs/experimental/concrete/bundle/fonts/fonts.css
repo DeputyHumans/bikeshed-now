@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Concrete Display and Text, renamed subsets of Darker Grotesque and Chivo. The display face ships as three
+ * static weights, each with a dot in its nought so a 0 never reads as an O. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Concrete Display";
+  src: url("concrete-display-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Concrete Display";
+  src: url("concrete-display-extrabold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Concrete Display";
+  src: url("concrete-display-black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Concrete Text";
+  src: url("concrete-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Concrete Text";
+  src: url("concrete-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

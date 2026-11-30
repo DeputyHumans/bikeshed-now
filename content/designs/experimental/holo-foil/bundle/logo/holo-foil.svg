@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Holo Foil's sample mark: one trading card, upright and tilted a little, crossed by the cover's two glints of light as two parallel cuts, one wide and one narrow. No letters, so it never contradicts a document's business. -->
+  <defs>
+    <mask id="hf" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#ffffff"/><rect x="21.20" y="-20" width="3.6" height="88" fill="#000000" transform="rotate(28 23 24)"/><rect x="28.75" y="-20" width="1.7" height="88" fill="#000000" transform="rotate(28 29.6 24)"/></mask>
+  </defs>
+  <g fill="#664f14" mask="url(#hf)"><rect x="12.0" y="7.0" width="24" height="34" rx="3" transform="rotate(-12 24 24)"/></g>
+</svg>

@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Bingo's effects: a dabber-green cover with translucent ink blots across its foot, the corner of a dabbed ticket in its
+   top right, the same blots in the corners of the desk under every sheet, the dabber in each form, and a sheet that lands
+   with one dab (SPEC §25). */
+
+:root {
+  /* Ticket paper on a hall table: one light above, soft and tinted by the green-black ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(20 27 19 / 0.08), 0 4px 10px -4px rgb(20 27 19 / 0.14);
+  --shadow-2: 0 2px 6px rgb(20 27 19 / 0.07), 0 16px 36px -16px rgb(20 27 19 / 0.28);
+  --shadow-3: 0 4px 10px rgb(20 27 19 / 0.08), 0 28px 56px -22px rgb(20 27 19 / 0.32);
+
+  /* The calling card on a cover: dabber green, with three blots dabbed across its foot on the right. Each is a crisp disc of
+     translucent ink, a paler green inside and a deeper green ring where the ink pools at its rim. Greens only, one hue's
+     own range, so the dark words keep their contrast wherever a blot falls */
+  --gradient-brand:
+    radial-gradient(circle 180px at right 130px bottom -50px, rgb(150 240 110 / 0.42) 0, rgb(150 240 110 / 0.5) 83%, rgb(6 128 46 / 0.7) 88%, rgb(6 128 46 / 0.7) 94%, transparent 94.6%),
+    radial-gradient(circle 120px at right -12px bottom 120px, rgb(150 240 110 / 0.42) 0, rgb(150 240 110 / 0.5) 83%, rgb(6 128 46 / 0.7) 88%, rgb(6 128 46 / 0.7) 94%, transparent 94.6%),
+    radial-gradient(circle 76px at right 330px bottom 22px, rgb(150 240 110 / 0.42) 0, rgb(150 240 110 / 0.5) 82%, rgb(6 128 46 / 0.7) 87%, rgb(6 128 46 / 0.7) 93%, transparent 93.8%),
+    linear-gradient(var(--color-band), var(--color-band));
+  /* A social post: the same green, with two blots tucked into its bottom right corner, clear of the headline and the byline */
+  --gradient-accent:
+    radial-gradient(circle 150px at right 40px bottom -40px, rgb(150 240 110 / 0.42) 0, rgb(150 240 110 / 0.5) 83%, rgb(6 128 46 / 0.7) 88%, rgb(6 128 46 / 0.7) 94%, transparent 94.6%),
+    radial-gradient(circle 96px at right -14px bottom 120px, rgb(150 240 110 / 0.42) 0, rgb(150 240 110 / 0.5) 83%, rgb(6 128 46 / 0.7) 88%, rgb(6 128 46 / 0.7) 94%, transparent 94.6%),
+    linear-gradient(var(--color-band), var(--color-band));
+  /* The desk under every sheet and slide: two blots overlapping in the top right and one in the bottom left, outside the sheet */
+  --gradient-surface:
+    radial-gradient(circle 150px at right 60px top 50px, rgb(43 208 79 / 0.3) 0, rgb(43 208 79 / 0.36) 83%, rgb(9 130 50 / 0.72) 88%, rgb(9 130 50 / 0.72) 94%, transparent 94.6%),
+    radial-gradient(circle 100px at right 210px top 176px, rgb(43 208 79 / 0.3) 0, rgb(43 208 79 / 0.36) 82%, rgb(9 130 50 / 0.72) 87%, rgb(9 130 50 / 0.72) 93%, transparent 93.8%),
+    radial-gradient(circle 130px at left 70px bottom 90px, rgb(43 208 79 / 0.3) 0, rgb(43 208 79 / 0.36) 83%, rgb(9 130 50 / 0.72) 88%, rgb(9 130 50 / 0.72) 94%, transparent 94.6%),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  --surface-raised: var(--color-surface);
+  --glow: none;
+
+  --rule-weight: 1.5px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/bingo.svg");
+  --logo-on-primary: url("graphics/bingo-on-primary.svg");
+  --logo-dark: url("graphics/bingo-dark.svg");
+  /* The corner of a dabbed ticket, kept to the top right of a large tile, where a cover's corner is */
+  --pattern: url("graphics/ticket.svg");
+  /* No ornament: the blots and the ticket carry the card, and a cover carries no rule under its title */
+  --ornament: none;
+
+  --motion-enter: bs-dab 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* The hall with the lights down: a card is lifted by lightness and edged by a hairline, never a drop shadow */
+    --shadow-1: 0 0 0 1px rgb(232 239 228 / 0.06);
+    --shadow-2: 0 0 0 1px var(--color-outline);
+    --shadow-3: 0 0 0 1px var(--color-outline), 0 10px 24px -12px rgb(0 0 0 / 0.45);
+    /* By night the cover is the deep hall green, and the blots glow on it as dabber ink does under the hall's lights */
+    --gradient-brand:
+      radial-gradient(circle 180px at right 130px bottom -50px, rgb(88 223 77 / 0.13) 0, rgb(88 223 77 / 0.18) 83%, rgb(88 223 77 / 0.25) 88%, rgb(88 223 77 / 0.25) 94%, transparent 94.6%),
+      radial-gradient(circle 120px at right -12px bottom 120px, rgb(88 223 77 / 0.13) 0, rgb(88 223 77 / 0.18) 83%, rgb(88 223 77 / 0.25) 88%, rgb(88 223 77 / 0.25) 94%, transparent 94.6%),
+      radial-gradient(circle 76px at right 330px bottom 22px, rgb(88 223 77 / 0.13) 0, rgb(88 223 77 / 0.18) 82%, rgb(88 223 77 / 0.25) 87%, rgb(88 223 77 / 0.25) 93%, transparent 93.8%),
+      linear-gradient(var(--color-band), var(--color-band));
+    --gradient-accent:
+      radial-gradient(circle 150px at right 40px bottom -40px, rgb(88 223 77 / 0.13) 0, rgb(88 223 77 / 0.18) 83%, rgb(88 223 77 / 0.5) 88%, rgb(88 223 77 / 0.5) 94%, transparent 94.6%),
+      radial-gradient(circle 96px at right -14px bottom 120px, rgb(88 223 77 / 0.13) 0, rgb(88 223 77 / 0.18) 83%, rgb(88 223 77 / 0.5) 88%, rgb(88 223 77 / 0.5) 94%, transparent 94.6%),
+      linear-gradient(var(--color-band), var(--color-band));
+    --gradient-surface:
+      radial-gradient(circle 150px at right 60px top 50px, rgb(88 223 77 / 0.07) 0, rgb(88 223 77 / 0.1) 83%, rgb(88 223 77 / 0.42) 88%, rgb(88 223 77 / 0.42) 94%, transparent 94.6%),
+      radial-gradient(circle 100px at right 210px top 176px, rgb(88 223 77 / 0.07) 0, rgb(88 223 77 / 0.1) 82%, rgb(88 223 77 / 0.42) 87%, rgb(88 223 77 / 0.42) 93%, transparent 93.8%),
+      radial-gradient(circle 130px at left 70px bottom 90px, rgb(88 223 77 / 0.07) 0, rgb(88 223 77 / 0.1) 83%, rgb(88 223 77 / 0.42) 88%, rgb(88 223 77 / 0.42) 94%, transparent 94.6%),
+      linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/bingo-dark.svg");
+    --logo-on-primary: url("graphics/bingo-on-primary-dark.svg");
+    --pattern: url("graphics/ticket-dark.svg");
+  }
+}
+
+/* A dabber landing: from a touch larger, and there */
+@keyframes bs-dab {
+  from { opacity: 0; transform: scale(1.03); }
+  to { opacity: 1; transform: none; }
+}

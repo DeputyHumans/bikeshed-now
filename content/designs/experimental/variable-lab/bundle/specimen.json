@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Kerning Club",
+  "tagline": "A type club: eight talks a season, weekend workshops and a printed specimen for members.",
+  "headline": "Eight talks this season, every one about letters",
+  "paragraph": "Talks run on the first Thursday of each month at 7 pm in Room 4, from October to May. Members book weekend workshops a term ahead, and every renewal brings this year's specimen sheet: one face, set at nine sizes, printed on heavy card.",
+  "quote": "Set it big once, then set it small, and only then decide whether you like it.",
+  "figure": "$240.00",
+  "figureLabel": "Membership renewal, due October 1",
+  "cta": "Renew my membership",
+  "items": [
+    { "label": "Membership, September to August", "amount": "$120.00" },
+    { "label": "Workshop: Curves that behave", "amount": "$80.00" },
+    { "label": "Specimen sheets, 3 extra at $8", "amount": "$24.00" },
+    { "label": "Talk recordings, full season", "amount": "$16.00" }
+  ],
+  "total": "$240.00"
+}

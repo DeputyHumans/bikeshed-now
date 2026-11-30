@@ -1,0 +1,79 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Swiss Glitch's effects: a cover of electric blue with a black field on its right, one horizontal slice of it slipped
+   sideways; the same slip in a blue bleed down the edge of the desk under every sheet; flat paper, no shadow; and one
+   sideways entrance (SPEC §25). */
+
+:root {
+  /* Flat, as a printed sheet is: an edge is a change of fill or a hairline, never a shadow */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+
+  /* The calling card. A black field in the cover's top right corner, from 80 per cent across and 208 px down, beside
+     the logo and above every word; between 64 and 112 px from the top its edge sits at 88 per cent instead, so that one
+     strip of the cover has slid sideways. Four layers: the blue that closes the field at 208 px, the black restored
+     below the slice, the slice painted blue below its top edge, and the field */
+  --gradient-brand:
+    linear-gradient(180deg, transparent 0 208px, var(--color-band) 208px 100%),
+    conic-gradient(from 90deg at 80% 112px, #111216 0deg 90deg, transparent 90deg 360deg),
+    conic-gradient(from 180deg at 88% 64px, var(--color-band) 0deg 90deg, transparent 90deg 360deg),
+    linear-gradient(90deg, var(--color-band) 0 80%, #111216 80% 100%);
+  /* A post: the same field and slice, the field narrower and closed at 128 px, above a post's headline */
+  --gradient-accent:
+    linear-gradient(180deg, transparent 0 128px, var(--color-band) 128px 100%),
+    conic-gradient(from 90deg at 66% 112px, #111216 0deg 90deg, transparent 90deg 360deg),
+    conic-gradient(from 180deg at 74% 64px, var(--color-band) 0deg 90deg, transparent 90deg 360deg),
+    linear-gradient(90deg, var(--color-band) 0 66%, #111216 66% 100%);
+  /* The desk: a bleed of blue 40 px wide down its left edge, slipped 40 px sideways between 96 and 176 px from the top,
+     beside every sheet and slide */
+  --gradient-surface:
+    conic-gradient(from 90deg at 40px 176px, var(--color-surface-variant) 0deg 90deg, transparent 90deg 360deg),
+    conic-gradient(from 180deg at 80px 96px, var(--color-band) 0deg 90deg, transparent 90deg 360deg),
+    linear-gradient(90deg, var(--color-band) 0 40px, var(--color-surface-variant) 40px 100%);
+
+  --surface-raised: #ffffff;
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/swiss-glitch.svg");
+  --logo-dark: url("graphics/swiss-glitch-dark.svg");
+  --logo-on-primary: url("graphics/swiss-glitch-on-primary.svg");
+  --pattern: none;
+  --ornament: none;
+
+  --motion-enter: bs-slip 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the field is a black below the page's own, and the band a deep blue, so the cover is not a lamp */
+    --gradient-brand:
+      linear-gradient(180deg, transparent 0 208px, var(--color-band) 208px 100%),
+      conic-gradient(from 90deg at 80% 112px, #08090b 0deg 90deg, transparent 90deg 360deg),
+      conic-gradient(from 180deg at 88% 64px, var(--color-band) 0deg 90deg, transparent 90deg 360deg),
+      linear-gradient(90deg, var(--color-band) 0 80%, #08090b 80% 100%);
+    --gradient-accent:
+      linear-gradient(180deg, transparent 0 128px, var(--color-band) 128px 100%),
+      conic-gradient(from 90deg at 66% 112px, #08090b 0deg 90deg, transparent 90deg 360deg),
+      conic-gradient(from 180deg at 74% 64px, var(--color-band) 0deg 90deg, transparent 90deg 360deg),
+      linear-gradient(90deg, var(--color-band) 0 66%, #08090b 66% 100%);
+    /* The desk is darker than the sheet, so a sheet is lifted by lightness */
+    --gradient-surface:
+      conic-gradient(from 90deg at 40px 176px, #0c0d10 0deg 90deg, transparent 90deg 360deg),
+      conic-gradient(from 180deg at 80px 96px, var(--color-band) 0deg 90deg, transparent 90deg 360deg),
+      linear-gradient(90deg, var(--color-band) 0 40px, #0c0d10 40px 100%);
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/swiss-glitch-dark.svg");
+  }
+}
+
+/* In from the side, once, the way the slice moved */
+@keyframes bs-slip {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}

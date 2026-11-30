@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Holo Foil's effects: every cover a plate of iridescent foil, a pale lilac, peach, mint and ice blue turning round one
+   bright catch of light in its top right, with two glints in its corner; the same foil, faint, in the top right corner of the
+   desk under every sheet; low cool shade by day; and an entrance in which the colours turn once, as foil does when a
+   card is tilted (SPEC §25). */
+
+:root {
+  /* Shade from one light above, cool and low, never coloured */
+  --shadow-1: 0 1px 2px rgb(29 27 34 / 0.08);
+  --shadow-2: 0 1px 3px rgb(29 27 34 / 0.06), 0 14px 32px -14px rgb(29 27 34 / 0.24);
+  --shadow-3: 0 2px 6px rgb(29 27 34 / 0.07), 0 26px 52px -22px rgb(29 27 34 / 0.3);
+
+  /* The calling card: a foil plate. Four pale colours turn round one point near the top right, where a soft white catch
+     of light sits: lilac and peach across the title's side, mint above the light and ice blue below it, the lilac the
+     palest of the four so no one colour leads; the plate averages a pearl close to the band's opal. Its two glints are in
+     --pattern, in its corner. Every stop is pale, chroma 0.07 or less, so the ink keeps 11:1 or better on all of them */
+  --gradient-brand:
+    radial-gradient(34% 46% at 80% 16%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 72%),
+    conic-gradient(from 210deg at 80% 16%, #ded1f0 0deg, #fecbaf 80deg, #b0eed7 165deg, #b5e2fd 250deg, #ded1f0 360deg);
+  /* A post: the same foil, its light caught lower down, so the colours turn round the post's foot */
+  --gradient-accent:
+    radial-gradient(40% 36% at 74% 82%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 72%),
+    conic-gradient(from 30deg at 74% 82%, #ded1f0 0deg, #fecbaf 80deg, #b0eed7 165deg, #b5e2fd 250deg, #ded1f0 360deg);
+  /* The desk: the foil, faint, fanning from its top right corner and fading to the plain desk within 760 px, so an
+     invoice's right margin catches the light the cover is made of */
+  --gradient-surface:
+    radial-gradient(circle at 100% 0%, rgb(238 234 244 / 0) 0, rgb(238 234 244 / 0) 300px, var(--color-surface-variant) 760px),
+    radial-gradient(circle at 100% 0%, rgb(255 255 255 / 0.7) 0, rgb(255 255 255 / 0) 220px),
+    conic-gradient(from 180deg at 100% 0%, #dcf5eb 0deg, #dceffd 30deg, #fde6da 60deg, #ece6f6 90deg),
+    linear-gradient(var(--color-surface-variant), var(--color-surface-variant));
+
+  /* A sheet is white card stock, a step brighter than the desk */
+  --surface-raised: #ffffff;
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/holo-foil.svg");
+  --logo-dark: url("graphics/holo-foil-dark.svg");
+  --logo-on-primary: url("graphics/holo-foil-on-primary.svg");
+  /* The plate's two glints, in the corner beside the logo and never behind a word */
+  --pattern: url("graphics/glints.svg");
+  --ornament: none;
+
+  --motion-enter: bs-foil-tilt 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night nothing casts a shade: a sheet or a card is lifted by lightness and edged by its hairline */
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: none;
+    --shadow-3: 0 12px 24px -12px rgb(0 0 0 / 0.5);
+    /* The foil under a lamp in a dark room: the same four colours in the same places, deep violet, rose, teal and slate
+       blue, turning round a lilac catch of light at a quarter of its strength, so the plate keeps its day pairing and
+       its pale words keep 5:1 or better wherever they fall */
+    --gradient-brand:
+      radial-gradient(34% 46% at 80% 16%, rgb(237 211 250 / 0.26), rgb(237 211 250 / 0) 72%),
+      conic-gradient(from 210deg at 80% 16%, #3d2d55 0deg, #4d3036 80deg, #1f4a44 165deg, #1e3a55 250deg, #3d2d55 360deg);
+    --gradient-accent:
+      radial-gradient(40% 36% at 74% 82%, rgb(237 211 250 / 0.26), rgb(237 211 250 / 0) 72%),
+      conic-gradient(from 30deg at 74% 82%, #3d2d55 0deg, #4d3036 80deg, #1f4a44 165deg, #1e3a55 250deg, #3d2d55 360deg);
+    --gradient-surface:
+      radial-gradient(circle at 100% 0%, rgb(26 24 34 / 0) 0, rgb(26 24 34 / 0) 300px, var(--color-surface) 760px),
+      radial-gradient(circle at 100% 0%, rgb(237 211 250 / 0.12) 0, rgb(237 211 250 / 0) 220px),
+      conic-gradient(from 180deg at 100% 0%, #1a3d38 0deg, #1b3149 30deg, #3e282d 60deg, #312646 90deg),
+      linear-gradient(var(--color-surface), var(--color-surface));
+    --surface-raised: var(--color-surface-variant);
+    --logo: url("graphics/holo-foil-dark.svg");
+    --pattern: url("graphics/glints-dark.svg");
+    /* The night cover is deep, so the mark on it is drawn in pale gold */
+    --logo-on-primary: url("graphics/holo-foil-dark.svg");
+  }
+}
+
+/* A card tilted into the light, once: the colours turn and settle */
+@keyframes bs-foil-tilt {
+  from { opacity: 0; transform: translateY(10px); filter: hue-rotate(-40deg); }
+  to { opacity: 1; transform: none; filter: none; }
+}

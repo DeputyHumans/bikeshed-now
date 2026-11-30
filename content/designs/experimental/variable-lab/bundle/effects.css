@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Variable Lab's effects: a lab-orange cover with a waterfall of one letter in its top right corner, growing from linear to
+   casual; the waterfall's baseline drawn across the desk behind every sheet; plain depth from one light; and a heading
+   that steps into place once (SPEC §25). */
+
+:root {
+  /* One light from above, in the warm ink, never coloured */
+  --shadow-1: 0 1px 2px rgb(31 25 21 / 0.07), 0 3px 8px -3px rgb(31 25 21 / 0.12);
+  --shadow-2: 0 2px 4px rgb(31 25 21 / 0.06), 0 14px 32px -14px rgb(31 25 21 / 0.24);
+  --shadow-3: 0 4px 10px rgb(31 25 21 / 0.07), 0 28px 56px -22px rgb(31 25 21 / 0.3);
+
+  /* The cover: lab orange, a little lighter at its top left, one hue's own range */
+  --gradient-brand: linear-gradient(160deg, #f67b46 0%, #f46c38 52%, #ef6431 100%);
+  /* A social post: the same orange, lit from the top right */
+  --gradient-accent: linear-gradient(200deg, #f67b46 0%, #f46c38 58%, #ec5f2c 100%);
+  /* The desk behind a sheet: the waterfall's 2 px baseline drawn across it 176 px down, and nothing else; the sheet's own
+     casual headings carry the card */
+  --gradient-surface: linear-gradient(180deg, var(--color-surface-variant) 0 176px, rgb(31 25 21 / 0.35) 176px 178px, var(--color-surface-variant) 178px);
+
+  --surface-raised: var(--color-surface);
+  --backdrop: none;
+  --glow: none;
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/variable-lab.svg");
+  --logo-on-primary: url("graphics/variable-lab-on-primary.svg");
+  --logo-dark: url("graphics/variable-lab-dark.svg");
+  /* The calling card on every cover: one letter in outline, growing from linear to casual, in the tile's top right corner */
+  --pattern: url("graphics/waterfall.svg");
+  --ornament: none;
+
+  --motion-enter: bs-step-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a card is lifted by lightness and edged by one line, never a black drop shadow */
+    --shadow-1: 0 0 0 1px rgb(242 235 230 / 0.07);
+    --shadow-2: 0 0 0 1px rgb(242 235 230 / 0.12);
+    --shadow-3: 0 0 0 1px rgb(242 235 230 / 0.16), 0 16px 32px -18px rgb(0 0 0 / 0.5);
+
+    /* The cover goes deep, burnt orange nearly to black, and the waterfall is drawn on it in a lighter orange */
+    --gradient-brand: linear-gradient(160deg, #42200f 0%, #3a1a0c 52%, #331608 100%);
+    --gradient-accent: linear-gradient(200deg, #42200f 0%, #3a1a0c 58%, #331608 100%);
+    --gradient-surface: linear-gradient(180deg, var(--color-surface) 0 176px, rgb(242 235 230 / 0.3) 176px 178px, var(--color-surface) 178px);
+
+    --surface-raised: var(--color-surface-variant);
+
+    --logo: url("graphics/variable-lab-dark.svg");
+    --logo-on-primary: url("graphics/variable-lab-dark.svg");
+    --pattern: url("graphics/waterfall-dark.svg");
+  }
+}
+
+/* A heading steps up into place, once */
+@keyframes bs-step-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
