@@ -87,7 +87,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .use-page { grid-column: span 2; } .use-invoice { grid-column: span 2; } .use-newsletter { grid-column: span 2; }
 .frame { position: relative; overflow: hidden; container-type: inline-size; border: 1px solid var(--color-outline); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-on-surface); }
 .landing { position: relative; isolation: isolate; aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 6% 7%; color: var(--color-on-band); background-color: var(--color-band); background-image: var(--gradient-brand); }
-.landing::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); background-position: right top; opacity: 0.6; -webkit-mask-image: linear-gradient(100deg, transparent 0 40%, black 75%); mask-image: linear-gradient(100deg, transparent 0 40%, black 75%); }
+.landing::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--pattern); background-position: right top; opacity: 0.6; -webkit-mask-image: linear-gradient(100deg, transparent 0 55%, black 85%); mask-image: linear-gradient(100deg, transparent 0 55%, black 85%); }
 .landing .brand { position: absolute; top: 7%; left: 7%; display: flex; align-items: center; gap: 10px; font: var(--type-label-lg); margin: 0; }
 .logo-chip { width: 28px; height: 28px; flex: none; background: var(--logo-on-primary) center / contain no-repeat; }
 .landing .big { font: var(--type-headline-lg); font-size: 5.4cqw; line-height: 1.08; letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case); margin: 0 0 12px; max-width: 18ch; }
