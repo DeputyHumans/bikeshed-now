@@ -31,7 +31,8 @@ type Ref = admin.firestore.DocumentReference;
  * in the same transaction, so a rerun cannot count it twice. Then everything
  * else is deleted: every subcollection (versions with their threads and
  * comments, trust, viewers, views, acl, events, link grants), its public
- * mirror, every Storage object under `docs/{id}/` (the slash matters: without
+ * mirror, its `bindings/{id}` record of the design it wears and the template
+ * it came from, every Storage object under `docs/{id}/` (the slash matters: without
  * it `docs/plan` is also `docs/plan-2`), and its live-editing state. Last,
  * `purgePending` goes, and a run that stopped before that is finished by the
  * next daily one.
@@ -110,6 +111,8 @@ async function finishDocument(db: Db, ref: Ref): Promise<void> {
   await Promise.all([
     ...collections.map((collection) => db.recursiveDelete(collection)),
     db.collection("public").doc(ref.id).delete(),
+    // Beside the record, not under it: which design it wears and which template it came from (SPEC §25, §26).
+    db.collection("bindings").doc(ref.id).delete(),
     admin.storage().bucket(bucketName()).deleteFiles({ prefix: `docs/${ref.id}/` }),
     // A large download built for it lives beside the document's files (SPEC §24).
     admin.storage().bucket(bucketName()).deleteFiles({ prefix: `downloads/${ref.id}/` }),

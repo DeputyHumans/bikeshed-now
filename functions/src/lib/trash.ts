@@ -7,7 +7,7 @@ import { randomBytes } from "crypto";
 import { TRASH_RETENTION_MS } from "../config";
 import { batchOf, canManageSharing, canManageFolder, isTrashed, trashedAtMs, type DocAclData, type FolderAclData } from "./acl";
 import { eventActor, type EventInput } from "./events";
-import { persistDocMembership, persistFolderMembership, type Change } from "./folders";
+import { kindOf, persistDocMembership, persistFolderMembership, SPACE_NAME, type Change } from "./folders";
 import { load, ManagementError, type ManagementContext } from "./management";
 import { ownTrash } from "./purge";
 
@@ -79,7 +79,7 @@ async function placeFor(db: Db, read: Parameters<Change>[1], folderId: unknown):
 
 /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
 export async function trashDocument(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string }> {
-  const { ref, data, maintainer } = await load(ctx, "document", id, false);
+  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a document to the Trash");
   }
@@ -98,7 +98,7 @@ export async function trashDocument(ctx: ManagementContext, id: string): Promise
 
 /** The document's owner brings it back, into its folder while that folder is still there. */
 export async function restoreDocument(ctx: ManagementContext, id: string): Promise<{ id: string; folderId: string | null }> {
-  const { ref, data, maintainer } = await load(ctx, "document", id, false);
+  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can restore a document");
   }
@@ -226,6 +226,12 @@ export async function restoreFolder(ctx: ManagementContext, id: string): Promise
 
 export interface TrashedItem {
   kind: "document" | "folder";
+  /**
+   * Which space it is in, named as list_documents and list_folders name it:
+   * the Trash is one for every space, so a template and a design system say
+   * what they are, as does a folder of either (SPEC §26).
+   */
+  space: string;
   id: string;
   title: string;
   /** When it went, in epoch milliseconds. */
@@ -253,6 +259,7 @@ export async function listTrash(ctx: ManagementContext): Promise<{ documents: Tr
     const at = trashedAtMs(d);
     return {
       kind,
+      space: SPACE_NAME[kindOf(d)],
       id,
       title: String((kind === "document" ? d.title : d.name) ?? id),
       trashedAt: at,

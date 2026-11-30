@@ -77,11 +77,46 @@ describe("the Trash page", () => {
     const rows = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(rows).toEqual([
       expect.stringContaining("MemoDocument · from “Plans”"),
-      expect.stringContaining("Q3Folder, with everything in it"),
+      expect.stringContaining("Q3Folder in Documents, with everything in it"),
       expect.stringContaining("NotesDocument · with the folder “Q3”"),
     ]);
     expect(screen.getByRole("link", { name: "Memo" }).getAttribute("href")).toBe("/d/memo");
     expect(screen.queryByRole("link", { name: "Q3" })).toBeNull();
+  });
+
+  it("is one list for every space, and each row says in words whether it is a document, a template or a design system, and a folder which space it is in", () => {
+    mount();
+    deliver({
+      folders: [
+        { folderId: "career", name: "Career", kind: "template" } as FolderMeta,
+        { folderId: "letters", name: "Letters", kind: "template", parentId: null, trashed: mark(6) } as unknown as FolderMeta,
+        { folderId: "brands", name: "Brands", kind: "design", parentId: null, trashed: mark(5) } as unknown as FolderMeta,
+      ],
+      docs: [
+        { docId: "cv", title: "CV", kind: "template", folderId: "career", trashed: mark(4) } as unknown as DocMeta,
+        { docId: "acme", title: "Acme", kind: "design", trashed: mark(3) } as unknown as DocMeta,
+        { docId: "memo", title: "Memo", trashed: mark(2) } as unknown as DocMeta,
+      ],
+    });
+    const list = screen.getByRole("list");
+    const rows = within(list).getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows).toEqual([
+      expect.stringContaining("LettersFolder in Templates, with everything in it"),
+      expect.stringContaining("BrandsFolder in Design systems, with everything in it"),
+      expect.stringContaining("CVTemplate · from “Career”"),
+      expect.stringContaining("AcmeDesign system"),
+      expect.stringContaining("MemoDocument"),
+    ]);
+    // Words, not a mark alone: the kind is in the row's own text, which no
+    // narrow-screen rule hides, and the icon beside it says nothing.
+    for (const li of within(list).getAllByRole("listitem")) {
+      const caption = li.querySelector(".trash-name .caption");
+      expect(caption?.textContent).toMatch(/^(Document|Template|Design system|Folder in (Documents|Templates|Design systems))\b/);
+      expect(caption?.closest("[aria-hidden='true']")).toBeNull();
+    }
+    // A template and a design system open as a document does.
+    expect(screen.getByRole("link", { name: "CV" }).getAttribute("href")).toBe("/d/cv");
+    expect(screen.getByRole("link", { name: "Acme" }).getAttribute("href")).toBe("/d/acme");
   });
 
   it("restores the item a row names, with its kind", async () => {

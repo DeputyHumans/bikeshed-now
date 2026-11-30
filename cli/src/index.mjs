@@ -119,9 +119,11 @@ Organising
                                        in it, to your Trash: yours alone and
                                        read-only until restored, and deleted
                                        forever 30 days later unless it is
+                                       restored
   bikeshed restore [folder] <id>       bring it back, with its sharing, where it was
-  bikeshed trash                       what is in your Trash, and the day each
-                                       is deleted forever
+  bikeshed trash                       what is in your Trash, documents, templates
+                                       and design systems alike: what each one
+                                       is, and the day it is deleted forever
 
 Templates and designs
   bikeshed templates [query]           templates and design systems to start
@@ -1297,6 +1299,16 @@ function trashedFolder(result) {
   return `moved folder ${result.id} to the Trash, with ${count(result.documents, "document")}${subs}; bikeshed restore folder ${result.id} brings it back`;
 }
 
+/**
+ * What a line of the Trash is: one Trash holds every space, so a template and
+ * a design system say so (`space` on list_trash). A server from before spaces
+ * sends none, and then everything but a folder is a document.
+ */
+function trashedKind(item) {
+  if (item.kind === "folder") return "folder";
+  return item.space === "Templates" ? "template" : item.space === "Design systems" ? "design system" : "document";
+}
+
 /** The older name for `trash folder <id>`, kept because scripts call it. */
 async function deleteFolder(flags, args) {
   if (args.length !== 1) fail("usage: bikeshed delete-folder <id>");
@@ -1316,11 +1328,13 @@ async function trash(flags, args) {
     out(flags.json, result, () => {
       const items = [...result.folders, ...result.documents].sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
       if (items.length === 0) return console.log("your Trash is empty");
+      // As wide as the widest kind listed, so a Trash of documents and folders reads as it always has.
+      const width = Math.max(8, ...items.map((item) => trashedKind(item).length));
       for (const item of items) {
         const when = item.trashedAt ? new Date(item.trashedAt).toISOString().slice(0, 16).replace("T", " ") : "";
         const along = item.with ? `  (with folder “${item.with.name}”)` : "";
         const goes = item.deletesAt ? `  deleted forever ${new Date(item.deletesAt).toISOString().slice(0, 10)}` : "";
-        console.log(`${item.kind === "folder" ? "folder  " : "document"}  ${item.id}  ${when}  ${item.title}${along}${goes}`);
+        console.log(`${trashedKind(item).padEnd(width)}  ${item.id}  ${when}  ${item.title}${along}${goes}`);
       }
     });
     return;

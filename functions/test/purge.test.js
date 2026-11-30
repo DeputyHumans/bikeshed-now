@@ -118,6 +118,30 @@ test("only what is in the Trash, in scope, is ever deleted", async () => {
   assert.equal(JSON.stringify([...w.store]), before, "and nothing was written");
 });
 
+test("a template or a design system deleted forever goes as a document does, and takes the record of the design it wears and the template it came from", async () => {
+  // `bindings/{docId}` is beside the document, not under it: the server's
+  // record of which design it wears and which template it was made from
+  // (SPEC §25, §26). A tombstone names nothing, so neither may it.
+  const w = world();
+  w.store.set("docs/cv", owned(owner, { title: "CV", kind: "template", currentVersion: "v1", trashed: mark("b-cv") }));
+  w.store.set("docs/cv/versions/v1", { entry: "index.html" });
+  w.store.set("bindings/cv", { design: { id: "acme", version: "v3", title: "Acme" } });
+  w.store.set("docs/acme", owned(owner, { title: "Acme", kind: "design", currentVersion: "v3", trashed: mark("b-acme") }));
+  w.store.set("docs/acme/versions/v3", { entry: "DESIGN.md" });
+  w.store.set("bindings/plan", { design: { id: "acme", version: "v3", title: "Acme" }, template: { id: "cv", version: "v1", title: "CV" } });
+  w.store.set("bindings/live", { design: { id: "acme", version: "v3", title: "Acme" } });
+  objects.add("docs/cv/blobs/aa");
+  objects.add("docs/acme/blobs/bb");
+  for (const id of ["cv", "acme", "plan"]) assert.equal(await purgeDocument(w.db, id, { ownerUid: uidOf(owner) }), "purged", id);
+  for (const id of ["cv", "acme", "plan"]) {
+    assert.deepEqual(Object.keys(w.store.get(`docs/${id}`)), ["purgedAt"], `${id} is a tombstone`);
+    assert.deepEqual(w.under(`docs/${id}/`), [], `${id}'s versions`);
+    assert.equal(w.store.has(`bindings/${id}`), false, `${id}'s binding`);
+  }
+  assert.equal([...objects].some((o) => o.startsWith("docs/cv/") || o.startsWith("docs/acme/")), false, "their stored files");
+  assert.ok(w.store.has("bindings/live"), "a live document that wears the deleted design keeps its own record, and its own copy");
+});
+
 test("a purge that stopped after its tombstone is finished by the next daily run", async () => {
   const w = world();
   w.store.set("docs/half", { purgedAt: ago(0), purgePending: true });

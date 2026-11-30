@@ -10,6 +10,7 @@ import { type OrganizeKind } from "../folders";
 import { UNKNOWN_AVAILABILITY, purgeAvailability, targetFor, type PurgeAvailability, type PurgeTarget } from "../purge";
 import { isTrashed, trashedFrom } from "../trash";
 import { restoreFromTrash } from "../trashActions";
+import { SPACE, kindOf, type Kind } from "../workspace/spaces";
 import { FolderTree } from "../components/FolderTree";
 import { Icon } from "../components/Icon";
 import { PurgeDialog } from "../components/PurgeDialog";
@@ -37,10 +38,23 @@ import type { DocMeta, FolderMeta, TrashMark } from "../types";
 
 interface Row {
   kind: OrganizeKind;
+  /** Which space it is in: a document, a template or a design system, or a folder of one of them. */
+  space: Kind;
   id: string;
   title: string;
   at: TrashMark["at"];
   from: string | null;
+}
+
+/**
+ * What a row is, in words, first in its caption: the Trash is one list for
+ * every space, so each row says whether it is a document, a template or a
+ * design system, and a folder says which space it is in. Words a screen
+ * reader reads and no narrow-screen rule hides; the icon beside it is only a
+ * mark.
+ */
+function whatItIs(row: Row): string {
+  return row.kind === "folder" ? `Folder in ${SPACE[row.space].name}, with everything in it` : SPACE[row.space].noun;
 }
 
 export function Trash() {
@@ -81,8 +95,8 @@ export function Trash() {
     const names = new Map(folders.map((f) => [f.folderId, f.name]));
     const name = (id: string) => names.get(id) ?? null;
     const all: Row[] = [
-      ...allFolders.filter(isTrashed).map((f) => ({ kind: "folder" as const, id: f.folderId, title: f.name, at: f.trashed?.at ?? null, from: trashedFrom(f, name) })),
-      ...docs.map((d) => ({ kind: "doc" as const, id: d.docId, title: d.title, at: d.trashed?.at ?? null, from: trashedFrom(d, name) })),
+      ...allFolders.filter(isTrashed).map((f) => ({ kind: "folder" as const, space: kindOf(f), id: f.folderId, title: f.name, at: f.trashed?.at ?? null, from: trashedFrom(f, name) })),
+      ...docs.map((d) => ({ kind: "doc" as const, space: kindOf(d), id: d.docId, title: d.title, at: d.trashed?.at ?? null, from: trashedFrom(d, name) })),
     ];
     return all.sort((a, b) => (b.at?.toMillis?.() ?? 0) - (a.at?.toMillis?.() ?? 0));
   }, [docs, allFolders, folders]);
@@ -123,11 +137,11 @@ export function Trash() {
           <ul className="trash-list">
             {rows.map((row) => (
               <li key={`${row.kind}:${row.id}`} className="trash-row">
-                <Icon name={row.kind === "folder" ? "folder" : "doc"} size={16} />
+                <Icon name={row.kind === "folder" ? "folder" : SPACE[row.space].icon} size={16} />
                 <span className="trash-name">
                   {row.kind === "doc" ? <Link to={`/d/${row.id}`}>{row.title}</Link> : <strong>{row.title}</strong>}
                   <span className="caption">
-                    {row.kind === "folder" ? "Folder, with everything in it" : "Document"}
+                    {whatItIs(row)}
                     {row.from ? ` · ${row.from}` : ""}
                     {deletesWhen(row)}
                   </span>

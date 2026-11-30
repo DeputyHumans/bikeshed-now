@@ -34,6 +34,10 @@ describe("each space", () => {
     expect([SPACE.design.name, SPACE.design.root, SPACE.design.param]).toEqual(["Design systems", "/designs", "designs"]);
   });
 
+  it("names one of its items in words, a document's included, for a list that holds every kind", () => {
+    expect([SPACE.document.noun, SPACE.template.noun, SPACE.design.noun]).toEqual(["Document", "Template", "Design system"]);
+  });
+
   it("is the space of its root's page, and of no other", () => {
     expect([kindOfView("everything"), kindOfView("templates"), kindOfView("designs")]).toEqual(["document", "template", "design"]);
     for (const view of ["recent", "shared", "folder", "trash"]) expect(kindOfView(view)).toBeNull();

@@ -94,7 +94,7 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_trash",
-    description: "What is in your Trash: the documents and folders you own that are in it, newest first, each with when it went (trashedAt, epoch ms), when it will be deleted forever unless restored (deletesAt, epoch ms), the folder it went with if it went with one (with), the folder it was in (was), and its batch. Someone else's document that went with your folder is in their Trash, not yours.",
+    description: "What is in your Trash, one for every space: the documents, templates, design systems and folders you own that are in it, newest first, each with the space it is in (space: Documents, Templates or Design systems; a template or a design system is restored with kind document), when it went (trashedAt, epoch ms), when it will be deleted forever unless restored (deletesAt, epoch ms), the folder it went with if it went with one (with), the folder it was in (was), and its batch. Someone else's document that went with your folder is in their Trash, not yours.",
     inputSchema: { type: "object", properties: {} },
     run: (ctx) => listTrash(ctx),
   },

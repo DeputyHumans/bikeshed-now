@@ -322,6 +322,98 @@ test("through MCP: trash_document and restore_from_trash act for the owner, and 
   );
 });
 
+/**
+ * The other two spaces (SPEC §26): a Templates folder `letters` holding the
+ * owner's template `cv`, and the owner's design system `acme` at the root of
+ * Design systems. Each kind lives in its own space, and the Trash is one.
+ */
+function spaces(w) {
+  w.store.set("folders/letters", owned(owner, { name: "Letters", parentId: null, kind: "template" }));
+  w.store.set("docs/cv", owned(owner, { title: "CV", currentVersion: "v1", folderId: "letters", kind: "template" }));
+  w.store.set("docs/cv/versions/v1", { entry: "index.html" });
+  w.store.set("docs/acme", owned(owner, { title: "Acme", currentVersion: "v1", kind: "design" }));
+  w.store.set("docs/acme/versions/v1", { entry: "DESIGN.md" });
+}
+
+test("a template, a design system and a Templates folder go to the Trash and come back exactly as a document and a folder do", async () => {
+  const w = world();
+  spaces(w);
+  const run = (tool, args, email = owner) => toolByName(tool).run(w.ctx(email), args);
+  const byEditor = await refused(run("trash_document", { id: "cv" }, editor));
+  await run("trash_document", { id: "cv" });
+  await run("trash_document", { id: "acme" });
+  const frozen = ["cv", "acme"].map((id) => [id, w.store.get(`docs/${id}`).members, acl.isFrozen(w.store.get(`docs/${id}`), Date.now())]);
+  const message = (promise) => promise.then(() => "allowed", (e) => e.message);
+  const writes = await Promise.all([
+    message(run("rename_document", { id: "cv", title: "Again" })),
+    message(run("set_document_visibility", { id: "acme", visibility: "public" })),
+  ]);
+  await run("restore_from_trash", { id: "cv", kind: "document" });
+  await run("restore_from_trash", { id: "acme", kind: "document" });
+  const back = ["cv", "acme"].map((id) => [id, w.store.get(`docs/${id}`).folderId ?? null, w.store.get(`docs/${id}`).kind, w.store.get(`docs/${id}`).members.sort()]);
+  const folder = await run("delete_folder", { id: "letters" });
+  const along = [w.store.get("docs/cv").trashed?.batch === folder.batch, w.store.get("docs/cv").trashed?.with?.name];
+  const restored = await run("restore_from_trash", { id: "letters", kind: "folder" });
+  assert.deepEqual(
+    { byEditor, frozen, writes, back, folder: [folder.folders, folder.documents], along, restored: [restored.parentId, restored.documents, w.store.get("docs/cv").folderId, w.store.get("folders/letters").kind] },
+    {
+      byEditor: 403,
+      frozen: [["cv", [owner], true], ["acme", [owner], true]],
+      writes: [acl.TRASHED_WRITE, acl.TRASHED_WRITE],
+      // Back where it was, in its own space: a template in its folder, a design system at its space's root.
+      back: [["cv", "letters", "template", [editor, owner, viewer]], ["acme", null, "design", [editor, owner, viewer]]],
+      folder: [1, 1],
+      along: [true, "Letters"],
+      restored: [null, 1, "letters", "template"],
+    },
+  );
+});
+
+test("a copy of a template not published yet goes to the Trash and back as any document does, and stays its owner's alone until its first publish", async () => {
+  // Use this template makes the copy at once (SPEC §26); one made by mistake
+  // must be put away without publishing it first, which would show its
+  // folder's members the template's example content.
+  const w = world();
+  w.store.set("docs/copy", owned(owner, { title: "Copy", currentVersion: "v0", folderId: "top", unpublished: { at: 1, template: "cv" } }));
+  w.store.set("docs/copy/versions/v0", { entry: "index.html", unpublished: true });
+  await persistDocMembership(w.db, w.db.collection("docs").doc("copy"), () => ({}));
+  const run = (tool, args, email = owner) => toolByName(tool).run(w.ctx(email), args);
+  const before = w.store.get("docs/copy").members;
+  const byEditor = await refused(run("trash_document", { id: "copy" }, editor));
+  const trashed = await run("trash_document", { id: "copy" });
+  const listed = (await run("list_trash", {})).documents.map((d) => d.id);
+  const inTrash = [acl.isTrashed(w.store.get("docs/copy")), w.store.get("docs/copy").members];
+  const back = await run("restore_from_trash", { id: "copy", kind: "document" });
+  const doc = w.store.get("docs/copy");
+  assert.deepEqual(
+    { before, byEditor, batch: typeof trashed.batch, listed, inTrash, back: back.folderId, after: [acl.isTrashed(doc), acl.isUnpublished(doc), doc.members] },
+    // To the folder's editor the copy is not there at all, as before its first publish it never is.
+    { before: [owner], byEditor: 404, batch: "string", listed: ["copy"], inTrash: [true, [owner]], back: "top", after: [false, true, [owner]] },
+  );
+});
+
+test("list_trash says which space each item is in, as list_documents and list_folders do, so a template and a design system are never taken for a document", async () => {
+  const w = world();
+  spaces(w);
+  const run = (tool, args) => toolByName(tool).run(w.ctx(), args);
+  await run("trash_document", { id: "loose" });
+  await run("trash_document", { id: "acme" });
+  await run("delete_folder", { id: "letters" });
+  await run("delete_folder", { id: "sub" });
+  const trash = await run("list_trash", {});
+  const of = (items) => Object.fromEntries(items.map((i) => [i.id, [i.kind, i.space]]));
+  assert.deepEqual(
+    { documents: of(trash.documents), folders: of(trash.folders) },
+    {
+      documents: { loose: ["document", "Documents"], acme: ["document", "Design systems"], cv: ["document", "Templates"], nested: ["document", "Documents"] },
+      folders: { letters: ["folder", "Templates"], sub: ["folder", "Documents"] },
+    },
+  );
+  // The names are the ones the other listings give.
+  const listed = (await run("list_documents", {})).documents.find((d) => d.id === "doc");
+  assert.equal(listed.space, "Documents");
+});
+
 test("list_documents and list_folders leave the Trash out: a trashed item is list_trash's, never something to work on or file into", async () => {
   const w = world();
   const run = (tool, args) => toolByName(tool).run(w.ctx(), args);

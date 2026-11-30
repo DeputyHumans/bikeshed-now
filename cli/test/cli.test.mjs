@@ -1682,6 +1682,26 @@ test("management commands preserve sparse patches and map explicit folder destin
   });
 });
 
+test("bare trash lists one Trash for every space, and each line says whether it is a document, a template, a design system or a folder", async () => {
+  const at = Date.UTC(2026, 10, 1, 9, 30);
+  const item = (kind, space, id, title) => ({ kind, space, id, title, trashedAt: at, deletesAt: at + 30 * 86_400_000, batch: "b", with: null, was: null });
+  const trash = {
+    documents: [item("document", "Templates", "cv", "CV"), item("document", "Design systems", "acme", "Acme"), item("document", "Documents", "memo", "Memo")],
+    folders: [item("folder", "Templates", "letters", "Letters")],
+  };
+  await withServer(rpcOk(trash), async (origin) => {
+    const { stdout } = await runAsync(["trash", "--origin", origin, "--token", "test"]);
+    // Columns are two spaces apart or more; "design system" is one column.
+    const kinds = Object.fromEntries(stdout.trim().split("\n").map((line) => line.split(/\s{2,}/)).map(([what, id]) => [id, what]));
+    assert.deepEqual(kinds, { cv: "template", acme: "design system", memo: "document", letters: "folder" });
+  });
+  // A server from before spaces says nothing of them: everything not a folder is a document.
+  await withServer(rpcOk({ documents: [{ ...item("document", undefined, "old", "Old") }], folders: [] }), async (origin) => {
+    const { stdout } = await runAsync(["trash", "--origin", origin, "--token", "test"]);
+    assert.match(stdout, /^document\s+old\s/);
+  });
+});
+
 test("invalid management commands fail before reaching the server", async () => {
   await withServer(rpcOk({}), async (origin, seen) => {
     const cases = [

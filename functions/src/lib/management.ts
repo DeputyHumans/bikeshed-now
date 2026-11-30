@@ -33,8 +33,13 @@ function refuseTrashed(kind: ResourceKind, data: DocumentData): void {
 }
 const stamp = () => FieldValue.serverTimestamp();
 
-/** A document or folder the caller may manage (owner) or at least read; 404 alike for anything else. */
-export async function load(ctx: ManagementContext, kind: ResourceKind, id: string, ownerOnly = true) {
+/**
+ * A document or folder the caller may manage (owner) or at least read; 404
+ * alike for anything else. `unpublishedToo` lets a copy of a template not
+ * published yet through, for the Trash alone: its owner puts away a copy made
+ * by mistake as any document, without publishing it first (§4, §26).
+ */
+export async function load(ctx: ManagementContext, kind: ResourceKind, id: string, ownerOnly = true, { unpublishedToo = false } = {}) {
   if (!id || !safeSegment(id)) bad("invalid or missing id");
   const ref = ctx.db.collection(kind === "document" ? "docs" : "folders").doc(id);
   const snap = await ref.get();
@@ -52,7 +57,7 @@ export async function load(ctx: ManagementContext, kind: ResourceKind, id: strin
   if (!owner && !reads) throw new ManagementError(404, `no ${kind} with id "${id}"`);
   if (ownerOnly && !owner) throw new ManagementError(403, `only the owner can manage this ${kind}`);
   // Who may read a template's copy is decided when it is published, the first time (§26).
-  if (kind === "document" && isUnpublished(data as DocAclData)) throw new ManagementError(409, "this copy of a template is not published yet: publish it first, then share it");
+  if (kind === "document" && !unpublishedToo && isUnpublished(data as DocAclData)) throw new ManagementError(409, "this copy of a template is not published yet: publish it first, then share it");
   return { ref, snap, data, maintainer };
 }
 

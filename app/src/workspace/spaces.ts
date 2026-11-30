@@ -39,12 +39,14 @@ export interface Space {
   icon: IconName;
   /** The chip that tells one of its items apart in a list that mixes kinds; none for a document. */
   chip: string | null;
+  /** One item of the kind, named in words: where every kind is said, as in the Trash's rows (SPEC §4). */
+  noun: string;
 }
 
 export const SPACE: Record<Kind, Space> = {
-  document: { name: "Documents", root: "/everything", view: "everything", param: "documents", icon: "doc", chip: null },
-  template: { name: "Templates", root: "/templates", view: "templates", param: "templates", icon: "template", chip: "Template" },
-  design: { name: "Design systems", root: "/designs", view: "designs", param: "designs", icon: "design", chip: "Design system" },
+  document: { name: "Documents", root: "/everything", view: "everything", param: "documents", icon: "doc", chip: null, noun: "Document" },
+  template: { name: "Templates", root: "/templates", view: "templates", param: "templates", icon: "template", chip: "Template", noun: "Template" },
+  design: { name: "Design systems", root: "/designs", view: "designs", param: "designs", icon: "design", chip: "Design system", noun: "Design system" },
 };
 
 /** In the order the rail lists them. */
