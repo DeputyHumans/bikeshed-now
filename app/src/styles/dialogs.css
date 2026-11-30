@@ -81,6 +81,12 @@
   font-size: var(--fs-small);
   text-align: left;
   cursor: pointer;
+  /* One line each: the menu grows to its longest entry rather than breaking
+     one onto two. A phone has no room to grow into, so there it may wrap. */
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .menu-item { white-space: normal; }
 }
 .menu-item:hover:not(:disabled) { background: var(--color-surface); }
 .menu-item:disabled { opacity: 0.45; cursor: not-allowed; }

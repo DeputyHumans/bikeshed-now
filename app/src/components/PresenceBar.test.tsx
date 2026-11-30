@@ -70,14 +70,14 @@ describe("PresenceBar", () => {
   test("the eye after the chips switches comments and others' activity, pressed while they show", () => {
     const onToggleOthers = vi.fn();
     const { rerender } = render(<PresenceBar peers={PEERS} following={null} onToggleFollow={() => {}} othersShown onToggleOthers={onToggleOthers} />);
-    const eye = screen.getByRole("button", { name: "Show comments and others' activity" });
+    const eye = screen.getByRole("button", { name: "Show comments and cursors" });
     expect(eye.getAttribute("aria-pressed")).toBe("true");
-    expect(eye.title).toBe("Hide comments and others' activity");
+    expect(eye.title).toBe("Hide comments and cursors");
     fireEvent.click(eye);
     expect(onToggleOthers).toHaveBeenCalledTimes(1);
     rerender(<PresenceBar peers={PEERS} following={null} onToggleFollow={() => {}} othersShown={false} onToggleOthers={onToggleOthers} />);
     expect(eye.getAttribute("aria-pressed")).toBe("false");
-    expect(eye.title).toBe("Show comments and others' activity");
+    expect(eye.title).toBe("Show comments and cursors");
   });
 
   test("the eye's room comes off before any chip's, so the fold counts it", () => {

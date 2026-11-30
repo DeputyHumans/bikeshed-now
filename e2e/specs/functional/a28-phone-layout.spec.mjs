@@ -225,7 +225,7 @@ function surfaces(s) {
     { name: "more-menu", u: s.owner, go: async (u) => { await openDoc(u, s.doc); await button(u, "More actions").click(); }, ready: (u) => u.page.locator(".menu") },
     // Rows with an agent's badge in them, which does not shrink.
     { name: "details", u: s.owner, go: async (u) => { await openDoc(u, s.byToken); await button(u, "More actions").click(); await u.page.getByRole("menuitem", { name: "Details" }).click(); }, ready: (u) => u.page.getByRole("dialog").locator(".badge-automated").first() },
-    { name: "activity", u: s.owner, go: async (u) => { await openDoc(u, s.byToken); await button(u, "More actions").click(); await u.page.getByRole("menuitem", { name: "Activity" }).click(); }, ready: (u) => u.page.getByRole("dialog").locator(".badge-automated").first() },
+    { name: "activity", u: s.owner, go: async (u) => { await openDoc(u, s.byToken); await button(u, "More actions").click(); await u.page.getByRole("menuitem", { name: "Activity", exact: true }).click(); }, ready: (u) => u.page.getByRole("dialog").locator(".badge-automated").first() },
     { name: "share-dialog", u: s.owner, go: async (u) => { await openDoc(u, s.doc); await u.page.locator(".viewer-toolbar").getByRole("button", { name: /^Share/ }).first().click(); }, ready: (u) => dialog(u, /^Share/) },
     { name: "deck-owner", u: s.owner, go: (u) => openDoc(u, s.deck), ready: (u) => u.page.locator("iframe.doc-frame") },
     { name: "deck-reader", u: s.reader, go: (u) => openDoc(u, s.deck), ready: (u) => u.page.locator("iframe.doc-frame") },
@@ -707,7 +707,7 @@ scenario("A28.19 a tap on the agent badge says what acted, in a comment and on a
   await u.page.setViewportSize({ width: 768, height: 1024 });
   await u.open(docId, { timeout: LISTEN_MS });
   await u.page.getByRole("button", { name: "More actions", exact: true }).click();
-  await u.page.getByRole("menuitem", { name: "Activity" }).first().click();
+  await u.page.getByRole("menuitem", { name: "Activity", exact: true }).click();
   const inRows = u.page.getByRole("dialog").locator(".activity-row .badge-automated");
   await inRows.first().waitFor({ state: "visible", timeout: LISTEN_MS });
   const spilled = await inRows.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.clientWidth));

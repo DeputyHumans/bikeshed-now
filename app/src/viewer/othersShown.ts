@@ -39,7 +39,7 @@ export function useOthersShown(): [boolean, (next: boolean) => void] {
 export function othersMenuEntry(shown: boolean, set: (next: boolean) => void): { id: string; label: string; onSelect: () => void } {
   return {
     id: "others",
-    label: shown ? "Hide comments and others' activity" : "Show comments and others' activity",
+    label: shown ? "Hide comments and cursors" : "Show comments and cursors",
     onSelect: () => set(!shown),
   };
 }

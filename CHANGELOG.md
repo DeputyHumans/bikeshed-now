@@ -146,6 +146,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Enter makes a paragraph in a Markdown document.** In Chrome, a line typed after Enter in the editor was a `<div>`, which reached the saved Markdown as a line of raw HTML. On a Markdown document, and on any file edited as Markdown, Enter now makes a paragraph. HTML documents are edited as before.
 
 ### Changed
+- **"Hide comments and cursors".** The switch that hides every comment highlight and everybody else's cursor, in ⋮ and as the eye after the people, was "Hide comments and others' activity", which broke onto two lines in the menu and shared a word with Activity just below it. Menu entries now stay on one line, the menu growing to its longest; on a phone they may still wrap.
 - **The ten built-in designs, reworked again** after four independent critiques, each with its own calling card on covers, the invoice and the deck, and a mark that reads as itself at a deck footer's size.
 - **The twin check sees covers and nights.** Built-in designs must also differ by night, and their cover bands by at least 0.05 in OKLab.
 - **The font tool can make a feature's forms the default and widen a word space** (`tools/build-font.py --freeze lnum`, `--space`), and a new `tools/untab-font.py` keeps a hyphen out of a face's tabular figures. Built-in fonts whose zeros read as the letter o now ship lining figures by default, and every such change has a rebuild line that reproduces its file byte for byte.

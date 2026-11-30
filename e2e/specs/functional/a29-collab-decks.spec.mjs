@@ -315,7 +315,7 @@ scenario("A29.9 presenting draws nothing over the slides; the eye and the menu h
   await eventually(async () => { const d = await drawnOver(reader); return d.painted >= 1 && d.peers === 1; }, { timeout: UI_MS, message: "after presenting: both back" });
 
   ctx.step("the eye after the chips hides both, and shows them again");
-  const eye = reader.page.getByRole("button", { name: "Show comments and others' activity" });
+  const eye = reader.page.getByRole("button", { name: "Show comments and cursors", exact: true });
   await eye.click();
   await eventually(async () => { const d = await drawnOver(reader); return d.painted === 0 && d.peers === 0; }, { timeout: UI_MS, message: "hidden by the eye" });
   assert.equal(await eye.getAttribute("aria-pressed"), "false");
@@ -340,10 +340,10 @@ scenario("A29.9 presenting draws nothing over the slides; the eye and the menu h
   ctx.step("the ⋮ menu does the same, for a reader alone as well");
   const menu = reader.page.getByRole("button", { name: "More actions" });
   await menu.click();
-  await reader.page.getByRole("menuitem", { name: "Hide comments and others' activity" }).click();
+  await reader.page.getByRole("menuitem", { name: "Hide comments and cursors", exact: true }).click();
   await eventually(async () => { const d = await drawnOver(reader); return d.painted === 0 && d.peers === 0; }, { timeout: UI_MS, message: "hidden from the menu" });
   assert.equal(await eye.getAttribute("aria-pressed"), "false", "the eye says so too");
   await menu.click();
-  await reader.page.getByRole("menuitem", { name: "Show comments and others' activity" }).click();
+  await reader.page.getByRole("menuitem", { name: "Show comments and cursors", exact: true }).click();
   await eventually(async () => { const d = await drawnOver(reader); return d.painted >= 1 && d.peers === 1; }, { timeout: UI_MS, message: "shown from the menu" });
 });

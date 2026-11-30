@@ -33,11 +33,11 @@ describe("the menu's entry", () => {
   it("says what pressing it will do, and does it", () => {
     const set = vi.fn();
     const shown = othersMenuEntry(true, set);
-    expect(shown.label).toBe("Hide comments and others' activity");
+    expect(shown.label).toBe("Hide comments and cursors");
     shown.onSelect();
     expect(set).toHaveBeenLastCalledWith(false);
     const hidden = othersMenuEntry(false, set);
-    expect(hidden.label).toBe("Show comments and others' activity");
+    expect(hidden.label).toBe("Show comments and cursors");
     hidden.onSelect();
     expect(set).toHaveBeenLastCalledWith(true);
   });

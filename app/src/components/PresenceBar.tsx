@@ -162,8 +162,8 @@ export function PresenceBar({
           type="button"
           className="presence-others"
           aria-pressed={othersShown !== false}
-          aria-label="Show comments and others' activity"
-          title={othersShown !== false ? "Hide comments and others' activity" : "Show comments and others' activity"}
+          aria-label="Show comments and cursors"
+          title={othersShown !== false ? "Hide comments and cursors" : "Show comments and cursors"}
           onClick={onToggleOthers}
         >
           <Icon name={othersShown !== false ? "eye" : "eye-off"} size={14} />
