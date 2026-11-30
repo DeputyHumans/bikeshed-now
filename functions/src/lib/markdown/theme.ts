@@ -46,7 +46,8 @@ body {
   color: var(--color-on-surface, #1a1a26);
   background: var(--color-surface, #ffffff);
 }
-main { max-width: 46rem; margin: 0 auto; }
+/* A reading measure in the design's own face: 46rem is about 75 characters of an average face, and a narrow one would run far past that. */
+main { max-width: min(46rem, 68ch); margin: 0 auto; }
 section { margin: 0 0 2rem; }
 section:last-child { margin-bottom: 0; }
 h1, h2, h3, h4, h5, h6 {
@@ -123,7 +124,9 @@ hr {
   margin: 1.8em 0;
   background: var(--ornament, none) center / auto 100% no-repeat, linear-gradient(var(--color-outline, rgba(26, 26, 38, 0.14)), var(--color-outline, rgba(26, 26, 38, 0.14))) center / 100% var(--rule-weight, 1px) no-repeat;
 }
-table { border-collapse: collapse; width: 100%; font-size: 0.95em; font-variant-numeric: lining-nums tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95em; font-variant-numeric: lining-nums; }
+/* A column the author right-aligned is a column of figures: they line up digit under digit. Elsewhere tabular figures spread words such as dates. */
+:is(td, th)[style*="text-align:right"] { font-variant-numeric: lining-nums tabular-nums; }
 th, td {
   padding: 0.5em 0.7em;
   border: 1px solid var(--color-outline, rgba(26, 26, 38, 0.14));

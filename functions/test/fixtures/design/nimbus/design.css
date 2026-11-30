@@ -298,5 +298,8 @@
   font-variant-numeric: lining-nums;
 }
 :where(table) {
+  font-variant-numeric: lining-nums;
+}
+:where(td, th)[style*="text-align:right"], :where(td, th)[align="right"] {
   font-variant-numeric: lining-nums tabular-nums;
 }

@@ -66,6 +66,17 @@ test("every custom property the theme reads is one the vocabulary defines", () =
   assert.deepEqual(EFFECT_PROPERTIES.filter((p) => !defined.has(p)), []);
 });
 
+test("figures are tabular only in a column the author right-aligned, and the page keeps a reading measure", () => {
+  const table = /(?:^|\n)table \{([^}]*)\}/.exec(MARKDOWN_DESIGN_THEME_CSS)?.[1] ?? "";
+  assert.match(table, /font-variant-numeric: lining-nums;/);
+  assert.doesNotMatch(table, /tabular-nums/);
+  assert.match(MARKDOWN_DESIGN_THEME_CSS, /:is\(td, th\)\[style\*="text-align:right"\] \{ font-variant-numeric: lining-nums tabular-nums; \}/);
+  // The renderer marks a right-aligned column exactly as the rule expects.
+  const html = renderMarkdown("# T\n\n| Item | Amount |\n|---|---:|\n| Rent | 1,200.00 |\n", { title: "T" }).html;
+  assert.match(html, /<td style="text-align:right">1,200\.00<\/td>/);
+  assert.match(MARKDOWN_DESIGN_THEME_CSS, /\nmain \{ max-width: min\(46rem, 68ch\);/);
+});
+
 test("a table head is a plain tint, never the desk a design may draw on", () => {
   const th = /(?:^|\n)th \{([^}]*)\}/.exec(MARKDOWN_DESIGN_THEME_CSS)?.[1] ?? "";
   assert.match(th, /background: var\(--color-surface-variant/);
