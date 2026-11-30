@@ -183,6 +183,38 @@ inside this repository and are not covered by the Apache License above.
      Bikeshed Zine Machine Mono  Courier Prime 3.018
                                  (c) 2015 The Courier Prime Project Authors;
                                  https://github.com/quoteunquoteapps/CourierPrime
+     Bikeshed Broadsheet Display Old Standard TT 3.000
+                                 (c) 2011 The Old Standard Project Authors;
+                                 https://git.sr.ht/~ralessi/oldstandard
+     Bikeshed Broadsheet Text    PT Serif 1.000
+                                 (c) 2010, ParaType Ltd; Reserved Font Names
+                                 "PT Sans" and "PT Serif" and "ParaType";
+                                 https://www.paratype.com/public
+     Bikeshed Field Notes Display
+                                 Zilla Slab 1.1
+                                 (c) 2017, The Mozilla Foundation;
+                                 https://github.com/mozilla/zilla-slab
+     Bikeshed Field Notes Text   Literata 3.103
+                                 (c) 2017 The Literata Project Authors;
+                                 https://github.com/googlefonts/literata
+     Bikeshed Terminal Velocity Display
+                                 Martian Mono 1.000
+                                 (c) 2021 The Martian Mono Project Authors;
+                                 https://github.com/evilmartians/mono
+     Bikeshed Terminal Velocity Text
+                                 Iosevka Charon 34.100
+                                 (c) 2025, the Iosevka Project authors;
+                                 https://github.com/jul-sh/iosevka-charon
+     Bikeshed Terminal Velocity Mono
+                                 Iosevka Charon Mono 34.100
+                                 (c) 2025, the Iosevka Project authors;
+                                 https://github.com/jul-sh/iosevka-charon
+     Bikeshed Blueprint Display  Tomorrow 2.002
+                                 (c) 2019 The Tomorrow Project Authors;
+                                 https://github.com/MonicaRizzolli/Tomorrow
+     Bikeshed Blueprint Text     Albert Sans 1.025
+                                 (c) 2021 The Albert Sans Project Authors;
+                                 https://github.com/usted/Albert-Sans
 
    content/designs/quiet-and-classic/bikeshed/bundle/fonts/ holds a copy of item 2, Bikeshed
    Sans, with its OFL.txt, and its italic, bikeshed-sans-italic.woff2, a

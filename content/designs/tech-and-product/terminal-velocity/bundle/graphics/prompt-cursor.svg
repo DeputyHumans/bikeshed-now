@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 22" width="200" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Terminal Velocity's ornament: a prompt chevron, a command typed as dim cells, and a solid block cursor waiting after it,
+       under a section's heading. Phosphor with a deep green edge, so it reads on the black screen and on the mint page. One file for both schemes. -->
+  <path d="M3 4.5 L11 11 L3 17.5" fill="none" stroke="#05612a" stroke-width="4.4" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M3 4.5 L11 11 L3 17.5" fill="none" stroke="#aef06c" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"/>
+  <g fill="#6f9a74"><rect x="20" y="9" width="34" height="5"/><rect x="60" y="9" width="22" height="5"/><rect x="88" y="9" width="46" height="5"/><rect x="140" y="9" width="16" height="5"/></g>
+  <rect x="163" y="1.5" width="11" height="19" fill="#aef06c" stroke="#05612a" stroke-width="1.2"/>
+</svg>

@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Broadsheet's effects: no depth at all, half-point hairlines for every rule, covers on newsprint under a heavy masthead
+   rule, short column rules in a cover's top corner, the dateline strip under a section's heading, a front-page mark,
+   and nothing that moves (SPEC §25). */
+
+:root {
+  /* A newspaper is flat: a box is a ruled box, its hairline its one edge */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+
+  /* The calling card: a heavy masthead rule over a hairline across the top of every cover, on newsprint */
+  --gradient-brand:
+    linear-gradient(180deg, #1d1b18 0px 6px, transparent 6px 9px, #1d1b18 9px 10px, transparent 10px),
+    linear-gradient(#cdccbb, #cdccbb);
+  --gradient-accent:
+    linear-gradient(180deg, #1d1b18 0px 6px, transparent 6px 9px, #1d1b18 9px 10px, transparent 10px),
+    linear-gradient(#cdccbb, #cdccbb);
+
+  /* And inside, every rule a half-point hairline */
+  --rule-weight: 0.5pt;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/broadsheet.svg");
+  --logo-dark: url("graphics/broadsheet-dark.svg");
+  --logo-on-primary: url("logo/broadsheet.svg");
+  --pattern: url("graphics/column-rules.svg");
+  --ornament: url("graphics/dateline-strip.svg");
+
+  --motion-enter: none;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the cover is deep, its masthead rule in newsprint ink */
+    --gradient-brand:
+      linear-gradient(180deg, #eae7df 0px 6px, transparent 6px 9px, #eae7df 9px 10px, transparent 10px),
+      linear-gradient(#2a2925, #2a2925);
+    --gradient-accent:
+      linear-gradient(180deg, #eae7df 0px 6px, transparent 6px 9px, #eae7df 9px 10px, transparent 10px),
+      linear-gradient(#2a2925, #2a2925);
+
+    --logo: url("graphics/broadsheet-dark.svg");
+    --logo-on-primary: url("graphics/broadsheet-on-band.svg");
+    --pattern: url("graphics/column-rules-dark.svg");
+    --ornament: url("graphics/dateline-strip-dark.svg");
+  }
+}

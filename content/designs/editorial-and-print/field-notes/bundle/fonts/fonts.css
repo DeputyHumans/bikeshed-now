@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Field Notes Display and Text, renamed subsets of Zilla Slab and Literata. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Field Notes Display";
+  src: url("field-notes-display.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Field Notes Text";
+  src: url("field-notes-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Field Notes Text";
+  src: url("field-notes-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

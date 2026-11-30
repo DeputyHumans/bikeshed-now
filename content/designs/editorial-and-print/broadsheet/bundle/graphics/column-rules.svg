@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Broadsheet's pattern: two short hairline column rules and their cut-off rules in the outer fifth of a 1200 by 900
+       tile, at its top and fading out by 100 px, so on a cover anchored top right they stand in the corner beside the
+       logo and above the words. Nothing crosses an edge but the rules' tops, so it tiles seamlessly. Press black, for the newsprint band. -->
+  <defs>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+      <stop offset="0.5" stop-color="#1d1b18" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#1d1b18" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#fade)"><rect x="1020" y="0" width="1" height="100"/><rect x="1120" y="0" width="1" height="100"/><rect x="1032" y="34" width="76" height="1"/><rect x="1132" y="58" width="56" height="1"/></g>
+</svg>

@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Kernel Panic Consulting",
+  "tagline": "Changelogs, command references and READMEs for developer tools.",
+  "headline": "A changelog that says what broke, and what to type instead",
+  "paragraph": "We read your tool's source and its issue tracker, then write the reference one command at a time, each with an example that runs as written. The changelog goes back fourteen releases and puts every breaking change first. Nobody has to guess what --force does.",
+  "quote": "A flag nobody documented is a flag nobody dares to use.",
+  "figure": "$6,400.00",
+  "figureLabel": "Docs review, due June 2",
+  "cta": "Book a docs review",
+  "items": [
+    { "label": "Command reference", "amount": "$2,280.00" },
+    { "label": "Changelog, 14 releases", "amount": "$1,400.00" },
+    { "label": "README and quick start", "amount": "$960.00" },
+    { "label": "Upgrade guide, v2 to v3", "amount": "$1,760.00" }
+  ],
+  "total": "$6,400.00"
+}

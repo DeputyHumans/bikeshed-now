@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Blueprint Display and Text, renamed subsets of Tomorrow and Albert Sans. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Blueprint Display";
+  src: url("blueprint-display.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Blueprint Text";
+  src: url("blueprint-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Blueprint Text";
+  src: url("blueprint-text-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+}

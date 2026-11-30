@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sample logo">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Field Notes' sample logo: a specimen tag hanging at a slant from its twine, with a pressed fern frond cut out of it
+       and its eyelet punched through. No letters, so it never contradicts a document's own name. Buff, for the graphite band by day and by night. -->
+  <defs>
+    <mask id="tag" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+      <g transform="translate(26 25) rotate(12)">
+        <path d="M-9 -19 L9 -19 L15.5 -12.5 V20 Q15.5 22 13.5 22 H-13.5 Q-15.5 22 -15.5 20 V-12.5 Z" fill="#ffffff"/>
+        <circle cx="0" cy="-13" r="2.6" fill="#000000"/>
+      </g>
+      <g transform="translate(25.5 24.5) rotate(-4) scale(1.45)"><g fill="#000000"><ellipse cx="-3.91" cy="8.92" rx="4.70" ry="0.95" transform="rotate(-142.4 -3.91 8.92)"/><ellipse cx="4.38" cy="12.89" rx="4.70" ry="0.95" transform="rotate(13.6 4.38 12.89)"/><ellipse cx="-2.61" cy="7.07" rx="4.08" ry="0.95" transform="rotate(-149.2 -2.61 7.07)"/><ellipse cx="4.93" cy="9.64" rx="4.08" ry="0.95" transform="rotate(6.8 4.93 9.64)"/><ellipse cx="-1.55" cy="5.13" rx="3.45" ry="0.95" transform="rotate(-156.4 -1.55 5.13)"/><ellipse cx="5.06" cy="6.49" rx="3.45" ry="0.95" transform="rotate(-0.4 5.06 6.49)"/><ellipse cx="-0.74" cy="3.07" rx="2.83" ry="0.95" transform="rotate(-164.0 -0.74 3.07)"/><ellipse cx="4.77" cy="3.46" rx="2.83" ry="0.95" transform="rotate(-8.0 4.77 3.46)"/><ellipse cx="-0.19" cy="0.85" rx="2.20" ry="0.95" transform="rotate(-171.5 -0.19 0.85)"/><ellipse cx="4.10" cy="0.58" rx="2.20" ry="0.95" transform="rotate(-15.5 4.10 0.58)"/><ellipse cx="0.07" cy="-1.56" rx="1.58" ry="0.95" transform="rotate(-178.9 0.07 -1.56)"/><ellipse cx="3.09" cy="-2.14" rx="1.58" ry="0.95" transform="rotate(-22.9 3.09 -2.14)"/></g><path d="M-2.0 15.0 Q4.5 5.0 0.5 -5.5" fill="none" stroke="#000000" stroke-width="1.6" stroke-linecap="round"/></g>
+    </mask>
+  </defs>
+  <rect width="48" height="48" fill="#f1efe1" mask="url(#tag)"/>
+  <path d="M23.3 12.4 C 20 8, 13 9.5, 11 5 S 6 1.5, 3.5 3" fill="none" stroke="#f1efe1" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

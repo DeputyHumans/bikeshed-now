@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Field Notes' effects: a page laid on the desk by day and lifted by lightness by night, a graphite cover with a specimen
+   tag hanging in its corner, the same tag under each section's heading, a fern-on-a-tag mark, and one settle into place (SPEC §25). */
+
+:root {
+  /* One light from above, in graphite: a page on the desk, its shadow its edge */
+  --shadow-1: 0 1px 2px rgb(38 40 35 / 0.08);
+  --shadow-2: 0 1px 2px rgb(38 40 35 / 0.08), 0 10px 22px -12px rgb(38 40 35 / 0.24);
+  --shadow-3: 0 2px 4px rgb(38 40 35 / 0.09), 0 20px 40px -18px rgb(38 40 35 / 0.3);
+
+  /* A notebook's graphite board, a little lighter at the top where it is handled; a social card in bark brown, the notebook's back board */
+  --gradient-brand: linear-gradient(170deg, #32352f 0%, #2c2f2a 45%, #282b26 100%);
+  --gradient-accent: linear-gradient(170deg, #57301a 0%, #4f2a13 45%, #482611 100%);
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/field-notes.svg");
+  --logo-dark: url("graphics/field-notes-dark.svg");
+  --logo-on-primary: url("graphics/field-notes-on-band.svg");
+  --pattern: url("graphics/hanging-tag.svg");
+  --ornament: url("graphics/specimen-tag.svg");
+
+  --motion-enter: bs-fieldnotes-settle 320ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night a card is lifted by lightness, a faint hairline of the night ink its one edge */
+    --shadow-1: 0 0 0 1px rgb(233 231 218 / 0.08);
+    --shadow-2: 0 0 0 1px rgb(233 231 218 / 0.1);
+    --shadow-3: 0 0 0 1px rgb(233 231 218 / 0.12);
+    --surface-raised: var(--color-surface-variant);
+    --gradient-brand: linear-gradient(170deg, #2e312b 0%, #282b25 45%, #242721 100%);
+    --gradient-accent: linear-gradient(170deg, #4f2b15 0%, #47260f 45%, #40220e 100%);
+
+    --logo: url("graphics/field-notes-dark.svg");
+    --ornament: url("graphics/specimen-tag-dark.svg");
+  }
+}
+
+/* Laid flat: up from a little below, once */
+@keyframes bs-fieldnotes-settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}

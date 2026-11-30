@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "Ridgeway Drafting Office",
+  "tagline": "Measured surveys and planning drawings for houses and small shops.",
+  "headline": "Rear extension at 14 Alder Row, drawings for planning",
+  "paragraph": "Every set starts with a measured survey: two of us, a laser and a tape, one day on site. The existing plans come first, then the proposal, each at 1:50 with every dimension written in millimetres. You get the sheets as PDFs and as prints, ready for the planning office.",
+  "quote": "Write the dimension on the drawing. Never scale it off the print.",
+  "figure": "$5,400.00",
+  "figureLabel": "Drawing fee, due July 15",
+  "cta": "Book a measured survey",
+  "items": [
+    { "label": "Measured survey, 2-storey house", "amount": "$1,450.00" },
+    { "label": "Existing plans and elevations, 6 sheets", "amount": "$1,680.00" },
+    { "label": "Proposed rear extension, 4 sheets", "amount": "$1,920.00" },
+    { "label": "Planning set, prints and PDF", "amount": "$350.00" }
+  ],
+  "total": "$5,400.00"
+}

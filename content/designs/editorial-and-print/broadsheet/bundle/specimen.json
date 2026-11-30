@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "business": "The Harbourside Gazette",
+  "tagline": "A weekly paper for the harbour wards, on the doorstep every Thursday.",
+  "headline": "Ferry timetable changes from April 6, and what it means for the 7:40",
+  "paragraph": "Harbourside, March 14. The harbour board has moved the first weekday ferry to 7:25 a.m. Commuters on the north shore gain a later return at 7:10 p.m., and the Saturday service keeps its hourly run. The full timetable is on page 4, with the bus connections at both piers.",
+  "quote": "Every notice in this paper carries a date, a place and a name you can call.",
+  "figure": "$1,940.00",
+  "figureLabel": "Advertising, due April 3",
+  "cta": "Place a classified notice",
+  "items": [
+    { "label": "Quarter-page advertisement, 2 issues", "amount": "$1,120.00" },
+    { "label": "Classified notices, 6 weeks", "amount": "$360.00" },
+    { "label": "Photograph, front of section B", "amount": "$280.00" },
+    { "label": "Online listing, 4 weeks", "amount": "$180.00" }
+  ],
+  "total": "$1,940.00"
+}

@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Bikeshed Broadsheet Display and Text, renamed subsets of Old Standard TT and PT Serif. OFL 1.1: see OFL.txt. */
+
+@font-face {
+  font-family: "Bikeshed Broadsheet Display";
+  src: url("broadsheet-display.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Broadsheet Text";
+  src: url("broadsheet-text.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Bikeshed Broadsheet Text";
+  src: url("broadsheet-text-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Bikeshed Broadsheet Text";
+  src: url("broadsheet-text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}

@@ -52,6 +52,15 @@ Derivatives of upstream faces under the **SIL Open Font License 1.1**, each take
 | Zine Machine | Bikeshed Zine Machine Display (700) | Rubik Mono One, version 2.000 | © 2015 The Rubik Project Authors | none |
 | Zine Machine | Bikeshed Zine Machine Text (roman, italic; 400–700) | Bitter, version 3.021 | © 2011 The Bitter Project Authors | "Bitter Pro" |
 | Zine Machine | Bikeshed Zine Machine Mono (400, 700) | Courier Prime, version 3.018 | © 2015 The Courier Prime Project Authors | none |
+| Broadsheet | Bikeshed Broadsheet Display (700) | Old Standard TT, version 3.000 | © 2011 The Old Standard Project Authors | none |
+| Broadsheet | Bikeshed Broadsheet Text (roman, italic; 400, 700) | PT Serif, version 1.000 | © 2010, ParaType Ltd | "PT Sans" and "PT Serif" and "ParaType" |
+| Field Notes | Bikeshed Field Notes Display (600) | Zilla Slab, version 1.1 | © 2017, The Mozilla Foundation | none |
+| Field Notes | Bikeshed Field Notes Text (roman, italic; 400–700) | Literata, version 3.103 | © 2017 The Literata Project Authors | none |
+| Terminal Velocity | Bikeshed Terminal Velocity Display (500–700) | Martian Mono, version 1.000 | © 2021 The Martian Mono Project Authors | none |
+| Terminal Velocity | Bikeshed Terminal Velocity Text (roman, italic; 400, 700) | Iosevka Charon, version 34.100 | © 2025, the Iosevka Project authors | none |
+| Terminal Velocity | Bikeshed Terminal Velocity Mono (400, 700) | Iosevka Charon Mono, version 34.100 | © 2025, the Iosevka Project authors | none |
+| Blueprint | Bikeshed Blueprint Display (500) | Tomorrow, version 2.002 | © 2019 The Tomorrow Project Authors | none |
+| Blueprint | Bikeshed Blueprint Text (roman, italic; 400–700) | Albert Sans, version 1.025 | © 2021 The Albert Sans Project Authors | none |
 
 Where the upstream declares a Reserved Font Name, the OFL forbids a modified version to carry it; where it declares none, the rename is made for the same reason as Bikeshed Sans's. Each design's `fonts/OFL.txt` names the exact upstream files, the changes and the `tools/build-font.py` command that rebuilds each file byte for byte, followed by the upstream licence verbatim. **The OFL applies to the font files only** — it does not extend to the designs or any other part of this work.
 

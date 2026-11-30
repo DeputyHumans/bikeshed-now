@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Terminal Velocity's effects: boxes edged by a one-pixel console line, the near-black screen for covers with a faint
+   phosphor bloom, the prompt and block cursor under each section's heading, the same cursor at speed as the mark, and one redraw (SPEC §25). */
+
+:root {
+  /* A text interface draws a box with a line: the ring is a card's one edge, never a drop */
+  --shadow-1: 0 0 0 1px rgb(31 58 43 / 0.28);
+  --shadow-2: 0 0 0 1px rgb(31 58 43 / 0.35);
+  --shadow-3: 0 0 0 2px rgb(31 58 43 / 0.4);
+
+  /* The screen: near-black, a faint phosphor bloom in its top corner, one hue's own range */
+  --gradient-brand:
+    radial-gradient(60% 70% at 0% 0%, rgb(174 240 108 / 0.08), transparent 70%),
+    linear-gradient(180deg, #032604 0%, #002001 55%, #001c01 100%);
+  --gradient-accent:
+    radial-gradient(60% 70% at 0% 0%, rgb(174 240 108 / 0.08), transparent 70%),
+    linear-gradient(180deg, #032604 0%, #002001 55%, #001c01 100%);
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/terminal-velocity.svg");
+  --logo-dark: url("graphics/terminal-velocity-dark.svg");
+  --logo-on-primary: url("graphics/terminal-velocity-on-screen.svg");
+  --ornament: url("graphics/prompt-cursor.svg");
+
+  --motion-enter: bs-tv-redraw 240ms steps(3, end) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the line is phosphor, and a card is lifted by lightness */
+    --shadow-1: 0 0 0 1px rgb(174 240 108 / 0.2);
+    --shadow-2: 0 0 0 1px rgb(174 240 108 / 0.28);
+    --shadow-3: 0 0 0 2px rgb(174 240 108 / 0.32);
+    --surface-raised: var(--color-surface-variant);
+    --gradient-brand:
+      radial-gradient(60% 70% at 0% 0%, rgb(174 240 108 / 0.07), transparent 70%),
+      linear-gradient(180deg, #021f03 0%, #001a01 55%, #001601 100%);
+    --gradient-accent:
+      radial-gradient(60% 70% at 0% 0%, rgb(174 240 108 / 0.07), transparent 70%),
+      linear-gradient(180deg, #021f03 0%, #001a01 55%, #001601 100%);
+
+    --logo: url("graphics/terminal-velocity-dark.svg");
+  }
+}
+
+/* A repaint: drawn in three hard steps, once */
+@keyframes bs-tv-redraw {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

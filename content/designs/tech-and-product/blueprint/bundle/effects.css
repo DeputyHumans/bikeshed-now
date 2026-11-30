@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Blueprint's effects: panels drawn with a one-pixel line, never lifted by a shadow, a cyanotype ground with a fragment
+   of plan in drafting white in its corner, a cyanotype desk behind every sheet, a rolled-drawing mark, no ornament,
+   and one sheet laid down (SPEC §25). */
+
+:root {
+  /* A drawing draws its boxes: the ring is a card's one edge */
+  --shadow-1: 0 0 0 1px rgb(28 79 147 / 0.2);
+  --shadow-2: 0 0 0 1px rgb(28 79 147 / 0.28);
+  --shadow-3: 0 0 0 2px rgb(28 79 147 / 0.32);
+
+  /* Cyanotype, in its own range, a little uneven as a sun-printed sheet is */
+  --gradient-brand: linear-gradient(160deg, #1d5899 0%, #1b5394 50%, #194d8b 100%);
+  --gradient-accent: linear-gradient(160deg, #1d5899 0%, #1b5394 50%, #194d8b 100%);
+
+  /* The desk behind a sheet: a faded cyanotype by day, light enough for the ink of a table header or a note set on it */
+  --gradient-surface: linear-gradient(160deg, #c3d7ee, #b5cdea);
+
+  --rule-weight: 1px;
+  --rule-style: solid;
+  --display-case: none;
+
+  --logo: url("logo/blueprint.svg");
+  --logo-dark: url("graphics/blueprint-dark.svg");
+  --logo-on-primary: url("graphics/blueprint-on-band.svg");
+  --pattern: url("graphics/plan-fragment.svg");
+  --ornament: none;
+
+  --motion-enter: bs-blueprint-lay 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --motion-ambient: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* By night the page is the blueprint: a panel lifted by lightness, its edge a pale cyan line */
+    --shadow-1: 0 0 0 1px rgb(168 210 246 / 0.18);
+    --shadow-2: 0 0 0 1px rgb(168 210 246 / 0.25);
+    --shadow-3: 0 0 0 2px rgb(168 210 246 / 0.3);
+    --surface-raised: var(--color-surface-variant);
+    /* By night the desk is the cyanotype itself, and a navy sheet lies on it */
+    --gradient-surface: linear-gradient(160deg, #1a5191, #17467f);
+
+    --logo: url("graphics/blueprint-dark.svg");
+  }
+}
+
+/* A sheet laid on the table: up from a little below, once */
+@keyframes bs-blueprint-lay {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

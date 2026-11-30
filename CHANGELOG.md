@@ -11,6 +11,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ## Unreleased
 
 ### Added
+- **Four more built-in designs:** Broadsheet and Field Notes in Editorial and print; Terminal Velocity and Blueprint in Tech and product.
 - **Five new built-in designs:** Ledgerline and Timetable in Quiet and classic; Sunday Supplement, Two Ink and Zine Machine in Editorial and print.
 - **A one-page plan** for a new venture in Plan and decide, its break-even worked out.
 - **More for selling and billing.** A statement of work, a mutual action plan, an account plan, a sales battlecard, a rate card, a follow-up recap, a receipt and a payment reminder.

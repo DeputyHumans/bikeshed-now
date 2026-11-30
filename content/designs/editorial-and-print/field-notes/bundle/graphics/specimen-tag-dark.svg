@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 22" width="170" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Field Notes' ornament: a specimen tag tied under a section's heading, hanging at a slant from a loop of twine, moss
+       with a buff edge so it reads on the paper and on a dark page, a reinforced eyelet and two pencilled lines. Lighter by night, with a dark edge, for the dark page and band. -->
+  <path d="M2 8 C 12 2, 24 3, 32 9 S 50 19, 61 14 S 80 5, 94 11" fill="none" stroke="#b09068" stroke-width="1.5" stroke-linecap="round"/>
+  <g transform="rotate(3 96 11)">
+    <path d="M90 11 L96.5 2.6 H164 Q166.5 2.6 166.5 5.1 V16.9 Q166.5 19.4 164 19.4 H96.5 Z" fill="#6f8c45" stroke="#1b1d17" stroke-width="1.3" stroke-linejoin="round"/>
+    <circle cx="100.5" cy="11" r="3.5" fill="#e9e7da"/>
+    <circle cx="100.5" cy="11" r="1.7" fill="#6f8c45"/>
+    <g stroke="#eef2dc" stroke-width="1.5" stroke-linecap="round" fill="none">
+      <path d="M111 8.2 H158"/>
+      <path d="M111 13.8 H143"/>
+    </g>
+  </g>
+</svg>

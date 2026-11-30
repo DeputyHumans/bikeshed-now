@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Blueprint's pattern: a strip of plan in drafting white, three rooms in a row with their walls drawn double, two door
+       swings, two windows and a centre line, between x 1012 and 1196 of a 1200 by 900 tile and every line above y 100,
+       so on a cover anchored top right it lies in the corner, above the hero's card and the words. Nothing crosses an edge,
+       so it tiles seamlessly. Drafting white, for the cyanotype band by day and by night. -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="square">
+    <path d="M1018 14 H1192 V86 H1018 Z M1022 18 H1188 V82 H1022 Z M1076 18 V54 M1080 18 V54 M1076 74 V82 M1080 74 V82 M1134 46 V82 M1138 46 V82 M1134 18 V26 M1138 18 V26" stroke-opacity="0.62" stroke-width="1.3"/>
+    <path d="M1080 54 H1100 A20 20 0 0 1 1080 74 M1138 26 H1158 A20 20 0 0 1 1138 46" stroke-opacity="0.46" stroke-width="1"/>
+    <path d="M1035 11 V21 M1061 11 V21 M1035 16 H1061 M1185 38 H1195 M1185 62 H1195 M1190 38 V62" stroke-opacity="0.5" stroke-width="1"/>
+    <path d="M1012 95 H1196" stroke-opacity="0.36" stroke-width="1" stroke-dasharray="26 6 4 6"/>
+  </g>
+</svg>

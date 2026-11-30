@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 22" width="320" height="22">
+  <!-- SPDX-License-Identifier: Apache-2.0
+       Broadsheet's ornament: the dateline strip under a nameplate, a heavy rule over a hairline with a line of greyed type
+       between, standing where a paper prints its date and edition; the words themselves stay text in the document. Night ink, for the dark page. -->
+  <rect x="0" y="0.5" width="320" height="3" fill="#eae7df"/>
+  <rect x="0" y="6" width="320" height="0.8" fill="#eae7df"/>
+  <g fill="#7d786e"><rect x="0" y="12.5" width="46" height="3.2"/><rect x="52" y="12.5" width="30" height="3.2"/><rect x="96" y="12.5" width="72" height="3.2"/><rect x="174" y="12.5" width="24" height="3.2"/><rect x="214" y="12.5" width="58" height="3.2"/><rect x="278" y="12.5" width="42" height="3.2"/></g>
+  <g fill="#eae7df"><rect x="86.5" y="12.6" width="3" height="3" transform="rotate(45 88 14.1)"/><rect x="204.5" y="12.6" width="3" height="3" transform="rotate(45 206 14.1)"/></g>
+</svg>
