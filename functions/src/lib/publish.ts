@@ -95,6 +95,7 @@ import { copyFilesInto, type ForkBucket } from "./fork";
 import type { DesignBinding } from "./design/apply";
 import { isStoredLayout, type VersionFile } from "./storage";
 import { instructionsOf } from "./instructions";
+import { asDocId, docRef as docRefOf, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 
@@ -349,6 +350,7 @@ export async function reviseDocument(args: {
   note?: string;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
   const { docRef, baseVersion, extracted, overlay } = args;
+  const docId = asDocId(docRef.id);
   if (!extracted === !overlay) throw new Error("reviseDocument takes a bundle or an overlay");
   const snap = baseVersion ? await docRef.collection("versions").doc(baseVersion).get() : null;
   const v = snap?.exists ? snap.data() ?? {} : null;
@@ -368,8 +370,8 @@ export async function reviseDocument(args: {
     // base it needs only that; a version from before files were stored once
     // has none, and is not read for it.
     files: extracted?.archive
-      ? isStoredLayout(v) ? (await baseFilesOf(docRef.id, baseVersion, v)).filter((f) => f.rel.startsWith(`${DESIGN_DIR}/`)) : []
-      : await baseFilesOf(docRef.id, baseVersion, v),
+      ? isStoredLayout(v) ? (await baseFilesOf(docId, baseVersion, v)).filter((f) => f.rel.startsWith(`${DESIGN_DIR}/`)) : []
+      : await baseFilesOf(docId, baseVersion, v),
   };
 
   let compiled: CompiledBundle | { error: string };
@@ -391,15 +393,15 @@ export async function reviseDocument(args: {
       files = resolved.files;
     }
     compiled = isDesignVersion(v)
-      ? await reviseDesign(docRef.id, base, files, args.title)
+      ? await reviseDesign(docId, base, files, args.title)
       : compileOverlay(base, files, args.title, MAX_VERSION_BYTES);
   } else if (isDesignVersion(v)) {
     const sent = extracted as ExtractedBundle;
     // A design's page is written from its sources, so any change compiles the
     // whole again: a bundle replaces them, and a page sent alone is its DESIGN.md.
     compiled = sent.archive
-      ? await reviseDesign(docRef.id, { ...base, files: [] }, sent.files, args.title)
-      : await reviseDesign(docRef.id, base, [{ rel: "DESIGN.md", data: sent.files.find((f) => f.rel === sent.entry)?.data ?? Buffer.alloc(0) }], args.title);
+      ? await reviseDesign(docId, { ...base, files: [] }, sent.files, args.title)
+      : await reviseDesign(docId, base, [{ rel: "DESIGN.md", data: sent.files.find((f) => f.rel === sent.entry)?.data ?? Buffer.alloc(0) }], args.title);
   } else {
     const sent = extracted as ExtractedBundle;
     // The design an archive leaves out is kept; one it brings is its own.
@@ -410,7 +412,7 @@ export async function reviseDocument(args: {
     if (!("error" in compiled)) compiled = withinCap(compiled, MAX_VERSION_BYTES);
   }
   if ("error" in compiled) return compiled;
-  if (args.staged) await storeStaged(args.staged.bucket, docRef.id, args.staged.files);
+  if (args.staged) await storeStaged(args.staged.bucket, docId, args.staged.files);
   const committed = await commitNewVersion({
     db: args.db,
     docRef,
@@ -427,7 +429,7 @@ export async function reviseDocument(args: {
 }
 
 /** A design's next version: its files with these laid over them, compiled as a whole (§25). */
-async function reviseDesign(docId: string, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | { error: string }> {
+async function reviseDesign(docId: DocId, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | { error: string }> {
   const byRel = new Map<string, NextFile>();
   for (const f of base.files) byRel.set(f.rel, f);
   for (const f of overlay) byRel.set(f.rel, f);
@@ -488,7 +490,7 @@ export function isPreconditionFailure(e: unknown): boolean {
  * CREATE_ONLY. Stored files are shared by design, so writing them can never
  * tell two creates of one id apart; the claim can, and it comes first.
  */
-export async function claimDocument(docId: string, bucket: StoreBucket = admin.storage().bucket(bucketName()) as unknown as StoreBucket): Promise<void> {
+export async function claimDocument(docId: DocId, bucket: StoreBucket = admin.storage().bucket(bucketName()) as unknown as StoreBucket): Promise<void> {
   await bucket.file(`docs/${docId}/claim`).save(Buffer.alloc(0), {
     contentType: "text/plain",
     resumable: false,
@@ -507,8 +509,8 @@ export async function claimDocument(docId: string, bucket: StoreBucket = admin.s
 export async function placeNewDocument(
   db: Db,
   wanted: string,
-  put: (docId: string) => Promise<void>,
-): Promise<{ docId: string }> {
+  put: (docId: DocId) => Promise<void>,
+): Promise<{ docId: DocId }> {
   const docId = await uniqueDocId(db, wanted);
   try {
     await put(docId);
@@ -558,7 +560,7 @@ export interface PublishInput {
 }
 
 export interface PublishResult {
-  docId: string;
+  docId: DocId;
   versionId: string;
   title: string;
   fileCount: number;
@@ -615,7 +617,7 @@ export async function publishNewDocument(
   const account = input.marking === undefined && input.ownerUid
     ? await db.collection("users").doc(input.ownerUid).get() : null;
   const marking: Marking = resolveMarking(input.marking === undefined ? account?.get("defaultMarking") : input.marking);
-  const docRef = db.collection("docs").doc(docId);
+  const docRef = docRefOf(db, docId);
 
   const batch = db.batch();
   batch.create(docRef, {
@@ -733,6 +735,7 @@ export async function commitNewVersion(args: {
   note?: string;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
+  const docId = asDocId(docRef.id);
   const listing = listingOf(compiled.files);
   const attempt = randomUUID();
   const stored = storedRecord(listing, attempt);
@@ -741,7 +744,7 @@ export async function commitNewVersion(args: {
 
   const currentVersion = args.baseVersion ?? (await docRef.get()).data()?.currentVersion;
   const dup = typeof currentVersion === "string" && currentVersion ? await versionsRef.doc(currentVersion).get() : null;
-  const changes = changesFrom(headListing(docRef.id, dup?.data()), listing);
+  const changes = changesFrom(headListing(docId, dup?.data()), listing);
   if (dup?.exists && sameAsHead(dup.data(), compiled.files, listing)) {
     // The head's own hash, in whichever framing it was minted with.
     return {
@@ -759,7 +762,7 @@ export async function commitNewVersion(args: {
   // pending, and before anything is uploaded, so a refusal leaves no bytes.
   // Whoever is in the editor would lose their typing to this version, and the
   // next save of theirs would be refused as stale.
-  const editing = await editorsRefusal(docRef.id, "published");
+  const editing = await editorsRefusal(docId, "published");
   if ("refusal" in editing) return editing.refusal;
   const refused = await refuseIfPending(docRef, args.baseVersion ?? "");
   if (refused) return refused;
@@ -777,7 +780,7 @@ export async function commitNewVersion(args: {
   // Only what this version brings is written; what it carries is already stored,
   // and so is anything it brings that the head already names (a design's
   // stylesheet a revision wrote again unchanged), so neither is sent twice.
-  await storeFiles(docRef.id, compiled.files, undefined, new Set((headListing(docRef.id, dup?.data()) ?? []).map((f) => f.sha256)));
+  await storeFiles(docId, compiled.files, undefined, new Set((headListing(docId, dup?.data()) ?? []).map((f) => f.sha256)));
 
   const base = args.baseVersion ?? "";
   let replacedDraft: unknown;
@@ -828,8 +831,8 @@ export async function commitNewVersion(args: {
 
   // Only once the version is current, so a refused or stale update leaves the
   // draft and its log to the people editing them.
-  await removeDraftSnapshot(docRef.id, replacedDraft);
-  await retireLiveSession(db, docRef.id, retiredEpoch);
+  await removeDraftSnapshot(docId, replacedDraft);
+  await retireLiveSession(db, docId, retiredEpoch);
 
   return { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(compiled.files, versionId) };
 

@@ -9,6 +9,7 @@ import { FORKS } from "./fork";
 import { kindOf, persistDocMembership, persistFolderMembership, recomputeSubtree, type Kind } from "./folders";
 import { platformFolders } from "./platform";
 import { clearPresence } from "./presence";
+import { asDocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Data = admin.firestore.DocumentData;
@@ -125,7 +126,7 @@ async function finishDocument(db: Db, ref: Ref): Promise<void> {
     admin.storage().bucket(bucketName()).deleteFiles({ prefix: `docs/${ref.id}/` }),
     // A large download built for it lives beside the document's files (SPEC §24).
     admin.storage().bucket(bucketName()).deleteFiles({ prefix: `downloads/${ref.id}/` }),
-    clearPresence(ref.id),
+    clearPresence(asDocId(ref.id)),
   ]);
   await ref.update({ purgePending: FieldValue.delete() });
 }

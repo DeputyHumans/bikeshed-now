@@ -35,6 +35,7 @@ import {
 } from "../lib/http";
 import { db, bucket, refusal, PLAIN } from "./runtime";
 import { redirectToMedia, setScriptLock, streamObject } from "./content";
+import { resolveDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Inline editing: draft, draft read-back, commit
@@ -63,8 +64,8 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
     draftRevision?: unknown;
     causal?: unknown;
   } | null;
-  const docId = typeof body?.docId === "string" ? body.docId : "";
-  if (!docId || !safeSegment(docId)) {
+  const asked = typeof body?.docId === "string" ? body.docId : "";
+  if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
     return;
   }
@@ -95,12 +96,12 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const ref = db().collection("docs").doc(docId);
-  const snap = await ref.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, ref, snap } = found;
   const data = snap.data() as DocAclData & {
     title?: string;
     currentVersion?: string;
@@ -150,7 +151,7 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
       retireLive: !causal,
       version,
       content:
-        markdown === null ? { html } : { markdown, html: renderMarkdown(markdown, { title: data.title, ...markdownDesign(ref.id, version) }).html },
+        markdown === null ? { html } : { markdown, html: renderMarkdown(markdown, { title: data.title, ...markdownDesign(docId, version) }).html },
       emailLower: caller.emailLower,
       actor: actorFrom(caller, req),
     });
@@ -189,13 +190,12 @@ export const getDraft = onRequest(PLAIN, async (req, res) => {
     res.status(404).end();
     return;
   }
-  const docId = segments[0];
-
-  const docSnap = await db().collection("docs").doc(docId).get();
-  if (!docSnap.exists) {
+  const found = await resolveDoc(db(), segments[0]);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, snap: docSnap } = found;
   const docData = docSnap.data() as DocAclData & {
     currentVersion?: string;
     liveEpoch?: string;
@@ -299,8 +299,8 @@ export const commitVersion = onRequest(PLAIN, async (req, res) => {
   }
 
   const body = jsonBody(req) as { docId?: unknown; baseVersion?: unknown; note?: unknown } | null;
-  const docId = typeof body?.docId === "string" ? body.docId : "";
-  if (!docId || !safeSegment(docId)) {
+  const asked = typeof body?.docId === "string" ? body.docId : "";
+  if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
     return;
   }
@@ -310,12 +310,12 @@ export const commitVersion = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const docRef = db().collection("docs").doc(docId);
-  const snap = await docRef.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { ref: docRef, snap } = found;
   const data = snap.data() as DocAclData & {
     currentVersion?: string;
     draft?: { entry?: string; editSessions?: unknown } | null;

@@ -35,6 +35,7 @@ import type { Actor } from "./actor";
 import { eventActor, eventRecord } from "./events";
 import { membershipOf, persistDocMembership, recomputeSubtree, refanTeam } from "./folders";
 import { syncPresenceAccess } from "./presence";
+import { asDocId, docRef } from "./address";
 import { computeTeamMembers } from "./teams";
 import { revokeToken } from "./tokens";
 import { isAllowedEmail, isEmailShapeValid } from "../generated/policy";
@@ -372,7 +373,7 @@ async function pass(db: Db, from: string, to: string, phase: Phase, audit: MoveA
     if (await rewriteNode(db, db.collection("folders").doc(id), from, to, phase, audit)) named.folders.push(id);
   }
   for (const id of found.docs) {
-    if (await rewriteNode(db, db.collection("docs").doc(id), from, to, phase, audit)) named.docs.push(id);
+    if (await rewriteNode(db, docRef(db, asDocId(id)), from, to, phase, audit)) named.docs.push(id);
   }
 
   for (const id of found.teams) await refanTeam(db, id, QUIET);
@@ -394,7 +395,7 @@ async function pass(db: Db, from: string, to: string, phase: Phase, audit: MoveA
   }
 
   for (const id of found.docs) {
-    const ref = db.collection("docs").doc(id);
+    const ref = docRef(db, asDocId(id));
     const snap = await ref.get();
     if (!snap.exists) continue;
     await persistDocMembership(db, ref, undefined, undefined, QUIET);
@@ -492,8 +493,9 @@ export async function runMove(db: Db, jobId: string, job: MoveJob): Promise<Move
       // `syncPresenceAccess` swallows its own failures, so a mirror that still
       // keys the old address would be invisible. Once more, for every document
       // this run touched.
-      for (const id of touched) {
-        const d = (await db.collection("docs").doc(id).get()).data();
+      for (const touchedId of touched) {
+        const id = asDocId(touchedId);
+        const d = (await docRef(db, id).get()).data();
         if (!d) continue;
         const m = membershipOf(d);
         await syncPresenceAccess(id, m.members, m.editorMembers, opensEditingToAnyAccount(d as DocAclData));

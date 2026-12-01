@@ -13,6 +13,8 @@
  * this owns the decisions, so each one can be tested without either.
  */
 
+import type { DocId } from "./address";
+
 /** A deck larger than this keeps live previews; its rail is not stored. */
 export const THUMB_MAX_SLIDES = 100;
 
@@ -70,7 +72,7 @@ export interface DocThumb {
 export const THUMB_REL = /^([0-9a-f]{16})\/(cover|s(0|[1-9]\d{0,2}))\.jpg$/;
 
 /** The Storage key for one thumbnail. Outside `docs/{docId}/{versionId}/` on purpose. */
-export function thumbObjectKey(docId: string, versionId: string, rel: string): string {
+export function thumbObjectKey(docId: DocId, versionId: string, rel: string): string {
   return `${thumbPrefix(docId, versionId)}${rel}`;
 }
 
@@ -81,7 +83,7 @@ export function thumbObjectKey(docId: string, versionId: string, rel: string): s
  * every object beneath it — the next commit's content hash, a fork's copy, the
  * download zip — and a thumbnail is none of those things.
  */
-export function thumbPrefix(docId: string, versionId: string): string {
+export function thumbPrefix(docId: DocId, versionId: string): string {
   return `docs/${docId}/thumbs/${versionId}/`;
 }
 

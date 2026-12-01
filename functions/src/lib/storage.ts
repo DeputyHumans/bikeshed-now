@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { safeBundleRelPath } from "./bundle";
 import { safeRelPath, safeSegment } from "./http";
+import type { DocId } from "./address";
 
 /**
  * Two layouts, read for ever (SPEC §4, ADR 0037).
@@ -22,13 +23,13 @@ import { safeRelPath, safeSegment } from "./http";
  */
 
 /** Every attempt owns its objects before Firestore chooses the winning version. */
-export function newBundlePrefix(docId: string): string {
+export function newBundlePrefix(docId: DocId): string {
   if (!safeSegment(docId)) throw new Error("invalid document storage id");
   return `docs/${docId}/bundles/${randomUUID()}`;
 }
 
 /** Older records use the version path; newer records name their immutable upload. */
-export function versionStoragePrefix(docId: string, versionId: string, record: { storagePrefix?: unknown }): string {
+export function versionStoragePrefix(docId: DocId, versionId: string, record: { storagePrefix?: unknown }): string {
   if (!safeSegment(docId) || !safeSegment(versionId)) throw new Error("invalid version storage id");
   const prefix = record.storagePrefix ?? `docs/${docId}/${versionId}`;
   if (typeof prefix !== "string" || safeRelPath(prefix) !== prefix || !prefix.startsWith(`docs/${docId}/`)) {
@@ -38,13 +39,13 @@ export function versionStoragePrefix(docId: string, versionId: string, record: {
 }
 
 /** Saves never share an object path, even when their base version is the same. */
-export function newDraftPrefix(docId: string): string {
+export function newDraftPrefix(docId: DocId): string {
   if (!safeSegment(docId)) throw new Error("invalid document storage id");
   return `docs/${docId}/drafts/${randomUUID()}`;
 }
 
 /** Legacy drafts have a fixed prefix; new saves carry their own pointer. */
-export function draftStoragePrefix(docId: string, draft: { storagePrefix?: unknown }): string {
+export function draftStoragePrefix(docId: DocId, draft: { storagePrefix?: unknown }): string {
   const prefix = draft.storagePrefix ?? `docs/${docId}/draft`;
   if (!safeSegment(docId) || typeof prefix !== "string" || safeRelPath(prefix) !== prefix ||
       !(prefix === `docs/${docId}/draft` || prefix.startsWith(`docs/${docId}/drafts/`))) {
@@ -56,7 +57,7 @@ export function draftStoragePrefix(docId: string, draft: { storagePrefix?: unkno
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /** The one object holding these bytes for this document. */
-export function blobKey(docId: string, sha256: string): string {
+export function blobKey(docId: DocId, sha256: string): string {
   if (!safeSegment(docId) || !SHA256_HEX.test(sha256)) throw new Error("invalid stored file");
   return `docs/${docId}/blobs/${sha256}`;
 }
@@ -88,7 +89,7 @@ export function isStoredLayout(record: StoredVersionFields): boolean {
  * safe paths, no path twice, real digests and sizes. A record that fails is
  * treated as having no files, so nothing outside its document can be named.
  */
-export function storedFiles(docId: string, record: StoredVersionFields): VersionFile[] {
+export function storedFiles(docId: DocId, record: StoredVersionFields): VersionFile[] {
   const { files, hashes, sizes } = record;
   if (!Array.isArray(files) || !Array.isArray(hashes) || !Array.isArray(sizes)) return [];
   if (files.length !== hashes.length || files.length !== sizes.length) return [];
@@ -113,7 +114,7 @@ export function storedFiles(docId: string, record: StoredVersionFields): Version
  * from its record, so a file it does not list costs no Storage call.
  */
 export function versionObjectKey(
-  docId: string,
+  docId: DocId,
   versionId: string,
   record: StoredVersionFields,
   rel: string,
@@ -129,7 +130,7 @@ export function versionObjectKey(
  * version, the document's stored files. Part of a kept reading's name, beside
  * the content hash (ADR 0033).
  */
-export function versionStorageIdentity(docId: string, versionId: string, record: StoredVersionFields): string {
+export function versionStorageIdentity(docId: DocId, versionId: string, record: StoredVersionFields): string {
   if (isStoredLayout(record)) {
     if (!safeSegment(docId)) throw new Error("invalid document storage id");
     return `docs/${docId}/blobs`;
@@ -147,7 +148,7 @@ export interface ListingBucket {
  * record for a stored version, from a listing of its prefix otherwise.
  */
 export async function versionFiles(
-  docId: string,
+  docId: DocId,
   versionId: string,
   record: StoredVersionFields,
   bucket: ListingBucket,

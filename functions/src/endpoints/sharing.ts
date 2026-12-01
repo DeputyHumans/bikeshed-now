@@ -20,6 +20,7 @@ import { resolveMarking, type Marking } from "../lib/marking";
 import { canTrustForEveryone, globallyTrusted } from "../lib/scriptlock";
 import { badRequest, jsonBody, noStore, rejectMethod, safeSegment, strParam } from "../lib/http";
 import { db, now, refusal, MAILING, PLAIN } from "./runtime";
+import { resolveDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Sharing, visibility, trust, marking
@@ -115,18 +116,18 @@ export const trustDoc = onRequest(PLAIN, async (req, res) => {
   }
 
   const body = req.method === "POST" ? (jsonBody(req) as { docId?: unknown; trusted?: unknown } | null) : null;
-  const docId = req.method === "POST" ? (typeof body?.docId === "string" ? body.docId : "") : strParam(req, "docId");
-  if (!docId || !safeSegment(docId)) {
+  const asked = req.method === "POST" ? (typeof body?.docId === "string" ? body.docId : "") : strParam(req, "docId");
+  if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
     return;
   }
 
-  const ref = db().collection("docs").doc(docId);
-  const snap = await ref.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, ref, snap } = found;
   const data = snap.data() as DocAclData;
   if (!canManageSharing(data, caller.emailLower)) {
     res.status(refusal(data, caller, await linkProofFor(ref, data, caller, null))).end();
@@ -196,19 +197,19 @@ export const setMarking = onRequest(PLAIN, async (req, res) => {
   }
 
   const body = jsonBody(req) as { docId?: unknown; marking?: unknown } | null;
-  const docId = typeof body?.docId === "string" ? body.docId : "";
-  if (!docId || !safeSegment(docId)) {
+  const asked = typeof body?.docId === "string" ? body.docId : "";
+  if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
     return;
   }
   const marking: Marking = resolveMarking(body?.marking);
 
-  const ref = db().collection("docs").doc(docId);
-  const snap = await ref.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, ref, snap } = found;
   const data = snap.data() as DocAclData;
   if (!canManageSharing(data, caller.emailLower)) {
     res.status(refusal(data, caller, await linkProofFor(ref, data, caller, null))).end();

@@ -11,6 +11,7 @@ import { blobKey, type VersionFile } from "../storage";
 import { contentBucket, dressBundle, readDesign, wearRefusal, type DesignRefusal } from "./apply";
 import { compileDesignBundle, designResult, type ReadBlob } from "./bundle";
 import { htmlToSource } from "./sourcefile";
+import { asDocId, type DocId } from "../address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -20,7 +21,7 @@ const DESIGN_LINK = /(<link\b[^>]*\bhref\s*=\s*["']?)(?:\.\/|(?:\.\.\/)+)?_desig
 const listed = (files: readonly VersionFile[]): ListedFile[] => files.map((f) => ({ rel: f.rel, size: f.size ?? 0, sha256: f.sha256 ?? "" }));
 
 /** `/content/[~k/]docId/version/`, and the page's own folder under it, which its relative addresses start from. */
-export function contentBase(docId: string, version: string, entry: string, k?: string | null): string {
+export function contentBase(docId: DocId, version: string, entry: string, k?: string | null): string {
   const folder = entry.includes("/") ? entry.slice(0, entry.lastIndexOf("/") + 1) : "";
   return `/content/${k ? `~${encodeURIComponent(k)}/` : ""}${encodeURIComponent(docId)}/${encodeURIComponent(version)}/${folder.split("/").map(encodeURIComponent).join("/")}`;
 }
@@ -31,7 +32,7 @@ function based(html: string, base: string): string {
   return /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (m) => `${m}${tag}`) : `${tag}${html}`;
 }
 
-async function pageText(docId: string, files: readonly NextFile[], rel: string, bucket: ReadBlob): Promise<string | null> {
+async function pageText(docId: DocId, files: readonly NextFile[], rel: string, bucket: ReadBlob): Promise<string | null> {
   const f = files.find((x) => x.rel === rel);
   if (!f) return null;
   if (inHand(f)) return f.data.toString("utf8");
@@ -57,6 +58,7 @@ export async function previewInDesign(args: {
   bucket?: ReadBlob;
 }): Promise<{ html: string; design: { id: string; version: string; title: string } | null } | Refused> {
   const { db, docRef } = args;
+  const docId = asDocId(docRef.id);
   const bucket = (args.bucket ?? contentBucket()) as unknown as ReadBlob;
   const data = (await docRef.get()).data() ?? {};
   if (kindOf(data) === "design") return { status: 409, error: "a design system is always shown in itself, so it wears no other design" };
@@ -64,11 +66,11 @@ export async function previewInDesign(args: {
   const v = (await docRef.collection("versions").doc(current).get()).data();
   const entry = typeof v?.entry === "string" ? safeBundleRelPath(v.entry) : null;
   if (!v || !entry) return { error: "this document has no current version to preview" };
-  const files = await baseFilesOf(docRef.id, current, v);
+  const files = await baseFilesOf(docId, current, v);
   const format = v.format === "markdown" ? "markdown" : "html";
   const sourceEntry = typeof v.sourceEntry === "string" ? v.sourceEntry : undefined;
   const pageRel = format === "markdown" ? sourceEntry ?? "index.md" : entry;
-  const text = await pageText(docRef.id, files, pageRel, bucket);
+  const text = await pageText(docId, files, pageRel, bucket);
   if (text === null) return { error: "this document's page could not be read" };
   const base: CompiledBundle = {
     files: [...files.filter((f) => f.rel !== pageRel), { rel: pageRel, data: Buffer.from(text, "utf8") }],
@@ -78,7 +80,7 @@ export async function previewInDesign(args: {
     title: String(data.title ?? docRef.id),
   };
 
-  let design: { id: string; version: string; title: string; files: VersionFile[] } | null = null;
+  let design: { id: DocId; version: string; title: string; files: VersionFile[] } | null = null;
   if (args.design !== null) {
     const d = await readDesign(db, args.caller, args.design, args.k ?? null);
     if ("status" in d) return d;
@@ -97,7 +99,7 @@ export async function previewInDesign(args: {
     html = html.replace(DESIGN_LINK, (_m, open: string, close: string) => `${open}${href}${close}`);
   }
   return {
-    html: based(html, contentBase(docRef.id, current, entry, args.k)),
+    html: based(html, contentBase(docId, current, entry, args.k)),
     design: design ? { id: design.id, version: design.version, title: design.title } : null,
   };
 }
@@ -115,19 +117,20 @@ export async function previewDesignEdit(args: {
   bucket?: ReadBlob;
 }): Promise<{ html: string; checks: ReturnType<typeof designResult>["checks"] } | { error: string; findings?: unknown }> {
   const { docRef } = args;
+  const docId = asDocId(docRef.id);
   const bucket = (args.bucket ?? contentBucket()) as unknown as ReadBlob;
   const data = (await docRef.get()).data() ?? {};
   if (kindOf(data) !== "design") return { error: `${args.path} is a design system's file` };
   const current = String(data.currentVersion ?? "");
   const v = (await docRef.collection("versions").doc(current).get()).data();
   if (!v) return { error: "this design has no current version" };
-  const files = await baseFilesOf(docRef.id, current, v);
-  const stored = (await pageText(docRef.id, files, args.path, bucket)) ?? "";
+  const files = await baseFilesOf(docId, current, v);
+  const stored = (await pageText(docId, files, args.path, bucket)) ?? "";
   const text = htmlToSource(args.html, stored);
   const made = await compileDesignBundle({
     files: [...files.filter((f) => f.rel !== args.path), { rel: args.path, data: Buffer.from(text, "utf8") }],
-    fallbackTitle: String(data.title ?? docRef.id),
-    docId: docRef.id,
+    fallbackTitle: String(data.title ?? docId),
+    docId,
     bucket,
   });
   if ("error" in made) return made;
@@ -138,5 +141,5 @@ export async function previewDesignEdit(args: {
   // and nothing in it may close the element it now sits in.
   const sheet = css.data.toString("utf8").replace(/url\("(fonts|graphics)\//g, 'url("_design/$1/').replace(/<\//g, "<\\/");
   const html = page.data.toString("utf8").replace(/<link\b[^>]*\bhref\s*=\s*["']?_design\/design\.css["']?[^>]*>/i, () => `<style>${sheet}</style>`);
-  return { html: based(html, contentBase(docRef.id, current, "index.html")), checks: designResult(made).checks };
+  return { html: based(html, contentBase(docId, current, "index.html")), checks: designResult(made).checks };
 }

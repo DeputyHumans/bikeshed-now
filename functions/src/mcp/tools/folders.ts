@@ -216,7 +216,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       },
     },
     async run(ctx, args) {
-      const { ref, data } = await loadDoc(ctx, str(args, "id"));
+      const { id, ref, data } = await loadDoc(ctx, str(args, "id"));
       // Moving a document changes who can read it: the destination folder's
       // members become its members, and its link and public level reach it.
       // So it is the owner's, as sharing is: an editor who could file the
@@ -247,8 +247,8 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       );
       // `folder` stays the id, as before: an installed CLI prints it.
       return withReaderAddress(
-        { id: ref.id, folder: target.id, ...(await whereAndWho(ctx, ref.id)) },
-        ref.id,
+        { id, folder: target.id, ...(await whereAndWho(ctx, id)) },
+        id,
       );
     },
   },
@@ -270,12 +270,12 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
     async run(ctx, args) {
       // Whoever may edit may rename, as in the workspace list, which takes no
       // link key either (POST /organize).
-      const { ref, data, proof } = await loadDoc(ctx, str(args, "id"));
+      const { id, ref, data, proof } = await loadDoc(ctx, str(args, "id"));
       if (!canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
       refuseIfFrozen(data);
       const renamed = await renameDocument(ctx.db, ref, args.title, ctx.actor);
       if ("error" in renamed) throw new Error(renamed.error);
-      return withReaderAddress({ id: ref.id, title: renamed.title }, ref.id);
+      return withReaderAddress({ id, title: renamed.title }, id);
     },
   },
 ];

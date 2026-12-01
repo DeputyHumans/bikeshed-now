@@ -20,6 +20,7 @@ import { loadReadAccess } from "./reach";
 import { blobKey, storedFiles, type VersionFile } from "./storage";
 import { MAX_VERSION_BYTES } from "../config";
 import type { DesignBinding } from "./design/apply";
+import { docRef, resolveDoc, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -59,7 +60,7 @@ export function retitlePage(format: "html" | "markdown", text: string, title: st
 }
 
 export interface TemplateSource {
-  id: string;
+  id: DocId;
   version: string;
   title: string;
   format: "html" | "markdown";
@@ -72,12 +73,12 @@ export interface TemplateSource {
 
 /** A template the caller may use: one they can read, that is a template, as it is now. */
 export async function readTemplate(db: Db, caller: Caller, id: unknown, k: string | null = null): Promise<TemplateSource | DesignRefusal> {
-  const templateId = typeof id === "string" ? id.trim() : "";
-  if (!templateId || templateId.includes("/")) return { status: 400, error: "template must be a template's id" };
-  const ref = db.collection("docs").doc(templateId);
-  const snap = await ref.get();
-  const missing = { status: 404 as const, error: `no template with id "${templateId}"` };
-  if (!snap.exists) return missing;
+  const asked = typeof id === "string" ? id.trim() : "";
+  if (!asked || asked.includes("/")) return { status: 400, error: "template must be a template's id" };
+  const found = await resolveDoc(db, asked);
+  const missing = { status: 404 as const, error: `no template with id "${asked}"` };
+  if (!found) return missing;
+  const { id: templateId, ref, snap } = found;
   const data = snap.data() as DocAclData & Record<string, unknown>;
   const proof = await linkProofFor(ref, data, caller, k);
   if (!(await loadReadAccess(db, data, caller, proof))) return missing;
@@ -102,7 +103,7 @@ interface Download {
   file(name: string): { download(): Promise<[Buffer, ...unknown[]]> };
 }
 
-async function readText(bucket: Download, templateId: string, files: readonly VersionFile[], rel: string): Promise<string | null> {
+async function readText(bucket: Download, templateId: DocId, files: readonly VersionFile[], rel: string): Promise<string | null> {
   const f = files.find((x) => x.rel === rel);
   if (!f?.sha256) return null;
   const [data] = await bucket.file(blobKey(templateId, f.sha256)).download();
@@ -197,7 +198,7 @@ export async function useTemplate(args: {
     ...(args.note && !unpublished ? { note: args.note } : {}),
   });
   // Uses are counted for the template's owner, as forks are, and never named (§21).
-  await db.collection("docs").doc(tpl.id).set({ stats: { uses: FieldValue.increment(1) } }, { merge: true });
+  await docRef(db, tpl.id).set({ stats: { uses: FieldValue.increment(1) } }, { merge: true });
   await db.collection("users").doc(caller.uid).set({ templatesUsed: FieldValue.arrayUnion(tpl.id) }, { merge: true });
   return {
     ...published,

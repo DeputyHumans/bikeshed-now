@@ -36,6 +36,7 @@ import { syncPublicProjection } from "./publicdoc";
 import { anyOpenThread, pendingSuggestions, pendingSuggestionsMessage } from "./review";
 import { clearReceipt, freshReceiptId, readReceipt, recordReceipt } from "./transaction-receipts";
 import { instructionsOf } from "./instructions";
+import { asDocId, type DocId } from "./address";
 
 /**
  * The browser's editor and the agent surface both change a document through
@@ -60,7 +61,7 @@ export interface VersionMeta {
 }
 
 /** The object holding `rel` in this version, or null when it has no such file. */
-export function versionKey(docId: string, version: VersionMeta, rel: string): string | null {
+export function versionKey(docId: DocId, version: VersionMeta, rel: string): string | null {
   if (!version.versionId || !version.record) return null;
   return versionObjectKey(docId, version.versionId, version.record, rel);
 }
@@ -70,7 +71,7 @@ export function versionKey(docId: string, version: VersionMeta, rel: string): st
  * stylesheet when the version carries one (§25). Only a stored version can,
  * and its file list says so without a read.
  */
-export function markdownDesign(docId: string, version: VersionMeta): { designHref?: string } {
+export function markdownDesign(docId: DocId, version: VersionMeta): { designHref?: string } {
   if (!version.record || !isStoredLayout(version.record)) return {};
   return versionKey(docId, version, DESIGN_STYLESHEET) ? { designHref: designHref(version.entry) } : {};
 }
@@ -83,7 +84,7 @@ export async function loadVersionMeta(docRef: DocRef, versionId: string): Promis
   if (!entry) return null;
   // The entry must be where the record says, in either layout. A prefix that
   // is not this document's throws here, as it always has (SPEC §4).
-  if (!versionObjectKey(docRef.id, versionId, v, entry)) return null;
+  if (!versionObjectKey(asDocId(docRef.id), versionId, v, entry)) return null;
   return {
     entry,
     versionId,
@@ -154,7 +155,7 @@ function checkDraftSnapshot(data: Record<string, unknown> | undefined, expected:
 }
 
 /** Delete only the snapshot a completed operation replaced, never a newer save. */
-export async function removeDraftSnapshot(docId: string, draft: unknown): Promise<void> {
+export async function removeDraftSnapshot(docId: DocId, draft: unknown): Promise<void> {
   if (!draft || typeof draft !== "object") return;
   const prefix = `${versionStoragePrefix(docId, "draft", draft)}/`;
   try { await bucket().deleteFiles({ prefix, force: true }); }
@@ -173,7 +174,7 @@ export async function removeUnreferencedCandidate(db: Db, docRef: DocRef, storag
     // This request alone allocated the unpredictable prefix. Once its write
     // attempt has terminally refused, no other operation can introduce it as
     // a new pointer; later edits and publications allocate their own prefixes.
-    if (unreferenced) await removeDraftSnapshot(docRef.id, { storagePrefix });
+    if (unreferenced) await removeDraftSnapshot(asDocId(docRef.id), { storagePrefix });
   } catch {
     // Failed reference reads are not proof that possibly committed bytes are unused.
     console.error("could not prove an unused upload candidate");
@@ -181,7 +182,7 @@ export async function removeUnreferencedCandidate(db: Db, docRef: DocRef, storag
 }
 
 /** Publish the new access fence before deleting only the retired session's log. */
-export async function retireLiveSession(db: Db, docId: string, retiredEpoch: string): Promise<void> {
+export async function retireLiveSession(db: Db, docId: DocId, retiredEpoch: string): Promise<void> {
   await syncPresenceAccess(docId, [], []);
   try { await syncPublicProjection(db, docId); }
   catch {
@@ -215,7 +216,8 @@ export async function writeDraft(args: {
   actor: Actor;
 }): Promise<Record<string, unknown>> {
   const { docRef, baseVersion, version, content } = args;
-  const storagePrefix = newBundlePrefix(docRef.id);
+  const docId = asDocId(docRef.id);
+  const storagePrefix = newBundlePrefix(docId);
   const prefix = `${storagePrefix}/`;
   let bytes = 0;
   let sourceEntry: string | undefined;
@@ -377,19 +379,19 @@ export async function writeDraft(args: {
     // commit lost its ACK. Prove no durable pointer selects its candidate
     // before deleting; a refused retry alone is not that proof.
     if (error instanceof DraftConflict || error instanceof WriteAuthorityError) {
-      if (!candidateMayHaveCommitted) await removeDraftSnapshot(docRef.id, { storagePrefix });
+      if (!candidateMayHaveCommitted) await removeDraftSnapshot(docId, { storagePrefix });
       else await removeUnreferencedCandidate(args.db, docRef, storagePrefix);
     }
     throw error;
   }
   if (transactionCandidateStaged) await clearReceipt(docRef, linkSave);
   if (reused) {
-    if (!candidateMayHaveCommitted) await removeDraftSnapshot(docRef.id, { storagePrefix });
+    if (!candidateMayHaveCommitted) await removeDraftSnapshot(docId, { storagePrefix });
     else await removeUnreferencedCandidate(args.db, docRef, storagePrefix);
     return { ...draft, draftRevision: draftRevision({ currentVersion: baseVersion, draft }), liveEpoch: savedEpoch };
   }
-  await removeDraftSnapshot(docRef.id, previous);
-  if (retiredEpoch !== undefined) await retireLiveSession(args.db, docRef.id, retiredEpoch);
+  await removeDraftSnapshot(docId, previous);
+  if (retiredEpoch !== undefined) await retireLiveSession(args.db, docId, retiredEpoch);
   return { ...draft, draftRevision: draftRevision({ currentVersion: baseVersion, draft }), liveEpoch: savedEpoch };
 }
 
@@ -426,10 +428,11 @@ export async function readWorkingCopy(
   if (!version) return null;
   // A draft of an older version is not the working copy of this one.
   const hasDraft = data.draft?.baseVersion === baseVersion;
+  const docId = asDocId(docRef.id);
   const read = (rel: string) => {
-    const baseKey = versionKey(docRef.id, version, rel);
+    const baseKey = versionKey(docId, version, rel);
     return readFirst([
-      ...(hasDraft ? [`${versionStoragePrefix(docRef.id, "draft", data.draft ?? {})}/${rel}`] : []),
+      ...(hasDraft ? [`${versionStoragePrefix(docId, "draft", data.draft ?? {})}/${rel}`] : []),
       ...(!hasDraft && baseKey ? [baseKey] : []),
     ]);
   };
@@ -491,7 +494,7 @@ export async function commitDraft(args: {
   note?: string;
 }): Promise<CommitOutcome> {
   const { db, docRef, baseVersion, draft, actor } = args;
-  const docId = docRef.id;
+  const docId = asDocId(docRef.id);
   if (!draft || typeof draft.entry !== "string") {
     return { status: 409, body: { error: "There is no draft to publish." } };
   }

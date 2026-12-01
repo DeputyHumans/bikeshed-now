@@ -2,6 +2,7 @@
 // The Markdown an agent reads in place of an HTML document's source, and the preamble that says so (SPEC §19, ADR 0030).
 
 import TurndownService from "turndown";
+import type { DocId } from "../address";
 
 /**
  * Why this exists
@@ -65,7 +66,7 @@ export interface LeftOut {
 export interface ReadingContext {
   /** The deployment's origin, or "" when none is configured: addresses are then paths. */
   origin: string;
-  docId: string;
+  docId: DocId;
   versionId: string;
   /** The HTML entry's path inside the version. */
   entry: string;

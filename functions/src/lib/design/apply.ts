@@ -17,6 +17,7 @@ import { storedFiles, type VersionFile } from "../storage";
 import { isDesignVersion } from "./bundle";
 import { DESIGN_DIR } from "./compile";
 import type { CompiledBundle } from "../publish";
+import { resolveDoc, type DocId } from "../address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -25,7 +26,7 @@ type Caller = { uid: string; emailLower: string };
 export type DesignReason = "chosen" | "folder" | "template";
 
 export interface DesignSource {
-  id: string;
+  id: DocId;
   version: string;
   title: string;
   /** The design version's compiled files, `_design/…`, where they are stored in the design's document. */
@@ -47,12 +48,12 @@ export type DesignRefusal = { status: 400 | 403 | 404 | 409; error: string };
  * one the caller cannot read is refused exactly as an id that does not exist.
  */
 export async function readDesign(db: Db, caller: Caller, id: unknown, k: string | null = null): Promise<DesignSource | DesignRefusal> {
-  const designId = typeof id === "string" ? id.trim() : "";
-  if (!designId || designId.includes("/")) return { status: 400, error: "design must be a design system's id" };
-  const ref = db.collection("docs").doc(designId);
-  const snap = await ref.get();
-  const missing = { status: 404 as const, error: `no design system with id "${designId}"` };
-  if (!snap.exists) return missing;
+  const asked = typeof id === "string" ? id.trim() : "";
+  if (!asked || asked.includes("/")) return { status: 400, error: "design must be a design system's id" };
+  const found = await resolveDoc(db, asked);
+  const missing = { status: 404 as const, error: `no design system with id "${asked}"` };
+  if (!found) return missing;
+  const { id: designId, ref, snap } = found;
   const data = snap.data() as DocAclData & Record<string, unknown>;
   const proof = await linkProofFor(ref, data, caller, k);
   if (!(await loadReadAccess(db, data, caller, proof))) return missing;
@@ -153,14 +154,14 @@ export function wearRefusal(kind: string, compiled: CompiledBundle): string | nu
 }
 
 /** The record of which design a document wears and why: server-only, never on the document a reader can read (§26). */
-export async function writeBinding(db: Db, docId: string, binding: DesignBinding | null): Promise<void> {
+export async function writeBinding(db: Db, docId: DocId, binding: DesignBinding | null): Promise<void> {
   await db.collection("bindings").doc(docId).set(
     { design: binding ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() },
     { merge: true },
   );
 }
 
-export async function readBinding(db: Db, docId: string): Promise<{ design?: DesignBinding; template?: { id: string; version: string; title: string } } | null> {
+export async function readBinding(db: Db, docId: DocId): Promise<{ design?: DesignBinding; template?: { id: string; version: string; title: string } } | null> {
   const snap = await db.collection("bindings").doc(docId).get();
   return snap.exists ? (snap.data() as { design?: DesignBinding; template?: { id: string; version: string; title: string } }) : null;
 }

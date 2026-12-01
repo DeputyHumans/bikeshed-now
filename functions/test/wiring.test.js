@@ -70,6 +70,44 @@ test("no reader turns a version into a prefix of its own", () => {
   assert.deepEqual(offenders, []);
 });
 
+/**
+ * A request names a document by whatever the person or agent sent, and
+ * `resolveDoc` in `lib/address.ts` turns that into the document's own id,
+ * which everything after it uses (SPEC §4). A handler that reads `docs/{x}`
+ * itself keeps the string it was sent and goes on using it after the read:
+ * for a Storage key, the public mirror, presence. Harmless while a document
+ * has one name; a leak once it has more, such as a public mirror that
+ * outlives a document made private through an old name. So the references
+ * themselves are made in one module, and each file that still makes its own
+ * says why here.
+ */
+const OWN_DOC_REFERENCES = {
+  "src/lib/address.ts": "where `docRef` and `publicRef` are made",
+  "src/lib/purge.ts": "deletes forever by the ids the Trash lists, tombstones and the public mirror included, and is never reached by any other name",
+};
+
+test("only lib/address.ts and the files it names reach docs/{id} or public/{id} directly", () => {
+  const direct = /collection\(\s*["'`](docs|public)["'`]\s*\)\s*\.\s*doc\(/;
+  // The pattern against the shapes it exists to find, and one it must not.
+  assert.match('const ref = db().collection("docs").doc(docId);', direct);
+  assert.match('ctx.db\n  .collection("public")\n  .doc(id)', direct);
+  assert.doesNotMatch('db.collection("docs").where("folderId", "==", id)', direct);
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!/\.tsx?$/.test(full)) continue;
+      if (direct.test(readFileSync(full, "utf8"))) found.push(full.slice(full.indexOf("src/")));
+    }
+  };
+  walk(join(__dirname, "..", "src"));
+  assert.ok(found.includes("src/lib/address.ts"), "address.ts makes no reference, so this test checks nothing");
+  assert.deepEqual(found.filter((f) => !(f in OWN_DOC_REFERENCES)), [], "these read docs/{id} or public/{id} without resolveDoc or docRef");
+  // An entry that no longer needs its exemption goes, or the list grows by habit.
+  assert.deepEqual(Object.keys(OWN_DOC_REFERENCES).filter((f) => !found.includes(f)), [], "these are exempted and need not be");
+});
+
 test("SPEC §8 accounts for every source file in functions/src", () => {
   // A list of files is true on the day it is written. This one lost email's
   // real names, all of oauth/ and ten lib/ files without anything noticing.

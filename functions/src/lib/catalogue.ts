@@ -13,6 +13,7 @@ import { readThumb, type DocThumb } from "./thumbs";
 import { readSwatch, type DesignSwatch } from "./design/vocabulary";
 import { meetsFacets, readFacets, type DesignFacets } from "./design/facets";
 import { NO_PROOF } from "./acl";
+import { asDocId, docRef } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Kind = "template" | "design";
@@ -121,7 +122,7 @@ export async function listCatalogue(
     const ids = Array.isArray(account?.templatesUsed) ? (account.templatesUsed as unknown[]).filter((x): x is string => typeof x === "string").slice(-CATALOGUE_LIMIT) : [];
     const seen = new Set([...own, ...builtIn].map((s) => s.id));
     const fresh = ids.filter((id) => !seen.has(id));
-    const got = fresh.length ? await db.getAll(...fresh.map((id) => db.collection("docs").doc(id))) : [];
+    const got = fresh.length ? await db.getAll(...fresh.map((id) => docRef(db, asDocId(id)))) : [];
     // Kept only while the caller can still read it, as Used before promises.
     for (const s of got) {
       if (!keep(s)) continue;
@@ -132,7 +133,7 @@ export async function listCatalogue(
       const recentIds = recentDesignIds(account?.recentDesigns);
       const known = new Map([...own, ...builtIn].map((s) => [s.id, s]));
       const missing = recentIds.filter((id) => !known.has(id));
-      const loaded = missing.length ? await db.getAll(...missing.map((id) => db.collection("docs").doc(id))) : [];
+      const loaded = missing.length ? await db.getAll(...missing.map((id) => docRef(db, asDocId(id)))) : [];
       for (const s of loaded) if (keep(s) && kindOf(s.data()) === "design" && (await loadReadAccess(db, s.data() as DocAclData, caller, NO_PROOF))) known.set(s.id, s);
       recent = recentIds.map((id) => known.get(id)).filter((s): s is admin.firestore.DocumentSnapshot => !!s && kindOf(s.data()) === "design");
     }

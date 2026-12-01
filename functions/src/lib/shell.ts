@@ -22,6 +22,7 @@ import { PUBLIC_CACHE_SECONDS } from "../config";
 import { type DocAclData, type FolderAclData, earlierEnd, expiryMs, folderAccess, isFrozen, readAccess, visibilityOf } from "./acl";
 import { type DocHead, readBlocks } from "./head";
 import { escapeAttr, escapeText } from "./html";
+import type { DocId } from "./address";
 
 /* ------------------------------------------------------------------------ */
 /* The decision                                                              */
@@ -181,7 +182,7 @@ export const DEFAULT_CARD = Object.freeze({ path: "/brand/og-default.png", width
 
 export interface ImageContext {
   origin: string;
-  docId: string;
+  docId: DocId;
   versionId: string;
   entry: string;
   files: readonly string[];
@@ -252,7 +253,7 @@ export interface ShellPage {
 /** Everything the shell says about a document, from the decision and the document's own head. */
 export function composePage(input: {
   origin: string;
-  docId: string;
+  docId: DocId;
   requestedVersion: string | null;
   decision: DocumentDecision;
   /** The stored workspace title; the caller passes "Untitled" when the record has none. */

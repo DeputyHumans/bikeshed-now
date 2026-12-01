@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared owner access, visibility and folder management for HTTP and MCP (SPEC §13, §17, §19).
 
-import type { Firestore, DocumentData } from "firebase-admin/firestore";
+import type { Firestore, DocumentData, DocumentReference, DocumentSnapshot } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "crypto";
 import type { Principal } from "./auth";
@@ -16,6 +16,7 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { linkProofFor } from "./linkgrant";
 import { safeSegment } from "./http";
+import { resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
@@ -41,11 +42,21 @@ const stamp = () => FieldValue.serverTimestamp();
  * `trash` is the Trash's own question, also asked of a platform root in the
  * Trash, so a superadmin restores a root and what went with it (§4, §26).
  */
-export async function load(ctx: ManagementContext, kind: ResourceKind, id: string, ownerOnly = true, { unpublishedToo = false, trash = false } = {}) {
-  if (!id || !safeSegment(id)) bad("invalid or missing id");
-  const ref = ctx.db.collection(kind === "document" ? "docs" : "folders").doc(id);
-  const snap = await ref.get();
-  if (!snap.exists) throw new ManagementError(404, `no ${kind} with id "${id}"`);
+export async function load<K extends ResourceKind>(ctx: ManagementContext, kind: K, asked: string, ownerOnly = true, { unpublishedToo = false, trash = false } = {}) {
+  if (!asked || !safeSegment(asked)) bad("invalid or missing id");
+  // A document's id is the one `resolveDoc` found, and only that is used from
+  // here on; a folder's is its own.
+  let found: { id: string; ref: DocumentReference; snap: DocumentSnapshot } | null;
+  if (kind === "document") {
+    found = await resolveDoc(ctx.db, asked);
+  } else {
+    const folderRef = ctx.db.collection("folders").doc(asked);
+    const folderSnap = await folderRef.get();
+    found = folderSnap.exists ? { id: asked, ref: folderRef, snap: folderSnap } : null;
+  }
+  if (!found) throw new ManagementError(404, `no ${kind} with id "${asked}"`);
+  const { ref, snap } = found;
+  const id = found.id as K extends "document" ? DocId : string;
   const data = snap.data()!;
   const ownerOf = kind === "document"
     ? canManageSharing(data as DocAclData, ctx.caller.emailLower)
@@ -56,11 +67,11 @@ export async function load(ctx: ManagementContext, kind: ResourceKind, id: strin
   const reads = kind === "document"
     ? canRead(data as DocAclData, ctx.caller, await linkProofFor(ref, data as DocAclData, ctx.caller, null))
     : canReadFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower);
-  if (!owner && !reads) throw new ManagementError(404, `no ${kind} with id "${id}"`);
+  if (!owner && !reads) throw new ManagementError(404, `no ${kind} with id "${asked}"`);
   if (ownerOnly && !owner) throw new ManagementError(403, `only the owner can manage this ${kind}`);
   // Who may read a template's copy is decided when it is published, the first time (§26).
   if (kind === "document" && !unpublishedToo && isUnpublished(data as DocAclData)) throw new ManagementError(409, "this copy of a template is not published yet: publish it first, then share it");
-  return { ref, snap, data, maintainer };
+  return { id, ref, snap, data, maintainer };
 }
 
 function settings(kind: ResourceKind, id: string, data: DocumentData) {
@@ -77,8 +88,8 @@ function settings(kind: ResourceKind, id: string, data: DocumentData) {
 }
 
 /** Owner-only, complete management state; no document bytes are loaded. */
-export async function getAccess(ctx: ManagementContext, kind: ResourceKind, id: string) {
-  const { data } = await load(ctx, kind, id);
+export async function getAccess(ctx: ManagementContext, kind: ResourceKind, asked: string) {
+  const { id, data } = await load(ctx, kind, asked);
   const parent = kind === "document" ? data.folderId : data.parentId;
   const parentId = typeof parent === "string" ? parent : null;
   return {
@@ -116,8 +127,8 @@ async function refuseStrangersTeams(ctx: ManagementContext, data: DocumentData, 
   }
 }
 
-export async function setAccess(ctx: ManagementContext, kind: ResourceKind, id: string, body: unknown) {
-  const { ref, data } = await load(ctx, kind, id);
+export async function setAccess(ctx: ManagementContext, kind: ResourceKind, asked: string, body: unknown) {
+  const { id, ref, data } = await load(ctx, kind, asked);
   const parsed = parseAccessDelta(body);
   if ("error" in parsed) throw new ManagementError(400, parsed.error);
   const { delta } = parsed;
@@ -168,8 +179,8 @@ export async function setAccess(ctx: ManagementContext, kind: ResourceKind, id: 
 }
 
 /** Sparse patch: expiry omission never clears it, including on an expired document. */
-export async function setVisibility(ctx: ManagementContext, id: string, patch: Record<string, unknown>) {
-  const { ref, maintainer } = await load(ctx, "document", id);
+export async function setVisibility(ctx: ManagementContext, asked: string, patch: Record<string, unknown>) {
+  const { id, ref, maintainer } = await load(ctx, "document", asked);
   const fields = ["visibility", "publicEdit", "expiresAt"].filter(k => Object.hasOwn(patch, k));
   if (!fields.length) bad("provide visibility, publicEdit and/or expiresAt");
   if (Object.hasOwn(patch, "visibility") && (typeof patch.visibility !== "string" || !["private", "unlisted", "public"].includes(patch.visibility))) bad('visibility must be "private", "unlisted" or "public"');

@@ -32,6 +32,7 @@ import * as mime from "mime-types";
 import { MAX_MEDIA_FILE_BYTES, STAGING_TTL_MS } from "../config";
 import { isLeftOut, MAX_PATH_BYTES, safeBundleRelPath } from "./bundle";
 import { blobKey } from "./storage";
+import type { DocId } from "./address";
 import type { ListedFile } from "./hash";
 
 /** What may be staged: pictures, films and recordings. Never SVG, which is a document. */
@@ -91,7 +92,7 @@ export function checkSessionRequest(body: Record<string, unknown>): { path: stri
 export async function openSession(args: {
   bucket: StagingBucket;
   uid: string;
-  docId: string | null;
+  docId: DocId | null;
   path: string;
   size: number;
   origin: string | null;
@@ -126,7 +127,7 @@ export interface StagedFile extends ListedFile {
 export async function readStaged(args: {
   bucket: StagingBucket;
   uid: string;
-  docId: string | null;
+  docId: DocId | null;
   stagingIds: readonly string[];
   now?: number;
 }): Promise<{ files: StagedFile[] } | { error: string; staging: string }> {
@@ -172,7 +173,7 @@ export async function readStaged(args: {
 }
 
 /** Copy checked uploads into a document's stored files, once each, create-only. */
-export async function storeStaged(bucket: StagingBucket, docId: string, files: readonly StagedFile[]): Promise<void> {
+export async function storeStaged(bucket: StagingBucket, docId: DocId, files: readonly StagedFile[]): Promise<void> {
   const done = new Set<string>();
   for (const f of files) {
     if (done.has(f.sha256)) continue;

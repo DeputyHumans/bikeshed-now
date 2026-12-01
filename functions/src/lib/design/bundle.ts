@@ -8,6 +8,7 @@ import { inHand, type NextFile } from "../blobs";
 import type { ListedFile } from "../hash";
 import { compileBundle, type CompiledBundle } from "../publish";
 import { blobKey } from "../storage";
+import type { DocId } from "../address";
 import { resolveEntry, type ExtractedBundle } from "../bundle";
 import { AGENTS_SOURCE, compileDesign, DESIGN_DIR, DESIGN_SOURCE, VOICE_SOURCE, type CompiledDesign } from "./compile";
 import { EFFECTS_SOURCE } from "./effects";
@@ -53,7 +54,7 @@ export async function compileDesignBundle(input: {
   files: readonly NextFile[];
   fallbackTitle: string;
   /** The document whose stored files a revision's carried files name. */
-  docId?: string;
+  docId?: DocId;
   bucket?: ReadBlob;
 }): Promise<DesignBundle | { error: string; findings?: CompiledDesign["findings"] }> {
   const byRel = new Map<string, NextFile>();
@@ -69,7 +70,7 @@ export async function compileDesignBundle(input: {
   const given = new Map<string, Buffer | { size: number; sha256: string }>();
   const fetch = async (rel: string, f: ListedFile) => {
     bucket ??= admin.storage().bucket(bucketName()) as unknown as ReadBlob;
-    const [data] = await bucket.file(blobKey(input.docId as string, f.sha256)).download();
+    const [data] = await bucket.file(blobKey(input.docId as DocId, f.sha256)).download();
     given.set(rel, data);
   };
   for (const [rel, f] of byRel) {

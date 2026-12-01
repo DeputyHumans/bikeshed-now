@@ -8,6 +8,7 @@ import { DraftConflict, draftRevision, markdownDesign, readWorkingCopy, writeDra
 import { WriteAuthorityError } from "./writeAuthority";
 import { renderMarkdown } from "./markdown/render";
 import { editorsRefusal } from "./presence";
+import { asDocId } from "./address";
 import { changeSuggestion, type Author, type Refusal } from "./suggestions";
 
 /**
@@ -44,6 +45,7 @@ export async function acceptSuggestion(args: {
   actor: Actor;
 }): Promise<{ state: "accepted"; changed: boolean } | Refusal> {
   const { db, docRef, data, annId, caller, actor } = args;
+  const docId = asDocId(docRef.id);
   const versionId = String(data.currentVersion ?? "");
   const annSnap = await docRef.collection("versions").doc(versionId).collection("annotations").doc(annId).get();
   const ann = annSnap.data() as
@@ -62,7 +64,7 @@ export async function acceptSuggestion(args: {
   };
   const replacement = String(ann.suggestion.replacement ?? "");
 
-  const editors = await editorsRefusal(docRef.id, "accepted");
+  const editors = await editorsRefusal(docId, "accepted");
   if ("refusal" in editors) return editors.refusal;
 
   let draftData = data;
@@ -84,7 +86,7 @@ export async function acceptSuggestion(args: {
   let made =
     working.format === "html"
       ? applyToHtml(working.html, anchor, replacement)
-      : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docRef.id, working!.version) }).html);
+      : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docId, working!.version) }).html);
   if (made.state === "refused") return { status: 409, error: REFUSALS[made.reason], refused: made.reason };
 
   const change = (op: "claim" | "release" | "accept") =>
@@ -122,7 +124,7 @@ export async function acceptSuggestion(args: {
         if (!working) throw new DraftConflict({ error: "The draft changed. Retry accepting this suggestion.", draftChanged: true });
         made = working.format === "html"
           ? applyToHtml(working.html, anchor, replacement)
-          : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docRef.id, working!.version) }).html);
+          : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docId, working!.version) }).html);
         if (made.state === "refused") {
           await change("release");
           return { status: 409, error: REFUSALS[made.reason], refused: made.reason };

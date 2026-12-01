@@ -32,6 +32,7 @@ import { locateQuote } from "../../lib/quote";
 import { setThreadResolved } from "../../lib/threads";
 import { changeSuggestion, type DecisionOp } from "../../lib/suggestions";
 import { safeSegment } from "../../lib/http";
+import { asDocId, docRef as docRefOf, resolveDoc, type DocId } from "../../lib/address";
 
 type Db = admin.firestore.Firestore;
 
@@ -155,8 +156,8 @@ export function folderPath(
  * after a write, so what the agent tells a person is what the server did
  * rather than what the agent read a minute earlier.
  */
-export async function whereAndWho(ctx: ToolContext, docId: string) {
-  const snap = await ctx.db.collection("docs").doc(docId).get();
+export async function whereAndWho(ctx: ToolContext, docId: DocId) {
+  const snap = await docRefOf(ctx.db, docId).get();
   const data = (snap.data() ?? {}) as DocAclData & Record<string, unknown>;
   const folderId = typeof data.folderId === "string" ? data.folderId : null;
   const [paths, access] = await Promise.all([
@@ -202,7 +203,7 @@ export async function startingCursor(
 ): Promise<string> {
   const cursor = encodeCursor(await headCursor(docRef));
   if (ctx.caller.tokenId) {
-    await saveCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, docRef.id, cursor, { onlyIfNone: save === "ifNone" });
+    await saveCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, asDocId(docRef.id), cursor, { onlyIfNone: save === "ifNone" });
   }
   return cursor;
 }
@@ -233,11 +234,14 @@ export const READ_KEY_DESCRIPTION =
  * Load a document the caller may read, or fail exactly as for an id that does
  * not exist. `k` is an unlisted document's key; a caller whose account already
  * holds a link grant needs none (SPEC §17).
+ *
+ * `slug` is what the agent sent, found by `resolveDoc`; a refusal names it as
+ * sent, and everything after uses the `id` and `ref` this returns.
  */
 export async function loadDoc(ctx: ToolContext, slug: string, k: string | null = null) {
-  const ref = ctx.db.collection("docs").doc(slug);
-  const snap = await ref.get();
-  if (!snap.exists) throw new Error(`no document with id "${slug}"`);
+  const found = await resolveDoc(ctx.db, slug);
+  if (!found) throw new Error(`no document with id "${slug}"`);
+  const { id, ref, snap } = found;
   const data = snap.data() as DocAclData & Record<string, unknown>;
   const proof = await linkProofFor(ref, data, ctx.caller, k);
   if (!canRead(data, ctx.caller, proof)) {
@@ -254,7 +258,7 @@ export async function loadDoc(ctx: ToolContext, slug: string, k: string | null =
   if (isFrozen(data, Date.now()) && !canManageSharing(data, ctx.caller.emailLower)) {
     throw new Error(`no document with id "${slug}"`);
   }
-  return { ref, snap, data, proof };
+  return { id, ref, snap, data, proof };
 }
 
 /**
@@ -263,9 +267,9 @@ export async function loadDoc(ctx: ToolContext, slug: string, k: string | null =
  * how, so the tool can say the reader may do nothing else.
  */
 export async function loadDocForRead(ctx: ToolContext, slug: string, k: string | null = null) {
-  const ref = ctx.db.collection("docs").doc(slug);
-  const snap = await ref.get();
-  if (!snap.exists) throw new Error(`no document with id "${slug}"`);
+  const found = await resolveDoc(ctx.db, slug);
+  if (!found) throw new Error(`no document with id "${slug}"`);
+  const { id, ref, snap } = found;
   const data = snap.data() as DocAclData & Record<string, unknown>;
   const proof = await linkProofFor(ref, data, ctx.caller, k);
   const access = await loadReadAccess(ctx.db, data, ctx.caller, proof);
@@ -273,7 +277,7 @@ export async function loadDocForRead(ctx: ToolContext, slug: string, k: string |
   if (isFrozen(data, Date.now()) && !canManageSharing(data, ctx.caller.emailLower)) {
     throw new Error(`no document with id "${slug}"`);
   }
-  return { ref, snap, data, proof, viaFolder: isFolderBasis(access.basis), basis: access.basis };
+  return { id, ref, snap, data, proof, viaFolder: isFolderBasis(access.basis), basis: access.basis };
 }
 
 /**
@@ -294,7 +298,7 @@ export async function locateInCurrentVersion(
   const entry = String(vSnap.data()?.entry ?? "index.html");
   let html = "";
   try {
-    const key = versionObjectKey(ref.id, versionId, vSnap.data() ?? {}, entry);
+    const key = versionObjectKey(asDocId(ref.id), versionId, vSnap.data() ?? {}, entry);
     if (!key) throw new Error("the version lists no entry");
     const [bytes] = await admin.storage().bucket(bucketName()).file(key).download();
     html = bytes.toString("utf8");

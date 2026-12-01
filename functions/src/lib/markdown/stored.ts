@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { safeSegment } from "../http";
+import type { DocId } from "../address";
 import { budgetedReading, oneAtATime } from "./budget";
 import { type LeftOut, type Reading, type ReadingContext } from "./reading";
 
@@ -93,7 +94,7 @@ export const RULES = rulesFingerprint();
 const CONTENT_HASH = /^[0-9a-f]{64}$/;
 
 /** Everything kept for one version's readings. Outside the version's own prefix, for the reason thumbnails are. */
-export function readingsPrefix(docId: string, versionId: string): string {
+export function readingsPrefix(docId: DocId, versionId: string): string {
   return `docs/${docId}/readings/${versionId}/`;
 }
 

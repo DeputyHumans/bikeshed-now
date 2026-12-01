@@ -2,6 +2,7 @@
 // A document's instructions for agents: its AGENTS.md, read ahead of its content (SPEC §26).
 
 import { isStoredLayout, versionObjectKey, type StoredVersionFields } from "./storage";
+import type { DocId } from "./address";
 
 export const AGENTS_FILE = "AGENTS.md";
 
@@ -43,7 +44,7 @@ interface Download {
  * without its rules.
  */
 export async function readInstructions(
-  docId: string,
+  docId: DocId,
   versionId: string,
   record: StoredVersionFields,
   bucket: Download,

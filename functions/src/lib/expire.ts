@@ -8,6 +8,7 @@ import { eventRecord, SYSTEM } from "./events";
 import { membershipOf, recomputeSubtree } from "./folders";
 import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
+import { asDocId, docRef, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 
@@ -43,8 +44,8 @@ type Db = admin.firestore.Firestore;
 export type ExpiryOutcome = "expired" | "trashed" | "skipped";
 
 /** Make one document private because its date has passed, as of `now`. */
-export async function expireDocument(db: Db, id: string, now = Date.now()): Promise<ExpiryOutcome> {
-  const ref = db.collection("docs").doc(id);
+export async function expireDocument(db: Db, id: DocId, now = Date.now()): Promise<ExpiryOutcome> {
+  const ref = docRef(db, id);
   const first = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const raw = snap.data();
@@ -158,7 +159,7 @@ export async function expireDue(db: Db, now = Date.now(), deadline = now + RUN_B
   const report: ExpiryReport = { documents: 0, folders: 0, trashed: 0, skipped: 0, more: false };
   const cutoff = Timestamp.fromMillis(now);
   const kinds = [
-    ["docs", "documents", (id: string) => expireDocument(db, id, now)],
+    ["docs", "documents", (id: string) => expireDocument(db, asDocId(id), now)],
     ["folders", "folders", (id: string) => expireFolder(db, id, now)],
   ] as const;
   for (const [collection, counter, expire] of kinds) {

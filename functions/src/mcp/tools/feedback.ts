@@ -207,21 +207,21 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       },
     },
     async run(ctx, args) {
-      const { ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
+      const { id, ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
       const since = str(args, "since");
-      const start: Cursor = { docId: ref.id, at: null, id: null };
+      const start: Cursor = { docId: id, at: null, id: null };
       let from: Cursor;
       let resumedFrom: "start" | undefined;
       if (since === "all") {
         from = start;
       } else if (since === "last") {
-        const saved = ctx.caller.tokenId ? await readSavedCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, ref.id) : null;
-        const decoded = saved ? decodeCursor(saved, ref.id) : null;
+        const saved = ctx.caller.tokenId ? await readSavedCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, id) : null;
+        const decoded = saved ? decodeCursor(saved, id) : null;
         // Nothing saved: answer from the start, and say so. Too much, never too little.
         if (!decoded || "error" in decoded) resumedFrom = "start";
         from = decoded && !("error" in decoded) ? decoded : start;
       } else {
-        const decoded = decodeCursor(since, ref.id);
+        const decoded = decodeCursor(since, id);
         if ("error" in decoded) {
           throw new Error(`since: ${decoded.error}. Pass a cursor from an earlier result, "last" or "all"`);
         }
@@ -234,7 +234,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       // The position after the last event READ, whoever may see it, so a page
       // of events this caller may not see still moves them past it.
       const last = page[page.length - 1];
-      const cursor = encodeCursor(last ? { docId: ref.id, at: last.data().at, id: last.id } : from);
+      const cursor = encodeCursor(last ? { docId: id, at: last.data().at, id: last.id } : from);
 
       const editor = isDocEditor(data, ctx.caller.uid, ctx.caller.emailLower);
       const owner = canManageSharing(data, ctx.caller.emailLower);
@@ -247,7 +247,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
 
       const current = String(data.currentVersion ?? "");
       const read = docReader(ctx.db);
-      const threadPath = (version: string, threadId: string) => `docs/${ref.id}/versions/${version}/annotations/${threadId}`;
+      const threadPath = (version: string, threadId: string) => `docs/${id}/versions/${version}/annotations/${threadId}`;
       const events = await describeEvents(ctx.db, ref, ctx.caller, visible, read);
 
       // Threads in this page a person is waiting on, which this caller can
@@ -290,10 +290,10 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
         canDecide: isDocApprover(data, ctx.caller.uid, ctx.caller.emailLower) && !isFrozen(data, Date.now()),
       };
 
-      if (ctx.caller.tokenId) await saveCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, ref.id, cursor);
+      if (ctx.caller.tokenId) await saveCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, id, cursor);
       return {
-        id: ref.id,
-        ...withReaderAddress({}, ref.id),
+        id,
+        ...withReaderAddress({}, id),
         cursor,
         more,
         // There is no rate limiter, by decision; this is how often to ask.

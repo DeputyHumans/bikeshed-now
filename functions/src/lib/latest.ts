@@ -9,6 +9,7 @@ import { WORDS_SCAN_CHARS, countWords } from "./head";
 import { safeRelPath } from "./http";
 import { originOf } from "./versions";
 import { versionObjectKey } from "./storage";
+import { docRef as docRefOf, type DocId } from "./address";
 import { readSwatch, type DesignSwatch } from "./design/vocabulary";
 
 type Db = admin.firestore.Firestore;
@@ -113,7 +114,7 @@ export function summaryOf(data: Data): { at: Timestamp | null; words: number | n
  * null when it cannot be read. A ranged read, since an entry may be as large
  * as a bundle and only its first WORDS_SCAN_CHARS are counted.
  */
-async function countEntryWords(docId: string, versionId: string, v: Data): Promise<number | null> {
+async function countEntryWords(docId: DocId, versionId: string, v: Data): Promise<number | null> {
   const entry = safeRelPath(typeof v.entry === "string" ? v.entry : "index.html");
   if (!entry) return null;
   const key = versionObjectKey(docId, versionId, v, entry);
@@ -138,8 +139,8 @@ async function countEntryWords(docId: string, versionId: string, v: Data): Promi
  * Returns the document as it was read when the summary moved, so the caller
  * can bring its public mirror in line, and null when nothing moved.
  */
-export async function refreshLatest(db: Db, docId: string, versionId: string, after: Data | undefined): Promise<Data | null> {
-  const docRef = db.collection("docs").doc(docId);
+export async function refreshLatest(db: Db, docId: DocId, versionId: string, after: Data | undefined): Promise<Data | null> {
+  const docRef = docRefOf(db, docId);
   let version = after;
   if (version && typeof version.words !== "number") {
     const words = await countEntryWords(docId, versionId, version);

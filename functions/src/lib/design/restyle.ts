@@ -27,6 +27,7 @@ import {
 } from "./apply";
 import { copyFilesInto, type ForkBucket } from "../fork";
 import { isUnpublished, UNPUBLISHED_WRITE } from "../acl";
+import { asDocId } from "../address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -121,6 +122,7 @@ export async function restyleDocument(args: {
   bucket?: ForkBucket & { file(name: string): { download(): Promise<[Buffer, ...unknown[]]> } };
 }): Promise<RestyleResult> {
   const { db, docRef, baseVersion } = args;
+  const docId = asDocId(docRef.id);
   const bucket = (args.bucket ?? contentBucket()) as unknown as ForkBucket & { file(name: string): { download(): Promise<[Buffer, ...unknown[]]> } };
   const data = (await docRef.get()).data() ?? {};
   if (kindOf(data) === "design") return { status: 409, error: "a design system is always shown in itself, so it wears no other design" };
@@ -133,7 +135,7 @@ export async function restyleDocument(args: {
   const held = await openThreadsRefusal(docRef, baseVersion);
   if (held) return { status: 409, ...held, error: `restyling waits for the review: ${held.error}` };
 
-  const files: NextFile[] = await baseFilesOf(docRef.id, baseVersion, v);
+  const files: NextFile[] = await baseFilesOf(docId, baseVersion, v);
   const format = v.format === "markdown" ? "markdown" : "html";
   const sourceEntry = typeof v.sourceEntry === "string" ? v.sourceEntry : undefined;
   // The page's text, the one file a restyle reads: to check an HTML page links the
@@ -142,7 +144,7 @@ export async function restyleDocument(args: {
   const withPage = await Promise.all(
     files.map(async (f) => {
       if (f.rel !== pageRel || inHand(f)) return f;
-      const [data] = await bucket.file(blobKey(docRef.id, f.sha256)).download();
+      const [data] = await bucket.file(blobKey(docId, f.sha256)).download();
       return { rel: f.rel, data };
     }),
   );
@@ -166,13 +168,13 @@ export async function restyleDocument(args: {
   }
 
   const heldShas = new Set(files.map((f) => (inHand(f) ? "" : f.sha256)).filter(Boolean));
-  const copies = design ? await copyFilesInto(docRef.id, design.files, bucket, heldShas) : null;
+  const copies = design ? await copyFilesInto(docId, design.files, bucket, heldShas) : null;
   const markdown = format === "markdown" ? withPage.find((f) => f.rel === pageRel && inHand(f)) : undefined;
   const dressed = dressBundle(base, copies, { markdown: markdown && inHand(markdown) ? markdown.data.toString("utf8") : undefined, title: base.title });
   // Carried files stay carried: only what changed is in hand when the version is minted.
   const compiled: CompiledBundle = { ...dressed, files: dressed.files.map((f) => (f.rel === pageRel && inHand(f) ? listedOf(files, f.rel) ?? f : f)) };
 
-  const before = (await readBinding(db, docRef.id))?.design;
+  const before = (await readBinding(db, docId))?.design;
   const note =
     args.note ??
     (design ? (before?.id === design.id ? `Restyled with ${design.title} ${design.version}` : `Design: ${design.title} ${design.version}`) : "Design removed");
@@ -189,7 +191,7 @@ export async function restyleDocument(args: {
   });
   if (!("versionId" in committed)) return committed;
   const binding = design ? bindingOf(design, "chosen") : null;
-  if (!committed.deduped) await writeBinding(db, docRef.id, binding);
+  if (!committed.deduped) await writeBinding(db, docId, binding);
   // Applied, even when it was worn already: the person chose it (§25).
   if (binding) await rememberDesign(db, args.caller.uid, binding.id);
   return { ...committed, design: binding };

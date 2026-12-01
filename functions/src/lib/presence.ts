@@ -3,6 +3,7 @@
 
 import * as admin from "firebase-admin";
 import { expiryMs, opensEditingToAnyAccount } from "./acl";
+import { docRef, type DocId } from "./address";
 
 /**
  * Why this exists
@@ -84,7 +85,7 @@ function database(): admin.database.Database | null {
 export const OPEN_EDIT_KEY = "*";
 
 export async function syncPresenceAccess(
-  docId: string,
+  docId: DocId,
   members: readonly string[],
   editorMembers: readonly string[] = [],
   publicEdit = false,
@@ -96,7 +97,7 @@ export async function syncPresenceAccess(
   // its member arrays before a concurrent revocation completed.
   void members; void editorMembers; void publicEdit;
   try {
-    const snap = await admin.firestore().collection("docs").doc(docId).get();
+    const snap = await docRef(admin.firestore(), docId).get();
     if (!snap.exists || !snap.updateTime) return;
     const data = snap.data() || {};
     const revision = `${String(snap.updateTime.seconds).padStart(12, "0")}:${String(snap.updateTime.nanoseconds).padStart(9, "0")}`;
@@ -128,7 +129,7 @@ export async function syncPresenceAccess(
 }
 
 /** Drop the mirror and any live presence for a document. */
-export async function clearPresence(docId: string): Promise<void> {
+export async function clearPresence(docId: DocId): Promise<void> {
   const db = database();
   if (!db) return;
   try {
@@ -156,7 +157,7 @@ export async function clearPresence(docId: string): Promise<void> {
  * why a draft written under a log nobody is using must clear the log too. It
  * carries live collaboration and nothing durable, so it may be dropped.
  */
-export async function liveEditing(docId: string): Promise<{ editors: number; log: boolean; liveEpoch: string } | null> {
+export async function liveEditing(docId: DocId): Promise<{ editors: number; log: boolean; liveEpoch: string } | null> {
   let db: admin.database.Database;
   try {
     db = admin.database();
@@ -178,7 +179,7 @@ export async function liveEditing(docId: string): Promise<{ editors: number; log
 }
 
 /** Drop a document's live editing log, as the app does when a draft is published. */
-export async function clearEditLog(docId: string, retiredEpoch: string): Promise<void> {
+export async function clearEditLog(docId: DocId, retiredEpoch: string): Promise<void> {
   let db: admin.database.Database;
   try {
     db = admin.database();
@@ -208,7 +209,7 @@ export type EditingRefusal = { status: 409; error: string; editors?: number };
  * because "nobody is here" is the answer that loses somebody's typing.
  */
 export async function editorsRefusal(
-  docId: string,
+  docId: DocId,
   doing: string,
 ): Promise<{ refusal: EditingRefusal } | { log: boolean; liveEpoch: string }> {
   let live: Awaited<ReturnType<typeof liveEditing>>;

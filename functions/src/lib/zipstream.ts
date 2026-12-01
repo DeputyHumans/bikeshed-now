@@ -23,6 +23,7 @@
 import { crc32 } from "node:zlib";
 import { once } from "node:events";
 import type { Writable } from "node:stream";
+import type { DocId } from "./address";
 
 const LOCAL = 0x04034b50;
 const CENTRAL = 0x02014b50;
@@ -128,7 +129,7 @@ export async function writeStoredZip(out: Writable, sources: readonly ZipSource[
 }
 
 /** Where a version's large download is kept, by its bytes. */
-export function downloadKey(docId: string, contentHash: string): string {
+export function downloadKey(docId: DocId, contentHash: string): string {
   if (!/^[A-Za-z0-9_-]+$/.test(docId) || !/^[0-9a-f]{64}$/.test(contentHash)) throw new Error("invalid download");
   return `downloads/${docId}/${contentHash}.zip`;
 }

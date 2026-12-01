@@ -5,6 +5,7 @@ import * as admin from "firebase-admin";
 import { earlierEnd, expiryMs, folderAccess, ownerAlone, visibilityOf, type DocAclData, type ReadAccess } from "./acl";
 import { summaryOf } from "./latest";
 import { folderOfDoc } from "./reach";
+import { docRef as docRefOf, publicRef as publicRefOf, type DocId } from "./address";
 import { resolveMarking, type Marking } from "./marking";
 
 type Db = admin.firestore.Firestore;
@@ -267,9 +268,9 @@ export async function readerProjection(
  * its folder's reach: write the projection, or delete it. Idempotent, and safe
  * to call after any write to the document.
  */
-export async function syncPublicProjection(db: Db, docId: string): Promise<void> {
-  const docRef = db.collection("docs").doc(docId);
-  const publicRef = db.collection("public").doc(docId);
+export async function syncPublicProjection(db: Db, docId: DocId): Promise<void> {
+  const docRef = docRefOf(db, docId);
+  const publicRef = publicRefOf(db, docId);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(docRef);
     const data = snap.data() || {};

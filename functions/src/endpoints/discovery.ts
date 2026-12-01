@@ -53,6 +53,7 @@ import {
 } from "../lib/http";
 import { db, bucket, PLAIN, READS_PAGES, WARM } from "./runtime";
 import { contentTypeOf, readGate, setContentCache } from "./content";
+import { resolveDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Public discovery
@@ -222,38 +223,40 @@ async function serveEmbed(
     if (isHead) res.end();
     else res.send(body);
   };
-  const refuse = (docId: string | null): void => {
+  // The refusal names what was asked, never what it reached: it must read the
+  // same for a document and for nothing at all.
+  const refuse = (asked: string | null): void => {
     noStore(res);
-    send(404, renderEmbedRefusal(template, docId));
+    send(404, renderEmbedRefusal(template, asked));
   };
 
   if (segments.length < 1 || segments.length > 2 || !segments.every(safeSegment)) {
     refuse(null);
     return;
   }
-  const [docId] = segments;
+  const [asked] = segments;
   const pinned = segments.length === 2 ? segments[1] : null;
   const k = strParam(req, "k");
 
   try {
-    const docSnap = await db().collection("docs").doc(docId).get();
-    const doc = docSnap.exists ? (docSnap.data() as ShellDoc) : null;
+    const found = await resolveDoc(db(), asked);
+    const doc = found ? (found.snap.data() as ShellDoc) : null;
     // The folder is read only when the document's own level has said no.
     const folder = doc && readBasis(doc, null, { k }) === null ? await folderOfDoc(db(), doc) : null;
     const decision = decideShell({ doc, folder, k, versionId: pinned, now: Date.now() });
-    if (decision.kind === "generic") {
-      refuse(docId);
+    if (decision.kind === "generic" || !found) {
+      refuse(asked);
       return;
     }
-    const versionSnap = await docSnap.ref.collection("versions").doc(decision.versionId).get();
+    const versionSnap = await found.ref.collection("versions").doc(decision.versionId).get();
     const data = versionSnap.exists ? versionSnap.data() || {} : null;
     const entry = data === null ? null : safeRelPath(String(data.entry ?? "index.html"));
     if (data === null || entry === null) {
-      refuse(docId);
+      refuse(asked);
       return;
     }
     const page = embedPage({
-      docId,
+      docId: found.id,
       requestedVersion: pinned,
       decision,
       entry,
@@ -268,7 +271,7 @@ async function serveEmbed(
   } catch (err) {
     // A code or a name only: a Firestore message can name the document path.
     console.warn("docShell: embed refused on error", (err as { code?: unknown })?.code ?? (err as Error)?.name);
-    refuse(docId);
+    refuse(asked);
   }
 }
 
@@ -328,19 +331,19 @@ export const docShell = onRequest(WARM, async (req, res) => {
     serveGeneric();
     return;
   }
-  const [docId] = segments;
   const pinned = segments.length === 2 ? segments[1] : null;
   const k = strParam(req, "k");
 
-  const docSnap = await db().collection("docs").doc(docId).get();
-  const doc = docSnap.exists ? (docSnap.data() as ShellDoc) : null;
+  const found = await resolveDoc(db(), segments[0]);
+  const doc = found ? (found.snap.data() as ShellDoc) : null;
   // The folder is read only when the document's own level has said no.
   const folder = doc && readBasis(doc, null, { k }) === null ? await folderOfDoc(db(), doc) : null;
   const decision = decideShell({ doc, folder, k, versionId: pinned, now: Date.now() });
-  if (decision.kind === "generic") {
+  if (decision.kind === "generic" || !found) {
     serveGeneric();
     return;
   }
+  const { id: docId, ref: docRef } = found;
 
   // Which step the catch is reporting on. A code or name alone cannot tell
   // this repo's own throws apart — a template missing its `</head>` and a
@@ -348,7 +351,7 @@ export const docShell = onRequest(WARM, async (req, res) => {
   // object path, so the step is logged instead.
   let stage = "version";
   try {
-    const versionSnap = await docSnap.ref.collection("versions").doc(decision.versionId).get();
+    const versionSnap = await docRef.collection("versions").doc(decision.versionId).get();
     if (!versionSnap.exists) {
       serveGeneric();
       return;
@@ -440,16 +443,17 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
     res.status(404).end();
     return;
   }
-  const [docId, pinnedRaw] = [...segments.slice(0, -1), last.slice(0, -3)];
+  const [asked, pinnedRaw] = [...segments.slice(0, -1), last.slice(0, -3)];
   const pinned = segments.length === 2 ? pinnedRaw : null;
 
   const caller = await resolveCaller(req);
   const k = strParam(req, "k") || null;
-  const gate = await readGate(caller, docId, k);
+  const gate = await readGate(caller, await resolveDoc(db(), asked), k);
   if (!gate) {
     res.status(404).end();
     return;
   }
+  const docId = gate.id;
 
   try {
     const versionId = pinned ?? String((gate.docData as { currentVersion?: unknown }).currentVersion ?? "");

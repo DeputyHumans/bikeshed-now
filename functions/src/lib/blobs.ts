@@ -32,6 +32,7 @@ import {
   type ListedFile,
 } from "./hash";
 import { blobKey, isStoredLayout, storedFiles, versionStoragePrefix, type StoredVersionFields } from "./storage";
+import type { DocId } from "./address";
 
 /** A file going into a new version: bytes in hand, or a stored file carried by its entry. */
 export type NextFile = { rel: string; data: Buffer } | ListedFile;
@@ -93,7 +94,7 @@ function isPreconditionFailure(e: unknown): boolean {
  * by their entry are already stored. Returns how many objects were written.
  */
 export async function storeFiles(
-  docId: string,
+  docId: DocId,
   files: readonly NextFile[],
   bucket: StoreBucket = defaultBucket(),
   /** Hashes the document already stores, as the head version names them: not sent again. */
@@ -134,7 +135,7 @@ export interface ReadBucket {
  * after which this document is never read this way again.
  */
 export async function baseFilesOf(
-  docId: string,
+  docId: DocId,
   versionId: string,
   record: StoredVersionFields,
   bucket: ReadBucket = admin.storage().bucket(bucketName()) as unknown as ReadBucket,
@@ -189,7 +190,7 @@ export function changesFrom(base: readonly ListedFile[] | null, next: readonly L
 }
 
 /** The list a head records, when it records one; a prefix head's is not known without reading. */
-export function headListing(docId: string, record: StoredVersionFields | undefined): ListedFile[] | null {
+export function headListing(docId: DocId, record: StoredVersionFields | undefined): ListedFile[] | null {
   if (!record || !isStoredLayout(record)) return null;
   return storedFiles(docId, record).map((f) => ({ rel: f.rel, size: f.size ?? 0, sha256: f.sha256 ?? "" }));
 }

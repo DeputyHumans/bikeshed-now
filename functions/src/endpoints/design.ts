@@ -19,6 +19,7 @@ import { openThreadsRefusal } from "../lib/draft";
 import { versionObjectKey } from "../lib/storage";
 import { badRequest, jsonBody, safeSegment } from "../lib/http";
 import { bucket, db, refusal } from "./runtime";
+import { docRef, resolveDoc, type DocId } from "../lib/address";
 
 type Body = Record<string, unknown> | null;
 
@@ -40,17 +41,17 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
     return;
   }
 
-  const docId = typeof body?.docId === "string" ? body.docId : "";
-  if (!safeSegment(docId)) {
+  const asked = typeof body?.docId === "string" ? body.docId : "";
+  if (!safeSegment(asked)) {
     badRequest(res, "docId is required");
     return;
   }
-  const ref = db().collection("docs").doc(docId);
-  const snap = await ref.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, ref, snap } = found;
   const data = snap.data() as DocAclData & Record<string, unknown>;
   const k = typeof body?.k === "string" ? body.k : null;
   const proof = await linkProofFor(ref, data, caller, k);
@@ -68,7 +69,7 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
       const now = await readDesign(db(), caller, binding.design.id);
       out.design = "status" in now
         ? { ...binding.design, available: false }
-        : { ...binding.design, available: true, current: now.version, outOfDate: now.version !== binding.design.version, ...(await latestNote(binding.design.id, now.version)) };
+        : { ...binding.design, available: true, current: now.version, outOfDate: now.version !== binding.design.version, ...(await latestNote(now.id, now.version)) };
     }
     if (owner && binding?.template) out.template = binding.template;
     res.status(200).json(out);
@@ -270,7 +271,7 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
 }
 
 /** The note on a design's current version, for the out-of-date chip: "Acme design updated: <note>". */
-async function latestNote(designId: string, version: string): Promise<{ note?: string }> {
-  const v = (await db().collection("docs").doc(designId).collection("versions").doc(version).get()).data();
+async function latestNote(designId: DocId, version: string): Promise<{ note?: string }> {
+  const v = (await docRef(db(), designId).collection("versions").doc(version).get()).data();
   return typeof v?.note === "string" && v.note ? { note: v.note } : {};
 }

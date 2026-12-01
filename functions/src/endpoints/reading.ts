@@ -19,6 +19,7 @@ import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../li
 import { readerProjection } from "../lib/publicdoc";
 import { badRequest, jsonBody, noStore, rejectMethod, safeSegment, strParam } from "../lib/http";
 import { db, now, PLAIN } from "./runtime";
+import { resolveDoc, resolveDocWith } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Reading statistics
@@ -38,16 +39,16 @@ async function serveActivity(req: Request, res: import("express").Response): Pro
   if (rejectMethod(req, res, ["GET"])) return;
   const caller = await resolveCaller(req);
   if (!caller) { res.status(401).end(); return; }
-  const docId = strParam(req, "docId");
-  if (!docId || !safeSegment(docId)) { badRequest(res, "invalid or missing docId"); return; }
+  const asked = strParam(req, "docId");
+  if (!asked || !safeSegment(asked)) { badRequest(res, "invalid or missing docId"); return; }
   const cursor = decodeFeedCursor(strParam(req, "before"));
   if ("error" in cursor) { badRequest(res, cursor.error); return; }
 
-  const docRef = db().collection("docs").doc(docId);
-  const data = (await docRef.get()).data();
-  if (!data || !canRead(data, caller) || frozenForReader(data, caller)) { res.status(404).end(); return; }
+  const found = await resolveDoc(db(), asked);
+  const data = found?.snap.data();
+  if (!found || !data || !canRead(data, caller) || frozenForReader(data, caller)) { res.status(404).end(); return; }
   if (!isDocEditor(data, caller.uid, caller.emailLower)) { res.status(403).end(); return; }
-  res.status(200).json(await activityPage(db(), docRef, data, caller, cursor));
+  res.status(200).json(await activityPage(db(), found.ref, data, caller, cursor));
 }
 
 /** A client-supplied sessionId becomes a document id, so it is opaque and bounded. */
@@ -94,10 +95,10 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
     k?: unknown;
     surface?: unknown;
   } | null;
-  const docId = typeof body?.docId === "string" ? body.docId : "";
+  const asked = typeof body?.docId === "string" ? body.docId : "";
   const versionId = typeof body?.versionId === "string" ? body.versionId : "";
   const sessionId = typeof body?.sessionId === "string" ? body.sessionId : "";
-  if (!docId || !safeSegment(docId)) {
+  if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
     return;
   }
@@ -117,12 +118,12 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
   }
   const embedded = body?.surface === "embed";
 
-  const docRef = db().collection("docs").doc(docId);
-  const docSnap = await docRef.get();
-  if (!docSnap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { ref: docRef, snap: docSnap } = found;
   const docData = docSnap.data() as DocAclData;
   // The same proof the content took: a view of an unlisted document without its
   // key is a view of nothing, and answering otherwise would confirm the id.
@@ -283,22 +284,23 @@ export const unlockDoc = onRequest(PLAIN, async (req, res) => {
     res.status(200).json("open" in listing ? listing.open : { ...listing.ended, expired: true });
     return;
   }
-  const docId = typeof body?.docId === "string" ? body.docId : "";
-  if (!docId || !safeSegment(docId)) {
+  const asked = typeof body?.docId === "string" ? body.docId : "";
+  if (!asked || !safeSegment(asked)) {
     badRequest(res, "invalid or missing docId");
     return;
   }
 
   // The grant is read in the same round trip whether or not the document
   // exists, so how long the answer takes does not say which it was.
-  const docRef = db().collection("docs").doc(docId);
-  const [docSnap, grantSnap] = caller
-    ? await db().getAll(docRef, linkGrantRef(docRef, caller.uid))
-    : [await docRef.get(), null];
-  if (!docSnap.exists) {
+  const found = caller
+    ? await resolveDocWith(db(), asked, (ref) => linkGrantRef(ref, caller.uid))
+    : await resolveDoc(db(), asked).then((doc) => (doc ? { doc, beside: null } : null));
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { ref: docRef, snap: docSnap } = found.doc;
+  const grantSnap = found.beside;
   const data = docSnap.data() as DocAclData & Record<string, unknown>;
   // In the Trash: the absent id's 404 for every key and grant, and no new
   // grant. Its owner reads it as a member, never through here (SPEC §4).

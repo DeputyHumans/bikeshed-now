@@ -17,6 +17,7 @@
 import { escapeAttr, escapeText } from "./html";
 import { safeSegment } from "./http";
 import type { DocumentDecision } from "./shell";
+import type { DocId } from "./address";
 
 /** Where Hosting serves the built template. */
 export const EMBED_TEMPLATE_PATH = "/embed.html";
@@ -68,7 +69,7 @@ export function isEmbedPath(path: string): boolean {
 }
 
 export interface EmbedPage {
-  docId: string;
+  docId: DocId;
   versionId: string;
   /** The version the address pinned, or null when it asked for the current one. */
   requestedVersion: string | null;
@@ -82,7 +83,7 @@ export interface EmbedPage {
 
 /** What the page says, from the decision. */
 export function embedPage(input: {
-  docId: string;
+  docId: DocId;
   requestedVersion: string | null;
   decision: DocumentDecision;
   entry: string;

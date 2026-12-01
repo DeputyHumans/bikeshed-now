@@ -80,8 +80,8 @@ async function placeFor(db: Db, read: Parameters<Change>[1], folderId: unknown):
 }
 
 /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
-export async function trashDocument(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string }> {
-  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true, trash: true });
+export async function trashDocument(ctx: ManagementContext, asked: string): Promise<{ id: string; batch: string }> {
+  const { id, ref, data, maintainer } = await load(ctx, "document", asked, false, { unpublishedToo: true, trash: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a document to the Trash");
   }
@@ -99,8 +99,8 @@ export async function trashDocument(ctx: ManagementContext, id: string): Promise
 }
 
 /** The document's owner brings it back, into its folder while that folder is still there. */
-export async function restoreDocument(ctx: ManagementContext, id: string): Promise<{ id: string; folderId: string | null }> {
-  const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true, trash: true });
+export async function restoreDocument(ctx: ManagementContext, asked: string): Promise<{ id: string; folderId: string | null }> {
+  const { id, ref, data, maintainer } = await load(ctx, "document", asked, false, { unpublishedToo: true, trash: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can restore a document");
   }

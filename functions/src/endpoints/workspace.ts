@@ -66,6 +66,7 @@ import {
 } from "../lib/http";
 import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
 import { managementFailure, MOVE_IS_SHARING } from "./sharing";
+import { docRef as docRefOf, resolveDoc, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Workspace: upload, folders, organize, fork
@@ -118,19 +119,19 @@ export const manageSuggestion = onRequest(PLAIN, async (req, res) => {
     badRequest(res, "op must be create, revise, withdraw, claim, release, accept or reject");
     return;
   }
-  const docId = typeof body.docId === "string" ? body.docId : "";
+  const asked = typeof body.docId === "string" ? body.docId : "";
   const versionId = typeof body.versionId === "string" ? body.versionId : "";
-  if (!docId || !safeSegment(docId) || !versionId || !safeSegment(versionId)) {
+  if (!asked || !safeSegment(asked) || !versionId || !safeSegment(versionId)) {
     badRequest(res, "invalid or missing docId or versionId");
     return;
   }
 
-  const ref = db().collection("docs").doc(docId);
-  const snap = await ref.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { ref, snap } = found;
   const data = snap.data() as DocAclData & {
     currentVersion?: string;
     draft?: { baseVersion?: unknown } | null;
@@ -295,6 +296,9 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
   }
 
   const updating = strParam(req, "update");
+  // The document an update names, found once: its staged uploads, the files it
+  // already stores and the update itself are all its own id's from here on.
+  const updated = updating && safeSegment(updating) ? await resolveDoc(db(), updating) : null;
   const merging = strParam(req, "merge") === "1";
   // Large media sent through sessions, and files the document already stores
   // that the client chose not to send again (SPEC §2, §24).
@@ -308,17 +312,18 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     badRequest(res, "have names files a document already stores, so it needs update=<id>");
     return;
   }
-  const staged = stagingIds.length === 0 ? { files: [] as StagedFile[] } : await readStaged({
+  // An update of nothing has no uploads or stored files to check: it is refused below, as the update.
+  const staged = stagingIds.length === 0 || (updating && !updated) ? { files: [] as StagedFile[] } : await readStaged({
     bucket: bucket() as unknown as StagingBucket,
     uid: caller.uid,
-    docId: updating || null,
+    docId: updated ? updated.id : null,
     stagingIds,
   });
   if ("error" in staged) {
     res.status(409).json(staged);
     return;
   }
-  const kept = await readHaves(updating, haves);
+  const kept = updated ? await readHaves(updated.id, haves) : { files: [] as ListedFile[] };
   if ("error" in kept) {
     badRequest(res, kept.error);
     return;
@@ -353,7 +358,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
       badRequest(res, loose.error);
       return;
     }
-    await updateFromUpload(req, res, caller, updating, { overlay: { files: [...loose.files, ...extra], byName: true }, ...stagedInput });
+    await updateFromUpload(req, res, caller, updating, updated, { overlay: { files: [...loose.files, ...extra], byName: true }, ...stagedInput });
     return;
   }
 
@@ -364,7 +369,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
   }
 
   if (updating) {
-    await updateFromUpload(req, res, caller, updating, { extracted, extra, ...stagedInput });
+    await updateFromUpload(req, res, caller, updating, updated, { extracted, extra, ...stagedInput });
     return;
   }
 
@@ -403,7 +408,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     }
     // Where it is filed and who can read it there, as any publish says (§2): without
     // the first, the CLI told an agent a document filed in a folder was at the root.
-    const data = ((await db().collection("docs").doc(made.docId).get()).data() ?? {}) as DocAclData & Record<string, unknown>;
+    const data = ((await docRefOf(db(), made.docId).get()).data() ?? {}) as DocAclData & Record<string, unknown>;
     const folderId = typeof data.folderId === "string" ? data.folderId : null;
     const [paths, access] = await Promise.all([
       folderId ? filedIn(db(), caller, [folderId]).catch(() => new Map()) : Promise.resolve(new Map()),
@@ -485,7 +490,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
   // exists by now: a failed read here costs the description, never the publish.
   const told = await (async () => {
     try {
-      const docRef = db().collection("docs").doc(result.docId);
+      const docRef = docRefOf(db(), result.docId);
       const data = (await docRef.get()).data() ?? {};
       const [paths, access, head] = await Promise.all([
         filedIn(db(), caller, [target.id]),
@@ -529,7 +534,8 @@ async function updateFromUpload(
   req: Request,
   res: import("express").Response,
   caller: Principal,
-  docId: string,
+  asked: string,
+  found: ResolvedDoc | null,
   input: ({ extracted: ExtractedBundle; extra?: ListedFile[] } | { overlay: { files: Array<BundleEntry | ListedFile>; byName: boolean } }) & {
     staged?: { bucket: StagingBucket; files: StagedFile[] };
   },
@@ -538,11 +544,17 @@ async function updateFromUpload(
     badRequest(res, "an update keeps the document's address, folder and title");
     return;
   }
-  if (!safeSegment(docId)) {
+  if (!safeSegment(asked)) {
     badRequest(res, "invalid update");
     return;
   }
-  const docRef = db().collection("docs").doc(docId);
+  if (!found) {
+    res.status(404).end();
+    return;
+  }
+  // Read again rather than reuse what found it: the staged uploads were read
+  // and hashed since, and the update is judged against the document as it is.
+  const { id: docId, ref: docRef } = found;
   const snap = await docRef.get();
   if (!snap.exists) {
     res.status(404).end();
@@ -626,7 +638,7 @@ function listParam(req: Request, key: string): string[] {
  * files (SPEC §24). Naming one is safe: whoever may update a document may
  * read every version of it, and the update is checked for that below.
  */
-async function readHaves(docId: string, haves: readonly string[]): Promise<{ files: ListedFile[] } | { error: string }> {
+async function readHaves(docId: DocId, haves: readonly string[]): Promise<{ files: ListedFile[] } | { error: string }> {
   const files: ListedFile[] = [];
   for (const h of haves) {
     const at = h.lastIndexOf(":");
@@ -657,19 +669,19 @@ async function openMediaSession(req: Request, res: import("express").Response, c
     badRequest(res, checked.error);
     return;
   }
-  const docId = typeof body.docId === "string" && body.docId ? body.docId : null;
-  if (docId) {
-    if (!safeSegment(docId)) {
+  const asked = typeof body.docId === "string" && body.docId ? body.docId : null;
+  // The document the session is for, by its own id: the publish that names
+  // the upload checks it against that.
+  let docId: DocId | null = null;
+  if (asked) {
+    const found = safeSegment(asked) ? await resolveDoc(db(), asked) : null;
+    const data = found?.snap.data() as DocAclData | undefined;
+    if (!found || !data) {
       res.status(404).end();
       return;
     }
-    const docRef = db().collection("docs").doc(docId);
-    const snap = await docRef.get();
-    const data = snap.data() as DocAclData | undefined;
-    if (!snap.exists || !data) {
-      res.status(404).end();
-      return;
-    }
+    docId = found.id;
+    const docRef = found.ref;
     if (!isDocEditor(data, caller.uid, caller.emailLower)) {
       const proof = await linkProofFor(docRef, data, caller, typeof body.k === "string" ? body.k : null);
       res.status(refusal(data, caller, proof)).end();
@@ -822,12 +834,12 @@ export const organize = onRequest(PLAIN, async (req, res) => {
   const { emailLower } = caller;
 
   if (kind === "doc") {
-    const ref = db().collection("docs").doc(id);
-    const snap = await ref.get();
-    if (!snap.exists) {
+    const found = await resolveDoc(db(), id);
+    if (!found) {
       res.status(404).end();
       return;
     }
+    const { ref, snap } = found;
     const data = snap.data() as DocAclData & {
       viewers?: unknown;
       editors?: unknown;

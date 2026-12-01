@@ -41,6 +41,7 @@ import { safeSegment } from "./http";
 import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
 import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
+import { asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
 
 type Db = admin.firestore.Firestore;
@@ -210,13 +211,13 @@ export async function uniqueDocId(
   db: Db,
   wanted: string,
   skipWanted = false,
-): Promise<string> {
-  const base = slugify(wanted);
-  const free = async (id: string) => !(await db.collection("docs").doc(id).get()).exists;
+): Promise<DocId> {
+  const base = asDocId(slugify(wanted));
+  const free = async (id: DocId) => !(await docRefOf(db, id).get()).exists;
   if (!skipWanted && (await free(base))) return base;
   // 36^6 ids per name: a single retry is already more than chance needs.
   for (let i = 0; i < 5; i++) {
-    const candidate = `${base}-${randomSuffix()}`;
+    const candidate = asDocId(`${base}-${randomSuffix()}`);
     if (await free(candidate)) return candidate;
   }
   throw new Error("could not allocate a document id");
@@ -566,8 +567,9 @@ export async function persistDocMembership(
   });
   if (receipt) await clearReceipt(docRef, receipt);
   const fresh = (await docRef.get()).data() as DocAclData;
-  await syncPresenceAccess(docRef.id, membership.members, membership.editorMembers, opensEditingToAnyAccount(fresh));
-  await syncPublicProjection(db, docRef.id);
+  const docId = asDocId(docRef.id);
+  await syncPresenceAccess(docId, membership.members, membership.editorMembers, opensEditingToAnyAccount(fresh));
+  await syncPublicProjection(db, docId);
   return membership;
 }
 
@@ -587,7 +589,7 @@ export async function refanTeam(
 ): Promise<number> {
   const { docIds, folderIds } = await findGrantsForTeam(db, teamId);
   for (const id of docIds) {
-    const ref = db.collection("docs").doc(id);
+    const ref = docRefOf(db, asDocId(id));
     const snap = await ref.get();
     if (!snap.exists) continue;
     await persistDocMembership(db, ref, undefined, undefined, opts);

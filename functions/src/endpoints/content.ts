@@ -62,6 +62,7 @@ import {
   strParam,
 } from "../lib/http";
 import { db, bucket, refusal, MINTING, PLAIN, WARM } from "./runtime";
+import { resolveDoc, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Content
@@ -193,6 +194,8 @@ export async function redirectToMedia(
 
 /** What a byte path knows once it has decided the caller may read. */
 interface ReadGate {
+  /** The document's own id, which every key and address from here on is made of. */
+  id: DocId;
   docSnap: admin.firestore.DocumentSnapshot;
   docData: DocAclData;
   visibility: ReturnType<typeof visibilityOf>;
@@ -202,8 +205,9 @@ interface ReadGate {
 }
 
 /**
- * May this caller read this document's bytes? Null for every "no", so the
- * caller answers each with the same 404 (SPEC §1.4b).
+ * May this caller read this document's bytes? Null for every "no", a request
+ * that named no document among them, so the caller answers each with the same
+ * 404 (SPEC §1.4b).
  *
  * Expiry is checked HERE, on the one path every byte takes, because it is not
  * in the security rules and cannot be. It shares the "you may not read this"
@@ -211,18 +215,18 @@ interface ReadGate {
  */
 export async function readGate(
   caller: Awaited<ReturnType<typeof resolveCaller>>,
-  docId: string,
+  found: ResolvedDoc | null,
   linkKey: string | null,
 ): Promise<ReadGate | null> {
-  const docSnap = await db().collection("docs").doc(docId).get();
-  if (!docSnap.exists) return null;
+  if (!found) return null;
+  const docSnap = found.snap;
   const docData = docSnap.data() as DocAclData;
   if (frozenForReader(docData, caller)) return null;
   const proof = await linkProofFor(docSnap.ref, docData, caller, linkKey);
   // A READ path, so a folder's reach counts (ADR 0019).
   const access = await loadReadAccess(db(), docData, caller, proof);
   if (access === null) return null;
-  return { docSnap, docData, visibility: visibilityOf(docData), basis: access.basis, until: access.until };
+  return { id: found.id, docSnap, docData, visibility: visibilityOf(docData), basis: access.basis, until: access.until };
 }
 
 /** When a cached copy must stop being served: the document's expiry, or its folder reach's end. */
@@ -343,7 +347,7 @@ export const contentProxy = onRequest(WARM, async (req, res) => {
     res.status(404).end();
     return;
   }
-  const { docId, versionId, relPath } = parts;
+  const { versionId, relPath } = parts;
 
   if (isThumb) {
     // Only a key and a slot name ever become an object key, and only one the
@@ -353,22 +357,24 @@ export const contentProxy = onRequest(WARM, async (req, res) => {
       res.status(404).end();
       return;
     }
-    const gate = await readGate(caller, docId, parts.k ?? strParam(req, "k"));
+    const gate = await readGate(caller, await resolveDoc(db(), parts.docId), parts.k ?? strParam(req, "k"));
     const thumb = gate ? readThumb((gate.docData as { thumb?: unknown }).thumb) : null;
     if (!gate || !servableThumb(thumb, versionId, relPath)) {
       res.status(404).end();
       return;
     }
     setThumbCache(res, gate);
+    const docId = gate.id;
     await streamObject(res, thumbObjectKey(docId, versionId, relPath), relPath, req.method === "HEAD");
     return;
   }
 
-  const gate = await readGate(caller, docId, parts.k ?? strParam(req, "k"));
+  const gate = await readGate(caller, await resolveDoc(db(), parts.docId), parts.k ?? strParam(req, "k"));
   if (!gate) {
     res.status(404).end();
     return;
   }
+  const docId = gate.id;
 
   const versionSnap = await gate.docSnap.ref.collection("versions").doc(versionId).get();
   if (!versionSnap.exists) {
@@ -431,9 +437,9 @@ export const saveThumbs = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const docId = strParam(req, "doc");
+  const asked = strParam(req, "doc");
   const versionId = strParam(req, "v");
-  if (!docId || !safeSegment(docId) || !/^v\d+$/.test(versionId)) {
+  if (!asked || !safeSegment(asked) || !/^v\d+$/.test(versionId)) {
     badRequest(res, "invalid or missing doc or v");
     return;
   }
@@ -451,12 +457,12 @@ export const saveThumbs = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const docRef = db().collection("docs").doc(docId);
-  const snap = await docRef.get();
-  if (!snap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, ref: docRef, snap } = found;
   const data = snap.data() as DocAclData & { currentVersion?: string; thumb?: unknown };
   if (!isDocEditor(data, caller.uid, caller.emailLower)) {
     res.status(refusal(data, caller, await linkProofFor(docRef, data, caller, null))).end();
@@ -552,13 +558,14 @@ export const downloadBundle = onRequest(MINTING, async (req, res) => {
     res.status(404).end();
     return;
   }
-  const [docId, versionId] = segments;
+  const [asked, versionId] = segments;
 
-  const docSnap = await db().collection("docs").doc(docId).get();
-  if (!docSnap.exists) {
+  const found = await resolveDoc(db(), asked);
+  if (!found) {
     res.status(404).end();
     return;
   }
+  const { id: docId, snap: docSnap } = found;
   const docData = docSnap.data() as DocAclData & { slug?: string };
   if (frozenForReader(docData, caller)) {
     res.status(404).end();

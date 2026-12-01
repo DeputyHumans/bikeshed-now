@@ -7,6 +7,7 @@ import type { Actor } from "./actor";
 import { addEvent, eventActor } from "./events";
 import { slugify } from "./folders";
 import { syncPublicProjection } from "./publicdoc";
+import { asDocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
 
 /** The longest title a document may be given. */
@@ -45,6 +46,6 @@ export async function renameDocument(
   });
   await clearReceipt(ref, receipt);
   // A public document's title is also in its world-readable projection.
-  await syncPublicProjection(db, ref.id);
+  await syncPublicProjection(db, asDocId(ref.id));
   return { title };
 }

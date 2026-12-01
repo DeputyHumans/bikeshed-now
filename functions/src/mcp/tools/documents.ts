@@ -49,6 +49,7 @@ import { commitDraft } from "../../lib/draft";
 import { editorsRefusal } from "../../lib/presence";
 import { MAX_BUNDLE_BYTES } from "../../config";
 import { safeRelPath, safeSegment } from "../../lib/http";
+import { docRef, resolveDoc } from "../../lib/address";
 import {
   LIST_LIMIT,
   SOURCE_LIMIT,
@@ -109,8 +110,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         .limit(limit + 1);
       const cursor = str(args, "cursor");
       if (cursor) {
-        const after = await ctx.db.collection("docs").doc(cursor).get();
-        if (after.exists) q = q.startAfter(after);
+        // The last row of the page before, as nextCursor named it.
+        const after = await resolveDoc(ctx.db, cursor);
+        if (after) q = q.startAfter(after.snap);
       }
       const snap = await q.get();
       // The Trash is list_trash's (SPEC §4): a trashed document is its owner's
@@ -352,7 +354,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           "pass the version you read first, e.g. v3, together with offset: every page has to come from the same version",
         );
       }
-      const { ref, data, proof, viaFolder, basis } = await loadDocForRead(ctx, str(args, "id"), str(args, "k"));
+      const { id, ref, data, proof, viaFolder, basis } = await loadDocForRead(ctx, str(args, "id"), str(args, "k"));
       const versionId = selectedVersion(args.version, data.currentVersion);
       const isCurrent = versionId === data.currentVersion;
       // Read through a folder's key: the reader may do nothing but read.
@@ -368,23 +370,23 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const sourceRel =
         typeof v.sourceEntry === "string" ? v.sourceEntry : String(v.entry ?? "index.html");
       if (!safeRelPath(sourceRel)) throw new Error("invalid source path");
-      const storagePrefix = versionStorageIdentity(ref.id, versionId, v);
-      const sourceKey = versionObjectKey(ref.id, versionId, v, sourceRel);
+      const storagePrefix = versionStorageIdentity(id, versionId, v);
+      const sourceKey = versionObjectKey(id, versionId, v, sourceRel);
       const bucket = admin.storage().bucket(bucketName());
       // The document's instructions for agents come before anything else it says (§26).
-      const instructions = offset === 0 && path !== AGENTS_FILE ? await readInstructions(ref.id, versionId, v, bucket) : null;
+      const instructions = offset === 0 && path !== AGENTS_FILE ? await readInstructions(id, versionId, v, bucket) : null;
       const agents = instructions
         ? { agents: { path: instructions.path, version: instructions.version, rule: AGENTS_RULE, instructions: instructions.text, ...(instructions.truncated ? { truncated: true } : {}) } }
         : {};
-      const fileKey = path ? versionObjectKey(ref.id, versionId, v, path) : null;
+      const fileKey = path ? versionObjectKey(id, versionId, v, path) : null;
       if (path && !fileKey) throw new Error(`version "${versionId}" has no file at ${path}`);
       const extension = path ? (path.split(".").pop() ?? "").toLowerCase() : "";
       if (path && !TEXT_EXTENSIONS.has(extension)) {
-        const listed = isStoredLayout(v) ? storedFiles(ref.id, v).find((f) => f.rel === path) : undefined;
+        const listed = isStoredLayout(v) ? storedFiles(id, v).find((f) => f.rel === path) : undefined;
         return {
-          id: ref.id,
+          id: id,
           ...agents,
-          ...withReaderAddress({}, ref.id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
+          ...withReaderAddress({}, id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
           version: versionId,
           path,
           binary: true,
@@ -414,7 +416,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         body = await loadSource();
       } else if (as === "markdown") {
         const origin = publicOrigin();
-        const place = { origin, docId: ref.id, versionId, entry: sourceRel, k: keyed };
+        const place = { origin, docId: id, versionId, entry: sourceRel, k: keyed };
         // Made once for this version's bytes and kept, so a later page is a
         // read and a slice, not the whole page converted again (ADR 0033).
         const reading = await storedReading({ store: bucket, place, version: v, storagePrefix, source: loadSource });
@@ -422,8 +424,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         const url = contentAddress(place, sourceRel);
         body = composeReading(
           readingPreamble({
-            title: String(data.title ?? ref.id),
-            document: readerAddress(origin, ref.id, args.version === undefined ? null : versionId, keyed),
+            title: String(data.title ?? id),
+            document: readerAddress(origin, id, args.version === undefined ? null : versionId, keyed),
             version: versionId,
             original: url,
             leftOut: reading.leftOut,
@@ -436,7 +438,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           url,
           files,
           ...(files > 1
-            ? { download: `${origin}/download/${ref.id}/${versionId}${keyed ? `?k=${encodeURIComponent(keyed)}` : ""}` }
+            ? { download: `${origin}/download/${id}/${versionId}${keyed ? `?k=${encodeURIComponent(keyed)}` : ""}` }
             : {}),
         };
       } else {
@@ -455,12 +457,12 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const paths = await filedIn(ctx.db, ctx.caller, [folderId]);
 
       return {
-        id: ref.id,
+        id: id,
         // Its rules first, for the reason the address and `truncated` come early:
         // an agent reads this in key order, and must not reach the content first.
         ...agents,
         // The address, ahead of the source for the same reason `truncated` is.
-        ...withReaderAddress({}, ref.id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
+        ...withReaderAddress({}, id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
         title: data.title,
         version: versionId,
         currentVersion: data.currentVersion,
@@ -637,7 +639,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           idTaken: published.docId !== requestedId,
           ...(await whereAndWho(ctx, published.docId)),
           // Where get_changes starts: nothing that happens from now on is missed.
-          cursor: await startingCursor(ctx, ctx.db.collection("docs").doc(published.docId), "always"),
+          cursor: await startingCursor(ctx, docRef(ctx.db, published.docId), "always"),
         },
         published.docId,
       );
@@ -689,7 +691,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           versionId: out.versionId,
           title: out.title,
           ...(await whereAndWho(ctx, out.docId)),
-          cursor: await startingCursor(ctx, ctx.db.collection("docs").doc(out.docId), "always"),
+          cursor: await startingCursor(ctx, docRef(ctx.db, out.docId), "always"),
         },
         out.docId,
       );
@@ -714,12 +716,13 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       },
     },
     async run(ctx, args) {
-      const id = str(args, "id");
-      const out = await lineageFor({ db: ctx.db, caller: ctx.caller, docId: id, k: str(args, "k") || null });
-      if (!out.ok) throw new Error(`no document with id "${id}"`);
+      const asked = str(args, "id");
+      const out = await lineageFor({ db: ctx.db, caller: ctx.caller, docId: asked, k: str(args, "k") || null });
+      if (!out.ok) throw new Error(`no document with id "${asked}"`);
+      const id = out.id;
       // What it was made from, said as the browser's Details says it (§25, §26): the design it
       // wears to its editors, the template it came from and a template's uses to its owner alone.
-      const data = ((await ctx.db.collection("docs").doc(id).get()).data() ?? {}) as DocAclData & { stats?: { uses?: unknown } };
+      const data = ((await docRef(ctx.db, id).get()).data() ?? {}) as DocAclData & { stats?: { uses?: unknown } };
       const editor = isDocEditor(data, ctx.caller.uid, ctx.caller.emailLower);
       const owner = canManageSharing(data, ctx.caller.emailLower);
       const binding = editor ? await readBinding(ctx.db, id) : null;
@@ -925,19 +928,19 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     },
     async run(ctx, args) {
       // Whoever may edit, as for the app's own commit, which takes no link key either.
-      const { ref, data, proof } = await loadDoc(ctx, str(args, "id"));
+      const { id, ref, data, proof } = await loadDoc(ctx, str(args, "id"));
       if (!canEdit(data, ctx.caller, proof)) throw new Error("you cannot publish that document's draft");
       refuseIfFrozen(data);
       const baseVersion = mutationVersion(args.baseVersion, data);
       const note = versionNote(args.note);
       if (typeof note === "object") throw new Error(note.error);
-      const editors = await editorsRefusal(ref.id, "published");
+      const editors = await editorsRefusal(id, "published");
       if ("refusal" in editors) throw new Error(editors.refusal.error);
       // A template's copy: its first publish makes version 1, and opens it to its folder (§26).
       if (data.unpublished) {
         const first = await publishFirst({ db: ctx.db, docRef: ref, caller: ctx.caller, actor: ctx.actor, ...(note ? { note } : {}) });
         if (first.status !== 200) throw new Error(String(first.body.error));
-        return withReaderAddress({ ...first.body, ...(await whereAndWho(ctx, ref.id)) }, ref.id);
+        return withReaderAddress({ ...first.body, ...(await whereAndWho(ctx, id)) }, id);
       }
       const outcome = await commitDraft({
         db: ctx.db,
@@ -951,7 +954,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (outcome.status !== 200) throw new Error(String(outcome.body.error));
       // As the app does once it has published: the log was the draft's, and
       // the next editor seeds from the new version.
-      return withReaderAddress(outcome.body, ref.id);
+      return withReaderAddress(outcome.body, id);
     },
   },
 ];

@@ -46,6 +46,7 @@ import { loadReadAccess } from "./reach";
 import { resolveMarking } from "./marking";
 import { syncPresenceAccess } from "./presence";
 import { CREATE_ONLY, claimDocument, isPreconditionFailure, placeNewDocument } from "./publish";
+import { asDocId, docRef as docRefOf, resolveDoc, type DocId, type ResolvedDoc } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -81,7 +82,7 @@ export interface ForkBucket {
  * have no recorded digest; it was published under the 25 MB cap.
  */
 export async function copyFilesInto(
-  docId: string,
+  docId: DocId,
   files: readonly VersionFile[],
   bucket: ForkBucket,
   /** Hashes the document already stores: named, not copied again (a design applied twice). */
@@ -145,14 +146,12 @@ function millis(v: unknown): number | null {
  */
 async function openReadable(
   db: Db,
-  docId: string,
+  found: ResolvedDoc | null,
   caller: Caller,
   k: string | null,
-): Promise<{ ref: admin.firestore.DocumentReference; data: Stored } | null> {
-  if (!safeSegment(docId)) return null;
-  const ref = db.collection("docs").doc(docId);
-  const snap = await ref.get();
-  if (!snap.exists) return null;
+): Promise<{ id: DocId; ref: admin.firestore.DocumentReference; data: Stored } | null> {
+  if (!found) return null;
+  const { id, ref, snap } = found;
   const data = snap.data() as Stored;
   const proof = await linkProofFor(ref, data, caller, k);
   // A read of the source, so a folder's reach counts (ADR 0019); the fork
@@ -161,7 +160,20 @@ async function openReadable(
   // Forking reads every byte, so it is a read path: without this, copying an
   // expired document would get its content back out from behind the date.
   if (frozenForReader(data, caller)) return null;
-  return { ref, data };
+  return { id, ref, data };
+}
+
+/** The document a request names, found as `resolveDoc` finds it. */
+async function readNamed(db: Db, asked: string): Promise<ResolvedDoc | null> {
+  return safeSegment(asked) ? resolveDoc(db, asked) : null;
+}
+
+/** A document by the id a record holds, a fork's parent: only ever `docs/{id}` itself. */
+async function readHeld(db: Db, id: DocId): Promise<ResolvedDoc | null> {
+  if (!safeSegment(id)) return null;
+  const ref = docRefOf(db, id);
+  const snap = await ref.get();
+  return snap.exists ? { id, ref, snap } : null;
 }
 
 // --- Forking -----------------------------------------------------------------
@@ -185,7 +197,7 @@ export interface ForkInput {
 
 export interface ForkResult {
   ok: true;
-  docId: string;
+  docId: DocId;
   versionId: string;
   title: string;
 }
@@ -212,9 +224,11 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     return refuse(400, `title is up to ${MAX_TITLE} characters`);
   }
 
-  const source = await openReadable(db, input.sourceId, caller, input.k ?? null);
+  const source = await openReadable(db, await readNamed(db, input.sourceId), caller, input.k ?? null);
   if (!source) return NOT_FOUND;
-  const { ref: srcRef, data: src } = source;
+  // The source's own id from here on: what its files are copied from and what
+  // the fork records as its parent.
+  const { id: sourceId, ref: srcRef, data: src } = source;
 
   const asked = typeof input.versionId === "string" ? input.versionId.trim() : "";
   const versionId = asked || str(src.currentVersion, "");
@@ -232,7 +246,7 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
   const target = await resolveFolderTarget(db, input.folderId, caller, kind);
   if (!target.ok) return refuse(target.status, target.error);
 
-  const files = await versionFiles(input.sourceId, versionId, v, input.bucket);
+  const files = await versionFiles(sourceId, versionId, v, input.bucket);
   if (files.length === 0) return refuse(409, "the source has no content to copy");
 
   const title = wantedTitle || str(src.title, "Untitled");
@@ -250,7 +264,7 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
 
   const membership = computeDocMembership(caller.emailLower, emptyGrants(), target.membership);
   const now = () => FieldValue.serverTimestamp();
-  const forkRef = db.collection("docs").doc(docId);
+  const forkRef = docRefOf(db, docId);
   const batch = db.batch();
   batch.create(forkRef, {
     docId,
@@ -291,7 +305,7 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     publishedAt: now(),
   });
   batch.create(db.collection(FORKS).doc(docId), {
-    parentId: input.sourceId,
+    parentId: sourceId,
     parentVersion: versionId,
     parentContentHash: str(v.contentHash, ""),
     forkedAt: now(),
@@ -361,25 +375,26 @@ export async function lineageFor(input: {
   caller: Caller;
   docId: string;
   k?: string | null;
-}): Promise<{ ok: true; lineage: Lineage } | Refusal> {
+}): Promise<{ ok: true; id: DocId; lineage: Lineage } | Refusal> {
   const { db, caller } = input;
-  const doc = await openReadable(db, input.docId, caller, input.k ?? null);
+  const doc = await openReadable(db, await readNamed(db, input.docId), caller, input.k ?? null);
   if (!doc) return NOT_FOUND;
 
   const ancestors: Ancestor[] = [];
   let hiddenAncestor = false;
   let deletedAncestor = false;
-  let childId = input.docId;
+  let childId: DocId = doc.id;
   for (let hop = 0; hop < MAX_LINEAGE_HOPS; hop++) {
     const rec = await db.collection(FORKS).doc(childId).get();
     if (!rec.exists) break;
-    const parentId = rec.get("parentId");
+    const recorded = rec.get("parentId");
+    const parentId = typeof recorded === "string" ? asDocId(recorded) : null;
     const parent =
-      typeof parentId === "string" ? await openReadable(db, parentId, caller, null) : null;
+      parentId !== null ? await openReadable(db, await readHeld(db, parentId), caller, null) : null;
     if (!parent) {
       // Deleted forever is no secret about the original: whoever forked it
       // knew it existed, and a tombstone holds nothing else to tell.
-      if (typeof parentId === "string" && isPurged((await db.collection("docs").doc(parentId).get()).data())) deletedAncestor = true;
+      if (parentId !== null && isPurged((await docRefOf(db, parentId).get()).data())) deletedAncestor = true;
       else hiddenAncestor = true;
       break;
     }
@@ -396,14 +411,14 @@ export async function lineageFor(input: {
       if (changed !== null) entry.changed = changed;
     }
     ancestors.push(entry);
-    childId = parent.ref.id;
+    childId = parent.id;
   }
 
   const lineage: Lineage = { forked: doc.data.forked === true, ancestors, hiddenAncestor, deletedAncestor };
   if (canManageSharing(doc.data, caller.emailLower)) {
-    lineage.forks = await forksOf(db, input.docId, caller);
+    lineage.forks = await forksOf(db, doc.id, caller);
   }
-  return { ok: true, lineage };
+  return { ok: true, id: doc.id, lineage };
 }
 
 /**
@@ -439,14 +454,14 @@ async function changedSince(
  */
 async function forksOf(
   db: Db,
-  docId: string,
+  docId: DocId,
   caller: Caller,
 ): Promise<{ total: number; hidden: number; visible: ForkListing[] }> {
   const recs = (await db.collection(FORKS).where("parentId", "==", docId).get()).docs;
   const forkedAt = new Map(recs.map((r) => [r.id, millis(r.get("forkedAt"))]));
   const visible: ForkListing[] = [];
   for (let i = 0; i < recs.length; i += 100) {
-    const refs = recs.slice(i, i + 100).map((r) => db.collection("docs").doc(r.id));
+    const refs = recs.slice(i, i + 100).map((r) => docRefOf(db, asDocId(r.id)));
     for (const snap of await db.getAll(...refs)) {
       if (!snap.exists) continue;
       const data = snap.data() as Stored;

@@ -8,6 +8,7 @@ import { COMMENT_EMAIL_COOLDOWN_MS, publicOrigin } from "../config";
 import type { Role } from "../lib/access";
 import { canRead, canManageSharing, isFrozen, isMember, visibilityOf } from "../lib/acl";
 import { grantTokenOf, linkGrantRef } from "../lib/linkgrant";
+import { docRef as docRefOf, type DocId } from "../lib/address";
 import { documentUrl, sendEmail } from "./send";
 import { Invite, inviteText, type InviteProps } from "./templates/Invite";
 import { Verify, verifyText } from "./templates/Verify";
@@ -46,7 +47,7 @@ const cooldownKey = (docId: string, kind: NoticeKind) =>
 export async function claimCommentCooldown(
   db: Db,
   uid: string,
-  docId: string,
+  docId: DocId,
   kind: NoticeKind = "comment",
   now = Date.now(),
 ): Promise<boolean> {
@@ -64,7 +65,7 @@ export async function claimCommentCooldown(
     // recipient snapshot: revocation or link rotation must also stop email.
     const emailLower = typeof data.email === "string" ? data.email.toLowerCase() : "";
     if (!emailLower) return false;
-    const docRef = db.collection("docs").doc(docId);
+    const docRef = docRefOf(db, docId);
     const docSnap = await tx.get(docRef);
     if (!docSnap.exists) return false;
     const doc = docSnap.data() || {};

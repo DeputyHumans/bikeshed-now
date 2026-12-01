@@ -6,6 +6,7 @@ import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { isPurged } from "./acl";
 import { viaLabel, type Actor } from "./actor";
 import { safeSegment } from "./http";
+import { asDocId, docRef, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 type DocRef = admin.firestore.DocumentReference;
@@ -143,7 +144,7 @@ export function addEvent(writer: Writer, docRef: DocRef, input: EventInput): voi
  */
 export async function recordTriggered(
   db: Db,
-  docId: string,
+  docId: DocId,
   eventId: string,
   events: readonly EventInput[],
 ): Promise<void> {
@@ -151,8 +152,8 @@ export async function recordTriggered(
   // Deleting a document forever deletes its versions and threads, which fires
   // these triggers: what they would record is the deletion itself, into a log
   // that has just been deleted with the rest (lib/purge.ts).
-  if (isPurged((await db.collection("docs").doc(docId).get()).data())) return;
-  const log = db.collection("docs").doc(docId).collection("events");
+  if (isPurged((await docRef(db, docId).get()).data())) return;
+  const log = docRef(db, docId).collection("events");
   for (const [i, e] of events.entries()) {
     try {
       await log.doc(events.length === 1 ? eventId : `${eventId}-${i}`).create(eventRecord(e));
@@ -300,7 +301,7 @@ export function commentEvents(versionId: string, threadId: string, commentId: st
  * again, so it is not signed.
  */
 export interface Cursor {
-  docId: string;
+  docId: DocId;
   at: Timestamp | null;
   id: string | null;
 }
@@ -318,7 +319,7 @@ export function encodeCursor(c: Cursor): string {
 }
 
 /** The cursor, or a sentence saying why it is not one for this document. */
-export function decodeCursor(raw: string, docId: string): Cursor | { error: string } {
+export function decodeCursor(raw: string, docId: DocId): Cursor | { error: string } {
   let parsed: { v?: unknown; d?: unknown; s?: unknown; n?: unknown; e?: unknown };
   try {
     parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
@@ -359,7 +360,8 @@ export async function headCursor(docRef: DocRef): Promise<Cursor> {
     .get();
   const doc = last.docs[0];
   const at = doc?.data()?.at;
-  return doc && at instanceof Timestamp ? { docId: docRef.id, at, id: doc.id } : { docId: docRef.id, at: null, id: null };
+  const docId = asDocId(docRef.id);
+  return doc && at instanceof Timestamp ? { docId, at, id: doc.id } : { docId, at: null, id: null };
 }
 
 /** The events after a cursor, in recorded order, one more than a page. */
@@ -379,11 +381,11 @@ export async function eventsAfter(
  * One cursor per credential per document, for clients that keep nothing
  * between conversations. Server-only: the rules deny every client.
  */
-export function savedCursorRef(db: Db, uid: string, tokenId: string, docId: string): DocRef {
+export function savedCursorRef(db: Db, uid: string, tokenId: string, docId: DocId): DocRef {
   return db.collection("users").doc(uid).collection("cursors").doc(`${tokenId}~${docId}`);
 }
 
-export async function readSavedCursor(db: Db, uid: string, tokenId: string, docId: string): Promise<string | null> {
+export async function readSavedCursor(db: Db, uid: string, tokenId: string, docId: DocId): Promise<string | null> {
   const snap = await savedCursorRef(db, uid, tokenId, docId).get();
   const v = snap.data()?.cursor;
   return typeof v === "string" ? v : null;
@@ -394,7 +396,7 @@ export async function saveCursor(
   db: Db,
   uid: string,
   tokenId: string,
-  docId: string,
+  docId: DocId,
   cursor: string,
   { onlyIfNone = false }: { onlyIfNone?: boolean } = {},
 ): Promise<void> {

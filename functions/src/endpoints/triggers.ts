@@ -15,6 +15,7 @@ import { membershipOf } from "../lib/folders";
 import { syncPublicProjection } from "../lib/publicdoc";
 import { annotationEvents, commentEvents, recordTriggered, versionEvents } from "../lib/events";
 import { db } from "./runtime";
+import { asDocId, docRef as docRefOf } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Comment notifications — the only non-HTTP function in the codebase
@@ -39,12 +40,13 @@ export const onCommentCreated = onDocumentCreated(
   async (event) => {
     const comment = event.data?.data();
     if (!comment) return;
-    const { docId, versionId, annId } = event.params;
+    const { versionId, annId } = event.params;
+    const docId = asDocId(event.params.docId);
 
     const authorEmail = normalizeEmail(String(comment.authorEmail || ""));
     const actor = comment.actor as Actor | undefined;
 
-    const docRef = db().collection("docs").doc(docId);
+    const docRef = docRefOf(db(), docId);
     const [docSnap, annSnap, siblingSnap] = await Promise.all([
       docRef.get(),
       docRef
@@ -231,7 +233,8 @@ export const applyExpiries = onSchedule(
 export const recordVersionEvent = onDocumentWritten(
   { document: "docs/{docId}/versions/{versionId}", region: REGION, retry: true },
   async (event) => {
-    const { docId, versionId } = event.params;
+    const { versionId } = event.params;
+    const docId = asDocId(event.params.docId);
     const before = event.data?.before?.data();
     const after = event.data?.after?.data();
     // The count refreshLatest writes back onto the version moves nothing more.
@@ -251,7 +254,8 @@ export const recordVersionEvent = onDocumentWritten(
 export const recordThreadEvent = onDocumentWritten(
   { document: "docs/{docId}/versions/{versionId}/annotations/{annId}", region: REGION, retry: true },
   async (event) => {
-    const { docId, versionId, annId } = event.params;
+    const { versionId, annId } = event.params;
+    const docId = asDocId(event.params.docId);
     await recordTriggered(
       db(),
       docId,
@@ -268,7 +272,8 @@ export const recordCommentEvent = onDocumentCreated(
     retry: true,
   },
   async (event) => {
-    const { docId, versionId, annId, commentId } = event.params;
+    const { versionId, annId, commentId } = event.params;
+    const docId = asDocId(event.params.docId);
     await recordTriggered(db(), docId, event.id, commentEvents(versionId, annId, commentId, event.data?.data()));
   },
 );
