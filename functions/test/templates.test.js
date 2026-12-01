@@ -8,7 +8,8 @@ const { Timestamp } = require("firebase-admin/firestore");
 
 const { fakeFirestore } = require("./fakes.js");
 const { TOOLS } = require("../lib/mcp/tools.js");
-const { workingPart, retitlePage } = require("../lib/lib/templates.js");
+const { retitlePage } = require("../lib/lib/templates.js");
+const { workingPart, makingPart, taggedPart, templateAgentsWarnings } = require("../lib/lib/instructions.js");
 const { versionEvents } = require("../lib/lib/events.js");
 
 const tool = (name) => TOOLS.find((t) => t.name === name);
@@ -102,6 +103,92 @@ async function withTemplate() {
 test("the part of a template's AGENTS.md a new document keeps is its second, raised a level", () => {
   assert.equal(workingPart(AGENTS), "# Instructions for agents\n\n## What this is\nAn invoice.\n\n## Rules\n- Recheck every total after any edit.\n");
   assert.equal(workingPart("## Making a document from this template\n\nOnly this."), null);
+});
+
+/** The same instructions in the two tags SPEC §26 names now (ADR 0049). */
+const TAGGED = `# Instructions for agents
+
+<making-a-document>
+
+- **Ask first:** the client and the work.
+- **Never invent:** a tax rate.
+
+</making-a-document>
+
+<working-on-the-document>
+
+## What this is
+An invoice.
+
+## Rules
+- Recheck every total after any edit.
+
+</working-on-the-document>
+`;
+
+test("a template's two parts are what their tags hold, and a tag is read before a heading", () => {
+  assert.equal(makingPart(TAGGED), "- **Ask first:** the client and the work.\n- **Never invent:** a tax rate.");
+  assert.equal(makingPart(TAGGED), makingPart(AGENTS), "the brief says what it said before the tags");
+  assert.equal(workingPart(TAGGED), workingPart(AGENTS), "and a document made from it starts with what it started with before them");
+  // Inside a tag, a heading spelled any way is the part's own: the tag is what is found.
+  assert.match(workingPart(TAGGED.replace("## What this is", "## What it is")), /^# Instructions for agents\n\n## What it is\nAn invoice\./);
+  const both = `${AGENTS}\n<working-on-the-document>\n\n## Rules\n- Tagged.\n\n</working-on-the-document>\n`;
+  assert.equal(workingPart(both), "# Instructions for agents\n\n## Rules\n- Tagged.\n", "a file with both forms is read by its tag");
+  assert.equal(
+    workingPart("<working-on-the-document>\n# Rules for invoices\n\n- Recheck.\n</working-on-the-document>"),
+    "# Rules for invoices\n\n- Recheck.\n",
+    "a part that opens with its own title keeps it",
+  );
+});
+
+test("a tag never closed, one with nothing in it, or one inside a sentence is no part: the heading is read instead", () => {
+  const unclosed = `<working-on-the-document>\n\n${AGENTS}`;
+  assert.equal(taggedPart(unclosed, "working-on-the-document"), null);
+  assert.equal(workingPart(unclosed), workingPart(AGENTS));
+  assert.equal(taggedPart("<making-a-document>\n\n</making-a-document>", "making-a-document"), null);
+  assert.equal(makingPart(`<making-a-document>\n</making-a-document>\n\n${AGENTS}`), makingPart(AGENTS));
+  assert.equal(taggedPart("Write it in <making-a-document> tags.\n\nx\n\n</making-a-document>", "making-a-document"), null);
+});
+
+test("a template made with its parts in tags is told nothing; one without them is made, and told what is missing", async () => {
+  const w = world();
+  const files = (content) => [{ path: "AGENTS.md", content }];
+  const tagged = await w.call("publish_document", { title: "Tagged", kind: "template", content: "# T", folder: "sales", files: files(TAGGED) });
+  assert.equal(tagged.warnings, undefined);
+  assert.equal(w.store.get(`docs/${tagged.docId}`).agentsTagged, true, "a template made now is held to the tags");
+  const headed = await w.call("publish_document", { title: "Headed", kind: "template", content: "# H", folder: "sales", files: files(AGENTS) });
+  assert.equal(headed.versionId, "v1", "made all the same");
+  assert.equal(headed.warnings.length, 2);
+  assert.match(headed.warnings[0], /no <making-a-document> part\. .*found by its heading/);
+  assert.match(headed.warnings[1], /no <working-on-the-document> part\. .*found by its heading/);
+  const bare = await w.call("publish_document", { title: "Bare", kind: "template", content: "# B", folder: "sales", files: files("# Instructions for agents\n\n## Rules\n- Be kind.\n") });
+  assert.match(bare.warnings[0], /an agent making a document from this template is told nothing about how/);
+  assert.match(bare.warnings[1], /documents made from this template start with no instructions for agents/);
+  const none = await w.call("publish_document", { title: "None", kind: "template", content: "# N", folder: "sales" });
+  assert.equal(none.warnings, undefined, "a template with no AGENTS.md is told nothing, as before");
+  const doc = await w.call("publish_document", { title: "Doc", content: "# D", files: files(AGENTS) });
+  assert.equal(doc.warnings, undefined, "a document is not a template");
+  assert.equal(w.store.get(`docs/${doc.docId}`).agentsTagged, undefined);
+  // A document made from the tagged one starts with what its working tag holds.
+  const used = await w.call("publish_document", { title: "INV-1", template: tagged.docId, content: "# INV-1" });
+  assert.equal(w.text(used.docId, "AGENTS.md"), "# Instructions for agents\n\n## What this is\nAn invoice.\n\n## Rules\n- Recheck every total after any edit.\n");
+});
+
+test("an update is told about the AGENTS.md it brings, and only a template made since the tags is", async () => {
+  const w = world();
+  const files = (content) => [{ path: "AGENTS.md", content }];
+  const made = await w.call("publish_document", { title: "Tagged", kind: "template", content: "# T", folder: "sales", files: files(TAGGED) });
+  const untagged = await w.call("update_document", { id: made.docId, files: files(AGENTS) });
+  assert.equal(untagged.versionId, "v2");
+  assert.equal(untagged.warnings.length, 2);
+  const page = await w.call("update_document", { id: made.docId, content: "# T, again" });
+  assert.equal(page.warnings, undefined, "an AGENTS.md carried from the version before was told about then");
+  const old = await w.call("publish_document", { title: "Old", kind: "template", content: "# O", folder: "sales", files: files(TAGGED) });
+  const { agentsTagged: _made, ...before } = w.store.get(`docs/${old.docId}`);
+  w.store.set(`docs/${old.docId}`, before);
+  const headed = await w.call("update_document", { id: old.docId, files: files(AGENTS) });
+  assert.equal(headed.versionId, "v2");
+  assert.equal(headed.warnings, undefined, "a template made before the tags keeps its headings, untold");
 });
 
 test("a template's page takes the chosen title and loses everything that would name its example", () => {
@@ -204,6 +291,29 @@ test("a document made from a template through POST /publish says where it was fi
   assert.equal(res.body.access?.readers, 2, "the folder's two members");
 });
 
+test("a template uploaded through POST /publish is told, as publish_document's is, what its AGENTS.md lacks", async () => {
+  const AdmZip = require("adm-zip");
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const w = world();
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const upload = (agents, title) => {
+    const zip = new AdmZip();
+    zip.addFile("index.md", Buffer.from(`# ${title}\n`));
+    zip.addFile("AGENTS.md", Buffer.from(agents));
+    const bytes = zip.toBuffer();
+    return withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () =>
+      invoke(createDoc, { headers: { cookie: "__session=o", "content-type": "application/octet-stream" }, query: { filename: "t.zip", space: "templates", folderId: "sales", title }, rawBody: bytes, body: bytes })));
+  };
+  const headed = await upload(AGENTS, "Headed");
+  assert.equal(headed.status, 200, JSON.stringify(headed.body));
+  assert.equal(headed.body.warnings?.length, 2, JSON.stringify(headed.body));
+  assert.equal(w.store.get(`docs/${headed.body.docId}`).agentsTagged, true);
+  const tagged = await upload(TAGGED, "Tagged");
+  assert.equal(tagged.status, 200, JSON.stringify(tagged.body));
+  assert.equal(tagged.body.warnings, undefined);
+});
+
 test("a copy not published yet takes no update and no restyle from any door: its first publish is its owner's", async () => {
   // Otherwise version 1 would be the template's example content, and the copy left half published (SPEC §26).
   const { createDoc } = require("../lib/index.js");
@@ -238,6 +348,7 @@ test("a document copied as a template is a template, filed in Templates; a desig
   const copied = await fork({ sourceId: memo.docId, asTemplate: true, folderId: "sales" });
   assert.equal(copied.ok, true);
   assert.equal(w.store.get(`docs/${copied.docId}`).kind, "template");
+  assert.equal(w.store.get(`docs/${copied.docId}`).agentsTagged, true, "a copy into Templates is a template made now");
   w.store.set("docs/brand", { ...w.store.get(`docs/${memo.docId}`), kind: "design" });
   const design = await fork({ sourceId: "brand", asTemplate: true });
   assert.match(design.error, /copied as a design system/);

@@ -10,8 +10,7 @@ const { compileDesignBundle } = require("../lib/lib/design/bundle.js");
 const { externalFetches } = require("../lib/lib/design/fetches.js");
 const { vocabularyDeclarations, deriveVocabulary } = require("../lib/lib/design/vocabulary.js");
 const { credentialIn } = require("../lib/lib/credentials.js");
-const { workingPart } = require("../lib/lib/templates.js");
-const { makingPart } = require("../lib/lib/brief.js");
+const { makingPart, workingPart } = require("../lib/lib/instructions.js");
 const { describePage } = require("../lib/lib/describe.js");
 
 const ROOT = join(__dirname, "..", "..");

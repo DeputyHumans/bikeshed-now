@@ -54,3 +54,11 @@ test("a file with no front matter is plain Markdown both ways", () => {
   const agents = "# Instructions for agents\n\n## Rules\n\n- Recheck every total after any edit.\n";
   assert.equal(htmlToSource(sourceToHtml(agents, "x"), agents), agents);
 });
+
+test("a template's AGENTS.md edited in the browser keeps both parts in their tags", () => {
+  // Rendered as they are, the tags were split by the page's sections: one edit left the working part outside its tag.
+  const original = "<making-a-document>\n\n- **Ask first:** the client.\n\n</making-a-document>\n\n<working-on-the-document>\n\n## What this is\n\nAn invoice.\n\n## Rules\n\n- Recheck every total.\n\n</working-on-the-document>\n";
+  const html = sourceToHtml(original, "x");
+  assert.equal(htmlToSource(html, original), original, "saved untouched, it is the file");
+  assert.equal(htmlToSource(html.replace("An invoice.", "An invoice for a client."), original), original.replace("An invoice.", "An invoice for a client."));
+});

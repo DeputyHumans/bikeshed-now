@@ -13,7 +13,7 @@ import { designForNew } from "./design/restyle";
 import { commitDraft, type CommitOutcome } from "./draft";
 import { kindOf, persistDocMembership, resolveFolderTarget } from "./folders";
 import { escapeText } from "./html";
-import { AGENTS_FILE, METHOD_FILE } from "./instructions";
+import { AGENTS_FILE, METHOD_FILE, workingPart } from "./instructions";
 import { linkProofFor } from "./linkgrant";
 import { compileOverlay, pagePath, publishNewDocument, type BaseBundle, type PublishResult } from "./publish";
 import { loadReadAccess } from "./reach";
@@ -24,24 +24,6 @@ import { docRef, resolveDoc, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
-
-/** The part of a template's AGENTS.md that every document made from it starts with (§26). */
-const WORKING = /^##[ \t]+Working on a document made from it[ \t]*$/im;
-
-/**
- * "Working on a document made from it", out of a template's AGENTS.md, as the
- * new document's own: its subheadings raised a level under a title of its own.
- * Null when the template's file has no such part.
- */
-export function workingPart(agents: string): string | null {
-  const m = WORKING.exec(agents);
-  if (!m) return null;
-  const rest = agents.slice(m.index + m[0].length);
-  const next = /^##[ \t]+\S/m.exec(rest);
-  const body = (next ? rest.slice(0, next.index) : rest).trim();
-  if (!body) return null;
-  return `# Instructions for agents\n\n${body.replace(/^###([ \t])/gm, "##$1")}\n`;
-}
 
 /**
  * A template's page as a new document's: its title the one chosen, and no

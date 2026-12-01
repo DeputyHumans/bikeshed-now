@@ -1,6 +1,6 @@
 # 0045 — A template is a document of its own kind
 
-**Status** Accepted · **Spec** §5, §21, §26
+**Status** Accepted, amended by [0049](0049-a-templates-two-parts-are-tagged.md), which tags the two parts of decision 4 · **Spec** §5, §21, §26
 
 ## Context
 

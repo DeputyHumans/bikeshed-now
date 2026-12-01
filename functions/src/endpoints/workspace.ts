@@ -30,6 +30,7 @@ import { handleTemplate } from "./template";
 import { maintainsPlatform } from "../lib/platform";
 import { designForNew } from "../lib/design/restyle";
 import { templateRefusal, useTemplate } from "../lib/templates";
+import { templateAgentsWarnings } from "../lib/instructions";
 import { externalFetches } from "../lib/design/fetches";
 import {
   SUGGESTION_COLOR,
@@ -442,6 +443,8 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
       return;
     }
   }
+  // A template whose AGENTS.md lacks its tagged parts is made, and told (§26).
+  const warnings = asTemplate ? templateAgentsWarnings(compiled.files, { kind: "template", agentsTagged: true }) : [];
   // Compiled first, because what it turned out to be decides which space's folders may hold it (§26).
   const target = await resolveFolderTarget(db(), strParam(req, "folderId"), caller, compiled.design ? "design" : asTemplate ? "template" : "document");
   if (!target.ok) {
@@ -513,6 +516,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     // A design system says how its checks came out, as an update and publish_document do (§25).
     ...designResult(compiled),
     ...(dressed.missing ? { designMissing: dressed.missing } : {}),
+    ...(warnings.length ? { warnings } : {}),
   });
 });
 

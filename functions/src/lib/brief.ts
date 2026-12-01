@@ -2,6 +2,7 @@
 // What a template's or design's `.md` address tells an agent before its source: how to use it (SPEC §26).
 
 import { AGENTS_RULE } from "./agentsRule";
+import { makingPart } from "./instructions";
 
 /** The CLI a brief names: the release that knows templates. */
 export const CLI_PACKAGE = "bikeshed-now@0.25";
@@ -13,16 +14,6 @@ export const CLI_PACKAGE = "bikeshed-now@0.25";
  */
 export function instructionsBrief(agents: string, version: string): string {
   return `This has instructions for agents, its AGENTS.md at ${version}. Read and follow them before you create, change, comment on or suggest an edit to it. ${AGENTS_RULE}\n\n${agents.trim()}`;
-}
-
-/** The "Making a document from this template" part of a template's AGENTS.md, as it is written. */
-export function makingPart(agents: string | null): string | null {
-  if (!agents) return null;
-  const m = /^##[ \t]+Making a document from this template[ \t]*$/im.exec(agents);
-  if (!m) return null;
-  const rest = agents.slice(m.index + m[0].length);
-  const next = /^##[ \t]+\S/m.exec(rest);
-  return (next ? rest.slice(0, next.index) : rest).trim() || null;
 }
 
 /**

@@ -4,6 +4,7 @@
 import { renderMarkdown } from "../markdown/render";
 import { htmlToMarkdown } from "../markdown/serialize";
 import { splitFrontMatter } from "./voice";
+import { MAKING_TAG, WORKING_TAG } from "../instructions";
 
 /** The files the editor opens beside a page: a design's sources, and anyone's instructions for agents. */
 export const EDITABLE_FILES = ["DESIGN.md", "VOICE.md", "AGENTS.md"] as const;
@@ -25,6 +26,33 @@ export const AGENTS_STARTER = `# Instructions for agents
 `;
 
 /**
+ * What a template's AGENTS.md starts as: its two parts in their tags (§26), the
+ * making part's first two rules, and the lean shape every document made from
+ * it starts with.
+ */
+export const TEMPLATE_AGENTS_STARTER = `# Instructions for agents
+
+<${MAKING_TAG}>
+
+- **Ask first:**
+- **Never invent:**
+
+</${MAKING_TAG}>
+
+<${WORKING_TAG}>
+
+## What this is
+
+## Who reads it
+
+## Rules
+
+## When you change it
+
+</${WORKING_TAG}>
+`;
+
+/**
  * The file as a page the inline editor works on (ADR 0007): Markdown rendered
  * by the one renderer, its front matter shown as a fenced YAML block at the
  * top so it can be edited in place and put back where it came from. The page
@@ -33,7 +61,26 @@ export const AGENTS_STARTER = `# Instructions for agents
 export function sourceToHtml(markdown: string, title: string): string {
   const { frontMatter, body } = splitFrontMatter(markdown);
   const shown = frontMatter === null ? body : `\`\`\`yaml\n${frontMatter}\n\`\`\`\n\n${body.replace(/^\n+/, "")}`;
-  return renderMarkdown(shown, { title }).html;
+  return renderMarkdown(partsAsComments(shown), { title }).html;
+}
+
+/**
+ * A template's AGENTS.md wraps its two parts in tags (§26). Rendered as they
+ * are, the page's sections, one a heading, would split them: the browser
+ * closes a tag at the end of the section it opened in, and the next save would
+ * leave its part outside it. So the editor carries each tag as a comment,
+ * which no section can split and the serializer keeps, and the save puts the
+ * tag back.
+ */
+const PART_TAG = new RegExp(`^([ \\t]*)<(/?)(${MAKING_TAG}|${WORKING_TAG})>([ \\t]*)$`, "gm");
+const PART_COMMENT = new RegExp(`<!--<(/?)(${MAKING_TAG}|${WORKING_TAG})>-->`, "g");
+
+function partsAsComments(markdown: string): string {
+  return markdown.replace(PART_TAG, (_all, indent: string, slash: string, tag: string, rest: string) => `${indent}<!--<${slash}${tag}>-->${rest}`);
+}
+
+function partsAsTags(markdown: string): string {
+  return markdown.replace(PART_COMMENT, (_all, slash: string, tag: string) => `<${slash}${tag}>`);
 }
 
 /**
@@ -43,12 +90,12 @@ export function sourceToHtml(markdown: string, title: string): string {
  * it was made from, so a save without a change mints no version.
  */
 export function htmlToSource(html: string, original: string): string {
-  const markdown = htmlToMarkdown(html);
+  const markdown = partsAsTags(htmlToMarkdown(html));
   // What the page serializes to when nothing was changed. The serializer
   // writes some Markdown its own way (a table's rule row, a list's marker), so
   // the edit is compared with this rather than with the file: a part of the
   // file that compares equal is kept exactly as written.
-  const baseline = htmlToMarkdown(sourceToHtml(original, ""));
+  const baseline = partsAsTags(htmlToMarkdown(sourceToHtml(original, "")));
   if (markdown === baseline) return original;
   const { frontMatter, body: originalBody } = splitFrontMatter(original);
   if (frontMatter === null) return markdown;

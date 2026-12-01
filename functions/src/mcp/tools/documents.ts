@@ -2,7 +2,7 @@
 // The document tools: listing, reading, publishing, forking and revising (SPEC §19, §21).
 
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
-import { AGENTS_FILE, readInstructions } from "../../lib/instructions";
+import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE } from "../../lib/agentsRule";
 import { FILES_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
@@ -527,7 +527,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           enum: ["template"],
           description:
             "template: publish this as a template, into the Templates space (a folder of templates, or its root). It may load nothing from another site. " +
-            "Give it an AGENTS.md in two parts: \"## Making a document from this template\" and \"## Working on a document made from it\".",
+            "Give it an AGENTS.md in two parts, each between its tags on lines of their own: <making-a-document> (what to ask, what never to invent, " +
+            "the shape to keep; it stays with the template) and <working-on-the-document> (the lean AGENTS.md every document made from it starts with). " +
+            "Without them it is still made, and the result's `warnings` say what is missing.",
         },
         format: {
           type: "string",
@@ -615,6 +617,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       // Which design it wears: the one asked for, else its folder's (§25).
       const dressed = await designForNew(ctx.db, ctx.caller, compiled, { chosen: designChoice(args.design), folderId: target.id, title });
       if ("status" in dressed) throw new Error(dressed.error);
+      // A template whose AGENTS.md lacks its tagged parts is made, and told (§26).
+      const warnings = asTemplate ? templateAgentsWarnings(compiled.files, { kind: "template", agentsTagged: true }) : [];
       const published = await publishNewDocument({
         db: ctx.db,
         actor: ctx.actor,
@@ -638,6 +642,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ...(dressed.passedOver ? { designPassedOver: dressed.passedOver } : {}),
           ...(dressed.missing ? { designMissing: dressed.missing } : {}),
           ...designResult(compiled),
+          ...(warnings.length ? { warnings } : {}),
           requestedId,
           idTaken: published.docId !== requestedId,
           ...(await whereAndWho(ctx, published.docId)),

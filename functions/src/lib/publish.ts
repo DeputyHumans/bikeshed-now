@@ -94,7 +94,7 @@ import { describePage } from "./describe";
 import { copyFilesInto, type ForkBucket } from "./fork";
 import type { DesignBinding } from "./design/apply";
 import { isStoredLayout, type VersionFile } from "./storage";
-import { instructionsOf } from "./instructions";
+import { AGENTS_FILE, instructionsOf, templateAgentsWarnings } from "./instructions";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
@@ -425,7 +425,15 @@ export async function reviseDocument(args: {
     ...(args.note ? { note: args.note } : {}),
   });
   if (!("versionId" in committed)) return committed;
-  return { ...committed, ...(placed ? { placed } : {}), ...designResult(compiled) };
+  const warnings = await agentsWarnings(docRef, compiled.files);
+  return { ...committed, ...(placed ? { placed } : {}), ...designResult(compiled), ...(warnings.length ? { warnings } : {}) };
+}
+
+/** What a template's AGENTS.md sent in this update lacks of its tagged parts (§26): its record is read only when one was sent. */
+async function agentsWarnings(docRef: admin.firestore.DocumentReference, files: readonly NextFile[]): Promise<string[]> {
+  const sent = files.find((f) => f.rel === AGENTS_FILE);
+  if (!sent || !inHand(sent)) return [];
+  return templateAgentsWarnings(files, (await docRef.get()).data() ?? {});
 }
 
 /** A design's next version: its files with these laid over them, compiled as a whole (§25). */
@@ -661,6 +669,8 @@ export async function publishNewDocument(
     marking,
     // A design system is one from its first version and never stops being one (§25).
     ...(compiled.design ? { kind: "design" } : input.kind ? { kind: input.kind } : {}),
+    // A template made since its AGENTS.md's parts were tagged is told when they are not (§26, ADR 0049).
+    ...(input.kind === "template" && !compiled.design ? { agentsTagged: true } : {}),
     ...(input.unpublished ? { unpublished: { at: now(), template: input.unpublished.template } } : {}),
     createdAt: now(),
     updatedAt: now(),

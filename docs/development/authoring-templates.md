@@ -91,10 +91,10 @@ Most built-ins need none: a picture still to be supplied is a bracketed placehol
 
 ### Its AGENTS.md
 
-Extremely lean: at most 25 lines in the making part, and 27 in the working part with at most four headings. No real person, client, number or secret. `functions/test/catalogue.test.js` holds every built-in to it.
+Extremely lean: at most 25 lines in the making part, and 27 in the working part with at most four headings. No real person, client, number or secret. Each part sits between its tags, each tag on a line of its own with a blank line inside it. `functions/test/catalogue.test.js` holds every built-in to the limits, and `scripts/check-content.mjs` to the tags.
 
 ```markdown
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** …
 - **Never invent:** …
@@ -104,15 +104,19 @@ Extremely lean: at most 25 lines in the making part, and 27 in the working part 
 - **Replace every example detail:** …
 - **Offer next:** …
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
-### Who reads it
-### Rules
-### When you change it
+<working-on-the-document>
+
+## What this is
+## Who reads it
+## Rules
+## When you change it
+
+</working-on-the-document>
 ```
 
-The first part stays with the template. The second becomes the `AGENTS.md` of every document made from it, and the agent adds what is particular to that document.
+The making part stays with the template, and its brief says it to an agent before the template's text. The working part, copied as written, becomes the `AGENTS.md` of every document made from it, and the agent adds what is particular to that document. Nothing outside the two tags is copied anywhere. A template written before the tags named its parts by the headings "## Making a document from this template" and "## Working on a document made from it"; those are still read where a tag is missing, but a template made now that lacks a tag is told so in its publish's `warnings` ([ADR 0049](../architecture/adr/0049-a-templates-two-parts-are-tagged.md)).
 
 ## The built-in catalogue
 

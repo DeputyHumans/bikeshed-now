@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A31 Templates and designs, server side: a document from a template in one call, the unpublished copy, a restyle, what an agent with no connection reads, and the three spaces (SPEC §2, §19, §25, §26).
+// A31 Templates and designs, server side: a document from a template in one call, the unpublished copy, a restyle, what an agent with no connection reads, the three spaces, and a template's two tagged parts (SPEC §2, §19, §25, §26).
 
 /**
  * Through MCP (a personal access token per account) and HTTP, each case with
@@ -41,6 +41,11 @@
  *   A31.5  spaces: a template is refused a folder of documents, and a
  *          document a Templates folder (move_document), each with the reason
  *          naming both spaces and nothing filed; each goes into its own space
+ *   A31.6  a template whose AGENTS.md has its two parts in their tags
+ *          (ADR 0049) is made with no `warnings`, and a document made from it
+ *          starts with what its working tag holds and none of its making
+ *          part; one whose parts are headings alone is made all the same, v1,
+ *          with a warning for each missing tag
  *
  * When the stack does not answer: on a loaded shared stack a function call can
  * go unanswered (Hosting's cut-off 504 at 60 s, or the client's own deadline),
@@ -72,7 +77,7 @@ const SECOND = 1000;
 /** Each case's own bound: a dozen tool calls, each well under a second on a quiet stack and up to a minute on a loaded one. */
 const CASE_TIMEOUT_MS = 300 * SECOND;
 /** The file's budget: every case at its bound, one after another. */
-export const E2E_FILE_TIMEOUT_MS = 5 * CASE_TIMEOUT_MS;
+export const E2E_FILE_TIMEOUT_MS = 6 * CASE_TIMEOUT_MS;
 
 const LOCAL = { tiers: ["local"], timeoutMs: CASE_TIMEOUT_MS, inconclusiveOnStackTimeout: true };
 
@@ -191,7 +196,29 @@ function templateAgents(tag) {
   ].join("\n");
 }
 
-/** What a document made from it starts with: the working part under a title of its own, its subheadings raised a level (lib/templates.ts workingPart). */
+/** The same two parts in the tags SPEC §26 names now (ADR 0049): the working part's headings as the document will show them. */
+function taggedAgents(tag) {
+  return [
+    "# Instructions for agents",
+    "",
+    "<making-a-document>",
+    "",
+    `Ask your person for the client's name and the lines to bill, and invent none of it. Making-${tag}.`,
+    "",
+    "</making-a-document>",
+    "",
+    "<working-on-the-document>",
+    "",
+    "## Rules",
+    "",
+    `Recheck the total after any edit to a line. Working-${tag}.`,
+    "",
+    "</working-on-the-document>",
+    "",
+  ].join("\n");
+}
+
+/** What a document made from either starts with: the working part under a title of its own, a heading form's subheadings raised a level (lib/instructions.ts workingPart). */
 function workingCopy(tag) {
   return `# Instructions for agents\n\n## Rules\n\nRecheck the total after any edit to a line. Working-${tag}.\n`;
 }
@@ -581,5 +608,34 @@ scenario("A31.5 each item is filed only in its own space: a template is refused 
     { refused: [refused.isError, refused.text], stayed, moved: [moved.isError, moved.isError ? moved.text : (await readDoc(target, `docs/${doc.docId}`))?.folderId] },
     { refused: [true, "that folder is in Templates, and a document is filed in Documents: choose a folder there, or its root"], stayed: null, moved: [false, docsFolder.folderId] },
     "a document goes only into its own space",
+  );
+});
+
+// --- A31.6 --------------------------------------------------------------------
+
+scenario("A31.6 a template whose AGENTS.md has its two parts in their tags is made with no warning, and a document made from it starts with what its working tag holds; one in headings alone is made all the same, and told what is missing", {
+  ...LOCAL,
+}, async (ctx) => {
+  const { owner: O } = await sessions(ctx, ["owner"]);
+  const tag = caseTag();
+  const om = await agentOf(ctx, O, "owner");
+
+  ctx.step("a template whose AGENTS.md has both parts in their tags is made, with no warning");
+  const T = await publishTemplate(om, O, `A31.6 Tagged invoice ${tag}`, tag, { files: [{ path: "AGENTS.md", content: taggedAgents(tag) }] });
+  assert.equal(T.warnings, undefined, `a tagged template is told nothing: ${JSON.stringify(T.warnings)}`);
+
+  ctx.step("a document made from it starts with what its working tag holds, and none of its making part");
+  const title = `A31.6 Invoice for Northwind ${tag}`;
+  const made = await mustPublish(om, O, { title, template: T.docId, content: documentPage(title, tag) }, "publish_document with the tagged template");
+  const file = await om.ok("get_document", { id: made.docId, path: "AGENTS.md" });
+  assert.equal(file.file, workingCopy(tag), "the new document's AGENTS.md is what the working tag holds, under a title of its own");
+  assert.ok(!file.file.includes(`Making-${tag}`) && !file.file.includes("<making-a-document>"), `the making part was copied: ${JSON.stringify(file.file)}`);
+
+  ctx.step("a template whose parts are headings alone is made all the same, with a warning for each missing tag");
+  const H = await publishTemplate(om, O, `A31.6 Headed invoice ${tag}`, tag);
+  assert.deepEqual(
+    (H.warnings ?? []).map((w) => (/<(making-a-document|working-on-the-document)>/.exec(w) ?? [])[1]),
+    ["making-a-document", "working-on-the-document"],
+    `a warning for each missing tag: ${JSON.stringify(H.warnings)}`,
   );
 });

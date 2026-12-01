@@ -8,6 +8,14 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **A template's `AGENTS.md` keeps its two parts in tags.** The making part sits between `<making-a-document>` and `</making-a-document>`, and the working part, the `AGENTS.md` each document made from the template starts with, between `<working-on-the-document>` and `</working-on-the-document>`, each tag on a line of its own. A heading spelled any other way used to lose its part silently, so documents made from such a template started with no instructions for agents. What the working tag holds is copied as written, its headings at `##` as the document shows them. Templates written with the two headings keep working: each part is still found by its heading when its tag is not there ([ADR 0049](docs/architecture/adr/0049-a-templates-two-parts-are-tagged.md)).
+- **A template made from now on is told when its `AGENTS.md` lacks a tag.** The version is made all the same, and the result of `publish_document`, `update_document`, `POST /publish` or a save in the browser carries `warnings`, one for each missing part, saying what follows from it and whether its heading was found instead. Templates made before this release are never told.
+- **A template's `AGENTS.md` added in the browser starts in its two tags**, the making part's first two rules in one and the lean shape in the other, and an edit keeps each part in its tag. The editor carries each tag as a comment and puts it back on save, because it wraps each heading in a section and the browser closes a tag left open at the end of its section.
+
 ## 0.44.2 — 2026-12-01
 
 ### Fixed

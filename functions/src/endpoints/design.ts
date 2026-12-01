@@ -10,7 +10,7 @@ import { readBinding, readDesign, setFolderDesign } from "../lib/design/apply";
 import { restyleDocument } from "../lib/design/restyle";
 import { linkProofFor } from "../lib/linkgrant";
 import { reviseDocument, versionNote } from "../lib/publish";
-import { AGENTS_STARTER, htmlToSource, isEditableFile, sourceToHtml } from "../lib/design/sourcefile";
+import { AGENTS_STARTER, htmlToSource, isEditableFile, sourceToHtml, TEMPLATE_AGENTS_STARTER } from "../lib/design/sourcefile";
 import { previewDesignEdit, previewInDesign } from "../lib/design/previews";
 import { AGENTS_FILE } from "../lib/instructions";
 import { kindOf } from "../lib/folders";
@@ -205,6 +205,8 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
     }
     const key = versionObjectKey(docId, current, v, path);
     const stored = key ? await bucket().file(key).download().then(([b]) => b.toString("utf8"), () => null) : null;
+    // An AGENTS.md not there yet opens as the lean shape; a template's, in its two tagged parts (§26).
+    const starter = path !== AGENTS_FILE ? "" : kindOf(data) === "template" ? TEMPLATE_AGENTS_STARTER : AGENTS_STARTER;
 
     if (op === "file") {
       res.status(200).json({
@@ -212,8 +214,8 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
         path,
         version: current,
         exists: stored !== null,
-        markdown: stored ?? (path === AGENTS_FILE ? AGENTS_STARTER : ""),
-        html: sourceToHtml(stored ?? (path === AGENTS_FILE ? AGENTS_STARTER : ""), String(data.title ?? docId)),
+        markdown: stored ?? starter,
+        html: sourceToHtml(stored ?? starter, String(data.title ?? docId)),
       });
       return;
     }
@@ -242,7 +244,7 @@ export async function handleDesign(req: Request, res: Response, caller: Principa
       res.status(409).json({ ...held, error: `saving ${path} waits for the review: ${held.error}` });
       return;
     }
-    const text = htmlToSource(body.html, stored ?? (path === AGENTS_FILE ? AGENTS_STARTER : ""));
+    const text = htmlToSource(body.html, stored ?? starter);
     const result = await reviseDocument({
       db: db(),
       docRef: ref,

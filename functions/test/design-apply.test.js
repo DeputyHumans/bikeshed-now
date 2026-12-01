@@ -177,6 +177,31 @@ test("a restyle waits for the review", async () => {
   await assert.rejects(w.call("update_document", { id: made.docId, design: "acme" }), /restyling waits for the review/);
 });
 
+test("a template's AGENTS.md opens in its two tagged parts, and a save keeps them", async () => {
+  const { createDoc } = require("../lib/index.js");
+  const { withFakeAdmin, invoke } = require("./fakes.js");
+  const { makingPart, workingPart } = require("../lib/lib/instructions.js");
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Invoice", kind: "template", content: "# Invoice" });
+  const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true } };
+  const design = (body) =>
+    withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: "__session=o" }, body: { docId: made.docId, ...body } })));
+  const fresh = await design({ op: "file", path: "AGENTS.md" });
+  assert.equal(fresh.body.exists, false);
+  assert.match(fresh.body.markdown, /^<making-a-document>$[\s\S]*^<\/making-a-document>$[\s\S]*^<working-on-the-document>$\n\n## What this is[\s\S]*^<\/working-on-the-document>$/m, "a template's starts in its two parts");
+  const html = fresh.body.html
+    .replace("<strong>Ask first:</strong>", "<strong>Ask first:</strong> the client and the work.")
+    .replace("<h2>Rules</h2>", "<h2>Rules</h2>\n<ul><li>Recheck every total after any edit.</li></ul>");
+  const saved = await design({ op: "file-save", path: "AGENTS.md", baseVersion: "v1", html });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.warnings, undefined, "the starter is in its tags, so nothing is missing");
+  const head = w.store.get(`docs/${made.docId}`).currentVersion;
+  const v = w.store.get(`docs/${made.docId}/versions/${head}`);
+  const agents = w.objects.get(`docs/${made.docId}/blobs/${v.hashes[v.files.indexOf("AGENTS.md")]}`).toString();
+  assert.match(makingPart(agents), /Ask first:\*\* the client and the work\./);
+  assert.match(workingPart(agents), /^# Instructions for agents\n\n## What this is[\s\S]*## Rules\n\n- Recheck every total after any edit\.\n/);
+});
+
 test("instructions for agents are read by readers, written by editors, and an untouched save mints nothing", async () => {
   const { createDoc } = require("../lib/index.js");
   const { withFakeAdmin, invoke } = require("./fakes.js");

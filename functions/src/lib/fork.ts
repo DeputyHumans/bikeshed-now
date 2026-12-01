@@ -296,6 +296,8 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
     ...membership,
     folderId: target.id,
     ...kindField(kind),
+    // A template made since its AGENTS.md's parts were tagged is told when they are not (§26, ADR 0049).
+    ...(kind === "template" ? { agentsTagged: true } : {}),
     visibility: "private",
     publicEdit: false,
     trusted: false,
