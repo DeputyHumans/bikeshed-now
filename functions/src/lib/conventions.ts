@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, and a portable design system or template (SPEC §6, §25, §26).
+// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, a portable design system or template, and a template's placeholders (SPEC §6, §25, §26).
 
 /**
  * How a page carries its pictures, stylesheets, scripts and fonts. Each one
@@ -57,3 +57,17 @@ export const PORTABLE_CONVENTION =
 /** The same in one sentence: the publishing tools' descriptions and a design's brief. */
 export const PORTABLE_CONVENTION_SHORT =
   "A design system or template must work on any host with nothing but its own files: never make it depend on, or tell an agent to use, a particular tool, command, path or account, and never assume whoever uses it has the tools or access you had.";
+
+/**
+ * How a template marks what its user fills in. Angle brackets are a tag to
+ * Markdown and HTML: <client> hides its word, and the browser's editor closes
+ * the tag on the next save. Stated in full where PORTABLE_CONVENTION is; in
+ * short by publish_document's kind.
+ */
+export const PLACEHOLDER_CONVENTION =
+  "Write a template's placeholders in square brackets, such as [client], [date] or [Your logo], in its page and in its AGENTS.md alike, and never in angle brackets: " +
+  "Markdown and HTML read <client> as a tag, so the word does not show, and an edit in the browser adds a closing tag after it.";
+
+/** The same in one sentence: publish_document's kind. */
+export const PLACEHOLDER_CONVENTION_SHORT =
+  "Write placeholders in square brackets, such as [client] or [date], never in angle brackets, which Markdown and HTML read as tags.";

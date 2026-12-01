@@ -12,7 +12,11 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Fixed
 
-- **Ten built-in templates wrote placeholders in angle brackets**, such as "Paid on <date>, thank you" and "<Product> roadmap: <period>", in their `AGENTS.md`. Markdown reads `<date>` as a tag, so the word did not show, and the browser's editor added a closing tag after it on the next save. They now use square brackets, `[date]`.
+- **Ten built-in templates wrote placeholders in angle brackets**, such as "Paid on <date>, thank you" and "<Product> roadmap: <period>", in their `AGENTS.md`. Markdown reads `<date>` as a tag, so the word did not show, and the browser's editor added a closing tag after it on the next save. They now use square brackets, `[date]`, and a test holds every built-in's Markdown to it.
+
+### Added
+
+- **Agents are told to write a template's placeholders in square brackets**, never in angle brackets, word for word in the agent guide, the `bs-design` skill, its design rules and the template authoring guide, and in one sentence in `publish_document`'s `kind`.
 
 ## 0.45.1 — 2026-12-01
 

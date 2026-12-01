@@ -96,6 +96,8 @@ What every account starts with is in the **Built in** folders: templates by job 
 
 **Portable, always.** A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files.
 
+**Placeholders in square brackets.** Write a template's placeholders in square brackets, such as [client], [date] or [Your logo], in its page and in its AGENTS.md alike, and never in angle brackets: Markdown and HTML read `<client>` as a tag, so the word does not show, and an edit in the browser adds a closing tag after it.
+
 ## Getting connected
 
 Ask the person you are working with to connect you. The address is always `https://<deployment>/mcp`; what they do with it depends on where you run.

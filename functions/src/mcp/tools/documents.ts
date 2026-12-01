@@ -4,7 +4,7 @@
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE } from "../../lib/agentsRule";
-import { FILES_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT } from "../../lib/conventions";
+import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -530,7 +530,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             "template: publish this as a template, into the Templates space (a folder of templates, or its root). It may load nothing from another site. " +
             "Give it an AGENTS.md in two parts, each between its tags on lines of their own: <making-a-document> (what to ask, what never to invent, " +
             "the shape to keep; it stays with the template) and <working-on-the-document> (the lean AGENTS.md every document made from it starts with). " +
-            "Without them it is still made, and the result's `warnings` say what is missing.",
+            "Without them it is still made, and the result's `warnings` say what is missing. " + PLACEHOLDER_CONVENTION_SHORT,
         },
         format: {
           type: "string",

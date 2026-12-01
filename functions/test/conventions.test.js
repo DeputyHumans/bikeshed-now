@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every text an agent reads states how a page carries its files, how speaker notes are written and that a design system or template is portable, word for word (SPEC §6, §25, §26).
+// Every text an agent reads states how a page carries its files, how speaker notes are written, that a design system or template is portable and how a template writes its placeholders, word for word (SPEC §6, §25, §26).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,7 +7,7 @@ const { readFileSync, readdirSync, existsSync, statSync } = require("node:fs");
 const { join, relative } = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR } = require("../lib/lib/conventions.js");
+const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR } = require("../lib/lib/conventions.js");
 const { designBrief } = require("../lib/lib/brief.js");
 const { TOOLS } = require("../lib/mcp/tools.js");
 
@@ -135,4 +135,41 @@ test("no built-in design system or template tells an agent which tool to use, or
     assert.deepEqual(named, [], `${rel} tells an agent to use ${named.join(", ")}`);
     assert.doesNotMatch(text, host, `${rel} names a command, path or address of a machine`);
   }
+});
+
+test("every text an agent makes a template by says to write its placeholders in square brackets, word for word, and publish_document's kind says it in one sentence", () => {
+  assert.equal(PLACEHOLDER_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  for (const rel of PORTABLE_IN) assert.ok(says(read(rel), PLACEHOLDER_CONVENTION), `${rel} does not say how a template writes its placeholders`);
+  assert.ok(TOOLS.find((t) => t.name === "publish_document").inputSchema.properties.kind.description.includes(PLACEHOLDER_CONVENTION_SHORT), "publish_document's kind");
+  // Negative control: a skill about sharing has no business saying it.
+  assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), PLACEHOLDER_CONVENTION), false);
+});
+
+/** Every element name HTML and SVG define that a built-in's Markdown may carry as raw HTML. */
+const HTML_ELEMENTS = new Set(
+  ("a abbr address article aside audio b bdi bdo blockquote br button caption cite code col colgroup data dd del details dfn div dl dt em figcaption figure footer " +
+    "h1 h2 h3 h4 h5 h6 header hr i img ins kbd label li main mark nav ol p picture pre q s samp section small source span strong sub summary sup table tbody td tfoot th thead time tr u ul var video wbr " +
+    "svg g path circle rect line polyline polygon ellipse text tspan defs use symbol title desc").split(" "),
+);
+
+test("no built-in's Markdown writes a placeholder in angle brackets", () => {
+  // Outside code, <client> is a tag the renderer keeps and the browser hides, and the editor closes on the next save.
+  const files = [...walk("content/designs"), ...walk("content/templates")].filter((p) => /\/bundle\/.+\.md$/.test(p));
+  assert.ok(files.length >= 150, `${files.length} files`);
+  const found = [];
+  for (const rel of files) {
+    const text = read(rel)
+      .replace(/```[\s\S]*?```/g, "")
+      .replace(/`[^`\n]*`/g, "")
+      .replace(/<!--[\s\S]*?-->/g, "");
+    for (const m of text.matchAll(/<\/?([A-Za-z][\w-]*)([^<>]*)>/g)) {
+      const name = m[1];
+      if (name === "making-a-document" || name === "working-on-the-document") continue;
+      if (/[@:]/.test(m[0])) continue; // an autolink, <someone@example.com> or <https://…>
+      if (HTML_ELEMENTS.has(name) && name === name.toLowerCase()) continue;
+      found.push(`${rel}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(found, []);
 });
