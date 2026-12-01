@@ -7,7 +7,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 const { compileDesign } = require("../lib/lib/design/compile.js");
-const { renderDesignPreview, stateLayer, TABS } = require("../lib/lib/design/preview.js");
+const { renderDesignPreview, stateLayer, TABS, posterLead, LEAD_ROOM, LEAD_LONG } = require("../lib/lib/design/preview.js");
 
 const acmeSource = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
 const VOICE = `---
@@ -205,6 +205,27 @@ test("the poster opens on the brand ground with its pattern, the logo, the name,
   // It runs nothing and names no colour of its own: every look is the design's.
   assert.doesNotMatch(s, /<script|\son[a-z]+=/i);
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|url\(/i);
+});
+
+test("the poster's lead is an opening that fits its two lines, never a sentence cut mid-phrase", async () => {
+  // Short enough: the first sentence, whole.
+  assert.equal(posterLead("Calm, exact and warm. For invoices and proposals."), "Calm, exact and warm.");
+  // A long purpose stops at its last clause break that fits, and is closed with a full stop.
+  const hotel = "For the guests of a grand hotel and the staff who look after them, reading what the front desk hands across the counter: the welcome letter waiting in the room, the guest folio at checkout.";
+  assert.equal(posterLead(hotel), "For the guests of a grand hotel and the staff who look after them.");
+  const jeweller = "For a fine jeweller's clients, who judge a document before they read a word of it: an estimate for a commission, a valuation for the insurer, a letter about a fitting.";
+  assert.equal(posterLead(jeweller), "For a fine jeweller's clients, who judge a document before they read a word of it.");
+  for (const text of [hotel, jeweller]) assert.ok(posterLead(text).length <= LEAD_ROOM);
+  // A break too early to stand alone is passed over; with none that fits, the sentence stays whole for the clamp.
+  assert.equal(posterLead(`For the cooks, ${"and the bakers who hire bench time ".repeat(4)}in a shared kitchen.`), `For the cooks, ${"and the bakers who hire bench time ".repeat(4)}in a shared kitchen.`);
+  // On the page: a long description sets only its opening on the poster.
+  const { html } = await preview({}, acmeSource.replace(/^description: .*$/m, `description: "${hotel}"`));
+  assert.match(specimenOf(html), /<p class="lead">For the guests of a grand hotel and the staff who look after them\.<\/p>/);
+  // An opening past LEAD_LONG steps down a size, so a wide face holds it on two lines too.
+  const { html: long } = await preview({}, acmeSource.replace(/^description: .*$/m, `description: "${jeweller}"`));
+  assert.ok(posterLead(jeweller).length > LEAD_LONG);
+  assert.match(specimenOf(long), /<p class="lead long">For a fine jeweller's clients, who judge a document before they read a word of it\.<\/p>/);
+  assert.match(ruleOf(styleOf(long), ".hero .lead.long"), /font-size: clamp\(16px, 2\.9cqi, 18px\)/);
 });
 
 test("the poster: the ground, the logo, the name large, the purpose, buttons and a chip, colours that name themselves, and a post over a slide", async () => {

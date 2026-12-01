@@ -166,6 +166,8 @@ ${panelsCss}
 /* A name is set as large as its longest word lets it, so a short one is a sixth of the poster and a long one still fits its column. */
 ${fitCss}
 .hero .lead { font: var(--type-body-lg); font-size: clamp(17px, 3.6cqi, 22px); line-height: 1.35; max-width: 32em; margin: 18px 0 0; color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* A longer opening steps down a size, so two lines hold it in a wide face as well as a narrow one. */
+.hero .lead.long { font-size: clamp(16px, 2.9cqi, 18px); }
 .hero .actions { margin: 24px 0 0; }
 .hero .chip { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 14px; border-radius: var(--radius-full); font: var(--type-label-md); background-color: var(--color-secondary); color: var(--color-on-secondary); }
 /* Five of its colours, each naming itself in a tooltip under the strip, where the poster has nothing. */
@@ -616,10 +618,40 @@ function stateStyle(c: CompiledDesign, contrast: Contrast): string {
   return out.join("\n");
 }
 
-/** The first sentence of a paragraph, which is what a poster has room for. */
+/** The first sentence of a paragraph. */
 function firstSentence(text: string): string {
   const t = text.trim();
   return (/^.+?[.!?](?=\s+[A-Z0-9“"‘'(]|$)/.exec(t)?.[0] ?? t).trim();
+}
+
+/** What the poster's two lines of lead hold, at its largest size in the widest face. */
+export const LEAD_ROOM = 100;
+/** The shortest opening worth setting alone, so a cut never leaves "For the cooks." */
+const LEAD_LEAST = 30;
+
+/** Past this many characters a lead is set a size smaller (`.lead.long`). */
+export const LEAD_LONG = 72;
+const leadLine = (text: string) => `<p class="lead${text.length > LEAD_LONG ? " long" : ""}">${escapeText(text)}</p>`;
+
+/**
+ * The opening of a design's purpose that fits the poster's two lines: its
+ * first sentence when that is short enough; otherwise that sentence up to its
+ * last clause break (a colon, a semicolon, a comma or a dash) that fits,
+ * closed with a full stop. A purpose is a "For whom: for what" sentence that
+ * runs to three hundred characters, and clamped to two lines it stopped
+ * mid-phrase: the page draws an ellipsis, but a captured cover does not, so
+ * every card read "…a valuation for the". A sentence with no break that fits
+ * is kept whole, and the clamp is the fallback. The whole purpose is still
+ * on the page, with the rest of the DESIGN.md's prose in Tokens & specs.
+ */
+export function posterLead(text: string): string {
+  const s = firstSentence(text);
+  if (s.length <= LEAD_ROOM) return s;
+  let cut = -1;
+  for (const m of s.matchAll(/(?::|;|,| —| –)\s/g)) {
+    if (m.index >= LEAD_LEAST && m.index <= LEAD_ROOM - 1) cut = m.index;
+  }
+  return cut < 0 ? s : `${s.slice(0, cut).trimEnd()}.`;
 }
 
 /**
@@ -669,7 +701,7 @@ function poster(c: CompiledDesign, name: string, purpose: string | null): string
     const id = `poster-colour-${i + 1}`;
     return `<span class="sw" tabindex="0" role="img" aria-label="${escapeAttr(`Colour ${i + 1} of ${SWATCH_ROLES.length}`)}" aria-describedby="${id}" style="background-color:var(--color-${r})">${tip(id, plain)}</span>`;
   }).join("")}</div>`;
-  const words = `<div class="words">${opening}<h1>${escapeText(name)}</h1>${lead ? `<p class="lead">${escapeText(firstSentence(lead))}</p>` : ""}<div class="actions"><button type="button" class="btn solid">${escapeText(s.cta)}</button><button type="button" class="btn ghost">More details</button><button type="button" class="chip">New</button></div>${palette}</div>`;
+  const words = `<div class="words">${opening}<h1>${escapeText(name)}</h1>${lead ? leadLine(posterLead(lead)) : ""}<div class="actions"><button type="button" class="btn solid">${escapeText(s.cta)}</button><button type="button" class="btn ghost">More details</button><button type="button" class="chip">New</button></div>${palette}</div>`;
   const showcase = [
     `<div class="showcase" role="img" aria-label="${escapeAttr(`A slide and a social post in ${name}`)}">`,
     `<div class="frame shot-slide"><div class="slide"><div><p class="num">01</p><p class="big">${escapeText(s.business)}</p></div><div class="card"><p class="label">${escapeText(s.figureLabel)}</p><p class="figure">${escapeText(s.figure)}</p></div></div></div>`,
