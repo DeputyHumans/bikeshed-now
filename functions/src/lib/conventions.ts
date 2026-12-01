@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Two conventions every agent-facing text states word for word: a page's files beside it, and speaker notes (SPEC §6, §26).
+// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, and a portable design system or template (SPEC §6, §25, §26).
 
 /**
  * How a page carries its pictures, stylesheets, scripts and fonts. Each one
@@ -39,3 +39,21 @@ export const NOTES_CONVENTION =
   'In Markdown, write the same aside as one block of HTML, <aside class="speaker-notes"><p>…</p></aside>, on lines of its own after the part it belongs to. ' +
   "Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. " +
   "An aside.notes inside a slide, as decks made elsewhere write them, counts too.";
+
+/**
+ * A design system or a template is applied elsewhere: on another deployment,
+ * by another agent, from a terminal, a chat or a script, with tools and access
+ * nobody can know when it is made. So it carries no dependence on where it was
+ * made. Stated in full by the agent guide (and so /llms.txt), the bs-design
+ * skill, the design rules and the template authoring guide; in short by the MCP
+ * tools that publish and a design's brief.
+ */
+export const PORTABLE_CONVENTION =
+  "A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. " +
+  "Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, " +
+  "and never assume whoever applies or uses it has the tools or access you had. " +
+  "Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files.";
+
+/** The same in one sentence: the publishing tools' descriptions and a design's brief. */
+export const PORTABLE_CONVENTION_SHORT =
+  "A design system or template must work on any host with nothing but its own files: never make it depend on, or tell an agent to use, a particular tool, command, path or account, and never assume whoever uses it has the tools or access you had.";

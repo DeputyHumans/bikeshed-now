@@ -13,6 +13,10 @@ A **design system** is a `DESIGN.md` (the format of google-labs-code/design.md) 
 
 A template's `AGENTS.md` has two parts, each between its tags on lines of their own: `<making-a-document>` (what to ask first, what never to invent, the shape to keep, how to write each part, what to offer next) stays with the template; `<working-on-the-document>` (What this is, Who reads it, Rules, When you change it, as `##` headings) becomes, as written, the `AGENTS.md` of every document made from it. Nothing outside the two tags is copied. A template published without them is still made, and the result's `warnings` say what is missing. A design system's `AGENTS.md` says what it is for and the rules for changing it; the company facts your person gives you for it ("our address, phone and tax id") go there, and only there.
 
+## Portable, always
+
+A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files. A template's AGENTS.md says where its files are ("read METHOD.md, the file beside this one"), never which tool fetches them.
+
 ## Make it someone's, not anyone's
 
 Before you make, change or review a design system, or build a page with no template and no design, read the design rules: `references/design-rules.md` beside this file, or https://<deployment>/skills/bs-design/references/design-rules.md. Each rule has an id you cite when you waive it. The core:

@@ -2,7 +2,7 @@
 
 <making-a-document>
 
-- **Read the method first:** before writing anything, read and follow `METHOD.md` from this template (`get_document` with `path: "METHOD.md"`). It says how readings are found and rated; none of it goes into the notes.
+- **Read the method first:** before writing anything, read and follow `METHOD.md`, the file beside this one in the template. It says how readings are found and rated; none of it goes into the notes.
 - **Ask first:** for the transcript, with its timestamps and speaker labels, and its chat; which label is the person's own; what kind of meeting it was and what they wanted from it; any hunches they want tested; notes of earlier meetings, if they want a comparison.
 - **Never invent:** a quote, a timestamp, a name for a generic label, a motive or a feeling. A reading the transcript cannot carry is left out.
 - **Keep:** In short; Notes on the input; Your hunches; What happened; Readings; Moments to reread; Where each person stands; Looked for, not found. Delete Notes on the input or Your hunches when empty; any other empty section says so in one sentence.

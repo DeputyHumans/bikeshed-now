@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every text an agent reads states how a page carries its files and how speaker notes are written, word for word (SPEC §6, §26).
+// Every text an agent reads states how a page carries its files, how speaker notes are written and that a design system or template is portable, word for word (SPEC §6, §25, §26).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,7 +7,8 @@ const { readFileSync, readdirSync, existsSync, statSync } = require("node:fs");
 const { join, relative } = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, SPEAKER_NOTES_SELECTOR } = require("../lib/lib/conventions.js");
+const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR } = require("../lib/lib/conventions.js");
+const { designBrief } = require("../lib/lib/brief.js");
 const { TOOLS } = require("../lib/mcp/tools.js");
 
 const ROOT = join(__dirname, "..", "..");
@@ -44,6 +45,15 @@ const NOTES_IN = [
   "app/public/llms.txt",
   "claude-plugin/skills/bs-publish/SKILL.md",
   "app/public/skills/bs-publish/SKILL.md",
+  "claude-plugin/skills/bs-design/SKILL.md",
+  "app/public/skills/bs-design/SKILL.md",
+  "claude-plugin/skills/bs-design/references/design-rules.md",
+  "app/public/skills/bs-design/references/design-rules.md",
+  "docs/development/authoring-templates.md",
+];
+const PORTABLE_IN = [
+  "docs/agents/agent-guide.md",
+  "app/public/llms.txt",
   "claude-plugin/skills/bs-design/SKILL.md",
   "app/public/skills/bs-design/SKILL.md",
   "claude-plugin/skills/bs-design/references/design-rules.md",
@@ -99,4 +109,30 @@ test("the app hides and leaves out the same speaker notes the convention names",
   const m = /export const SPEAKER_NOTES_SELECTOR = "([^"]+)";/.exec(source);
   assert.ok(m, "app/src/viewer/notes.ts exports SPEAKER_NOTES_SELECTOR as one literal");
   assert.equal(m[1], SPEAKER_NOTES_SELECTOR);
+});
+
+test("every text an agent makes a design system or template by says it must be portable, word for word, and the tools say it in one sentence", () => {
+  assert.equal(PORTABLE_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  for (const rel of PORTABLE_IN) assert.ok(says(read(rel), PORTABLE_CONVENTION), `${rel} does not say a design system or template is portable`);
+  for (const name of ["publish_document", "update_document"]) {
+    assert.ok(TOOLS.find((t) => t.name === name).description.includes(PORTABLE_CONVENTION_SHORT), `${name}'s description`);
+  }
+  assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(PORTABLE_CONVENTION_SHORT), "a design's brief");
+  // Negative control: a skill about comments has no business saying it.
+  assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), PORTABLE_CONVENTION), false);
+});
+
+test("no built-in design system or template tells an agent which tool to use, or names a path or address of the machine it was made on", () => {
+  // Their pages are made-up content and may name anything; what an agent follows is their AGENTS.md, METHOD.md, DESIGN.md and VOICE.md.
+  const files = [...walk("content/designs"), ...walk("content/templates")].filter((p) => /\/bundle\/(AGENTS|METHOD|DESIGN|VOICE)\.md$/.test(p));
+  assert.ok(files.length >= 150, `${files.length} files`);
+  const tools = TOOLS.map((t) => t.name);
+  const host = /(?:\/Users\/|\/home\/|\/private\/tmp\/|[A-Z]:\\|file:\/\/|localhost|127\.0\.0\.1|~\/|\bnpx\b|\bnpm (?:i|install|run)\b|\bbikeshed (?:publish|update|get|templates|restyle|login)\b)/;
+  for (const rel of files) {
+    const text = read(rel);
+    const named = tools.filter((t) => new RegExp(`\\b${t}\\b`).test(text));
+    assert.deepEqual(named, [], `${rel} tells an agent to use ${named.join(", ")}`);
+    assert.doesNotMatch(text, host, `${rel} names a command, path or address of a machine`);
+  }
 });

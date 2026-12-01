@@ -2,6 +2,8 @@
 
 Read this before you make, change or review a design system, and before you build a page that has no template and no design. Every rule exists to stop one way a design fails. Bikeshed's built-in designs and templates are held to every rule here, and their checks cite these ids.
 
+**Portable, always.** A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files.
+
 **How to read a rule.** Each one starts with its id and one of three labels:
 
 - **Do**: the expected choice. If you do otherwise, say why in the design's Decisions.

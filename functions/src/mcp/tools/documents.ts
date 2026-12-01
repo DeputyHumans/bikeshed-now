@@ -4,7 +4,7 @@
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE } from "../../lib/agentsRule";
-import { FILES_CONVENTION_SHORT } from "../../lib/conventions";
+import { FILES_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -504,6 +504,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     description:
       "Create a new document from content you supply. Markdown is rendered server-side; HTML is stored as authored. " +
       FILES_CONVENTION_SHORT + " " +
+      PORTABLE_CONVENTION_SHORT + " " +
       "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`." + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
@@ -750,6 +751,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "Publish a new version of an existing document. Identical content is a no-op, so this is safe to retry. " +
       "Send `content` to replace the page, `files` to replace or add files beside it at their paths, or both; every other file is kept, so send only what changed. " +
       FILES_CONVENTION_SHORT + " " +
+      PORTABLE_CONVENTION_SHORT + " " +
       "Pass the `baseVersion` you read and revised: if somebody has published since, the update is refused and names the current version, " +
       "instead of replacing their work. `threadsLeftBehind` counts the open threads that stay on the version this replaces. " +
       'An HTML document takes HTML: revise what get_document returns with as: "source", never its Markdown reading. ' +

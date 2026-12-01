@@ -2,6 +2,7 @@
 // What a template's or design's `.md` address tells an agent before its source: how to use it (SPEC §26).
 
 import { AGENTS_RULE } from "./agentsRule";
+import { PORTABLE_CONVENTION_SHORT } from "./conventions";
 import { makingPart } from "./instructions";
 
 /** The CLI a brief names: the release that knows templates. */
@@ -39,7 +40,7 @@ export function designBrief(input: { origin: string; id: string; title: string; 
   return [
     `This is a design system, "${input.title}"${input.description ? `: ${input.description}` : "."} What follows is its DESIGN.md.`,
     `To dress a document in it, publish with design "${input.id}" (publish_document, or \`--design ${input.id}\`), set it on a folder of documents with set_folder_design so everything published there wears it, or restyle a document with update_document design "${input.id}". A Markdown document always can; an HTML page when it links _design/design.css and is styled through the design's custom properties. A document keeps its look until it is restyled.`,
-    `To change the design, publish a new version of its DESIGN.md with a note saying what changed. Connect from ${input.origin}/llms.txt.`,
+    `To change the design, publish a new version of its DESIGN.md with a note saying what changed. ${PORTABLE_CONVENTION_SHORT} Connect from ${input.origin}/llms.txt.`,
     AGENTS_RULE,
   ].join("\n\n");
 }

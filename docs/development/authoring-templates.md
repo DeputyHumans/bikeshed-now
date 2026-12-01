@@ -89,6 +89,10 @@ A built-in may carry PNG, JPEG or WebP files in its bundle, referenced by a rela
 
 Most built-ins need none: a picture still to be supplied is a bracketed placeholder, and a simple illustration is inline SVG drawn through the vocabulary.
 
+### Portable, always
+
+A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files.
+
 ### Its AGENTS.md
 
 Extremely lean: at most 25 lines in the making part, and 27 in the working part with at most four headings. No real person, client, number or secret. Each part sits between its tags, each tag on a line of its own with a blank line inside it. `functions/test/catalogue.test.js` holds every built-in to the limits, and `scripts/check-content.mjs` to the tags.

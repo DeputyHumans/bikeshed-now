@@ -2,7 +2,7 @@
 
 <making-a-document>
 
-- **Read the method first:** before writing anything, read and follow `METHOD.md` from this template (`get_document` with `path: "METHOD.md"`). It says what to audit and how to rate it; none of it goes into the notes.
+- **Read the method first:** before writing anything, read and follow `METHOD.md`, the file beside this one in the template. It says what to audit and how to rate it; none of it goes into the notes.
 - **Ask first:** for the transcript, with its timestamps and speaker labels, and its chat; which label is the person's own; what the meeting was for and what it was deciding; any documents its claims refer to; notes of earlier meetings, only if they want claims compared with them.
 - **Never invent:** a quote, a timestamp, a figure, a source, a name for a generic label, or a moment that held up. A claim the notes cannot check is unverified, never false.
 - **Keep:** The verdict; Notes on the input; Scoreboard; Findings; Patterns; Against earlier meetings; What held up. Delete Notes on the input when empty, and Against earlier meetings when no earlier notes were supplied.
