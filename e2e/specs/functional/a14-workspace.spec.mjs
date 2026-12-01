@@ -1017,16 +1017,23 @@ scenario("A14.5 actions menus: Rename keeps the docId; Move to Trash is the owne
   await share(target, { owner: O, doc: docId, account: E.account, role: "editor" });
   const recBefore = await readDoc(target, `docs/${docId}`);
 
-  ctx.step("the owner signs in; Rename… prompts with the current title; the new title shows on the same card");
+  // A document's Rename… opens the Rename dialog, which replaced the browser's prompt (SPEC §13, ADR 0048).
+  ctx.step("the owner signs in; Rename… opens the Rename dialog with the current title; the new title shows on the same card");
   const u = await ctx.users.user({ name: "owner" });
   await u.signInUi(email, O.account.password, { next: EVERYTHING });
   await waitDocCards(u.page, [docId]);
   const renamed = `Renamed doc ${tag}`;
   let menu = await openActions(u.page, docCard(u.page, docId), title);
   const mark = u.responseMark();
-  const asked = await answerDialog(u.page, () => menu.getByRole("menuitem", { name: "Rename…" }).click(), { value: renamed });
-  assert.deepEqual({ type: asked.type, message: asked.message, defaultValue: asked.defaultValue }, { type: "prompt", message: "New title", defaultValue: title });
+  await menu.getByRole("menuitem", { name: "Rename…" }).click();
+  const renameDialog = u.page.getByRole("dialog", { name: "Rename", exact: true });
+  await renameDialog.waitFor({ state: "visible", timeout: 90_000 });
+  const titleField = renameDialog.getByRole("textbox", { name: "Title", exact: true });
+  assert.equal(await titleField.inputValue(), title, "Rename opens with the current title");
+  await titleField.fill(renamed);
+  await renameDialog.getByRole("button", { name: "Save", exact: true }).click();
   assert.equal((await pageAnswer(u, mark, "POST", "/organize")).status, 200, "POST /organize rename");
+  await renameDialog.waitFor({ state: "detached", timeout: 90_000 });
   await eventually(async () => (await docCard(u.page, docId).locator("a.doc-card-title").textContent()) === renamed, { timeout: 90_000, message: "the card shows the new title" });
   const recAfter = await readDoc(target, `docs/${docId}`);
   assert.deepEqual(

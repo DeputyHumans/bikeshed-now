@@ -60,6 +60,30 @@
  *       sum, stats.viewers unchanged; N views/{sessionId} with uid and email
  *       null, via "unlisted"; no viewers/{uid}; updatedAt untouched (SPEC §4,
  *       §17).
+ * C17e  a create and an address change for one name. A publisher POSTs
+ *       /publish at an id X while the owner of another document D moves it
+ *       to X through POST /organize {op: "address"}, at one instant.
+ *       Oracles: the publish answers 200 (a create is never refused, only
+ *       suffixed) and the move 200 or 409 {error: "taken"}; EXACTLY ONE holds
+ *       X: either D's address is X, the registry's X names D, the claim
+ *       docs/X/claim names D in its metadata, no record docs/X exists and the
+ *       publish landed at X-<six [a-z0-9]>; or the publish is docs/X, the
+ *       publisher's, the move was refused taken, D has no address and the
+ *       registry holds nothing at X; and the loser never holds X, checked
+ *       again once the stack is still (SPEC §4, ADR 0048: "a create and an
+ *       address change racing for one name cannot both win").
+ *         race (SYNC-T; needs storage-preconditions), two serial positive
+ *         controls (the publish first: the move finds the record; the move
+ *         first: the publish finds the registry; on every stack).
+ * C17f  N documents moving to one name. N owners each move a document of
+ *       their own to one address X at one instant. Oracles: one move answers
+ *       200 {address: X, aliases: []} and the other N−1 409 {error: "taken"};
+ *       only the winner's document has X, the registry's X and the claim's
+ *       metadata name it, no record docs/X exists, the winner logged one
+ *       doc.addressed and no loser logged any (SPEC §4, ADR 0048).
+ *         race (SYNC-T; needs storage-preconditions), serial positive control
+ *         (one after another: the first moves, every later one finds the
+ *         registry; on every stack).
  * C19a  wrong codes at once (LOCAL: mails a code). One unverified account
  *       starts a verification (one code mailed, read from Mailpit), then
  *       sends WRONG_AT_ONCE[N] wrong codes, then wrong codes one at a time
@@ -143,6 +167,13 @@
  * the id's record (functions/src/lib/folders.ts:179-185 uniqueDocId) and is
  * suffixed: the record half alone, with the race's own oracles, on every
  * stack.
+ *
+ * C17e and C17f rest on the same precondition: an address change writes the
+ * claim docs/<name>/claim create-only, naming its document in the claim's
+ * metadata, before its transaction (functions/src/lib/address.ts
+ * claimAddress), the claim a new document's create writes too. Both races
+ * declare `needs: ["storage-preconditions"]` for the reason C17a does; their
+ * serial controls run on every stack.
  *
  * STACK. The races at one id need the Storage shim, and the gated cases the
  * gate service and this unit's amplify set:
@@ -1093,6 +1124,199 @@ scenario("C17d anonymous views (SYNC-T): N anonymous readers of an unlisted link
   await warm(ctx, s.readers.map(() => () => s.anon.postJson("/view", { docId: s.doc.docId, versionId: "v1", sessionId: "x", k: s.k }, { timeoutMs: HTTP_MS })), "POST /view with a malformed session (400)");
   const { rows } = await fire(ctx, s.reqs, label);
   await judgeC17d(ctx, s, rows, label);
+});
+
+// =====================================================================================
+// C17e, C17f — one name wanted by an address change (ADR 0048)
+// =====================================================================================
+
+/** functions/src/lib/address.ts TAKEN: what a taken name is answered with, whoever holds it. */
+const ADDRESS_TAKEN = "taken";
+
+/** POST /organize {op: "address"}: `s` moves its document `docId` to `address`. */
+const moveRacer = (name, s, docId, address) => racer(name, { s, path: "/organize", body: { kind: "doc", op: "address", id: docId, address } });
+
+/** A warm-up the organize function refuses without reading anything: no kind, id or op (400). */
+const organizeWarm = (s) => () => s.http.postJson("/organize", {}, { timeoutMs: HTTP_MS });
+
+/** The document a name's claim names in its metadata: its docId, "" for a create's claim (it names none), null when there is no claim. */
+async function claimHolderOf(name) {
+  try {
+    const [m] = await adminFor(target).bucket.file(`docs/${name}/claim`).getMetadata();
+    return typeof m?.metadata?.docId === "string" ? m.metadata.docId : "";
+  } catch (err) {
+    if (err?.code === 404) return null;
+    throw err;
+  }
+}
+
+/**
+ * Who holds `name` now: the record docs/<name> (its owner), the registry's
+ * addresses/<name> (the document it names, retired or not), the claim's
+ * holder, and the address each of `docIds` has (null when it has none).
+ */
+async function nameState(name, docIds) {
+  const record = await readDoc(target, `docs/${name}`);
+  const entry = await readDoc(target, `addresses/${name}`);
+  const addresses = {};
+  for (const id of docIds) addresses[id] = (await readDoc(target, `docs/${id}`))?.address ?? null;
+  return {
+    record: record ? { owner: String(record.ownerEmail ?? "").toLowerCase() } : null,
+    entry: entry ? { docId: entry.docId ?? null, retired: Boolean(entry.retired) } : null,
+    claim: await claimHolderOf(name),
+    addresses,
+  };
+}
+
+/** The doc.addressed events a document logged. */
+async function addressedCount(docId) {
+  const events = await readCollection(target, `docs/${docId}/events`);
+  return events.filter((e) => e.data?.type === "doc.addressed").length;
+}
+
+// --- C17e: a create and an address change for one name --------------------------------
+
+async function c17eSetup(ctx, label) {
+  const [owner, publisher] = await people(ctx, ["owner", "publisher"]);
+  const doc = await newDoc(owner, `${label} moving`);
+  const name = docIdFor(target, "c17e");
+  const title = `${label} created ${tagOf()}`;
+  const html = docHtml(title, `c17e-${rand4()}`);
+  const create = racer("publish at the name", { s: publisher, path: "/publish", query: { filename: "index.html", title, id: name }, contentType: "application/octet-stream", body: html });
+  const moving = moveRacer("move to the name", owner, doc.docId, name);
+  ctx.step(`${publisher.account.role} publishes a new document at ${name} while ${owner.account.role} moves ${doc.docId} to it`);
+  return { owner, publisher, doc, name, title, html, reqs: { create, moving } };
+}
+
+/** `rows` in the order [create, move], whichever order they were sent in. */
+async function judgeC17e(ctx, s, rows, label, mark) {
+  const others = oracleSet();
+  const create = rows.find((r) => r.name === s.reqs.create.name);
+  const moving = rows.find((r) => r.name === s.reqs.moving.name);
+  const made = create?.status === 200 && typeof create.json?.docId === "string" ? create.json.docId : null;
+  if (made) ledgerDoc(target, { docId: made, via: "upload", ownerEmail: emailOf(s.publisher), actor: s.publisher.account.role, versionId: create.json.versionId ?? null });
+  const view = await shimSince(ctx, mark, label, { ids: made ? [made] : [], base: s.name });
+  await others.check(() => assert.ok(create?.status === 200 && made, `${label}: the publish answered 200 with a document (a create is never refused, only suffixed, SPEC §4) — got ${create?.status} ${brief(create?.json, 200)}`));
+  await others.check(() => assert.ok(moving?.status === 200 || (moving?.status === 409 && moving.json?.error === ADDRESS_TAKEN), `${label}: the move answered 200 or 409 {error: "taken"} — got ${moving?.status} ${brief(moving?.json, 200)}`));
+  const moved = moving?.status === 200;
+  const createdAt = made === s.name;
+  await others.check(() => assert.ok(moved !== createdAt, `${label}: exactly one of the two holds ${s.name} (ADR 0048: "a create and an address change racing for one name cannot both win") — the move ${moved ? "won" : "lost"} and the publish landed at ${made}`));
+  const state = await stable(ctx, () => nameState(s.name, [s.doc.docId]), `${label} name state`);
+  const want = moved
+    ? { record: null, entry: { docId: s.doc.docId, retired: false }, claim: s.doc.docId, addresses: { [s.doc.docId]: s.name } }
+    : { record: { owner: emailOf(s.publisher) }, entry: null, claim: "", addresses: { [s.doc.docId]: null } };
+  await others.check(() => assert.deepEqual(state, want, `${label}: ${moved ? "the move holds the name: D's address, the registry and the claim name D, and no record holds it" : "the create holds the name: the record is the publisher's, its claim names no other document, and D neither has the address nor any registry entry for it"}`));
+  if (moved) await others.check(() => assert.match(String(made), new RegExp(`^${escapeRe(s.name)}-[a-z0-9]{6}$`), `${label}: the losing publish was moved to ${s.name}-<six [a-z0-9]> (SPEC §4)`));
+  else await others.check(() => assert.deepEqual(moving?.json, { error: ADDRESS_TAKEN }, `${label}: the losing move was told the name is taken, and nothing else`));
+  await others.check(async () => assert.equal(await addressedCount(s.doc.docId), moved ? 1 : 0, `${label}: D logged ${moved ? "one doc.addressed" : "no doc.addressed"}`));
+  if (made) await others.check(() => judgeCreateOnly(view, [made], label));
+  measure(ctx, MEASURE, { scenario: label, winner: moved ? "move" : "create", statuses: rows.map((r) => r.status), storage: shimRow(view) });
+  verdict({ others });
+}
+
+scenario("C17e a create and an address change for one name (SYNC-T): a publish at an id and another document's move to it at one instant; exactly one holds the name and the other never does (SPEC §4, ADR 0048)", {
+  tiers: BOTH,
+  needs: [STORAGE_PRECONDITIONS],
+  n: [2],
+  timeoutMs: CASE_MS,
+  inconclusiveOnStackTimeout: true,
+}, async (ctx) => {
+  const label = "C17e race";
+  await handBack(ctx);
+  const s = await c17eSetup(ctx, label);
+  await warm(ctx, [
+    () => s.publisher.http.request("POST", "/publish", { query: { filename: "index.html" }, headers: { "content-type": "application/octet-stream" }, body: "", timeoutMs: HTTP_MS }),
+    organizeWarm(s.owner),
+  ], "POST /publish with no file and POST /organize with no op (400)");
+  const mark = await shimMark(ctx, label);
+  const { rows } = await fire(ctx, [s.reqs.create, s.reqs.moving], label);
+  await judgeC17e(ctx, s, rows, label, mark);
+});
+
+for (const first of ["create", "move"]) {
+  scenario(`C17e serial positive control, the ${first} first: a publish at an id and another document's move to it, one after the other; exactly one holds the name and the other never does (SPEC §4, ADR 0048)`, {
+    tiers: BOTH,
+    n: [2],
+    trials: 1,
+    timeoutMs: CASE_MS,
+    inconclusiveOnStackTimeout: true,
+  }, async (ctx) => {
+    const label = `C17e serial, the ${first} first`;
+    await handBack(ctx);
+    const s = await c17eSetup(ctx, label);
+    const mark = await shimMark(ctx, label);
+    const order = first === "create" ? [s.reqs.create, s.reqs.moving] : [s.reqs.moving, s.reqs.create];
+    const rows = await sendSerially(ctx, order, label);
+    await judgeC17e(ctx, s, rows, label, mark);
+    const won = rows.find((r) => r.name === s.reqs.moving.name)?.status === 200 ? "move" : "create";
+    assert.equal(won, first, `${label}: the one sent first holds the name (the ${first === "create" ? "move finds the record" : "publish finds the registry"})`);
+  });
+}
+
+// --- C17f: N documents moving to one name ------------------------------------------------
+
+async function c17fSetup(ctx, label) {
+  const owners = await people(ctx, Array.from({ length: ctx.n }, (_, i) => `owner${i + 1}`));
+  const docs = [];
+  for (const [i, o] of owners.entries()) docs.push(await newDoc(o, `${label} ${i + 1}`));
+  const name = docIdFor(target, "c17f");
+  const plan = owners.map((o, i) => ({ s: o, doc: docs[i], req: moveRacer(`move ${i + 1}`, o, docs[i].docId, name) }));
+  ctx.step(`${ctx.n} owner(s) each move a document of their own to ${name}`);
+  return { name, plan };
+}
+
+async function judgeC17f(ctx, s, rows, label) {
+  const others = oracleSet();
+  const won = rows.map((r, i) => ({ r, p: s.plan[i] })).filter(({ r }) => r.status === 200);
+  const lost = rows.map((r, i) => ({ r, p: s.plan[i] })).filter(({ r }) => r.status !== 200);
+  await others.check(() => assert.equal(won.length, 1, `${label}: exactly one move answered 200 — ${rows.map((r) => `${r.name} ${r.status}`).join("; ")}`));
+  await others.check(() => {
+    for (const { r } of won) assert.deepEqual(r.json, { address: s.name, aliases: [] }, `${label}: ${r.name} answered the new address, with no other`);
+    for (const { r } of lost) assert.deepEqual({ status: r.status, json: r.json }, { status: 409, json: { error: ADDRESS_TAKEN } }, `${label}: ${r.name} was told the name is taken`);
+  });
+  const winner = won[0]?.p.doc.docId ?? null;
+  const ids = s.plan.map((p) => p.doc.docId);
+  const state = await stable(ctx, () => nameState(s.name, ids), `${label} name state`);
+  await others.check(() => assert.deepEqual(
+    state,
+    { record: null, entry: winner ? { docId: winner, retired: false } : null, claim: winner, addresses: Object.fromEntries(ids.map((id) => [id, id === winner ? s.name : null])) },
+    `${label}: only the winner's document has the name; the registry and the claim name it, and no record holds the name`,
+  ));
+  const logged = {};
+  for (const id of ids) logged[id] = await addressedCount(id);
+  await others.check(() => assert.deepEqual(logged, Object.fromEntries(ids.map((id) => [id, id === winner ? 1 : 0])), `${label}: the winner logged one doc.addressed and no loser any`));
+  measure(ctx, MEASURE, { scenario: label, winners: won.length, of: rows.length, statuses: rows.map((r) => r.status) });
+  verdict({ others });
+}
+
+scenario("C17f N documents moving to one name (SYNC-T): N owners move a document each to one address at one instant; one has it, the other N−1 are told it is taken (SPEC §4, ADR 0048)", {
+  tiers: BOTH,
+  needs: [STORAGE_PRECONDITIONS],
+  n: NS,
+  timeoutMs: CASE_MS,
+  inconclusiveOnStackTimeout: true,
+}, async (ctx) => {
+  const label = "C17f race";
+  await handBack(ctx);
+  const s = await c17fSetup(ctx, label);
+  await warm(ctx, s.plan.map((p) => organizeWarm(p.s)), "POST /organize with no op (400)");
+  const { rows } = await fire(ctx, s.plan.map((p) => p.req), label);
+  await judgeC17f(ctx, s, rows, label);
+});
+
+scenario("C17f serial positive control: N owners move a document each to one address one after another; the first has it, every later one is told it is taken (SPEC §4, ADR 0048)", {
+  tiers: BOTH,
+  n: NS,
+  trials: SERIAL_TRIALS,
+  timeoutMs: CASE_MS,
+  inconclusiveOnStackTimeout: true,
+}, async (ctx) => {
+  const label = "C17f serial";
+  await handBack(ctx);
+  const s = await c17fSetup(ctx, label);
+  const rows = await sendSerially(ctx, s.plan.map((p) => p.req), label);
+  await judgeC17f(ctx, s, rows, label);
+  assert.equal(rows[0].status, 200, `${label}: the first move, sent alone, has the name`);
 });
 
 // =====================================================================================

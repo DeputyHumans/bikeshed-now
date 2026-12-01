@@ -136,8 +136,7 @@ const REQUIRED_ARGS = Object.freeze({
     "id"
   ],
   "rename_document": [
-    "id",
-    "title"
+    "id"
   ],
   "get_comments": [
     "id"
@@ -414,7 +413,7 @@ function filler(n, title) {
   return head + body.slice(0, room) + tail;
 }
 
-const ROW_KEYS = ["expiresAt", "filedIn", "forked", "forks", "format", "id", "owner", "space", "title", "updatedAt", "version", "visibility"];
+const ROW_KEYS = ["address", "expiresAt", "filedIn", "forked", "forks", "format", "id", "owner", "space", "title", "updatedAt", "version", "visibility"];
 
 scenario("A20.2.list_documents lists the caller's documents newest first as metadata only, pages by nextCursor to a null cursor, and never lists a document of somebody else's", {
   tiers: BOTH,
@@ -434,7 +433,7 @@ scenario("A20.2.list_documents lists the caller's documents newest first as meta
   const row = (id) => all.documents.find((r) => r.id === id);
   assert.deepEqual(
     { ...row(d2.id), updatedAt: typeof row(d2.id).updatedAt },
-    { id: d2.id, title: d2.title, space: "Documents", version: "v1", format: "markdown", visibility: "private", expiresAt: null, owner: o.email, forked: false, forks: 0, filedIn: null, updatedAt: "string" },
+    { id: d2.id, address: d2.id, title: d2.title, space: "Documents", version: "v1", format: "markdown", visibility: "private", expiresAt: null, owner: o.email, forked: false, forks: 0, filedIn: null, updatedAt: "string" },
     "a Markdown document's row",
   );
   assert.equal(row(d1.id).format, "html", "an HTML document's row says html");
@@ -481,11 +480,11 @@ scenario("A20.2.get_document returns the stored source with its metadata and an 
   const [o, x] = await crew(ctx, ["owner", "stranger"]);
   const d = await publishDoc(o, "get");
   const g1 = await ok(o, "get_document", { id: d.id });
-  assert.deepEqual(Object.keys(g1).sort(), ["as", "canComment", "currentVersion", "isCurrent", "canEdit", "canSuggest", "cursor", "expiresAt", "filedIn", "format", "forked", "id", "markdown", "original", "sourceFile", "title", "total", "truncated", "url", "version", "visibility"].sort(), "the result's keys: an HTML document reads as Markdown by default (ADR 0030)");
+  assert.deepEqual(Object.keys(g1).sort(), ["address", "as", "canComment", "currentVersion", "isCurrent", "canEdit", "canSuggest", "cursor", "expiresAt", "filedIn", "format", "forked", "id", "markdown", "original", "sourceFile", "title", "total", "truncated", "url", "version", "visibility"].sort(), "the result's keys: an HTML document reads as Markdown by default (ADR 0030)");
   const { markdown: reading, original, total, ...meta } = g1;
   assert.deepEqual(
     { ...meta, cursor: typeof meta.cursor },
-    { id: d.id, url: url(d.id), title: d.title, as: "markdown", version: "v1", currentVersion: "v1", isCurrent: true, canComment: true, format: "html", sourceFile: "index.html", visibility: "private", expiresAt: null, canEdit: true, canSuggest: true, forked: false, filedIn: null, cursor: "string", truncated: false },
+    { id: d.id, address: d.id, url: url(d.id), title: d.title, as: "markdown", version: "v1", currentVersion: "v1", isCurrent: true, canComment: true, format: "html", sourceFile: "index.html", visibility: "private", expiresAt: null, canEdit: true, canSuggest: true, forked: false, filedIn: null, cursor: "string", truncated: false },
     "get_document of v1",
   );
   assert.deepEqual(
@@ -636,7 +635,7 @@ scenario("A20.2.get_lineage names the original nearest first with changedSince, 
   const l1 = await ok(v, "get_lineage", { id: fork });
   assert.deepEqual(
     l1,
-    { id: fork, forked: true, forkedFrom: [{ id: d.id, title: d.title, version: "v1", owner: o.email, changedSince: false, url: url(d.id) }], moreYouCannotOpen: false, moreWasDeleted: false, forks: { total: 0, youCannotOpen: 0, listed: [] } },
+    { id: fork, forked: true, forkedFrom: [{ id: d.id, address: d.id, title: d.title, version: "v1", owner: o.email, changedSince: false, url: url(d.id) }], moreYouCannotOpen: false, moreWasDeleted: false, forks: { total: 0, youCannotOpen: 0, listed: [] } },
     "the fork's lineage, for its owner",
   );
 
@@ -833,7 +832,7 @@ scenario("A20.2.accept_suggestion makes the change in the draft for the owner, i
   assert.equal((await record(d.id))?.draft ?? null, null, "no refusal wrote a draft");
 
   const r = await ok(o, "accept_suggestion", { id: d.id, threadId: sid });
-  assert.deepEqual(r, { threadId: sid, version: "v1", state: "accepted", inDraft: true, url: url(d.id) }, "accept_suggestion");
+  assert.deepEqual(r, { threadId: sid, version: "v1", state: "accepted", inDraft: true, address: d.id, url: url(d.id) }, "accept_suggestion");
   const again = await ok(o, "accept_suggestion", { id: d.id, threadId: sid });
   assert.equal(again.state, "accepted", "accepting again reports the outcome (idempotent)");
   const rec = await record(d.id);
@@ -862,7 +861,7 @@ scenario("A20.2.reject_suggestion declines a pending suggestion with the reason 
   assert.equal((await threadOf(o, d.id, sid))?.suggestion?.state, "pending", "still pending after the refusals");
 
   const r = await ok(o, "reject_suggestion", { id: d.id, threadId: sid, reason: "Not this one" });
-  assert.deepEqual(r, { threadId: sid, version: "v1", state: "rejected", url: url(d.id) }, "reject_suggestion");
+  assert.deepEqual(r, { threadId: sid, version: "v1", state: "rejected", address: d.id, url: url(d.id) }, "reject_suggestion");
   const again = await ok(o, "reject_suggestion", { id: d.id, threadId: sid, reason: "Not this one" });
   assert.equal(again.state, "rejected", "rejecting again is idempotent");
   const t = await threadOf(o, d.id, sid);
@@ -947,13 +946,13 @@ scenario("A20.2.move_document files a document into a folder saying who can now 
   const f = await folder(o, fname);
 
   const into = await ok(o, "move_document", { id: d.id, folder: f });
-  assert.deepEqual(into, { id: d.id, folder: f, filedIn: { id: f, path: fname }, access: audienceOf(o.email, v.email), url: url(d.id) }, "move_document into the folder");
+  assert.deepEqual(into, { id: d.id, folder: f, filedIn: { id: f, path: fname }, access: audienceOf(o.email, v.email), address: d.id, url: url(d.id) }, "move_document into the folder");
   const row = (await ok(o, "list_documents", {})).documents.find((r) => r.id === d.id);
   assert.deepEqual(row?.filedIn, { id: f, path: fname }, "list_documents says where it is filed");
 
   ctx.step("no folder: back to the workspace root");
   const back = await ok(o, "move_document", { id: d.id });
-  assert.deepEqual(back, { id: d.id, folder: null, filedIn: null, access: audienceOf(o.email, v.email), url: url(d.id) }, "move_document with no folder");
+  assert.deepEqual(back, { id: d.id, folder: null, filedIn: null, access: audienceOf(o.email, v.email), address: d.id, url: url(d.id) }, "move_document with no folder");
   assert.equal((await readDoc(target, `docs/${d.id}`))?.folderId ?? null, null, "the record is at the root");
 
   ctx.step("refused: a viewer, and a folder of somebody else's");
@@ -973,7 +972,7 @@ scenario("A20.2.rename_document changes the title and keeps the id and address; 
   await shareAs(o, d.id, v, "viewer");
   const title = `A20 renamed ${tag()}`;
   const r = await ok(o, "rename_document", { id: d.id, title: `  ${title}  ` });
-  assert.deepEqual(r, { id: d.id, title, url: url(d.id) }, "rename_document (trimmed)");
+  assert.deepEqual(r, { id: d.id, title, address: d.id, url: url(d.id) }, "rename_document (trimmed)");
   const g = await ok(v, "get_document", { id: d.id, as: "source" });
   assert.deepEqual({ id: g.id, title: g.title, url: g.url, source: g.source === d.content }, { id: d.id, title, url: url(d.id), source: true }, "the id, the address and the bytes stay");
 
@@ -1003,6 +1002,7 @@ scenario("A20.2.get_comments returns each unresolved thread with its quote and c
       currentVersion: "v1",
       isCurrent: true,
       canComment: true,
+      address: d.id,
       url: url(d.id),
       truncated: false,
       // Each thread's address opens the document on it, on the version it belongs to (SPEC §6e).
@@ -1154,7 +1154,7 @@ scenario("A20.2.resolve_thread closes a thread with one Resolved. note and hides
   await shareAs(o, d.id, s, "suggester");
   const t = await ok(v, "add_comment", { id: d.id, exact: "quick brown fox", body: "Fix this." });
   const r = await ok(v, "resolve_thread", { id: d.id, threadId: t.threadId });
-  assert.deepEqual(r, { threadId: t.threadId, version: "v1", resolved: true, url: url(d.id) }, "resolve_thread (any reader may)");
+  assert.deepEqual(r, { threadId: t.threadId, version: "v1", resolved: true, address: d.id, url: url(d.id) }, "resolve_thread (any reader may)");
   const again = await ok(o, "resolve_thread", { id: d.id, threadId: t.threadId });
   assert.equal(again.resolved, true, "resolving again is harmless");
   const th = await threadOf(o, d.id, t.threadId);
@@ -1180,7 +1180,7 @@ scenario("A20.2.reopen_thread opens a resolved thread again with one Reopened. n
   const t = await ok(v, "add_comment", { id: d.id, exact: "quick brown fox", body: "Fix this." });
   await ok(o, "resolve_thread", { id: d.id, threadId: t.threadId });
   const r = await ok(o, "reopen_thread", { id: d.id, threadId: t.threadId });
-  assert.deepEqual(r, { threadId: t.threadId, version: "v1", resolved: false, url: url(d.id) }, "reopen_thread");
+  assert.deepEqual(r, { threadId: t.threadId, version: "v1", resolved: false, address: d.id, url: url(d.id) }, "reopen_thread");
   const again = await ok(o, "reopen_thread", { id: d.id, threadId: t.threadId });
   assert.equal(again.resolved, false, "reopening an open thread is harmless");
   const th = await threadOf(o, d.id, t.threadId);

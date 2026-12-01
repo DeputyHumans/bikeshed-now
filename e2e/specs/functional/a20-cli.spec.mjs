@@ -1012,8 +1012,8 @@ scenario(NAMES.k, { tiers: BOTH, timeoutMs: 600_000, inconclusiveOnStackTimeout:
   const toRoot = okJson(await cli(ctx, o, ["mv", id, "root", "--json"]), "mv <id> root --json");
   assert.deepEqual({ id: toRoot.id, folder: toRoot.folder, filedIn: toRoot.filedIn }, { id, folder: null, filedIn: null });
 
-  ctx.step("rename took the rest of the line as the title; the id, the address, stays (SPEC §4)");
-  assert.deepEqual(okJson(renR, "rename --json"), { id: renamed.docId, title: newTitle, url: `${target.origin}/d/${renamed.docId}` });
+  ctx.step("rename took the rest of the line as the title; the id and the address stay (SPEC §4, ADR 0048)");
+  assert.deepEqual(okJson(renR, "rename --json"), { id: renamed.docId, title: newTitle, address: renamed.docId, url: `${target.origin}/d/${renamed.docId}` });
   const [retitled, filed] = await Promise.all([readDoc(target, `docs/${renamed.docId}`), readDoc(target, `docs/${id}`)]);
   assert.equal(retitled?.title, newTitle, "the new title is stored on the same document");
   assert.equal(filed.folderId ?? null, null, "the moved document is at the root");

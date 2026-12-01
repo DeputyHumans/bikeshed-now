@@ -79,8 +79,8 @@ after(() => (target ? closeAdmin(target) : undefined));
 /** SPEC §17 "Caching": the public window, and a member's thumbnail window. */
 const PUBLIC_MAX_AGE = 300;
 const THUMB_MAX_AGE = 86_400;
-/** The exact projection keys of public/{docId} (SPEC §17, lib/publicdoc.ts PROJECTED_KEYS). */
-const PUBLIC_KEYS = ["currentVersion", "docId", "entry", "expiresAt", "fileCount", "forked", "format", "liveEpoch", "marking", "publicEdit", "publishedAt", "slug", "sourceEntry", "title", "trusted", "updatedAt", "viaFolder", "visibility", "words"];
+/** The exact projection keys of public/{docId} (SPEC §17, lib/publicdoc.ts PROJECTED_KEYS): `address` is where it is reached now, its id until its owner gives it another (SPEC §4, ADR 0048). */
+const PUBLIC_KEYS = ["address", "currentVersion", "docId", "entry", "expiresAt", "fileCount", "forked", "format", "liveEpoch", "marking", "publicEdit", "publishedAt", "slug", "sourceEntry", "title", "trusted", "updatedAt", "viaFolder", "visibility", "words"];
 /** POST /unlock's reader projection: the same minus publishedAt (SPEC §2 /unlock). */
 const READER_KEYS = PUBLIC_KEYS.filter((k) => k !== "publishedAt");
 
@@ -712,7 +712,8 @@ scenario("A3.10 sitemap.xml lists only public documents that have not expired: n
     assert.match(r.headers.get("content-type") ?? "", /^application\/xml/);
     assert.equal(r.headers.get("cache-control"), PUBLIC_300);
     const locs = [...r.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
-    assert.deepEqual(locs.slice(0, 3).map((l) => new URL(l).pathname), ["/", "/terms", "/privacy"], "the site's own pages lead the sitemap");
+    // lib/sitemap.ts PAGES: the landing page, the public galleries (SPEC §26), the terms and the privacy notice.
+    assert.deepEqual(locs.slice(0, 5).map((l) => new URL(l).pathname), ["/", "/templates", "/designs", "/terms", "/privacy"], "the site's own pages lead the sitemap");
     return locs.map((l) => decodeURIComponent(l.slice(l.lastIndexOf("/d/") + 3))).filter((id) => mine.has(id)).sort();
   };
 
