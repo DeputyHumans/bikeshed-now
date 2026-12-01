@@ -348,7 +348,8 @@
   align-items: center;
   gap: var(--s-2);
 }
-.use-put-in { justify-content: flex-start; }
+.use-put-in,
+.fork-put-in { justify-content: flex-start; }
 .use-instructions { margin-top: var(--s-3); }
 .use-instructions summary { cursor: pointer; font-weight: 600; }
 

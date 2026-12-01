@@ -84,6 +84,8 @@ import { StatsPanel } from "../components/StatsPanel";
 import { DetailsPanel } from "../components/DetailsPanel";
 import { readingMinutes, wordsOf } from "../readingTime";
 import { ForksPanel } from "../components/ForksPanel";
+import { ForkDialog } from "../components/ForkDialog";
+import { RenameDialog } from "../components/RenameDialog";
 import { ImageExportDialog } from "../components/ImageExportDialog";
 import { scanArtboards } from "../viewer/artboards";
 import { UploadVersionDialog, versionUploadMessage } from "../components/UploadVersionDialog";
@@ -117,7 +119,7 @@ import {
 import { useBinding, useDesignDay, useMadeFrom } from "../viewer/useTemplateFacts";
 import type { MenuEntry } from "../components/Menu";
 import type { Anchor, Annotation, FolderMeta, TeamMeta } from "../types";
-import { canSuggestDoc, isApprover, isDocEditor as isDocEditorOf, offersSuggest, offersVersionUpload } from "../roles";
+import { canSuggestDoc, isApprover, isDocEditor as isDocEditorOf, offersRename, offersSuggest, offersVersionUpload } from "../roles";
 
 /**
  * This file is COMPOSITION. Every decision lives in a hook in `viewer/`, and
@@ -181,7 +183,8 @@ type Dialog =
   | "try-design"
   | "use-design"
   | "agents"
-  | "source";
+  | "source"
+  | "rename";
 
 export function DocViewer() {
   const { docId = "", versionId } = useParams();
@@ -268,6 +271,8 @@ export function DocViewer() {
   const canEdit = canWrite && (isDocEditor || (signedIn && doc.publicEdit));
   // The real editor set, as the server asks of an upload (SPEC §2).
   const offersUpload = canWrite && offersVersionUpload(doc.meta, emailLower);
+  // The same set names it: the title is a button, and ⋮ holds Rename… (SPEC §13).
+  const mayRename = signedIn && offersRename(doc.meta, emailLower);
 
   // Its space, and for a copy made from a template, that it is not published
   // yet: its owner's alone, with no sharing, no fork and no comments until
@@ -340,7 +345,7 @@ export function DocViewer() {
     doc.currentVersion && headVersion && doc.currentVersion !== headVersion
       ? doc.currentVersion
       : undefined;
-  const { fork, forking } = useFork(docId, {
+  const { fork, forking, asking: askingFork, cancel: cancelFork, confirm: confirmFork } = useFork(docId, {
     versionId: forkVersion,
     linkKey,
     uid: signedIn && user ? user.uid : null,
@@ -1503,6 +1508,7 @@ export function DocViewer() {
           // A copy is its owner's alone until published: nothing to fork yet (SPEC §26).
           onFork={unpublished ? undefined : fork}
           forkLabel={isTemplate ? "Copy the template" : "Fork"}
+          onRename={mayRename ? () => setDialog("rename") : undefined}
           onUseTemplate={isTemplate ? useThisTemplate : undefined}
           onUseDesign={offersUseDesign({ kind, signedIn }) ? useThisDesign : undefined}
           onSendToAgent={sendToAgent}
@@ -1914,6 +1920,16 @@ export function DocViewer() {
           canSeeDetail={isDocEditor}
           onClose={() => setDialog(null)}
         />
+      ) : null}
+
+      {dialog === "rename" ? (
+        // The record is live, so the bar, the tab and the trail take the new title as the server writes it.
+        <RenameDialog docId={docId} title={doc.title} onClose={() => setDialog(null)} />
+      ) : null}
+
+      {/* Fork asks for the copy's title and folder first, after a sign-up too (SPEC §21). */}
+      {askingFork ? (
+        <ForkDialog title={doc.title} kind={kind} folders={folders} onFork={confirmFork} onClose={cancelFork} />
       ) : null}
 
       {dialog === "forks" ? (

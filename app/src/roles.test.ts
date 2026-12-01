@@ -2,7 +2,7 @@
 // What the interface reads off a record before offering anything (SPEC §13).
 
 import { describe, expect, test } from "vitest";
-import { grantsOf, isDocEditor, offersSuggest, offersVersionUpload, ROLES } from "./roles";
+import { grantsOf, isDocEditor, offersRename, offersSuggest, offersVersionUpload, ROLES } from "./roles";
 
 describe("grantsOf", () => {
   test("reads every role's list, and an absent or malformed one as empty", () => {
@@ -101,5 +101,40 @@ describe("offersVersionUpload", () => {
   test("nobody is offered it once the document has expired", () => {
     expect(offersVersionUpload({ ...record, expiresAt: 1_000 }, "owner@example.com", 2_000)).toBe(false);
     expect(offersVersionUpload({ ...record, expiresAt: 3_000 }, "owner@example.com", 2_000)).toBe(true);
+  });
+});
+
+describe("offersRename", () => {
+  const record = {
+    ownerEmail: "owner@example.com",
+    editors: ["e@example.com"],
+    approvers: ["a@example.com"],
+    suggesters: ["s@example.com"],
+    viewers: ["v@example.com"],
+    editorMembers: ["owner@example.com", "e@example.com", "a@example.com", "folder@example.com"],
+  };
+
+  test("the owner, editors and approvers are offered it, a grant through a folder included", () => {
+    for (const email of ["owner@example.com", "e@example.com", "a@example.com", "folder@example.com"]) {
+      expect(offersRename(record, email)).toBe(true);
+    }
+  });
+
+  test("a reader, a suggester and an open editor are not, nor a stranger the record never reached", () => {
+    // Open editing lets the server take their rename; the interface does not
+    // offer it, as POST /thumb does not take their capture (SPEC §13).
+    const open = { ...record, publicEdit: true };
+    for (const email of ["v@example.com", "s@example.com", "stranger@example.com", ""]) {
+      expect(offersRename(open, email)).toBe(false);
+    }
+    // A passer-by on a public document reads the projection, never the record.
+    expect(offersRename(null, "stranger@example.com")).toBe(false);
+  });
+
+  test("nobody is offered it past its date or in the Trash, where nobody writes it", () => {
+    expect(offersRename({ ...record, expiresAt: 1_000 }, "owner@example.com", 2_000)).toBe(false);
+    expect(offersRename({ ...record, expiresAt: 3_000 }, "owner@example.com", 2_000)).toBe(true);
+    expect(offersRename({ ...record, trashed: { at: null, by: "owner@example.com", batch: "b1" } }, "owner@example.com")).toBe(false);
+    expect(offersRename({ ...record, trashed: null }, "owner@example.com")).toBe(true);
   });
 });

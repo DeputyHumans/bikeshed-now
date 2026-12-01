@@ -141,4 +141,42 @@ describe("Menu", () => {
     fireEvent.click(trigger);
     expect(focusedAt).toEqual([`${518 - 4 - 250}px`]);
   });
+
+  describe("placed in the window, for a trigger in a list that scrolls on its own", () => {
+    function openFixed() {
+      const root = document.documentElement;
+      vi.spyOn(root, "clientWidth", "get").mockReturnValue(1280);
+      vi.spyOn(root, "clientHeight", "get").mockReturnValue(800);
+      // However far the page has scrolled, and inside whatever is positioned:
+      // a fixed menu is placed by the window alone.
+      vi.spyOn(window, "scrollY", "get").mockReturnValue(900);
+      const list = document.createElement("div");
+      document.body.append(list);
+      const view = render(
+        <Menu fixed label="Actions for a row" entries={[{ id: "rename", label: "Rename…" }]} trigger={(props) => <button {...props}>Row</button>} />,
+        { container: list },
+      );
+      const trigger = view.getByRole("button", { name: "Row" });
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 300, 26, 26));
+      fireEvent.click(trigger);
+      return { ...view, list };
+    }
+
+    it("opens below its trigger in window coordinates, out of the list's clipping", () => {
+      const { getByRole, list } = openFixed();
+      const menu = getByRole("menu");
+      expect(menu.style.position).toBe("fixed");
+      expect([menu.style.top, menu.style.left]).toEqual([`${326 + 4}px`, "100px"]);
+      list.remove();
+    });
+
+    it("closes when the list scrolls its trigger away, and not when it scrolls inside itself", () => {
+      const { getByRole, queryByRole, list } = openFixed();
+      fireEvent.scroll(getByRole("menu"));
+      expect(queryByRole("menu")).toBeTruthy();
+      fireEvent.scroll(list);
+      expect(queryByRole("menu")).toBeNull();
+      list.remove();
+    });
+  });
 });

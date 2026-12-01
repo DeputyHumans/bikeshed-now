@@ -235,6 +235,17 @@
   font-size: var(--fs-caption);
   color: var(--color-ink-muted);
 }
+/* The id of a document whose title another on the page has, after the title:
+   under it on a card, beside it in a row (SPEC §13). */
+.doc-twin-id {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-caption);
+  color: var(--color-ink-muted);
+}
 
 /* --- The list (SPEC §13) ----------------------------------------------------
  * One row per folder or document. The cover is the first column, a picture of

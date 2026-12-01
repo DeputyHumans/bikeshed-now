@@ -75,10 +75,18 @@ export function Menu({
   trigger,
   entries,
   label,
+  fixed = false,
 }: {
   trigger: (props: { onClick: () => void; "aria-expanded": boolean; ref: React.Ref<HTMLButtonElement> }) => ReactNode;
   entries: MenuEntry[];
   label: string;
+  /**
+   * Placed in the window rather than in the page, for a trigger inside a list
+   * that scrolls on its own, which would clip a menu placed inside it. It then
+   * closes on a scroll of anything but itself, since any scroll may move its
+   * trigger from under it.
+   */
+  fixed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -102,11 +110,21 @@ export function Menu({
       { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
       // jsdom measures nothing; the stylesheet's min-width makes it about 200.
       { width: menu.offsetWidth || 200, height: menu.offsetHeight },
-      originOf(menu),
+      fixed ? { x: 0, y: 0 } : originOf(menu),
     );
     menu.style.top = `${top}px`;
     menu.style.left = `${left}px`;
-  }, [open]);
+  }, [open, fixed]);
+
+  useEffect(() => {
+    if (!open || !fixed) return;
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return () => window.removeEventListener("scroll", onScroll, true);
+  }, [open, fixed]);
 
   useEffect(() => {
     if (!open) return;
@@ -120,6 +138,9 @@ export function Menu({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // A fixed menu's list may be a drawer that closes on Escape: this
+        // one closes the menu alone.
+        if (fixed) e.preventDefault();
         setOpen(false);
         triggerRef.current?.focus();
       }
@@ -131,7 +152,7 @@ export function Menu({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, fixed]);
 
   useEffect(() => {
     if (open) menuRef.current?.querySelector<HTMLElement>(".menu-item")?.focus();
@@ -160,6 +181,7 @@ export function Menu({
         <div
           ref={menuRef}
           className="menu"
+          style={fixed ? { position: "fixed" } : undefined}
           role="menu"
           aria-label={label}
           onKeyDown={onKeyDown}

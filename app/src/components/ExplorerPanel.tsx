@@ -2,11 +2,16 @@
 // The explorer's lists: Recent, Shared with me, and Documents, Templates and Design systems, each with its folders and items (SPEC §13 "The explorer", §26).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { CARD_DELAY_MS, EXPLORER_CARD_ID, ExplorerCard } from "./ExplorerCard";
 import { Icon, type IconName } from "./Icon";
+import { Menu } from "./Menu";
 import { MoreItems } from "./MoreItems";
+import { RenameDialog } from "./RenameDialog";
 import { useIncremental } from "../hooks/useIncremental";
+import { offersRename } from "../roles";
+import { twinMarks, type TwinMark } from "../workspace/duplicates";
 import { buildTree, docsInFolder, filterDocs, sortDocs, type TreeNode } from "../workspace/tree";
 import { recentRows } from "../workspace/recent";
 import { builtInFolders, NO_PLATFORM, withPlatform, type Platform } from "../workspace/platform";
@@ -50,11 +55,27 @@ interface Hover {
   conceal: () => void;
 }
 
-function DocLink({ doc, depth, current, hover }: { doc: DocMeta; depth: number; current: boolean; hover: Hover }) {
+function DocLink({
+  doc,
+  depth,
+  current,
+  hover,
+  twin,
+  onRename,
+}: {
+  doc: DocMeta;
+  depth: number;
+  current: boolean;
+  hover: Hover;
+  /** Another row in its list has its title: what tells this one apart. */
+  twin?: TwinMark;
+  /** For whoever may rename it: the row's menu, and F2. */
+  onRename?: () => void;
+}) {
   // No `title`: the card says the whole name where the row cannot, and two
   // tooltips would cover each other.
   return (
-    <li className="folder-item">
+    <li className="folder-item explorer-row">
       <Link
         to={`/d/${doc.docId}`}
         className="folder-link explorer-doc"
@@ -69,11 +90,38 @@ function DocLink({ doc, depth, current, hover }: { doc: DocMeta; depth: number; 
           if (keyboardFocus(event.currentTarget)) hover.reveal(doc, event.currentTarget, true);
         }}
         onBlur={hover.conceal}
+        onKeyDown={(event) => {
+          // F2 renames, as it does a file in a file manager.
+          if (event.key !== "F2" || !onRename) return;
+          event.preventDefault();
+          hover.conceal();
+          onRename();
+        }}
       >
         <span className="folder-twisty" />
         <Icon name={SPACE[kindOf(doc)].icon} size={15} />
         <span className="folder-name">{doc.title}</span>
+        {twin?.fork ? (
+          <span className="explorer-twin-fork">
+            <Icon name="fork" size={12} title="Fork" />
+          </span>
+        ) : null}
+        {twin?.id ? <span className="explorer-twin-id mono">{doc.docId}</span> : null}
       </Link>
+      {onRename ? (
+        <span className="explorer-row-menu">
+          <Menu
+            fixed
+            label={`Actions for ${doc.title}`}
+            entries={[{ id: "rename", label: "Rename…", onSelect: onRename }]}
+            trigger={(props) => (
+              <button {...props} type="button" className="icon-btn" aria-label={`Actions for ${doc.title}`} aria-haspopup="menu">
+                <Icon name="more" size={14} />
+              </button>
+            )}
+          />
+        </span>
+      ) : null}
     </li>
   );
 }
@@ -153,6 +201,8 @@ export function ExplorerPanel({
 }) {
   const filter = useRef<HTMLInputElement | null>(null);
   const nav = useRef<HTMLElement | null>(null);
+  /** The document whose Rename dialog is open. */
+  const [renaming, setRenaming] = useState<DocMeta | null>(null);
 
   // One card for the panel, for the row whose name does not fit.
   const [card, setCard] = useState<{ docId: string; doc: DocMeta; link: HTMLElement; rect: DOMRect } | null>(null);
@@ -263,8 +313,22 @@ export function ExplorerPanel({
     here?.scrollIntoView?.({ block: "nearest" });
   }, [landed, currentDocId]);
 
-  const docRows = (list: readonly DocMeta[], depth: number) =>
-    list.map((doc) => <DocLink key={doc.docId} doc={doc} depth={depth} current={doc.docId === currentDocId} hover={hover} />);
+  // `among` is the whole list the rows are drawn from, of which `list` may be
+  // the part drawn so far: two rows with one title are told apart within it.
+  const docRows = (list: readonly DocMeta[], depth: number, among: readonly DocMeta[] = list) => {
+    const twins = twinMarks(among);
+    return list.map((doc) => (
+      <DocLink
+        key={doc.docId}
+        doc={doc}
+        depth={depth}
+        current={doc.docId === currentDocId}
+        hover={hover}
+        twin={twins.get(doc.docId)}
+        onRename={offersRename(doc, me) ? () => setRenaming(doc) : undefined}
+      />
+    ));
+  };
 
   // A space's folders sit a level below its root.
   const folderRows = (nodes: readonly TreeNode[]): React.ReactNode[] =>
@@ -320,7 +384,7 @@ export function ExplorerPanel({
         <p className="caption explorer-note" role="status">Loading…</p>
       ) : query.trim() ? (
         <>
-          <ul className="folder-tree">{docRows(results.slice(0, resultList.shown), 0)}</ul>
+          <ul className="folder-tree">{docRows(results.slice(0, resultList.shown), 0, results)}</ul>
           {results.length === 0 ? <p className="caption explorer-note">Nothing has that in its title.</p> : null}
           <MoreItems list={resultList} />
         </>
@@ -331,7 +395,7 @@ export function ExplorerPanel({
               <Disclosure label="Recent" icon="clock" open={expanded.has(RECENT_SECTION)} onToggle={() => onToggle(RECENT_SECTION)} />
               {expanded.has(RECENT_SECTION) ? (
                 <>
-                  <ul className="folder-tree">{docRows(recent.slice(0, recentList.shown), 1)}</ul>
+                  <ul className="folder-tree">{docRows(recent.slice(0, recentList.shown), 1, recent)}</ul>
                   {recent.length === 0 ? <p className="caption explorer-note">Nothing read or updated in the last 30 days.</p> : null}
                   <MoreItems list={recentList} />
                 </>
@@ -341,7 +405,7 @@ export function ExplorerPanel({
               <Disclosure label="Shared with me" icon="team" open={expanded.has(SHARED_SECTION)} onToggle={() => onToggle(SHARED_SECTION)} />
               {expanded.has(SHARED_SECTION) ? (
                 <>
-                  <ul className="folder-tree">{docRows(shared.slice(0, sharedList.shown), 1)}</ul>
+                  <ul className="folder-tree">{docRows(shared.slice(0, sharedList.shown), 1, shared)}</ul>
                   {shared.length === 0 ? <p className="caption explorer-note">Nobody has shared a document with you yet.</p> : null}
                   <MoreItems list={sharedList} />
                 </>
@@ -381,6 +445,18 @@ export function ExplorerPanel({
           onPointerLeave={hide}
         />
       ) : null}
+      {/* On the page, not in the panel: a drawer is a layer of its own, and
+          a dialog inside it would be drawn no higher than the drawer. */}
+      {renaming
+        ? createPortal(
+            <RenameDialog
+              docId={renaming.docId}
+              title={allDocs.find((d) => d.docId === renaming.docId)?.title ?? renaming.title}
+              onClose={() => setRenaming(null)}
+            />,
+            document.body,
+          )
+        : null}
     </nav>
   );
 }

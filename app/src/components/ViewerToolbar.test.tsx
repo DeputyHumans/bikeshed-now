@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The expiry sits on the toolbar, beside the version, and the trail starts at the item's space (SPEC §7, §17, §26).
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { phoneActions, ViewerToolbar } from "./ViewerToolbar";
 import { ToastProvider } from "./Toast";
+import { offersRename } from "../roles";
+import type { MenuEntry } from "./Menu";
 
 const auth = vi.hoisted(() => ({ user: { uid: "u" }, emailLower: "someone@example.com", gate: "ready", signOut: async () => {} }));
 vi.mock("../auth", () => ({ useAuth: () => auth }));
@@ -456,6 +458,82 @@ describe("the explorer's toggle", () => {
     renderToolbar();
     fireEvent.click(screen.getByRole("button", { name: "Explorer" }));
     expect(toggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("renaming from the toolbar (SPEC §13)", () => {
+  const phone = () =>
+    vi.stubGlobal("matchMedia", (query: string) => {
+      const max = query.match(/^\(max-width: (\d+)px\)/);
+      const min = query.match(/^\(min-width: (\d+)px\)/);
+      return {
+        matches: max ? 402 <= Number(max[1]) : min ? 402 >= Number(min[1]) : false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+    });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The viewer's own menu, as DocViewer builds it: a heading for this document, then its entries. */
+  const MENU: MenuEntry[] = [
+    { id: "download", label: "Download", onSelect: () => {} },
+    { id: "h-doc", label: "This document", heading: true },
+    { id: "details", label: "Details…", onSelect: () => {} },
+  ];
+  const record = { ownerEmail: "owner@example.com", editors: ["e@example.com"], viewers: ["v@example.com"], editorMembers: ["owner@example.com", "e@example.com"], publicEdit: true };
+  /** The viewer's wiring: the toolbar is handed Rename only where the gate offers it. */
+  const as = (who: string, viewing: typeof record | null = record) => {
+    const onRename = vi.fn();
+    renderToolbar({ menuEntries: MENU, onRename: offersRename(viewing, who) ? onRename : undefined });
+    return onRename;
+  };
+  const menuLabels = () => {
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const labels = Array.from(document.querySelectorAll(".menu > *")).map((el) => el.textContent);
+    fireEvent.keyDown(document, { key: "Escape" });
+    return labels;
+  };
+
+  test("an editor's title is the button that renames, and ⋮ holds Rename… under the document's heading", () => {
+    const onRename = as("e@example.com");
+    const title = screen.getByRole("button", { name: "Rename “Quarterly review”" });
+    expect(title.textContent).toBe("Quarterly review");
+    expect(title.getAttribute("aria-current")).toBe("page");
+    fireEvent.click(title);
+    expect(onRename).toHaveBeenCalledTimes(1);
+    expect(menuLabels()).toEqual(["Download", "This document", "Rename…", "Details…"]);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    expect(onRename).toHaveBeenCalledTimes(2);
+  });
+
+  test("a reader, and an open editor who is no editor, get the title as words and no Rename… at all", () => {
+    // The reader, the open editor who holds only a read grant, and the
+    // passer-by who reads the public projection and no record at all.
+    for (const [who, viewing] of [["v@example.com", record], ["stranger@example.com", record], ["stranger@example.com", null]] as const) {
+      as(who, viewing);
+      expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+      expect(screen.getByText("Quarterly review").tagName).toBe("SPAN");
+      expect(menuLabels()).toEqual(["Download", "This document", "Details…"]);
+      cleanup();
+    }
+  });
+
+  test("on a phone, the same title button, and Rename… in its one menu, for an editor alone", () => {
+    phone();
+    const onRename = as("owner@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Rename “Quarterly review”" }));
+    expect(onRename).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    expect(onRename).toHaveBeenCalledTimes(2);
+    cleanup();
+
+    as("v@example.com");
+    expect(screen.queryByRole("button", { name: /^Rename/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Rename…" })).toBeNull();
   });
 });
 

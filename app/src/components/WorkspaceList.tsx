@@ -219,6 +219,7 @@ export function DocRow({
   reason,
   showKind = false,
   builtIn = false,
+  showId = false,
 }: {
   doc: DocMeta;
   through: "unlisted" | "public" | null;
@@ -235,6 +236,8 @@ export function DocRow({
   showKind?: boolean;
   /** Filed in a platform folder (SPEC §26). */
   builtIn?: boolean;
+  /** Another row in the list has its title, and its fork mark does not tell them apart: its id does (SPEC §13). */
+  showId?: boolean;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   const s = currentSummary(doc);
@@ -249,6 +252,7 @@ export function DocRow({
         <Link to={`/d/${doc.docId}`} className="doc-row-title">
           {doc.title}
         </Link>
+        {showId ? <span className="doc-twin-id mono">{doc.docId}</span> : null}
         {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={doc.visibility} through={through} />
         {showKind ? <KindChip item={doc} /> : null}

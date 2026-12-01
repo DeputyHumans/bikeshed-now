@@ -70,7 +70,10 @@ import { folderVisibilityStateOf, liveReach, visibilityStateOf, type VisibilityS
 import { SharedFolder } from "./SharedFolder";
 import { UploadDialog } from "../components/UploadDialog";
 import { UploadVersionDialog, versionUploadMessage } from "../components/UploadVersionDialog";
-import { isDocEditor, offersVersionUpload } from "../roles";
+import { RenameDialog } from "../components/RenameDialog";
+import { ForkDialog } from "../components/ForkDialog";
+import { twinMarks } from "../workspace/duplicates";
+import { isDocEditor, offersRename, offersVersionUpload } from "../roles";
 import { CardSkeletons, RowSkeletons } from "../components/Spinner";
 import { coverUrl } from "../thumbs";
 import { useCoverBackfill } from "../hooks/useCoverBackfill";
@@ -133,6 +136,7 @@ function DocCard({
   reason,
   showKind = false,
   builtIn = false,
+  showId = false,
 }: {
   doc: DocMeta;
   /** The level its folder's reach gives it, when the folder is one this account can read. */
@@ -150,6 +154,8 @@ function DocCard({
   showKind?: boolean;
   /** Filed in a platform folder (SPEC §26). */
   builtIn?: boolean;
+  /** Another card on the page has its title, and its fork mark does not tell them apart: its id does. */
+  showId?: boolean;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   return (
@@ -186,14 +192,15 @@ function DocCard({
           />
         </span>
       </div>
+      {showId ? <div className="doc-twin-id mono">{doc.docId}</div> : null}
       {location !== undefined ? <div className="doc-card-location">{location}</div> : null}
       <div className="doc-card-meta">
         {builtIn ? <BuiltInChip /> : null}
         <VisibilityChip own={doc.visibility} through={through} />
         {showKind ? <KindChip item={doc} /> : null}
         <UnpublishedChip doc={doc} />
-        {/* A fork usually carries its original's title, so in a list that
-            holds both, this mark is what tells them apart. */}
+        {/* A fork may carry its original's title, so in a list that holds
+            both, this mark is what tells them apart. */}
         {doc.forked ? (
           <span className="chip" title="Forked from another document">
             <Icon name="fork" size={12} />
@@ -380,6 +387,10 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   } | null>(null);
   /** The document a new version is being uploaded to, by id: read live from the list. */
   const [revising, setRevising] = useState<string | null>(null);
+  /** The document being renamed, by id: its title is read live from the list. */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  /** The document Fork is asking about. */
+  const [forkOf, setForkOf] = useState<DocMeta | null>(null);
   /** `{ done, total, fraction }` while a dropped batch is in flight. */
   const [dropping, setDropping] = useState<{
     done: number;
@@ -613,6 +624,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   );
 
   const folderById = useMemo(() => new Map(allFolders.map((f) => [f.folderId, f])), [allFolders]);
+  // Two documents in this list with one title: what tells each apart (SPEC §13).
+  const twins = useMemo(() => twinMarks(visibleDocs), [visibleDocs]);
 
   // Covers nobody has captured yet are filled in here, for the cards on
   // screen, by an editor's browser. The viewer captures on open; this is for
@@ -718,6 +731,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   };
 
   const revisingDoc = revising ? (docs.find((d) => d.docId === revising) ?? null) : null;
+  const renamingDoc = renaming ? (allDocs.find((d) => d.docId === renaming) ?? null) : null;
 
   /** What only those who keep a built-in item or folder may do, left off for everybody else (SPEC §26). */
   const KEEPERS_ONLY = new Set(["share", "rename", "move", "upload-version", "design", "sep", "trash"]);
@@ -753,15 +767,14 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         onSelect: () => shareDoc(doc),
       },
       {
+        // Its owner's and editors', as the viewer and the explorer offer it (SPEC §13).
         id: "rename",
         label: "Rename…",
-        onSelect: () => {
-          const name = window.prompt("New title", doc.title);
-          if (name)
-            void toast
-              .during("Renaming…", renameItem("doc", doc.docId, name))
-              .catch((e) => toast.error(e.message));
-        },
+        disabled: !offersRename(doc, me),
+        reason: isDocEditor(doc, me)
+          ? "It has expired: change or clear its expiry to rename it."
+          : `Only ${nameOf(doc)} and its editors can rename it.`,
+        onSelect: () => setRenaming(doc.docId),
       },
       {
         // Moving changes who can read it, so it is the owner's, as sharing
@@ -786,20 +799,13 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         ? [{ id: "upload-version", label: "Upload a new version…", onSelect: () => setRevising(doc.docId) }]
         : []),
       {
-        // One click, into the folder being looked at, and straight into the
-        // fork: renaming and moving it are the two items above (SPEC §21).
-        // A copy is what it copies, so one a search found in another space
-        // goes to its own space's root, not into this folder (SPEC §26); and
-        // a copy is its maker's, so never into Built in, which everyone reads.
+        // Asks for its title and folder first, then goes straight into the
+        // fork (SPEC §21).
         id: "fork",
         label: "Fork",
         disabled: unpublished,
         reason: "Publish it first: until then it can't be copied.",
-        onSelect: () =>
-          void toast
-            .during("Forking…", forkDoc(doc.docId, { folderId: kindOf(doc) === spaceKind && !builtInHere ? folderId : null }))
-            .then((fork) => navigate(`/d/${fork.docId}`))
-            .catch((e) => toast.error(e.message)),
+        onSelect: () => setForkOf(doc),
       },
       ...(kind === "document"
         ? [{
@@ -1175,6 +1181,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                       reason={reasonFor(doc)}
                       showKind={spansFolders}
                       builtIn={isBuiltIn(doc.folderId)}
+                      showId={twins.get(doc.docId)?.id ?? false}
                     />
                   );
                 })}
@@ -1215,6 +1222,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                           reason={reasonFor(doc)}
                           showKind={spansFolders}
                           builtIn={isBuiltIn(doc.folderId)}
+                          showId={twins.get(doc.docId)?.id ?? false}
                         />
                       );
                     })}
@@ -1276,6 +1284,28 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
               onSelect: () => navigate(`/d/${result.docId}`),
             });
           }}
+        />
+      ) : null}
+
+      {renamingDoc ? (
+        <RenameDialog docId={renamingDoc.docId} title={renamingDoc.title} onClose={() => setRenaming(null)} />
+      ) : null}
+
+      {forkOf ? (
+        <ForkDialog
+          title={forkOf.title}
+          kind={kindOf(forkOf)}
+          // A copy is its maker's, so never into Built in, which everyone reads (SPEC §26).
+          folders={folders.filter((f) => !isBuiltIn(f.folderId))}
+          // The folder being looked at, unless what a search found belongs in another space.
+          fromFolderId={kindOf(forkOf) === spaceKind && !builtInHere ? folderId : null}
+          onFork={(choice) =>
+            forkDoc(forkOf.docId, choice).then((fork) => {
+              setForkOf(null);
+              navigate(`/d/${fork.docId}`);
+            })
+          }
+          onClose={() => setForkOf(null)}
         />
       ) : null}
 

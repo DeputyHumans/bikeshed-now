@@ -82,6 +82,19 @@
   font-weight: 620;
   color: var(--color-ink);
 }
+/* For its owner and editors the name is the button that renames it (SPEC §13):
+   the same words in the same place, with a wash under the pointer. */
+.viewer-title .breadcrumb-rename {
+  min-width: 0;
+  padding: 0 var(--s-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.viewer-title .breadcrumb-rename:hover { background: var(--color-surface); }
 /* The folders shorten before the document's own name does: which document you
    are reading matters more than how you got to it. */
 .viewer-title .breadcrumb a {
@@ -535,6 +548,42 @@
   padding: var(--s-2);
 }
 .explorer-doc { text-decoration: none; }
+/* Two rows with one title (SPEC §13): a fork's mark, or the id, muted, after
+   the title. The title keeps the room first. */
+.explorer-twin-fork {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-ink-muted);
+}
+.explorer-twin-id {
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-caption);
+  font-weight: 400;
+  color: var(--color-ink-muted);
+}
+/* A row's ⋯, over the end of its name while the pointer or the focus is on
+   the row, and always where nothing hovers. Hidden by opacity, not display,
+   so Tab still reaches it and shows it. Centred without a transform, which
+   would make it the box its fixed menu is placed in. */
+.explorer-row-menu {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: var(--s-1);
+  display: flex;
+  align-items: center;
+  opacity: 0;
+}
+.explorer-row-menu .icon-btn { width: 26px; height: 26px; }
+.explorer-row:hover .explorer-row-menu,
+.explorer-row:focus-within .explorer-row-menu { opacity: 1; }
+@media (hover: none) {
+  .explorer-row-menu { opacity: 1; }
+}
 /* The column's edge, centred on its border: wider than it looks, so it is
    easy to catch, and over the document's first few pixels for that. */
 .explorer-resize {

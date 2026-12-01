@@ -1027,3 +1027,151 @@ describe("the card for a name that does not fit", () => {
     expect(card()).toBeNull();
   });
 });
+
+describe("renaming from a row (SPEC §13)", () => {
+  async function open(docs: DocMeta[]) {
+    mount();
+    await answer({ explorerOpen: true });
+    act(() => {
+      state.folders!(FOLDERS);
+      state.docs!(docs);
+    });
+    return panel()!;
+  }
+  const DOCS = [
+    docMeta({ docId: "here", title: "Launch plan", folderId: "f-inner" }),
+    // Shared with me to edit, and shared with me to read.
+    docMeta({ docId: "edited", title: "Budget", folderId: "f-inner", ownerEmail: "ana@example.com", editors: ["me@example.com"] }),
+    docMeta({ docId: "read", title: "Their memo", folderId: "f-inner", ownerEmail: "ana@example.com", viewers: ["me@example.com"] }),
+  ];
+  const posts = () =>
+    (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([url]) => url === "/organize")
+      .map(([, init]) => JSON.parse((init as RequestInit).body as string));
+
+  it("gives each row its owner and editors may rename a menu holding Rename…, which opens the dialog and saves", async () => {
+    const nav = await open(DOCS);
+    expect(within(nav).getByRole("button", { name: "Actions for Launch plan" })).toBeTruthy();
+    expect(within(nav).getByRole("button", { name: "Actions for Budget" })).toBeTruthy();
+    // A reader is offered nothing they would be refused.
+    expect(within(nav).queryByRole("button", { name: "Actions for Their memo" })).toBeNull();
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Actions for Launch plan" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    const field = within(dialog).getByLabelText("Title") as HTMLInputElement;
+    expect(field.value).toBe("Launch plan");
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
+    fireEvent.change(field, { target: { value: "Launch plan, second half" } });
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
+    expect(posts()).toEqual([{ kind: "doc", id: "here", op: "rename", name: "Launch plan, second half" }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The row follows the record, which the workspace query delivers live.
+    act(() => state.docs!([{ ...DOCS[0], title: "Launch plan, second half" }, DOCS[1], DOCS[2]]));
+    expect(within(nav).getByRole("link", { name: "Launch plan, second half" })).toBeTruthy();
+  });
+
+  it("opens the same dialog on F2 from a focused row, and only on a row its reader may rename", async () => {
+    const nav = await open(DOCS);
+    const read = within(nav).getByRole("link", { name: "Their memo" });
+    read.focus();
+    fireEvent.keyDown(read, { key: "F2" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const edited = within(nav).getByRole("link", { name: "Budget" });
+    edited.focus();
+    fireEvent.keyDown(edited, { key: "F2" });
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("Budget");
+    // Escape is the dialog's: the explorer, and a drawer it is in, stay.
+    fireEvent.keyDown(within(dialog).getByLabelText("Title"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(panel()).not.toBeNull();
+  });
+
+  it("in a drawer, closes a row's menu on Escape and leaves the drawer open, and the dialog's Escape too", async () => {
+    state.compact = true;
+    mount();
+    fireEvent.click(toggle());
+    act(() => {
+      state.folders!(FOLDERS);
+      state.docs!(DOCS);
+    });
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Actions for Launch plan" }));
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Rename…" }), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(panel()?.getAttribute("data-drawer")).toBe("open");
+
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Actions for Launch plan" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    fireEvent.keyDown(within(screen.getByRole("dialog")).getByLabelText("Title"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(panel()?.getAttribute("data-drawer")).toBe("open");
+  });
+});
+
+describe("two rows with one title (SPEC §13)", () => {
+  async function open(docs: DocMeta[]) {
+    mount();
+    await answer({ explorerOpen: true });
+    act(() => {
+      state.folders!(FOLDERS);
+      state.docs!(docs);
+    });
+    return panel()!;
+  }
+  const forkMark = (row: HTMLElement) => row.querySelector('[role="img"][aria-label="Fork"]');
+  const idOf = (row: HTMLElement) => row.querySelector(".explorer-twin-id")?.textContent ?? null;
+  const rows = (nav: HTMLElement, title: string) => within(nav).getAllByRole("link", { name: new RegExp(`^${title}`) });
+
+  it("marks the fork with its fork mark and the other with its id, muted, after the title", async () => {
+    const nav = await open([
+      docMeta({ docId: "here", title: "Invoice", folderId: "f-inner" }),
+      docMeta({ docId: "invoice-k3x9qa", title: "Invoice", folderId: "f-inner", forked: true }),
+      docMeta({ docId: "budget", title: "Budget", folderId: "f-inner" }),
+    ]);
+    const [original, fork] = ["here", "invoice-k3x9qa"].map((id) => nav.querySelector(`a[href="/d/${id}"]`) as HTMLElement);
+    expect([forkMark(original), idOf(original)]).toEqual([null, "here"]);
+    expect(forkMark(fork)).not.toBeNull();
+    expect(idOf(fork)).toBeNull();
+    // Said to a screen reader too, in the row's own name.
+    expect(rows(nav, "Invoice").map((a) => a.getAttribute("href"))).toEqual(["/d/here", "/d/invoice-k3x9qa"]);
+    expect(within(nav).getByRole("link", { name: /Invoice.*Fork/ }).getAttribute("href")).toBe("/d/invoice-k3x9qa");
+  });
+
+  it("shows nothing beside a title nobody else in the list has", async () => {
+    const nav = await open([
+      docMeta({ docId: "here", title: "Invoice", folderId: "f-inner" }),
+      docMeta({ docId: "forked-budget", title: "Budget", folderId: "f-inner", forked: true }),
+    ]);
+    expect(nav.querySelectorAll(".explorer-twin-id, .explorer-twin-fork")).toHaveLength(0);
+    expect(within(nav).getByRole("link", { name: "Budget" })).toBeTruthy();
+  });
+
+  it("tells two forks of one title apart by their ids, since two fork marks would not", async () => {
+    const nav = await open([
+      docMeta({ docId: "here", title: "Invoice (fork)", folderId: "f-inner", forked: true }),
+      docMeta({ docId: "invoice-fork-2", title: "invoice  (FORK)", folderId: "f-inner", forked: true }),
+    ]);
+    // Case and a doubled space do not make a title another one to a reader.
+    const ids = Array.from(nav.querySelectorAll(".explorer-twin-id")).map((el) => el.textContent).sort();
+    expect(ids).toEqual(["here", "invoice-fork-2"]);
+    expect(nav.querySelectorAll('[role="img"][aria-label="Fork"]')).toHaveLength(2);
+  });
+
+  it("compares within each list: the same title in two folders is two lists, and one list in Recent", async () => {
+    const now = Date.now();
+    state.reading.mockImplementation(async () => new Map([["here", now - 1_000], ["away", now - 2_000]]));
+    const nav = await open([
+      docMeta({ docId: "here", title: "Notes", folderId: "f-inner" }),
+      docMeta({ docId: "away", title: "Notes", folderId: "f-other" }),
+    ]);
+    await act(async () => {});
+    const tree = within(nav).getByRole("list", { name: "Documents" });
+    expect(tree.querySelectorAll(".explorer-twin-id")).toHaveLength(0);
+    fireEvent.click(within(nav).getByRole("button", { name: "Recent" }));
+    const recent = within(nav).getByRole("button", { name: "Recent" }).closest("li")!;
+    expect(Array.from(recent.querySelectorAll(".explorer-twin-id")).map((el) => el.textContent)).toEqual(["here", "away"]);
+  });
+});

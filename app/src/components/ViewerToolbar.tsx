@@ -25,6 +25,17 @@ import { useHomeTo } from "../viewer/homeLink";
 export type PhoneAction = "use" | "edit" | "share" | "fork" | "slides" | "present";
 
 /**
+ * Rename… in a ⋮ menu: under the heading for this document where the menu
+ * has one, else first. One entry for the desktop's menu and the phone's.
+ */
+export function withRename(entries: MenuEntry[], onRename: (() => void) | undefined): MenuEntry[] {
+  if (!onRename) return entries;
+  const entry: MenuEntry = { id: "rename", label: "Rename…", onSelect: onRename };
+  const at = entries.findIndex((e) => e.id === "h-doc");
+  return at < 0 ? [entry, ...entries] : [...entries.slice(0, at + 1), entry, ...entries.slice(at + 1)];
+}
+
+/**
  * The first thing in the bar, before the way home and the title: the list of
  * every document you can read, beside this one (SPEC §13 "The explorer").
  * Drawn only for a signed-in account that is reading; the editor's bar has none.
@@ -175,6 +186,7 @@ export function ViewerToolbar({
   onUseTemplate,
   onUseDesign,
   forkLabel = "Fork",
+  onRename,
 }: {
   /** "Send to your agent", for every reader: a button here, a menu entry on a phone (SPEC §26). */
   onSendToAgent?: () => void;
@@ -184,6 +196,8 @@ export function ViewerToolbar({
   onUseDesign?: () => void;
   /** What Fork is called here: "Copy the template" on a template's page. */
   forkLabel?: string;
+  /** For the document's owner and editors: the title becomes a button that renames it, and ⋮ holds Rename… (SPEC §13). */
+  onRename?: () => void;
   title: string;
   /** The folder holding this document, for the trail back out of it. */
   folderId: string | null;
@@ -245,6 +259,7 @@ export function ViewerToolbar({
   singleColumn: boolean;
 }) {
   const condensed = useIsCondensed();
+  const more = withRename(menuEntries, onRename);
   const roomy = useMediaQuery("(min-width: 360px)");
   const wide = useMediaQuery("(min-width: 601px)");
   const navigate = useNavigate();
@@ -367,7 +382,7 @@ export function ViewerToolbar({
       ...menu.flatMap((action) => onMenu[action] ?? []),
       ...(hasSlides ? [{ id: "m-all-slides", label: "All slides", onSelect: onOverview }] : []),
       ...(onSendToAgent ? [{ id: "m-send", label: "Send to your agent", onSelect: onSendToAgent }] : []),
-      ...(onOpenForks && forked && !menuEntries.some((entry) => entry.id === "forks")
+      ...(onOpenForks && forked && !more.some((entry) => entry.id === "forks")
         ? [{
             id: "m-forks",
             // The chip's dot says this above a phone's width, in words to anyone who cannot see it.
@@ -376,7 +391,7 @@ export function ViewerToolbar({
           }]
         : []),
       { id: "sep-phone", separator: true },
-      ...menuEntries,
+      ...more,
     ];
     // The folder trail, which the bar has no room to draw. A reader who followed a
     // link has to be able to reach the folder holding the document from here too.
@@ -400,7 +415,7 @@ export function ViewerToolbar({
           <Wordmark variant="mark" />
         </Link>
         <div className="viewer-title">
-          <Breadcrumb folderId={folderId} folders={folders} current={title} kind={kind} rootTo={rootTo} />
+          <Breadcrumb folderId={folderId} folders={folders} current={title} kind={kind} rootTo={rootTo} onRename={onRename} />
         </div>
         {/* The one chip that stays: a date in its last week is worth the room. */}
         {urgent ? <ExpiryChip expiresAt={expiresAt ?? null} onOpen={onExpiry} of={expiryOf} level={expiryLevel} /> : null}
@@ -428,7 +443,7 @@ export function ViewerToolbar({
           from a link used to be a dead end: its folder was named nowhere, and
           the only way back to the workspace was the browser's back button. */}
       <div className="viewer-title">
-        <Breadcrumb folderId={folderId} folders={folders} current={title} kind={kind} rootTo={rootTo} />
+        <Breadcrumb folderId={folderId} folders={folders} current={title} kind={kind} rootTo={rootTo} onRename={onRename} />
       </div>
       {onDetails ? (
         <button
@@ -507,7 +522,7 @@ export function ViewerToolbar({
           <Action icon="print" label="Print" title="Print or save as PDF" onClick={onPrint} />
         ) : null}
         {sendAction}
-        <MoreMenu entries={menuEntries} />
+        <MoreMenu entries={more} />
       </div>
     </div>
   );

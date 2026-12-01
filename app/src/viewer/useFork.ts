@@ -3,24 +3,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useToast } from "../components/Toast";
+import type { ForkChoice } from "../components/ForkDialog";
 import { forkDoc, getLineage, type Lineage } from "../forks";
 
 /** The query parameter that carries "fork this" across a sign-in. */
 export const FORK_INTENT = "fork";
 
 /**
- * One click forks and opens the fork. There is nothing to ask first: renaming
- * and filing it are what the workspace menus are for.
+ * Fork asks first: `fork` opens the dialog (components/ForkDialog.tsx), and
+ * `confirm` makes the fork it asked for, with its title and folder, and opens
+ * it. However often `confirm` is called while one is on its way, one fork is
+ * made.
  *
  * A signed-out reader is sent to sign in with the intent IN THE URL, and the
- * viewer finishes it when they come back. The URL, not component state,
+ * viewer opens the dialog when they come back. The URL, not component state,
  * because signing in leaves this page: state would be gone, and the reader
- * would land in the workspace wondering where their fork went. It runs once,
+ * would land in the workspace wondering where their fork went. It opens once,
  * and only after the document has been resolved AS this account — on an
- * unlisted document, that is what records the link grant the server checks.
- * The parameter is removed before the request goes, so a reload cannot fork
- * twice.
+ * unlisted document, that is what records the link grant the server checks
+ * when the fork is made. The parameter is removed first, so a reload does not
+ * ask again.
  */
 export function useFork(
   docId: string,
@@ -31,37 +33,48 @@ export function useFork(
     uid: string | null;
     resolvedFor: string | null;
   },
-): { fork: () => void; forking: boolean } {
+): {
+  fork: () => void;
+  /** The dialog is open. */
+  asking: boolean;
+  cancel: () => void;
+  confirm: (choice: ForkChoice) => Promise<void>;
+  forking: boolean;
+} {
   const { versionId, linkKey, uid, resolvedFor } = opts;
   const navigate = useNavigate();
-  const toast = useToast();
   const [params, setParams] = useSearchParams();
+  const [asking, setAsking] = useState(false);
   const [forking, setForking] = useState(false);
-  const inFlight = useRef(false);
+  const inFlight = useRef<Promise<void> | null>(null);
 
-  const run = useCallback(() => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setForking(true);
-    toast
-      .during(
-        "Forking…",
-        forkDoc(docId, {
-          ...(versionId ? { versionId } : {}),
-          ...(linkKey ? { linkKey } : {}),
-        }),
-      )
-      .then((made) => navigate(`/d/${made.docId}`))
-      .catch((e: Error) => toast.error(e.message))
-      .finally(() => {
-        inFlight.current = false;
-        setForking(false);
-      });
-  }, [docId, versionId, linkKey, navigate, toast]);
+  const confirm = useCallback(
+    (choice: ForkChoice): Promise<void> => {
+      if (inFlight.current) return inFlight.current;
+      setForking(true);
+      const made = forkDoc(docId, {
+        ...(versionId ? { versionId } : {}),
+        ...(linkKey ? { linkKey } : {}),
+        title: choice.title,
+        folderId: choice.folderId,
+      })
+        .then((fork) => {
+          setAsking(false);
+          navigate(`/d/${fork.docId}`);
+        })
+        .finally(() => {
+          inFlight.current = null;
+          setForking(false);
+        });
+      inFlight.current = made;
+      return made;
+    },
+    [docId, versionId, linkKey, navigate],
+  );
 
   const fork = useCallback(() => {
     if (uid) {
-      run();
+      setAsking(true);
       return;
     }
     const back = new URLSearchParams();
@@ -69,7 +82,9 @@ export function useFork(
     back.set(FORK_INTENT, "1");
     const path = `/d/${docId}${versionId ? `/${versionId}` : ""}?${back.toString()}`;
     navigate(`/signup?next=${encodeURIComponent(path)}`);
-  }, [uid, run, docId, versionId, linkKey, navigate]);
+  }, [uid, docId, versionId, linkKey, navigate]);
+
+  const cancel = useCallback(() => setAsking(false), []);
 
   const intent = params.get(FORK_INTENT) === "1";
   useEffect(() => {
@@ -82,10 +97,10 @@ export function useFork(
       },
       { replace: true },
     );
-    run();
-  }, [intent, uid, resolvedFor, setParams, run]);
+    setAsking(true);
+  }, [intent, uid, resolvedFor, setParams]);
 
-  return { fork, forking };
+  return { fork, asking, cancel, confirm, forking };
 }
 
 /**

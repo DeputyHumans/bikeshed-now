@@ -5,9 +5,8 @@ import { post } from "./api";
 import type { Visibility } from "./types";
 
 /**
- * One endpoint, two questions. A fork is made with one click and opened at
- * once; renaming and filing it are what the workspace menus are for, so there
- * is nothing to ask first.
+ * One endpoint, two questions. A fork is asked for by name and place first
+ * (components/ForkDialog.tsx), then made and opened at once.
  *
  * Lineage is answered per caller and never read from Firestore: the record of
  * which document a fork came from is server-only, because every member of a
@@ -52,7 +51,7 @@ export interface Lineage {
 
 export function forkDoc(
   docId: string,
-  opts: { versionId?: string; folderId?: string | null; linkKey?: string } = {},
+  opts: { versionId?: string; folderId?: string | null; linkKey?: string; title?: string } = {},
 ): Promise<ForkResult> {
   return post(
     "/fork",
@@ -61,6 +60,8 @@ export function forkDoc(
       docId,
       ...(opts.versionId ? { versionId: opts.versionId } : {}),
       ...(opts.folderId ? { folderId: opts.folderId } : {}),
+      // Absent, the server gives it the original's title.
+      ...(opts.title ? { title: opts.title } : {}),
       ...(opts.linkKey ? { k: opts.linkKey } : {}),
     },
     { forbidden: "You can't add documents to that folder." },

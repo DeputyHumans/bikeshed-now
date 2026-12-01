@@ -2,7 +2,8 @@
 // The four roles and what a record says each person may do (SPEC §13).
 
 import { isExpired } from "./expiry";
-import type { Role } from "./types";
+import { isTrashed } from "./trash";
+import type { DocMeta, Role } from "./types";
 import type { FrameMode } from "./viewer/frameMode";
 
 /**
@@ -90,6 +91,21 @@ export function offersVersionUpload(
   nowMs: number = Date.now(),
 ): boolean {
   return isDocEditor(record, emailLower) && !isExpired(record?.expiresAt, nowMs);
+}
+
+/**
+ * Whether to offer Rename… and the title as a button (SPEC §13). The real
+ * editor set, as `POST /thumb` asks, not open editing: the server takes a
+ * rename from an open editor too, but a passer-by on a public document is not
+ * somebody who names it. In the Trash or past its date nobody writes it, so
+ * nobody is offered it.
+ */
+export function offersRename(
+  record: (RoleRecord & { expiresAt?: Parameters<typeof isExpired>[0] } & Pick<DocMeta, "trashed">) | null | undefined,
+  emailLower: string,
+  nowMs: number = Date.now(),
+): boolean {
+  return isDocEditor(record, emailLower) && !isExpired(record?.expiresAt, nowMs) && !isTrashed(record);
 }
 
 /**

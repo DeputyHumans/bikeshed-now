@@ -26,6 +26,7 @@ export function Breadcrumb({
   current,
   kind = "document",
   rootTo = SPACE[kind].root,
+  onRename,
 }: {
   folderId: string | null;
   folders: FolderMeta[];
@@ -38,6 +39,8 @@ export function Breadcrumb({
    * and a reader of a public document is sent to the landing page, not to sign up.
    */
   rootTo?: string;
+  /** For whoever may rename the document: its name becomes the button that does. */
+  onRename?: () => void;
 }) {
   const trail = breadcrumbFor(folderId, folders);
   return (
@@ -63,9 +66,22 @@ export function Breadcrumb({
           <span className="breadcrumb-sep" aria-hidden="true">
             /
           </span>
-          <span className="breadcrumb-current" aria-current="page" title={current}>
-            {current}
-          </span>
+          {onRename ? (
+            <button
+              type="button"
+              className="breadcrumb-current breadcrumb-rename"
+              aria-current="page"
+              aria-label={`Rename “${current}”`}
+              title={current}
+              onClick={onRename}
+            >
+              {current}
+            </button>
+          ) : (
+            <span className="breadcrumb-current" aria-current="page" title={current}>
+              {current}
+            </span>
+          )}
         </>
       ) : null}
     </nav>
