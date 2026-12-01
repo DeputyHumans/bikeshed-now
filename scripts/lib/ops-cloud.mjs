@@ -60,8 +60,8 @@ export function cloudClient({ account, fetcher = fetch, mint, wait = pause } = {
 
 /** Compare desired fields only: the API adds output-only names and defaults. */
 export function matchesShape(actual, desired) {
-  // Protobuf JSON omits false-valued boolean fields in several Monitoring APIs.
-  if (desired === false && actual === undefined) return true;
+  // Protobuf JSON omits a scalar left at its default: false, 0 or "". A dashboard threshold at 0 comes back with no value.
+  if ((desired === false || desired === 0 || desired === "") && actual === undefined) return true;
   if (Array.isArray(desired)) return Array.isArray(actual) && actual.length === desired.length && desired.every((v, i) => matchesShape(actual[i], v));
   if (desired && typeof desired === "object") return actual != null && Object.entries(desired).every(([k, v]) => matchesShape(actual[k], v));
   return actual === desired;

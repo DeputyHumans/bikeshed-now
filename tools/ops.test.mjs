@@ -185,7 +185,10 @@ test("provider notifications exclude resolutions, unrelated incidents and routin
 
 test("dashboard reconciliation tolerates the API omitting default empty scalar fields", () => {
   const desired = dashboardDefinition("demo-bikeshed");
-  const api = JSON.parse(JSON.stringify(desired, (_key, value) => value === "" ? undefined : value));
+  // Protobuf JSON leaves out a scalar at its default. The error-budget chart's threshold at 0 came back with no value,
+  // and every audit would have reported the dashboard as drift.
+  const api = JSON.parse(JSON.stringify(desired, (_key, value) => value === "" || value === 0 || value === false ? undefined : value));
+  assert.equal(api.gridLayout.widgets.find((x) => x.title === "Error budget remaining").xyChart.thresholds[0].value, undefined);
   assert.ok(matchesShape(api, desired));
   api.gridLayout.widgets[1].xyChart.dataSets[0].timeSeriesQuery.timeSeriesFilter.filter = "wrong metric";
   assert.equal(matchesShape(api, desired), false);
