@@ -8,12 +8,17 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
-## Unreleased
+## 0.49.0 — 2026-12-01
 
 ### Added
 
 - **Your agent gets the skills by connecting.** Claude Code 2.1.331 and later loads skills from the MCP servers it connects to, and `/mcp` now serves Bikeshed's five that way: they show up as `<server>:bs-publish` and so on, loaded when a task needs them, with nothing to install. Every file comes with its digest, and it is the same file `/skills/` serves from the same deployment. A client that doesn't load skills can still read them as resources, at `skill://bs-publish/SKILL.md` and its neighbours. If you installed the plugin too, you'll see each skill twice; keep one.
 - **`/mcp` speaks MCP 2026-07-28 as well as 2025-06-18.** Each request is answered in the revision it names, so every client connected today goes on exactly as before, and a client that speaks the newer one gets `server/discover`. The newer revision is the one a host has to speak to be handed the skills (ADR 0051).
+
+### Deploying
+
+- **Republish the user and developer guides after the push.** Both now say a connected Claude Code needs nothing installed: `bikeshed update docs` and `docs-developers`.
+- **Watch the first real clients.** Once a Claude Code 2.1.331 or later connects, its `/mcp` page should show the 2026-07-28 protocol and the five skills, and the `mcp` function's log should have no `[mcp] refused` lines. If a client's requests are refused, take 2026-07-28 out of `SUPPORTED_VERSIONS` in `functions/src/mcp/server.ts` and ship that as a patch: every client then goes back to 2025-06-18.
 
 ## 0.48.0 — 2026-12-01
 
