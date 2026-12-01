@@ -65,8 +65,8 @@ async function make(name: string) {
   fireEvent.click(screen.getByRole("button", { name: "New folder" }));
   const field = screen.getByRole("textbox", { name: "New folder name" });
   fireEvent.change(field, { target: { value: name } });
-  // Enter, as the row promises: the form submits.
-  await act(async () => fireEvent.submit(field.closest("form")!));
+  // Enter, as the row promises: it makes the folder.
+  await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
 }
 
 describe("New folder in the folder picker", () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Choose a folder within one space, or make one there: the move dialog's list, and where a new document from a template goes (SPEC §13, §26).
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { sentence } from "../designs";
 import { createFolder } from "../folders";
 import { buildTree, flattenTree, validMoveTargets } from "../workspace/tree";
@@ -154,8 +154,7 @@ function NewFolder({ space, parentId, onMade }: { space: Kind; parentId: string 
     setRefused(null);
   };
 
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
+  const create = async () => {
     const wanted = name?.trim() ?? "";
     if (!wanted || busy) return;
     setBusy(true);
@@ -180,7 +179,9 @@ function NewFolder({ space, parentId, onMade }: { space: Kind; parentId: string 
     );
   }
   return (
-    <form className="folder-new-form" onSubmit={(e) => void create(e)}>
+    // A group, not a form: the picker sits inside dialogs that are forms (Fork), and a
+    // form inside a form submits both, so Enter here would fork before the folder exists.
+    <div className="folder-new-form" role="group" aria-label="New folder">
       <div className="field-row">
         <input
           className="input"
@@ -193,6 +194,13 @@ function NewFolder({ space, parentId, onMade }: { space: Kind; parentId: string 
           aria-describedby={refused ? "folder-new-refused" : undefined}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              // The row's own Enter: it makes the folder, and submits nothing around it.
+              e.preventDefault();
+              e.stopPropagation();
+              void create();
+              return;
+            }
             if (e.key !== "Escape") return;
             // The row's own Escape: the dialog around it stays open.
             e.preventDefault();
@@ -200,7 +208,7 @@ function NewFolder({ space, parentId, onMade }: { space: Kind; parentId: string 
             cancel();
           }}
         />
-        <button type="submit" className="btn btn-sm" disabled={busy || !name.trim()} aria-busy={busy}>
+        <button type="button" className="btn btn-sm" disabled={busy || !name.trim()} aria-busy={busy} onClick={() => void create()}>
           Create
         </button>
       </div>
@@ -209,6 +217,6 @@ function NewFolder({ space, parentId, onMade }: { space: Kind; parentId: string 
           {refused}
         </p>
       ) : null}
-    </form>
+    </div>
   );
 }

@@ -238,7 +238,7 @@ describe("the Use panel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Put in/ }));
     fireEvent.click(screen.getByRole("button", { name: "New folder" }));
     fireEvent.change(screen.getByRole("textbox", { name: "New folder name" }), { target: { value: "Acme" } });
-    await act(async () => fireEvent.submit(screen.getByRole("textbox", { name: "New folder name" }).closest("form")!));
+    await act(async () => fireEvent.keyDown(screen.getByRole("textbox", { name: "New folder name" }), { key: "Enter" }));
     expect(posted.find((p) => p.url === "/folder")?.body).toEqual({ name: "Acme", parentId: "clients" });
     // Chosen at once, the list closed, and the place said by its name, though `folders` has not got it.
     expect(screen.queryByRole("listbox", { name: "Put in" })).toBeNull();
