@@ -252,11 +252,13 @@
   --doc-cols: 64px minmax(0, 2.6fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1.6fr) 4.5rem 40px;
 }
 /* Recent says why each row is there instead of owner, update and reads. That
-   line is short ("You read it 3m ago"), so the name takes the room: at the
-   list's widest, 868px, a title with Built in, Public and Design system holds
-   one line. The reason keeps 8.5rem, which a read two days ago fills. */
+   line is short, so the name takes the room: at the list's widest, 868px, a
+   title with three chips holds one line. The reason keeps 11rem, which holds
+   "New version 12m ago by you" on one line with its agent badge under it, so a
+   row stays one row high; the folder, the least of the three, is cut first,
+   and its tooltip says it whole. */
 .doc-table[data-recent] {
-  --doc-cols: 64px minmax(0, 4.2fr) minmax(0, 1.4fr) minmax(8.5rem, 1.2fr) 40px;
+  --doc-cols: 64px minmax(0, 4.4fr) minmax(0, 1.4fr) minmax(11rem, 1.2fr) 40px;
 }
 .doc-row {
   display: grid;
