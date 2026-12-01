@@ -52,6 +52,7 @@ beforeEach(() => {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         posted.push({ url, body });
         if (body.op === "preview") return previews(body.design as string | null);
+        if (url === "/folder") return new Response(JSON.stringify({ folderId: "new-1", name: body.name }), { status: 200 });
         if (body.op === "file") {
           return new Response(JSON.stringify({ path: "AGENTS.md", version: "v2", exists: true, markdown: "", html: "<html><body><h2>Making a document from this template</h2><ul><li>Ask for the dates.</li></ul></body></html>" }), { status: 200 });
         }
@@ -229,5 +230,45 @@ describe("the Use panel", () => {
     fireEvent.keyDown(screen.getByRole("option", { name: "Plain" }), { key: "Enter" });
     expect(screen.queryByRole("listbox", { name: "Design" })).toBeNull();
     expect(line()).toBe("Plain · chosen here");
+  });
+
+  it("makes a new folder from Put in, inside the one chosen, files the copy there, and names it before the folder list holds it", async () => {
+    mount({ fromFolderId: "clients" });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /Put in/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New folder" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New folder name" }), { target: { value: "Acme" } });
+    await act(async () => fireEvent.submit(screen.getByRole("textbox", { name: "New folder name" }).closest("form")!));
+    expect(posted.find((p) => p.url === "/folder")?.body).toEqual({ name: "Acme", parentId: "clients" });
+    // Chosen at once, the list closed, and the place said by its name, though `folders` has not got it.
+    expect(screen.queryByRole("listbox", { name: "Put in" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Put in/ }).textContent).toBe("Documents ▸ Clients ▸ Acme");
+    // Inside Clients it has Clients' members, so they will read it, and it wears what Clients passes down.
+    expect(screen.getByText("Only you can read it until you publish it. Then the members of Acme will be able to.")).toBeTruthy();
+    expect(line()).toBe("House · this folder's design");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use this template" })));
+    expect(used()[0].body).toMatchObject({ folderId: "new-1" });
+  });
+
+  it("starts with the design it is handed, as if chosen here, sends it, and goes Back when asked", async () => {
+    const onBack = vi.fn();
+    // Handed only the template's id and title, as the template step knows them.
+    mount({ target: { id: "cv", title: "CV" }, presetDesign: { id: "brand", title: "Brand" }, onBack });
+    await settle();
+    expect(line()).toBe("Brand · chosen here");
+    // The preview is the template wearing it, and only it, without waiting to learn the template's own design.
+    expect(asked()).toEqual(["brand"]);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/template?space=templates"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onBack).toHaveBeenCalledOnce();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use this template" })));
+    expect(used()[0].body).toEqual({ op: "use", templateId: "cv", title: "CV", folderId: null, design: "brand" });
+    expect(screen.getByTestId("where").textContent).toBe("/d/dana-kim-cv?edit=1");
+  });
+
+  it("has no Back where nothing came before it", async () => {
+    mount();
+    await settle();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   });
 });

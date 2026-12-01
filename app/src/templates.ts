@@ -141,8 +141,13 @@ export async function fetchCatalogue(space: "templates" | "designs" | null, q = 
  * catalogue carries of it.
  */
 export function fetchDesignPage(args: { source: string; q: string; facets: string; cursor: string }): Promise<CataloguePage> {
+  return fetchCataloguePage("designs", args);
+}
+
+/** The same, for either space: templates are paged and searched as designs are, and have no facets. */
+export function fetchCataloguePage(space: "templates" | "designs", args: { source: string; q: string; facets: string; cursor: string }): Promise<CataloguePage> {
   return get<CataloguePage>("/template", {
-    space: "designs",
+    space,
     source: args.source,
     ...(args.q ? { q: args.q } : {}),
     ...(args.facets ? { facets: args.facets } : {}),
@@ -238,17 +243,52 @@ export function folderDesign(folderId: string | null, folders: readonly FolderMe
 
 // --- Who will read it ---------------------------------------------------------
 
+/** How far a document reaches through where it is filed, from only its owner to anyone. */
+export type ReadershipLevel = "private" | "shared" | "unlisted" | "public";
+
+export interface Readership {
+  /** Who can read it, in the words before "can read it" and after "will be able to read it". */
+  words: string;
+  level: ReadershipLevel;
+  /** The status in a few words, as a button or a heading names it. */
+  label: string;
+  /** Share's mark for the level (VisibilitySection), and the people mark for a folder's members. */
+  icon: "lock" | "team" | "eye" | "globe";
+  /** The folder that widens it, when one does. */
+  through?: string;
+}
+
+const PRIVATE: Readership = { words: "only you", level: "private", label: "Private", icon: "lock" };
+
 /**
- * Who reads a document filed in `folder` once it is published: its folder's
- * reach and members, as filing anything there shares it (SPEC §13). Said in
- * the words that follow "will be able to read it".
+ * Who reads a document filed in `folder` once it is published, and the status
+ * that says so: its folder's reach and members, as filing anything there
+ * shares it (SPEC §13, §17). One function, so the notice after a first publish
+ * and the Share dialog it opens say the same thing.
  */
-export function audienceOf(folder: FolderMeta | null | undefined, me: string): string {
-  if (!folder) return "only you";
+export function readership(folder: FolderMeta | null | undefined, me: string): Readership {
+  if (!folder) return PRIVATE;
+  const through = folder.name;
   const reach = liveReach(folder);
-  if (reach === "public") return "anyone";
-  if (reach === "unlisted") return `anyone with ${folder.name}'s link`;
-  return folder.members.some((m) => m !== me) ? `the members of ${folder.name}` : "only you";
+  if (reach === "public") return { words: "anyone", level: "public", label: `Public through ${through}`, icon: "globe", through };
+  if (reach === "unlisted") {
+    return { words: `anyone with ${through}'s link`, level: "unlisted", label: `Anyone with the link, through ${through}`, icon: "eye", through };
+  }
+  if (folder.members.some((m) => m !== me)) {
+    return { words: `the members of ${through}`, level: "shared", label: `Shared through ${through}`, icon: "team", through };
+  }
+  return PRIVATE;
+}
+
+/** Who reads a document filed in `folder` once it is published, in the words that follow "will be able to read it". */
+export function audienceOf(folder: FolderMeta | null | undefined, me: string): string {
+  return readership(folder, me).words;
+}
+
+/** The notice after a copy's first publish: who can read it, and its status as the way to Share. */
+export function firstPublishNotice(folder: FolderMeta | null | undefined, me: string): { message: string; label: string; icon: Readership["icon"] } {
+  const r = readership(folder, me);
+  return { message: `Published. ${r.words.charAt(0).toUpperCase()}${r.words.slice(1)} can read it.`, label: r.label, icon: r.icon };
 }
 
 /** What the first publish button says it will do. */
@@ -324,3 +364,6 @@ export function designBinding(docId: string): Promise<Binding> {
 
 /** The query parameter that carries "use this template" across a sign-in, as FORK_INTENT carries a fork. */
 export const USE_INTENT = "use";
+
+/** And the one that carries "use this design system", back to choosing a template for it (SPEC §25). */
+export const USE_DESIGN_INTENT = "use-design";

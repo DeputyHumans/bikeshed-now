@@ -145,6 +145,15 @@ export function offersDesign(r: { signedIn: boolean; editor: boolean; kind: Kind
 }
 
 /**
+ * Use this design system is offered to every reader of a design system's
+ * page, signed in or not: signed in it opens the choice of a template to
+ * wear it, signed out it signs up first and comes back to that (SPEC §25).
+ */
+export function offersUseDesign(r: { kind: Kind; signedIn: boolean }): boolean {
+  return r.kind === "design";
+}
+
+/**
  * Instructions for agents… is offered to its editors always, to add them,
  * and to anyone else signed in when the version holds an AGENTS.md or does
  * not say whether it does (SPEC §26). Signed out there is nobody to ask as.

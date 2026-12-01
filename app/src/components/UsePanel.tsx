@@ -25,7 +25,7 @@ import { breadcrumbFor } from "../workspace/tree";
 import { kindOf, SPACE } from "../workspace/spaces";
 import { AgentsInstructions, useAgentsFile } from "./AgentsPanel";
 import { DesignPicker } from "./DesignPicker";
-import { FolderPicker } from "./FolderPicker";
+import { FolderPicker, withMade, type MadeFolder } from "./FolderPicker";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import type { FolderMeta, SourceFormat } from "../types";
@@ -74,7 +74,7 @@ async function headOf(id: string): Promise<Head | null> {
  * none, the server says so, and the template is shown as it is instead, which
  * is what Use makes of it then. Either way the frame runs nothing.
  */
-function usePreview(target: UseTarget, designId: string | null, ready: boolean) {
+export function usePreview(target: UseTarget, designId: string | null, ready: boolean) {
   const [head, setHead] = useState<Head | null | undefined>(target.head ?? undefined);
   const [shown, setShown] = useState<{ key: string; html: string | null } | null>(null);
 
@@ -109,12 +109,18 @@ export function UsePanel({
   target,
   folders,
   fromFolderId = null,
+  presetDesign,
+  onBack,
   onClose,
 }: {
   target: UseTarget;
   folders: readonly FolderMeta[];
   /** The folder the person came from: where the document goes unless they choose, when it is a Documents folder. */
   fromFolderId?: string | null;
+  /** A design already chosen, by Use this design system: the panel starts with it, as if chosen here (SPEC §25). */
+  presetDesign?: DesignRef;
+  /** Back to where the template was chosen, when it was chosen in a step before this one. */
+  onBack?: () => void;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -122,21 +128,23 @@ export function UsePanel({
   const send = useSendToAgent();
   const { emailLower } = useAuth();
   const me = emailLower ?? "";
-  const documentFolders = useMemo(() => folders.filter((f) => kindOf(f) === "document"), [folders]);
+  // Folders made from Put in, named and placed here until the folder list holds them.
+  const [made, setMade] = useState<MadeFolder[]>([]);
+  const documentFolders = useMemo(() => withMade(folders.filter((f) => kindOf(f) === "document"), made, "document", me), [folders, made, me]);
   const [title, setTitle] = useState(target.title);
   const [folderId, setFolderId] = useState<string | null>(
     fromFolderId && documentFolders.some((f) => f.folderId === fromFolderId) ? fromFolderId : null,
   );
   const [picking, setPicking] = useState(false);
-  const [chosen, setChosen] = useState<DesignRef | null | undefined>(undefined);
+  const [chosen, setChosen] = useState<DesignRef | null | undefined>(presetDesign);
   const [choosing, setChoosing] = useState(false);
   const [designs, setDesigns] = useState<Catalogue | null>(null);
   const [ownDesign, setOwnDesign] = useState<DesignRef | null | undefined>(target.design);
   const [busy, setBusy] = useState(false);
 
-  // A template opened from its own page does not carry its design; the catalogue does.
+  // A template opened from its own page does not carry its design; the catalogue does. A design handed in decides instead.
   useEffect(() => {
-    if (ownDesign !== undefined) return;
+    if (ownDesign !== undefined || presetDesign) return;
     let live = true;
     fetchCatalogue("templates").then(
       (c) => live && setOwnDesign(catalogueItems(c).find((i) => i.id === target.id)?.design ?? null),
@@ -145,7 +153,7 @@ export function UsePanel({
     return () => {
       live = false;
     };
-  }, [ownDesign, target.id]);
+  }, [ownDesign, presetDesign, target.id]);
 
   useEffect(() => {
     if (!choosing || designs) return;
@@ -169,8 +177,8 @@ export function UsePanel({
     folder: folderDesign(folderId, documentFolders),
     template: ownDesign,
   });
-  // Once its own design is known, so the first preview is not one of no design at all.
-  const preview = usePreview(target, design?.id ?? null, ownDesign !== undefined);
+  // Once its own design is known, so the first preview is not one of no design at all; at once, with a design handed in.
+  const preview = usePreview(target, design?.id ?? null, ownDesign !== undefined || presetDesign !== undefined);
   const instructions = useAgentsFile(target.id, target.linkKey);
   const place = [SPACE.document.name, ...breadcrumbFor(folderId, documentFolders).map((f) => f.name)].join(" ▸ ");
   const role: HandoffRole = target.mine ? "owner" : "reader";
@@ -211,6 +219,11 @@ export function UsePanel({
           >
             Use this template
           </button>
+          {onBack ? (
+            <button type="button" className="btn" onClick={onBack}>
+              Back
+            </button>
+          ) : null}
           <span className="spacer" />
           <button
             type="button"
@@ -298,7 +311,9 @@ export function UsePanel({
             folders={documentFolders}
             value={folderId}
             label="Put in"
-            onChange={(next) => {
+            allowCreate
+            onChange={(next, created) => {
+              if (created) setMade((list) => [...list, created]);
               setFolderId(next);
               setPicking(false);
             }}

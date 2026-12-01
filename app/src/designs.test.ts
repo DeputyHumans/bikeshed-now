@@ -10,6 +10,7 @@ import {
   offersDesign,
   offersInstructions,
   offersRestyle,
+  offersUseDesign,
   previewDesign,
   previewSourceEdit,
   readSourceFile,
@@ -129,6 +130,13 @@ describe("who is offered what", () => {
     // An older version, or one frozen in the Trash or past its date.
     expect(offersDesign({ ...base, writable: false })).toBe(false);
     expect(offersDesign({ ...base, signedIn: false })).toBe(false);
+  });
+
+  it("offers Use this design system to every reader of a design system, signed in or out, and on nothing else", () => {
+    expect(offersUseDesign({ kind: "design", signedIn: true })).toBe(true);
+    expect(offersUseDesign({ kind: "design", signedIn: false })).toBe(true);
+    expect(offersUseDesign({ kind: "template", signedIn: true })).toBe(false);
+    expect(offersUseDesign({ kind: "document", signedIn: false })).toBe(false);
   });
 
   it("offers the instructions to editors always, and to readers where the version may hold them", () => {

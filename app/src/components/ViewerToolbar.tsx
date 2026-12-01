@@ -70,7 +70,7 @@ export function phoneActions({
   canShare: boolean;
   canFork: boolean;
   hasSlides: boolean;
-  /** A template's page, whose labelled primary action is Use, first in the row (SPEC §26). */
+  /** A template's or a design system's page, whose labelled primary action is Use, first in the row (SPEC §25, §26). */
   canUse?: boolean;
 }): { row: PhoneAction[]; menu: PhoneAction[] } {
   const reach: PhoneAction | null = canShare ? "share" : canFork ? "fork" : null;
@@ -180,7 +180,7 @@ export function ViewerToolbar({
   onSendToAgent?: () => void;
   /** On a template's page: its chip, and Use as the labelled primary action. */
   onUseTemplate?: () => void;
-  /** A public design system read signed out: hand it to an agent, and sign up to keep what it makes (SPEC §26). */
+  /** On a design system's page, for every reader: Use this design system as the labelled primary action, where Use this template is on a template's (SPEC §25). */
   onUseDesign?: () => void;
   /** What Fork is called here: "Copy the template" on a template's page. */
   forkLabel?: string;
@@ -299,9 +299,9 @@ export function ViewerToolbar({
       <span className="btn-label">Use this template</span>
     </button>
   ) : onUseDesign ? (
-    <button type="button" className="btn btn-primary btn-sm btn-keep-label" aria-label="Use this design" onClick={onUseDesign}>
+    <button type="button" className="btn btn-primary btn-sm btn-keep-label" aria-label="Use this design system" onClick={onUseDesign}>
       <Icon name="design" size={15} />
-      <span className="btn-label">Use this design</span>
+      <span className="btn-label">Use this design system</span>
     </button>
   ) : null;
   const sendAction = onSendToAgent ? (
@@ -350,7 +350,7 @@ export function ViewerToolbar({
     const expiry = expiryWords(expiresAt ?? null, expiryOf, onExpiry !== undefined, expiryLevel);
     const urgent = isExpired(expiresAt ?? null) || expiringSoon(expiresAt ?? null);
     const onMenu: Partial<Record<PhoneAction, MenuEntry>> = {
-      ...(onUseTemplate ? { use: { id: "m-use", label: "Use this template", onSelect: onUseTemplate } } : onUseDesign ? { use: { id: "m-use", label: "Use this design", onSelect: onUseDesign } } : {}),
+      ...(onUseTemplate ? { use: { id: "m-use", label: "Use this template", onSelect: onUseTemplate } } : onUseDesign ? { use: { id: "m-use", label: "Use this design system", onSelect: onUseDesign } } : {}),
       edit: { id: "m-edit", label: editing ? "Stop editing" : "Edit", onSelect: onToggleEdit },
       slides: { id: "m-slides", label: railOpen ? "Hide the slide list" : "Show the slide list", onSelect: onToggleRail },
       present: { id: "m-present", label: "Present", onSelect: onPresent },

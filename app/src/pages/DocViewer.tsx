@@ -92,19 +92,23 @@ import { Loading } from "../components/Spinner";
 import { NotHere } from "../components/NotHere";
 import { useToast } from "../components/Toast";
 import { visibilityStateOf } from "../visibility";
-import { agentHandoff, handoffRole, wearDesignHandoff } from "../agent/handoff";
+import { agentHandoff, handoffRole } from "../agent/handoff";
 import { useSendToAgent } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
+import { UseDesignDialog } from "../components/UseDesignDialog";
+import { useFirstPublishNotice } from "../viewer/firstPublish";
+import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { DesignDialog } from "../components/DesignDialog";
 import { AgentsPanel } from "../components/AgentsPanel";
 import { SourceEditor } from "../components/SourceEditor";
-import { audienceOf, firstPublishWords, folderDesign, USE_INTENT, type DesignRef } from "../templates";
+import { firstPublishWords, folderDesign, readership, USE_DESIGN_INTENT, USE_INTENT, type DesignRef } from "../templates";
 import {
   designUpdatedWords,
   offersDesign,
   offersInstructions,
   offersRestyle,
+  offersUseDesign,
   reviewHeld,
   sourceTabs,
   wearsDesign,
@@ -175,6 +179,7 @@ type Dialog =
   | "make-template"
   | "design"
   | "try-design"
+  | "use-design"
   | "agents"
   | "source";
 
@@ -300,55 +305,32 @@ export function DocViewer() {
   );
   // Use goes through sign-up when signed out, and comes back to the panel, as Fork does.
   const useThisTemplate = useCallback(() => {
-    if (signedIn) {
-      setDialog("use");
-      return;
-    }
-    const back = new URLSearchParams();
-    if (linkKey) back.set("k", linkKey);
-    back.set(USE_INTENT, "1");
-    navigate(`/signup?next=${encodeURIComponent(`/d/${docId}?${back.toString()}`)}`);
+    if (signedIn) setDialog("use");
+    else navigate(signUpFor(docId, USE_INTENT, linkKey));
   }, [signedIn, linkKey, docId, navigate]);
-  // A public design read signed out: its prompt for an agent, and sign-up back here to keep what it makes (SPEC §26).
+  // A design system's page, for every reader: choose a template to wear it,
+  // and signed out, sign up first and come back to that, by its own intent (SPEC §25).
   const useThisDesign = useCallback(() => {
-    send(wearDesignHandoff({ origin: window.location.origin, item: { id: docId, title: doc.title } }));
-    toast.show("To keep what your agent makes, sign up.", {
-      label: "Sign up",
-      onSelect: () => navigate(`/signup?next=${encodeURIComponent(`/d/${docId}`)}`),
-    });
-  }, [send, toast, docId, doc.title, navigate]);
-  const useIntent = params.get(USE_INTENT) === "1";
-  const editIntent = params.get("edit") === "1";
+    if (signedIn) setDialog("use-design");
+    else navigate(signUpFor(docId, USE_DESIGN_INTENT, linkKey));
+  }, [signedIn, linkKey, docId, navigate]);
   // Finished once the document is resolved as this account, and taken out of
-  // the address first, so a reload does neither twice: Use after signing up,
-  // and the editor on a copy just made from a template.
-  useEffect(() => {
-    if (!useIntent && !editIntent) return;
-    if (!signedIn || !user || doc.resolvedFor !== user.uid || !doc.currentVersion) return;
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete(USE_INTENT);
-        next.delete("edit");
-        return next;
-      },
-      { replace: true },
-    );
-    if (useIntent) setDialog("use");
-    if (editIntent && canEdit) void setWantsEdit(true);
-  }, [useIntent, editIntent, signedIn, user, doc.resolvedFor, doc.currentVersion, canEdit, setParams, setWantsEdit]);
+  // the address first, so a reload does none twice: Use or Use this design
+  // system after signing up, and the editor on a copy just made from a template.
+  useIntents(params, setParams, signedIn && Boolean(user) && doc.resolvedFor === user?.uid && Boolean(doc.currentVersion), {
+    [USE_INTENT]: () => setDialog("use"),
+    [USE_DESIGN_INTENT]: () => setDialog("use-design"),
+    edit: () => {
+      if (canEdit) void setWantsEdit(true);
+    },
+  });
 
   // Who reads a copy once it is published: its folder's readers, as filing anything there shares it.
   const filedIn = doc.meta?.folderId ? folders.find((f) => f.folderId === doc.meta?.folderId) : undefined;
   const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower) : undefined;
-  /** Said once it is out, with the way to a link for a reader outside the team: an invoice's client. */
-  const announceFirstPublish = useCallback(() => {
-    const who = audienceOf(filedIn, emailLower);
-    toast.show(`Published. ${who.charAt(0).toUpperCase()}${who.slice(1)} can read it now.`, {
-      label: "Anyone with the link…",
-      onSelect: () => setDialog("share"),
-    });
-  }, [filedIn, emailLower, toast]);
+  const openShare = useCallback(() => setDialog("share"), []);
+  /** Said once it is out: who can read it, and its status, which opens Share. */
+  const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare);
 
   // The member record, or the projection a public or link reader gets: either
   // says whether this is a fork, and neither says of what (SPEC §21).
@@ -1522,7 +1504,7 @@ export function DocViewer() {
           onFork={unpublished ? undefined : fork}
           forkLabel={isTemplate ? "Copy the template" : "Fork"}
           onUseTemplate={isTemplate ? useThisTemplate : undefined}
-          onUseDesign={kind === "design" && !signedIn ? useThisDesign : undefined}
+          onUseDesign={offersUseDesign({ kind, signedIn }) ? useThisDesign : undefined}
           onSendToAgent={sendToAgent}
           forking={forking}
           forked={forked}
@@ -1796,6 +1778,7 @@ export function DocViewer() {
           teams={teams}
           isOwner={isOwner}
           visibility={visibilityStateOf(doc.meta)}
+          filed={readership(filedIn, emailLower)}
           onClose={() => setDialog(null)}
           onChanged={() => {}}
         />
@@ -1853,6 +1836,9 @@ export function DocViewer() {
         />
       ) : null}
 
+      {dialog === "use-design" && kind === "design" ? (
+        <UseDesignDialog design={{ id: docId, title: doc.title }} folders={folders} onTry={() => setDialog("try-design")} onClose={() => setDialog(null)} />
+      ) : null}
       {dialog === "try-design" && kind === "design" ? (
         <TryDesignDialog design={{ id: docId, title: doc.title }} emailLower={emailLower} onClose={() => setDialog(null)} />
       ) : null}

@@ -48,6 +48,9 @@
   font-weight: 600;
 }
 .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The picker's New folder row, after the list: quieter than a folder until it is a name and Create. */
+.folder-new { color: var(--color-ink-muted); }
+.folder-new-form { display: grid; gap: var(--s-1); padding: var(--s-1) var(--s-2); }
 .folder-twisty {
   flex: none;
   width: 18px;

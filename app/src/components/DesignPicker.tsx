@@ -1,11 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-// The one design picker, for hundreds: where to look with counts, a search and facets, a grid that loads as it scrolls, a listbox a keyboard drives (SPEC §25).
+// The one design picker, for hundreds, and the template picker on its machinery: where to look with counts, a search and facets, a grid that loads as it scrolls, a listbox a keyboard drives (SPEC §25).
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { coverUrl } from "../thumbs";
-import { fetchDesignPage, type Catalogue, type CatalogueItem, type CataloguePage, type DesignFacets, type DesignRef, type SourceCounts } from "../templates";
+import { fetchCataloguePage, type Catalogue, type CatalogueItem, type CataloguePage, type DesignFacets, type DesignRef, type SourceCounts } from "../templates";
 import { Icon } from "./Icon";
+
+/** Which space it picks from. */
+export type PickerSpace = "designs" | "templates";
+
+/**
+ * What a space's picker says. A template has no facets and is never applied,
+ * so where a design picker lists what was applied lately, a template picker
+ * lists what was used before.
+ */
+const SPACE_WORDS: Record<PickerSpace, { one: string; many: string; finding: string; search: string; searchLabel: string; recent: string; recentGroup: string; mark: "design" | "template"; kind: "design" | "template" }> = {
+  designs: {
+    one: "design",
+    many: "designs",
+    finding: "Finding design systems…",
+    search: "Search by name, mood or use",
+    searchLabel: "Search designs",
+    recent: "Recent",
+    recentGroup: "Applied lately",
+    mark: "design",
+    kind: "design",
+  },
+  templates: {
+    one: "template",
+    many: "templates",
+    finding: "Finding templates…",
+    search: "Search by name or use",
+    searchLabel: "Search templates",
+    recent: "Used before",
+    recentGroup: "Used before",
+    mark: "template",
+    kind: "template",
+  },
+};
 
 /** The key the card for wearing none goes by: no design id is ever this. */
 export const NONE_KEY = ":none";
@@ -156,11 +189,11 @@ function matches(o: Option, words: string[], filter: Filter, noneLabel: string):
   return words.every((w) => hay.includes(w));
 }
 
-/** The Built in folders that hold designs, below the root, in the order the catalogue lists them, each with its id. */
-function families(catalogue: Catalogue): Array<{ folderId: string; name: string; under: Set<string> }> {
+/** The Built in folders that hold designs (or templates), below the root, in the order the catalogue lists them, each with its id. */
+function families(catalogue: Catalogue, kind: "design" | "template" = "design"): Array<{ folderId: string; name: string; under: Set<string> }> {
   const roots = new Set(catalogue.folders.filter((f) => f.platform).map((f) => f.folderId));
   return catalogue.folders
-    .filter((f) => f.kind === "design" && f.parentId !== null && roots.has(f.parentId))
+    .filter((f) => f.kind === kind && f.parentId !== null && roots.has(f.parentId))
     .map((f) => ({
       folderId: f.folderId,
       name: f.name,
@@ -219,7 +252,7 @@ function byFamily(options: Option[], catalogue: Catalogue): Group[] {
   return groups;
 }
 
-function Visual({ item }: { item?: CatalogueItem }) {
+function Visual({ item, mark = "design" }: { item?: CatalogueItem; mark?: "design" | "template" }) {
   const cover = item ? coverUrl(item.id, item.thumb) : null;
   const swatch = swatchOf(item);
   if (cover) return <img src={cover} alt="" loading="lazy" decoding="async" />;
@@ -241,7 +274,7 @@ function Visual({ item }: { item?: CatalogueItem }) {
       </span>
     );
   }
-  return <Icon name="design" size={20} />;
+  return <Icon name={mark} size={20} />;
 }
 
 /**
@@ -256,9 +289,14 @@ function Visual({ item }: { item?: CatalogueItem }) {
  * chosen: the arrows, Home and End move to a card and preview it, a hover
  * previews without choosing, a click, Enter or Space picks it, and Ctrl or ⌘
  * + Enter does what the dialog's primary button does, from the search too.
+ *
+ * With `space="templates"` it picks a template instead, from `GET
+ * /template?space=templates`, the same way: covers 25 at a time, the same
+ * sources, paged and searched by the server, but no facets, and Used before
+ * where a design picker has what was applied lately.
  */
 export function DesignPicker({
-  catalogue,
+  catalogue: given,
   value,
   onChoose,
   onPreview,
@@ -269,6 +307,7 @@ export function DesignPicker({
   onSubmit,
   focusSearch = false,
   label = "Design",
+  space = "designs",
 }: {
   catalogue: Catalogue | null;
   /** The one chosen; undefined while none has been. */
@@ -288,7 +327,12 @@ export function DesignPicker({
   /** Put the cursor in the search once the dialog has opened. */
   focusSearch?: boolean;
   label?: string;
+  /** Designs, unless it is asked to pick a template. */
+  space?: PickerSpace;
 }) {
+  const said = SPACE_WORDS[space];
+  // A template is never applied, so its picker's Recent is what was used before.
+  const catalogue = useMemo(() => (given && space === "templates" ? { ...given, recent: given.usedBefore } : given), [given, space]);
   const id = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -301,7 +345,7 @@ export function DesignPicker({
   // Keyed on what the designs are, not on the objects, which callers make anew each render.
   const folderKey = folder ? `${folder.id}\u0000${folder.title}` : "";
   const wornKey = current ? `${current.id}\u0000${current.title}` : String(current);
-  const fams = useMemo(() => (catalogue ? families(catalogue) : []), [catalogue]);
+  const fams = useMemo(() => (catalogue ? families(catalogue, said.kind) : []), [catalogue, said.kind]);
   const noneOption: Option | null = none ? { key: NONE_KEY, design: null, description: none.description, builtIn: false } : null;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const searching = words.length > 0 || Object.keys(filter).length > 0;
@@ -338,7 +382,7 @@ export function DesignPicker({
     if (!sources || !catalogue) return [];
     const kept = (options: Option[]) => options.filter(keep);
     if (looking === "suggested") return [{ title: "Suggested", options: kept(sources.suggested) }];
-    if (looking === "recent") return [{ title: "Applied lately", options: kept(sources.recent) }];
+    if (looking === "recent") return [{ title: said.recentGroup, options: kept(sources.recent) }];
     if (looking === "team") return [{ title: "Your team", options: kept(sources.team) }];
     if (looking === "yours") return [{ title: "Yours", options: kept(sources.yours) }];
     if (looking === "builtin") return byFamily(kept(sources.builtIn), catalogue);
@@ -398,7 +442,7 @@ export function DesignPicker({
     if (flying.current !== null || !job) return;
     queued.current = null;
     flying.current = tagOf(job);
-    fetchDesignPage(job.args)
+    fetchCataloguePage(space, job.args)
       .then(
         (page) => live.current && askedFor.current === job.of && setAsked((a) => took(a, job, page)),
         () => live.current && askedFor.current === job.of && setAsked((a) => took(a, job, null)),
@@ -537,7 +581,7 @@ export function DesignPicker({
     focusKey(next.key);
   };
 
-  if (!catalogue || !sources || !counts) return <p className="field-hint">Finding design systems…</p>;
+  if (!catalogue || !sources || !counts) return <p className="field-hint">{said.finding}</p>;
 
   const pick = (key: SourceKey) => {
     setSource(key);
@@ -560,7 +604,7 @@ export function DesignPicker({
         onClick={() => pick(key)}
       >
         <span className="design-source-name">{name}</span>
-        <span className="design-source-count" aria-label={`${count} ${count === 1 ? "design" : "designs"}`}>
+        <span className="design-source-count" aria-label={`${count} ${count === 1 ? said.one : said.many}`}>
           {count}
         </span>
       </button>
@@ -594,7 +638,7 @@ export function DesignPicker({
         onMouseEnter={onPreview ? () => onPreview(o.design) : undefined}
       >
         <span className="design-card-visual" aria-hidden="true">
-          {o.design ? <Visual item={o.item} /> : <Icon name="doc" size={20} />}
+          {o.design ? <Visual item={o.item} mark={said.mark} /> : <Icon name="doc" size={20} />}
         </span>
         <span className="design-card-text">
           <span className="design-card-name">{name}</span>
@@ -635,7 +679,7 @@ export function DesignPicker({
         <nav className="design-sources" aria-label="Where to look">
           <ul>
             {sourceButton("suggested", "Suggested", counts.suggested)}
-            {sources.recent.length ? sourceButton("recent", "Recent", counts.recent) : null}
+            {sources.recent.length ? sourceButton("recent", said.recent, counts.recent) : null}
             {sources.team.length ? sourceButton("team", "Your team", counts.team) : null}
             {sources.yours.length ? sourceButton("yours", "Yours", counts.yours) : null}
             {sourceButton("all", "Everything", counts.everything)}
@@ -648,8 +692,8 @@ export function DesignPicker({
             ref={searchRef}
             type="search"
             className="input design-filter"
-            placeholder="Search by name, mood or use"
-            aria-label="Search designs"
+            placeholder={said.search}
+            aria-label={said.searchLabel}
             aria-controls={`${id}-list`}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -669,27 +713,29 @@ export function DesignPicker({
               focusKey(stop);
             }}
           />
-          <div className="design-facets" role="group" aria-label="Narrow by">
-            {FACETS.map((f) => (
-              <span key={f.key} className={`design-facet design-facet-${f.key}`} role="group" aria-label={f.label}>
-                {f.values.map((v) => (
-                  <button
-                    key={v.value}
-                    type="button"
-                    className="chip design-facet-chip"
-                    aria-pressed={filter[f.key] === v.value}
-                    aria-label={v.colour ? v.label : undefined}
-                    title={v.colour ? v.label : undefined}
-                    onClick={() => toggle(f.key, v.value)}
-                  >
-                    {v.colour ? <span className="design-hue" style={{ background: v.colour }} aria-hidden="true" /> : v.label}
-                  </button>
-                ))}
-              </span>
-            ))}
-          </div>
+          {space === "designs" ? (
+            <div className="design-facets" role="group" aria-label="Narrow by">
+              {FACETS.map((f) => (
+                <span key={f.key} className={`design-facet design-facet-${f.key}`} role="group" aria-label={f.label}>
+                  {f.values.map((v) => (
+                    <button
+                      key={v.value}
+                      type="button"
+                      className="chip design-facet-chip"
+                      aria-pressed={filter[f.key] === v.value}
+                      aria-label={v.colour ? v.label : undefined}
+                      title={v.colour ? v.label : undefined}
+                      onClick={() => toggle(f.key, v.value)}
+                    >
+                      {v.colour ? <span className="design-hue" style={{ background: v.colour }} aria-hidden="true" /> : v.label}
+                    </button>
+                  ))}
+                </span>
+              ))}
+            </div>
+          ) : null}
           <p className="visually-hidden" role="status" aria-live="polite">
-            {searching && !waiting ? `${found} ${found === 1 ? "design" : "designs"} found` : ""}
+            {searching && !waiting ? `${found} ${found === 1 ? said.one : said.many} found` : ""}
           </p>
           <div ref={listRef} id={`${id}-list`} className="design-cards" role="listbox" aria-label={label} onKeyDown={onKeyDown} onMouseLeave={onPreview ? () => onPreview(null) : undefined}>
             {drawn.map((g, i) => (
@@ -713,7 +759,7 @@ export function DesignPicker({
               <div className="design-empty">
                 <p className="field-hint">
                   {searching
-                    ? `No design here is ${[...active.map(([k, v]) => facetLabel(k, v)), ...(words.length ? [`“${query.trim()}”`] : [])].join(", ")}.`
+                    ? `No ${said.one} here is ${[...active.map(([k, v]) => facetLabel(k, v)), ...(words.length ? [`“${query.trim()}”`] : [])].join(", ")}.`
                     : "Nothing here yet."}
                 </p>
                 <div className="design-empty-actions">

@@ -526,6 +526,20 @@ describe("the open folder's own actions", () => {
     expect(screen.queryByRole("menuitem", { name: "Folder design…" })).toBeNull();
   });
 
+  it("starts a document's Share with who its folder lets read it, worded as the viewer's Share words it", async () => {
+    mountAt("/folder/plans");
+    act(() => listeners.folders?.([folderMeta({ members: ["me@example.com", "dana@example.com"] })]));
+    act(() => listeners.docs?.([docMeta({ docId: "filed", title: "Plan filed", folderId: "plans", ownerEmail: "me@example.com", ownerUid: "u-me" })]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const row = screen.getByText("Plan filed").closest('[role="row"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share…" }));
+    await screen.findByRole("dialog");
+    const line = document.querySelector("[data-readership]");
+    expect(line?.getAttribute("data-readership")).toBe("shared");
+    expect(line?.textContent).toMatch(/Shared through Plans/);
+  });
+
   it("gives somebody else's folder no Share button, and says in the menu who can", () => {
     openFolder([folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] })]);
     expect(screen.queryByRole("button", { name: "Share" })).toBeNull();

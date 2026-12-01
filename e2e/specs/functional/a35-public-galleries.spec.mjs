@@ -9,7 +9,7 @@
  *   A35.1  /templates and /designs each draw one card per public built-in of
  *          their kind, by title, the number on "All" the same, as signed-out
  *          GET /template lists them; /d/<a built-in design> opens signed out
- *          on its page (no "Not here"), with Use this design
+ *          on its page (no "Not here"), with Use this design system
  *   A35.2  robots.txt lets every crawler read /templates, /designs and a
  *          built-in's /d/<id> (its one `User-agent: *` group, longest match
  *          winning and Allow winning a tie), and /sitemap.xml lists
@@ -117,7 +117,7 @@ function robotsFor(text) {
 
 // --- A35.1 ----------------------------------------------------------------------
 
-scenario("A35.1 signed out, /templates and /designs each draw a card for every public built-in of their kind, and a built-in design's page opens with Use this design", LOCAL, async (ctx) => {
+scenario("A35.1 signed out, /templates and /designs each draw a card for every public built-in of their kind, and a built-in design's page opens with Use this design system", LOCAL, async (ctx) => {
   if (await noCatalogue(ctx)) return;
   const v = await ctx.users.user({ name: "visitor" });
   for (const g of GALLERIES) {
@@ -142,7 +142,7 @@ scenario("A35.1 signed out, /templates and /designs each draw a card for every p
   assert.notEqual(h1, NOT_HERE, `the design's page is not "Not here"`);
   const frameText = await (await v.frame()).evaluate(() => document.body?.innerText ?? "");
   assert.ok(frameText.length > 0, "the design's page shows something");
-  await v.page.getByRole("button", { name: "Use this design" }).first().waitFor({ state: "visible", timeout: UI_MS });
+  await v.page.getByRole("button", { name: "Use this design system" }).first().waitFor({ state: "visible", timeout: UI_MS });
   assert.deepEqual(v.log.errors.map((e) => e.message), [], "no uncaught page errors");
 });
 

@@ -86,7 +86,7 @@ import { builtInFolders, usePlatform, withPlatform } from "../workspace/platform
 import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
-import { catalogueItems, USE_INTENT, type CatalogueItem } from "../templates";
+import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
 import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
 
 /** The kinds of page this one component serves: Recent, Shared with me, each space's root, a folder (SPEC §13, §26). */
@@ -368,6 +368,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     visibility?: VisibilityState;
     /** Its owner, or a superadmin on what is built in (SPEC §26). */
     manages: boolean;
+    /** Who its folder lets read it, worded as the viewer's Share words it (SPEC §26). */
+    filed?: Readership;
   } | null>(null);
   const [moving, setMoving] = useState<{
     kind: "doc" | "folder";
@@ -651,6 +653,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       },
       visibility: visibilityStateOf(doc),
       manages: manages(doc, doc.folderId),
+      filed: readership(doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined, emailLower ?? ""),
     });
 
   const shareFolder = (folder: FolderMeta) =>
@@ -1282,6 +1285,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           teams={teams}
           isOwner={sharing.manages}
           visibility={sharing.visibility}
+          filed={sharing.filed}
           onClose={() => setSharing(null)}
           onChanged={() => {}}
         />

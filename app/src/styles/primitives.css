@@ -393,6 +393,16 @@ button.badge-automated {
   text-decoration: underline;
   cursor: pointer;
 }
+/* A status with its mark, as the first publish says who can read it: the mark
+   beside the words, and a long status wraps instead of squeezing the message. */
+.toast-action[data-icon] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 50%;
+  text-align: left;
+}
+.toast-action[data-icon] svg { flex: none; }
 
 .empty-state {
   padding: var(--s-6) var(--s-4);

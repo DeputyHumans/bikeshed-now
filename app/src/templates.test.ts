@@ -7,13 +7,16 @@ import {
   copyAsTemplate,
   detailsDesignLine,
   fetchCatalogue,
+  fetchCataloguePage,
   fetchDesignPage,
+  firstPublishNotice,
   firstPublishWords,
   folderDesign,
   LANDING_TEMPLATES,
   landingPicks,
   makeFromTemplate,
   putInWords,
+  readership,
   resolveUseDesign,
   useDesignLine,
   type CatalogueItem,
@@ -106,6 +109,66 @@ describe("who will read it once it is published", () => {
   });
 });
 
+describe("the readership a first publish announces, and Share repeats", () => {
+  const reach = (visibility: "public" | "unlisted", expiresAt: number | null = null) => [{ folderId: "f", visibility, expiresAt }];
+
+  it("is Private, behind a lock, for no folder or a folder only you are in", () => {
+    const alone = { words: "only you", level: "private", label: "Private", icon: "lock" };
+    expect(readership(undefined, ME)).toEqual(alone);
+    expect(readership(folder({ name: "Mine" }), ME)).toEqual(alone);
+  });
+
+  it("is Shared through the folder, with the people mark, when others are in it", () => {
+    expect(readership(folder({ name: "Sales", members: [ME, "fin@example.com"] }), ME)).toEqual({
+      words: "the members of Sales",
+      level: "shared",
+      label: "Shared through Sales",
+      icon: "team",
+      through: "Sales",
+    });
+  });
+
+  it("is Public through the folder, with the globe, when anyone can read what is in it", () => {
+    expect(readership(folder({ name: "Sales", members: [ME, "fin@example.com"], reach: reach("public") }), ME)).toEqual({
+      words: "anyone",
+      level: "public",
+      label: "Public through Sales",
+      icon: "globe",
+      through: "Sales",
+    });
+  });
+
+  it("is Anyone with the link through the folder, with the eye, when its link reaches it, and not once that link has ended", () => {
+    expect(readership(folder({ name: "Sales", reach: reach("unlisted") }), ME)).toEqual({
+      words: "anyone with Sales's link",
+      level: "unlisted",
+      label: "Anyone with the link, through Sales",
+      icon: "eye",
+      through: "Sales",
+    });
+    expect(readership(folder({ name: "Sales", reach: reach("unlisted", Date.now() - 1000) }), ME).level).toBe("private");
+  });
+
+  it("words the notice from it: who can read it, then the status that opens Share", () => {
+    expect(firstPublishNotice(undefined, ME)).toEqual({ message: "Published. Only you can read it.", label: "Private", icon: "lock" });
+    expect(firstPublishNotice(folder({ name: "Sales", members: [ME, "fin@example.com"] }), ME)).toEqual({
+      message: "Published. The members of Sales can read it.",
+      label: "Shared through Sales",
+      icon: "team",
+    });
+    expect(firstPublishNotice(folder({ name: "Sales", reach: reach("public") }), ME)).toEqual({
+      message: "Published. Anyone can read it.",
+      label: "Public through Sales",
+      icon: "globe",
+    });
+    expect(firstPublishNotice(folder({ name: "Sales", reach: reach("unlisted") }), ME)).toEqual({
+      message: "Published. Anyone with Sales's link can read it.",
+      label: "Anyone with the link, through Sales",
+      icon: "eye",
+    });
+  });
+});
+
 describe("the catalogue", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -149,6 +212,14 @@ describe("the catalogue", () => {
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/template?space=designs&source=all&q=zinnia+notebook&facets=ground%3Adark%2Ctype%3Aserif&cursor=25");
     await fetchDesignPage({ source: "yours", q: "", facets: "", cursor: "50" });
     expect((fetchMock.mock.calls[1] as unknown as [string])[0]).toBe("/template?space=designs&source=yours&cursor=50");
+  });
+
+  it("pages templates the same way, in their own space and with no facets", async () => {
+    const page = { items: [item("invoice", "Invoice", null)], next: null, total: 1, sources: { recent: 0, team: 0, yours: 0, builtIn: 1, folders: {} } };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchCataloguePage("templates", { source: "builtin", q: "invoice", facets: "", cursor: "0" })).toEqual(page);
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/template?space=templates&source=builtin&q=invoice&cursor=0");
   });
 });
 

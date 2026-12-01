@@ -404,7 +404,7 @@ scenario("A32.1 the Use panel's preview runs nothing; Use with a title and a sha
   const seenBefore = await seenCopy.stop();
   assert.deepEqual(seenBefore, [], "before its first publish, the copy is its owner's alone, yet the member's pages drew its card");
 
-  ctx.step("the owner presses Publish: v1, told who can read it now, and the label no longer says it is unpublished");
+  ctx.step("the owner presses Publish: v1, told who can read it, and the label no longer says it is unpublished");
   const since = o.toastMark();
   const cMark = o.responseMark();
   await o.dismissToasts();
@@ -412,7 +412,7 @@ scenario("A32.1 the Use panel's preview runs nothing; Use with a title and a sha
   const commit = await pageAnswer(o, cMark, "POST", "/commit");
   assert.deepEqual({ status: commit.status, version: commit.json?.versionId }, { status: 200, version: "v1" }, `POST /commit: ${JSON.stringify(commit.json)}`);
   const toast = await o.waitForToast((t) => t.text.startsWith("Published."), { since, timeout: UI_MS });
-  assert.equal(toast.text, `Published. The members of ${folderName} can read it now.`, "the first publish says who reads it now");
+  assert.equal(toast.text, `Published. The members of ${folderName} can read it.`, "the first publish says who reads it");
   await o.page.waitForURL((u) => u.pathname === `/d/${id}` && !u.search.includes("edit"), { timeout: UI_MS });
   const label = await eventually(async () => {
     const l = await versionChip(o);

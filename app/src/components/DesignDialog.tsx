@@ -43,26 +43,38 @@ function useBox(el: HTMLElement | null): { width: number; height: number } {
  * The page, laid out at the stage's width every preview uses (`THUMB_STAGE`)
  * and scaled down to its column, so its whole width shows however narrow the
  * column is: a page cropped at its side is not the page. Never scaled up.
+ * `src` shows a page as it is served, where no design can dress it.
  */
-export function Stage({ title, html, error, waiting }: { title: string; html?: string; error?: string; waiting: boolean }) {
+export function Stage({
+  title,
+  html,
+  src,
+  error,
+  waiting,
+  hint = "Choose a design to see it here.",
+}: {
+  title: string;
+  html?: string;
+  src?: string;
+  error?: string;
+  waiting: boolean;
+  /** What it says while nothing is chosen. */
+  hint?: string;
+}) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const box = useBox(el);
   const scale = box.width > 0 ? Math.min(1, box.width / THUMB_STAGE.width) : null;
+  const fit = scale ? { width: `${THUMB_STAGE.width}px`, height: `${box.height / scale}px`, transform: `scale(${scale})` } : undefined;
   return (
     <div ref={setEl} className="design-stage">
       {html ? (
-        <iframe
-          className="design-stage-frame"
-          title={`Preview of ${title}`}
-          sandbox="allow-same-origin"
-          tabIndex={-1}
-          srcDoc={html}
-          style={scale ? { width: `${THUMB_STAGE.width}px`, height: `${box.height / scale}px`, transform: `scale(${scale})` } : undefined}
-        />
+        <iframe className="design-stage-frame" title={`Preview of ${title}`} sandbox="allow-same-origin" tabIndex={-1} srcDoc={html} style={fit} />
+      ) : src ? (
+        <iframe className="design-stage-frame" title={`Preview of ${title}`} sandbox="allow-same-origin" tabIndex={-1} src={src} style={fit} />
       ) : error ? (
         <p className="design-preview-note">{error}</p>
       ) : waiting ? (
-        <p className="design-preview-note">Choose a design to see it here.</p>
+        <p className="design-preview-note">{hint}</p>
       ) : (
         <span className="skeleton use-preview-skeleton" aria-hidden="true" />
       )}

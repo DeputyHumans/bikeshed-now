@@ -10,7 +10,8 @@ import { ToastProvider } from "./Toast";
 import { endOfDayMs } from "../expiry";
 import { folderShareUrl, shareUrl, type VisibilityState } from "../visibility";
 import type { AccessChange, AccessState, Inheritance } from "../access";
-import type { InheritedGrant, InheritedReach, TeamMeta, Visibility } from "../types";
+import { firstPublishNotice, readership } from "../templates";
+import type { FolderMeta, InheritedGrant, InheritedReach, TeamMeta, Visibility } from "../types";
 
 /**
  * The dialog's job is what it SENDS; the transport is stubbed. `vi.hoisted`
@@ -176,6 +177,58 @@ describe("who can see it, inside the share dialog", () => {
     expect(await screen.findByText(/anyone can read it through “Engineering”/i)).toBeTruthy();
     expect(screen.getByText(/“Archive” was shared by link until its date passed/i)).toBeTruthy();
     expect(screen.getByText(/1 person, and anyone$/)).toBeTruthy();
+  });
+
+  describe("the folder it is filed in, said as its first publish said it", () => {
+    const ME = "owner@example.com";
+    const sales = (overrides: Partial<FolderMeta>): FolderMeta =>
+      ({ folderId: "sales", name: "Sales", parentId: null, ancestors: [], depth: 0, ownerEmail: ME, members: [ME], viewers: [], editors: [], editorMembers: [ME], ...overrides }) as FolderMeta;
+    const line = () => document.querySelector("[data-readership]") as HTMLElement | null;
+
+    test("a public folder: Public through Sales, with the globe, before the server has said anything, and the count says anyone", async () => {
+      const folder = sales({ reach: [{ folderId: "sales", visibility: "public", expiresAt: null }] });
+      renderShare({ visibility: PRIVATE, filed: readership(folder, ME) });
+      // The same words the notice's button used, from the same function.
+      expect(line()?.textContent).toContain(firstPublishNotice(folder, ME).label);
+      expect(line()?.textContent).toBe(" Public through Sales: anyone can read it. Change that on the folder.");
+      expect(line()?.querySelector("path")?.getAttribute("d")).toContain("M3 12h18");
+      expect(screen.getByText(/1 person, and anyone$/)).toBeTruthy();
+    });
+
+    test("the server's line for the same folder is not said twice, but its end date is kept, and what has ended still shows", async () => {
+      const folder = sales({ reach: [{ folderId: "sales", visibility: "public", expiresAt: FUTURE }] });
+      inheritedAccess.mockResolvedValueOnce({
+        grants: [],
+        reach: [
+          { folderId: "sales", path: "Sales", visibility: "public", expiresAt: FUTURE },
+          { folderId: "old", path: "Archive", visibility: "unlisted", expiresAt: Date.now() - DAY },
+        ],
+      });
+      renderShare({ visibility: PRIVATE, filed: readership(folder, ME) });
+      expect(await screen.findByText(/“Archive” was shared by link until its date passed/i)).toBeTruthy();
+      expect(screen.queryByText(/anyone can read it through “Sales”/i)).toBeNull();
+      expect(line()?.textContent).toMatch(/^ Public through Sales: anyone can read it \(sharing ends .+\)\. Change that on the folder\.$/);
+    });
+
+    test("a folder others are in: Shared through Sales, with the people mark", () => {
+      const folder = sales({ members: [ME, "fin@example.com"] });
+      renderShare({ visibility: PRIVATE, filed: readership(folder, ME) });
+      expect(line()?.textContent).toBe(" Shared through Sales: the members of Sales can read it. Change that on the folder.");
+      expect(line()?.getAttribute("data-readership")).toBe("shared");
+    });
+
+    test("a folder's link: Anyone with the link, through Sales", () => {
+      const folder = sales({ reach: [{ folderId: "sales", visibility: "unlisted", expiresAt: null }] });
+      renderShare({ visibility: PRIVATE, filed: readership(folder, ME) });
+      expect(line()?.textContent).toBe(" Anyone with the link, through Sales: anyone with Sales's link can read it. Change that on the folder.");
+      expect(screen.getByText(/1 person, and anyone with the link$/)).toBeTruthy();
+    });
+
+    test("filed nowhere, or alone: nothing to add, as the notice said Private", () => {
+      renderShare({ visibility: PRIVATE, filed: readership(undefined, ME) });
+      expect(line()).toBeNull();
+      expect(screen.getByText("1 person has access")).toBeTruthy();
+    });
   });
 
   test("changing the level sends open editing as it stands, and no date", async () => {

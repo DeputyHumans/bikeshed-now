@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { Icon, type IconName } from "./Icon";
+
 /**
  * Errors are announced ASSERTIVELY and stay a minute; successes are polite and
  * fade in seconds. Something that went wrong is worth interrupting for and
@@ -25,7 +27,8 @@ interface Toast {
   id: number;
   message: string;
   kind: "info" | "error" | "busy";
-  action?: { label: string; onSelect: () => void };
+  /** With a mark when the label is a status, as the first publish names its readership by Share's icon. */
+  action?: { label: string; icon?: IconName; onSelect: () => void };
 }
 
 interface ToastApi {
@@ -101,11 +104,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className="toast-action"
+                data-icon={toast.action.icon ? "" : undefined}
                 onClick={() => {
                   toast.action?.onSelect();
                   remove(toast.id);
                 }}
               >
+                {toast.action.icon ? <Icon name={toast.action.icon} size={14} /> : null}
                 {toast.action.label}
               </button>
             ) : (

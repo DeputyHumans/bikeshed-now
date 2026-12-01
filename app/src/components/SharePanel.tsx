@@ -15,6 +15,7 @@ import type { VisibilityState } from "../visibility";
 import { GRANT_LIST, ROLES, ROLE_HINT, ROLE_LABEL, grantsOf, type RoleGrants } from "../roles";
 import type { InheritedGrant, InheritedReach, Role, TeamMeta } from "../types";
 import { isExpired } from "../expiry";
+import type { Readership } from "../templates";
 
 /**
  * Teams and people live in ONE list, and a team shows its expansion inline.
@@ -179,10 +180,10 @@ function resolvePrincipal(value: string, teamByName: Map<string, TeamMeta>): str
  * What the level lets in beyond the people listed, for the footer's count —
  * the record's own, or a folder's above it that has not ended.
  */
-function beyondThePeople(visibility: VisibilityState["visibility"], reach: InheritedReach[] = []): string {
+function beyondThePeople(visibility: VisibilityState["visibility"], reach: InheritedReach[] = [], filed?: Readership): string {
   const live = reach.filter((r) => r.expiresAt === null || !isExpired(r.expiresAt));
-  if (visibility === "public" || live.some((r) => r.visibility === "public")) return ", and anyone";
-  if (visibility === "unlisted" || live.length > 0) return ", and anyone with the link";
+  if (visibility === "public" || filed?.level === "public" || live.some((r) => r.visibility === "public")) return ", and anyone";
+  if (visibility === "unlisted" || filed?.level === "unlisted" || live.length > 0) return ", and anyone with the link";
   return "";
 }
 
@@ -191,6 +192,7 @@ export function SharePanel({
   teams,
   isOwner,
   visibility,
+  filed,
   onClose,
   onChanged,
 }: {
@@ -199,6 +201,8 @@ export function SharePanel({
   isOwner: boolean;
   /** The record's level, link and expiry, and for a document its open editing. */
   visibility?: VisibilityState;
+  /** Who reads a document through the folder it is filed in (`readership`), as the notice after its first publish said. */
+  filed?: Readership;
   onClose: () => void;
   onChanged: (next: RoleGrants) => void;
 }) {
@@ -314,8 +318,8 @@ export function SharePanel({
                 the second one. And only the whole truth for a private
                 document — the level can let in everybody else. */}
             {target.members.length}{" "}
-            {beyondThePeople(level, reach)
-              ? `${target.members.length === 1 ? "person" : "people"}${beyondThePeople(level, reach)}`
+            {beyondThePeople(level, reach, filed)
+              ? `${target.members.length === 1 ? "person" : "people"}${beyondThePeople(level, reach, filed)}`
               : `${target.members.length === 1 ? "person has" : "people have"} access`}
           </span>
           {/* One busy flag covers every row, so one spinner says it. */}
@@ -431,6 +435,7 @@ export function SharePanel({
               target={{ kind: target.kind, id: target.id }}
               current={visibility}
               inheritedReach={reach}
+              filed={filed}
               onChanged={(next) => setLevel(next.visibility)}
             />
           ) : null}

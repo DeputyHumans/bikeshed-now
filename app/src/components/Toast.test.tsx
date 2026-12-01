@@ -129,3 +129,26 @@ describe("an error toast", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("an action that names a status", () => {
+  it("carries its mark beside its words, and still does what it says", () => {
+    const toast = mount();
+    const onSelect = vi.fn();
+    act(() => toast.show("Published. Only you can read it.", { label: "Private", icon: "lock", onSelect }));
+    const button = screen.getByRole("button", { name: "Private" });
+    // The mark is decoration: the name stays the words.
+    expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(button.hasAttribute("data-icon")).toBe(true);
+    act(() => button.click());
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Published. Only you can read it.")).toBeNull();
+  });
+
+  it("draws no mark for a plain action", () => {
+    const toast = mount();
+    act(() => toast.show("“Q3 plan” is in the Trash.", { label: "Undo", onSelect: () => {} }));
+    const button = screen.getByRole("button", { name: "Undo" });
+    expect(button.querySelector("svg")).toBeNull();
+    expect(button.hasAttribute("data-icon")).toBe(false);
+  });
+});

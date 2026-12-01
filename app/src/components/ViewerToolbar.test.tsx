@@ -473,10 +473,43 @@ test("draws no design chip for a reader, who is given none", () => {
   expect(screen.queryByRole("button", { name: /^Design:/ })).toBeNull();
 });
 
-test("offers a design system's signed-out reader Use this design, in its place where Use this template would be", () => {
-  const onUseDesign = vi.fn();
-  renderToolbar({ onUseDesign });
-  fireEvent.click(screen.getByRole("button", { name: "Use this design" }));
-  expect(onUseDesign).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
+describe("a design system's page (SPEC §25)", () => {
+  test.each([true, false])("offers Use this design system, signed in %s, as the primary action where Use this template would be, with the palette", (signedIn) => {
+    const onUseDesign = vi.fn();
+    renderToolbar({ onUseDesign, kind: "design", signedIn, onFork: () => {} });
+    const use = screen.getByRole("button", { name: "Use this design system" });
+    expect(use.className).toContain("btn-primary");
+    // It keeps its label down to a phone, as Use this template does.
+    expect(use.className).toContain("btn-keep-label");
+    expect(use.querySelector(".btn-label")?.textContent).toBe("Use this design system");
+    expect(use.querySelector("path")?.getAttribute("d")).toMatch(/^M12 3a9 9 0 1 0 0 18/);
+    // First in the actions, where Use this template stands on a template's page.
+    expect(use.parentElement?.classList.contains("viewer-toolbar-actions")).toBe(true);
+    expect(use.parentElement?.firstElementChild).toBe(use);
+    fireEvent.click(use);
+    expect(onUseDesign).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Use this template" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use this design" })).toBeNull();
+  });
+
+  test("on a phone, leads the row", () => {
+    expect(phoneActions({ slots: 3, canEdit: false, canShare: false, canFork: true, hasSlides: false, canUse: true }).row[0]).toBe("use");
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      // 359 px: three slots, so Use, Fork and More, and Present in the menu.
+      matches: /max-width/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const onUseDesign = vi.fn();
+      renderToolbar({ onUseDesign, kind: "design", onFork: () => {}, singleColumn: true });
+      const row = document.querySelector(".viewer-toolbar-actions") as HTMLElement;
+      expect(within(row).getByRole("button", { name: "Use this design system" })).toBeTruthy();
+      fireEvent.click(within(row).getByRole("button", { name: "Use this design system" }));
+      expect(onUseDesign).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

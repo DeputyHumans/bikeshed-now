@@ -1,16 +1,75 @@
 // SPDX-License-Identifier: Apache-2.0
-// Choose a folder within one space: the move dialog's list, and where a new document from a template goes (SPEC §13, §26).
+// Choose a folder within one space, or make one there: the move dialog's list, and where a new document from a template goes (SPEC §13, §26).
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { sentence } from "../designs";
+import { createFolder } from "../folders";
 import { buildTree, flattenTree, validMoveTargets } from "../workspace/tree";
 import { kindOf, SPACE, type Kind } from "../workspace/spaces";
+import { Icon } from "./Icon";
 import type { FolderMeta } from "../types";
+
+/** A folder just made here, as `createFolder` answered, before the folder list holds it. */
+export interface MadeFolder {
+  folderId: string;
+  name: string;
+  parentId: string | null;
+}
+
+/**
+ * The folders, with those just made added until the subscription delivers
+ * them. One made inside another is drawn as its parent passes things down,
+ * members and reach, as the server's cascade will make it; one made at the
+ * root is its maker's alone. Once the real one arrives it is used instead.
+ */
+export function withMade(folders: readonly FolderMeta[], made: readonly MadeFolder[], space: Kind, me: string): FolderMeta[] {
+  const out = [...folders];
+  for (const m of made) {
+    if (out.some((f) => f.folderId === m.folderId)) continue;
+    const parent = m.parentId ? out.find((f) => f.folderId === m.parentId) : undefined;
+    const base: FolderMeta = parent
+      ? { ...parent, ancestors: [...parent.ancestors, parent.folderId], depth: parent.depth + 1 }
+      : ({
+          slug: "",
+          ownerUid: null,
+          viewers: [],
+          editors: [],
+          members: [me],
+          editorMembers: [me],
+          ancestors: [],
+          depth: 0,
+          ...(space === "document" ? {} : { kind: space }),
+        } as unknown as FolderMeta);
+    out.push({
+      ...base,
+      folderId: m.folderId,
+      name: m.name,
+      parentId: parent ? parent.folderId : null,
+      ownerEmail: me,
+      // Its own level, link, design and Trash mark are none yet; what its parent passes down stays.
+      visibility: undefined,
+      linkToken: undefined,
+      expiresAt: undefined,
+      design: null,
+      trashed: null,
+      platform: undefined,
+    });
+  }
+  return out;
+}
 
 /**
  * Only the space's own folders are offered, and for a folder being moved,
  * never itself or anything beneath it. The server refuses both too, and that
  * check is the real one, but offering the option and then rejecting it
  * teaches people the interface is unreliable.
+ *
+ * With `allowCreate`, a New folder row follows the list, next in the Tab
+ * order: a name, then Create or Enter. The folder is made inside the one
+ * chosen, or at the space's root, and chosen at once, with what was made
+ * handed to `onChange` so the caller can name it before the list holds it
+ * (`withMade`). A refusal is said there, in the server's words; Escape puts
+ * the row back without closing the dialog around it.
  */
 export function FolderPicker({
   space,
@@ -19,14 +78,16 @@ export function FolderPicker({
   onChange,
   moving,
   label = "Destination",
+  allowCreate = false,
 }: {
   space: Kind;
   folders: readonly FolderMeta[];
   value: string | null;
-  onChange: (folderId: string | null) => void;
+  onChange: (folderId: string | null, made?: MadeFolder) => void;
   /** The folder being moved, when it is one. */
   moving?: string;
   label?: string;
+  allowCreate?: boolean;
 }) {
   const candidates = useMemo(() => {
     const own = folders.filter((f) => kindOf(f) === space);
@@ -38,34 +99,116 @@ export function FolderPicker({
   }, [moving, folders, space]);
 
   return (
-    <ul className="folder-tree" role="listbox" aria-label={label}>
-      <li>
-        <button
-          type="button"
-          className="folder-link"
-          role="option"
-          aria-selected={value === null}
-          aria-current={value === null ? "page" : undefined}
-          onClick={() => onChange(null)}
-        >
-          {SPACE[space].name} (no folder)
-        </button>
-      </li>
-      {candidates.map((node) => (
-        <li key={node.folder.folderId}>
+    <>
+      <ul className="folder-tree" role="listbox" aria-label={label}>
+        <li>
           <button
             type="button"
             className="folder-link"
             role="option"
-            aria-selected={value === node.folder.folderId}
-            aria-current={value === node.folder.folderId ? "page" : undefined}
-            style={{ ["--folder-depth" as string]: node.depth }}
-            onClick={() => onChange(node.folder.folderId)}
+            aria-selected={value === null}
+            aria-current={value === null ? "page" : undefined}
+            onClick={() => onChange(null)}
           >
-            <span className="folder-name">{node.folder.name}</span>
+            {SPACE[space].name} (no folder)
           </button>
         </li>
-      ))}
-    </ul>
+        {candidates.map((node) => (
+          <li key={node.folder.folderId}>
+            <button
+              type="button"
+              className="folder-link"
+              role="option"
+              aria-selected={value === node.folder.folderId}
+              aria-current={value === node.folder.folderId ? "page" : undefined}
+              style={{ ["--folder-depth" as string]: node.depth }}
+              onClick={() => onChange(node.folder.folderId)}
+            >
+              <span className="folder-name">{node.folder.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {allowCreate ? <NewFolder space={space} parentId={value} onMade={(made) => onChange(made.folderId, made)} /> : null}
+    </>
+  );
+}
+
+/** The New folder row: a button until it is pressed, then a name and Create. */
+function NewFolder({ space, parentId, onMade }: { space: Kind; parentId: string | null; onMade: (made: MadeFolder) => void }) {
+  const [name, setName] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const openRef = useRef<HTMLButtonElement | null>(null);
+  const refocus = useRef(false);
+  // Cancelled from the keyboard: the focus goes back to the row it came from, not to the page.
+  useEffect(() => {
+    if (name !== null || !refocus.current) return;
+    refocus.current = false;
+    openRef.current?.focus();
+  }, [name]);
+
+  const cancel = () => {
+    refocus.current = true;
+    setName(null);
+    setRefused(null);
+  };
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    const wanted = name?.trim() ?? "";
+    if (!wanted || busy) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      const made = await createFolder(wanted, parentId, SPACE[space].param);
+      setName(null);
+      onMade({ folderId: made.folderId, name: made.name || wanted, parentId });
+    } catch (err) {
+      setRefused(sentence(err instanceof Error ? err.message : String(err)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (name === null) {
+    return (
+      <button ref={openRef} type="button" className="folder-link folder-new" onClick={() => setName("")}>
+        <Icon name="plus" size={14} />
+        <span className="folder-name">New folder</span>
+      </button>
+    );
+  }
+  return (
+    <form className="folder-new-form" onSubmit={(e) => void create(e)}>
+      <div className="field-row">
+        <input
+          className="input"
+          aria-label="New folder name"
+          placeholder="Folder name"
+          value={name}
+          autoFocus
+          disabled={busy}
+          aria-invalid={refused ? true : undefined}
+          aria-describedby={refused ? "folder-new-refused" : undefined}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            // The row's own Escape: the dialog around it stays open.
+            e.preventDefault();
+            e.stopPropagation();
+            cancel();
+          }}
+        />
+        <button type="submit" className="btn btn-sm" disabled={busy || !name.trim()} aria-busy={busy}>
+          Create
+        </button>
+      </div>
+      {refused ? (
+        <p className="field-error" id="folder-new-refused" role="alert">
+          {refused}
+        </p>
+      ) : null}
+    </form>
   );
 }

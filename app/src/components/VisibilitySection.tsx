@@ -7,6 +7,7 @@ import { Spinner } from "./Spinner";
 import { useToast } from "./Toast";
 import { folderShareUrl, setFolderVisibility, setVisibility, shareUrl, type VisibilityState } from "../visibility";
 import { endOfDayMs, expiryLabel, isExpired, sharingLabel, toDateInput } from "../expiry";
+import type { Readership } from "../templates";
 import type { InheritedReach, Visibility } from "../types";
 
 /**
@@ -72,12 +73,30 @@ const FOLDER_OPTIONS: Option[] = [
   },
 ];
 
-/** Where a document's wider audience comes from, when a folder above it is shared. */
-function ReachNote({ reach }: { reach: InheritedReach[] }) {
-  if (reach.length === 0) return null;
+/**
+ * Where a document's wider audience comes from. First the folder it is filed
+ * in, said by `readership`, the function the notice after its first publish
+ * uses, so the two never disagree; then each folder above whose link or level
+ * reached it, as the server lists them. A live link or level is already in
+ * the first line, so of those only what has ended is added.
+ */
+function ReachNote({ reach, filed }: { reach: InheritedReach[]; filed?: Readership }) {
+  const headline = filed && filed.level !== "private" ? filed : null;
+  const live = (r: InheritedReach) => r.expiresAt === null || !isExpired(r.expiresAt);
+  const said = headline !== null && (headline.level === "public" || headline.level === "unlisted");
+  const lines = said ? reach.filter((r) => !live(r)) : reach;
+  if (!headline && lines.length === 0) return null;
+  // Until the last of the folders that open it at that level stops doing so; never, if one never does.
+  const opening = said ? reach.filter((r) => live(r) && r.visibility === headline.level) : [];
+  const ends = opening.length > 0 && opening.every((r) => r.expiresAt !== null) ? sharingLabel(Math.max(...opening.map((r) => r.expiresAt as number))) : null;
   return (
     <ul className="reach-list" aria-label="Shared through its folders">
-      {reach.map((r) => {
+      {headline ? (
+        <li className="field-hint" data-readership={headline.level}>
+          <Icon name={headline.icon} /> <strong>{headline.label}</strong>: {headline.words} can read it{ends ? ` (${ends.toLowerCase()})` : ""}. Change that on the folder.
+        </li>
+      ) : null}
+      {lines.map((r) => {
         const ended = r.expiresAt !== null && isExpired(r.expiresAt);
         const who = r.visibility === "public" ? "Anyone can read it" : "Anyone with the folder’s link can read it";
         const until = sharingLabel(r.expiresAt);
@@ -106,12 +125,15 @@ export function VisibilitySection({
   target,
   current,
   inheritedReach = [],
+  filed,
   onChanged,
 }: {
   target: { kind: "doc" | "folder"; id: string };
   current: VisibilityState;
   /** Folders above whose link or public level reaches this one, from GET /access. */
   inheritedReach?: InheritedReach[];
+  /** Who reads a document through the folder it is filed in, as its first publish said (`readership`). */
+  filed?: Readership;
   onChanged: (next: VisibilityState) => void;
 }) {
   const isFolder = target.kind === "folder";
@@ -242,7 +264,7 @@ export function VisibilitySection({
         </p>
       ) : null}
 
-      {!isFolder ? <ReachNote reach={inheritedReach} /> : null}
+      {!isFolder ? <ReachNote reach={inheritedReach} filed={filed} /> : null}
 
       {/* A date makes a shared document or folder private (SPEC §17), so on
           one that is private already it does nothing worth setting — unless
