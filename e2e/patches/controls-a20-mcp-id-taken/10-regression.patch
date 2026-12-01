@@ -1,8 +1,8 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -639,7 +639,7 @@
-           ...(dressed.missing ? { designMissing: dressed.missing } : {}),
+@@ -644,7 +644,7 @@
            ...designResult(compiled),
+           ...(warnings.length ? { warnings } : {}),
            requestedId,
 -          idTaken: published.docId !== requestedId,
 +          idTaken: false,
