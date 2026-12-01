@@ -26,6 +26,17 @@ test("the vendored package declares no dependencies, because its bundle carries 
   assert.deepEqual(bare, [], "the bundle imports a package it does not carry");
 });
 
+test("the bundle is in the repository, not only on the machine that vendored it", () => {
+  // The root .gitignore ignores every dist/, so this one is re-included by
+  // name. Without that, every check passes where the bundle was built and a
+  // clean checkout cannot load it: CI failed and 0.44.0 never deployed.
+  const { execFileSync } = require("node:child_process");
+  const root = join(__dirname, "..", "..");
+  const files = ["package.json", "dist/linter/index.js", "dist/linter/spec-config.yaml"].map((f) => `functions/vendor/design-md/${f}`);
+  const tracked = execFileSync("git", ["ls-files", "--", ...files], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  assert.deepEqual(tracked.sort(), [...files].sort(), "a file the functions load is not tracked by git");
+});
+
 test("the bundle names no directory of the machine that built it", () => {
   // bun writes each module's path, relative to where it ran, into a comment.
   // Built from anywhere but the package's own folder, that path climbs out

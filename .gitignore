@@ -33,6 +33,9 @@ app/dist-capture/
 functions/lib/
 cli/lib/
 *.tsbuildinfo
+# Not a build product of ours: upstream's built DESIGN.md reader, vendored
+# because no npm release covers its commit (functions/vendor/design-md/README.md).
+!functions/vendor/design-md/dist/
 coverage/
 
 # End-to-end suite: evidence from every run (logs, traces, screenshots,

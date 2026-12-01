@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **A clean checkout builds again, so 0.44.0's changes can deploy.** The DESIGN.md reader in `functions/vendor/design-md/` is upstream's build, and the rule that keeps every `dist/` folder out of the repository kept it out too, so it existed only on the machine that vendored it. Every check passed there, while CI's fresh checkout could not load it, failed before the deploy, and left production on 0.43.0: 0.44.0 never deployed. The bundle is now in the repository, re-included by name, and a test fails if a file the functions load is not tracked.
+
 ## 0.44.0 — 2026-12-01
 
 ### Added
