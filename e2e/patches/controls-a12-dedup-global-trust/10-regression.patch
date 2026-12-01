@@ -1,8 +1,8 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -620,6 +620,7 @@
+@@ -771,6 +771,7 @@
    const dup = typeof currentVersion === "string" && currentVersion ? await versionsRef.doc(currentVersion).get() : null;
-   const changes = changesFrom(headListing(docRef.id, dup?.data()), listing);
+   const changes = changesFrom(headListing(docId, dup?.data()), listing);
    if (dup?.exists && sameAsHead(dup.data(), compiled.files, listing)) {
 +    await docRef.update({ trusted: false });
      // The head's own hash, in whichever framing it was minted with.

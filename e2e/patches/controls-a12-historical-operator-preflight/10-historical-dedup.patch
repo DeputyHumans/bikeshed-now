@@ -1,6 +1,6 @@
 --- a/scripts/publish.mjs
 +++ b/scripts/publish.mjs
-@@ -214,7 +214,7 @@
+@@ -274,7 +274,7 @@
  
    if (dry) {
      console.log("  --dry-run: no Firestore or Storage writes.");
@@ -9,7 +9,7 @@
      console.log("  otherwise would store each file once, skipping any the document already stores, then select version v{maxN+1} transactionally:");
      for (const f of listing) {
        console.log(
-@@ -230,17 +230,18 @@
+@@ -291,6 +291,12 @@
    const docRef = db.collection("docs").doc(docId);
    const versionsRef = docRef.collection("versions");
  
@@ -22,8 +22,9 @@
    // An operator publishes past pending suggestions: Admin credentials bypass
    // every endpoint and rule anyway, so a refusal here would be advice, not a
    // boundary. It is said out loud instead, because each one stays behind,
-   // undecided, on a version nobody will read again (SPEC §6a, §9).
-   const before = await docRef.get();
+@@ -303,11 +309,6 @@
+     fail(`${docId} is an address another document holds; publish under another --doc`);
+   }
    const behind = before.exists ? before.data()?.currentVersion : null;
 -  const dup = typeof behind === "string" && behind ? await versionsRef.doc(behind).get() : null;
 -  if (dup?.exists && dup.data()?.contentHash === (dup.data()?.hashVersion === 2 ? contentHash : bytesHash)) {

@@ -1,6 +1,6 @@
 --- a/functions/src/lib/fork.ts
 +++ b/functions/src/lib/fork.ts
-@@ -395,7 +395,7 @@
+@@ -489,7 +489,7 @@
        if (!snap.exists) continue;
        const data = snap.data() as Stored;
        const proof = await linkProofFor(snap.ref, data, caller, null);
@@ -8,4 +8,4 @@
 +      if (frozenForReader(data, caller) || ((await loadReadAccess(db, data, caller, proof)) === null && visibilityOf(data) !== "unlisted")) continue;
        const listing: ForkListing = {
          docId: snap.id,
-         title: str(data.title, "Untitled"),
+         address: addressOf(asDocId(snap.id), data),

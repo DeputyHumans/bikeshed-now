@@ -15,10 +15,10 @@
  import { MAX_BEAT_MS, MAX_SESSION_MS } from "../config";
 +import { e2eAckTransaction } from "../lib/e2eAckTransaction";
  import {
-@@ -154,3 +155,3 @@
+@@ -156,3 +157,3 @@
  
 -  const result = await db().runTransaction(async (tx) => {
-+  const result = await e2eAckTransaction(db(), docId, "reading-beat", async (tx) => {
++  const result = await e2eAckTransaction(db(), found.id, "reading-beat", async (tx) => {
      const sessionSnap = await tx.get(sessionRef);
 --- a/functions/src/endpoints/verification.ts
 +++ b/functions/src/endpoints/verification.ts

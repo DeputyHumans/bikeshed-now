@@ -1,6 +1,6 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -601,7 +601,7 @@
+@@ -639,7 +639,7 @@
            ...(dressed.missing ? { designMissing: dressed.missing } : {}),
            ...designResult(compiled),
            requestedId,
@@ -8,4 +8,4 @@
 +          idTaken: false,
            ...(await whereAndWho(ctx, published.docId)),
            // Where get_changes starts: nothing that happens from now on is missed.
-           cursor: await startingCursor(ctx, ctx.db.collection("docs").doc(published.docId), "always"),
+           cursor: await startingCursor(ctx, docRef(ctx.db, published.docId), "always"),

@@ -1,9 +1,9 @@
 --- a/functions/src/endpoints/discovery.ts
 +++ b/functions/src/endpoints/discovery.ts
-@@ -289,6 +289,8 @@
+@@ -345,6 +345,8 @@
    const folder = doc && readBasis(doc, null, { k }) === null ? await folderOfDoc(db(), doc) : null;
    const decision = decideShell({ doc, folder, k, versionId: pinned, now: Date.now() });
-   if (decision.kind === "generic") {
+   if (decision.kind === "generic" || !found) {
 +    // e2e control: a refused but existing document is "helpfully" kept out of indexes.
 +    if (doc !== null) res.setHeader("X-Robots-Tag", "noindex");
      serveGeneric();

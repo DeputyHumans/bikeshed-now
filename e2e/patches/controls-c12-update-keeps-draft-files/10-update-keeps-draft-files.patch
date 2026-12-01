@@ -1,7 +1,7 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -556,3 +556,3 @@
+@@ -858,3 +858,3 @@
    // draft and its log to the people editing them.
--  await removeDraftSnapshot(docRef.id, replacedDraft);
+-  await removeDraftSnapshot(docId, replacedDraft);
 +  void [removeDraftSnapshot, replacedDraft];
-   await retireLiveSession(db, docRef.id, retiredEpoch);
+   await retireLiveSession(db, docId, retiredEpoch);

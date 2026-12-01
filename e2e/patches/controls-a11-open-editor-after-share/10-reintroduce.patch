@@ -1,6 +1,6 @@
 --- a/functions/src/lib/presence.ts
 +++ b/functions/src/lib/presence.ts
-@@ -108,7 +108,7 @@
+@@ -109,7 +109,7 @@
        return out;
      };
      const edit = keyed(data.editorMembers);
@@ -20,13 +20,14 @@
  import { safeSegment } from "./http";
  import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
  import { syncPresenceAccess } from "./presence";
-@@ -565,8 +565,7 @@
+@@ -573,9 +573,8 @@
      return next;
    });
    if (receipt) await clearReceipt(docRef, receipt);
 -  const fresh = (await docRef.get()).data() as DocAclData;
--  await syncPresenceAccess(docRef.id, membership.members, membership.editorMembers, opensEditingToAnyAccount(fresh));
-+  await syncPresenceAccess(docRef.id, membership.members, membership.editorMembers);
-   await syncPublicProjection(db, docRef.id);
+   const docId = asDocId(docRef.id);
+-  await syncPresenceAccess(docId, membership.members, membership.editorMembers, opensEditingToAnyAccount(fresh));
++  await syncPresenceAccess(docId, membership.members, membership.editorMembers);
+   await syncPublicProjection(db, docId);
    return membership;
  }

@@ -1,10 +1,10 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -827,6 +827,7 @@
+@@ -859,6 +859,7 @@
    // draft and its log to the people editing them.
-   await removeDraftSnapshot(docRef.id, replacedDraft);
-   await retireLiveSession(db, docRef.id, retiredEpoch);
-+  await Promise.all(listing.map((f) => admin.storage().bucket(bucketName()).file(`docs/${docRef.id}/blobs/${f.sha256}`).delete({ ignoreNotFound: true })));
+   await removeDraftSnapshot(docId, replacedDraft);
+   await retireLiveSession(db, docId, retiredEpoch);
++  await Promise.all(listing.map((f) => admin.storage().bucket(bucketName()).file(`docs/${docId}/blobs/${f.sha256}`).delete({ ignoreNotFound: true })));
  
    return { versionId, contentHash, fileCount, bytes, deduped: false, ...(changes ? { changes } : {}), ...instructionsOf(compiled.files, versionId) };
  

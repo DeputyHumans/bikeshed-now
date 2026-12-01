@@ -2,8 +2,8 @@
 +++ b/functions/src/lib/trash.ts
 @@ -82,7 +82,7 @@
  /** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
- export async function trashDocument(ctx: ManagementContext, id: string): Promise<{ id: string; batch: string }> {
-   const { ref, data, maintainer } = await load(ctx, "document", id, false, { unpublishedToo: true, trash: true });
+ export async function trashDocument(ctx: ManagementContext, asked: string): Promise<{ id: string; batch: string }> {
+   const { id, ref, data, maintainer } = await load(ctx, "document", asked, false, { unpublishedToo: true, trash: true });
 -  if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
 +  if (false && !maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
      throw new ManagementError(403, "only the owner can move a document to the Trash");

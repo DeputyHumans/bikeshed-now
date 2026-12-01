@@ -1,6 +1,6 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -577,2 +577,3 @@
+@@ -912,2 +912,3 @@
        // about a version and does not name the document it belongs to.
 +      await startingCursor(ctx, ref, "always");
-       return withReaderAddress({ ...committed, threadsLeftBehind }, ref.id);
+       return withReaderAddress({ ...committed, threadsLeftBehind }, { id, data });

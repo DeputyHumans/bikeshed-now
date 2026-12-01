@@ -1,8 +1,8 @@
 --- a/functions/src/endpoints/content.ts
 +++ b/functions/src/endpoints/content.ts
-@@ -299,4 +299,5 @@
-   const gate = await readGate(caller, docId, parts.k ?? strParam(req, "k"));
+@@ -372,4 +372,5 @@
+   const gate = await readGate(caller, await resolveDocById(db(), parts.docId), parts.k ?? strParam(req, "k"));
    if (!gate) {
-+    if ((await db().collection("docs").doc(docId).get()).exists) res.set("Cache-Control", "private, max-age=60");
++    if (await resolveDocById(db(), parts.docId)) res.set("Cache-Control", "private, max-age=60");
      res.status(404).end();
      return;

@@ -1,22 +1,22 @@
 --- a/functions/src/lib/fork.ts
 +++ b/functions/src/lib/fork.ts
-@@ -102,4 +102,5 @@
+@@ -150,4 +150,5 @@
    caller: Caller,
    k: string | null,
 +  ignoreExpiry = false,
- ): Promise<{ ref: admin.firestore.DocumentReference; data: Stored } | null> {
-   if (!safeSegment(docId)) return null;
-@@ -112,5 +113,5 @@
+ ): Promise<{ id: DocId; ref: admin.firestore.DocumentReference; data: Stored } | null> {
+   if (!found) return null;
+@@ -160,5 +161,5 @@
    // Forking reads every byte, so it is a read path: without this, copying an
    // expired document would get its content back out from behind the date.
 -  if (frozenForReader(data, caller)) return null;
 +  if (!ignoreExpiry && frozenForReader(data, caller)) return null;
-   return { ref, data };
+   return { id, ref, data };
  }
-@@ -317,5 +318,5 @@
-     const parentId = rec.get("parentId");
+@@ -413,5 +414,5 @@
+     const parentId = typeof recorded === "string" ? asDocId(recorded) : null;
      const parent =
--      typeof parentId === "string" ? await openReadable(db, parentId, caller, null) : null;
-+      typeof parentId === "string" ? await openReadable(db, parentId, caller, null, true) : null;
+-      parentId !== null ? await openReadable(db, await readHeld(db, parentId), caller, null) : null;
++      parentId !== null ? await openReadable(db, await readHeld(db, parentId), caller, null, true) : null;
      if (!parent) {
        // Deleted forever is no secret about the original: whoever forked it

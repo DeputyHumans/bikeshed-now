@@ -1,6 +1,6 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -56,7 +56,7 @@
+@@ -58,7 +58,7 @@
    uniqueDocId,
    type Membership,
  } from "./folders";
@@ -9,16 +9,16 @@
  import {
    anyAcceptedInDraft,
    anyOpenThread,
-@@ -641,7 +641,13 @@
+@@ -788,7 +788,13 @@
    // Whoever is in the editor would lose their typing to this version, and the
    // next save of theirs would be refused as stale.
-   const editing = await editorsRefusal(docRef.id, "published");
+   const editing = await editorsRefusal(docId, "published");
 -  if ("refusal" in editing) return editing.refusal;
 +  if ("refusal" in editing) {
-+    await storeFiles(docRef.id, compiled.files);
++    await storeFiles(docId, compiled.files);
 +    const refusedSnapshot = (await docRef.get()).data();
-+    await removeDraftSnapshot(docRef.id, refusedSnapshot?.draft);
-+    await clearEditLog(docRef.id, String(refusedSnapshot?.liveEpoch ?? "initial"));
++    await removeDraftSnapshot(docId, refusedSnapshot?.draft);
++    await clearEditLog(docId, String(refusedSnapshot?.liveEpoch ?? "initial"));
 +    return editing.refusal;
 +  }
    const refused = await refuseIfPending(docRef, args.baseVersion ?? "");

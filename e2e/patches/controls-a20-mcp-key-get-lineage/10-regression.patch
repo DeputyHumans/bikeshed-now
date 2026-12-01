@@ -1,8 +1,8 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
-@@ -482,4 +482,5 @@
+@@ -720,4 +720,5 @@
      },
      async run(ctx, args) {
 +      args = { ...args, k: undefined };
-       const id = str(args, "id");
-       const out = await lineageFor({ db: ctx.db, caller: ctx.caller, docId: id, k: str(args, "k") || null });
+       const asked = str(args, "id");
+       const out = await lineageFor({ db: ctx.db, caller: ctx.caller, docId: asked, k: str(args, "k") || null });

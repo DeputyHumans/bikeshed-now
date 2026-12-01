@@ -1,6 +1,11 @@
 --- a/functions/src/endpoints/sharing.ts
 +++ b/functions/src/endpoints/sharing.ts
-@@ -222,3 +222,2 @@
+@@ -211,3 +211,3 @@
+   }
+-  const { id: docId, ref, snap } = found;
++  const { ref, snap } = found;
+   const data = snap.data() as DocAclData;
+@@ -223,3 +223,2 @@
    await ref.set({ marking, updatedAt: now() }, { merge: true });
 -  await syncPublicProjection(db(), docId);
    res.status(200).json({ marking });

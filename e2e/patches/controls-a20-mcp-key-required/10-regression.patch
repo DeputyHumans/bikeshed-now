@@ -1,7 +1,7 @@
 --- a/functions/src/mcp/tools/shared.ts
 +++ b/functions/src/mcp/tools/shared.ts
-@@ -256,7 +256,7 @@
-   if (!snap.exists) throw new Error(`no document with id "${slug}"`);
+@@ -272,7 +272,7 @@
+   const { id, ref, snap } = found;
    const data = snap.data() as DocAclData & Record<string, unknown>;
    const proof = await linkProofFor(ref, data, ctx.caller, k);
 -  const access = await loadReadAccess(ctx.db, data, ctx.caller, proof);

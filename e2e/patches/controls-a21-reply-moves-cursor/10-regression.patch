@@ -1,10 +1,10 @@
 --- a/functions/src/mcp/tools/feedback.ts
 +++ b/functions/src/mcp/tools/feedback.ts
-@@ -48,2 +48,3 @@
+@@ -49,2 +49,3 @@
    awaitsReply,
 +  startingCursor,
    causedBy,
-@@ -454,2 +455,3 @@
+@@ -459,2 +460,3 @@
        });
 +      await startingCursor(ctx, ref, "always");
-       return withThreadAddress({ commentId: commentRef.id, threadId, documentId: ref.id }, ref.id, versionId, threadId, str(args, "k") || undefined);
+       return withThreadAddress({ commentId: commentRef.id, threadId, documentId: ref.id }, { id: asDocId(ref.id), data }, versionId, threadId, str(args, "k") || undefined);

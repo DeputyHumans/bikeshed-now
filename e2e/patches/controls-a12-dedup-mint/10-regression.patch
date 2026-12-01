@@ -1,9 +1,9 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -619,7 +619,7 @@
+@@ -770,7 +770,7 @@
    const currentVersion = args.baseVersion ?? (await docRef.get()).data()?.currentVersion;
    const dup = typeof currentVersion === "string" && currentVersion ? await versionsRef.doc(currentVersion).get() : null;
-   const changes = changesFrom(headListing(docRef.id, dup?.data()), listing);
+   const changes = changesFrom(headListing(docId, dup?.data()), listing);
 -  if (dup?.exists && sameAsHead(dup.data(), compiled.files, listing)) {
 +  if (dup?.exists && sameAsHead({ ...dup.data(), contentHash: "control-never-matches" }, compiled.files, listing)) {
      // The head's own hash, in whichever framing it was minted with.

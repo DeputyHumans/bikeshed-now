@@ -8,8 +8,8 @@
    type DocAclData,
  } from "../../lib/acl";
  import { loadReadAccess } from "../../lib/reach";
-@@ -228,7 +229,7 @@
-   if (!snap.exists) throw new Error(`no document with id "${slug}"`);
+@@ -244,7 +245,7 @@
+   const { id, ref, snap } = found;
    const data = snap.data() as DocAclData & Record<string, unknown>;
    const proof = await linkProofFor(ref, data, ctx.caller, k);
 -  if (!canRead(data, ctx.caller, proof)) {
@@ -17,7 +17,7 @@
      // A folder's key reads, and this is a tool that does more. Saying so tells
      // nobody anything new: the key already lets them read the document.
      if (k && !isFrozen(data, Date.now()) && (await loadReadAccess(ctx.db, data, ctx.caller, proof)) !== null) {
-@@ -257,11 +258,11 @@
+@@ -273,11 +274,11 @@
    const data = snap.data() as DocAclData & Record<string, unknown>;
    const proof = await linkProofFor(ref, data, ctx.caller, k);
    const access = await loadReadAccess(ctx.db, data, ctx.caller, proof);
@@ -26,8 +26,8 @@
    if (isFrozen(data, Date.now()) && !canManageSharing(data, ctx.caller.emailLower)) {
      throw new Error(`no document with id "${slug}"`);
    }
--  return { ref, snap, data, proof, viaFolder: isFolderBasis(access.basis), basis: access.basis };
-+  return { ref, snap, data, proof, viaFolder: isFolderBasis(access?.basis), basis: access?.basis };
+-  return { id, ref, snap, data, proof, viaFolder: isFolderBasis(access.basis), basis: access.basis };
++  return { id, ref, snap, data, proof, viaFolder: isFolderBasis(access?.basis), basis: access?.basis };
  }
  
  /**

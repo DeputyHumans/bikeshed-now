@@ -1,19 +1,19 @@
 --- a/functions/src/lib/fork.ts
 +++ b/functions/src/lib/fork.ts
-@@ -230,7 +230,6 @@
+@@ -253,7 +253,6 @@
    // A copy is what it copies: a template's copy is a template, a design's a design (§26).
    const kind = input.asTemplate ? "template" : kindOf(src);
    const target = await resolveFolderTarget(db, input.folderId, caller, kind);
 -  if (!target.ok) return refuse(target.status, target.error);
  
-   const files = await versionFiles(input.sourceId, versionId, v, input.bucket);
+   const files = await versionFiles(sourceId, versionId, v, input.bucket);
    if (files.length === 0) return refuse(409, "the source has no content to copy");
-@@ -241,6 +240,8 @@
-     await claimDocument(id, input.bucket);
-     listing = await copyFilesInto(id, files, input.bucket);
-   });
-+
-+  if (!target.ok) return refuse(target.status, target.error);
+@@ -275,6 +274,8 @@
+     throw e;
+   }
  
++  if (!target.ok) return refuse(target.status, target.error);
++
    // The fork's export marking is its NEW owner's policy, seeded from their
    // account default as every new document's is (SPEC §20) — read here rather
+   // than sent, so a one-click fork from any surface seeds it the same way.

@@ -4,8 +4,8 @@
  } from "../lib/http";
 -import { db, bucket, refusal, MINTING, PLAIN, WARM } from "./runtime";
 +import { db, bucket, now, refusal, MINTING, PLAIN, WARM } from "./runtime";
- 
-@@ -512,3 +512,3 @@
+ import { resolveDocById, type DocId, type ResolvedDoc } from "../lib/address";
+@@ -518,3 +518,3 @@
      recordReceipt(tx, docRef, fresh, receipt, result);
 -    tx.update(docRef, { thumb: decision.thumb });
 +    tx.update(docRef, { thumb: decision.thumb, updatedAt: now() });

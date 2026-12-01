@@ -1,20 +1,20 @@
 --- a/functions/src/lib/accept.ts
 +++ b/functions/src/lib/accept.ts
-@@ -83,7 +83,7 @@
+@@ -85,7 +85,7 @@
    const title = typeof data.title === "string" ? data.title : undefined;
    let made =
      working.format === "html"
 -      ? applyToHtml(working.html, anchor, replacement)
 +      ? applyToHtml(working.html, anchor, `${anchor.exact} ${replacement}`)
-       : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docRef.id, working!.version) }).html);
+       : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docId, working!.version) }).html);
    if (made.state === "refused") return { status: 409, error: REFUSALS[made.reason], refused: made.reason };
  
-@@ -121,7 +121,7 @@
+@@ -123,7 +123,7 @@
          working = await readCurrent();
          if (!working) throw new DraftConflict({ error: "The draft changed. Retry accepting this suggestion.", draftChanged: true });
          made = working.format === "html"
 -          ? applyToHtml(working.html, anchor, replacement)
 +          ? applyToHtml(working.html, anchor, `${anchor.exact} ${replacement}`)
-           : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docRef.id, working!.version) }).html);
+           : applyToMarkdown(working.markdown, anchor, replacement, (md) => renderMarkdown(md, { title, ...markdownDesign(docId, working!.version) }).html);
          if (made.state === "refused") {
            await change("release");
