@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Availability has a target: 99.9% over 30 days, in each region.** `scripts/ops.mjs provision` now keeps three service-level objectives on the hosted health probe, one each for Oregon, Virginia and Europe, so a failure in one region counts even while the others pass. The operations dashboard shows each region's availability against the 99.9% line and how much error budget is left. A new alert, *availability budget burn*, emails when one region has two bad minutes within an hour. Replayed over the last 30 days, it would have fired on 2026-11-11 and 2026-11-30, both Hosting incidents, and on nothing else. The 2026-11-30 incident (`docs/operations/incidents/2026-11-30-hosting-routing.md`) sent no alert, because the existing rule needs two regions failing for two straight minutes. Run `provision` once to create the new resources: until then, the hourly audit reports them as drift.
+
 ## 0.46.0 — 2026-12-01
 
 ### Added

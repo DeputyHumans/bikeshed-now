@@ -10,6 +10,50 @@ const title = (key) => `Bikeshed: ${key.replaceAll("_", " ")}`;
 const metric = (name, resource, extra = "") => `metric.type="${name}" AND resource.type="${resource}"${extra ? ` AND ${extra}` : ""}`;
 const sum = (seconds = 300) => [{ alignmentPeriod: `${seconds}s`, perSeriesAligner: "ALIGN_SUM", crossSeriesReducer: "REDUCE_SUM" }];
 const threshold = (filter, value, duration = "0s", aggregations = sum()) => ({ filter, comparison: "COMPARISON_GT", thresholdValue: value, duration, aggregations, trigger: { count: 1 } });
+const REGIONS = ["USA_OREGON", "USA_VIRGINIA", "EUROPE"];
+
+/**
+ * Availability is the hosted health probe passing: Hosting, the route to Cloud Run, the function, Firestore and
+ * Storage, the path every reader takes. 2026-11-30 failed only there. A windows-based SLI counts a minute good if
+ * ANY series its filter matches passed, so one SLO across the three regions would have scored that incident 100%:
+ * each region gets its own. Google's EUROPE region reports a checker location per city, so it is matched by prefix.
+ */
+export const AVAILABILITY_GOAL = 0.999;
+export const SERVICE_ID = "bikeshed";
+const SLO_REGIONS = {
+  USA_OREGON: { key: "usa-oregon", place: "Oregon", location: 'metric.labels.checker_location="usa-oregon"' },
+  USA_VIRGINIA: { key: "usa-virginia", place: "Virginia", location: 'metric.labels.checker_location="usa-virginia"' },
+  EUROPE: { key: "europe", place: "Europe", location: 'metric.labels.checker_location=monitoring.regex.full_match("eur-.*")' },
+};
+/** Fixed ids, so the selectors the dashboard and the alert read are known before anything exists. */
+export function availabilitySlos(project) {
+  return REGIONS.map((region) => {
+    const { key, place, location } = SLO_REGIONS[region];
+    const id = `hosted-health-${key}`;
+    return { id, key: `slo_${key.replaceAll("-", "_")}`, place, location, name: `projects/${project}/services/${SERVICE_ID}/serviceLevelObjectives/${id}` };
+  });
+}
+
+/**
+ * Two bad minutes from one region within an hour. A minute is 1/60 of the hour, so one bad minute is a burn of
+ * 16.7 and two are 33.3 at 99.9%; 25 sits between them. Replayed over the 30 days to 2026-12-01, it fired on
+ * 2026-11-11 and 2026-11-30, both Hosting incidents, and nothing else. One bad minute alone fired nine times.
+ */
+export const BURN = { lookback: "3600s", threshold: 25 };
+
+export function serviceDefinition() {
+  return { displayName: "Bikeshed", custom: {}, userLabels: labels("service") };
+}
+
+export function sloDefinitions({ project, check }) {
+  const checkId = check.name.split("/").at(-1);
+  return availabilitySlos(project).map(({ id, key, place, location }) => ({ id, desired: {
+    displayName: `Availability from ${place}: hosted health`, goal: AVAILABILITY_GOAL, rollingPeriod: "2592000s",
+    serviceLevelIndicator: { windowsBased: { windowPeriod: "60s",
+      goodBadMetricFilter: metric("monitoring.googleapis.com/uptime_check/check_passed", "uptime_url", `metric.labels.check_id="${checkId}" AND ${location}`) } },
+    userLabels: labels(key),
+  } }));
+}
 
 export function uptimeDefinitions({ origin, directOrigin }) {
   return [
@@ -21,7 +65,7 @@ export function uptimeDefinitions({ origin, directOrigin }) {
     monitoredResource: { type: "uptime_url", labels: { host: new URL(base).hostname, project_id: "" } },
     httpCheck: { path, port: 443, useSsl: true, validateSsl: true, requestMethod: "GET", acceptedResponseStatusCodes: [{ statusValue: 200 }] },
     contentMatchers: [{ content, matcher: "CONTAINS_STRING" }],
-    period: "60s", timeout: "10s", selectedRegions: ["USA_OREGON", "USA_VIRGINIA", "EUROPE"],
+    period: "60s", timeout: "10s", selectedRegions: [...REGIONS],
   }));
 }
 
@@ -40,7 +84,16 @@ export function alertDefinitions({ project, channel, checks }) {
     conditionThreshold: threshold(metric("monitoring.googleapis.com/uptime_check/check_passed", "uptime_url", `metric.labels.check_id="${check.name.split("/").at(-1)}"`), 1, "120s",
       [{ alignmentPeriod: "60s", perSeriesAligner: "ALIGN_NEXT_OLDER", crossSeriesReducer: "REDUCE_COUNT_FALSE", groupByFields: ["resource.label.host"] }]),
   }]));
-  return [...availability,
+  const burn = base("availability_budget_burn", availabilitySlos(project).map(({ name, place }) => ({
+    displayName: `Error budget burning from ${place}`,
+    // No aggregations: a selector is already one series, and the API echoes no empty list back to compare.
+    conditionThreshold: { filter: `select_slo_burn_rate("${name}", "${BURN.lookback}")`, comparison: "COMPARISON_GT", thresholdValue: BURN.threshold, duration: "0s", trigger: { count: 1 } },
+  })));
+  burn.documentation = { mimeType: "text/markdown", content: `The hosted health probe failed in every attempt from one region for two minutes within an hour. ` +
+    `Availability is held to ${AVAILABILITY_GOAL * 100}% per region over 30 days, about 43 bad minutes, and this spends it more than ${BURN.threshold} times faster than that allows. ` +
+    `The alert closes about an hour after the last bad minute, when that minute leaves the window. ` +
+    `A hosted-only failure, with direct health and the landing page passing, points at Hosting's route to Cloud Run (docs/operations/incidents/2026-11-30-hosting-routing.md).\n\n${docs}` };
+  return [...availability, burn,
     base("backend_errors", [{ displayName: "Five server errors in five minutes", conditionThreshold: threshold(metric("run.googleapis.com/request_count", "cloud_run_revision", 'metric.labels.response_code_class="5xx"'), 4) }]),
     base("startup_failed", [{ displayName: "A revision or service became unready", conditionMatchedLog: {
       filter: 'resource.type="cloud_run_revision" AND protoPayload.serviceName="run.googleapis.com" AND severity>=ERROR AND protoPayload.status.message:"Ready condition status changed to False"',
@@ -67,8 +120,15 @@ export function dashboardDefinition(project) {
   const chart = (heading, filter, aligner, reducer, groupByFields = []) => ({ title: heading, xyChart: { dataSets: [{ timeSeriesQuery: {
     timeSeriesFilter: { filter, aggregation: { alignmentPeriod: "60s", perSeriesAligner: aligner, crossSeriesReducer: reducer, groupByFields } },
   }, plotType: "LINE" }] } });
+  const slos = availabilitySlos(project);
+  const sloChart = (heading, selector, line) => ({ title: heading, xyChart: {
+    dataSets: slos.map(({ name, place }) => ({ timeSeriesQuery: { timeSeriesFilter: { filter: `${selector}("${name}")` } }, plotType: "LINE", legendTemplate: place })),
+    thresholds: [line],
+  } });
   const widgets = [
     { title: "Manual recovery", text: { format: "MARKDOWN", content: `Project: ${project}. Alerts do not trigger deployments or rollbacks. [Runbook](https://github.com/DeputyHumans/bikeshed-now/blob/main/docs/operations/monitoring.md)` } },
+    sloChart("Availability, rolling 30 days (target 99.9%)", "select_slo_compliance", { label: "99.9% target", value: AVAILABILITY_GOAL }),
+    sloChart("Error budget remaining", "select_slo_budget_fraction", { label: "Budget spent", value: 0 }),
     chart("Uptime check success", metric("monitoring.googleapis.com/uptime_check/check_passed", "uptime_url"), "ALIGN_FRACTION_TRUE", "REDUCE_MEAN", ["metric.label.check_id"]),
     chart("5xx by service", metric("run.googleapis.com/request_count", "cloud_run_revision", 'metric.labels.response_code_class="5xx"'), "ALIGN_RATE", "REDUCE_SUM", ["resource.label.service_name"]),
     chart("Request latency p95", metric("run.googleapis.com/request_latencies", "cloud_run_revision"), "ALIGN_PERCENTILE_95", "REDUCE_MAX", ["resource.label.service_name"]),
@@ -77,8 +137,13 @@ export function dashboardDefinition(project) {
   return { displayName: "Bikeshed operations", labels: { managed_by: OWNER }, gridLayout: { columns: "2", widgets } };
 }
 
-export async function reconcileResource({ client, collection, field, desired, key, apply, changes }) {
-  const rows = await client.list(collection, field);
+/**
+ * `create` names the id a create sets (`?serviceId=`), for resources whose names the dashboard and alerts must know
+ * in advance; `updateMask` is the fields an update replaces; `rows` stands in for a list that cannot be made yet,
+ * the SLOs of a service that is only planned.
+ */
+export async function reconcileResource({ client, collection, field, desired, key, apply, changes, create, updateMask, rows: known }) {
+  const rows = known ?? await client.list(collection, field);
   const found = rows.filter((row) => owned(row, key));
   if (found.length > 1) throw new Error(`Duplicate managed resource: ${key}`);
   const existing = found[0];
@@ -89,8 +154,10 @@ export async function reconcileResource({ client, collection, field, desired, ke
     const prior = existing.conditions?.find((x) => x.displayName === condition.displayName);
     return prior?.name ? { ...condition, name: prior.name } : condition;
   }) };
-  return client.request(existing ? `${collection}/${existing.name.split("/").at(-1)}` : collection,
-    { method: existing ? "PATCH" : "POST", body: { ...desired, ...(existing ? { name: existing.name } : {}) } });
+  const target = existing
+    ? `${collection}/${existing.name.split("/").at(-1)}${updateMask ? `?updateMask=${encodeURIComponent(updateMask)}` : ""}`
+    : `${collection}${create ? `?${create.param}=${encodeURIComponent(create.id)}` : ""}`;
+  return client.request(target, { method: existing ? "PATCH" : "POST", body: { ...desired, ...(existing ? { name: existing.name } : {}) } });
 }
 
 export async function provisionMonitoring(client, options) {
@@ -105,6 +172,16 @@ export async function provisionMonitoring(client, options) {
   for (const check of uptimeDefinitions({ origin, directOrigin })) {
     check.monitoredResource.labels.project_id = project;
     checks.push(await reconcileResource({ client, collection: `${prefix}/uptimeCheckConfigs`, field: "uptimeCheckConfigs", desired: check, key: check.userLabels.ops_key, apply, changes }));
+  }
+  // The SLOs read the hosted check, and the burn alert reads the SLOs, so they come between the two.
+  const service = await reconcileResource({ client, collection: `${prefix}/services`, field: "services", desired: serviceDefinition(), key: "service",
+    create: { param: "serviceId", id: SERVICE_ID }, updateMask: "displayName,userLabels", apply, changes });
+  const hosted = checks.find((check) => check.userLabels.ops_key === "health_hosted");
+  const sloUrl = `${prefix}/services/${SERVICE_ID}/serviceLevelObjectives`;
+  const sloRows = service.name.startsWith("planned/") ? [] : await client.list(sloUrl, "serviceLevelObjectives");
+  for (const { id, desired } of sloDefinitions({ project, check: hosted })) {
+    await reconcileResource({ client, collection: sloUrl, field: "serviceLevelObjectives", desired, key: desired.userLabels.ops_key, rows: sloRows,
+      create: { param: "serviceLevelObjectiveId", id }, updateMask: "displayName,goal,rollingPeriod,serviceLevelIndicator,userLabels", apply, changes });
   }
   const policies = alertDefinitions({ project, channel: channel.name, checks });
   for (const desired of policies) {

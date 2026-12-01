@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cloudClient, READ_RETRY_DELAYS_MS } from "../scripts/lib/ops-cloud.mjs";
-import { alertDefinitions, dashboardDefinition, owned, provisionMonitoring, reconcileResource, uptimeDefinitions, HEARTBEAT, OWNER } from "../scripts/lib/ops-monitoring.mjs";
+import { alertDefinitions, availabilitySlos, dashboardDefinition, owned, provisionMonitoring, reconcileResource, sloDefinitions, uptimeDefinitions, AVAILABILITY_GOAL, BURN, HEARTBEAT, OWNER, SERVICE_ID } from "../scripts/lib/ops-monitoring.mjs";
 import { matchesShape } from "../scripts/lib/ops-cloud.mjs";
 import { ENDPOINTS } from "../scripts/lib/endpoints.mjs";
 import { fleetFindings, snapshot, probe, ensureMarker, ensureRuntimePolicy, healthConfig } from "../scripts/lib/ops-runtime.mjs";
@@ -111,7 +111,7 @@ test("availability requires two failing regions for two minutes and includes rep
   for (const check of checks.slice(1)) assert.equal(check.httpCheck.path, ENDPOINTS.find((x) => x.fn === "health").path);
   for (const check of checks) { assert.equal(check.disabled, false); assert.equal(check.period, "60s"); assert.equal(check.selectedRegions.length, 3); assert.equal(check.timeout, "10s"); }
   const policies = alertDefinitions({ project: "demo-bikeshed", channel: "channels/test", checks });
-  assert.equal(policies.length, 8);
+  assert.equal(policies.length, 9);
   for (const policy of policies.slice(0, 3)) {
     assert.equal(policy.conditions[0].conditionThreshold.thresholdValue, 1);
     assert.equal(policy.conditions[0].conditionThreshold.duration, "120s");
@@ -140,15 +140,16 @@ test("a delayed audit schedule is not an alert", () => {
 });
 
 test("provisioning deletes only owned policies it no longer defines, then the owned heartbeat metric", async () => {
-  const fields = ["notificationChannels", "uptimeCheckConfigs", "alertPolicies", "dashboards", "metrics"];
+  // serviceLevelObjectives before services: an SLO's address contains "/services" too.
+  const fields = ["notificationChannels", "uptimeCheckConfigs", "alertPolicies", "dashboards", "metrics", "serviceLevelObjectives", "services"];
   const store = Object.fromEntries(fields.map((field) => [field, []])), requests = [];
   store.alertPolicies.push({ name: "projects/demo-bikeshed/alertPolicies/retired", userLabels: { managed_by: OWNER, ops_key: "audit_missing" } },
     { name: "projects/demo-bikeshed/alertPolicies/theirs", userLabels: { ops_key: "audit_missing" } });
   store.metrics.push({ name: HEARTBEAT, description: `Managed by ${OWNER}. Hourly audit completed (success or failure).` });
   const client = { list: async (_url, field) => [...store[field]], request: async (url, { method, body }) => {
     requests.push({ url, method });
-    const field = fields.find((x) => url.includes(`/${x}`)), rows = store[field];
-    const index = rows.findIndex((x) => url.endsWith(`/${x.name.split("/").at(-1)}`));
+    const path = url.split("?")[0], field = fields.find((x) => path.includes(`/${x}`)), rows = store[field];
+    const index = rows.findIndex((x) => path.endsWith(`/${x.name.split("/").at(-1)}`));
     if (method === "DELETE") { rows.splice(index, 1); return {}; }
     const row = { ...body, name: body.name ?? `projects/demo-bikeshed/${field}/${requests.length}` };
     if (method === "PATCH") rows[index] = row; else rows.push(row);
@@ -188,4 +189,99 @@ test("dashboard reconciliation tolerates the API omitting default empty scalar f
   assert.ok(matchesShape(api, desired));
   api.gridLayout.widgets[1].xyChart.dataSets[0].timeSeriesQuery.timeSeriesFilter.filter = "wrong metric";
   assert.equal(matchesShape(api, desired), false);
+});
+
+test("availability is held to 99.9% per region of the hosted probe, each SLO reading only its own region", () => {
+  const hosted = uptimeDefinitions({ origin: "https://example.invalid", directOrigin: "https://direct.invalid" }).find((x) => x.userLabels.ops_key === "health_hosted");
+  const slos = sloDefinitions({ project: "demo-bikeshed", check: { ...hosted, name: "projects/demo-bikeshed/uptimeCheckConfigs/hosted-id" } });
+  // One per region the probe runs from: a region added without its SLO would go unmeasured.
+  assert.equal(slos.length, hosted.selectedRegions.length);
+  // Pin the API filters. A filter matching two regions counts a minute good if either passed, which scored 2026-11-30 at 100%.
+  const probe = 'metric.type="monitoring.googleapis.com/uptime_check/check_passed" AND resource.type="uptime_url" AND metric.labels.check_id="hosted-id" AND ';
+  assert.deepEqual(slos.map((x) => x.desired.serviceLevelIndicator.windowsBased.goodBadMetricFilter), [
+    probe + 'metric.labels.checker_location="usa-oregon"',
+    probe + 'metric.labels.checker_location="usa-virginia"',
+    probe + 'metric.labels.checker_location=monitoring.regex.full_match("eur-.*")',
+  ]);
+  for (const { desired } of slos) {
+    assert.equal(desired.goal, 0.999);
+    assert.equal(desired.rollingPeriod, "2592000s");
+    assert.equal(desired.serviceLevelIndicator.windowsBased.windowPeriod, "60s");
+    assert.ok(owned(desired));
+  }
+  assert.deepEqual(slos.map((x) => x.id), ["hosted-health-usa-oregon", "hosted-health-usa-virginia", "hosted-health-europe"]);
+});
+
+test("the budget alert fires on two bad minutes from one region within an hour, and not on one", () => {
+  const policy = alertDefinitions({ project: "demo-bikeshed", channel: "channels/test", checks: [] }).find((x) => x.userLabels.ops_key === "availability_budget_burn");
+  assert.deepEqual(policy.notificationChannels, ["channels/test"]);
+  assert.deepEqual(policy.conditions.map((x) => x.conditionThreshold.filter),
+    availabilitySlos("demo-bikeshed").map(({ name }) => `select_slo_burn_rate("${name}", "3600s")`));
+  // A 60 s window is 1/60 of the lookback, so this is the whole rule in the SLO's own units.
+  const burn = (badMinutes) => badMinutes / 60 / (1 - AVAILABILITY_GOAL);
+  for (const { conditionThreshold: condition } of policy.conditions) {
+    assert.equal(condition.comparison, "COMPARISON_GT");
+    assert.equal(condition.duration, "0s");
+    assert.equal(condition.aggregations, undefined);
+    assert.ok(burn(1) < condition.thresholdValue, "one bad minute is a blip, and fired nine times in thirty days");
+    assert.ok(burn(2) > condition.thresholdValue, "two in an hour is how both Hosting incidents looked");
+  }
+  assert.deepEqual(policy.alertStrategy.notificationPrompts, ["OPENED", "CLOSED"]);
+  assert.equal(BURN.lookback, "3600s");
+});
+
+test("the dashboard shows each region's availability against 99.9% and its remaining budget", () => {
+  const widgets = dashboardDefinition("demo-bikeshed").gridLayout.widgets;
+  const names = availabilitySlos("demo-bikeshed").map((x) => x.name);
+  const chart = (heading) => widgets.find((x) => x.title === heading).xyChart;
+  const filters = (heading) => chart(heading).dataSets.map((x) => x.timeSeriesQuery.timeSeriesFilter.filter);
+  assert.deepEqual(filters("Availability, rolling 30 days (target 99.9%)"), names.map((name) => `select_slo_compliance("${name}")`));
+  assert.equal(chart("Availability, rolling 30 days (target 99.9%)").thresholds[0].value, 0.999);
+  assert.deepEqual(filters("Error budget remaining"), names.map((name) => `select_slo_budget_fraction("${name}")`));
+  assert.equal(chart("Error budget remaining").thresholds[0].value, 0);
+});
+
+test("provisioning creates the service, then its SLOs by fixed id, then the alert, and repairs SLO drift with a mask", async () => {
+  // serviceLevelObjectives before services: an SLO's address contains "/services" too.
+  const fields = ["notificationChannels", "uptimeCheckConfigs", "alertPolicies", "dashboards", "metrics", "serviceLevelObjectives", "services"];
+  const store = Object.fromEntries(fields.map((field) => [field, []])), lists = [], writes = [];
+  const client = {
+    list: async (url, field) => { lists.push(url); return [...store[field]]; },
+    request: async (url, { method, body }) => {
+      const [path, search = ""] = url.split("?"), query = new URLSearchParams(search);
+      writes.push({ method, path, query });
+      const rows = store[fields.find((x) => path.includes(`/${x}`))];
+      if (method === "PATCH") {
+        const index = rows.findIndex((x) => path.endsWith(`/${x.name.split("/").at(-1)}`));
+        rows[index] = { ...body }; return rows[index];
+      }
+      const id = query.get("serviceId") ?? query.get("serviceLevelObjectiveId") ?? String(writes.length);
+      const row = { ...body, name: `${path.replace(/^https:\/\/[^/]+\/v\d\//, "")}/${id}` };
+      rows.push(row); return row;
+    },
+  };
+  const run = (apply) => provisionMonitoring(client, { project: "demo-bikeshed", email: "ops@example.invalid",
+    origin: "https://example.invalid", directOrigin: "https://direct.invalid", apply });
+  const dry = await run(false);
+  assert.deepEqual(dry.changes.filter((x) => /service|slo_/.test(x)), ["create: service", "create: slo_usa_oregon", "create: slo_usa_virginia", "create: slo_europe"]);
+  assert.equal(lists.some((url) => url.includes("/serviceLevelObjectives")), false, "a planned service has no SLOs to list");
+  assert.equal(writes.length, 0);
+  await run(true);
+  const at = (match) => writes.findIndex(match);
+  const service = at((x) => x.query.get("serviceId") === SERVICE_ID);
+  const slo = at((x) => x.query.has("serviceLevelObjectiveId"));
+  const policy = at((x) => x.path.endsWith("/alertPolicies"));
+  assert.ok(service >= 0 && service < slo && slo < policy, "each thing exists before what reads it");
+  // The dashboard and the alert name these before they exist, so the ids must be the fixed ones.
+  assert.deepEqual(store.serviceLevelObjectives.map((x) => x.name), availabilitySlos("demo-bikeshed").map((x) => x.name));
+  assert.deepEqual((await run(true)).changes, []);
+  const before = writes.length;
+  store.serviceLevelObjectives[1].goal = 0.99;
+  assert.deepEqual((await run(false)).changes, ["update: slo_usa_virginia"]);
+  await run(true);
+  const patch = writes.slice(before).find((x) => x.method === "PATCH");
+  assert.match(patch.path, /\/serviceLevelObjectives\/hosted-health-usa-virginia$/);
+  assert.equal(patch.query.get("updateMask"), "displayName,goal,rollingPeriod,serviceLevelIndicator,userLabels");
+  assert.equal(store.serviceLevelObjectives[1].goal, 0.999);
+  assert.deepEqual((await run(true)).changes, []);
 });
