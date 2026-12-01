@@ -436,8 +436,9 @@ const DESIGN_REASONS = { chosen: "chosen", folder: "this folder's design", templ
 
 /**
  * What a publish says about templates and designs: the template it was made
- * from, the design it wears and why, one it passed over, and a design system's
- * checks, each finding on its own line (SPEC §25, §26).
+ * from, the design it wears and why, one it passed over, a design system's
+ * checks, each finding on its own line, and what a template's AGENTS.md lacks
+ * of its two tagged parts (SPEC §25, §26).
  */
 function describeDesign(result) {
   const lines = [];
@@ -455,6 +456,7 @@ function describeDesign(result) {
     }
     if (checks.errors > 0) lines.push("No document can wear it until the errors are fixed and it is published again.");
   }
+  for (const warning of result.warnings ?? []) lines.push(`Warning: ${warning}`);
   return lines;
 }
 

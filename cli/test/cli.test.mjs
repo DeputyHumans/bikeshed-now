@@ -2024,6 +2024,23 @@ test("a design system's publish prints its checks, each finding on its own line"
   );
 });
 
+test("a template's publish and update print what its AGENTS.md lacks, a line each", async () => {
+  const warnings = [
+    "AGENTS.md has no <making-a-document> part. Put its making part between <making-a-document> and </making-a-document>, each tag on a line of its own.",
+    "AGENTS.md has no <working-on-the-document> part, so documents made from this template start with no instructions for agents.",
+  ];
+  await withFiles({ "invoice.md": "# Invoice" }, (dir) =>
+    withServer(jsonOk({ docId: "invoice", versionId: "v1", fileCount: 2, bytes: 99, warnings }), async (origin) => {
+      const { stdout } = await runAsync(["publish", join(dir, "invoice.md"), "--as-template"], auth(origin));
+      assert.match(stdout, /\nWarning: AGENTS\.md has no <making-a-document> part\. [^\n]*\nWarning: AGENTS\.md has no <working-on-the-document> part, [^\n]*\n/);
+    }),
+  );
+  await withServer(rpcOk({ versionId: "v2", deduped: false, fileCount: 2, bytes: 99, warnings }), async (origin) => {
+    const { stdout } = await withFiles({ "invoice.md": "# Invoice" }, (dir) => runAsync(["update", "invoice", join(dir, "invoice.md")], auth(origin)));
+    assert.match(stdout, /^published v2 [^\n]*\nWarning: AGENTS\.md has no <making-a-document> part\. [^\n]*\nWarning: AGENTS\.md has no <working-on-the-document> part, /m);
+  });
+});
+
 test("update --note goes with the version, by either path", async () => {
   await withServer(rpcOk({ versionId: "v4", deduped: false, fileCount: 1, bytes: 3 }), async (origin, seen) => {
     await withFiles({ "plan.md": "# Plan" }, (dir) => runAsync(["update", "plan", join(dir, "plan.md"), "--note", "Tightened section 2", "--json"], auth(origin)));
