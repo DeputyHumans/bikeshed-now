@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The public galleries: Built in's folders as chips with counts, a second row inside one, a search kept in the address, and Use with your agent (SPEC §26).
+// The public galleries: Built in's folders as chips with counts, a second row inside one, a search kept in the address, a link to the guide for its kind, and Use with your agent (SPEC §26).
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
@@ -85,6 +85,20 @@ describe("the public gallery", () => {
     expect(screen.getByText("Nothing here matches “spreadsheet”.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
     expect(titles()).toHaveLength(4);
+  });
+
+  it("links each gallery to the public guide that explains its kind", () => {
+    mount();
+    expect(screen.getByRole("link", { name: "How templates work" }).getAttribute("href")).toBe("/d/docs-templates");
+    cleanup();
+    render(
+      <MemoryRouter initialEntries={["/designs"]}>
+        <ToastProvider>
+          <PublicGallery kind="design" catalogue={NO_CATALOGUE} />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "How design systems work" }).getAttribute("href")).toBe("/d/docs-design-systems");
   });
 
   it("says what each template makes, from where it is filed", () => {

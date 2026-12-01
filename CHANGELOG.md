@@ -8,6 +8,20 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Two guides of their own, for templates and for design systems.** *Start from a template* (`/d/docs-templates`) and *Dress your documents in a design system* (`/d/docs-design-systems`) say what each is and what it isn't, give a quick start, and show how to make your own. The design systems guide says plainly that it follows Google's DESIGN.md and does not replace a company's full design system, and it lists what a document takes from a design and what it doesn't. Both are written for people, in plain words, and link to each other. The public galleries at `/templates` and `/designs` link to them, and so do the user and developer guides. Chapters 08 and 09 of the user guide are now short summaries that point to the new guides, so each detail is written down in one place.
+
+### Fixed
+
+- **No more "every document can wear a design".** The design systems gallery, the landing page, the `/designs` description for crawlers and both guides said any document could wear a design system and take its voice. A web page that sets its own styles can't until it is made design-aware, and a design's voice is guidance for whoever writes, not something applied to the words. Each of them now says only what is true.
+
+### Deploying
+
+- **Publish the two guides before the push.** The galleries link to them, so publish `content/docs-templates` and `content/docs-design-systems` into the deployment's public Docs folder and make them public (`docs/operations/overview.md`). Then `bikeshed update` `docs` and `docs-developers`.
+
 ## 0.47.0 — 2026-12-01
 
 ### Added
