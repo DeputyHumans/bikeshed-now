@@ -1,19 +1,19 @@
 --- a/functions/src/lib/accept.ts
 +++ b/functions/src/lib/accept.ts
-@@ -10,4 +10,5 @@
- import { editorsRefusal } from "./presence";
+@@ -11,4 +11,5 @@
+ import { asDocId } from "./address";
  import { changeSuggestion, type Author, type Refusal } from "./suggestions";
 +import { e2eGate } from "./e2eGate";
-
+ 
  /**
-@@ -76,4 +77,6 @@
+@@ -90,4 +91,6 @@
    if (made.state === "refused") return { status: 409, error: REFUSALS[made.reason], refused: made.reason };
-
+ 
 +  await e2eGate("accept-after-read", docRef.id);
 +
    const change = (op: "claim" | "release" | "accept") =>
      changeSuggestion({
-@@ -92,4 +95,5 @@
+@@ -106,4 +109,5 @@
    const claimed = await change("claim");
    if ("status" in claimed) return claimed;
 +  await e2eGate("accept-after-claim", docRef.id);

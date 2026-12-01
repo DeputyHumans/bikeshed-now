@@ -3,12 +3,12 @@
 @@ -38,2 +38,3 @@
  import { instructionsOf } from "./instructions";
 +import { e2eC12Gate } from "./e2eC12Gate";
- 
-@@ -349,2 +350,3 @@
+ import { asDocId, type DocId } from "./address";
+@@ -351,2 +352,3 @@
        try {
 +        await e2eC12Gate("draft-cas-before-write", docRef.id, storagePrefix);
          await docRef.update(update, { lastUpdateTime: snap.updateTime });
-@@ -356,2 +358,3 @@
+@@ -358,2 +360,3 @@
          const code = (error as { code?: unknown }).code;
 +        console.log("[e2e-c12-cas]", JSON.stringify({ docId: docRef.id, storagePrefix, code }));
          if (code !== 5 && code !== 9) throw error;

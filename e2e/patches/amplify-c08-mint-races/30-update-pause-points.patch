@@ -1,6 +1,6 @@
 --- a/functions/src/lib/publish.ts
 +++ b/functions/src/lib/publish.ts
-@@ -28,6 +28,7 @@
+@@ -29,6 +29,7 @@
  import { isStageable, storeStaged, type StagedFile, type StagingBucket } from "./staging";
  import { emptyGrants } from "./access";
  import type { Actor } from "./actor";
@@ -8,20 +8,20 @@
  import { publishedViaOf } from "./versions";
  import { type BundleFile, type ListedFile } from "./hash";
  import {
-@@ -763,6 +764,8 @@
+@@ -794,6 +795,8 @@
    // This path deletes the draft; changes accepted into it would go with it.
    const held = await refuseIfAcceptedInDraft(docRef, args.baseVersion ?? "");
    if (held) return held;
 +
-+  await e2eRaceGate("update-before-id", docRef.id);
++  await e2eRaceGate("update-before-id", docId);
  
    const allVersions = await versionsRef.get();
    let maxN = 0;
-@@ -775,6 +778,7 @@
+@@ -806,6 +809,7 @@
    // and so is anything it brings that the head already names (a design's
    // stylesheet a revision wrote again unchanged), so neither is sent twice.
-   await storeFiles(docRef.id, compiled.files, undefined, new Set((headListing(docRef.id, dup?.data()) ?? []).map((f) => f.sha256)));
-+  await e2eRaceGate("update-after-upload", docRef.id);
+   await storeFiles(docId, compiled.files, undefined, new Set((headListing(docId, dup?.data()) ?? []).map((f) => f.sha256)));
++  await e2eRaceGate("update-after-upload", docId);
  
    const base = args.baseVersion ?? "";
    let replacedDraft: unknown;

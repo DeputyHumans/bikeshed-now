@@ -1,12 +1,12 @@
 --- a/functions/src/lib/folders.ts
 +++ b/functions/src/lib/folders.ts
-@@ -41,4 +41,5 @@
+@@ -40,4 +40,5 @@
  import { safeSegment } from "./http";
  import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
 +import { e2eAccessGate } from "./e2eAccessGate";
  import { syncPresenceAccess } from "./presence";
  import { syncPublicProjection } from "./publicdoc";
-@@ -426,8 +427,10 @@
+@@ -517,8 +518,10 @@
      const result = await persistFolderMembership(db, ref, undefined, opts);
      if (!result) continue;
 +    await e2eAccessGate("subtree-before-docs-read", folderId);
@@ -18,16 +18,17 @@
 +    for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts, true);
      const children = await db.collection("folders").where("parentId", "==", folderId).get();
      for (const child of children.docs) queue.push(child.id);
-@@ -449,4 +452,6 @@
+@@ -540,5 +543,7 @@
    events: (membership: Membership, before: admin.firestore.DocumentData, previous: Membership) => EventInput[] = () => [],
    opts: RecomputeOptions = {},
 +  e2eFromCascade = false,
  ): Promise<Membership> {
 +  if (!e2eFromCascade) await e2eAccessGate("doc-membership-before-write", docRef.id);
    const receipt = change ? freshReceiptId() : null;
-@@ -481,4 +486,5 @@
+   const membership = await db.runTransaction(async (tx) => {
+@@ -574,4 +579,5 @@
    });
    if (receipt) await clearReceipt(docRef, receipt);
 +  if (!e2eFromCascade) await e2eAccessGate("doc-mirror-before-write", docRef.id);
    const fresh = (await docRef.get()).data() as DocAclData;
-   await syncPresenceAccess(docRef.id, membership.members, membership.editorMembers, opensEditingToAnyAccount(fresh));
+   const docId = asDocId(docRef.id);

@@ -147,7 +147,7 @@ test("pinned to the product: encodeCursor's fields and version, decodeCursor's s
   assert.match(feed, /const at = \(v\.at as admin\.firestore\.Timestamp \| undefined\)\?\.toDate\?\.\(\)\.toISOString\(\) \?\? null;/);
   const tools = toolSource();
   assert.match(tools, /const events = await describeEvents\(ctx\.db, ref, ctx\.caller, visible, read\);/, "get_changes renders through the shared feed");
-  assert.match(tools, /const cursor = encodeCursor\(last \? \{ docId: ref\.id, at: last\.data\(\)\.at, id: last\.id \} : from\);/, "a quiet poll gives back the cursor it was given");
+  assert.match(tools, /const cursor = encodeCursor\(last \? \{ docId: id, at: last\.data\(\)\.at, id: last\.id \} : from\);/, "a quiet poll gives back the cursor it was given");
   assert.deepEqual([POLL_INTERVAL_MS, POLL_FINISH_MS], [400, 60_000]);
 });
 
