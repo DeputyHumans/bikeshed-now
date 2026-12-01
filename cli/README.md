@@ -148,7 +148,7 @@ A deployment serves its own instructions at [`https://bikeshed.now/llms.txt`](ht
 
 ```bash
 npx -y bikeshed-now skills install .claude/skills --origin https://bikeshed.now   # Claude Code
-npx -y bikeshed-now skills install .agents/skills --origin https://bikeshed.now   # Codex, Gemini CLI, Cursor, Copilot and others
+npx -y bikeshed-now skills install .agents/skills --origin https://bikeshed.now   # Codex, Gemini CLI, Grok Build (ex-Cursor), Copilot and others
 ```
 
 Name your own deployment if you run one. With no `--origin`, the CLI uses your last sign-in and then bikeshed.now, and those skills name that address.

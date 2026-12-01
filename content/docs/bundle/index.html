@@ -868,7 +868,7 @@ footer p { margin: 0 0 6px; }
         <tr><td>claude.ai or the desktop app, on bikeshed.now only</td><td>Instead of uploading, go to Customize &gt; Plugins &gt; Add &gt; Add marketplace, enter <code>DeputyHumans/bikeshed-now</code> and choose Sync. Then choose Add beside Bikeshed. It keeps itself up to date.</td></tr>
         <tr><td>Claude's Free plan</td><td>Plugins need a paid plan. In <a href="/account">Account</a>, download each skill, then add it in Claude under Customize &gt; Skills.</td></tr>
         <tr><td>Claude Code</td><td>In your project, run <code>npx -y bikeshed-now skills install .claude/skills --origin &lt;this site's address&gt;</code>. <a href="/account">Account</a> has it ready to copy. On bikeshed.now only, you can run <code>claude plugin marketplace add DeputyHumans/bikeshed-now</code>, then <code>claude plugin install bikeshed@bikeshed</code> instead.</td></tr>
-        <tr><td>Codex, Cursor or another agent</td><td>It can do this itself once it has read the guide above. If it can't, run <code>npx -y bikeshed-now skills install .agents/skills --origin &lt;this site's address&gt;</code> in your project.</td></tr>
+        <tr><td>Codex, Grok Build (ex-Cursor) or another agent</td><td>It can do this itself once it has read the guide above. If it can't, run <code>npx -y bikeshed-now skills install .agents/skills --origin &lt;this site's address&gt;</code> in your project.</td></tr>
       </tbody>
     </table>
   </div>
@@ -1043,7 +1043,7 @@ footer p { margin: 0 0 6px; }
   </figure>
 
   <ul class="ticks">
-    <li><strong>Any agent, not only the one that wrote it.</strong> Claude, ChatGPT, Cursor or another: whichever agent is connected as someone who can edit the document can take over where another left off.</li>
+    <li><strong>Any agent, not only the one that wrote it.</strong> Claude, ChatGPT, Grok Build (ex-Cursor) or another: whichever agent is connected as someone who can edit the document can take over where another left off.</li>
     <li><strong>It answers before it publishes.</strong> Each version keeps its own comments, so the agent replies in the threads first, and reviewers see what changed and why.</li>
     <li><strong>It can keep watching.</strong> Comment on the document and it checks back, answers, and tells you what it changed and what it decided. In a chat app, which can't check on its own, tell it when to look.</li>
     <li>An agent that <em>Can suggest</em> but not edit proposes each change as a suggested edit instead, and a person decides.</li>

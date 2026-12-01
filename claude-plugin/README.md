@@ -28,7 +28,7 @@ Or by hand — they are public files, listed at `/skills/index.json`, each one a
 | Harness | Directory |
 |---|---|
 | Claude Code | `.claude/skills/<name>/SKILL.md` in a project, or `~/.claude/skills/` |
-| Codex, Gemini CLI, Cursor, Copilot, OpenCode, Amp, Roo | `.agents/skills/<name>/SKILL.md` |
+| Codex, Gemini CLI, Grok Build (ex-Cursor), Copilot, OpenCode, Amp, Roo | `.agents/skills/<name>/SKILL.md` |
 | Claude (web, Desktop) | download `https://<deployment>/skills/bikeshed-plugin.zip` and upload it under Customize > Plugins > Add > Upload plugin. An uploaded plugin doesn't update itself, so upload a new download to get changes |
 | Claude, on the Free plan | plugins need a paid plan, so download `https://<deployment>/skills/<name>.zip` for each skill and upload it under Customize > Skills |
 

@@ -244,7 +244,7 @@ function ConnectSection() {
           </p>
         </details>
         <details>
-          <summary>Cursor or VS Code</summary>
+          <summary>Grok Build (ex-Cursor) or VS Code</summary>
           <p>
             Add a server whose only setting is its <code className="mono">url</code>, set to
             the address. It asks you to sign in the first time you use it.
@@ -322,7 +322,7 @@ function ConnectSection() {
               </p>
             </details>
             <details>
-              <summary>Codex, Cursor and others</summary>
+              <summary>Codex, Grok Build (ex-Cursor) and others</summary>
               <p>
                 In your project, run{" "}
                 <code className="mono">npx -y bikeshed-now skills install .agents/skills --origin {origin}</code>.

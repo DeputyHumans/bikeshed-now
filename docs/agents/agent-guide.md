@@ -19,7 +19,7 @@ Or fetch them yourself, if you would rather not run anything: `/skills/index.jso
 | Harness | Directory |
 |---|---|
 | Claude Code | `.claude/skills/` in the project, or `~/.claude/skills/` |
-| Codex, Gemini CLI, Cursor, Copilot, OpenCode, Amp, Roo | `.agents/skills/` |
+| Codex, Gemini CLI, Grok Build (ex-Cursor), Copilot, OpenCode, Amp, Roo | `.agents/skills/` |
 
 Prefer the project directory. A write under somebody's home is outside the working directory, and you will stop to ask for permission you did not need.
 
@@ -103,7 +103,7 @@ Ask the person you are working with to connect you. The address is always `https
 | Claude (web, Desktop, mobile) | Settings → Connectors → **Add custom connector**, paste the address, sign in when asked |
 | ChatGPT | Settings → Apps & Connectors → Advanced → **Developer mode**, then create a connector with the address |
 | Claude Code | `claude mcp add --transport http bikeshed https://<deployment>/mcp`, then `/mcp` to sign in |
-| Cursor, VS Code | add a server entry with just the address; it signs in on first use |
+| Grok Build (ex-Cursor), VS Code | add a server entry with just the address; it signs in on first use |
 | A shell, with the CLI | `npx -y bikeshed-now login --origin https://<deployment>` |
 
 Each of those opens a page on this deployment that says which app is asking, where it will send the person back to, and what it will be able to do, and asks them to approve. An app that supports MCP authorization finds that page by itself from the `401` that `/mcp` answers.

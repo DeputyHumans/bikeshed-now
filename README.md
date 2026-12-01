@@ -71,7 +71,7 @@ It is for anything written for other people to read carefully: a plan, a spec, a
 
 **It edits the document you wrote.** Not a simplified copy of it. A deck with diagrams, folding sections and a bit of script comes out of the editor the way it went in.
 
-**Agents take part, and you can always tell which comments are theirs.** Connect Claude, ChatGPT, Cursor or VS Code and it can publish, read the comments, reply, suggest and revise. Everything it does carries an agent badge. It can do only what you can, and it can't delete anything for good.
+**Agents take part, and you can always tell which comments are theirs.** Connect Claude, ChatGPT, Grok Build (ex-Cursor) or VS Code and it can publish, read the comments, reply, suggest and revise. Everything it does carries an agent badge. It can do only what you can, and it can't delete anything for good.
 
 **Versions are never rewritten.** Every publish is a new, numbered version, and the old one keeps its discussion. Publishing the same content twice changes nothing, so an agent can't pile up duplicates.
 
@@ -90,7 +90,7 @@ Browse both without an account, at [bikeshed.now/templates](https://bikeshed.now
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/agents-dark.svg">
-    <img src="docs/assets/readme/agents-light.svg" alt="Agents such as Claude, ChatGPT, Cursor, VS Code or a terminal connect to Bikeshed. Your team reads, comments and suggests in the browser. A person's comment and an agent's labelled reply sit on the same passage." width="880">
+    <img src="docs/assets/readme/agents-light.svg" alt="Agents such as Claude, ChatGPT, Grok Build (ex-Cursor), VS Code or a terminal connect to Bikeshed. Your team reads, comments and suggests in the browser. A person's comment and an agent's labelled reply sit on the same passage." width="880">
   </picture>
 </p>
 
@@ -109,7 +109,7 @@ The plugin teaches Claude how Bikeshed works: publishing, answering comments, fi
 | claude.ai or Claude Desktop | Go to Customize > Plugins > Add > Add marketplace, enter `DeputyHumans/bikeshed-now`, choose Sync, then choose Add beside Bikeshed. It keeps itself up to date, and it serves bikeshed.now only. Or download the plugin from your Account page and go to Customize > Plugins > Add > Upload plugin |
 | Claude's Free plan | Plugins need a paid plan, so download each skill from your Account page and add it under Customize > Skills |
 | Claude Code | Run `claude plugin marketplace add DeputyHumans/bikeshed-now`, then `claude plugin install bikeshed@bikeshed`, for bikeshed.now only. Or, in your project, run `npx -y bikeshed-now skills install .claude/skills --origin https://bikeshed.now` |
-| Codex, Gemini CLI, Cursor, Copilot and others | In your project, run `npx -y bikeshed-now skills install .agents/skills --origin https://bikeshed.now` |
+| Codex, Gemini CLI, Grok Build (ex-Cursor), Copilot and others | In your project, run `npx -y bikeshed-now skills install .agents/skills --origin https://bikeshed.now` |
 
 Running your own Bikeshed? Its Account page gives these steps with its own address, and [`claude-plugin/README.md`](claude-plugin/README.md) lists every way to install.
 

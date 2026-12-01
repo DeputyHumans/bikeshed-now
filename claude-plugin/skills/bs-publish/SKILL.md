@@ -13,7 +13,7 @@ If you can call `publish_document`, you are already connected. Skip ahead.
 
 If you cannot, ask the person you are working with to connect you. Either of these is a minute, and neither involves copying a secret:
 
-- **In an app** (Claude, ChatGPT, Cursor, VS Code): add `https://bikeshed.now/mcp` as a connector, or as a remote MCP server, and sign in when it asks. In Claude Code that is `claude mcp add --transport http bikeshed https://bikeshed.now/mcp`, then `/mcp` to sign in.
+- **In an app** (Claude, ChatGPT, Grok Build (ex-Cursor), VS Code): add `https://bikeshed.now/mcp` as a connector, or as a remote MCP server, and sign in when it asks. In Claude Code that is `claude mcp add --transport http bikeshed https://bikeshed.now/mcp`, then `/mcp` to sign in.
 - **From a shell**: run `npx -y bikeshed-now login --origin https://bikeshed.now`. It prints an address, opens the browser, and waits for the person to approve. Give the command a long timeout; it is waiting for a human. Keep `--origin`: without it, the command signs in to `BIKESHED_ORIGIN`, or else the deployment it last signed in to, or else the CLI's default, and none of those is necessarily this one.
 
 For CI, or anywhere a browser cannot open, a personal access token still works. The person mints one at `/account` → **Access tokens**:
@@ -175,7 +175,7 @@ Over MCP the same two are `publish_document` and `update_document`, and they ret
 
 | Where you run | Do |
 |---|---|
-| On the person's own machine, with them there: Claude Code, Claude Desktop, Cursor, VS Code | Give the link, then open it: `bikeshed open <link>`, or your harness's own browser tool |
+| On the person's own machine, with them there: Claude Code, Claude Desktop, Grok Build (ex-Cursor), VS Code | Give the link, then open it: `bikeshed open <link>`, or your harness's own browser tool |
 | In a cloud container, over SSH, in CI, on a schedule | Give the link. Never open it: a browser would start where nobody sees it |
 | In a chat app: ChatGPT, Claude on the web or a phone | Give it as a clickable Markdown link |
 
