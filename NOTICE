@@ -542,12 +542,12 @@ inside this repository and are not covered by the Apache License above.
 
 5. app/src/agent/marks.tsx — other makers' marks
    -------------------------------------------------------------------------
-   The marks of four apps that "Send to your agent" can open. Each is drawn
+   The marks of the apps that "Send to your agent" can open. Each is drawn
    from its maker's own file, unaltered but for ids made unique, and is
    shown only beside the app's name, to say where a link goes (ADR 0050).
    They are trademarks of their owners. Nothing here licenses them under the
    Apache License or any other licence, and nothing here suggests that any
-   owner endorses Bikeshed. Each is used as its owner's guidelines allow:
+   owner endorses Bikeshed.
 
      Visual Studio Code icon     Microsoft Corporation;
                                  https://code.visualstudio.com/brand
@@ -557,6 +557,12 @@ inside this repository and are not covered by the Apache License above.
                                  https://spacexsi.com/legal/brand-guidelines
      Cursor cube                 the makers of Cursor, now Grok Build;
                                  https://cursor.com/brand
+     Claude Spark, Claude icon   Anthropic, PBC;
+                                 https://www.anthropic.com/legal/trademark-guidelines
+     OpenAI Blossom              OpenAI;
+                                 https://openai.com/brand
 
-   Anyone who reuses this code takes the marks out, or follows those
-   guidelines themselves.
+   Anthropic's and OpenAI's guidelines ask for their approval before their
+   marks are used, which has not been given; they are shown by decision and
+   come out on their owner's request. Anyone who reuses this code takes the
+   marks out, or follows each owner's guidelines themselves.

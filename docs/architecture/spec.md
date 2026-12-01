@@ -2270,6 +2270,6 @@ Every button that hands an item to an agent is one control, whichever page it is
 
 Grok Bot's link gets the lean prompt (`leanPrompt`): no AGENTS.md rule, and of how to connect only the line that names the guide, on one line, at most 1,000 characters.
 
-**Marks.** An app is shown with its own mark where its maker's guidelines allow that use: VS Code, GitHub's Invertocat for the Copilot app, Grok and Cursor (`marks.tsx`, drawn from each maker's file, the light variant on a button in the accent colour, hidden from assistive technology). Claude's apps, Codex and Grok Bot show the robot. NOTICE names each mark, and ADR 0050 quotes each rule.
+**Marks.** Each app is shown with its own mark, drawn from its maker's file in its maker's colours (`marks.tsx`): the Claude Spark on Claude's six, OpenAI's Blossom on Codex, Cursor's cube, VS Code's icon, GitHub's Invertocat on the Copilot app, and Grok's mark. On a button in the accent colour each uses its maker's variant for a dark ground, and each is hidden from assistive technology. Grok Bot has none and shows the robot. NOTICE names each mark, and ADR 0050 quotes each maker's rule, including the two, Anthropic's and OpenAI's, used without the approval they ask for.
 
 **Touch.** On a phone or a tablet the button opens the share sheet, as before, whatever was chosen, with no caret: these links open desktop apps.

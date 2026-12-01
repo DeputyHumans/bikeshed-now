@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The app marks: only those their makers' rules allow, drawn here with nothing fetched, hidden from assistive technology, unique per drawing, and the robot for the rest (SPEC §26, ADR 0050).
+// The app marks: drawn here with nothing fetched, hidden from assistive technology, unique per drawing, a light variant on the accent, and the robot where there is none (SPEC §26, ADR 0050).
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,10 +17,8 @@ afterEach(() => {
 });
 
 describe("which apps have a mark", () => {
-  it("is exactly those whose makers' rules allow it (ADR 0050)", () => {
-    // Anthropic and OpenAI ask for permission first, and Grok Bot has no mark
-    // on its maker's pages: those show the robot.
-    expect(AGENT_APPS.filter((a) => hasMark(a.id)).map((a) => a.id)).toEqual(["cursor", "vscode", "copilot-app", "grok"]);
+  it("is every app but Grok Bot, which has no mark on its maker's pages (ADR 0050)", () => {
+    expect(AGENT_APPS.filter((a) => !hasMark(a.id)).map((a) => a.id)).toEqual(["grok-bot"]);
   });
 });
 
@@ -75,14 +73,14 @@ describe("on a hand-off button", () => {
     );
     expect(glyphOf("Send to VS Code").classList.contains("agent-mark")).toBe(true);
     unmount();
-    for (const choice of ["copy", "claude-code-cli"] as const) {
+    for (const choice of ["copy", "grok-bot"] as const) {
       agentChoice.set(choice);
       const view = render(
         <ToastProvider>
           <AgentButton handoff={{ text: () => "t" }} />
         </ToastProvider>,
       );
-      const name = choice === "copy" ? "Send to your agent" : "Send to Claude Code";
+      const name = choice === "copy" ? "Send to your agent" : "Send to Grok Bot";
       expect(glyphOf(name).classList.contains("agent-mark"), choice).toBe(false);
       view.unmount();
     }

@@ -42,7 +42,7 @@ Left out:
 
 **Touch keeps the share sheet.** These links open desktop apps. On a phone or a tablet the button shares, as before, whatever was chosen, and offers no caret.
 
-**Marks only where their makers allow them.** An app is shown with its own mark, in its maker's colours, where the maker's guidelines allow a mark to say where a link goes. The mark is drawn from the maker's own file, unaltered but for unique ids, and uses the maker's light variant on a button in the accent colour. It is hidden from assistive technology, because the name beside it says the same. NOTICE names each one.
+**Each app's own mark.** An app is shown with its own mark, in its maker's colours, drawn from the maker's own file, unaltered but for unique ids. On a button in the accent colour it uses the maker's variant for a dark ground. It is hidden from assistive technology, because the name beside it says the same. NOTICE names each one.
 
 | Mark | Its maker's guidelines |
 |---|---|
@@ -50,11 +50,12 @@ Left out:
 | GitHub's Invertocat, for the Copilot app, whose link is a github.com address | "Use a permitted GitHub logo to link to GitHub"; "should only appear in white, black, or in few cases grey or green" (brand.github.com/foundations/logo). The Copilot icon alone needs permission, so it is not used |
 | Grok | "Use our Marks only to accurately refer to us or our services"; "only use our logos exactly as provided" (spacexsi.com/legal/brand-guidelines). The file is the official kit as captured in September 2025: today's download refused an automated fetch, and comparing it with a copy fetched by hand is owed |
 | Cursor | Its brand page offers its marks as "Resources to represent Cursor consistently and accurately", and states no other rule (cursor.com/brand) |
+| Claude's six entries: the Claude Spark, and on the accent Claude's rounded app icon | "You may only use our trademarks as specifically permitted by us and only in materials we approve beforehand"; "No alterations of our trademarks (changes to color, font, proportion, or otherwise) are permitted" (anthropic.com/legal/trademark-guidelines). Used by decision without that approval, exactly as the press kit provides it; no colour is changed, so the accent shows the app icon, Ivory on Clay, rather than a recoloured Spark |
+| Codex: OpenAI's Blossom, the only mark OpenAI publishes (there is no Codex mark) | "Don't: Use the logo without permission"; "Use the logo exactly as provided"; "DON'T add any colors to the Blossom" (openai.com/brand). Used by decision without that permission, black, and white on the accent. Drawn to the Blossom's own bounds, because the file's clear space would leave it seven pixels wide at 15 |
 
-Claude's apps, Codex and Grok Bot show the robot instead:
-- Anthropic: "You may only use our trademarks as specifically permitted by us and only in materials we approve beforehand."
-- OpenAI: "Don't: Use the logo without permission."
-- Grok Bot has no mark on its maker's pages.
+Grok Bot shows the robot: it has no mark on its maker's pages.
+
+**Using Claude's and OpenAI's marks without their approval is a known risk, taken by decision**, so that the people choosing an agent recognise it. Either maker can ask for its mark to be taken out, which is a change to `marks.tsx` alone.
 
 ## Consequences
 
@@ -67,4 +68,4 @@ Claude's apps, Codex and Grok Bot show the robot instead:
 
 - **The list:** add an app when its maker documents a link that fills in and never sends, and remove one when its maker withdraws or changes that. Add the web chats if their makers document a prompt link that does not send.
 - **Grok Bot:** give it the whole prompt if its link comes to hold it.
-- **Marks:** add one if its maker's guidelines come to allow it (Anthropic's or OpenAI's, by permission), and remove one if its maker's change.
+- **Marks:** take Claude's or OpenAI's out if either maker asks, or keep them on its approval; remove any mark whose maker's guidelines change to forbid it.
