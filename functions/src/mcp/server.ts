@@ -8,16 +8,24 @@
  * a required peer, which puts the functions runtime over the dependency budget
  * this project sets itself — and the SERVER half of streamable HTTP is a small,
  * fully specified surface: a JSON-RPC 2.0 request arrives by POST, a JSON-RPC
- * response goes back. Five methods, no session state, no streaming required.
+ * response goes back. No session state, no streaming required.
  *
- * So it is implemented directly: ~120 lines, zero dependencies, and the whole
- * protocol is visible in one file instead of behind a framework. The trade is
- * that protocol changes are ours to follow; the version is pinned in
- * PROTOCOL_VERSION and asserted by a test that speaks the wire format.
+ * So it is implemented directly: zero dependencies, and the whole protocol is
+ * visible in one file instead of behind a framework. The trade is that protocol
+ * changes are ours to follow; the versions are pinned below and asserted by
+ * tests that speak the wire format.
  *
- * Deliberately NOT implemented: server-sent events (no tool here streams),
- * sessions (every request carries its own credential), and sampling/roots/prompts
- * (nothing would use them).
+ * Two revisions are answered on the one endpoint, chosen per request (ADR 0051).
+ * 2025-06-18 is what every client spoke until 2026: `initialize`, `ping`,
+ * batches. 2026-07-28 is stateless — the revision rides in each request's
+ * `_meta` — which is what this server always was, and it is the revision a host
+ * must speak to be handed this deployment's skills (`./skills.ts`).
+ *
+ * Deliberately NOT implemented: server-sent events and `subscriptions/listen`
+ * (no tool here streams, and nothing here changes between deploys), sessions
+ * (every request carries its own credential), sampling/roots/prompts/logging
+ * (nothing would use them), and `resources/directory/read` (the full file list
+ * is already in every skill's entry).
  */
 
 import { AGENTS_RULE, AGENTS_RULE_SHORT } from "../lib/agentsRule";
@@ -28,9 +36,20 @@ import { actorFrom, principalOf } from "../lib/actor";
 import { bearerFrom, isTokenShaped, verifyToken, type VerifiedToken } from "../lib/tokens";
 import { isAccessTokenShaped, verifyAccessToken } from "../oauth/grants";
 import { allowedResources, challenge } from "../oauth/metadata";
+import { SKILLS_EXTENSION, getSkill, listSkillResources, listSkills, readSkillResource } from "./skills";
 import { TOOLS, toolByName, type ToolContext } from "./tools";
 
+/** The revision `initialize` answers with. */
 export const PROTOCOL_VERSION = "2025-06-18";
+/** The stateless revision, answered whenever a request's `_meta` names it. */
+export const MODERN_PROTOCOL_VERSION = "2026-07-28";
+/**
+ * Every revision /mcp answers, newest first: what `server/discover` lists and
+ * what a request naming another is told. Taking MODERN_PROTOCOL_VERSION out is
+ * the rollback: every modern request is then refused with this list, and a
+ * client that follows the specification retries on 2025-06-18 (ADR 0051).
+ */
+export const SUPPORTED_VERSIONS: readonly string[] = [MODERN_PROTOCOL_VERSION, PROTOCOL_VERSION];
 export const SERVER_INFO = { name: "bikeshed", version: "0.46.0" };
 
 /**
@@ -72,20 +91,62 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+type Headers = Record<string, string | string[] | undefined>;
+
+/** What one message is answered with, or null for a notification. */
+interface Reply {
+  status: number;
+  body: unknown;
+}
+
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
 const INTERNAL_ERROR = -32603;
+/** 2025-06-18's "resource not found"; 2026-07-28 answers INVALID_PARAMS instead. */
+const RESOURCE_NOT_FOUND = -32002;
+/** 2026-07-28: a standard header is missing, or disagrees with the body. */
+const HEADER_MISMATCH = -32020;
+/** 2026-07-28: `_meta` names a revision this server does not answer. */
+const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 
-function rpcError(id: unknown, code: number, message: string) {
-  return { jsonrpc: "2.0" as const, id: id ?? null, error: { code, message } };
+const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
+const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
+
+/**
+ * What a client may rely on, in each revision.
+ *
+ * `resources` because every skill file is a resource, listed so a host without
+ * the Skills extension can still read them with its resource tools. The
+ * extension itself is declared only to a 2026-07-28 client: its specification
+ * is written against that revision and declares support in `server/discover`,
+ * the one place a host that loads skills (Claude Code) looks. Saying it in
+ * `initialize` as well would reach no client that reads it and every client
+ * that might choke on a key 2025-06-18 never defined (ADR 0051).
+ */
+const LEGACY_CAPABILITIES = { tools: { listChanged: false }, resources: { listChanged: false } };
+const MODERN_CAPABILITIES = { ...LEGACY_CAPABILITIES, extensions: { [SKILLS_EXTENSION]: {} } };
+
+/**
+ * Everything cacheable here is the same for every caller: the tool list, the
+ * capabilities and the skills change only with a deploy. Five minutes, as
+ * Hosting serves `/skills/`.
+ */
+const CACHEABLE = { ttlMs: 300_000, cacheScope: "public" as const };
+
+function rpcError(id: unknown, code: number, message: string, data?: unknown) {
+  return {
+    jsonrpc: "2.0" as const,
+    id: id ?? null,
+    error: data === undefined ? { code, message } : { code, message, data },
+  };
 }
 
 function rpcResult(id: unknown, result: unknown) {
   return { jsonrpc: "2.0" as const, id: id ?? null, result };
 }
 
-/** Handle one JSON-RPC message. Returns null for a notification. */
 /**
  * Enforce a tool's own `required` list before it runs.
  *
@@ -114,48 +175,167 @@ export function missingArguments(
   return `${tool.name}: missing required ${plural} ${names}. Call tools/list for this tool's schema.`;
 }
 
-async function dispatch(
+/** The revision a message's own `_meta` names, if it names one. */
+function metaVersionOf(message: JsonRpcRequest): unknown {
+  return (message.params?._meta as Record<string, unknown> | undefined)?.[META_PROTOCOL_VERSION];
+}
+
+function headerOf(headers: Headers, name: string): string | undefined {
+  const value = headers[name];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export type Era = "legacy" | "modern";
+
+export interface Refusal {
+  status: number;
+  code: number;
+  message: string;
+  data?: unknown;
+}
+
+/**
+ * Which revision one message speaks, or why it is refused (ADR 0051).
+ *
+ * There is no handshake to remember: 2026-07-28 puts the revision in every
+ * request's `_meta`, so a message that names it is answered by its rules and
+ * one that does not is answered as 2025-06-18 always was. `initialize` is the
+ * legacy era by definition.
+ *
+ * In the modern era the standard headers must agree with the body, because
+ * whatever routes or authorizes on them sees only the headers: a client must
+ * send them, and a server must refuse a request whose headers say something
+ * else. A notification is accepted without them, since the revision defines
+ * none over HTTP and there is nothing to answer.
+ *
+ * `supported` is SUPPORTED_VERSIONS; it is a parameter so the rollback, taking
+ * 2026-07-28 out of it, can be tested as the thing it is.
+ */
+export function eraOf(
   message: JsonRpcRequest,
-  ctx: ToolContext,
-): Promise<unknown | null> {
+  headers: Headers,
+  supported: readonly string[] = SUPPORTED_VERSIONS,
+): { era: Era } | { refusal: Refusal } {
+  if (message.method === "initialize") return { era: "legacy" };
+  const declared = headerOf(headers, "mcp-protocol-version");
+  const meta = metaVersionOf(message);
+  const refuse = (code: number, text: string, data?: unknown) => ({ refusal: { status: 400, code, message: text, data } });
+
+  if (typeof meta !== "string") {
+    if (declared === MODERN_PROTOCOL_VERSION) {
+      return refuse(HEADER_MISMATCH, `MCP-Protocol-Version is ${declared}, but params._meta names no protocol version`);
+    }
+    return { era: "legacy" };
+  }
+  if (!supported.includes(meta)) {
+    return refuse(UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: [...supported], requested: meta });
+  }
+  if (meta !== MODERN_PROTOCOL_VERSION) return { era: "legacy" };
+  if (!("id" in message)) return { era: "modern" };
+
+  if (declared !== meta) {
+    return refuse(
+      HEADER_MISMATCH,
+      declared === undefined ? "the MCP-Protocol-Version header is missing" : `MCP-Protocol-Version is ${declared}, but params._meta names ${meta}`,
+    );
+  }
+  const method = headerOf(headers, "mcp-method");
+  if (method !== message.method) {
+    return refuse(
+      HEADER_MISMATCH,
+      method === undefined ? "the Mcp-Method header is missing" : `Mcp-Method is ${method}, but the body's method is ${message.method}`,
+    );
+  }
+  if (message.method === "tools/call" || message.method === "resources/read") {
+    const named = String((message.method === "tools/call" ? message.params?.name : message.params?.uri) ?? "");
+    const name = headerOf(headers, "mcp-name");
+    if (name !== named) {
+      return refuse(
+        HEADER_MISMATCH,
+        name === undefined ? `the Mcp-Name header is missing for ${message.method}` : `Mcp-Name is ${name}, but the body names ${named}`,
+      );
+    }
+  }
+  return { era: "modern" };
+}
+
+/** One message, answered by the rules of its era. Returns null for a notification. */
+async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Promise<Reply | null> {
   const { id, method, params } = message;
+  const modern = era === "modern";
+
+  // 2026-07-28 defines no client-to-server notification over HTTP; whatever
+  // arrives is accepted and ignored. The legacy era keeps its own handling below.
+  if (modern && !("id" in message)) return null;
+
+  /**
+   * A 2026-07-28 result says it is complete and who answered; the cacheable
+   * ones say for how long. A 2025-06-18 result is left exactly as it was.
+   */
+  const ok = (result: Record<string, unknown>, cacheable = false): Reply => ({
+    status: 200,
+    body: rpcResult(
+      id,
+      modern
+        ? { resultType: "complete", ...result, ...(cacheable ? CACHEABLE : {}), _meta: { [META_SERVER_INFO]: SERVER_INFO } }
+        : result,
+    ),
+  });
+  // The Skills extension's own result types carry these in either era.
+  const extension = (result: Record<string, unknown>) => ok({ resultType: "complete", ...result, ...CACHEABLE }, true);
+  const fail = (code: number, text: string, status = 200): Reply => ({ status, body: rpcError(id, code, text) });
+  const uriParam = (): string | null => (typeof params?.uri === "string" && params.uri !== "" ? params.uri : null);
 
   switch (method) {
     case "initialize":
-      return rpcResult(id, {
+      if (modern) break;
+      return ok({
         protocolVersion: PROTOCOL_VERSION,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: LEGACY_CAPABILITIES,
         serverInfo: SERVER_INFO,
         instructions: INSTRUCTIONS,
       });
 
     case "notifications/initialized":
     case "notifications/cancelled":
+      if (modern) break;
       return null;
 
     case "ping":
-      return rpcResult(id, {});
+      if (modern) break;
+      return ok({});
+
+    case "server/discover":
+      if (!modern) break;
+      return ok(
+        { supportedVersions: [...SUPPORTED_VERSIONS], capabilities: MODERN_CAPABILITIES, instructions: INSTRUCTIONS },
+        true,
+      );
 
     case "tools/list":
-      return rpcResult(id, {
-        tools: TOOLS.map((t) => ({
-          name: t.name,
-          description: t.description,
-          inputSchema: t.inputSchema,
-        })),
-      });
+      return ok(
+        {
+          tools: TOOLS.map((t) => ({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.inputSchema,
+          })),
+        },
+        true,
+      );
 
     case "tools/call": {
       const name = String(params?.name ?? "");
       const tool = toolByName(name);
       if (!tool) {
-        return rpcError(id, METHOD_NOT_FOUND, `no tool named "${name}"`);
+        // 2026-07-28 calls an unknown tool an invalid parameter, not a missing method.
+        return fail(modern ? INVALID_PARAMS : METHOD_NOT_FOUND, `no tool named "${name}"`);
       }
       const args = (params?.arguments as Record<string, unknown>) ?? {};
 
       const complaint = missingArguments(tool, args);
       if (complaint) {
-        return rpcResult(id, {
+        return ok({
           content: [{ type: "text", text: complaint }],
           isError: true,
         });
@@ -166,21 +346,75 @@ async function dispatch(
         // Tool failures are reported INSIDE the result with isError, not as a
         // JSON-RPC error: the protocol reserves transport errors for transport
         // problems, and an agent needs to see the message to correct itself.
-        return rpcResult(id, {
+        return ok({
           content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
           structuredContent: output,
           isError: false,
         });
       } catch (e) {
-        return rpcResult(id, {
+        return ok({
           content: [{ type: "text", text: (e as Error).message }],
           isError: true,
         });
       }
     }
 
-    default:
-      return rpcError(id, METHOD_NOT_FOUND, `unknown method "${method}"`);
+    case "resources/list":
+      if (params?.cursor !== undefined) return fail(INVALID_PARAMS, "resources/list has one page; there is no cursor to continue");
+      return ok({ resources: listSkillResources() }, true);
+
+    case "resources/templates/list":
+      return ok({ resourceTemplates: [] }, true);
+
+    case "resources/read": {
+      const uri = uriParam();
+      if (!uri) return fail(INVALID_PARAMS, 'resources/read: missing required argument "uri"');
+      const contents = readSkillResource(uri);
+      if (!contents) return fail(modern ? INVALID_PARAMS : RESOURCE_NOT_FOUND, `no resource with uri "${uri}"`);
+      return ok({ contents: [contents] }, true);
+    }
+
+    case "skills/list":
+      if (params?.cursor !== undefined) return fail(INVALID_PARAMS, "skills/list has one page; there is no cursor to continue");
+      return extension({ skills: listSkills() });
+
+    case "skills/get": {
+      const uri = uriParam();
+      if (!uri) return fail(INVALID_PARAMS, 'skills/get: missing required argument "uri"');
+      const skill = getSkill(uri);
+      if (!skill) return fail(INVALID_PARAMS, `no skill with uri "${uri}"`);
+      return extension({ skill });
+    }
+  }
+
+  // 2026-07-28 answers a method it does not implement with 404, which is how a
+  // client tells this apart from a legacy server's 400.
+  return fail(METHOD_NOT_FOUND, `unknown method "${method}"`, modern ? 404 : 200);
+}
+
+/** One message of a request, classified and answered. */
+async function answer(message: unknown, ctx: ToolContext, headers: Headers, inBatch: boolean): Promise<Reply | null> {
+  const m = message as JsonRpcRequest;
+  if (!m || typeof m !== "object" || typeof m.method !== "string") {
+    return { status: 200, body: rpcError(null, INVALID_REQUEST, "not a JSON-RPC request") };
+  }
+  // Before the headers are read: one set of headers cannot describe several
+  // messages, which is why 2026-07-28 has no batches.
+  if (inBatch && metaVersionOf(m) === MODERN_PROTOCOL_VERSION) {
+    return { status: 200, body: rpcError(m.id, INVALID_REQUEST, "2026-07-28 takes one message per request, never a batch") };
+  }
+  const classified = eraOf(m, headers);
+  if ("refusal" in classified) {
+    const { status, code, message: text, data } = classified.refusal;
+    // A client that speaks the revision but not its headers fails here on every
+    // call; one line per refusal is what tells an operator which client and why.
+    console.warn(`[mcp] refused ${m.method}: ${text}`);
+    return { status, body: rpcError(m.id, code, text, data) };
+  }
+  try {
+    return await dispatch(m, ctx, classified.era);
+  } catch (e) {
+    return { status: 200, body: rpcError(m.id, INTERNAL_ERROR, (e as Error).message) };
   }
 }
 
@@ -191,7 +425,7 @@ async function dispatch(
  * (SPEC §23), and what acted is the credential's own channel: the CLI reads
  * `cli` here too, a connected app `app`, and only a personal token minted for
  * MCP reads `mcp` (ADR 0023). There is no anonymous MCP access: publishing
- * always attributes to a real account.
+ * always attributes to a real account, in either protocol era.
  */
 export async function handleMcp(req: Request, res: Response): Promise<void> {
   // The CORS middleware exposes no response headers, so without this a
@@ -249,31 +483,31 @@ export async function handleMcp(req: Request, res: Response): Promise<void> {
     caller: principal,
     actor: actorFrom(principal, req),
   };
+  const headers = req.headers as Headers;
 
-  const messages: JsonRpcRequest[] = Array.isArray(payload)
-    ? (payload as JsonRpcRequest[])
-    : [payload as JsonRpcRequest];
-
-  const responses: unknown[] = [];
-  for (const message of messages) {
-    if (!message || typeof message !== "object" || typeof message.method !== "string") {
-      responses.push(rpcError(null, INVALID_REQUEST, "not a JSON-RPC request"));
-      continue;
+  if (!Array.isArray(payload)) {
+    const reply = await answer(payload, ctx, headers, false);
+    // A notification produces nothing to say; 202 is the protocol's answer for
+    // "accepted, no response body".
+    if (!reply) {
+      res.status(202).end();
+      return;
     }
-    try {
-      const response = await dispatch(message, ctx);
-      if (response) responses.push(response);
-    } catch (e) {
-      responses.push(rpcError(message.id, INTERNAL_ERROR, (e as Error).message));
-    }
+    res.setHeader("Content-Type", "application/json");
+    res.status(reply.status).json(reply.body);
+    return;
   }
 
-  // A batch of notifications produces nothing to say; 202 is the protocol's
-  // answer for "accepted, no response body".
+  // A batch is 2025-06-18 only, answered in order, every answer inside one 200.
+  const responses: unknown[] = [];
+  for (const message of payload) {
+    const reply = await answer(message, ctx, headers, true);
+    if (reply) responses.push(reply.body);
+  }
   if (responses.length === 0) {
     res.status(202).end();
     return;
   }
   res.setHeader("Content-Type", "application/json");
-  res.status(200).json(Array.isArray(payload) ? responses : responses[0]);
+  res.status(200).json(responses);
 }

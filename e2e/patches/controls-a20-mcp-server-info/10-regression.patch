@@ -1,8 +1,8 @@
 --- a/functions/src/mcp/server.ts
 +++ b/functions/src/mcp/server.ts
-@@ -132,5 +132,5 @@
+@@ -293,5 +293,5 @@ async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Pr
          protocolVersion: PROTOCOL_VERSION,
-         capabilities: { tools: { listChanged: false } },
+         capabilities: LEGACY_CAPABILITIES,
 -        serverInfo: SERVER_INFO,
 +        serverInfo: { ...SERVER_INFO, name: "wrong-server" },
          instructions: INSTRUCTIONS,

@@ -102,13 +102,25 @@ const REQUIRED = {
 test("MCP initialize and schemas pin protocol, required arguments and all thirteen optional keys", async () => {
   const w = world();
   const init = await w.call(request("initialize"));
-  assert.deepEqual({ protocol: init.body.result.protocolVersion, server: init.body.result.serverInfo, capabilities: init.body.result.capabilities }, { protocol: "2025-06-18", server: { name: "bikeshed", version }, capabilities: { tools: { listChanged: false } } });
+  assert.deepEqual({ protocol: init.body.result.protocolVersion, server: init.body.result.serverInfo, capabilities: init.body.result.capabilities }, { protocol: "2025-06-18", server: { name: "bikeshed", version }, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } } });
   const tools = (await w.call(request("tools/list"))).body.result.tools;
   assert.deepEqual(Object.fromEntries(tools.map((t) => [t.name, t.inputSchema.required ?? []])), REQUIRED, "required argument declarations match the public contract");
   for (const name of ["get_document", "update_document", "suggest_edit", "get_comments", "get_changes", "add_comment", "reply_to_comment", "resolve_thread", "reopen_thread", "fork_document", "get_lineage", "revise_suggestion", "withdraw_suggestion"]) {
     const schema = tools.find((t) => t.name === name).inputSchema;
     assert.equal(schema.properties.k?.type, "string", `${name} advertises its key`);
     assert.ok(!schema.required.includes("k"), `${name} does not require the key`);
+  }
+});
+test("MCP 2025-06-18 results carry nothing of 2026-07-28, and initialize never declares the Skills extension", async () => {
+  // Every client connected before 2026 is on this path. It gains `resources`
+  // and the resource methods, and nothing else: no result type, no cache hint,
+  // no `_meta`, and no extension key a 2025-06-18 schema never defined (ADR 0051).
+  const w = world();
+  const init = (await w.call(request("initialize"))).body.result;
+  assert.equal("extensions" in init.capabilities, false, "the extension is declared only in server/discover");
+  for (const [method, params] of [["tools/list", {}], ["tools/call", { name: "get_document", arguments: {} }], ["ping", {}], ["initialize", {}]]) {
+    const result = (await w.call(request(method, params))).body.result;
+    for (const key of ["resultType", "ttlMs", "cacheScope", "_meta"]) assert.equal(key in result, false, `${method} grew ${key}`);
   }
 });
 test("MCP empty arguments remain explicit tool refusals", async () => {

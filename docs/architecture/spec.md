@@ -698,7 +698,7 @@ functions/src/
   endpoints/runtime.ts     global options, the option sets, db, bucket, now, refusal
   endpoints/{session,content,sharing,editing,workspace,design,template,reading,verification,account,discovery,triggers,agents}.ts
   config.ts                bucket, region, limits, secrets
-  generated/policy.ts      GENERATED
+  generated/{policy,skills}.ts  GENERATED
   lib/{address,auth,acl,access,management,trash,expire,purge,purgecode,audience,events,changefeed,folders,hash,bundle,presence,actor,publicdoc,linkgrant,reach,teams,tokens}.ts
   lib/{head,html,htmltext,http,health,marking,thumbs,shell,embed,sitemap,scriptlock,transaction-receipts,mcp-transport,files,medialink,staging,zipstream}.ts
   lib/{versions,latest,publish,draft,causal,storage,blobs,writeAuthority,review,fork,rename,suggestions,accept,apply,quote,threads}.ts
@@ -709,13 +709,14 @@ functions/src/
   lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,effects,graphics,specimen,facets,compile,preview,preview-scenes,previews,sourcefile,bundle,apply,restyle}.ts
   email/{send,notify}.ts
   email/templates/*.tsx
-  mcp/{server,tools,management}.ts
+  mcp/{server,tools,management,skills}.ts
   mcp/tools/{shared,documents,suggestions,folders,feedback}.ts
   oauth/{routes,metadata,clients,redirect,fetch,consent,grants,token,assertion,managed}.ts
 ```
 
 - `endpoints/*.ts` — the handlers, one module per area, each the glue between a request and `lib/`; `index.ts` only re-exports them, so its export names stay the deployed function names. `endpoints/runtime.ts` calls `setGlobalOptions` and holds `MAILING`, `PLAIN`, `WARM` and `MINTING` (a 300 s timeout, for `createDoc` and `downloadBundle`, whose work on large media may outlast Hosting's 60 s), and every module defines its functions with an option set from there, so the global options are in force before any function is defined: `onRequest` reads them at the call, not at deploy, and `functions/test/wiring.test.js` pins it.
 - `mcp/tools.ts` — the tool table in the order `tools/list` gives it: `MANAGEMENT_TOOLS`, then the four arrays under `mcp/tools/`, each tool's definition moved there as it was. `mcp/tools/shared.ts` holds the limits, `ToolContext` and `ToolDefinition`, and the reads several tools make alike; `mcp/tools.ts` re-exports what it always exported, so its importers are unchanged.
+- `mcp/server.ts` — both protocol revisions on one endpoint (§19), chosen per request; `mcp/skills.ts` the skills it serves as resources, stamped and hashed from `generated/skills.ts`, which `tools/build-agents.mjs` writes.
 - `lib/auth.ts` — the §1 gate over a decoded token, an ID token, a session cookie, or a personal access token.
 - `lib/acl.ts` — `readBasis`, `canRead`, `isDocEditor`, `canEdit`, `canManageSharing`, and the folder equivalents. **`acl.ts canRead()` MUST mirror `firestore.rules` `canRead()`** for a caller with an account; they are tested on both sides. `tokenMatches` is the only place a link token is compared, and a wiring test holds it there; `keyMatchesHash` is the only place a folder's key is, against the hash its `reach` stores. `readAccess` adds a folder's reach to `readBasis`, for read paths only (§17). `isFrozen` is expired or in the Trash, the one question every read and write path asks (`frozenForReader` for reads, which leaves the owner in; `frozenWrite` for the 409 a write answers, which names the Trash before the expiry), and `isTrashed` is what the rules mirror as `isTrashed(d)` (§4 "The Trash"). `isPurged` is a tombstone, which no path may write to merely because it exists (§4 "Deleted forever").
 - `lib/trash.ts` — moving a document or a folder to the Trash and back: who may, the batch a folder shares with everything it takes, and where Restore puts each item (§4 "The Trash").
@@ -1477,7 +1478,7 @@ Before changing feedback, read the latest version and its feedback, then pass th
 
 ### MCP — thirty-eight tools
 
-`POST /mcp`, streamable HTTP, one Cloud Function, one rewrite.
+`POST /mcp`, streamable HTTP, one Cloud Function, one rewrite, two protocol revisions (below).
 
 | Tool | Purpose |
 |---|---|
@@ -1523,6 +1524,26 @@ Before changing feedback, read the latest version and its feedback, then pass th
 `list_versions`, `get_document`, `fork_document`, `get_lineage`, `update_document`, `suggest_edit`, `revise_suggestion`, `withdraw_suggestion`, `get_comments`, `get_changes`, `add_comment`, `reply_to_comment`, `resolve_thread` and `reopen_thread` take an optional `k`: an unlisted document's key, for a caller who is not a member and whose account holds no link grant. Without it such a document answers exactly as an id that does not exist (§17). The four that only read — `list_versions`, `get_document`, `fork_document` and `get_lineage` — also take a shared folder's key, which opens what is beneath the folder to read and nothing else; `get_document` then says `viaFolder: true` with every `can…` false, and every other tool refuses that key in words rather than as an absent id. The CLI accepts the link itself wherever it takes an id, because the link is the only place a person holds the key.
 
 `fork_document` and `get_lineage` use the same optional key as their read proof (§21). `revise_suggestion` and `withdraw_suggestion` also take `k` to read the document; the suggestion must still be the caller's own, pending, and on the current version (§22). A key never substitutes for membership on `accept_suggestion`, `reject_suggestion`, `commit_draft`, `rename_document` or `move_document`.
+
+### Two protocol revisions on one endpoint
+
+`/mcp` answers MCP 2025-06-18 and 2026-07-28, chosen per request, never per connection (ADR 0051). A request whose `params._meta["io.modelcontextprotocol/protocolVersion"]` names 2026-07-28 is answered by that revision; one that names no revision, and every `initialize`, by 2025-06-18, exactly as before. There is no session to remember either way: every request carries its own credential, and every request in either revision needs one.
+
+| | 2025-06-18 | 2026-07-28 |
+|---|---|---|
+| Discovery | `initialize`, then `notifications/initialized`; `ping` | `server/discover`, optional, any time |
+| Capabilities | `tools`, `resources` | `tools`, `resources`, and `extensions` naming `io.modelcontextprotocol/skills` |
+| Methods | `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`, `resources/read`, `skills/list`, `skills/get` | the same |
+| Batches | answered in order, inside one 200 | refused per message, `-32600` |
+| Headers | `MCP-Protocol-Version` read only to spot a modern header without modern `_meta` | `MCP-Protocol-Version` equal to `_meta`'s; `Mcp-Method` equal to the method; `Mcp-Name` equal to the tool or the URI on `tools/call` and `resources/read`; otherwise 400, `-32020` |
+| Results | as they always were | `resultType: "complete"` and `_meta["io.modelcontextprotocol/serverInfo"]` on every one; `ttlMs: 300000` and `cacheScope: "public"` on `server/discover`, the three lists, `resources/read`, `skills/list` and `skills/get` |
+| Unknown method | 200, `-32601` | 404, `-32601` |
+| Unknown tool | `-32601` | `-32602` |
+| Resource not found | `-32002` | `-32602` |
+
+A `_meta` naming any other revision is 400, `-32022`, with `data: {supported, requested}`. `server/discover` lists both revisions, newest first. Every refusal carries `Cache-Control: private, no-store`, like every other answer of this function.
+
+Everything cacheable is the same for every caller, so it is public for five minutes, as `/skills/` is. The extension is declared only to a 2026-07-28 client, because its specification declares support in `server/discover` and nowhere else, and that is where a host that loads skills looks; `initialize` gains only `resources`. The supported revisions are one constant: taking 2026-07-28 out of it refuses every modern request with `-32022` naming 2025-06-18 alone, which a client following the specification retries on.
 
 ### Watching a document: `get_changes`
 
@@ -1639,11 +1660,15 @@ In the repo they name `https://bikeshed.now`, so anything reading them directly 
 
 `.claude-plugin/marketplace.json` makes the repository a Claude plugin marketplace listing `claude-plugin/` as its one plugin, for the deployment at `https://bikeshed.now` only, because a catalogue in one repository can name one address. It sets no `version`, so a commit decides what is new. A push reaches anyone syncing it ahead of CI. Anyone browsing the catalogue sees its entry's description and homepage over the manifest's, so the warning to someone running their own deployment lives there.
 
+`/mcp` serves the same skills under the MCP Skills extension (SEP-2640), for a host that loads skills from the servers it connects to, as Claude Code does from 2.1.331 over 2026-07-28. Each file is a resource at `skill://<name>/<path>`: `skill://bs-design/SKILL.md`, `skill://bs-design/references/design-rules.md`. `skills/list` gives each skill's frontmatter and every one of its files with its `sha256:` digest and size in bytes; `skills/get` gives one by its SKILL.md's URI, and an unknown one is `-32602`; `resources/read` returns a file's text as `text/markdown`; `resources/list` lists every file, so a host without the extension can still read them. There is one page, and a cursor is `-32602`. No directory is read with `resources/directory/read`: the full list is already in every entry.
+
+Cloud Functions uploads `functions/` alone, so `tools/build-agents.mjs` also writes `functions/src/generated/skills.ts`, each file exactly as `app/public/skills/` holds it, with the frontmatter parsed at build time; `check:agents` byte-compares it with the rest. The function stamps the placeholder with its own `publicOrigin()`, so a skill read over MCP names the address the tools return, and its bytes and digest are those `GET /skills/` serves from a deployment whose two origins agree. A host checks every file it reads against its digest and size and the frontmatter against a YAML parse of the file, so `functions/test/mcp-skills.test.js` checks the same three, the last with a real parser.
+
 Kept true by `functions/test/skills.test.js` rather than by intention. Every `bikeshed …` command and every MCP tool name a skill or the guide mentions must exist, **and** every tool and command that exists must be named in the guide — the second direction being the one that catches a capability nobody is told about. Every `bs-…` a document mentions must be a skill that exists, and no document may call a skill anything else. A skill naming an absent command is worse than no skill: an agent believes it.
 
 ### Not built
 
-Scopes on any credential (§23) · service accounts · webhooks · a REST API distinct from these endpoints · SDKs in other languages · rate limiting beyond CDN caching · document deletion, team administration or script trust through the agent surface.
+Scopes on any credential (§23) · service accounts · webhooks · a REST API distinct from these endpoints · SDKs in other languages · rate limiting beyond CDN caching · document deletion, team administration or script trust through the agent surface · server-sent events, `subscriptions/listen`, prompts, sampling, logging or multi-round-trip requests over MCP · `resources/directory/read`.
 
 ---
 

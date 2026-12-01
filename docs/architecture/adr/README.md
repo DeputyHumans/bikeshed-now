@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Forty-one decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Fifty decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -57,6 +57,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0048](0048-a-documents-address-can-change-its-id-cannot.md) | A document's address can change; its id cannot | Accepted |
 | [0049](0049-a-templates-two-parts-are-tagged.md) | A template's two parts are tagged | Accepted |
 | [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted |
+| [0051](0051-mcp-answers-both-revisions-and-serves-its-skills.md) | MCP answers both revisions, and serves its skills | Accepted |
 
 ## Format
 

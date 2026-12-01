@@ -1,9 +1,9 @@
 --- a/functions/src/mcp/server.ts
 +++ b/functions/src/mcp/server.ts
-@@ -187,5 +187,5 @@
-
-     default:
--      return rpcError(id, METHOD_NOT_FOUND, `unknown method "${method}"`);
-+      return rpcError(id, INVALID_REQUEST, `unknown method "${method}"`);
-   }
+@@ -390,5 +390,5 @@ async function dispatch(message: JsonRpcRequest, ctx: ToolContext, era: Era): Pr
+   // 2026-07-28 answers a method it does not implement with 404, which is how a
+   // client tells this apart from a legacy server's 400.
+-  return fail(METHOD_NOT_FOUND, `unknown method "${method}"`, modern ? 404 : 200);
++  return fail(INVALID_REQUEST, `unknown method "${method}"`, modern ? 404 : 200);
  }
+ 

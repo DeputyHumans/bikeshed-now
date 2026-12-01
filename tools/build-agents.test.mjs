@@ -73,3 +73,22 @@ test("the address the skills name is the one the account screen offers the marke
   const account = readFileSync(join(ROOT, "app", "src", "pages", "Account.tsx"), "utf8");
   assert.ok(account.includes(`const HOSTED_ORIGIN = "${HOSTED_ORIGIN}";`), `Account.tsx does not compare with ${HOSTED_ORIGIN}`);
 });
+
+test("the function's copy of the skills is the deployment's, file for file", async () => {
+  // /mcp cannot read app/public at runtime, so it carries its own copy; a skill
+  // that changes here and not there would be served two ways at one address.
+  const { SKILL_MODULE, skillModule } = await import("./build-agents.mjs");
+  const skills = readSkills();
+  const committed = readFileSync(join(ROOT, SKILL_MODULE), "utf8");
+  assert.equal(committed, skillModule(skills), `${SKILL_MODULE} is stale: run npm run build:agents`);
+  const files = [...committed.matchAll(/"path": "([^"]+)",\n\s+"text": ("(?:[^"\\]|\\.)*")/g)].map((m) => [m[1], JSON.parse(m[2])]);
+  assert.equal(files.length, skills.reduce((n, s) => n + 1 + s.references.length, 0), "one entry per served file");
+  let i = 0;
+  for (const s of skills) {
+    for (const rel of ["SKILL.md", ...s.references.map((r) => r.rel)]) {
+      const [path, text] = files[i++];
+      assert.equal(path, rel);
+      assert.equal(text, readFileSync(join(SERVED, s.name, rel), "utf8"), `${s.name}/${rel} differs from app/public/skills`);
+    }
+  }
+});

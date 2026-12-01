@@ -1,9 +1,9 @@
 --- a/functions/src/mcp/server.ts
 +++ b/functions/src/mcp/server.ts
-@@ -282,5 +282,5 @@
-   // answer for "accepted, no response body".
-   if (responses.length === 0) {
--    res.status(202).end();
-+    res.status(200).json({});
-     return;
-   }
+@@ -491,5 +491,5 @@ export async function handleMcp(req: Request, res: Response): Promise<void> {
+     // "accepted, no response body".
+     if (!reply) {
+-      res.status(202).end();
++      res.status(200).json({});
+       return;
+     }

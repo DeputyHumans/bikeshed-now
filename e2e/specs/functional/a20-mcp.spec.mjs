@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// A20 MCP: the thirty-eight tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers and the link key (SPEC §19).
+// A20 MCP: the thirty-eight tools each succeeding and refused, JSON-RPC errors, the 401 challenge, client headers, the link key, 2026-07-28 and the skills (SPEC §19).
 
 /**
- * Catalogue A20.1–A20.6. The CLI's A20.7 is another unit's.
+ * Catalogue A20.1–A20.6, A20.8–A20.9. The CLI's A20.7 is another unit's.
  *
  *   A20.1          tools/list is SPEC §19's thirty-eight, and initialize says so
  *   A20.2.<tool>   one case per tool: what it does when it works, and each
@@ -25,6 +25,9 @@
  *   A20.6          `k` opens an unlisted document on the nine tools SPEC §19
  *                  names; A20.6.extra the four more that take it, and the
  *                  five that never do
+ *   A20.8          2026-07-28 on the same /mcp: server/discover, results,
+ *                  the header, revision and method refusals
+ *   A20.9          the skills over /mcp, each file the one /skills/ serves
  *
  * Every account is cast with comment email off, so no case sends mail but the
  * invitations share() sends locally (on production share() is the operator
@@ -34,7 +37,7 @@
 
 import assert from "node:assert/strict";
 import { after } from "node:test";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { answered, currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, rand4, runTag } from "../../lib/accounts.mjs";
 import { mintToken, openSession, revokeToken } from "../../lib/session.mjs";
@@ -379,7 +382,7 @@ scenario("A20.1 tools/list names exactly SPEC §19's thirty-eight tools, each de
   assert.equal(s.protocolVersion, "2025-06-18", "negotiated protocol");
   assert.deepEqual(s.serverInfo, { name: "bikeshed", version: target.expectVersion }, "serverInfo is the tree's (SPEC §19)");
   const init = await o.mcp.rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "a20", version: "1" } });
-  assert.deepEqual(init.result.capabilities, { tools: { listChanged: false } }, "capabilities");
+  assert.deepEqual(init.result.capabilities, { tools: { listChanged: false }, resources: { listChanged: false } }, "capabilities");
   assert.ok(typeof init.result.instructions === "string" && init.result.instructions.length > 0 && init.result.instructions.length <= 2048, `instructions within Claude Code's 2 KB: ${init.result.instructions?.length}`);
 
   const tools = await o.mcp.listTools();
@@ -1510,4 +1513,92 @@ scenario("A20.6.extra fork_document, get_lineage, revise_suggestion and withdraw
   assert.deepEqual({ title: g?.title, version: g?.currentVersion, folder: g?.folderId ?? null, draft: g?.draft ?? null }, { title: d.title, version: "v1", folder: null, draft: null }, "nothing a refused call could change changed");
   assert.equal((await threadOf(o, d.id, sid2))?.suggestion?.state, "pending", "the second suggestion is still pending");
   await makePrivateAgain(ctx, o, d.id);
+});
+
+// --- A20.8 ---------------------------------------------------------------------------------
+
+/** SPEC §19 "Skills": the five, one per job. */
+const SPEC_SKILLS = Object.freeze(["bs-comment", "bs-design", "bs-folder", "bs-publish", "bs-share"]);
+const MODERN_CAPABILITIES = Object.freeze({ tools: { listChanged: false }, resources: { listChanged: false }, extensions: { "io.modelcontextprotocol/skills": {} } });
+
+scenario("A20.8 the same /mcp answers 2026-07-28 per request: server/discover names both revisions and the Skills extension, tools list and run with every result complete, and headers that disagree, an unknown revision and an unknown method are refused 400/400/404, never cached", {
+  tiers: BOTH,
+  inconclusiveOnStackTimeout: true,
+  timeoutMs: 240_000,
+}, async (ctx) => {
+  const [o] = await crew(ctx, ["owner"]);
+  const serverInfo = { "io.modelcontextprotocol/serverInfo": { name: "bikeshed", version: target.expectVersion } };
+
+  ctx.step("server/discover: both revisions, the extension, the instructions, public for five minutes");
+  const discover = await o.mcp.modern("server/discover");
+  assert.deepEqual(discover.supportedVersions, ["2026-07-28", "2025-06-18"], "supported revisions");
+  assert.deepEqual(discover.capabilities, MODERN_CAPABILITIES, "capabilities");
+  assert.equal(discover.instructions, o.mcp.state.instructions, "the instructions initialize gives");
+  assert.deepEqual({ resultType: discover.resultType, ttlMs: discover.ttlMs, cacheScope: discover.cacheScope, meta: discover._meta }, { resultType: "complete", ttlMs: 300000, cacheScope: "public", meta: serverInfo }, "a cacheable modern result");
+
+  ctx.step("tools/list and a real tools/call on the modern path");
+  const tools = await o.mcp.modern("tools/list");
+  assert.deepEqual(tools.tools.map((t) => t.name), (await o.mcp.listTools()).map((t) => t.name), "the same tools, in the same order, as 2025-06-18");
+  const listed = await o.mcp.modern("tools/call", { name: "list_documents", arguments: { limit: 1 } });
+  assert.deepEqual({ resultType: listed.resultType, isError: listed.isError, meta: listed._meta, cached: "ttlMs" in listed }, { resultType: "complete", isError: false, meta: serverInfo, cached: false }, `list_documents: ${listed.content?.[0]?.text?.slice(0, 200)}`);
+
+  ctx.step("refusals: a missing Mcp-Method, an Mcp-Name that names another tool, an unknown revision, an unknown method");
+  const refusals = [
+    ["no Mcp-Method", ["tools/list", {}, { headers: { "mcp-method": undefined } }], 400, -32020],
+    ["Mcp-Name names another tool", ["tools/call", { name: "list_documents", arguments: {} }, { headers: { "mcp-name": "trash_document" } }], 400, -32020],
+    ["revision 1900-01-01", ["tools/list", {}, { headers: { "mcp-protocol-version": "1900-01-01" }, meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } }], 400, -32022],
+    ["unknown method", ["absent/method", {}, {}], 404, -32601],
+  ];
+  for (const [label, args, status, code] of refusals) {
+    const out = await o.mcp.modernRaw(...args);
+    answered(out.res.response, `POST /mcp, 2026-07-28, ${label}`);
+    assert.deepEqual({ status: out.status, code: out.message?.error?.code }, { status, code }, label);
+    assert.equal(out.res.headers.get("cache-control"), "private, no-store", `${label}: never cached`);
+  }
+  const unsupported = await o.mcp.modernRaw("tools/list", {}, { headers: { "mcp-protocol-version": "1900-01-01" }, meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
+  assert.deepEqual(unsupported.message.error.data, { supported: ["2026-07-28", "2025-06-18"], requested: "1900-01-01" }, "the refusal names what is supported");
+
+  ctx.step("2025-06-18 is unchanged beside it: no extension in initialize");
+  const init = await o.mcp.rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "a20", version: "1" } });
+  assert.equal("extensions" in init.result.capabilities, false, "initialize declares no extension");
+});
+
+// --- A20.9 ---------------------------------------------------------------------------------
+
+scenario("A20.9 skills over /mcp: skills/list names SPEC §19's five skills, each with every file it has; each file read with resources/read has the listed digest and size and is byte for byte what GET /skills/ serves on the same deployment; skills/get gives the listed entry; resources/list is every file", {
+  tiers: BOTH,
+  inconclusiveOnStackTimeout: true,
+  timeoutMs: 240_000,
+}, async (ctx) => {
+  const [o] = await crew(ctx, ["owner"]);
+  const http = ctx.http({ actor: "anonymous", cutoffError: true });
+  const sha256 = (buffer) => `sha256:${createHash("sha256").update(buffer).digest("hex")}`;
+
+  const { skills, resultType, ttlMs, cacheScope } = await o.mcp.modern("skills/list");
+  assert.deepEqual({ resultType, ttlMs, cacheScope }, { resultType: "complete", ttlMs: 300000, cacheScope: "public" });
+  assert.deepEqual(skills.map((s) => s.frontmatter.name).sort(), [...SPEC_SKILLS], "SPEC §19's five skills");
+  const files = [];
+  for (const skill of skills) {
+    const name = skill.frontmatter.name;
+    assert.equal(skill.uri, `skill://${name}/SKILL.md`, `${name}: the entry's uri`);
+    assert.equal(skill.resources[0]?.uri, skill.uri, `${name}: SKILL.md is listed first`);
+    assert.deepEqual((await o.mcp.modern("skills/get", { uri: skill.uri })).skill, skill, `${name}: skills/get gives the listed entry`);
+    for (const file of skill.resources) {
+      ctx.step(`${file.uri}`);
+      const read = await o.mcp.modern("resources/read", { uri: file.uri });
+      const text = read.contents[0].text;
+      const bytes = Buffer.from(text, "utf8");
+      assert.deepEqual({ digest: sha256(bytes), size: bytes.length }, { digest: file.digest, size: file.size }, `${file.uri}: a host verifying it would refuse it`);
+      const hosted = await http.get(`/skills/${file.uri.slice("skill://".length)}`);
+      assert.equal(hosted.status, 200, `GET /skills/ for ${file.uri}`);
+      assert.ok(hosted.buffer.equals(bytes), `${file.uri} is not what /skills/ serves here (${bytes.length} vs ${hosted.buffer.length} bytes)`);
+      assert.equal(text.includes("<deployment>"), false, `${file.uri}: no placeholder survives`);
+      files.push(file.uri);
+    }
+  }
+  assert.ok(files.includes("skill://bs-design/references/design-rules.md"), "bs-design's reference is listed");
+  const { resources } = await o.mcp.modern("resources/list");
+  assert.deepEqual(resources.map((r) => r.uri), files, "resources/list is every skill file");
+  const legacy = await o.mcp.rpc("resources/read", { uri: skills[0].uri });
+  assert.equal(legacy.result.contents[0].text.length > 0, true, "2025-06-18 reads the same files");
 });

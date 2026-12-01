@@ -1,0 +1,13 @@
+{
+  "oracle": "A20.9 skills over /mcp: skills/list names SPEC §19's five skills, each with every file it has; each file read with resources/read has the listed digest and size and is byte for byte what GET /skills/ serves on the same deployment; skills/get gives the listed entry; resources/list is every file",
+  "what": "references left out",
+  "target": {
+    "spec": "e2e/specs/functional/a20-mcp.spec.mjs",
+    "case": "A20.9 skills over /mcp: skills/list names SPEC §19's five skills, each with every file it has; each file read with resources/read has the listed digest and size and is byte for byte what GET /skills/ serves on the same deployment; skills/get gives the listed entry; resources/list is every file",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "bs-design's reference is listed"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "oracle": "A20.8 the same /mcp answers 2026-07-28 per request: server/discover names both revisions and the Skills extension, tools list and run with every result complete, and headers that disagree, an unknown revision and an unknown method are refused 400/400/404, never cached",
+  "what": "an unknown modern method answers 200",
+  "target": {
+    "spec": "e2e/specs/functional/a20-mcp.spec.mjs",
+    "case": "A20.8 the same /mcp answers 2026-07-28 per request: server/discover names both revisions and the Skills extension, tools list and run with every result complete, and headers that disagree, an unknown revision and an unknown method are refused 400/400/404, never cached",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "unknown method"
+  }
+}

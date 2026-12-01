@@ -39,6 +39,8 @@ Deliberately not implemented: server-sent events (no tool here streams), session
 
 **2026-10-09** — twenty-three, with `get_changes`. Its `since` cursor is an argument, not a session: every request still carries its own credential and stands alone. The server keeps the last cursor each credential was given per document, so a client that forgets can ask for `"last"`. That is a bookmark in Firestore, not protocol state, so the reversal condition on sessions has not moved (ADR 0016).
 
+**2026-12-01** — thirty-eight tools, and a second revision on the same endpoint (ADR 0051): 2026-07-28 beside 2025-06-18, chosen per request, with the resources and the Skills extension. 2026-07-28 removed sessions and sampling and keeps the revision in each request, which is what this server already did, so the reversal conditions below have not moved. It is still one file and no dependency.
+
 ## What would change this
 
 Two things, either one sufficient. If the SDK drops the `zod` peer or ships a server-only entry point without it, the argument disappears and adopting it is the better default. If this endpoint ever needs streaming, sessions or sampling, the hand-written surface stops being small and the SDK's cost becomes worth paying.

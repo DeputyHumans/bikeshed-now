@@ -10,6 +10,8 @@ This deployment is `https://<deployment>` — the origin you fetched this from. 
 
 **1. Install the skills.** They are public files, need no token, and are the long form of everything below — one per job, loaded for the job that needs it.
 
+If your harness loads skills from the MCP servers it connects to, as Claude Code does from 2.1.331, there is nothing to install: once you are connected, `/mcp` serves them, and they show as `<server>:bs-publish` and so on. Installing them as well would give you each one twice.
+
 ```bash
 npx -y bikeshed-now skills install .claude/skills --origin https://<deployment>
 ```
@@ -272,6 +274,8 @@ bikeshed skills install .claude/skills       # write them where an agent reads
 They are also plain files: `/skills/index.json` lists them, and each one is at `/skills/<name>/SKILL.md`. Fetch them directly if your harness reads skills from somewhere else, or paste one into an `AGENTS.md`. The index's `plugin` names `/skills/bikeshed-plugin.zip`, which is what a person uploads in Claude's own apps under Customize > Plugins > Add > Upload plugin. Each entry also names an `archive`, `/skills/<name>.zip`, for a plan without plugins, uploaded under Customize > Skills.
 
 Each deployment serves its own copy, so what you install describes the deployment you are actually talking to rather than the newest one that exists.
+
+`/mcp` serves the same files under the MCP Skills extension, each at `skill://<name>/<path>`, with its digest: `skills/list` and `skills/get` for a host that loads skills from a server, over MCP 2026-07-28, and `resources/read` for any client.
 
 ## The loop, worked through
 

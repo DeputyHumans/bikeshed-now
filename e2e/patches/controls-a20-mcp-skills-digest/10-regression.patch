@@ -1,0 +1,9 @@
+--- a/functions/src/mcp/skills.ts
++++ b/functions/src/mcp/skills.ts
+@@ -80,5 +80,5 @@ function build(origin: string): Catalogue {
+       const text = stampSkill(file.text, origin);
+       const bytes = Buffer.from(text, "utf8");
+-      const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
++      const digest = `sha256:${createHash("sha256").update(Buffer.from(file.text, "utf8")).digest("hex")}`;
+       files.push({ uri, digest, size: bytes.length });
+       texts.set(uri, text);

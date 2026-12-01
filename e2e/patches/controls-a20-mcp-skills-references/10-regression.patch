@@ -1,0 +1,9 @@
+--- a/functions/src/mcp/skills.ts
++++ b/functions/src/mcp/skills.ts
+@@ -76,5 +76,5 @@ function build(origin: string): Catalogue {
+   for (const skill of SKILLS) {
+     const files: SkillFile[] = [];
+-    for (const file of skill.files) {
++    for (const file of skill.files.slice(0, 1)) {
+       const uri = skillUri(skill.name, file.path);
+       const text = stampSkill(file.text, origin);

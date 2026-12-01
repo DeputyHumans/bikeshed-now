@@ -31,7 +31,7 @@ The bucket is private and has public access prevented. **One function decides ev
 - **Identical bytes mint no version.** A version's file list is hashed (SPEC §9.1), so publishing is safe in a loop, in CI, and in front of an agent that cannot remember what it already did. Each file is stored once per document, so changing one file writes one object and reads none of the rest ([ADR 0036](docs/architecture/adr/0036-a-version-lists-its-files-each-stored-once.md)).
 - **An agent's channel is derived from the credential, not claimed.** Everything an agent does is stamped with it, so a reviewer can always tell which feedback came from a person. Agent reads are counted separately so they do not distort anybody's statistics.
 - **Large media never pass through a function.** A picture, film or recording up to 200 MB goes straight to Storage through a session `POST /media` opens on an object of the uploader's own, and the publish that names it checks and hashes it before the version holds it. Over 25 MB, a version downloads by a link to a zip built once ([ADR 0038](docs/architecture/adr/0038-large-media-go-straight-to-storage.md)).
-- **Agents come in three ways:** the deployment's `/mcp` address (SPEC §19), the `bikeshed` terminal client, which signs in through the browser, and personal access tokens for scripts. The five skills a deployment serves live in `claude-plugin/skills/`.
+- **Agents come in three ways:** the deployment's `/mcp` address (SPEC §19), the `bikeshed` terminal client, which signs in through the browser, and personal access tokens for scripts. The five skills a deployment serves live in `claude-plugin/skills/`; `/mcp` hands them to a host that loads skills from a server, over MCP 2026-07-28, which it answers beside 2025-06-18 ([ADR 0051](docs/architecture/adr/0051-mcp-answers-both-revisions-and-serves-its-skills.md)).
 
 ## Before you say it works
 
@@ -69,7 +69,7 @@ This has happened repeatedly here, so assume it until disproven.
 
 ## Five things most likely to bite
 
-**1. Four files are generated. Do not edit them.** `firestore.rules`, `database.rules.json`, `functions/src/generated/policy.ts`, `app/src/generated/policy.ts` come from `config/access-policy.json` via `config/policy.mjs`. Edit the source or `config/templates/`, then `npm run build:policy`. `check:policy` byte-compares and runs as `pretest`.
+**1. Four files are generated. Do not edit them.** `firestore.rules`, `database.rules.json`, `functions/src/generated/policy.ts`, `app/src/generated/policy.ts` come from `config/access-policy.json` via `config/policy.mjs`. Edit the source or `config/templates/`, then `npm run build:policy`. `check:policy` byte-compares and runs as `pretest`. The skills' copies are generated too, by `npm run build:agents` from `claude-plugin/skills/`: `app/public/skills/` and `functions/src/generated/skills.ts`, the one `/mcp` serves. Edit the skill, never a copy; `check:agents` byte-compares them.
 
 **2. Four module pairs are duplicated on purpose.** `hash`, `membership`, `policy`, `transaction-receipts` exist in ESM (`scripts/`) and CommonJS (`functions/`) because the runtimes differ. Parity tests hold them together, and the hash pair is pinned by a **shared golden vector** — never by comparing the two implementations, which lets them drift together. Change one, change both.
 

@@ -1,0 +1,9 @@
+--- a/functions/src/mcp/server.ts
++++ b/functions/src/mcp/server.ts
+@@ -241,5 +241,5 @@ export function eraOf(
+   }
+   const method = headerOf(headers, "mcp-method");
+-  if (method !== message.method) {
++  if (method !== undefined && method !== message.method) {
+     return refuse(
+       HEADER_MISMATCH,

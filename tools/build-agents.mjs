@@ -4,8 +4,8 @@
 
 /**
  * Usage:
- *   node tools/build-agents.mjs          write both generated files
- *   node tools/build-agents.mjs --check  verify both, exit 1 on drift
+ *   node tools/build-agents.mjs          write every generated file
+ *   node tools/build-agents.mjs --check  verify them, exit 1 on drift
  *
  * There are two audiences, and conflating them is how an agent ends up reading
  * the wrong instructions confidently:
@@ -13,6 +13,7 @@
  *   CLAUDE.md          → AGENTS.md            for an agent CHANGING THIS SOURCE
  *   docs/agents/agent-guide.md → app/public/llms.txt for an agent USING A DEPLOYMENT
  *   claude-plugin/skills/ → app/public/skills/  the long form of the second
+ *   claude-plugin/skills/ → functions/src/generated/skills.ts  the same, for /mcp
  *
  * `AGENTS.md` is the cross-tool convention, so it must exist and must say the
  * same thing as `CLAUDE.md` rather than a stale paraphrase of it. `/llms.txt`
@@ -161,6 +162,58 @@ function skillIndex(skills) {
 }
 
 /**
+ * The skills as `/mcp` serves them (SPEC §19, ADR 0051).
+ *
+ * Cloud Functions uploads `functions/` and nothing beside it, so the function
+ * cannot read `claude-plugin/` or `app/public/` at runtime: it gets its own
+ * copy here, as `functions/src/generated/policy.ts` does for the identity
+ * gate. Each file's text is the `app/public/skills` copy byte for byte, the
+ * placeholder still in it; the function stamps it with its own origin, which
+ * is what makes the digests it publishes match what a reader of `/skills/`
+ * downloads from the same deployment.
+ *
+ * The frontmatter is the line parse above, written out so the function never
+ * parses YAML. A host does parse it, and compares field by field, so
+ * `functions/test/mcp-skills.test.js` holds this object to a real YAML parse
+ * of every SKILL.md.
+ */
+export const SKILL_MODULE = "functions/src/generated/skills.ts";
+
+export function skillModule(skills) {
+  const entries = skills.map((s) => ({
+    name: s.name,
+    frontmatter: frontmatter(s.text) ?? {},
+    files: [
+      { path: "SKILL.md", text: servedSkill(s.text) },
+      ...s.references.map((r) => ({ path: r.rel, text: servedSkill(r.text) })),
+    ],
+  }));
+  return [
+    "// SPDX-License-Identifier: Apache-2.0",
+    "// GENERATED — DO NOT EDIT.",
+    "// Written by tools/build-agents.mjs from claude-plugin/skills/.",
+    "// Edit a skill and run `npm run build:agents`; CI byte-compares this file.",
+    "// The skills /mcp serves, each file as app/public/skills holds it (SPEC §19).",
+    "",
+    "export interface GeneratedSkillFile {",
+    "  /** Relative to the skill's root: `SKILL.md` or `references/<file>.md`. */",
+    "  readonly path: string;",
+    "  /** The served text, still naming `https://<deployment>`. */",
+    "  readonly text: string;",
+    "}",
+    "",
+    "export interface GeneratedSkill {",
+    "  readonly name: string;",
+    "  readonly frontmatter: Readonly<Record<string, string>>;",
+    "  readonly files: readonly GeneratedSkillFile[];",
+    "}",
+    "",
+    `export const SKILLS: readonly GeneratedSkill[] = ${JSON.stringify(entries, null, 2)};`,
+    "",
+  ].join("\n");
+}
+
+/**
  * Everything below runs only when this file is a COMMAND.
  *
  * `functions/test/skills.test.js` imports `readSkills` to check the skills
@@ -218,6 +271,26 @@ function run() {
     if (current !== expected) {
       console.error(`app/public/skills/${rel} does not match claude-plugin/skills/${rel}.`);
       drifted += 1;
+    }
+  }
+
+  {
+    const target = join(ROOT, SKILL_MODULE);
+    const expected = skillModule(skills);
+    if (!check) {
+      writeFileSync(target, expected);
+      console.log(`wrote ${SKILL_MODULE}`);
+    } else {
+      let current = null;
+      try {
+        current = readFileSync(target, "utf8");
+      } catch {
+        /* missing counts as drift */
+      }
+      if (current !== expected) {
+        console.error(`${SKILL_MODULE} does not match claude-plugin/skills/.`);
+        drifted += 1;
+      }
     }
   }
 

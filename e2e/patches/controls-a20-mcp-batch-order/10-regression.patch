@@ -1,9 +1,8 @@
 --- a/functions/src/mcp/server.ts
 +++ b/functions/src/mcp/server.ts
-@@ -286,4 +286,4 @@
+@@ -510,4 +510,4 @@ export async function handleMcp(req: Request, res: Response): Promise<void> {
    }
    res.setHeader("Content-Type", "application/json");
--  res.status(200).json(Array.isArray(payload) ? responses : responses[0]);
--}
-+  res.status(200).json(Array.isArray(payload) ? responses.reverse() : responses[0]);
-+}
+-  res.status(200).json(responses);
++  res.status(200).json(responses.reverse());
+ }

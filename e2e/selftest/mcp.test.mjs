@@ -101,3 +101,23 @@ test("mcpClient: a batch answers each request; notifications alone get 202; raw 
   assert.match(r.headers.get("www-authenticate"), /invalid_token/);
   await assert.rejects(anon.listTools(), (e) => e.code === "E2E_MCP_HTTP" && e.status === 401);
 });
+
+test("mcpClient: modern() sends 2026-07-28 in _meta and the standard headers over the legacy ones; modernRaw() lets a case drop or change them", async () => {
+  const mcp = mcpClient(target, { token: TOKEN, guard: allow, evidence: false });
+  await mcp.initialize();
+  seen.length = 0;
+  await mcp.modern("tools/call", { name: "echo", arguments: { z: 3 } });
+  const sent = seen.at(-1);
+  assert.equal(JSON.parse(sent.body).params._meta["io.modelcontextprotocol/protocolVersion"], "2026-07-28");
+  assert.deepEqual(
+    [sent.headers["mcp-protocol-version"], sent.headers["mcp-method"], sent.headers["mcp-name"]],
+    ["2026-07-28", "tools/call", "echo"],
+    "the revision's headers win over what initialize negotiated",
+  );
+  await mcp.modernRaw("resources/read", { uri: "skill://a/SKILL.md" }, { headers: { "mcp-name": undefined, "mcp-method": "other" }, meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
+  const changed = seen.at(-1);
+  assert.equal(changed.headers["mcp-name"], undefined, "undefined removes a header");
+  assert.equal(changed.headers["mcp-method"], "other");
+  assert.equal(JSON.parse(changed.body).params._meta["io.modelcontextprotocol/protocolVersion"], "1900-01-01");
+  await assert.rejects(mcp.modern("no/such"), (e) => e.code === "E2E_MCP_MODERN" && e.rpcError?.code === -32601);
+});

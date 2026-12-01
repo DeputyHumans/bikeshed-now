@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A streamable-HTTP MCP client for specs: JSON-RPC over POST /mcp, JSON or SSE replies, batches, raw mode (SPEC §19).
+// A streamable-HTTP MCP client for specs: JSON-RPC over POST /mcp in 2025-06-18 or 2026-07-28, JSON or SSE replies, batches, raw mode (SPEC §19).
 
 /**
  * What a real MCP client does, and nothing the server would not see from one:
@@ -12,7 +12,9 @@
  *   - `initialize` records serverInfo.version, which the production tier
  *     compares with --expect-version;
  *   - `call(name, args)` → {isError, text, json, result}: tool failures are
- *     inside a 200 result with isError, transport errors are JSON-RPC errors.
+ *     inside a 200 result with isError, transport errors are JSON-RPC errors;
+ *   - `modern(method, params)` speaks 2026-07-28 instead: no handshake, the
+ *     version in `_meta` and the standard headers on that one request.
  *
  * Every request goes through http.mjs, so it is guarded and traced.
  */
@@ -22,6 +24,19 @@ import { createHttp } from "./http.mjs";
 export const ACCEPT = "application/json, text/event-stream";
 export const CLIENT_INFO = Object.freeze({ name: "bikeshed-e2e", version: "1" });
 export const DEFAULT_PROTOCOL = "2025-06-18";
+/** The stateless revision: no handshake, the version in every request's `_meta` and its headers (ADR 0051). */
+export const MODERN_PROTOCOL = "2026-07-28";
+export const MODERN_META = Object.freeze({
+  "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL,
+  "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
+  "io.modelcontextprotocol/clientCapabilities": {},
+});
+
+/** The standard headers 2026-07-28 requires for one request: the version, the method, and the name for tools/call and resources/read. */
+export function modernHeaders(method, params = {}) {
+  const name = method === "tools/call" ? params.name : method === "resources/read" ? params.uri : undefined;
+  return { "mcp-protocol-version": MODERN_PROTOCOL, "mcp-method": method, ...(name !== undefined ? { "mcp-name": String(name) } : {}) };
+}
 
 /**
  * Parse a /mcp reply body into its JSON-RPC messages.
@@ -162,6 +177,33 @@ export function mcpClient(target, o = {}) {
     return msg.result;
   }
 
+  /**
+   * A 2026-07-28 request: `_meta` and the standard headers, whatever
+   * initialize negotiated. `r.headers` overrides them (undefined removes one),
+   * `r.meta` merges into `_meta`. Never throws on status: {status, message, res}.
+   */
+  async function modernRaw(method, params = {}, r = {}) {
+    const id = r.id ?? nextId++;
+    const merged = { ...modernHeaders(method, params), ...(r.headers ?? {}) };
+    for (const [k, v] of Object.entries(merged)) if (v === undefined) delete merged[k];
+    const body = { jsonrpc: "2.0", id, method, params: { ...params, _meta: { ...MODERN_META, ...(r.meta ?? {}) } } };
+    const res = await raw(body, { ...r, headers: merged });
+    return { status: res.status, message: res.messages.find((m) => m.id === id) ?? res.messages[0] ?? null, res };
+  }
+
+  /** modernRaw that throws unless HTTP 200 carried a result; returns the result. */
+  async function modern(method, params = {}, r = {}) {
+    const out = await modernRaw(method, params, r);
+    if (out.status !== 200 || !out.message?.result) {
+      const err = new Error(`MCP ${MODERN_PROTOCOL} ${method}: HTTP ${out.status} ${JSON.stringify(out.message?.error ?? out.res.text.slice(0, 200))}`);
+      err.code = "E2E_MCP_MODERN";
+      err.status = out.status;
+      err.rpcError = out.message?.error;
+      throw err;
+    }
+    return out.message.result;
+  }
+
   async function listTools() {
     const msg = await rpc("tools/list", {});
     if (msg.error) throw new Error(`MCP tools/list: ${msg.error.code} ${msg.error.message}`);
@@ -200,6 +242,8 @@ export function mcpClient(target, o = {}) {
     },
     raw,
     rpc,
+    modernRaw,
+    modern,
     notify,
     batch,
     initialize,
