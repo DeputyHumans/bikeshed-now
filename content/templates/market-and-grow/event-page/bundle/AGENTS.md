@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the event's title and what attendees will be able to do afterwards; who it is for and who it is not for; the date, start and end time and the time zone it is set in; online or in person (address, access, how to get there); the cost and any limit on places; the agenda with each part's length and who leads it; each speaker's name, role and two lines in their own words, with a photograph they approve; the registration address; what registrants get (joining link, recording, captions, slides) and when; a contact for access needs.
 - **Never invent:** a speaker, a role, a biography, a photograph, a number of places, a past attendance figure, a quote from a past attendee, a sponsor or a promise of a recording or captions the person has not confirmed. Speakers stay bracketed placeholders until the person gives their details.
@@ -14,23 +14,27 @@
 - **Replace every example detail:** Quillback Systems, the runbooks session, its date and times, the agenda, the cities, the 300 places, the addresses and links.
 - **Offer next:** the session's slides, and after it, a recap page with the recording and the answers to the questions asked.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The page people read to decide whether to attend one event, and to register for it.
 
-### Who reads it
+## Who reads it
 
 People invited by email or a post, often in another time zone, deciding in a minute whether it is worth their time.
 
-### Rules
+## Rules
 
 - Every time agrees with every other: the cover, the agenda and the time zones. Recompute the zones after any change of time or date.
 - Speakers and their words only as they approved them.
 - Promises (recording, captions, places) only as the host will keep them.
 - After the event, say at the top that it has happened and where the recording is; never leave the register button live.
 
-### When you change it
+## When you change it
 
 Say what changed and recheck every time, and publish with a note ("Moved to 9:00 a.m. PST; zones recomputed").
+
+</working-on-the-document>

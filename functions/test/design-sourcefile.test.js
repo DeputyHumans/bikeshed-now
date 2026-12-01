@@ -62,3 +62,30 @@ test("a template's AGENTS.md edited in the browser keeps both parts in their tag
   assert.equal(htmlToSource(html, original), original, "saved untouched, it is the file");
   assert.equal(htmlToSource(html.replace("An invoice.", "An invoice for a client."), original), original.replace("An invoice.", "An invoice for a client."));
 });
+
+test("every built-in template's AGENTS.md comes back as itself, and an edit stays inside its part", () => {
+  const { taggedPart, workingPart } = require("../lib/lib/instructions.js");
+  const found = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, e.name);
+      if (e.isDirectory()) walk(at);
+      else if (e.name === "AGENTS.md" && dir.endsWith("bundle")) found.push(at);
+    }
+  };
+  walk(join(ROOT, "content", "templates"));
+  assert.ok(found.length >= 60, `${found.length} templates`);
+  for (const at of found) {
+    const original = readFileSync(at, "utf8");
+    const html = sourceToHtml(original, "x");
+    assert.equal(htmlToSource(html, original), original, at);
+    const first = /^## (.+)$/m.exec(workingPart(original) ?? "");
+    assert.ok(first, `${at}: a working part with a heading`);
+    const edited = htmlToSource(html.replace(`<h2>${first[1]}</h2>`, `<h2>${first[1]} (edited)</h2>`), original);
+    // The part's headings, edited one included, are still what its tag holds. (Its prose is the serializer's to
+    // normalize: a bare <date> in a sentence is raw HTML to Markdown, and comes back closed.)
+    const headings = (text) => (text ?? "").match(/^## .+$/gm);
+    assert.deepEqual(headings(workingPart(edited)), headings(workingPart(original)).map((h) => (h === `## ${first[1]}` ? `${h} (edited)` : h)), at);
+    assert.ok(taggedPart(edited, "making-a-document"), `${at}: the making part is still in its tag`);
+  }
+});

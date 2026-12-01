@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** where the role is based, because the rules on publishing a pay range differ by state and city; the real pay range; the title and type; what the person will achieve in the first year; what they will do; what is truly required and what is a bonus; the benefits; each hiring step, who runs it and how long it takes; the closing date.
 - **Never invent:** a pay range, a benefit, a requirement, a team size, a hiring step, or a fact about the company. Never say the advert complies with a pay-transparency law; say that you are not giving legal advice.
@@ -9,22 +9,26 @@
 - **Replace every example detail:** Halcyra, its people, pay, benefits and dates.
 - **Offer next:** an onboarding plan for the person hired, with the role and its outcomes carried across.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A job advert for one open role.
 
-### Who reads it
+## Who reads it
 
 People deciding whether to apply, and those who might pass it on.
 
-### Rules
+## Rules
 
 - The pay range and the requirements change only on the hiring manager's word.
 - Keep the hiring steps and the closing date accurate; when the role closes, say so at the top.
 - Keep the wording inclusive.
 
-### When you change it
+## When you change it
 
 Say what changed and who agreed it, and publish with a note ("Closing date moved to January 22").
+
+</working-on-the-document>

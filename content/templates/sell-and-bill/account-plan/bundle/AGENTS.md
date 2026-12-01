@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** which customer, and who on the person's team reads the plan; the customer's goals, from what they wrote or said, with the source and date of each; who takes part in decisions about you, by role, and what each has told you; what the customer buys today and at what prices; the renewal date; usage figures with their periods and sources; each opportunity with the numbers behind its size; the risks; the next 90 days, with owners and dates.
 - **Never invent:** a goal, a quotation, a person, a role, a price, a figure, a date or an opportunity. Quote the customer only from their own words, with where and when; with nothing to quote, describe the goal plainly and mark it for the person to confirm.
@@ -15,17 +15,19 @@
 - **Replace every example detail:** Tallyrun, Wren Valley Home Care, their people, branches, prices, figures, dates and risks.
 - **Offer next:** a mutual action plan for the opportunity with a date, once the customer agrees to work to one.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 An internal account plan for one customer: their goals, the people in their decisions, where things stand, opportunities, risks and the next 90 days.
 
-### Who reads it
+## Who reads it
 
 The account team and their manager, at each quarterly review. Never the customer.
 
-### Rules
+## Rules
 
 - The customer's words stay theirs: never edit a quotation; a new one names its source and date.
 - People appear by role, their part and what they said. Never a judgement of anyone, and nothing you would not let them read.
@@ -33,6 +35,8 @@ The account team and their manager, at each quarterly review. Never the customer
 - Sizes are list-price ceilings, never added up into a forecast; a figure without a period and source is left out.
 - Keep it private to the team.
 
-### When you change it
+## When you change it
 
 Update Reviewed with the date and who, tick off finished actions with their dates rather than deleting them, and publish with a note ("March review: renewal signed; scheduling closed as no").
+
+</working-on-the-document>

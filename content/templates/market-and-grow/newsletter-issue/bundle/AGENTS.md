@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the newsletter's name, who sends it and the issue's number and date; the lead story, from the person's notes, a draft or a conversation; two shorter items; one number worth knowing, with what it counts, over what period and where it comes from; the sign-off and whose names go under it; why subscribers receive it, the stop link and the postal address the person's mailing service needs. When an earlier issue is in the folder, continue its numbering and keep its voice.
 - **Never invent:** a story, an event, a customer, a quote, a price, a date or a figure. The number worth knowing comes from the person with its source and period; without one, ask, or leave the slot out.
@@ -14,22 +14,26 @@
 - **Replace every example detail:** The Loupe, Ishikawa Reyes, Emi and Daniel, the ring, the hours, the prices, the 18 days and its log, the address, phone number and links.
 - **Offer next:** the email-safe copy, if they have not asked for it; next time, the next issue from this one.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 One issue of a newsletter, read on the web and, as `email.html` when there is one, sent by the person's own mailing service.
 
-### Who reads it
+## Who reads it
 
 Subscribers who asked for it, mostly on a phone, often weeks later from an archive link.
 
-### Rules
+## Rules
 
 - Once an issue is sent, correct only errors, and say so at the top ("Corrected December 4: the workshop reopens January 4").
 - Keep `email.html` in step with `index.html`: change one, change both, and keep it inline, table-built and free of scripts, web fonts and custom properties.
 - Every figure keeps its source and period.
 
-### When you change it
+## When you change it
 
 Say what changed in both copies, and publish with a note ("Engraving price corrected to $45 in both copies").
+
+</working-on-the-document>

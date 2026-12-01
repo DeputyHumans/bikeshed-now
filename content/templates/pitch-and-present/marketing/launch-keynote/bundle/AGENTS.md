@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the product and the one sentence that names it; the event, its city and date, and who presents; the story of the problem as it happened, and whether everyone in it agrees to its telling; the three moments the product is for, with a screenshot of each; the price, who can have it and from when; and what the room should do next, with the address it goes to.
 - **Never invent:** a story, a survey or pilot figure, a price, a date, a customer's words or a screenshot. A figure with no source stays off; words without permission and a screenshot not yet supplied stay as bracketed placeholders.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The slides for a product launch given on stage: the problem in one story, the reveal, three moments on screen, the price and when it ships, and what the audience does next.
 
-### Who reads it
+## Who reads it
 
 The audience in the room, and afterwards the people who watch the recording or are sent the slides: customers, the press and the company's own staff.
 
-### Rules
+## Rules
 
 - Facts only from the person: every figure with its source and date, every date one the team has agreed.
 - A customer's words only with their permission, exactly as given; otherwise the slide stays a placeholder or goes.
@@ -31,6 +33,8 @@ The audience in the room, and afterwards the people who watch the recording or a
 - One idea per slide; the detail and the stage directions go in the speaker notes.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which slides changed and why. When a price or a date changes, change it everywhere it appears, and publish with a note.
+
+</working-on-the-document>

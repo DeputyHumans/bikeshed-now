@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the company in one sentence; the round (amount, timing) and who presents; then the metrics, each with its date and source: recurring revenue by quarter, retention by cohort, gross margin, cost to win a customer and payback, headcount by function today and planned, sales capacity, the plan's milestones, cash and burn, and how the round will be spent.
 - **Never invent:** a metric, a cohort, a customer, a quote, a market figure, a person or a milestone. When the person has no figure for a slide, say so and leave the slide out or marked for them. Never estimate, smooth or annualise a part month.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A Series A deck led by its metrics, with the arithmetic behind each figure in the speaker notes and the definitions in the appendix.
 
-### Who reads it
+## Who reads it
 
 Partners at the funds the founders are meeting, who check each figure against the data room, and the company's board.
 
-### Rules
+## Rules
 
 - Figures only from the company's own systems, each with its date. Never estimate, round up or refresh one unasked.
 - A figure on several slides, in a chart or in the notes changes everywhere at once, and the checks are rerun.
@@ -30,6 +32,8 @@ Partners at the funds the founders are meeting, who check each figure against th
 - Keep the slide ids stable, because comments point at them.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which figures changed, on which slides, and the date they now run to; publish with a note.
+
+</working-on-the-document>

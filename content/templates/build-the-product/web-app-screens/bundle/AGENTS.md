@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what the product is and who uses it; the screens they want drawn (these five are a start); for each, what the user came to do there; the real navigation, field names, stages and states; who reviews the screens, and by when.
 - **Redraw it for their product:** the screens show Brightrow, a made-up job tracker. Rebuild each from what the person describes, in this markup and the design's vocabulary: their navigation, their tables, their forms. Never keep a Brightrow feature they did not name.
@@ -15,17 +15,19 @@
 - **Hand over:** the person downloads every screen as a PNG from ⋮ → Download images (one image, or all in a zip). Say the logo is the design's sample mark unless their own design is applied.
 - **Offer next:** a feature brief for what the screens are for, or the Mobile app screens template for the phone version.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 Screens of a web app drawn for review, each an artboard of 1440 × 900 that downloads as an image. A picture of the product, not the product: nothing in it works.
 
-### Who reads it
+## Who reads it
 
 The product team, designers and engineers reviewing the screens, and whoever builds them.
 
-### Rules
+## Rules
 
 - Never change an artboard's size or take it out of `.boards`; every screen stays a sibling there with its `data-title`.
 - Type stays in pixels of the screen: body 14 px, nothing under 12 px.
@@ -34,6 +36,8 @@ The product team, designers and engineers reviewing the screens, and whoever bui
 - Keep counts, dates and totals consistent across every screen.
 - Keep What each screen is for in step with the screens.
 
-### When you change it
+## When you change it
 
 Say which screens changed and why, and publish with a note ("Jobs: added a crew filter; dashboard counts rechecked").
+
+</working-on-the-document>

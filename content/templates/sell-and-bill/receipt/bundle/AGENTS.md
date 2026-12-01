@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** who paid (name, address, email); the date the money arrived; what it paid for, each with quantity and unit price, or the invoice it settles; which items are taxed, the rate and where it comes from; how it was paid; who took it; any refund or exchange terms the person actually offers.
 - **Seller's details:** take them from the design system's `AGENTS.md` when it has them; otherwise ask. Never reuse the example's.
@@ -17,23 +17,27 @@
 - **Replace every example detail:** Quince Street Pottery, Inés Carvalho, Sun-hee Park, the items, amounts, dates and the card digits.
 - **Offer next:** nothing, unless asked.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A receipt: proof that a payment was received, and what it paid for.
 
-### Who reads it
+## Who reads it
 
 The customer who paid, and the bookkeepers on both sides.
 
-### Rules
+## Rules
 
 - Never renumber or change an amount on a receipt once it has been sent: a correction is a new receipt that says which one it replaces.
 - After any edit before sending, recompute every line, the subtotal, the tax, the total and the balance, and make the top match.
 - At most the last four digits of any card or account.
 - Never invent or change a tax rate or a refund term: ask.
 
-### When you change it
+## When you change it
 
 Say which amounts changed and that the totals were rechecked, and publish with a note ("Payer's address corrected; totals unchanged").
+
+</working-on-the-document>

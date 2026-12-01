@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the person's or studio's name, what they do, where, and for whom; who is a good fit and who is not; the problem their clients have, in a client's situation; each package with its price, length, what the client gets and what the client must provide; payment terms and the date prices apply from; how a piece of work goes, step by step; each person's name and the true facts of their background; how to book (link, email, phone, reply time) and current availability. When a rate card, proposal or CV is in the folder, take the facts from it and ask only for what is missing.
 - **Never invent:** a price, a length of time, a client, a result, a success rate, a credential, an award, a quote or a year of experience. Results, client names and quotes stay bracketed placeholders until the person gives real ones, with their clients' permission.
@@ -14,23 +14,27 @@
 - **Replace every example detail:** Nwankwo & Valdés, Chidinma and Tomás, the packages and prices, the weeks, the Providence address, phone number, email and links.
 - **Offer next:** a proposal or a quote for the first client who books, made from the package they choose.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The page that explains one consultant's or studio's work to people deciding whether to hire them.
 
-### Who reads it
+## Who reads it
 
 Prospective clients, often sent by a colleague, reading carefully before they get in touch.
 
-### Rules
+## Rules
 
 - Prices, terms and availability are current, each with its date; change them everywhere they appear at once.
 - No client, result or quote appears without the client's permission.
 - The not-a-fit list stays, and stays honest.
 - Each person's background says only what is true and checkable.
 
-### When you change it
+## When you change it
 
 Say what changed, and publish with a note ("Season package now $10,200 from July 1; availability updated").
+
+</working-on-the-document>

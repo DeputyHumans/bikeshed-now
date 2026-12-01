@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the person's name or practice, what they do and where; each service, its price and unit (an hour, a day, a word, a project), what it includes and its minimum; the extras they charge for; their terms (deposit, cancellation, payment, confidentiality, anything else they actually use); the currency and the dates the prices hold; how a client books.
 - **Never invent:** a price, a unit, a minimum, an extra, a term, a qualification, a membership, an award, a client or a review. A credential appears only as the person states it, and nothing claims a standard or certification they have not named.
@@ -14,23 +14,27 @@
 - **Replace every example detail:** Emiko Varga, the services, prices, extras, terms, the Portland example and the contact details.
 - **Offer next:** a quote from it for a client's first booking.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A rate card: an independent professional's services and prices, what each includes, minimums, extras and terms, for clients deciding to book.
 
-### Who reads it
+## Who reads it
 
 Prospective clients, and whoever approves the spend for them.
 
-### Rules
+## Rules
 
 - Never change a price, minimum or term without the person saying so; a new year's prices are a new version with its dates changed.
 - After any price changes, redo each minimum and every line and the total of the example.
 - No credential, client or review is added unless the person supplies it.
 - Keep it to one printed page.
 
-### When you change it
+## When you change it
 
 Say which prices changed and that the example was rechecked, and publish with a note ("2028 rates: day rate to $1,300.00; example rechecked").
+
+</working-on-the-document>

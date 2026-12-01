@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the client and the engagement in one sentence; the date and length of the kickoff meeting; why the client is doing this now, in their own words; each objective with today's figure, the target, the date and where the figure is measured; what is in scope and what is not; who fills each role on both sides; the plan's stages and dates; how the teams will meet and decide; the risks already known; and the decisions needed first, with dates.
 - **Never invent:** a baseline, a target, a date, a name, a role, a fee or a risk. An objective without a way to measure it is raised as a question, not given a number. The client's words are quoted only with their agreement.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The slides for the first meeting of a consulting engagement: what success means and how it is measured, the scope, the team on both sides, the plan, how the teams work, the risks and the first decisions.
 
-### Who reads it
+## Who reads it
 
 The client's sponsor and team in the room, and afterwards everyone on both sides who joins the work and needs to know what was agreed.
 
-### Rules
+## Rules
 
 - Every baseline, target and date comes from the person; each objective says how it is measured.
 - Scope lists what is out as plainly as what is in.
@@ -31,6 +33,8 @@ The client's sponsor and team in the room, and afterwards everyone on both sides
 - One idea per slide; the detail goes in the speaker notes.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which slides changed and why. A change to scope, a target or a date is a decision: note who made it and when, update every slide that shows it, and publish with a note.
+
+</working-on-the-document>

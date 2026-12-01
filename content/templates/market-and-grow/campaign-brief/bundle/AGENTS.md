@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what the campaign must achieve, by when, and the number that will show it, with last period's figure and where both are read; who the audience is and what research they have (interviews, surveys, support emails); the offer or the thing being promoted; the channels they can use and the money for each; the dates; who owns it and who approves it; what is deliberately left out.
 - **Never invent:** a target, a baseline, a figure, a price, a source or a date. A figure without a source goes back to the person. Never write words for the audience: a reader's line is quoted exactly from the person's research, with its source, or stays a bracketed slot saying which question it answers.
@@ -14,23 +14,27 @@
 - **Replace every example detail:** Saltmarsh Quarterly, Daniel Mensah, Ines Carvalho, Mei Lin Zhou, every figure, date, price and channel.
 - **Offer next:** the Social set or the Ad set for the message, and the Content calendar for the run.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A campaign brief: what one campaign must achieve and how it will be measured, who it is for, what it says, where, for how much and when.
 
-### Who reads it
+## Who reads it
 
 The person who approves the money, then everyone who makes the campaign: writers, designers, the agency, whoever buys the media.
 
-### Rules
+## Rules
 
 - Every figure keeps its source and date; a new figure comes with one or is asked for.
 - The audience's words are quoted exactly from research, never written for them.
 - After any change to money or dates, recheck that the budget adds up to the total, the shares to 100.0%, and that the header, goal, budget and timeline agree.
 - Once approved, a change to the goal, budget or message is a new version that says what changed, and goes back to the approver.
 
-### When you change it
+## When you change it
 
 Say what changed and that the sums were rechecked, and publish with a note ("Podcast cut; $2,800 moved to search ads; totals rechecked").
+
+</working-on-the-document>

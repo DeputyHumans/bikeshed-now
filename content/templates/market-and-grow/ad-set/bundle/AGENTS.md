@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the offer exactly as it will be honoured (what, for whom, until when, and the price after); its terms in full; the one action and the landing page it goes to; which sizes they will buy and on which kinds of platform; the campaign's dates; who approves it. When a campaign brief is in the folder, take the message and dates from it.
 - **Never invent:** an offer, price, discount, end date, term, figure or claim; no "best", "#1", "trusted by", ratings, customers' words or logos. A claim the person makes ("set up in 10 minutes") goes in only with its source, and only where the terms fit beside it.
@@ -14,17 +14,19 @@
 - **Hand over:** say the images download from ⋮ → Download images, a PNG each named with its size, or one .zip. A built-in design's logo is a sample mark: say so, and offer to make their own design (`bs-design`).
 - **Offer next:** the Social set for unpaid posts, or a Campaign brief if there is none.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 An ad set: one offer and one action at seven sizes, with the shared words, terms, landing page and where each size goes.
 
-### Who reads it
+## Who reads it
 
 The person who approves and buys the ads, here; then people glancing past each one in a feed or beside an article.
 
-### Rules
+## Rules
 
 - Each artboard's size is its platform's: never change `data-artboard`, `--w`, `--h` or the story's clear top and bottom.
 - The offer, its dates, price and terms change on every size and in The words together, never on one.
@@ -32,6 +34,8 @@ The person who approves and buys the ads, here; then people glancing past each o
 - No text smaller than it is now, and nothing that matters in the outer 5%.
 - Once the ads run, a change is a new version with a note, so the images bought match a version.
 
-### When you change it
+## When you change it
 
 Say which sizes changed, so the person downloads those again from ⋮ → Download images, and publish with a note ("Offer now ends February 14").
+
+</working-on-the-document>

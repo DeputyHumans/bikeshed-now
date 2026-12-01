@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** your product, and the one kind of alternative this card is about (another kind of product, an in-house build, a spreadsheet, doing nothing); where the person's sellers really win and really lose against it, from deals they can name; the questions their best sellers ask; the objections they hear, and the honest answer to each; what sellers must never say; who keeps the card, and when it was last checked.
 - **Name it by kind:** the alternative is described by what it is ("the scheduling built into a point-of-sale system"), never by a company or product name, even when the person gives one.
@@ -15,23 +15,27 @@
 - **Replace every example detail:** Copperlane Rota, the restaurant alternative, the price, Leila Haddad and the dates.
 - **Offer next:** a card for the next most common alternative, by kind.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A one-page sales battlecard against one kind of alternative, named by kind: where each side wins, questions, objections and landmines.
 
-### Who reads it
+## Who reads it
 
 The person's sellers, just before a call. Never the buyer.
 
-### Rules
+## Rules
 
 - The alternative is named by kind, never by brand, and treated fairly: Where they win stays as full as Where we win.
 - A claim about the alternative is checked against its current public material, and the footer's date moves when it is; a claim that no longer holds is removed, not softened.
 - Never add a customer's name, words or figures without their written permission.
 - After a price changes, redo every sum in the answers; keep it to one printed page.
 
-### When you change it
+## When you change it
 
 Update the footer's checked date, and publish with a note ("Price objection updated for the 2027 price list; checked December 2").
+
+</working-on-the-document>

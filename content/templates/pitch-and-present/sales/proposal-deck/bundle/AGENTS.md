@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the client, who will be in the room, and the brief or conversation the proposal answers, with its date; the client's own figures; the approach and what the client receives; the dates; who works on it and what each does; the price, the options and the payment terms; what you need from the client; and the date to say yes by.
 - **Never invent:** the client's figures or words, a result, a past client, a testimonial, a credential, a person on the team, a price or a date. A sample of the work is real work for this client or is left out.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A deck that presents a proposal to a client: what we understood, how we would do it, when, who, for how much, and how to say yes.
 
-### Who reads it
+## Who reads it
 
 The client's team in the meeting, and afterwards whoever approves the spend, who reads the slides and notes beside the written proposal.
 
-### Rules
+## Rules
 
 - The deck and the written proposal say the same thing; a price, date or scope changed in one is changed in the other.
 - Payments add up to the price after every change.
@@ -31,6 +33,8 @@ The client's team in the meeting, and afterwards whoever approves the spend, who
 - Keep slide ids stable, because comments and links point at them.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say what changed in scope, price or dates, and publish with a note.
+
+</working-on-the-document>

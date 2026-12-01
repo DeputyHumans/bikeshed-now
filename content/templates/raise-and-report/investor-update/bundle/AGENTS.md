@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** this month's numbers, each with its source; the month's highlights and lowlights; what help to ask for, from whom, by when; cash at the month's end and the month's net burn. Then read last month's update in the folder.
 - **Never invent:** a metric, a customer, cash, burn, runway, or an investor's name. Never estimate a number; when one is missing, ask, or leave its row marked for the person.
@@ -10,23 +10,27 @@
 - **Replace every example detail:** Aisle Nine, its people, stores, wholesalers and numbers.
 - **Offer next:** nothing, unless asked.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A monthly update to investors and advisors: numbers against last month, what went wrong, and specific asks.
 
-### Who reads it
+## Who reads it
 
 Investors and advisors, monthly, often on a phone.
 
-### Rules
+## Rules
 
 - Numbers only from the company, with their source. Never estimate one.
 - A KPI's definition changes only with a line saying what changed.
 - After any edit, recheck the change column and the runway.
 - Lowlights stay in.
 
-### When you change it
+## When you change it
 
 Say which numbers changed and why, and publish with a note ("November cash corrected from the bank statement; runway rechecked").
+
+</working-on-the-document>

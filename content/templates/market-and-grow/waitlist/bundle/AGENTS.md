@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what is coming, for whom, and where; the one promise, with its price if there is one; the dates between now and opening; exactly what joining gets people, with any deadline; how sign-ups will be collected (below); what the person does with the addresses, and how people leave the list; the contact details.
 - **Never invent:** a date, a price, a discount, a perk, a count of people already signed up, a quote or a launch partner. No "join thousands", no countdown, no scarcity the person has not stated. The privacy line says only what the person confirms they do.
@@ -14,23 +14,27 @@
 - **Replace every example detail:** Cordell Street Tool Library, its prices, perks, dates, address, email addresses and phone number.
 - **Offer next:** an announcement for the opening day, or a launch landing page once it is open.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A short page collecting sign-ups before something opens.
 
-### Who reads it
+## Who reads it
 
 People who heard about it from a post, a flyer or a friend, usually on a phone, deciding in seconds whether to sign up.
 
-### Rules
+## Rules
 
 - The sign-up must reach the person's own list, or be removed; never a form that looks as if it works and sends nothing.
 - Dates, prices and perks match what the person will honour; when one changes, change it everywhere it appears.
 - After a deadline passes, take its perk down or mark it closed.
 - No invented counts, quotes or urgency.
 
-### When you change it
+## When you change it
 
 Say what changed, and publish with a note ("Opening moved to March 13; founding price now closes February 21").
+
+</working-on-the-document>

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the new starter's role, team and start date; who presents; the first day's timetable; what the organisation does, in a sentence, with two or three figures and their source; how work flows through the team; the tools they will use; who they should ask about what; the plan for the first two weeks; what good looks like and by when; the rules that are never bent; and a floor plan, if there is one.
 - **Never invent:** a person, a name, a role, a figure, a tool, a rule, a date or an expectation. A target someone has not set stays out; a picture the person has not supplied stays a bracketed placeholder.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A first-day deck for a new starter: what the organisation does, how work flows, the tools, who to ask, the first two weeks and what good looks like.
 
-### Who reads it
+## Who reads it
 
 The new starter, on their first day and again in their first weeks, and the colleagues who welcome them; it is often read alone, without anyone presenting.
 
-### Rules
+## Rules
 
 - Write for someone who knows nothing yet: no team jargon or abbreviation left unexplained.
 - Expectations are the ones the manager set, with their source; never raise a target in the deck.
@@ -31,6 +33,8 @@ The new starter, on their first day and again in their first weeks, and the coll
 - Keep slide ids stable, because comments and links point at them.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which people, dates or expectations changed, and publish with a note.
+
+</working-on-the-document>

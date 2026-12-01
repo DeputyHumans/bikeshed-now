@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the news in one sentence; when it happens and where; the facts behind it (numbers, prices, dates, places, who is involved); whether it is for immediate release or embargoed, and until when; the city and date of the dateline; who will be quoted, and their approved words; the company's standard About text; the media contact's name, email and phone; what photos they can offer editors.
 - **Never invent:** a fact, figure, price, date, quote, partner, customer, award or press mention. A quote is printed only in the words the person quoted gave and approved; until then it stays the bracketed slot. Never describe the news as "leading", "first" or "unique" unless the person gives the source, and then name it.
@@ -12,17 +12,19 @@
 - **Replace every example detail:** Okonkwo & Lind, its founders, Farah Haddad, the workshop, the apprenticeship, every figure, date and address.
 - **Offer next:** the Social set for the same news, or an Announcement page for customers.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A press release: one piece of news, written so an editor can print it as it is or cut it from the bottom.
 
-### Who reads it
+## Who reads it
 
 Editors and reporters, who decide in the headline and the first paragraph whether there is a story; then anyone the release is forwarded to.
 
-### Rules
+## Rules
 
 - Facts in order of importance; the first paragraph answers who, what, when and where.
 - A quote is changed only with its speaker's approval; never invent or polish one.
@@ -30,6 +32,8 @@ Editors and reporters, who decide in the headline and the first paragraph whethe
 - Once sent, a correction is a new version headed "Corrected February 4, 2027: …", never a silent edit.
 - It stays one page.
 
-### When you change it
+## When you change it
 
 Say which facts changed, and publish with a note ("Open day moved to March 13").
+
+</working-on-the-document>

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the dates, the place and who attends; last year's results by line of business, with margins; what is working and what is not; the real choices in front of them and what each needs; the proposal going in; the bets, each with its money and owner; what they would stop; the measures, each with a baseline, target, date and owner; and the next 90 days.
 - **Never invent:** a figure, a choice, a bet, anyone's view, or a decision the room has not made. The proposal stays labelled as one until it is agreed.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A leadership offsite deck: where the business stands, the choices in front of it, and the bets, stops and measures the team agrees.
 
-### Who reads it
+## Who reads it
 
 The leadership team in the room, then the people they lead, who read it to understand why the plan changed.
 
-### Rules
+## Rules
 
 - Figures from the accounts, each with its year; never adjust one to favour a choice.
 - The proposal stays labelled as one until the room agrees; afterwards, record what was decided rather than what was proposed.
@@ -30,6 +32,8 @@ The leadership team in the room, then the people they lead, who read it to under
 - A figure on several slides or in the notes changes everywhere at once.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say what the room changed, and publish with a note to everyone who was there.
+
+</working-on-the-document>

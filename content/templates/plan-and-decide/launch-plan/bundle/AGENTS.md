@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what is launching and when; the one goal, as a number with a date; who the audience is; the message in one sentence and the facts behind it; the channels you already have and who owns each; the team, and each person's part. When requirements or a design doc are in the folder, take the facts from them.
 - **Never invent:** a date, an owner, a target, a channel's reach, or a customer's words. When a task has no owner yet, write "owner needed" and ask.
@@ -9,23 +9,27 @@
 - **Replace every example detail:** Halcyra, its people, dates and numbers.
 - **Offer next:** an announcement for the people the launch reaches, with the same message and dates.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The plan for one launch: the goal, the message, who does what by when, and how success is measured.
 
-### Who reads it
+## Who reads it
 
 The launch team, and the people they report to.
 
-### Rules
+## Rules
 
 - Keep the timeline current. A date that slips moves with a note saying why and from when.
 - Every task keeps an owner and a date; every measure keeps its target.
 - Tick checklist items only when they are done, with the time.
 - Never invent a date, owner, target or reach; ask.
 
-### When you change it
+## When you change it
 
 Say which dates or owners changed, and publish with a note ("Webinar moved to February 18").
+
+</working-on-the-document>

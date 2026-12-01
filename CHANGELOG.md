@@ -16,6 +16,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **A template made from now on is told when its `AGENTS.md` lacks a tag.** The version is made all the same, and the result of `publish_document`, `update_document`, `POST /publish` or a save in the browser carries `warnings`, one for each missing part, saying what follows from it and whether its heading was found instead. Templates made before this release are never told.
 - **A template's `AGENTS.md` added in the browser starts in its two tags**, the making part's first two rules in one and the lean shape in the other, and an edit keeps each part in its tag. The editor carries each tag as a comment and puts it back on save, because it wraps each heading in a section and the browser closes a tag left open at the end of its section.
 
+### Changed
+
+- **Every built-in template's `AGENTS.md` is written in the tags.** What each brief tells an agent and what each document made from a built-in starts with are unchanged, byte for byte; `scripts/check-content.mjs` now holds every built-in to the tags.
+
 ## 0.44.2 — 2026-12-01
 
 ### Fixed

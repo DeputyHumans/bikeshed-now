@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the person's name, discipline and a sentence on what they do and for whom; who will read the portfolio (a client, an employer); three pieces of work to show and, for each, the client as they may describe it, the dates, the problem, what they did, and what came of it; which pictures they have; when they are free and how to reach them.
 - **Never invent:** a client, a project, a date, a role, a result, a figure, a quote, an award or a press mention. A client is named only when the person says the client agreed; otherwise it is described by what it does ("a family olive oil producer").
@@ -14,17 +14,19 @@
 - **Replace every example detail:** Leonie Achebe, the clients, projects, dates and contact details.
 - **Offer next:** a CV or a cover letter from the same facts.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A designer's or consultant's portfolio: three pieces of work, each as the problem, what they did and what came of it.
 
-### Who reads it
+## Who reads it
 
 Prospective clients and employers, deciding whether to get in touch.
 
-### Rules
+## Rules
 
 - A result stays as the person stated it, with its source and period; never strengthen it.
 - A client is named only with the person's word that the client agreed.
@@ -32,6 +34,8 @@ Prospective clients and employers, deciding whether to get in touch.
 - Every sheet prints whole on one page; the index and the footers keep the same numbers.
 - Never add a client, project, award or quote the person has not given.
 
-### When you change it
+## When you change it
 
 Say which case changed and why, and publish with a note ("Library case: reopening figures added, as the library reported them").
+
+</working-on-the-document>

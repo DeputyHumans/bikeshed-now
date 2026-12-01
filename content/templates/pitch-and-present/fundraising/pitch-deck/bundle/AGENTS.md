@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the company and what it does in one sentence; the round (stage, amount, timing) and who presents; then each slide's facts and figures, with where each comes from and its date; and a screenshot of the product, if they have one.
 - **Never invent:** a number, a customer, a quote, a source, a competitor's price, a team member or an advisor. When the person has no figure for a slide, say so and leave the slide out or marked for them. Never estimate.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A seed pitch deck for one fundraising round: twelve slides in the order investors expect, with the sources and arithmetic in the speaker notes.
 
-### Who reads it
+## Who reads it
 
 Investors deciding whether to take a meeting or make an offer, often alone and without a founder there to explain; and the founders' advisers.
 
-### Rules
+## Rules
 
 - Numbers only from the founders, each with its source and date. Never estimate, round up or update one unasked.
 - A figure that appears on several slides, or in the notes, changes everywhere at once, and its arithmetic is rechecked.
@@ -30,6 +32,8 @@ Investors deciding whether to take a meeting or make an offer, often alone and w
 - Keep the slide order, one point per slide, and the slide ids, because comments point at them.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which figures changed and on which slides, and publish with a note.
+
+</working-on-the-document>

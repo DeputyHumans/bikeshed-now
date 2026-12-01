@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** who the workshop is for and the question it answers; the date, the start and end times, the room and how many people at how many tables; who facilitates; the outputs the room must leave with; each exercise, with its time box, what people do and what they hand in; the ground rules; and what happens to the outputs afterwards, by whom and by when.
 - **Never invent:** a figure about the client, an output, a date, a name or a decision the client has not agreed. A figure that frames the problem keeps its source and dates in the notes.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The slides a facilitator runs a half-day workshop from: its goals, the agenda to the minute, ground rules, each exercise as instructions, and what happens to the outputs.
 
-### Who reads it
+## Who reads it
 
 The people in the room, reading each exercise from the screen while they work; and afterwards the client's team, as the record of how the outputs were made.
 
-### Rules
+## Rules
 
 - Every exercise slide says its start, end and length, what to do, and what to hand in by when.
 - The agenda's times, the exercise slides and the notes agree; a change to one moves the others.
@@ -31,6 +33,8 @@ The people in the room, reading each exercise from the screen while they work; a
 - One idea per slide; the facilitator's cues go in the speaker notes.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which slides changed and why. When a time changes, recheck every later start time and the finish, and publish with a note.
+
+</working-on-the-document>

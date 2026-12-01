@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what the person offers, to whom, and at what price, with the date the price applies from; the other ways their customers really choose between (doing it themselves, a tool, an agency or firm, doing nothing); the questions those customers weigh; for each way, what the person honestly knows about it; what the person does not do, and when another way is the better choice; the next step and its address.
 - **Name every other way by kind**, never by brand, product, firm or person: "a spreadsheet", "accounting software", "an agency", "a local accounting firm". No logos, screenshots or prices of a named rival.
@@ -16,23 +16,27 @@
 - **Replace every example detail:** Ashgrove Bookkeeping, Nadia Farrokhzad, the prices, the four other ways, the rows, the address, phone number and links.
 - **Offer next:** a landing page for the offer itself, linking here for people still choosing.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A side-by-side comparison of one offer with the other ways people get the same job done, gaps included.
 
-### Who reads it
+## Who reads it
 
 People choosing, often with a spreadsheet or an agency already in mind, checking whether the page is fair before they trust it.
 
-### Rules
+## Rules
 
 - Other ways are named by kind, never by brand.
 - Every row answers its question for every way, including the rows the offer loses.
 - Prices and terms carry their date; change them everywhere they appear at once.
 - A correction from a reader is checked and, if right, made, with the date in the caption.
 
-### When you change it
+## When you change it
 
 Say which cells changed and why, and publish with a note ("Price now $195 from July 1; payroll row corrected").
+
+</working-on-the-document>

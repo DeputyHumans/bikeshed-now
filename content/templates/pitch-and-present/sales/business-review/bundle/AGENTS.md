@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the customer, the quarter, and who will be in the room; the goals agreed at the last review, word for word; this quarter's figures and last quarter's, from the system of record, with how each is counted; what went wrong and what was changed after it; what is planned next quarter; the decisions you need and when; and the contract's end date and renewal terms.
 - **Never invent:** a figure, a goal, a reason for a miss, a fix that was not made, a date, a price or a customer's words. A goal missed is shown as missed; a figure you do not have is asked for, not estimated.
@@ -12,17 +12,19 @@
 - **Logo:** the title slide, and the closing slide where there is one, draw the logo of the design the deck wears, and every other slide carries it small at its foot. Leave them empty; never put an image or another company's logo in.
 - **A built-in design's logo is a sample mark**, not your person's: when the deck wears a built-in design, say so as you hand it over, and offer to make their own design from their website or brand (`bs-design`). That brings their real logo to this and every later document.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A quarterly business review with one customer: the goals agreed last time, the results against them, what went wrong, what comes next and what needs deciding.
 
-### Who reads it
+## Who reads it
 
 The customer's team in the review, and afterwards their managers and procurement, who read it without anyone presenting and judge the supplier by it.
 
-### Rules
+## Rules
 
 - Goals stay word for word as agreed; a goal is changed only at a review, and the change is recorded.
 - Every figure has its counts and source in the notes, and is counted the way the appendix says, the same as last quarter.
@@ -31,6 +33,8 @@ The customer's team in the review, and afterwards their managers and procurement
 - Keep slide ids stable, because comments and links point at them.
 - **Speaker notes:** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
-### When you change it
+## When you change it
 
 Say which figures, goals or dates changed and why, and publish with a note.
+
+</working-on-the-document>

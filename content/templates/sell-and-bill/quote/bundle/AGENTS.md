@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** who it is for (name, address, contact); the scope in the person's words; each item with its quantity and unit price, and which are optional; how long the quote holds; the payment schedule; where seller and buyer are and which tax rules apply. When a client proposal is in the folder, carry the client's details and prices from it.
 - **Seller's details:** take them from the design system's `AGENTS.md` when it has them; otherwise ask. Never reuse the example's.
@@ -15,17 +15,19 @@
 - **Title and filing:** "Quote Q-…, <client>", filed under Documents ▸ Quotes ▸ <year> unless the person says otherwise.
 - **Offer next:** once it is accepted, an invoice from it with the client, items and PO carried across, and a deposit invoice if the schedule asks for one.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A quote: a price a client can accept by a date. Its numbers and its date are the point.
 
-### Who reads it
+## Who reads it
 
 The client deciding whether to go ahead, and whoever approves the spend.
 
-### Rules
+## Rules
 
 - After any edit, recompute every line, the subtotal, each tax line, the total and the payment schedule, and make the total at the top match. Optional items stay out of the total.
 - Never invent or change a price, tax rate, discount or date: ask.
@@ -33,6 +35,8 @@ The client deciding whether to go ahead, and whoever approves the spend.
 - Once accepted, write "Accepted on <date> by <name>" at the top and stop changing prices.
 - A price changed after the quote was sent is a new version with a note saying what changed.
 
-### When you change it
+## When you change it
 
 Say which amounts changed and that the totals were rechecked, and publish with a note ("Gift card page added; totals rechecked").
+
+</working-on-the-document>

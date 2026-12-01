@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Read the method first:** before writing anything, read and follow `METHOD.md` from this template (`get_document` with `path: "METHOD.md"`). It says what to audit and how to rate it; none of it goes into the notes.
 - **Ask first:** for the transcript, with its timestamps and speaker labels, and its chat; which label is the person's own; what the meeting was for and what it was deciding; any documents its claims refer to; notes of earlier meetings, only if they want claims compared with them.
@@ -14,17 +14,19 @@
 - **Replace every example detail:** Hollin Outdoor, Quillory, the people, their quotes, figures and timestamps.
 - **Offer next:** Deep notes for the same meeting, which read what these notes leave alone, or a short list of the questions that would settle each open finding.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 Bullshit notes of one meeting: its claims, figures and arguments checked and rated, each finding with a charitable reading, and what held up.
 
-### Who reads it
+## Who reads it
 
 The person who asked for it. It stays private to them unless they decide otherwise, because it analyses named people.
 
-### Rules
+## Rules
 
 - A quote is never edited: it stays word for word, with its timestamp, as the transcript printed it.
 - A finding is lowered or dropped when new evidence settles the claim, and the change says what settled it; it is never raised without new evidence.
@@ -32,6 +34,8 @@ The person who asked for it. It stays private to them unless they decide otherwi
 - Never call a claim false or a person a liar, and never add a feeling, a trait, a diagnosis, a gender or anything said in confidence.
 - Never let anyone else read it without the person's word.
 
-### When you change it
+## When you change it
 
 Say which findings changed and what settled them, and publish with a note ("Finding 2 dropped: the rate notice arrived in writing").
+
+</working-on-the-document>

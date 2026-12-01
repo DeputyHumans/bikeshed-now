@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the venture in one sentence; the problem they have seen and what people do about it today; who has it, and anything those people said that the founders may quote; what they will offer, at what price; why now; how people will find them; what it costs to start and to run, and what it earns; how they will know it works, by when; the risks that worry them; the next three months; who wrote it, and the date.
 - **Never invent:** a figure, a price, a cost, a customer, a quote, a market size, a partner or a date. The plan holds the founders' own beliefs: when they have no figure, the part says so in words.
@@ -20,17 +20,19 @@
 - **Replace every example detail:** Tilth & Tool, its founders, gardens, prices, costs and dates.
 - **Offer next:** a budget summary for the first year, or a one-pager once the first 90 days have results.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 One page of a venture's plan: the problem, the offer, the money and how it will be tested, all to be proved.
 
-### Who reads it
+## Who reads it
 
 The founders, and the people they test the idea with: mentors, early customers, possible partners or investors.
 
-### Rules
+## Rules
 
 - It stays one landscape page; cut words rather than shrinking type.
 - A new version raises Version, changes Dated, and keeps the old version in the history.
@@ -38,6 +40,8 @@ The founders, and the people they test the idea with: mentors, early customers, 
 - Recompute the money and the break-even after any change to a price or a cost.
 - What we will offer stays the one part on the band.
 
-### When you change it
+## When you change it
 
 Say which parts changed and why, and publish with a note ("Version 3: price raised to $8 after the pilot; break-even recomputed").
+
+</working-on-the-document>

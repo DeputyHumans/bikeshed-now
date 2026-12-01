@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the role they are applying for (title, company, the posting if there is one). Then their own history: employers, titles, dates, what they did and the results they can stand behind; independent work and projects; skills and education; how they want to be contacted.
 - **Never invent:** an employer, title, date, number, result, client, qualification or skill. When a result has no number, write it without one, or ask; never estimate one.
@@ -11,23 +11,27 @@
 - **Replace every example detail:** Dana Kim and everything about her, the footers included.
 - **Offer next:** a cover letter for the same role, with the same facts and letterhead.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A two-page CV for a named target role, on two Letter sheets that print as they look.
 
-### Who reads it
+## Who reads it
 
 A hiring manager or recruiter deciding whom to interview.
 
-### Rules
+## Rules
 
 - Never invent or round up an employer, date, title, number or result; ask the person.
 - Outcomes, not duties.
 - Two sheets, each one printed page. The footers read "1 / 2" and "2 / 2" and match the letterhead.
 - Contact details are the person's own; never add anyone else's.
 
-### When you change it
+## When you change it
 
 Say what changed and for which role, and publish with a note ("Tailored for the support lead role").
+
+</working-on-the-document>

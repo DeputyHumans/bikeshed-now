@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what the company does in one sentence, and for whom; the problem, with the evidence for it; three reasons it works; three numbers that show traction, each with its date; three people; what the company is looking for; who to contact. When a pitch deck is in the folder, take the facts from it and ask only for what is missing.
 - **Never invent:** a number, customer, partner, quotation or team member. Never estimate a figure.
@@ -13,22 +13,26 @@
 - **Replace every example detail:** Aisle Nine, its people, numbers and contact details.
 - **Offer next:** nothing, unless asked.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A one-page introduction to a company, often forwarded by whoever made the introduction.
 
-### Who reads it
+## Who reads it
 
 Partners and investors meeting the company for the first time.
 
-### Rules
+## Rules
 
 - One printed page. Fit it by cutting words, never by shrinking the type.
 - Numbers only from the company, each with its date; keep them in step with the pitch deck.
 - No superlatives.
 
-### When you change it
+## When you change it
 
 Say which numbers changed and their new dates, and publish with a note ("November figures").
+
+</working-on-the-document>

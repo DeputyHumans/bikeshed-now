@@ -324,7 +324,14 @@ for (const space of ["designs", "templates"]) {
         const lines = readFileSync(join(bundle, "METHOD.md"), "utf8").split("\n").length;
         check(lines <= 200, `${item}/METHOD.md: ${lines} lines, over 200.`);
         const agents = existsSync(join(bundle, "AGENTS.md")) ? readFileSync(join(bundle, "AGENTS.md"), "utf8") : "";
-        check(/## Making a document from this template[\s\S]*METHOD\.md/.test(agents), `${item}: has a METHOD.md its AGENTS.md making part never sends an agent to.`);
+        check(/^<making-a-document>$(?:(?!^<\/making-a-document>$)[\s\S])*METHOD\.md/m.test(agents), `${item}: has a METHOD.md its AGENTS.md making part never sends an agent to.`);
+      }
+      // A built-in template's AGENTS.md is written as every new template's is: its two parts in their tags (SPEC §26).
+      if (manifest.kind === "template") {
+        const agents = existsSync(join(bundle, "AGENTS.md")) ? readFileSync(join(bundle, "AGENTS.md"), "utf8") : "";
+        for (const tag of ["making-a-document", "working-on-the-document"]) {
+          check(new RegExp(`^<${tag}>$[\\s\\S]+^</${tag}>$`, "m").test(agents), `${item}/AGENTS.md: its ${tag} part is not between <${tag}> and </${tag}>, each on a line of its own.`);
+        }
       }
       const credits = existsSync(join(bundle, "CREDITS.md")) ? readFileSync(join(bundle, "CREDITS.md"), "utf8") : null;
       const checked = imageProblems({ item, files: images, credits, pages, budget: manifest.kind === "design" ? IMAGE_BUDGET.design : IMAGE_BUDGET.template });

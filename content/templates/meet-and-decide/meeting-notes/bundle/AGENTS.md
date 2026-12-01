@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** for the transcript, recording notes or the person's own notes; the meeting's name, date and time; who attended and who was absent; who will check the notes.
 - **Never invent:** a decision, an owner, a due date, or a quotation. Record only what was said. A decision is recorded only where someone decided; a discussion that ended without one goes under Open questions.
@@ -10,22 +10,26 @@
 - **Replace every example detail:** Halcyra, its people, decisions and dates.
 - **Offer next:** a decision record for each decision that deserves one.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 Notes of one meeting: its decisions, actions and open questions.
 
-### Who reads it
+## Who reads it
 
 The people who attended, and those who did not.
 
-### Rules
+## Rules
 
 - Attendees may correct the notes; record the correction, not a new version of events.
 - Nothing is added that was not said in the meeting.
 - When an action is done, mark it done with its date; never delete it.
 
-### When you change it
+## When you change it
 
 Say what was corrected or marked done, and publish with a note ("Actions 1 and 3 done").
+
+</working-on-the-document>

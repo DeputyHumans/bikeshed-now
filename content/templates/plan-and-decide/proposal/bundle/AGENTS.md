@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** what the person wants decided, by whom and by when; the problem as they see it, with any evidence they have; what they propose, what it costs and when; the alternatives they weighed.
 - **Never invent:** a number, price, quote, date, decider, or an alternative the person did not consider. If the evidence is thin, say so in the problem section; do not fill the gap.
@@ -9,23 +9,27 @@
 - **Check the arithmetic:** costs add up, and monthly times twelve is the yearly figure.
 - **Offer next:** a decision record once the decision is made.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A proposal asking named people for a yes or no by a date.
 
-### Who reads it
+## Who reads it
 
 The deciders, and the people who will live with the decision.
 
-### Rules
+## Rules
 
 - Keep the ask a single yes-or-no question with its date.
 - When a comment changes a cost, date or risk, update every place it appears and recheck the totals.
 - Never invent evidence, prices or dates; ask the author.
 - After the decision, record it at the top and stop editing the body.
 
-### When you change it
+## When you change it
 
 Reply to the comment that prompted the change, and publish with a note.
+
+</working-on-the-document>

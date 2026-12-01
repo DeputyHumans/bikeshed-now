@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the one change (a new product, a price, opening hours); exactly what it is before and after, and from which date; who it affects and who it does not; whether the reader has to do anything, and by when; why it is changing, with the figures behind it if the person will share them; any choice the reader has; who signs it and how to reach them; why the reader is on the list, and the sender's postal address. When an announcement or price list is in the folder, take the facts from it and ask only for what is missing.
 - **Never invent:** a price, a date, a reason, a cost the business faces, a figure, a product detail or a customer's words. Say whether a price includes tax only if the person tells you.
@@ -14,22 +14,26 @@
 - **Replace every example detail:** Fennel & Fig, Lucía Ferreira, the visit prices and season, the dates, the reasons and their figures, the address, phone number and links.
 - **Offer next:** the email-safe copy, if they have not asked for it.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 One announcement of one change, written as the email that tells customers, and kept as a page they can be sent to.
 
-### Who reads it
+## Who reads it
 
 Customers, in their inbox or from a link, usually on a phone.
 
-### Rules
+## Rules
 
 - Before it is sent, edit freely. Once sent, mark any correction at the top, with its date ("Corrected February 2: the deadline is February 26").
 - Keep `email.html` in step with `index.html`: change one, change both, and keep it inline, table-built and free of scripts, web fonts and custom properties.
 - Never change a price or date without saying so in that correction line.
 
-### When you change it
+## When you change it
 
 Say what changed in both copies, and publish with a note ("Deadline corrected to February 26 in both copies").
+
+</working-on-the-document>

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask the manager first:** the new hire's name and role; the start date and time zone; the buddy; the people they should meet and why; the systems they need and who grants each; what they should be able to do at 30, 60 and 90 days. When a job description is in the folder, take the role and its outcomes from it.
 - **Never invent:** a person, a system, a date, a meeting, or a goal.
@@ -10,22 +10,26 @@
 - **Replace every example detail:** Halcyra, Riley Chen and everyone else, the dates and the systems.
 - **Offer next:** nothing, unless asked.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 One new hire's onboarding plan, from the week before they start to 90 days in.
 
-### Who reads it
+## Who reads it
 
 The new hire and their manager; the buddy and the people the hire will meet.
 
-### Rules
+## Rules
 
 - The hire may tick items off; nothing else changes without the manager's agreement.
 - Milestones stay outcomes, not tasks.
 - It holds no personal data beyond name and role.
 
-### When you change it
+## When you change it
 
 Say what changed and that the manager agreed, and publish with a note ("60-day outcome moved to March 12, agreed with Jules").
+
+</working-on-the-document>

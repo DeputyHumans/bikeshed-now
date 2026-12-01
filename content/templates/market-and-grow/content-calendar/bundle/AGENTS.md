@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the month; the channels they publish on; what is already planned, written or scheduled, with each piece's owner and status; the people who make the pieces; any launch, event or campaign in the month; holidays and dates nothing should go out; who approves pieces. When a campaign brief or a launch plan is in the folder, take the dates and the message from it.
 - **Never invent:** a piece's status, an owner, a date, a title someone has not agreed, a figure or a claim in a title. A piece with no owner or no date goes back to the person before it goes in.
@@ -13,23 +13,27 @@
 - **Replace every example detail:** Fathomline, Priya Raman and the team, every title, date, status and id.
 - **Offer next:** the Social set or the Ad set for a week's source piece, or a Campaign brief when the month serves one.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A month's content calendar: every piece by date, channel, owner and status, the week's themes, and what is cut down and reused where.
 
-### Who reads it
+## Who reads it
 
 The people who make the pieces, every week, and whoever approves them.
 
-### Rules
+## Rules
 
 - Change a status only when its owner or the approver says so, and update the counts in the header with it.
 - A piece that slips moves to its new date with a note in its row ("moved from Jan 12"); it is never quietly deleted.
 - Keep the reuse table and the calendar in step: a new cut-down piece gets an id, a row and a cell.
 - Never date a piece on a day nothing goes out, or before the piece it is cut from.
 
-### When you change it
+## When you change it
 
 Update Updated in the header, say which rows moved or changed status, and publish with a note ("B2 moved to Jan 19; S2 and V2 with it").
+
+</working-on-the-document>

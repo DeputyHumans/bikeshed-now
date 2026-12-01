@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** who is billed (name, billing address, contact, PO number); what was delivered, each with quantity and unit price; the issue date and payment terms; the currency; where seller and buyer are, which tax rules apply (sales tax, VAT, GST, reverse charge) and the fields those rules require.
 - **Seller's details:** take them from the design system's `AGENTS.md` when it has them; otherwise ask. Never reuse the example's.
@@ -15,17 +15,19 @@
 - **First publish:** offer "Anyone with the link" with "Make private after" 30 days past the due date, because it carries bank details, and say who will be able to read it.
 - **Offer next:** nothing, unless asked.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 An invoice: a request for payment. Its numbers are the point.
 
-### Who reads it
+## Who reads it
 
 The client who pays, their accounts team, and the seller's bookkeeper.
 
-### Rules
+## Rules
 
 - After any edit, recompute every line, the subtotal, each tax line, the total and the amount due, and make the amount at the top match. Two decimals on every amount.
 - Never invent or change a tax rate, tax id, bank detail or PO number: ask.
@@ -33,6 +35,8 @@ The client who pays, their accounts team, and the seller's bookkeeper.
 - Never claim tax compliance or give tax advice.
 - Keep it to one printed page where the items fit.
 
-### When you change it
+## When you change it
 
 Say which amounts changed and that the totals were rechecked, and publish with a note ("Added PO-4471; totals rechecked").
+
+</working-on-the-document>

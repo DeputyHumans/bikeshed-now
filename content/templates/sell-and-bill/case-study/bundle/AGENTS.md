@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** which customer, and whether they agreed to be named; what they approved for publication and what is confidential; the challenge and what you did; each result with its number, its period and where it comes from; the quotation word for word, and whether they approved it.
 - **Never invent:** a number, a quotation, a customer, a logo, or a permission. A result without an approved figure is written without one, or left out. Never add a customer's logo unless they supplied it for this, and never in the `brand-logo` slot: that draws the logo of the design the document wears, so leave it empty.
@@ -12,23 +12,27 @@
 - **Replace every example detail:** Fernhill Studio, Larkspur Coffee Co., Priya Shah, the figures and the chart.
 - **Offer next:** an announcement of the case study, with the same approved facts.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A case study: one customer's result, published with their approval.
 
-### Who reads it
+## Who reads it
 
 Prospects judging whether you can do the same for them.
 
-### Rules
+## Rules
 
 - An approved number or quotation is never edited without the customer's approval.
 - Anything new, a figure, a sentence about them or a quotation, needs their approval before it is published.
 - Every figure keeps its period and source.
 - A chart's bars and its `aria-label` change together.
 
-### When you change it
+## When you change it
 
 Say what changed and who approved it, and publish with a note ("April figures added, approved by the customer on May 20").
+
+</working-on-the-document>

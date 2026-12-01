@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the product's name and what it does in one sentence; who it is for, and the words they use for the problem (from calls, support emails or interviews); the four to six things it does, and one it does not; a day or a task it fits into, step by step, with times; the whole price list, with every limit, extra, trial and cancellation term and the date the prices apply from; the one action the page asks for, and its address; the questions people really ask, with the answers; the company's address and contact. When a launch plan or price list is in the folder, take the facts from it and ask only for what is missing.
 - **Never invent:** a feature, price, limit, figure, integration, customer, quote, logo, review, award or user count. No "trusted by", "loved by" or how many people use it. The quote slot stays a bracketed placeholder until the person gives real words, with permission to use them.
@@ -15,23 +15,27 @@
 - **Replace every example detail:** Benchtag, its prices and terms, its day and tag 214, its address, phone number and links.
 - **Offer next:** a waitlist page if it has not launched yet, or a comparison page for people weighing it against other ways of doing the job.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 The landing page for one product: what it does, for whom, what it costs, and the one step to take.
 
-### Who reads it
+## Who reads it
 
 People who might buy it, arriving from a link, a search or a post, mostly on a phone, deciding within a minute whether to read on.
 
-### Rules
+## Rules
 
 - Every price, limit and term is what the company charges today, with the date it applies from; change it everywhere it appears at once.
 - One action, the same at the top and the bottom.
 - No proof the person has not given: no quotes, logos, reviews, ratings or user counts without permission.
 - The screenshot shows the product as it is now; replace it when the screen changes.
 
-### When you change it
+## When you change it
 
 Say what changed, and publish with a note ("Texts after 500 now $0.03, from March 1").
+
+</working-on-the-document>

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-## Making a document from this template
+<making-a-document>
 
 - **Ask first:** the buyer and what they are deciding; the go-live date, who set it and why it holds; every step from now to then, with its owner on each side and how long it really takes (lead times, reviews, holidays); the buyer's decision criteria, each in the words of whoever set it and when; the open risks; who keeps the plan.
 - **Never invent:** a step, an owner, a date, a lead time, a criterion, a quotation, a pilot result or a budget. Quote a criterion only from what the buyer said or wrote; without that, state it plainly and mark it for the buyer to confirm. Never mark a step done or in progress unless its owner said so.
@@ -15,23 +15,27 @@
 - **Replace every example detail:** Ironbark Cold Storage, Quayline, their people, sites, dates, criteria, results and risks.
 - **Offer next:** a follow-up recap after each review meeting, and a statement of work once the buyer decides to go ahead.
 
-## Working on a document made from it
+</making-a-document>
 
-### What this is
+<working-on-the-document>
+
+## What this is
 
 A mutual action plan: the steps a buyer and a seller agreed to take to reach one decision, with dates worked back from go-live. It is not a contract.
 
-### Who reads it
+## Who reads it
 
 Both teams: the buyer's decision makers, and the people doing the work on each side.
 
-### Rules
+## Rules
 
 - Each owner changes the status of their own steps. A date changes only when both leads agree, and the note says why.
 - After a date changes, recount every days-before figure, and check the decision date still meets go-live; if it no longer does, say so under the key dates.
 - The buyer's criteria stay in their words; never edit a quotation. A new result names its period and source.
 - A missed criterion is written as missed. Never report progress nobody reported, add urgency, or judge anyone.
 
-### When you change it
+## When you change it
 
 Update "Last updated" with the date and who, and publish with a note ("Step 8 done; risk 3 closed after the Reno test").
+
+</working-on-the-document>
