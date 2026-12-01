@@ -73,6 +73,7 @@ import { UploadVersionDialog, versionUploadMessage } from "../components/UploadV
 import { RenameDialog } from "../components/RenameDialog";
 import { ForkDialog } from "../components/ForkDialog";
 import { twinMarks } from "../workspace/duplicates";
+import { addressOf } from "../address";
 import { isDocEditor, offersRename, offersVersionUpload } from "../roles";
 import { CardSkeletons, RowSkeletons } from "../components/Spinner";
 import { coverUrl } from "../thumbs";
@@ -136,7 +137,7 @@ function DocCard({
   reason,
   showKind = false,
   builtIn = false,
-  showId = false,
+  twinAddress = null,
 }: {
   doc: DocMeta;
   /** The level its folder's reach gives it, when the folder is one this account can read. */
@@ -154,8 +155,8 @@ function DocCard({
   showKind?: boolean;
   /** Filed in a platform folder (SPEC §26). */
   builtIn?: boolean;
-  /** Another card on the page has its title, and its fork mark does not tell them apart: its id does. */
-  showId?: boolean;
+  /** Another card on the page has its title, and its fork mark does not tell them apart: its address does. */
+  twinAddress?: string | null;
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   return (
@@ -192,7 +193,7 @@ function DocCard({
           />
         </span>
       </div>
-      {showId ? <div className="doc-twin-id mono">{doc.docId}</div> : null}
+      {twinAddress ? <div className="doc-twin-id mono">{twinAddress}</div> : null}
       {location !== undefined ? <div className="doc-card-location">{location}</div> : null}
       <div className="doc-card-meta">
         {builtIn ? <BuiltInChip /> : null}
@@ -448,8 +449,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const locked = builtInHere && !keeps;
 
   const openUse = useCallback(
-    (item: { id: string; title: string; mine: boolean; design?: CatalogueItem["design"] }) =>
-      setUsing({ id: item.id, title: item.title, design: item.design, mine: item.mine }),
+    (item: { id: string; address?: string; title: string; mine: boolean; design?: CatalogueItem["design"] }) =>
+      setUsing({ id: item.id, address: item.address, title: item.title, design: item.design, mine: item.mine }),
     [],
   );
 
@@ -656,6 +657,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       target: {
         kind: "doc",
         id: doc.docId,
+        address: addressOf(doc),
         title: doc.title,
         ownerEmail: doc.ownerEmail,
         viewers: doc.viewers,
@@ -744,7 +746,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     const unpublished = Boolean(doc.unpublished);
     const entries: MenuEntry[] = [
       ...(kind === "template"
-        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, title: doc.title, mine: isOwner }) }]
+        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, address: addressOf(doc), title: doc.title, mine: isOwner }) }]
         : []),
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
       {
@@ -754,7 +756,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           send(
             agentHandoff({
               origin: window.location.origin,
-              item: { id: doc.docId, title: doc.title, kind, version: doc.currentVersion },
+              item: { id: doc.docId, address: addressOf(doc), title: doc.title, kind, version: doc.currentVersion },
               role: handoffRole(doc, me),
             }),
           ),
@@ -1181,7 +1183,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                       reason={reasonFor(doc)}
                       showKind={spansFolders}
                       builtIn={isBuiltIn(doc.folderId)}
-                      showId={twins.get(doc.docId)?.id ?? false}
+                      twinAddress={twins.get(doc.docId)?.address ?? null}
                     />
                   );
                 })}
@@ -1222,7 +1224,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                           reason={reasonFor(doc)}
                           showKind={spansFolders}
                           builtIn={isBuiltIn(doc.folderId)}
-                          showId={twins.get(doc.docId)?.id ?? false}
+                          twinAddress={twins.get(doc.docId)?.address ?? null}
                         />
                       );
                     })}
@@ -1288,7 +1290,14 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       ) : null}
 
       {renamingDoc ? (
-        <RenameDialog docId={renamingDoc.docId} title={renamingDoc.title} onClose={() => setRenaming(null)} />
+        <RenameDialog
+          docId={renamingDoc.docId}
+          title={renamingDoc.title}
+          address={addressOf(renamingDoc)}
+          owner={renamingDoc.ownerEmail === emailLower}
+          builtIn={isBuiltIn(renamingDoc.folderId)}
+          onClose={() => setRenaming(null)}
+        />
       ) : null}
 
       {forkOf ? (

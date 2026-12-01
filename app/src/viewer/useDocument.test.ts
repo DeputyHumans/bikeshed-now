@@ -19,7 +19,7 @@ const visibility = vi.hoisted(() => ({ unlockDoc: vi.fn() }));
 vi.mock("../firestore", () => firestore);
 vi.mock("../visibility", () => visibility);
 
-import { useDocument, type ReaderAccess } from "./useDocument";
+import { useDocument, type Arrival, type ReaderAccess } from "./useDocument";
 
 const KEY = "tok_0123456789abcdefghijk";
 
@@ -328,5 +328,89 @@ describe("useDocument version selection", () => {
     seen.length = 0;
     act(() => publish(documentAt("v2")));
     expect(seen.every((value) => value.version === undefined && value.ready === false)).toBe(true);
+  });
+});
+
+describe("useDocument after the route has found the document (ADR 0048)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    refuseTheRecord();
+    firestore.getVersion.mockResolvedValue(null);
+    firestore.listVersions.mockResolvedValue([]);
+    firestore.getPublicDoc.mockResolvedValue(null);
+    visibility.unlockDoc.mockResolvedValue(null);
+  });
+
+  function arrive(access: ReaderAccess, arrival: Arrival) {
+    return renderHook((props: ReaderAccess) => useDocument("memo", undefined, props, arrival), { initialProps: access });
+  }
+
+  it("takes the key holder's answer the route already has, and asks /unlock nothing more", async () => {
+    const { result, rerender } = arrive({ k: KEY, uid: null, settled: false }, { for: "", k: KEY, denied: false, reader: Promise.resolve(MEMO) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.title).toBe("Build estimate");
+    rerender({ k: KEY, uid: null, settled: true });
+    await waitFor(() => expect(firestore.watchDoc).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(visibility.unlockDoc).not.toHaveBeenCalled();
+    expect(result.current.title).toBe("Build estimate");
+  });
+
+  it("does not ask again for a record the route was refused by this id, and shows the mirror it handed on", async () => {
+    const mirror = { ...MEMO, visibility: "public" as const };
+    const { result } = arrive({ k: "", uid: null, settled: true }, { for: "", k: "", denied: true, reader: Promise.resolve(mirror) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.publicDoc).toEqual(mirror);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(firestore.watchDoc).not.toHaveBeenCalled();
+    expect(firestore.getPublicDoc).not.toHaveBeenCalled();
+    expect(visibility.unlockDoc).not.toHaveBeenCalled();
+  });
+
+  it("shows an answer found at an address before the record is refused, and asks nothing more once it is", async () => {
+    const { result } = arrive({ k: "", uid: null, settled: true }, { for: "", k: "", denied: false, reader: Promise.resolve(MEMO) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(firestore.watchDoc).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current.title).toBe("Build estimate");
+    expect(result.current.notFound).toBe(false);
+    expect(firestore.getPublicDoc).not.toHaveBeenCalled();
+    expect(visibility.unlockDoc).not.toHaveBeenCalled();
+  });
+
+  it("asks again as the account a reader signs in as, which records their grant", async () => {
+    visibility.unlockDoc.mockResolvedValue(MEMO);
+    const { result, rerender } = arrive({ k: KEY, uid: null, settled: true }, { for: "", k: KEY, denied: false, reader: Promise.resolve(MEMO) });
+    await waitFor(() => expect(result.current.resolvedFor).toBe(""));
+    expect(visibility.unlockDoc).not.toHaveBeenCalled();
+    rerender({ k: KEY, uid: "u-new", settled: true });
+    await waitFor(() => expect(result.current.resolvedFor).toBe("u-new"));
+    expect(visibility.unlockDoc.mock.calls).toEqual([["memo", KEY]]);
+  });
+
+  it("takes nothing learned for somebody else", async () => {
+    visibility.unlockDoc.mockResolvedValue(MEMO);
+    const { result } = arrive({ k: KEY, uid: "u-me", settled: true }, { for: "", k: KEY, denied: true, reader: Promise.resolve(null) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(firestore.watchDoc).toHaveBeenCalledTimes(1);
+    expect(visibility.unlockDoc).toHaveBeenCalledWith("memo", KEY);
+    expect(result.current.title).toBe("Build estimate");
+  });
+
+  it("says its address: the projection's, or the record's, or its id", async () => {
+    const { result } = arrive({ k: "", uid: null, settled: true }, { for: "", k: "", denied: true, reader: Promise.resolve({ ...MEMO, address: "acme-estimate" }) });
+    expect(result.current.address).toBeNull();
+    await waitFor(() => expect(result.current.address).toBe("acme-estimate"));
+
+    const record = (address?: string) => (_id: string, onData: (m: unknown) => void) => {
+      queueMicrotask(() => onData({ docId: "memo", title: "Memo", currentVersion: "v1", ...(address ? { address } : {}) }));
+      return () => {};
+    };
+    firestore.watchDoc.mockImplementation(record("acme-memo"));
+    const moved = renderHook(() => useDocument("memo", undefined, { k: "", uid: "u-me", settled: true }));
+    await waitFor(() => expect(moved.result.current.address).toBe("acme-memo"));
+    firestore.watchDoc.mockImplementation(record());
+    const unmoved = renderHook(() => useDocument("memo", undefined, { k: "", uid: "u-me", settled: true }));
+    await waitFor(() => expect(unmoved.result.current.address).toBe("memo"));
   });
 });

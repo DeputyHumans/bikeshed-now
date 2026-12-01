@@ -22,7 +22,7 @@ import { PUBLIC_CACHE_SECONDS } from "../config";
 import { type DocAclData, type FolderAclData, earlierEnd, expiryMs, folderAccess, isFrozen, readAccess, visibilityOf } from "./acl";
 import { type DocHead, readBlocks } from "./head";
 import { escapeAttr, escapeText } from "./html";
-import type { DocId } from "./address";
+import { docUrl, type DocId } from "./address";
 
 /* ------------------------------------------------------------------------ */
 /* The decision                                                              */
@@ -153,7 +153,7 @@ export function composeFolderPage(input: {
 export function composeCataloguePage(input: {
   origin: string;
   space: "templates" | "designs";
-  items: ReadonlyArray<{ id: string; title: string; description: string | null; folder: string | null }>;
+  items: ReadonlyArray<{ id: string; address: string; title: string; description: string | null; folder: string | null }>;
 }): ShellPage {
   const { origin, space } = input;
   const templates = space === "templates";
@@ -168,7 +168,7 @@ export function composeCataloguePage(input: {
     imageIsDefault: true,
     noindex: false,
     text: input.items.length
-      ? input.items.map((i) => `${i.title}${i.folder ? ` (${i.folder.replace(/^Built in ▸ /, "")})` : ""}: ${i.description ?? ""} ${origin}/d/${i.id}`.replace(/: {2}/, ": ").trim())
+      ? input.items.map((i) => `${i.title}${i.folder ? ` (${i.folder.replace(/^Built in ▸ /, "")})` : ""}: ${i.description ?? ""} ${docUrl(origin, i)}`.replace(/: {2}/, ": ").trim())
       : null,
     markdown: null,
   };
@@ -248,12 +248,24 @@ export interface ShellPage {
    * an agent that fetched the page itself; null for a page that has none.
    */
   markdown: string | null;
+  /**
+   * A document page's own id, for the app, which resolves the address in the
+   * bar to it before it mounts (SPEC §4, ADR 0048). Nothing new to whoever
+   * reads the page: its frame loads `/content/<id>/…`. Absent on any other page.
+   */
+  docId?: string | null;
 }
 
 /** Everything the shell says about a document, from the decision and the document's own head. */
 export function composePage(input: {
   origin: string;
   docId: DocId;
+  /**
+   * The address the page's links name, its id when absent: the current one
+   * for a page anybody may read, the one asked at for a page a key opened
+   * (SPEC §4, ADR 0048).
+   */
+  address?: string;
   requestedVersion: string | null;
   decision: DocumentDecision;
   /** The stored workspace title; the caller passes "Untitled" when the record has none. */
@@ -270,7 +282,7 @@ export function composePage(input: {
   // The token belongs on an unlisted document's links and nowhere else: a
   // public document's page must not carry whatever `k` a request happened to.
   const token = noindex && k.length > 0 ? k : null;
-  const path = `${origin}/d/${docId}` + (requestedVersion !== null ? `/${requestedVersion}` : "");
+  const path = `${origin}/d/${input.address ?? docId}` + (requestedVersion !== null ? `/${requestedVersion}` : "");
   const query = token !== null ? `?k=${encodeURIComponent(token)}` : "";
   const url = `${path}${query}`;
   const image = resolveImage(head.image, {
@@ -294,8 +306,15 @@ export function composePage(input: {
     noindex,
     text: blocks.length > 0 ? blocks : null,
     markdown: `${path}.md${query}`,
+    docId,
   };
 }
+
+/**
+ * The `<meta>` a document page's id is given to the app by: the viewer reads it
+ * to open the record without asking `/unlock` (SPEC §4, ADR 0048).
+ */
+export const DOC_ID_META = "bikeshed:doc-id";
 
 /** The first `<title …>…</title>`, attributes and newlines allowed, any case. */
 const TITLE = /<title(?:\s[^>]*)?>[\s\S]*?<\/title\s*>/i;
@@ -342,10 +361,11 @@ export function renderShell(template: string, page: ShellPage): string {
   if (page.description !== null) {
     lines.push(`<meta property="og:description" content="${escapeAttr(page.description)}" />`);
   }
-  lines.push(
-    `<meta property="og:url" content="${escapeAttr(page.url)}" />`,
-    `<meta property="og:image" content="${escapeAttr(page.image)}" />`,
-  );
+  lines.push(`<meta property="og:url" content="${escapeAttr(page.url)}" />`);
+  // The address a crawler is meant to cite, and only on a page it may index:
+  // a canonical beside noindex asks for two things at once.
+  if (!page.noindex) lines.push(`<link rel="canonical" href="${escapeAttr(page.url)}" />`);
+  lines.push(`<meta property="og:image" content="${escapeAttr(page.image)}" />`);
   if (page.imageIsDefault) {
     lines.push(
       `<meta property="og:image:width" content="${DEFAULT_CARD.width}" />`,
@@ -357,6 +377,9 @@ export function renderShell(template: string, page: ShellPage): string {
   if (page.noindex) lines.push(`<meta name="robots" content="noindex" />`);
   if (typeof page.markdown === "string") {
     lines.push(`<link rel="alternate" type="text/markdown" href="${escapeAttr(page.markdown)}" />`);
+  }
+  if (typeof page.docId === "string" && page.docId) {
+    lines.push(`<meta name="${DOC_ID_META}" content="${escapeAttr(page.docId)}" />`);
   }
 
   // Aligned with `</head>` when it sits on its own line, so the output reads

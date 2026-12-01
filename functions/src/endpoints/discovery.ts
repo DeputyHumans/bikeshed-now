@@ -53,7 +53,7 @@ import {
 } from "../lib/http";
 import { db, bucket, PLAIN, READS_PAGES, WARM } from "./runtime";
 import { contentTypeOf, readGate, setContentCache } from "./content";
-import { resolveDoc } from "../lib/address";
+import { addressOf, asDocId, resolveDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Public discovery
@@ -64,7 +64,8 @@ import { resolveDoc } from "../lib/address";
  *
  * Unlisted documents are deliberately absent: they carry `X-Robots-Tag: noindex`
  * and exist to be shared by link, so listing them here would defeat the entire
- * distinction between the two levels.
+ * distinction between the two levels. Each document is listed once, at its
+ * current address, as its public mirror names it.
  */
 export const sitemap = onRequest(PLAIN, async (req, res) => {
   if (rejectMethod(req, res, ["GET"])) return;
@@ -83,7 +84,9 @@ export const sitemap = onRequest(PLAIN, async (req, res) => {
     .filter((d) => !isExpired(d.data() as DocAclData, Date.now()))
     .map((d) => {
       const at = d.data()?.publishedAt as admin.firestore.Timestamp | undefined;
-      return { id: d.id, lastmod: at?.toDate ? at.toDate().toISOString().slice(0, 10) : "" };
+      // Its current address only: an old one still reaches it, and is not
+      // the one to cite (SPEC §4, ADR 0048).
+      return { id: d.id, address: addressOf(asDocId(d.id), d.data()), lastmod: at?.toDate ? at.toDate().toISOString().slice(0, 10) : "" };
     });
 
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
@@ -257,6 +260,8 @@ async function serveEmbed(
     }
     const page = embedPage({
       docId: found.id,
+      // Its current address when anybody may read it, else the one asked at.
+      address: decision.noindex ? asked : addressOf(found.id, doc),
       requestedVersion: pinned,
       decision,
       entry,
@@ -383,6 +388,9 @@ export const docShell = onRequest(WARM, async (req, res) => {
     const page = composePage({
       origin: publicOrigin(),
       docId,
+      // A page anybody may read names the current address, as og:url and
+      // canonical; a page a key opened keeps the address it was asked at.
+      address: decision.noindex ? segments[0] : addressOf(docId, doc),
       requestedVersion: pinned,
       decision,
       docTitle: typeof doc?.title === "string" ? doc.title : "Untitled",
@@ -479,6 +487,10 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
 
     const keyed = gate.basis === "link" || gate.basis === "folder-link" ? k : null;
     const origin = publicOrigin();
+    // Readable without an account or a key: canonical is the current address.
+    // Any other reading keeps the address it was asked at (SPEC §4, ADR 0048).
+    const open = gate.basis === "public" || gate.basis === "folder-public" || gate.visibility === "public";
+    const address = open ? addressOf(docId, gate.docData) : asked;
     // An address briefs the agent sent to it before anything else (SPEC §26): a
     // template how to use it, a design how to wear it, and any item its
     // instructions for agents. Only a version that has an AGENTS.md is read for one.
@@ -496,7 +508,7 @@ export const docMarkdown = onRequest({ ...PLAIN, ...READS_PAGES }, async (req, r
       brief = instructionsBrief(agents, versionId);
     }
     const place = { origin, docId, versionId, entry, k: keyed };
-    const documentUrl = readerAddress(origin, docId, pinned, keyed);
+    const documentUrl = readerAddress(origin, address, pinned, keyed);
     const original = contentAddress(place, sourceRel);
     const title = String((gate.docData as { title?: unknown }).title ?? docId);
     let text: string;

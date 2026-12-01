@@ -60,6 +60,7 @@ import {
   refuseIfUnpublished,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
+import { asDocId } from "../../lib/address";
 
 export const FEEDBACK_TOOLS: ToolDefinition[] = [
   {
@@ -141,7 +142,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
           // `suggestion` field does not; a note its author wrote, and every
           // decision, are kept.
           .filter((c) => !(c.data().opensSuggestion === true && c.data().generated === true));
-        const url = threadAddress(ref.id, versionId, a.id, str(args, "k") || undefined);
+        const url = threadAddress({ id: asDocId(ref.id), data }, versionId, a.id, str(args, "k") || undefined);
         threads.push({
           threadId: a.id,
           ...(url ? { url } : {}),
@@ -178,7 +179,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
           }),
         });
       }
-      return withReaderAddress({ id: ref.id, version: versionId, currentVersion: data.currentVersion, isCurrent: answerable, canComment: answerable && !isFrozen(data, Date.now()), truncated, threads }, ref.id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined);
+      return withReaderAddress({ id: ref.id, version: versionId, currentVersion: data.currentVersion, isCurrent: answerable, canComment: answerable && !isFrozen(data, Date.now()), truncated, threads }, { id: asDocId(ref.id), data }, args.version === undefined ? undefined : versionId, str(args, "k") || undefined);
     },
   },
 
@@ -293,7 +294,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       if (ctx.caller.tokenId) await saveCursor(ctx.db, ctx.caller.uid, ctx.caller.tokenId, id, cursor);
       return {
         id,
-        ...withReaderAddress({}, id),
+        ...withReaderAddress({}, { id, data }),
         cursor,
         more,
         // There is no rate limiter, by decision; this is how often to ask.
@@ -395,8 +396,8 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       }, { maxAttempts: 10 });
       await clearReceipt(ref, receipt);
       return withThreadAddress(
-        withReaderAddress({ threadId: annRef.id, version: versionId, quote: anchor.exact }, ref.id),
-        ref.id,
+        withReaderAddress({ threadId: annRef.id, version: versionId, quote: anchor.exact }, { id: asDocId(ref.id), data }),
+        { id: asDocId(ref.id), data },
         versionId,
         annRef.id,
         str(args, "k") || undefined,
@@ -456,7 +457,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
         createdAt: FieldValue.serverTimestamp(),
       });
       });
-      return withThreadAddress({ commentId: commentRef.id, threadId, documentId: ref.id }, ref.id, versionId, threadId, str(args, "k") || undefined);
+      return withThreadAddress({ commentId: commentRef.id, threadId, documentId: ref.id }, { id: asDocId(ref.id), data }, versionId, threadId, str(args, "k") || undefined);
     },
   },
 

@@ -62,7 +62,7 @@ import {
   strParam,
 } from "../lib/http";
 import { db, bucket, refusal, MINTING, PLAIN, WARM } from "./runtime";
-import { resolveDoc, type DocId, type ResolvedDoc } from "../lib/address";
+import { resolveDocById, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Content
@@ -357,7 +357,7 @@ export const contentProxy = onRequest(WARM, async (req, res) => {
       res.status(404).end();
       return;
     }
-    const gate = await readGate(caller, await resolveDoc(db(), parts.docId), parts.k ?? strParam(req, "k"));
+    const gate = await readGate(caller, await resolveDocById(db(), parts.docId), parts.k ?? strParam(req, "k"));
     const thumb = gate ? readThumb((gate.docData as { thumb?: unknown }).thumb) : null;
     if (!gate || !servableThumb(thumb, versionId, relPath)) {
       res.status(404).end();
@@ -369,7 +369,7 @@ export const contentProxy = onRequest(WARM, async (req, res) => {
     return;
   }
 
-  const gate = await readGate(caller, await resolveDoc(db(), parts.docId), parts.k ?? strParam(req, "k"));
+  const gate = await readGate(caller, await resolveDocById(db(), parts.docId), parts.k ?? strParam(req, "k"));
   if (!gate) {
     res.status(404).end();
     return;
@@ -457,7 +457,7 @@ export const saveThumbs = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const found = await resolveDoc(db(), asked);
+  const found = await resolveDocById(db(), asked);
   if (!found) {
     res.status(404).end();
     return;
@@ -560,13 +560,13 @@ export const downloadBundle = onRequest(MINTING, async (req, res) => {
   }
   const [asked, versionId] = segments;
 
-  const found = await resolveDoc(db(), asked);
+  const found = await resolveDocById(db(), asked);
   if (!found) {
     res.status(404).end();
     return;
   }
   const { id: docId, snap: docSnap } = found;
-  const docData = docSnap.data() as DocAclData & { slug?: string };
+  const docData = docSnap.data() as DocAclData & { slug?: string; address?: string };
   if (frozenForReader(docData, caller)) {
     res.status(404).end();
     return;
@@ -586,7 +586,9 @@ export const downloadBundle = onRequest(MINTING, async (req, res) => {
 
   const record = versionSnap.data() ?? {};
   const listed = await versionFiles(docId, versionId, record, bucket() as unknown as ListingBucket);
-  const base = typeof docData.slug === "string" && docData.slug ? docData.slug : docId;
+  // The address its owner gave it, when it has one: what the document is called (SPEC §4).
+  const base = typeof docData.address === "string" && docData.address ? docData.address
+    : typeof docData.slug === "string" && docData.slug ? docData.slug : docId;
   const filename = `${base}-${versionId}.zip`;
 
   // Over 25 MB, the zip is built once into Storage and the reader is sent

@@ -67,6 +67,13 @@ vi.mock("../folders", () => ({
   setFolderAccess: vi.fn(),
 }));
 vi.mock("../forks", () => ({ forkDoc }));
+// Every address asked about is free, and the owner's own list is empty: the
+// dialogs' checks have tests of their own (AddressField, RenameDialog, ForkDialog).
+vi.mock("../address", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../address")>()),
+  checkAddress: vi.fn(async () => ({ status: "available" })),
+  listAddresses: vi.fn(async (id: string) => ({ address: id, aliases: [] })),
+}));
 vi.mock("../upload", async () => ({ ...await vi.importActual<typeof import("../upload")>("../upload"), publishNew: uploadDoc }));
 vi.mock("../analytics", () => ({ logEvent: vi.fn() }));
 const { backfill } = vi.hoisted(() => ({ backfill: vi.fn() }));
@@ -255,10 +262,13 @@ describe("forking from the workspace", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Fork “Q3 plan”" });
     expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("Q3 plan (fork)");
-    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Fork" })));
+    expect((within(dialog).getByLabelText("Address") as HTMLInputElement).value).toBe("q3-plan-fork");
+    const forkButton = within(dialog).getByRole("button", { name: "Fork" }) as HTMLButtonElement;
+    await waitFor(() => expect(forkButton.disabled).toBe(false));
+    await act(async () => fireEvent.click(forkButton));
 
     expect(forkDoc).toHaveBeenCalledTimes(1);
-    expect(forkDoc).toHaveBeenCalledWith("q3-plan", { title: "Q3 plan (fork)", folderId: null });
+    expect(forkDoc).toHaveBeenCalledWith("q3-plan", { title: "Q3 plan (fork)", folderId: null, address: "q3-plan-fork" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -348,6 +358,14 @@ describe("two documents with one title (SPEC §13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(ids(container)).toEqual(["q3-plan"]);
     expect(container.querySelector(".doc-twin-id")?.previousElementSibling?.textContent).toBe("Q3 plan");
+  });
+
+  it("shows the address its owner gave it, not its id, as a card and as a row", () => {
+    const { container } = mount();
+    land([docMeta({ docId: "q3-plan", title: "Q3 plan" }), docMeta({ docId: "q3-plan-k3x9qa", address: "acme-q3", title: "Q3 plan" })]);
+    expect(ids(container).sort()).toEqual(["acme-q3", "q3-plan"]);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(ids(container).sort()).toEqual(["acme-q3", "q3-plan"]);
   });
 
   it("shows no id where every title on the page is its own", () => {
@@ -1311,13 +1329,15 @@ describe("the three spaces (SPEC §26)", () => {
       const card = screen.getByText(title).closest(".doc-card") as HTMLElement;
       fireEvent.click(within(card).getByRole("button", { name: "Actions" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Fork" }));
-      await act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: verb })));
+      const button = within(screen.getByRole("dialog")).getByRole("button", { name: verb }) as HTMLButtonElement;
+      await waitFor(() => expect(button.disabled).toBe(false));
+      await act(async () => fireEvent.click(button));
       fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     };
     await fork("Plan", "Fork");
-    expect(forkDoc).toHaveBeenLastCalledWith("plan", { title: "Plan (fork)", folderId: "plans" });
+    expect(forkDoc).toHaveBeenLastCalledWith("plan", { title: "Plan (fork)", folderId: "plans", address: "plan-fork" });
     await fork("Plan template", "Copy");
-    expect(forkDoc).toHaveBeenLastCalledWith("plan-t", { title: "Plan template (copy)", folderId: null });
+    expect(forkDoc).toHaveBeenLastCalledWith("plan-t", { title: "Plan template (copy)", folderId: null, address: "plan-template-copy" });
   });
 
   it("makes a folder at a root in that root's space, and one inside a folder in its parent's", async () => {
@@ -1525,8 +1545,10 @@ describe("Built in, the platform folders (SPEC §26)", () => {
     // A fork is the forker's, at its space's root: never filed into what they do not keep.
     fireEvent.click(screen.getByRole("menuitem", { name: "Fork" }));
     const copying = screen.getByRole("dialog", { name: "Copy “CV”" });
-    await act(async () => fireEvent.click(within(copying).getByRole("button", { name: "Copy" })));
-    expect(forkDoc).toHaveBeenLastCalledWith("template-cv", { title: "CV (copy)", folderId: null });
+    const copy = within(copying).getByRole("button", { name: "Copy" }) as HTMLButtonElement;
+    await waitFor(() => expect(copy.disabled).toBe(false));
+    await act(async () => fireEvent.click(copy));
+    expect(forkDoc).toHaveBeenLastCalledWith("template-cv", { title: "CV (copy)", folderId: null, address: "cv-copy" });
     fireEvent.click(within(copying).getByRole("button", { name: "Cancel" }));
     menuOf(card("CV"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Use this template" }));

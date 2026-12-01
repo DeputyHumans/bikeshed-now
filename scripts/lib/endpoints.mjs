@@ -40,6 +40,9 @@
  */
 export const ENDPOINTS = [
   { path: "/session", fn: "session", match: "exact" },
+  // The address check an owner's typing waits on (SPEC §4): on a function
+  // already warm, so it needs no instance of its own (ADR 0018).
+  { path: "/address", fn: "session", match: "exact" },
   { path: "/config", fn: "appConfig", match: "exact" },
   { path: "/health", fn: "health", match: "exact" },
   { path: "/access", fn: "setAccess", match: "exact" },

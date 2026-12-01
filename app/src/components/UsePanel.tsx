@@ -32,6 +32,8 @@ import type { FolderMeta, SourceFormat } from "../types";
 
 export interface UseTarget {
   id: string;
+  /** Its address now, for the link an agent is sent; absent means its id. */
+  address?: string;
   title: string;
   /** Its own design; undefined when the caller does not know, and the panel looks it up. */
   design?: DesignRef | null;
@@ -232,7 +234,7 @@ export function UsePanel({
               send(
                 agentHandoff({
                   origin: window.location.origin,
-                  item: { id: target.id, title: target.title, kind: "template", version: preview.head?.version, linkKey: target.linkKey },
+                  item: { id: target.id, address: target.address, title: target.title, kind: "template", version: preview.head?.version, linkKey: target.linkKey },
                   role,
                 }),
               )

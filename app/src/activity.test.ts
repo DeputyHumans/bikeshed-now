@@ -52,6 +52,10 @@ describe("each row in words", () => {
     expect(describeActivity(granted)).toBe("gave a@example.com access and removed b@example.com");
   });
 
+  it("says an address changed as an address, never as a move between folders", () => {
+    expect(describeActivity(row({ type: "doc.addressed", from: "plan", to: "q3-plan" }))).toBe("changed its address from /d/plan to /d/q3-plan");
+  });
+
   it("says a document went to the Trash, and with which folder, and came back", () => {
     expect(describeActivity(row({ type: "doc.trashed" }))).toBe("moved it to the Trash");
     expect(describeActivity(row({ type: "doc.trashed", with: { folderId: "f", name: "Q3 plans" } }))).toBe("moved it to the Trash with the folder “Q3 plans”");

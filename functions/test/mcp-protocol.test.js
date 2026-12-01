@@ -71,8 +71,7 @@ const REQUIRED = {
     "id"
   ],
   "rename_document": [
-    "id",
-    "title"
+    "id"
   ],
   "get_comments": [
     "id"

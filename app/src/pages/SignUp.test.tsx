@@ -60,8 +60,9 @@ vi.mock("../analytics", () => ({
 // The destination is a marker: what is under test is WHICH screen a gate
 // selects, and rendering DocList for real would open Firestore subscriptions.
 vi.mock("./DocList", () => ({ DocList: () => <p>WORKSPACE</p> }));
-vi.mock("./DocViewer", () => ({
-  DocViewer: () => {
+// The viewer's route, which reads Firestore to find the document before the viewer mounts.
+vi.mock("../viewer/ViewerRoute", () => ({
+  ViewerRoute: () => {
     const { pathname, search } = useLocation();
     return <p>VIEWER {pathname}{search}</p>;
   },

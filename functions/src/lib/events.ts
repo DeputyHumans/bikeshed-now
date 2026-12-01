@@ -52,6 +52,7 @@ export type EventType =
   | "doc.expiry"
   | "doc.expired"
   | "doc.moved"
+  | "doc.addressed"
   | "doc.visibility"
   | "doc.trust"
   | "doc.trashed"

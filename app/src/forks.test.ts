@@ -19,6 +19,12 @@ describe("forkDoc", () => {
     expect(body()).toEqual({ op: "create", docId: "q3-plan", versionId: "v2", folderId: "plans", title: "Q3 plan (fork)", k: "KEY" });
   });
 
+  it("sends the address the fork is to be born at", async () => {
+    const body = sent();
+    await forkDoc("q3-plan", { title: "Acme plan", address: "acme-plan" });
+    expect(body()).toEqual({ op: "create", docId: "q3-plan", title: "Acme plan", address: "acme-plan" });
+  });
+
   it("leaves out what it was not given, so the server keeps the original's title and files it at the root", async () => {
     const body = sent();
     await forkDoc("q3-plan", { folderId: null });

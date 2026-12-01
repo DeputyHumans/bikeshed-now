@@ -66,7 +66,7 @@ import {
 } from "../lib/http";
 import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
 import { managementFailure, MOVE_IS_SHARING } from "./sharing";
-import { docRef as docRefOf, resolveDoc, type DocId, type ResolvedDoc } from "../lib/address";
+import { changeAddress, docRef as docRefOf, isAddressRefusal, refusalResponse, resolveDoc, retireAddress, type ClaimBucket, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Workspace: upload, folders, organize, fork
@@ -774,7 +774,14 @@ export const setFolderAccess = onRequest(MAILING, async (req, res) => {
 });
 
 /**
- * POST /organize — move, rename, trash or restore a document or folder.
+ * POST /organize — move, rename, trash or restore a document or folder, or
+ * change a document's address.
+ *
+ * `address` is a document's owner's alone (SPEC §4, ADR 0048): `{ op:
+ * "address", id, address }` moves it to an address no other document holds,
+ * or back to its own id; `{ op: "address", id, retire }` stops an old address
+ * reaching it. Each answers `{ address, aliases }`; a taken name is `409 {
+ * error: "taken" }` with nothing changed.
  *
  * `trash` and `restore` are the owner's alone (SPEC §4), and for a built-in a
  * superadmin's too (§26): a folder goes with everything in it, other people's
@@ -808,13 +815,39 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     op?: unknown;
     targetFolderId?: unknown;
     name?: unknown;
+    address?: unknown;
+    retire?: unknown;
   } | null;
-  const kind = body?.kind === "doc" || body?.kind === "folder" ? body.kind : "";
+  // An address is a document's alone, so `kind` may be left out for it.
+  const kind = body?.kind === "doc" || body?.kind === "folder" ? body.kind : body?.op === "address" && body?.kind === undefined ? "doc" : "";
   const id = typeof body?.id === "string" ? body.id : "";
   const op =
-    body?.op === "move" || body?.op === "rename" || body?.op === "delete" || body?.op === "trash" || body?.op === "restore" ? body.op : "";
+    body?.op === "move" || body?.op === "rename" || body?.op === "delete" || body?.op === "trash" || body?.op === "restore" || body?.op === "address" ? body.op : "";
   if (!kind || !id || !safeSegment(id) || !op) {
     badRequest(res, "invalid kind/id/op");
+    return;
+  }
+
+  if (op === "address") {
+    if (kind !== "doc") {
+      badRequest(res, "only a document has an address");
+      return;
+    }
+    if ((body?.address === undefined) === (body?.retire === undefined)) {
+      badRequest(res, "send address or retire, one of the two");
+      return;
+    }
+    const found = await resolveDoc(db(), id);
+    if (!found) {
+      res.status(404).end();
+      return;
+    }
+    const outcome = body?.retire !== undefined
+      ? await retireAddress({ db: db(), caller, found, retire: body.retire })
+      : await changeAddress({ db: db(), bucket: bucket() as unknown as ClaimBucket, caller, actor: actorFrom(caller, req), found, address: body?.address });
+    const answer = isAddressRefusal(outcome) ? refusalResponse(outcome) : { status: 200, body: outcome };
+    if (answer.body === undefined) res.status(answer.status).end();
+    else res.status(answer.status).json(answer.body);
     return;
   }
 
@@ -918,9 +951,11 @@ export const organize = onRequest(PLAIN, async (req, res) => {
  * POST /fork — `{ op: "create" | "lineage", docId, k?, ... }` (SPEC §21).
  *
  * `create` copies a version the caller can READ into a new private document
- * they own: `{ versionId?, folderId?, title? }`, answering
- * `{ docId, versionId, title }`. `lineage` answers where a document came from,
- * as far as the caller may see, and its forks for its owner.
+ * they own: `{ versionId?, folderId?, title?, address? }`, answering
+ * `{ docId, versionId, title }`. With `address`, the fork is born at that id,
+ * or not at all: a taken one is `409 { error: "taken" }` (SPEC §21).
+ * `lineage` answers where a document came from, as far as the caller may
+ * see, and its forks for its owner.
  *
  * Both answer per caller, so neither may be cached: `noStore` comes first.
  */
@@ -941,6 +976,7 @@ export const forkDoc = onRequest(PLAIN, async (req, res) => {
     folderId?: unknown;
     title?: unknown;
     asTemplate?: unknown;
+    address?: unknown;
   } | null;
   const op = body?.op === "create" || body?.op === "lineage" ? body.op : "";
   const docId = typeof body?.docId === "string" ? body.docId : "";
@@ -973,6 +1009,7 @@ export const forkDoc = onRequest(PLAIN, async (req, res) => {
       folderId: body?.folderId,
       title: body?.title,
       asTemplate: body?.asTemplate === true,
+      ...(body?.address !== undefined ? { address: body.address } : {}),
     });
   } catch {
     res.status(500).json({ error: "could not create the fork" });

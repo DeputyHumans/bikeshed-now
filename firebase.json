@@ -10,6 +10,7 @@
     ],
     "rewrites": [
       { "source": "/session", "function": "session" },
+      { "source": "/address", "function": "session" },
       { "source": "/config", "function": "appConfig" },
       { "source": "/health", "function": "health" },
       { "source": "/access", "function": "setAccess" },

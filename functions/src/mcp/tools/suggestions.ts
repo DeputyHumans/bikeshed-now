@@ -24,6 +24,7 @@ import {
   refuseIfUnpublished,
 } from "./shared";
 import type { ToolDefinition } from "./shared";
+import { asDocId } from "../../lib/address";
 
 export const SUGGESTION_TOOLS: ToolDefinition[] = [
   {
@@ -85,8 +86,8 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
       });
       if ("status" in created) throw new Error(created.error);
       return withThreadAddress(
-        withReaderAddress({ threadId: created.annId, version: versionId, quote: anchor.exact }, ref.id),
-        ref.id,
+        withReaderAddress({ threadId: created.annId, version: versionId, quote: anchor.exact }, { id: asDocId(ref.id), data }),
+        { id: asDocId(ref.id), data },
         versionId,
         created.annId,
         str(args, "k") || undefined,
@@ -185,7 +186,7 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
       if ("status" in accepted) throw new Error(accepted.error);
       return withReaderAddress(
         { threadId, version: String(data.currentVersion ?? ""), state: accepted.state, inDraft: true },
-        ref.id,
+        { id: asDocId(ref.id), data },
       );
     },
   },
@@ -233,7 +234,7 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
         reason,
       });
       if ("status" in decided) throw new Error(decided.error);
-      return withReaderAddress({ threadId, version: versionId, state: decided.state }, ref.id);
+      return withReaderAddress({ threadId, version: versionId, state: decided.state }, { id: asDocId(ref.id), data });
     },
   },
 ];

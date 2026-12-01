@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Renaming a document: its title and slug, never its address (SPEC §4).
+// Renaming a document: its title and slug, never its id or its address (SPEC §4).
 
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
@@ -17,10 +17,10 @@ export const TITLE_LIMIT = 200;
  * Give a document a new title, for a caller already allowed to edit it.
  *
  * The title is the workspace's name for the document: the list, the tab, the
- * public projection. Its address is its docId, which a rename never touches,
- * so every link already sent keeps working. An HTML document's own `<title>`
- * is part of its bytes and is not rewritten; link previews still prefer it
- * (SPEC §17).
+ * public projection. A rename touches neither its id nor its address, which
+ * only its owner changes (`changeAddress`, lib/address.ts), so every link
+ * already sent keeps working. An HTML document's own `<title>` is part of its
+ * bytes and is not rewritten; link previews still prefer it (SPEC §17).
  */
 export async function renameDocument(
   db: admin.firestore.Firestore,

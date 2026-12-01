@@ -36,6 +36,7 @@ const ICON: Record<string, IconName> = {
   "version.withdrawn": "doc",
   "doc.renamed": "edit",
   "doc.moved": "folder",
+  "doc.addressed": "link",
   "doc.visibility": "globe",
   "doc.expiry": "clock",
   "doc.expired": "clock",

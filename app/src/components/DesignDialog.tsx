@@ -96,6 +96,7 @@ export function Stage({
  */
 export function DesignDialog({
   docId,
+  address,
   title,
   kind,
   format,
@@ -113,6 +114,8 @@ export function DesignDialog({
   onShowReview,
 }: {
   docId: string;
+  /** Its address now, for the link an agent is sent; absent means its id. */
+  address?: string;
   title: string;
   kind: "document" | "template";
   format: SourceFormat;
@@ -271,7 +274,7 @@ export function DesignDialog({
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                send(designAwareHandoff({ origin: window.location.origin, item: { id: docId, title, kind, version: baseVersion, linkKey } }));
+                send(designAwareHandoff({ origin: window.location.origin, item: { id: docId, address, title, kind, version: baseVersion, linkKey } }));
                 onClose();
               }}
             >

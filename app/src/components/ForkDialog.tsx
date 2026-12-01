@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Fork asks first: the copy's title and the folder it goes in, before it is made (SPEC §21).
+// Fork asks first: the copy's title, its address and the folder it goes in, before it is made (SPEC §21, ADR 0048).
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
+import { isTaken, suggestAddress } from "../address";
 import { audienceOf } from "../templates";
+import { AddressField, useAddressCheck } from "./AddressField";
 import { breadcrumbFor } from "../workspace/tree";
 import { kindOf, SPACE, type Kind } from "../workspace/spaces";
 import { FolderPicker, withMade, type MadeFolder } from "./FolderPicker";
@@ -17,6 +19,8 @@ export interface ForkChoice {
   title: string;
   /** A folder of the copy's own space, or null for the space's root. */
   folderId: string | null;
+  /** The address it is born at; absent, the server makes one from the title. */
+  address?: string;
 }
 
 /**
@@ -33,8 +37,10 @@ export function forkTitle(original: string, kind: Kind): string {
 /**
  * A copy is what it copies, so it is filed in its original's space: a
  * document's fork in Documents, a template's copy in Templates (SPEC §26).
- * `onFork` makes it; a refusal is said here, in the server's words, and the
- * dialog stays open with what was chosen.
+ * Its address follows its title until it is typed, and is checked as typing
+ * pauses: the fork is born there, or is not made, so a taken one never turns
+ * into one with a suffix nobody chose. `onFork` makes it; a refusal is said
+ * here, in the server's words, and the dialog stays open with what was chosen.
  */
 export function ForkDialog({
   title,
@@ -58,6 +64,7 @@ export function ForkDialog({
   const me = emailLower ?? "";
   const formId = useId();
   const titleId = useId();
+  const addressId = useId();
   const field = useRef<HTMLInputElement | null>(null);
   // Folders made from Put in, named and placed here until the folder list holds them.
   const [made, setMade] = useState<MadeFolder[]>([]);
@@ -67,6 +74,9 @@ export function ForkDialog({
     return withMade(folders.filter((f) => kindOf(f) === kind && !builtIn.has(f.folderId)), made, kind, me);
   }, [folders, kind, made, me]);
   const [value, setValue] = useState(() => forkTitle(title, kind));
+  const [address, setAddress] = useState(() => suggestAddress(forkTitle(title, kind)));
+  const [typed, setTyped] = useState(false);
+  const check = useAddressCheck(address);
   const [folderId, setFolderId] = useState<string | null>(
     fromFolderId && spaceFolders.some((f) => f.folderId === fromFolderId) ? fromFolderId : null,
   );
@@ -89,14 +99,16 @@ export function ForkDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (sending.current || problem) return;
+    if (sending.current || problem || !check.ok) return;
     sending.current = true;
     setBusy(true);
     setRefused(null);
     try {
-      await onFork({ title: value.trim(), folderId });
+      await onFork({ title: value.trim(), folderId, address });
     } catch (e) {
-      setRefused((e as Error).message);
+      // Taken since it was checked, and nothing was made: said where the check is said.
+      if (isTaken(e)) check.settle(address, { status: "taken" });
+      else setRefused((e as Error).message);
       setBusy(false);
     } finally {
       sending.current = false;
@@ -113,7 +125,7 @@ export function ForkDialog({
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form={formId} className="btn btn-primary" disabled={busy || problem !== null} aria-busy={busy}>
+          <button type="submit" form={formId} className="btn btn-primary" disabled={busy || problem !== null || !check.ok} aria-busy={busy}>
             {action}
           </button>
         </>
@@ -134,6 +146,7 @@ export function ForkDialog({
             onChange={(event) => {
               setValue(event.target.value);
               setRefused(null);
+              if (!typed) setAddress(suggestAddress(event.target.value));
             }}
           />
           {problem ? (
@@ -141,6 +154,22 @@ export function ForkDialog({
               {problem}
             </span>
           ) : null}
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor={addressId}>
+            Address
+          </label>
+          <AddressField
+            id={addressId}
+            value={address}
+            status={check}
+            onChange={(next) => {
+              setAddress(next);
+              setTyped(true);
+              setRefused(null);
+            }}
+          />
         </div>
 
         <div className="field">

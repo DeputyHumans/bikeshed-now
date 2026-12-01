@@ -15,7 +15,10 @@ import { isPlatformRoot, maintainsPlatform } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { eventActor } from "../../lib/events";
 import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
-import { renameDocument } from "../../lib/rename";
+import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
+import * as admin from "firebase-admin";
+import { bucketName } from "../../config";
+import { changeAddress, isAddressRefusal, TAKEN, type AddressState, type ClaimBucket } from "../../lib/address";
 import { setFolderDesign } from "../../lib/design/apply";
 import { safeSegment } from "../../lib/http";
 import {
@@ -116,7 +119,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
             ...listing.open,
             viaLink: true,
             readOnly: "Read the documents with get_document, passing the same k. A folder's link lets you read and nothing else.",
-            documents: listing.open.documents.map((d) => withReaderAddress({ ...d }, d.docId, undefined, k || undefined)),
+            documents: listing.open.documents.map((d) => withReaderAddress({ ...d }, { id: d.docId, address: d.address }, undefined, k || undefined)),
           };
         }
         if (listing && "ended" in listing) throw new Error(`the link to folder "${listing.ended.name}" has stopped working`);
@@ -248,7 +251,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       // `folder` stays the id, as before: an installed CLI prints it.
       return withReaderAddress(
         { id, folder: target.id, ...(await whereAndWho(ctx, id)) },
-        id,
+        { id, data },
       );
     },
   },
@@ -256,26 +259,57 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "rename_document",
     description:
-      "Change a document's title: the name the workspace lists it under. Its address, /d/<id>, never changes, " +
-      "so links already sent keep working. An HTML document's own <title> is part of its content and stays " +
-      "as written; link previews still show that one.",
+      "Change a document's title, its address, or both. The title is the name the workspace lists it under, and whoever may edit may change it. " +
+      "The address is the part of its link after /d/: only its owner may change it, to one no other document holds, and a document has up to 10 in its life. " +
+      "Its id never changes, and every address it has had still reaches it unless its owner retires that one, so links already sent keep working. " +
+      "An HTML document's own <title> is part of its content and stays as written; link previews still show that one.",
     inputSchema: {
       type: "object",
-      required: ["id", "title"],
+      required: ["id"],
       properties: {
-        id: { type: "string", description: "The document id." },
-        title: { type: "string", description: "The new title, up to 200 characters." },
+        id: { type: "string", description: "The document: its id, or any address it has." },
+        title: { type: "string", description: "The new title, up to 200 characters. Optional." },
+        address: {
+          type: "string",
+          description:
+            "The new address, its owner's alone: lowercase letters, digits and hyphens between them, up to 60 characters. Its own id moves it back there. Optional.",
+        },
       },
     },
     async run(ctx, args) {
-      // Whoever may edit may rename, as in the workspace list, which takes no
-      // link key either (POST /organize).
-      const { id, ref, data, proof } = await loadDoc(ctx, str(args, "id"));
-      if (!canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
+      const asksTitle = args.title !== undefined;
+      const asksAddress = args.address !== undefined;
+      if (!asksTitle && !asksAddress) throw new Error("send title, address or both");
+      // Whoever may edit may retitle, as in the workspace list, which takes no
+      // link key either (POST /organize); the address is the owner's alone.
+      const { id, ref, snap, data, proof } = await loadDoc(ctx, str(args, "id"));
+      if (asksTitle && !canEdit(data, ctx.caller, proof)) throw new Error("you cannot rename that document");
       refuseIfFrozen(data);
-      const renamed = await renameDocument(ctx.db, ref, args.title, ctx.actor);
-      if ("error" in renamed) throw new Error(renamed.error);
-      return withReaderAddress({ id, title: renamed.title }, id);
+      // Both are checked before either changes, so a refusal changes nothing.
+      const title = typeof args.title === "string" ? args.title.trim() : "";
+      if (asksTitle && (!title || title.length > TITLE_LIMIT)) throw new Error(`title is required (up to ${TITLE_LIMIT} characters)`);
+      let aliases: AddressState["aliases"] | undefined;
+      if (asksAddress) {
+        const moved = await changeAddress({
+          db: ctx.db,
+          bucket: admin.storage().bucket(bucketName()) as unknown as ClaimBucket,
+          caller: ctx.caller,
+          actor: ctx.actor,
+          found: { id, ref, snap },
+          address: args.address,
+        });
+        if (isAddressRefusal(moved)) {
+          throw new Error(moved.error === TAKEN ? `the address ${String(args.address)} is taken: choose another` : moved.error);
+        }
+        aliases = moved.aliases;
+      }
+      const renamed = asksTitle ? await renameDocument(ctx.db, ref, title, ctx.actor) : null;
+      if (renamed && "error" in renamed) throw new Error(renamed.error);
+      const now = (await ref.get()).data();
+      return withReaderAddress(
+        { id, title: renamed ? renamed.title : String(now?.title ?? ""), ...(aliases ? { aliases } : {}) },
+        { id, data: now },
+      );
     },
   },
 ];

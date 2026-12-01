@@ -2,12 +2,11 @@
 // The app shell and routing (SPEC §7).
 
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./auth";
 import { AddressNotice, signingInLabel } from "./components/AddressNotice";
-import { initAnalytics, logPageView } from "./analytics";
-import { useAccountPreferences } from "./accountPreferences";
+import { useRouteAnalytics } from "./routeAnalytics";
 import { CookieConsent } from "./components/CookieConsent";
 import { Privacy, Terms } from "./pages/Legal";
 import { Header } from "./components/Header";
@@ -16,8 +15,7 @@ import { DocList } from "./pages/DocList";
 import { Trash } from "./pages/Trash";
 import { Landing } from "./pages/Landing";
 import { PublicFolder, Templates } from "./pages/Templates";
-import { DocViewer } from "./pages/DocViewer";
-import { ExplorerShell } from "./viewer/explorer";
+import { ViewerRoute } from "./viewer/ViewerRoute";
 import { forgetNames } from "./people";
 import { syncSignInName } from "./profiles";
 import { SignUp } from "./pages/SignUp";
@@ -63,17 +61,6 @@ function useSignInName() {
     if (!uid) return;
     void syncSignInName(uid, emailLower, providerName).catch(() => {});
   }, [uid, emailLower, providerName]);
-}
-
-/** Log route changes as PATTERNS. Never the concrete path (SPEC §15). */
-function useRouteAnalytics() {
-  const location = useLocation();
-  const preferencesReady = useAccountPreferences();
-  useEffect(() => {
-    if (!preferencesReady) return;
-    initAnalytics();
-    logPageView(location.pathname);
-  }, [location.pathname, preferencesReady]);
 }
 
 /**
@@ -125,21 +112,6 @@ export function ConnectRoute() {
     <RequireAccount>
       <Connect request={request} />
     </RequireAccount>
-  );
-}
-
-/**
- * Redirect a bare /d/:docId once a version is known, so links stay stable.
- *
- * The explorer sits outside the key: the viewer is remounted for every
- * document, and the list of documents beside it is not (viewer/explorer.tsx).
- */
-function ViewerRoute() {
-  const params = useParams();
-  return (
-    <ExplorerShell>
-      <DocViewer key={`${params.docId}:${params.versionId ?? "current"}`} />
-    </ExplorerShell>
   );
 }
 

@@ -128,7 +128,8 @@ export function VisibilitySection({
   filed,
   onChanged,
 }: {
-  target: { kind: "doc" | "folder"; id: string };
+  /** A document's `address` is what its link names; its id is what changes are sent for. */
+  target: { kind: "doc" | "folder"; id: string; address?: string };
   current: VisibilityState;
   /** Folders above whose link or public level reaches this one, from GET /access. */
   inheritedReach?: InheritedReach[];
@@ -170,7 +171,7 @@ export function VisibilitySection({
     }
   };
 
-  const link = isFolder ? folderShareUrl(target.id, state) : shareUrl(target.id, state);
+  const link = isFolder ? folderShareUrl(target.id, state) : shareUrl(target.address || target.id, state);
   const openFolders = inheritedReach.filter((r) => r.expiresAt === null || !isExpired(r.expiresAt));
 
   return (

@@ -49,7 +49,7 @@ import { commitDraft } from "../../lib/draft";
 import { editorsRefusal } from "../../lib/presence";
 import { MAX_BUNDLE_BYTES } from "../../config";
 import { safeRelPath, safeSegment } from "../../lib/http";
-import { docRef, resolveDoc } from "../../lib/address";
+import { addressOf, asDocId, bornRecord, docRef, recordAddress, resolveDocById } from "../../lib/address";
 import {
   LIST_LIMIT,
   SOURCE_LIMIT,
@@ -111,7 +111,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const cursor = str(args, "cursor");
       if (cursor) {
         // The last row of the page before, as nextCursor named it.
-        const after = await resolveDoc(ctx.db, cursor);
+        const after = await resolveDocById(ctx.db, cursor);
         if (after) q = q.startAfter(after.snap);
       }
       const snap = await q.get();
@@ -150,6 +150,8 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         const v = d.data();
         return {
           id: d.id,
+          // Where a person reaches it now; `id` never changes (SPEC §4).
+          address: addressOf(asDocId(d.id), v),
           title: v.title,
           // Which space it lives in (§26): templates and design systems are listed with documents.
           space: SPACE_NAME[kindOf(v)],
@@ -222,7 +224,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       const raw = args.facets && typeof args.facets === "object" ? (args.facets as Record<string, unknown>) : {};
       const facets = parseFacetFilter(Object.entries(raw).map(([k, v]) => `${k}:${String(v)}`).join(","));
       const whole = await listCatalogue(ctx.db, ctx.caller, { kinds, query: str(args, "query"), facets, whole: true });
-      const withUrl = (items: CatalogueItem[]) => items.map((i) => withReaderAddress(i, i.id));
+      const withUrl = (items: CatalogueItem[]) => items.map((i) => withReaderAddress(i, i));
       const source = args.source === undefined ? null : readSource(args.source);
       if (args.source !== undefined && !source) throw new Error('source is "recent", "team", "yours", "builtin", "builtin:<folderId>" or "all"');
       if (source) {
@@ -255,7 +257,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       },
     },
     async run(ctx, args) {
-      const { ref, data } = await loadDocForRead(ctx, str(args, "id"), str(args, "k"));
+      const { id, ref, data } = await loadDocForRead(ctx, str(args, "id"), str(args, "k"));
       const limit = args.limit === undefined ? 20 : args.limit;
       if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT) {
         throw new Error("limit must be an integer from 1 to 50");
@@ -289,7 +291,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             ...(typeof row.note === "string" && row.note ? { note: row.note } : {}),
             automated: by ? isAutomated(by) : null,
             ...(member ? { publishedBy: row.publishedByEmail ?? null, ...(by?.channel ? actedThrough(by) : {}) } : {}),
-          }, ref.id, v.id, str(args, "k") || undefined);
+          }, { id, data }, v.id, str(args, "k") || undefined);
         }),
         nextCursor: snap.docs.length > limit ? snap.docs[limit - 1].id : null,
       };
@@ -386,7 +388,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         return {
           id: id,
           ...agents,
-          ...withReaderAddress({}, id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
+          ...withReaderAddress({}, { id, data }, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
           version: versionId,
           path,
           binary: true,
@@ -425,7 +427,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         body = composeReading(
           readingPreamble({
             title: String(data.title ?? id),
-            document: readerAddress(origin, id, args.version === undefined ? null : versionId, keyed),
+            document: readerAddress(origin, recordAddress({ id, data }), args.version === undefined ? null : versionId, keyed),
             version: versionId,
             original: url,
             leftOut: reading.leftOut,
@@ -462,7 +464,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         // an agent reads this in key order, and must not reach the content first.
         ...agents,
         // The address, ahead of the source for the same reason `truncated` is.
-        ...withReaderAddress({}, id, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
+        ...withReaderAddress({}, { id, data }, args.version === undefined ? undefined : versionId, str(args, "k") || undefined),
         title: data.title,
         version: versionId,
         currentVersion: data.currentVersion,
@@ -546,8 +548,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         id: {
           type: "string",
           description:
-            "The id to publish at, the part of the address after /d/. Optional; default is from the title. " +
-            "If it is taken, a random suffix is added and `idTaken` says so, so use the docId this returns.",
+            "The id to publish at, and so its first address, the part after /d/. Optional; default is from the title. " +
+            "If it is taken, a random suffix is added and `idTaken` says so, so use the docId this returns. " +
+            "The id never changes; its owner may give it another address later, and every address it has had still reaches it unless retired.",
         },
       },
     },
@@ -578,7 +581,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ...(wantedId ? { docId: wantedId } : {}),
         });
         if ("status" in made) throw new Error(made.error);
-        return withReaderAddress({ ...made, ...(await whereAndWho(ctx, made.docId)) }, made.docId);
+        return withReaderAddress({ ...made, ...(await whereAndWho(ctx, made.docId)) }, bornRecord(made.docId));
       }
       if (!content.trim()) throw new Error("content is empty");
       const format = args.format === "html" ? "html" : args.format === "design" ? "design" : "markdown";
@@ -641,7 +644,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           // Where get_changes starts: nothing that happens from now on is missed.
           cursor: await startingCursor(ctx, docRef(ctx.db, published.docId), "always"),
         },
-        published.docId,
+        bornRecord(published.docId),
       );
     },
   },
@@ -693,7 +696,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ...(await whereAndWho(ctx, out.docId)),
           cursor: await startingCursor(ctx, docRef(ctx.db, out.docId), "always"),
         },
-        out.docId,
+        bornRecord(out.docId),
       );
     },
   },
@@ -772,7 +775,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       },
     },
     async run(ctx, args) {
-      const { ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
+      const { id, ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
       if (!canEdit(data, ctx.caller, proof)) {
         throw new Error(
           canSuggest(data, ctx.caller, proof)
@@ -803,7 +806,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           k: str(args, "k") || null,
         });
         if ("error" in restyled) throw new Error(restyled.error);
-        return withReaderAddress(restyled, ref.id);
+        return withReaderAddress(restyled, { id, data });
       }
       if (content === null && !sendsFiles) throw new Error("send content, files, or both");
       if (content !== null && !content.trim()) throw new Error("content is empty");
@@ -907,7 +910,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           ).data().count;
       // The id comes from the document, not from the result: an update result is
       // about a version and does not name the document it belongs to.
-      return withReaderAddress({ ...committed, threadsLeftBehind }, ref.id);
+      return withReaderAddress({ ...committed, threadsLeftBehind }, { id, data });
     },
   },
 
@@ -940,7 +943,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (data.unpublished) {
         const first = await publishFirst({ db: ctx.db, docRef: ref, caller: ctx.caller, actor: ctx.actor, ...(note ? { note } : {}) });
         if (first.status !== 200) throw new Error(String(first.body.error));
-        return withReaderAddress({ ...first.body, ...(await whereAndWho(ctx, id)) }, id);
+        return withReaderAddress({ ...first.body, ...(await whereAndWho(ctx, id)) }, { id, data });
       }
       const outcome = await commitDraft({
         db: ctx.db,
@@ -954,7 +957,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (outcome.status !== 200) throw new Error(String(outcome.body.error));
       // As the app does once it has published: the log was the draft's, and
       // the next editor seeds from the new version.
-      return withReaderAddress(outcome.body, id);
+      return withReaderAddress(outcome.body, { id, data });
     },
   },
 ];

@@ -26,6 +26,7 @@ import {
 import { safeSegment } from "./http";
 import { readThumb } from "./thumbs";
 import { summaryOf } from "./latest";
+import { addressOf, asDocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string } | null;
@@ -60,6 +61,8 @@ export const REACH_LIST_CAP = 500;
 
 export interface ReachedDocument {
   docId: string;
+  /** Where it is reached now, which its link names (SPEC §4); its id unless its owner gave it another. */
+  address: string;
   title: string;
   currentVersion: string;
   /** When its current version was published (lib/latest.ts), else when the record last changed. */
@@ -162,6 +165,7 @@ export async function listReach(
     const summary = summaryOf(d);
     documents.push({
       docId: s.id,
+      address: addressOf(asDocId(s.id), d),
       title: str(d.title, "Untitled"),
       currentVersion: str(d.currentVersion, ""),
       updatedAt: millis(summary.at),

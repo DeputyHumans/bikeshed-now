@@ -7,7 +7,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const ts = require("typescript");
 const { fakeFirestore } = require("./fakes");
-const { resolveDoc, resolveDocWith, docRef, publicRef } = require("../lib/lib/address.js");
+const { addressOf, docRef, docUrl, publicRef, recordAddress, resolveDoc, resolveDocById, resolveDocWith } = require("../lib/lib/address.js");
 
 /** A fake Firestore that says which documents were asked for, and how many round trips that took. */
 function watched(initial) {
@@ -62,6 +62,82 @@ test("resolveDocWith reads the record beside the document in the same round trip
   assert.equal(trips(), 1);
   assert.equal(await resolveDocWith(db, "absent", grant), null);
   assert.equal(trips(), 2, "an absent id costs the same one round trip");
+});
+
+// --- Every address a document has had -------------------------------------------
+
+/** `plan` at `q3-plan`, having been at `old-plan`; `stale` retired; `lost` naming a document that is not there. */
+const MOVED = {
+  "docs/plan": { title: "Plan", address: "q3-plan" },
+  "docs/plan/linkGrants/u1": { token: "t" },
+  "addresses/old-plan": { docId: "plan", at: 1, by: "u-owner" },
+  "addresses/q3-plan": { docId: "plan", at: 2, by: "u-owner" },
+  "addresses/stale": { docId: "plan", at: 3, by: "u-owner", retired: 4 },
+  "addresses/lost": { docId: "nowhere", at: 1, by: "u-owner" },
+};
+
+test("resolveDoc reaches a document by any address it has had, and says which was asked for", async () => {
+  const { db, trips } = watched(MOVED);
+  for (const name of ["q3-plan", "old-plan"]) {
+    const found = await resolveDoc(db, name);
+    assert.deepEqual([found.id, found.ref.path, found.alias, found.snap.data().title], ["plan", "docs/plan", name, "Plan"], name);
+  }
+  assert.equal(trips(), 4, "an address is the one read of both, then the document it names");
+  const byId = await resolveDoc(db, "plan");
+  assert.equal(byId.alias, undefined, "named by its id, there is no alias");
+});
+
+test("resolveDoc reads a document's id and the registry in one round trip, found or not", async () => {
+  const { db, trips } = watched(MOVED);
+  let getAlls = 0;
+  const getAll = db.getAll;
+  db.getAll = (...refs) => { getAlls += 1; assert.deepEqual(refs.map((r) => r.path), [`docs/${refs[0].id}`, `addresses/${refs[0].id}`]); return getAll(...refs); };
+  await resolveDoc(db, "plan");
+  assert.deepEqual([getAlls, trips()], [1, 1], "an id: one getAll, nothing more");
+  await resolveDoc(db, "nothing-here");
+  assert.deepEqual([getAlls, trips()], [2, 2], "an absent name costs the same");
+});
+
+test("an id is reached before an address of the same name", async () => {
+  const { db } = watched({ ...MOVED, "docs/old-plan": { title: "Another" } });
+  const found = await resolveDoc(db, "old-plan");
+  assert.deepEqual([found.id, found.alias], ["old-plan", undefined]);
+});
+
+test("a retired address, or one naming a document that is gone, reaches nothing", async () => {
+  const { db } = watched(MOVED);
+  assert.equal(await resolveDoc(db, "stale"), null);
+  assert.equal(await resolveDoc(db, "lost"), null);
+  assert.equal(await resolveDocWith(db, "stale", (ref) => ref.collection("linkGrants").doc("u1")), null);
+});
+
+test("resolveDocById never reaches a document by an address", async () => {
+  const { db } = watched(MOVED);
+  assert.equal(await resolveDocById(db, "q3-plan"), null);
+  assert.equal(await resolveDocById(db, "old-plan"), null);
+  assert.equal((await resolveDocById(db, "plan")).id, "plan");
+});
+
+test("resolveDocWith reads the record beside the document an address names, not beside the address", async () => {
+  const grant = (ref) => ref.collection("linkGrants").doc("u1");
+  const { db, asked } = watched(MOVED);
+  const found = await resolveDocWith(db, "old-plan", grant);
+  assert.deepEqual([found.doc.id, found.doc.alias, found.beside.data().token], ["plan", "old-plan", "t"]);
+  assert.ok(asked.includes("docs/plan"), "the grant read beside the document");
+});
+
+test("a link names the address the record says is current, never the id it was asked by", () => {
+  const origin = "https://b.example";
+  assert.equal(addressOf("plan", { address: "q3-plan" }), "q3-plan");
+  assert.equal(addressOf("plan", {}), "plan");
+  assert.equal(addressOf("plan", { address: "" }), "plan");
+  assert.equal(addressOf("plan", undefined), "plan");
+  assert.equal(docUrl(origin, { id: "plan", data: { address: "q3-plan" } }), `${origin}/d/q3-plan`);
+  assert.equal(docUrl(origin, { id: "plan", data: {} }, { version: "v2", k: "a b" }), `${origin}/d/plan/v2?k=a%20b`);
+  assert.equal(docUrl(origin, { id: "plan", address: "q3-plan" }, { version: "v2", threadId: "t1" }), `${origin}/d/q3-plan/v2#comment=t1`);
+  assert.equal(docUrl(origin, { id: "plan", data: {} }, { threadId: "t1" }), `${origin}/d/plan`, "a thread is never linked without its version");
+  const snap = { data: () => ({ address: "from-snapshot" }) };
+  assert.equal(recordAddress({ id: "plan", ref: {}, snap }), "from-snapshot");
 });
 
 test("docRef and publicRef name a document's record and its public mirror", () => {

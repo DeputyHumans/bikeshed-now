@@ -12,7 +12,7 @@ Three rules stood in the way of doing that naively. `GET /d/**`, `/embed/**` and
 
 ## Decision
 
-The docId stays the document's permanent key, everywhere it is one. A document gains an `address`, absent until it is first changed, and every address it has left is reserved to it for good in a server-only registry, `addresses/{address}` (`docId`, `at`, `by`, and `retired` once retired). `docs/{docId}.address` alone says which is current; moving back to the docId removes it.
+The docId stays the document's permanent key, everywhere it is one. A document gains an `address`, absent until it is first changed, and every address it has had besides its id, the current one included, is recorded for good in a server-only registry, `addresses/{address}` (`docId`, `at`, `by`, and `retired` once retired), from the moment it takes it: a stranger, a crawler or `/unlock` can only reach a document by an address the registry holds. `docs/{docId}.address` alone says which is current; moving back to the docId removes it.
 
 Addresses and docIds are one namespace, and the Storage claim a new document already writes, `docs/{name}/claim`, created only if absent, is its single arbiter: an address change writes that claim for its new address before its transaction, naming its document in the claim's metadata, so a create and an address change racing for one name cannot both win. The transaction then checks that no record, tombstone or other document's registry entry holds the name. `docs`, `docs-developers` and the catalogue's ids are reserved.
 

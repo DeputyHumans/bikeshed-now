@@ -201,6 +201,7 @@ test("the projection carries render fields and nothing else", () => {
   const p = projectPublicDoc("d1", storedDoc({ visibility: "public" }));
   assert.ok(p, "a public document is projected");
   assert.deepEqual(Object.keys(p).sort(), [
+    "address",
     "currentVersion",
     "liveEpoch",
     "docId",
@@ -240,6 +241,7 @@ test("the reader projection an unlisted document unlocks carries render fields a
   const p = projectReader("d1", storedDoc({ visibility: "unlisted" }));
   assert.ok(p, "an unlisted document has a reader projection");
   assert.deepEqual(Object.keys(p).sort(), [
+    "address",
     "currentVersion",
     "liveEpoch",
     "docId",

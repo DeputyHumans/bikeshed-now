@@ -69,6 +69,20 @@ describe("the hand-off for a document", () => {
     expect(text).not.toMatch(/update_document|suggest_edit/);
   });
 
+  it("links to the address its owner gave it, and names its id as its id", () => {
+    const moved = { ...DOC, id: "q3-plan-k3x9qa", address: "acme-q3", linkKey: "k1" };
+    const text = agentHandoff({ origin: ORIGIN, item: moved, role: "owner" });
+    expect(text.split("\n").slice(0, 2)).toEqual([
+      'This is a Bikeshed document, "Q3 plan", at https://example.test/d/acme-q3?k=k1',
+      'Its id is q3-plan-k3x9qa, version v4. A link key opened it: pass k: "k1" on every call.',
+    ]);
+    const brief = agentHandoff({ origin: ORIGIN, item: { ...moved, kind: "template" }, role: "reader" });
+    expect(brief).toContain("Read its brief at https://example.test/d/acme-q3.md?k=k1, ask me what it needs");
+    expect(brief).toContain('(template: "q3-plan-k3x9qa")');
+    expect(designAwareHandoff({ origin: ORIGIN, item: moved })).toContain("at https://example.test/d/acme-q3?k=k1 (id q3-plan-k3x9qa, version v4)");
+    expect(templateFromHandoff({ origin: ORIGIN, item: moved })).toContain("at https://example.test/d/acme-q3?k=k1 (id q3-plan-k3x9qa, version v4)");
+  });
+
   it("carries the link key that opened it, in the address and as k", () => {
     const text = agentHandoff({ origin: ORIGIN, item: { ...DOC, linkKey: "a b/c" }, role: "reader" });
     expect(text).toContain("at https://example.test/d/q3-plan?k=a%20b%2Fc\n");

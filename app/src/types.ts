@@ -46,7 +46,13 @@ export interface Marking {
 
 /** Firestore: docs/{docId} */
 export interface DocMeta {
+  /** Its permanent id, the key of everything it has. Never changes (SPEC §4). */
   docId: string;
+  /**
+   * The address it is reached at now, when its owner has changed it; absent
+   * means its docId (ADR 0048). Read it through `addressOf` (address.ts).
+   */
+  address?: string;
   title: string;
   slug: string;
   ownerUid: string | null;
@@ -410,6 +416,8 @@ export interface TokenSummary {
  */
 export interface PublicDoc {
   docId: string;
+  /** Its current address, as on the record: absent means its docId (ADR 0048). */
+  address?: string;
   title: string;
   slug: string;
   currentVersion: string;

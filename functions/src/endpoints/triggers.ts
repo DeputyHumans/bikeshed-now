@@ -131,7 +131,8 @@ export const onCommentCreated = onDocumentCreated(
         quote,
         body,
         via,
-        docId,
+        // As read above, so the link names the address it has now (SPEC §4).
+        doc: { id: docId, data: doc },
         versionId,
         // "Reply in context" opens the document on this thread (SPEC §14).
         threadId: annId,

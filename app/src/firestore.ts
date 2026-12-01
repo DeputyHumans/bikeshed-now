@@ -162,6 +162,25 @@ export async function getPublicDoc(docId: string): Promise<PublicDoc | null> {
   }
 }
 
+/**
+ * The caller's own document whose CURRENT address is `address`, or null: how
+ * a member reaches a document at an address its owner gave it (ADR 0048).
+ * The same array-contains filter as the workspace, so the list rule allows
+ * it; with the address beside it, it needs a composite index. An old address
+ * is no field of any record, so it is never found here.
+ */
+export async function findMyDocByAddress(emailLower: string, address: string): Promise<DocMeta | null> {
+  const q = query(
+    collection(db, "docs"),
+    where("members", "array-contains", emailLower),
+    where("address", "==", address),
+    limit(1),
+  );
+  const snap = await getDocs(q);
+  const found = snap.docs[0];
+  return found ? { ...(found.data() as DocMeta), docId: found.id } : null;
+}
+
 /** Live document metadata: how the viewer notices a peer's save or publish. */
 export function watchDoc(
   docId: string,

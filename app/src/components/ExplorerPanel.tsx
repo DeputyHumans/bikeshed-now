@@ -11,6 +11,7 @@ import { MoreItems } from "./MoreItems";
 import { RenameDialog } from "./RenameDialog";
 import { useIncremental } from "../hooks/useIncremental";
 import { offersRename } from "../roles";
+import { addressOf } from "../address";
 import { twinMarks, type TwinMark } from "../workspace/duplicates";
 import { buildTree, docsInFolder, filterDocs, sortDocs, type TreeNode } from "../workspace/tree";
 import { recentRows } from "../workspace/recent";
@@ -106,7 +107,7 @@ function DocLink({
             <Icon name="fork" size={12} title="Fork" />
           </span>
         ) : null}
-        {twin?.id ? <span className="explorer-twin-id mono">{doc.docId}</span> : null}
+        {twin?.address ? <span className="explorer-twin-id mono">{twin.address}</span> : null}
       </Link>
       {onRename ? (
         <span className="explorer-row-menu">
@@ -452,6 +453,9 @@ export function ExplorerPanel({
             <RenameDialog
               docId={renaming.docId}
               title={allDocs.find((d) => d.docId === renaming.docId)?.title ?? renaming.title}
+              address={addressOf(allDocs.find((d) => d.docId === renaming.docId) ?? renaming)}
+              owner={renaming.ownerEmail === me}
+              builtIn={Boolean(renaming.folderId && builtIn.has(renaming.folderId))}
               onClose={() => setRenaming(null)}
             />,
             document.body,

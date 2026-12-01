@@ -70,6 +70,8 @@ export function isEmbedPath(path: string): boolean {
 
 export interface EmbedPage {
   docId: DocId;
+  /** The address its link names: current for a page anybody may read, the one asked at when a key opened it. */
+  address: string;
   versionId: string;
   /** The version the address pinned, or null when it asked for the current one. */
   requestedVersion: string | null;
@@ -84,6 +86,8 @@ export interface EmbedPage {
 /** What the page says, from the decision. */
 export function embedPage(input: {
   docId: DocId;
+  /** Its id when absent. */
+  address?: string;
   requestedVersion: string | null;
   decision: DocumentDecision;
   entry: string;
@@ -95,6 +99,7 @@ export function embedPage(input: {
   const { decision, k } = input;
   return {
     docId: input.docId,
+    address: input.address ?? input.docId,
     versionId: decision.versionId,
     requestedVersion: input.requestedVersion,
     entry: input.entry,
@@ -161,7 +166,7 @@ export function renderEmbed(template: string, page: EmbedPage): string {
     `data-format="${page.format}"`,
     ...(page.token !== null ? [`data-k="${escapeAttr(page.token)}"`] : []),
   ];
-  const body = `<iframe ${attrs.join(" ")}></iframe>${openLink(documentHref(page.docId, page.requestedVersion, page.token))}`;
+  const body = `<iframe ${attrs.join(" ")}></iframe>${openLink(documentHref(page.address ?? page.docId, page.requestedVersion, page.token))}`;
   return splice(withTitle(template, page.title), SLOT, body);
 }
 

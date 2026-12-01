@@ -217,7 +217,7 @@ test("get_document reads a long reading's later pages without converting the pag
     get: async () => ({ exists: true, data: () => data }),
     collection: (name) => ({ ...none, doc: () => (name === "versions" ? { get: async () => version } : { get: async () => ({ exists: false }), set: async () => {} }) }),
   };
-  const db = { collection: () => ({ doc: () => ref }) };
+  const db = { collection: () => ({ doc: () => ref }), getAll: (...refs) => Promise.all(refs.map((r) => r.get())) };
   await withBucket(store, async () => {
     let page = await tool.run({ db, caller, actor: { tokenId: "t1" } }, { id: "plan" });
     const pages = [page.markdown];

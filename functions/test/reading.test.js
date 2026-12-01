@@ -398,7 +398,7 @@ async function getDocument(args, { html, md = null, files = ["index.html"], basi
       get: async () => ({ exists: true, data: () => data }),
       collection: (name) => ({ ...none, doc: () => (name === "versions" ? { get: async () => version } : { get: async () => ({ exists: false }), set: async () => {} }) }),
     };
-    const db = { collection: () => ({ doc: () => ref }) };
+    const db = { collection: () => ({ doc: () => ref }), getAll: (...refs) => Promise.all(refs.map((r) => r.get())) };
     return await tool.run({ db, caller, actor: { tokenId: "t1" } }, { id: "plan", ...args });
   } finally {
     if (saved) Object.defineProperty(admin, "storage", saved);

@@ -3,7 +3,7 @@
 
 import { act, cleanup as cleanupMounted, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DocMeta, FolderMeta, UserRecord } from "../types";
@@ -27,6 +27,11 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../firebase", () => ({ auth: {}, db: {}, rtdb: null }));
 vi.mock("../auth", () => ({ useAuth: () => state.auth }));
+// The owner's Rename asks for the document's old addresses: none here.
+vi.mock("../address", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../address")>()),
+  listAddresses: vi.fn(async (id: string) => ({ address: id, aliases: [] })),
+}));
 vi.mock("../hooks/useMediaQuery", async () => ({
   ...(await vi.importActual<typeof import("../hooks/useMediaQuery")>("../hooks/useMediaQuery")),
   useIsCompactToolbar: () => state.compact,
@@ -91,6 +96,12 @@ function folder(folderId: string, name: string, parentId: string | null = null):
   } as unknown as FolderMeta;
 }
 
+/** The shell as the route draws it, here with the route's value as the docId the route would resolve it to. */
+function Shell({ children }: { children: React.ReactNode }) {
+  const { docId = "" } = useParams();
+  return <ExplorerShell docId={docId}>{children}</ExplorerShell>;
+}
+
 /** The toolbar's toggle, as the viewer would draw it, and the viewer's word that it is editing. */
 function Viewer({ editing = false }: { editing?: boolean }) {
   const explorer = useExplorer();
@@ -120,9 +131,9 @@ function mount({ editing = false, at = "/d/here" }: { editing?: boolean; at?: st
         <Route
           path="/d/:docId"
           element={
-            <ExplorerShell>
+            <Shell>
               <Viewer editing={editing} />
-            </ExplorerShell>
+            </Shell>
           }
         />
       </Routes>
@@ -269,9 +280,9 @@ describe("while the reader edits", () => {
           <Route
             path="/d/:docId"
             element={
-              <ExplorerShell>
+              <Shell>
                 <Viewer editing={editing} />
-              </ExplorerShell>
+              </Shell>
             }
           />
         </Routes>
@@ -796,9 +807,9 @@ describe("the column's width", () => {
           <Route
             path="/d/:docId"
             element={
-              <ExplorerShell>
+              <Shell>
                 <Viewer editing={editing} />
-              </ExplorerShell>
+              </Shell>
             }
           />
         </Routes>
@@ -1138,6 +1149,16 @@ describe("two rows with one title (SPEC §13)", () => {
     // Said to a screen reader too, in the row's own name.
     expect(rows(nav, "Invoice").map((a) => a.getAttribute("href"))).toEqual(["/d/here", "/d/invoice-k3x9qa"]);
     expect(within(nav).getByRole("link", { name: /Invoice.*Fork/ }).getAttribute("href")).toBe("/d/invoice-k3x9qa");
+  });
+
+  it("shows the address its owner gave it, not its id, and still links to the id", async () => {
+    const nav = await open([
+      docMeta({ docId: "here", title: "Invoice", folderId: "f-inner" }),
+      docMeta({ docId: "invoice-k3x9qa", address: "acme-invoice", title: "Invoice", folderId: "f-inner" }),
+    ]);
+    const moved = nav.querySelector('a[href="/d/invoice-k3x9qa"]') as HTMLElement;
+    expect(idOf(moved)).toBe("acme-invoice");
+    expect(idOf(nav.querySelector('a[href="/d/here"]') as HTMLElement)).toBe("here");
   });
 
   it("shows nothing beside a title nobody else in the list has", async () => {

@@ -15,6 +15,9 @@ import type { Kind } from "../workspace/spaces";
  *
  * Built from the live origin, never a literal host, for the reason
  * `agentInstructions` on the landing is.
+ *
+ * A link names the item's address now, which its owner may have changed; the
+ * id it is given to use in calls is its id, which never changes (ADR 0048).
  */
 
 export type HandoffRole = "owner" | "editor" | "suggester" | "reader";
@@ -27,7 +30,10 @@ export function handoffRole(record: Parameters<typeof isDocEditor>[0], emailLowe
 }
 
 export interface HandoffItem {
+  /** Its id, for the calls an agent makes. */
   id: string;
+  /** Its address now, for links; absent means its id. */
+  address?: string;
   title: string;
   kind: Kind;
   /** The version on screen; absent where none is known, as on a catalogue card. */
@@ -47,12 +53,17 @@ export function connectLines(origin: string): string[] {
   ];
 }
 
-function keyed(item: HandoffItem): string {
+function keyed(item: Pick<HandoffItem, "linkKey">): string {
   return item.linkKey ? `?k=${encodeURIComponent(item.linkKey)}` : "";
 }
 
+/** The link to the item, on its address now, keyed when a key opened it. */
+function linkTo(origin: string, item: Pick<HandoffItem, "id" | "address" | "linkKey">, suffix = ""): string {
+  return `${origin}/d/${item.address || item.id}${suffix}${keyed(item)}`;
+}
+
 function whatToDo(origin: string, item: HandoffItem, role: HandoffRole): string[] {
-  const brief = `${origin}/d/${item.id}.md${keyed(item)}`;
+  const brief = linkTo(origin, item, ".md");
   const mayEdit = role === "owner" || role === "editor";
   const against = item.version ? ` against version ${item.version}` : "";
   if (item.kind === "template") {
@@ -99,10 +110,9 @@ export function agentHandoff({
   item: HandoffItem;
   role: HandoffRole;
 }): string {
-  const address = `${origin}/d/${item.id}${keyed(item)}`;
   const version = item.version ? `, version ${item.version}` : "";
   return [
-    `This is a Bikeshed ${NOUN[item.kind]}, "${item.title}", at ${address}`,
+    `This is a Bikeshed ${NOUN[item.kind]}, "${item.title}", at ${linkTo(origin, item)}`,
     `Its id is ${item.id}${version}.${item.linkKey ? ` A link key opened it: pass k: "${item.linkKey}" on every call.` : ""}`,
     "",
     ...whatToDo(origin, item, role),
@@ -120,10 +130,9 @@ export function agentHandoff({
  * properties, so that a design can dress it (SPEC §25, the bs-design skill).
  */
 export function designAwareHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
-  const address = `${origin}/d/${item.id}${keyed(item)}`;
   const against = item.version ? ` against version ${item.version}` : "";
   return [
-    `Make the Bikeshed ${NOUN[item.kind]} "${item.title}", at ${address} (id ${item.id}${item.version ? `, version ${item.version}` : ""}), design-aware, so that a design can dress it.`,
+    `Make the Bikeshed ${NOUN[item.kind]} "${item.title}", at ${linkTo(origin, item)} (id ${item.id}${item.version ? `, version ${item.version}` : ""}), design-aware, so that a design can dress it.`,
     `${item.linkKey ? `A link key opened it: pass k: "${item.linkKey}" on every call. ` : ""}Follow the bs-design skill's "Make the page design-aware": link _design/design.css and style the page only through the design's custom properties. Keep every word, section and id as it is.`,
     `Publish it as a new version with update_document${against}, then ask me which design it should wear.`,
     "",
@@ -136,9 +145,8 @@ export function designAwareHandoff({ origin, item }: { origin: string; item: Han
 
 /** "Have your agent make a general template from it": the bs-design skill's customised template, from this document. */
 export function templateFromHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
-  const address = `${origin}/d/${item.id}${keyed(item)}`;
   return [
-    `Make a general template from the Bikeshed document "${item.title}", at ${address} (id ${item.id}${item.version ? `, version ${item.version}` : ""}).`,
+    `Make a general template from the Bikeshed document "${item.title}", at ${linkTo(origin, item)} (id ${item.id}${item.version ? `, version ${item.version}` : ""}).`,
     "Use the bs-design skill's template-from-a-document workflow, customised: replace every real person, figure, address and quote with realistic made-up content, make the page design-aware, write its AGENTS.md and description, then publish it as a template and ask me who should see it.",
     "",
     "To connect to Bikeshed:",
@@ -152,9 +160,9 @@ export function templateFromHandoff({ origin, item }: { origin: string; item: Ha
  * "Use with your agent" on a public gallery's template: make a document from
  * it, asking first and inventing nothing, as its instructions say (SPEC §26).
  */
-export function makeFromTemplateHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "title"> }): string {
+export function makeFromTemplateHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "address" | "title"> }): string {
   return [
-    `Make me a document from the Bikeshed template "${item.title}", at ${origin}/d/${item.id} (id ${item.id}).`,
+    `Make me a document from the Bikeshed template "${item.title}", at ${linkTo(origin, item)} (id ${item.id}).`,
     `Read it with get_document and follow its instructions for agents: ask me what they say to ask first, never invent a figure, name or quote, then publish it with publish_document and template: "${item.id}", and give me the link.`,
     "",
     "To connect to Bikeshed:",
@@ -165,9 +173,9 @@ export function makeFromTemplateHandoff({ origin, item }: { origin: string; item
 }
 
 /** "Use with your agent" on a public gallery's design system: dress what it makes for me in it (SPEC §25). */
-export function wearDesignHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "title"> }): string {
+export function wearDesignHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "address" | "title"> }): string {
   return [
-    `Dress my Bikeshed documents in the design system "${item.title}", at ${origin}/d/${item.id} (id ${item.id}).`,
+    `Dress my Bikeshed documents in the design system "${item.title}", at ${linkTo(origin, item)} (id ${item.id}).`,
     `For a new document, publish it with publish_document and design: "${item.id}"; for one I already have, restyle it with update_document and design: "${item.id}". Tell me which documents you changed, with their links.`,
     "",
     "To connect to Bikeshed:",

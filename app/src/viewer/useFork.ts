@@ -57,6 +57,7 @@ export function useFork(
         ...(linkKey ? { linkKey } : {}),
         title: choice.title,
         folderId: choice.folderId,
+        ...(choice.address ? { address: choice.address } : {}),
       })
         .then((fork) => {
           setAsking(false);

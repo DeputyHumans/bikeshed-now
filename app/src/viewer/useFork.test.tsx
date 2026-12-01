@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Forking from the viewer: asked for by name and place first, across a sign-in too, and made once (SPEC §21).
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FolderMeta } from "../types";
@@ -9,6 +9,11 @@ import type { FolderMeta } from "../types";
 const { forkDoc } = vi.hoisted(() => ({ forkDoc: vi.fn() }));
 vi.mock("../forks", () => ({ forkDoc, getLineage: vi.fn() }));
 vi.mock("../auth", () => ({ useAuth: () => ({ user: { uid: "u1" }, emailLower: "me@example.com", gate: "ready" }) }));
+// Every address the dialog asks about is free; its checks have tests of their own (ForkDialog.test.tsx).
+vi.mock("../address", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../address")>()),
+  checkAddress: vi.fn(async () => ({ status: "available" })),
+}));
 
 import { ForkDialog } from "../components/ForkDialog";
 import { useFork } from "./useFork";
@@ -72,6 +77,8 @@ const where = () => screen.getByTestId("where").textContent;
 const dialog = () => screen.queryByRole("dialog");
 const titleField = () => within(screen.getByRole("dialog")).getByLabelText("Title") as HTMLInputElement;
 const confirmButton = () => within(screen.getByRole("dialog")).getByRole("button", { name: "Fork" }) as HTMLButtonElement;
+/** Fork, once the dialog has checked the address and found it free. */
+const checked = () => waitFor(() => expect(confirmButton().disabled).toBe(false));
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -103,13 +110,14 @@ describe("forking from the viewer", () => {
     fireEvent.change(titleField(), { target: { value: "  My plan " } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Put in/ }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("option", { name: "Plans" }));
+    await checked();
     await act(async () => {
       fireEvent.click(confirmButton());
       fireEvent.click(confirmButton());
     });
 
     expect(forkDoc).toHaveBeenCalledTimes(1);
-    expect(forkDoc).toHaveBeenCalledWith("q3-plan", { versionId: "v2", title: "My plan", folderId: "plans" });
+    expect(forkDoc).toHaveBeenCalledWith("q3-plan", { versionId: "v2", title: "My plan", folderId: "plans", address: "my-plan" });
 
     await act(async () => reply.resolve(MADE));
     expect(where()).toBe("/d/my-plan-x7k2p9");
@@ -164,9 +172,10 @@ describe("forking from the viewer", () => {
     // The intent is gone at once, so a reload does not ask again.
     expect(where()).toBe("/d/q3-plan/v2?k=KEY");
 
+    await checked();
     await act(async () => fireEvent.click(confirmButton()));
     expect(forkDoc).toHaveBeenCalledTimes(1);
-    expect(forkDoc).toHaveBeenCalledWith("q3-plan", { versionId: "v2", linkKey: "KEY", title: "Q3 plan (fork)", folderId: null });
+    expect(forkDoc).toHaveBeenCalledWith("q3-plan", { versionId: "v2", linkKey: "KEY", title: "Q3 plan (fork)", folderId: null, address: "q3-plan-fork" });
 
     await act(async () => reply.resolve(MADE));
     expect(where()).toBe("/d/my-plan-x7k2p9");
@@ -186,6 +195,7 @@ describe("forking from the viewer", () => {
     mount("/d/q3-plan/v9", { versionId: "v9", linkKey: "", uid: "u1", resolvedFor: "u1" });
 
     fireEvent.click(screen.getByRole("button", { name: "Fork it" }));
+    await checked();
     await act(async () => fireEvent.click(confirmButton()));
 
     expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toBe("the source has no version v9");

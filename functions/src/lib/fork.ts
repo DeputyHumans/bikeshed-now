@@ -38,15 +38,15 @@ import { isUnpublished,
 import type { Actor } from "./actor";
 import { publishedViaOf } from "./versions";
 import { emptyGrants } from "./access";
-import { computeDocMembership, kindField, kindOf, resolveFolderTarget, slugify } from "./folders";
+import { computeDocMembership, isValidDocId, kindField, kindOf, resolveFolderTarget, slugify } from "./folders";
 import { safeSegment } from "./http";
 import { linkProofFor } from "./linkgrant";
 import { syncPublicProjection } from "./publicdoc";
 import { loadReadAccess } from "./reach";
 import { resolveMarking } from "./marking";
 import { syncPresenceAccess } from "./presence";
-import { CREATE_ONLY, claimDocument, isPreconditionFailure, placeNewDocument } from "./publish";
-import { asDocId, docRef as docRefOf, resolveDoc, type DocId, type ResolvedDoc } from "./address";
+import { CREATE_ONLY, NameTaken, claimDocument, isPreconditionFailure, placeNewDocument } from "./publish";
+import { ADDRESS_BUDGET_SPENT, BAD_ADDRESS, RESERVED_ADDRESS, TAKEN, addressOf, asDocId, docRef as docRefOf, isReservedAddress, resolveDoc, spendAddressCheck, type DocId, type ResolvedDoc } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Caller = { uid: string; emailLower: string };
@@ -115,7 +115,7 @@ export async function copyFilesInto(
 
 export type Refusal = {
   ok: false;
-  status: 400 | 403 | 404 | 409;
+  status: 400 | 403 | 404 | 409 | 429;
   error: string;
   /**
    * A refused READ. It must be answered exactly as an id that does not exist —
@@ -193,6 +193,12 @@ export interface ForkInput {
   title?: unknown;
   /** "Copy it as a template": the copy is a template, filed in Templates (§26). */
   asTemplate?: boolean;
+  /**
+   * The address the fork is born at, as its id, through the same claim a
+   * create makes. Taken, the fork is not made (`409`); absent, its id comes
+   * from its title as any new document's does (SPEC §21).
+   */
+  address?: unknown;
 }
 
 export interface ForkResult {
@@ -223,6 +229,9 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
   if (wantedTitle.length > MAX_TITLE) {
     return refuse(400, `title is up to ${MAX_TITLE} characters`);
   }
+  const born = input.address === undefined ? null : typeof input.address === "string" ? input.address : "";
+  if (born !== null && !isValidDocId(born)) return refuse(400, BAD_ADDRESS);
+  if (born !== null && isReservedAddress(born)) return refuse(400, RESERVED_ADDRESS);
 
   const source = await openReadable(db, await readNamed(db, input.sourceId), caller, input.k ?? null);
   if (!source) return NOT_FOUND;
@@ -250,11 +259,21 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
   if (files.length === 0) return refuse(409, "the source has no content to copy");
 
   const title = wantedTitle || str(src.title, "Untitled");
+  // A fork born at a named address learns whether it was free, so it spends a
+  // check as POST /address does (SPEC §4).
+  if (born !== null && !(await spendAddressCheck(db, caller.uid))) return refuse(429, ADDRESS_BUDGET_SPENT);
   let listing: ListedFile[] = [];
-  const { docId } = await placeNewDocument(db, slugify(title), async (id) => {
-    await claimDocument(id, input.bucket);
-    listing = await copyFilesInto(id, files, input.bucket);
-  });
+  let docId: DocId;
+  try {
+    ({ docId } = await placeNewDocument(db, born ?? slugify(title), async (id) => {
+      await claimDocument(id, input.bucket);
+      listing = await copyFilesInto(id, files, input.bucket);
+    }, { exact: born !== null }));
+  } catch (e) {
+    // Asked for an address somebody holds: nothing was made, and nothing is.
+    if (e instanceof NameTaken) return refuse(409, TAKEN);
+    throw e;
+  }
 
   // The fork's export marking is its NEW owner's policy, seeded from their
   // account default as every new document's is (SPEC §20) — read here rather
@@ -330,6 +349,8 @@ export async function forkDocument(input: ForkInput): Promise<ForkResult | Refus
 
 export interface Ancestor {
   docId: string;
+  /** Where it is reached now: told only for an ancestor the caller may open, as everything here is. */
+  address: string;
   title: string;
   /** The parent's version the fork was made from. */
   versionId: string;
@@ -341,6 +362,7 @@ export interface Ancestor {
 
 export interface ForkListing {
   docId: string;
+  address: string;
   title: string;
   visibility: Visibility;
   forkedAt: number | null;
@@ -400,6 +422,7 @@ export async function lineageFor(input: {
     }
     const entry: Ancestor = {
       docId: parent.ref.id,
+      address: addressOf(parent.id, parent.data),
       title: str(parent.data.title, "Untitled"),
       versionId: str(rec.get("parentVersion"), ""),
     };
@@ -469,6 +492,7 @@ async function forksOf(
       if (frozenForReader(data, caller) || (await loadReadAccess(db, data, caller, proof)) === null) continue;
       const listing: ForkListing = {
         docId: snap.id,
+        address: addressOf(asDocId(snap.id), data),
         title: str(data.title, "Untitled"),
         visibility: visibilityOf(data),
         forkedAt: forkedAt.get(snap.id) ?? null,

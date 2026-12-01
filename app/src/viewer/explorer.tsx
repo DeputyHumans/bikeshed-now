@@ -2,7 +2,7 @@
 // The explorer beside a document: open or closed on the account, a drawer when narrow, and the lists it reads (SPEC §13 "The explorer", ADR 0041).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { listMyDocs, listMyFolders, listMyReading } from "../firestore";
 import { useIsCompactToolbar } from "../hooks/useMediaQuery";
@@ -56,7 +56,7 @@ const viewportWidth = () => window.innerWidth;
  * Above the keyed viewer, deliberately.
  *
  * Opening another document remounts `DocViewer` behind a full-page loading
- * state (App's `ViewerRoute`), and anything inside it goes with it: a panel
+ * state (viewer/ViewerRoute.tsx), and anything inside it goes with it: a panel
  * there would vanish, forget which folders were open and subscribe to the
  * workspace again on every switch, which is the one thing it is for. Here it
  * stays mounted for as long as the reader moves between documents.
@@ -71,9 +71,15 @@ const viewportWidth = () => window.innerWidth;
  * closed every time: opening one on a phone to jump somewhere is not a wish to
  * have a column on the desktop.
  */
-export function ExplorerShell({ children }: { children: ReactNode }) {
+export function ExplorerShell({
+  docId,
+  children,
+}: {
+  /** The open document's id, once the route has worked it out from the address; "" until then (viewer/resolve.ts). */
+  docId: string;
+  children: ReactNode;
+}) {
   const { user, gate, emailLower } = useAuth();
-  const { docId = "" } = useParams();
   const { pathname } = useLocation();
   const drawer = useIsCompactToolbar();
   const uid = gate === "ready" && user ? user.uid : null;
@@ -166,7 +172,8 @@ export function ExplorerShell({ children }: { children: ReactNode }) {
   // is live, so they are asked for again on each document the reader opens.
   const [reads, setReads] = useState<ReadonlyMap<string, number> | null>(null);
   useEffect(() => {
-    if (!open || !uid) return;
+    // Not while the route is still finding the next document: once is enough.
+    if (!open || !uid || !docId) return;
     let live = true;
     listMyReading(uid, RECENT_READS_LIMIT)
       .then((map) => {

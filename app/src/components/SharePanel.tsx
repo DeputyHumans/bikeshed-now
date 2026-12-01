@@ -33,6 +33,8 @@ import type { Readership } from "../templates";
 export interface ShareTarget {
   kind: "doc" | "folder";
   id: string;
+  /** A document's address now, which its link names; absent means its id (ADR 0048). */
+  address?: string;
   title: string;
   ownerEmail: string;
   viewers: string[];
@@ -432,7 +434,7 @@ export function SharePanel({
 
           {showsVisibility ? (
             <VisibilitySection
-              target={{ kind: target.kind, id: target.id }}
+              target={{ kind: target.kind, id: target.id, address: target.address }}
               current={visibility}
               inheritedReach={reach}
               filed={filed}

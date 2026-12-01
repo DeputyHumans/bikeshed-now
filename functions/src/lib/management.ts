@@ -16,7 +16,7 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { linkProofFor } from "./linkgrant";
 import { safeSegment } from "./http";
-import { resolveDoc, type DocId } from "./address";
+import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
@@ -74,16 +74,22 @@ export async function load<K extends ResourceKind>(ctx: ManagementContext, kind:
   return { id, ref, snap, data, maintainer };
 }
 
+/** Where a person opens it: a document at the address its record names now (SPEC §4), a folder at its id. */
+function linkTo(kind: ResourceKind, id: string, data: DocumentData, key: string | null = null): string {
+  return kind === "document"
+    ? docUrl(publicOrigin(), { id: id as DocId, data }, { k: key })
+    : `${publicOrigin()}/folder/${encodeURIComponent(id)}${key ? `?k=${encodeURIComponent(key)}` : ""}`;
+}
+
 function settings(kind: ResourceKind, id: string, data: DocumentData) {
   const visibility = visibilityOf(data as DocAclData);
   const key = visibility === "unlisted" && typeof data.linkToken === "string" ? data.linkToken : null;
-  const path = kind === "document" ? "d" : "folder";
   return {
     visibility,
     // A folder has no open editing: what its reach opens is read-only (ADR 0019).
     ...(kind === "document" ? { publicEdit: data.publicEdit === true } : {}),
     expiresAt: expiryMs(data as DocAclData),
-    url: `${publicOrigin()}/${path}/${encodeURIComponent(id)}${key ? `?k=${encodeURIComponent(key)}` : ""}`,
+    url: linkTo(kind, id, data, key),
   };
 }
 
@@ -172,7 +178,7 @@ export async function setAccess(ctx: ManagementContext, kind: ResourceKind, aske
     const { sendInvitations } = await import("../email/notify");
     await sendInvitations(ctx.caller.emailLower, invitees, {
       title: String(data.title ?? data.name ?? id), kind,
-      url: `${publicOrigin()}/${kind === "document" ? "d" : "folder"}/${encodeURIComponent(id)}`,
+      url: linkTo(kind, id, data),
     });
   }
   return getAccess(ctx, kind, id);

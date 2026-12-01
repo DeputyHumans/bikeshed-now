@@ -86,9 +86,13 @@ export function visibilityStateOf(
   };
 }
 
-/** The link to share, including the unlisted token when there is one. */
-export function shareUrl(docId: string, state: VisibilityState): string {
-  return withKey(`${window.location.origin}/d/${docId}`, state);
+/**
+ * The link to share, on the document's address now, including the unlisted
+ * token when there is one. Its id reaches it too, but the address is the one
+ * its owner chose to be seen (ADR 0048).
+ */
+export function shareUrl(address: string, state: VisibilityState): string {
+  return withKey(`${window.location.origin}/d/${address}`, state);
 }
 
 /**

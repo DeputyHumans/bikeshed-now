@@ -293,7 +293,7 @@ test("a suggester's agent changes its suggestion, then takes it back, and the re
     replacement: "",
     note: "Cut it instead.",
   });
-  assert.deepEqual(revised, { threadId, version: "v1", state: "pending" });
+  assert.deepEqual(revised, { threadId, version: "v1", state: "pending", address: "d1" });
 
   // Somebody else's agent, the owner's included, cannot change or take it back.
   await assert.rejects(
@@ -306,7 +306,7 @@ test("a suggester's agent changes its suggestion, then takes it back, and the re
   );
 
   const withdrawn = await tool("withdraw_suggestion").run(w.ctx(SUGGESTER), { id: "d1", threadId });
-  assert.deepEqual(withdrawn, { threadId, version: "v1", state: "withdrawn" });
+  assert.deepEqual(withdrawn, { threadId, version: "v1", state: "withdrawn", address: "d1" });
   assert.deepEqual(
     await tool("withdraw_suggestion").run(w.ctx(SUGGESTER), { id: "d1", threadId }),
     withdrawn,

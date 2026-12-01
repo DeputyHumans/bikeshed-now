@@ -65,22 +65,33 @@ describe("formatTarget", () => {
 });
 
 describe("targetUrl", () => {
-  const here = { origin: "https://bikeshed.example", pathname: "/d/plan", search: "?k=s3cr%2Fet&utm=x" };
+  const here = { origin: "https://bikeshed.example", search: "?k=s3cr%2Fet&utm=x" };
 
-  it("builds on the reader's own path and key, and nothing else of the query", () => {
+  it("builds on the document's address, the reader's version and key, and nothing else of the query", () => {
     expect(keyQuery(here.search)).toBe("?k=s3cr%2Fet");
-    expect(targetUrl(here, { kind: "id", id: "pricing" })).toBe("https://bikeshed.example/d/plan?k=s3cr%2Fet#pricing");
-    expect(targetUrl({ ...here, pathname: "/d/plan/v3", search: "" }, { kind: "slide", n: 2 })).toBe("https://bikeshed.example/d/plan/v3#slide=2");
+    expect(targetUrl(here, { kind: "id", id: "pricing" }, { address: "plan" })).toBe("https://bikeshed.example/d/plan?k=s3cr%2Fet#pricing");
+    expect(targetUrl({ ...here, search: "" }, { kind: "slide", n: 2 }, { address: "plan", versionId: "v3" })).toBe(
+      "https://bikeshed.example/d/plan/v3#slide=2",
+    );
+  });
+
+  it("names the address it has now, never the one the reader came by", () => {
+    // Read at its id or an old address, the bar may still say so for a moment; the link never does.
+    const read = { origin: "https://bikeshed.example", pathname: "/d/q3-plan-k3x9qa", search: "" };
+    expect(targetUrl(read, { kind: "id", id: "pricing" }, { address: "acme-q3" })).toBe("https://bikeshed.example/d/acme-q3#pricing");
+    expect(targetUrl(read, { kind: "comment", id: "t1" }, { address: "acme-q3", threadVersion: "v7" })).toBe(
+      "https://bikeshed.example/d/acme-q3/v7#comment=t1",
+    );
   });
 
   it("puts a comment thread on the path of the version it is on, whatever the reader's path", () => {
-    expect(targetUrl(here, { kind: "comment", id: "t1" }, { docId: "plan", versionId: "v7" })).toBe(
+    expect(targetUrl(here, { kind: "comment", id: "t1" }, { address: "plan", versionId: "v2", threadVersion: "v7" })).toBe(
       "https://bikeshed.example/d/plan/v7?k=s3cr%2Fet#comment=t1",
     );
   });
 
   it("adds no key the reader's address did not carry", () => {
-    expect(targetUrl({ ...here, search: "" }, { kind: "comment", id: "t1" }, { docId: "plan", versionId: "v7" })).toBe(
+    expect(targetUrl({ ...here, search: "" }, { kind: "comment", id: "t1" }, { address: "plan", threadVersion: "v7" })).toBe(
       "https://bikeshed.example/d/plan/v7#comment=t1",
     );
   });

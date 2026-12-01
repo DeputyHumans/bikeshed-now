@@ -76,19 +76,26 @@ export function keyQuery(search: string): string {
 }
 
 /**
- * A link to a place, built on the address the reader is on: its path, and
- * `?k=` if it has one. A comment thread's link always names the version the
- * thread is on, so it keeps working after the next version is published and is
- * the same link the comment email and the agent tools give.
+ * A link to a place: on the document's address now, whatever address the
+ * reader came by (ADR 0048), with the version they are on when they are on
+ * one, and `?k=` if their address has one. A comment thread's link always
+ * names the version the thread is on, so it keeps working after the next
+ * version is published and is the same link the comment email and the agent
+ * tools give.
  */
 export function targetUrl(
-  here: { origin: string; pathname: string; search: string },
+  here: { origin: string; search: string },
   target: Target,
-  thread?: { docId: string; versionId: string },
+  at: {
+    address: string;
+    /** The version in the reader's path, when they are on one. */
+    versionId?: string;
+    /** For a thread: the version it is on. */
+    threadVersion?: string;
+  },
 ): string {
-  const path = target.kind === "comment" && thread
-    ? `/d/${encodeURIComponent(thread.docId)}/${encodeURIComponent(thread.versionId)}`
-    : here.pathname;
+  const version = target.kind === "comment" && at.threadVersion ? at.threadVersion : at.versionId;
+  const path = `/d/${encodeURIComponent(at.address)}${version ? `/${encodeURIComponent(version)}` : ""}`;
   return `${here.origin}${path}${keyQuery(here.search)}${formatTarget(target)}`;
 }
 

@@ -5,7 +5,7 @@ import * as admin from "firebase-admin";
 import { earlierEnd, expiryMs, folderAccess, ownerAlone, visibilityOf, type DocAclData, type ReadAccess } from "./acl";
 import { summaryOf } from "./latest";
 import { folderOfDoc } from "./reach";
-import { docRef as docRefOf, publicRef as publicRefOf, type DocId } from "./address";
+import { addressOf, asDocId, docRef as docRefOf, publicRef as publicRefOf, type DocId } from "./address";
 import { resolveMarking, type Marking } from "./marking";
 
 type Db = admin.firestore.Firestore;
@@ -39,6 +39,11 @@ type Db = admin.firestore.Firestore;
  */
 export interface ReaderDoc {
   docId: string;
+  /**
+   * Where the document is reached now: the address its owner gave it, or its
+   * id (SPEC §4). What a reader copies or shares names this one.
+   */
+  address: string;
   title: string;
   slug: string;
   currentVersion: string;
@@ -105,6 +110,7 @@ export interface PublicDoc extends ReaderDoc {
 /** Fields a reader may be handed. Anything else is a leak. */
 const READER_KEYS: readonly (keyof ReaderDoc)[] = [
   "docId",
+  "address",
   "title",
   "slug",
   "currentVersion",
@@ -173,6 +179,7 @@ export function projectReader(
   return only<ReaderDoc>(
     {
       docId,
+      address: addressOf(asDocId(docId), data),
       title: typeof data.title === "string" ? data.title : "Untitled",
       slug: typeof data.slug === "string" ? data.slug : docId,
       currentVersion:

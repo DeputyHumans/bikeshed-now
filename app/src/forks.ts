@@ -51,7 +51,7 @@ export interface Lineage {
 
 export function forkDoc(
   docId: string,
-  opts: { versionId?: string; folderId?: string | null; linkKey?: string; title?: string } = {},
+  opts: { versionId?: string; folderId?: string | null; linkKey?: string; title?: string; address?: string } = {},
 ): Promise<ForkResult> {
   return post(
     "/fork",
@@ -62,6 +62,8 @@ export function forkDoc(
       ...(opts.folderId ? { folderId: opts.folderId } : {}),
       // Absent, the server gives it the original's title.
       ...(opts.title ? { title: opts.title } : {}),
+      // The fork is born at it, or is not made: a taken one is a 409 (ADR 0048).
+      ...(opts.address ? { address: opts.address } : {}),
       ...(opts.linkKey ? { k: opts.linkKey } : {}),
     },
     { forbidden: "You can't add documents to that folder." },

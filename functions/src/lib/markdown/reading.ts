@@ -239,9 +239,12 @@ export function contentAddress(ctx: ReadingContext, rel: string): string {
   return `${ctx.origin}/content/${key}${ctx.docId}/${ctx.versionId}/${rel}`;
 }
 
-/** Where a person opens the document: the reader page, pinned when asked, with `?k=` when keyed. */
-export function readerAddress(origin: string, docId: string, version: string | null, k: string | null): string {
-  return `${origin}/d/${docId}${version ? `/${encodeURIComponent(version)}` : ""}${k ? `?k=${encodeURIComponent(k)}` : ""}`;
+/**
+ * Where a person opens the document: the reader page at `address`, its id or
+ * any address it has (SPEC §4), pinned when asked, with `?k=` when keyed.
+ */
+export function readerAddress(origin: string, address: string, version: string | null, k: string | null): string {
+  return `${origin}/d/${address}${version ? `/${encodeURIComponent(version)}` : ""}${k ? `?k=${encodeURIComponent(k)}` : ""}`;
 }
 
 /**

@@ -18,7 +18,8 @@ import { incompletePrintMessage, printDoc } from "../export/pdf";
 import { MARKING_OFF } from "../export/labels";
 import { useCoarsePointer, useIsCondensed, useIsSingleColumn } from "../hooks/useMediaQuery";
 
-import { useDocument } from "../viewer/useDocument";
+import { useDocument, type Arrival } from "../viewer/useDocument";
+import { useFollowAddress } from "../viewer/resolve";
 import { useDocumentTitle } from "../viewer/useDocumentTitle";
 import { useDocFrame } from "../viewer/useDocFrame";
 import { clearPendingComment, readPendingComment, savePendingComment, type PendingComment } from "../viewer/pendingComment";
@@ -50,7 +51,7 @@ import { useExplorer } from "../viewer/explorer";
 import { useClaimHome } from "../viewer/homeLink";
 import { homeFrom } from "../workspace/tree";
 import { itemKind } from "../workspace/spaces";
-import { usePlatform, viewerTrail } from "../workspace/platform";
+import { builtInFolders, usePlatform, viewerTrail } from "../workspace/platform";
 import { useRailPeople } from "../viewer/railPeople";
 import { othersMenuEntry, useOthersShown } from "../viewer/othersShown";
 import { notesMenuEntry, useNotesShown } from "../viewer/notesShown";
@@ -186,8 +187,22 @@ type Dialog =
   | "source"
   | "rename";
 
-export function DocViewer() {
-  const { docId = "", versionId } = useParams();
+export function DocViewer({
+  docId,
+  address: reachedAt,
+  arrival,
+  onAddress,
+}: {
+  /** Its permanent id, which everything here keys on (viewer/resolve.ts). */
+  docId: string;
+  /** Its address now, as the route found it, until the record or projection says. */
+  address: string;
+  /** What the route learned on its way here, so nothing is asked twice. */
+  arrival?: Arrival;
+  /** The document is at another address now: the bar moves there. */
+  onAddress?: (address: string) => void;
+}) {
+  const { versionId } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   // Only for the part after `#`, which names a place in the document (SPEC §6e).
@@ -201,11 +216,19 @@ export function DocViewer() {
   const signedIn = gate === "ready" && Boolean(user);
   const linkKey = params.get("k") ?? "";
 
-  const doc = useDocument(docId, versionId, {
-    k: linkKey,
-    uid: signedIn && user ? user.uid : null,
-    settled: gate !== "loading",
-  });
+  const doc = useDocument(
+    docId,
+    versionId,
+    {
+      k: linkKey,
+      uid: signedIn && user ? user.uid : null,
+      settled: gate !== "loading",
+    },
+    arrival,
+  );
+  // What is copied or sent out names its address now; links inside the app keep the id (ADR 0048).
+  const address = doc.address ?? reachedAt;
+  useFollowAddress(doc.meta, onAddress);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [annotationsUnreadable, setAnnotationsUnreadable] = useState(false);
   // Which version's threads have answered, so a link to a thread waits for them.
@@ -302,11 +325,11 @@ export function DocViewer() {
       send(
         agentHandoff({
           origin: window.location.origin,
-          item: { id: docId, title: doc.title, kind, version: unpublished ? null : doc.currentVersion, linkKey },
+          item: { id: docId, address, title: doc.title, kind, version: unpublished ? null : doc.currentVersion, linkKey },
           role: signedIn ? handoffRole(doc.meta, emailLower) : "reader",
         }),
       ),
-    [send, docId, doc.title, doc.meta, kind, unpublished, doc.currentVersion, linkKey, signedIn, emailLower],
+    [send, docId, address, doc.title, doc.meta, kind, unpublished, doc.currentVersion, linkKey, signedIn, emailLower],
   );
   // Use goes through sign-up when signed out, and comes back to the panel, as Fork does.
   const useThisTemplate = useCallback(() => {
@@ -647,14 +670,18 @@ export function DocViewer() {
     },
     [toast, navigate],
   );
-  /** Copy a link to a place, built on the address the reader is on (SPEC §6e). */
+  /** Copy a link to a place, on the document's address now, with the version and key the reader is on (SPEC §6e). */
   const copyLinkTo = useCallback(
     async (target: Target) => {
-      const url = targetUrl(window.location, target, target.kind === "comment" ? { docId, versionId: doc.currentVersion } : undefined);
+      const url = targetUrl(window.location, target, {
+        address,
+        versionId,
+        ...(target.kind === "comment" ? { threadVersion: doc.currentVersion } : {}),
+      });
       if (await copyText(url)) toast.show("Link copied");
       else toast.error(`Couldn't copy the link. Here it is: ${url}`);
     },
-    [docId, doc.currentVersion, toast],
+    [address, versionId, doc.currentVersion, toast],
   );
 
   const deck = useDeck({
@@ -1773,6 +1800,7 @@ export function DocViewer() {
           target={{
             kind: "doc",
             id: docId,
+            address,
             title: doc.title,
             ownerEmail: doc.meta.ownerEmail,
             viewers: doc.meta.viewers,
@@ -1832,6 +1860,7 @@ export function DocViewer() {
         <UsePanel
           target={{
             id: docId,
+            address,
             title: doc.title,
             linkKey: linkKey || undefined,
             head: doc.currentVersion && doc.entry ? { version: doc.currentVersion, entry: doc.entry } : undefined,
@@ -1851,6 +1880,7 @@ export function DocViewer() {
       {dialog === "design" && kind !== "design" && doc.format ? (
         <DesignDialog
           docId={docId}
+          address={address}
           title={doc.title}
           kind={kind}
           format={doc.format}
@@ -1908,7 +1938,7 @@ export function DocViewer() {
 
       {dialog === "make-template" ? (
         <MakeTemplateDialog
-          doc={{ id: docId, title: doc.title, version: doc.currentVersion, linkKey: linkKey || undefined }}
+          doc={{ id: docId, address, title: doc.title, version: doc.currentVersion, linkKey: linkKey || undefined }}
           folders={folders}
           onClose={() => setDialog(null)}
         />
@@ -1923,8 +1953,16 @@ export function DocViewer() {
       ) : null}
 
       {dialog === "rename" ? (
-        // The record is live, so the bar, the tab and the trail take the new title as the server writes it.
-        <RenameDialog docId={docId} title={doc.title} onClose={() => setDialog(null)} />
+        // The record is live, so the tab and the trail take the new title as the server writes it; the bar moves to a new address at once.
+        <RenameDialog
+          docId={docId}
+          title={doc.title}
+          address={address}
+          owner={isOwner}
+          builtIn={Boolean(doc.meta?.folderId && builtInFolders(folders, platform).has(doc.meta.folderId))}
+          onClose={() => setDialog(null)}
+          onAddress={onAddress}
+        />
       ) : null}
 
       {/* Fork asks for the copy's title and folder first, after a sign-up too (SPEC §21). */}

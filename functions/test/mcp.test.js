@@ -95,9 +95,13 @@ test("a publish result says where a reader opens the document", () => {
   const previous = process.env.BIKESHED_PUBLIC_ORIGIN;
   process.env.BIKESHED_PUBLIC_ORIGIN = "https://example.test";
   try {
-    const result = withReaderAddress({ docId: "storage-migration" }, "storage-migration");
+    const result = withReaderAddress({ docId: "storage-migration" }, { id: "storage-migration", data: {} });
     assert.equal(result.url, "https://example.test/d/storage-migration");
+    assert.equal(result.address, "storage-migration");
     assert.equal(result.docId, "storage-migration", "the rest of the result survives");
+    // Moved by its owner, it is handed out at its address; its id stays as it was (SPEC §4).
+    const moved = withReaderAddress({ id: "storage-migration" }, { id: "storage-migration", data: { address: "cut-over" } }, "v2", "k1");
+    assert.deepEqual(moved, { id: "storage-migration", address: "cut-over", url: "https://example.test/d/cut-over/v2?k=k1" });
   } finally {
     if (previous === undefined) delete process.env.BIKESHED_PUBLIC_ORIGIN;
     else process.env.BIKESHED_PUBLIC_ORIGIN = previous;
@@ -115,7 +119,9 @@ test("an unconfigured deployment omits the address rather than guessing one", ()
   delete process.env.GCLOUD_PROJECT;
   delete process.env.GOOGLE_CLOUD_PROJECT;
   try {
-    assert.ok(!("url" in withReaderAddress({ docId: "x" }, "x")));
+    const bare = withReaderAddress({ docId: "x" }, { id: "x", data: {} });
+    assert.ok(!("url" in bare));
+    assert.equal(bare.address, "x", "the address is the server's to say, origin or none");
   } finally {
     for (const [key, value] of [
       ["BIKESHED_PUBLIC_ORIGIN", saved.origin],
@@ -205,7 +211,7 @@ test("get_lineage needs only the document, and takes the same key the read tools
 });
 
 test("a lineage an agent cannot read answers exactly as an absent id", async () => {
-  const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: false }) }) }) };
+  const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: false }) }) }), getAll: (...refs) => Promise.all(refs.map((r) => r.get())) };
   await assert.rejects(
     () => toolByName("get_lineage").run({ db, caller: { uid: "u", emailLower: "u@example.com" } }, { id: "secret-plan" }),
     { message: 'no document with id "secret-plan"' },
@@ -219,23 +225,23 @@ test("lineage reaches an agent renamed and dated, with nothing added", () => {
     const out = lineageForAgent("gamma", {
       forked: true,
       ancestors: [
-        { docId: "beta", title: "Beta", versionId: "v1", ownerEmail: "b@example.com", changed: true },
-        { docId: "alpha", title: "Alpha", versionId: "v2" },
+        { docId: "beta", address: "beta-review", title: "Beta", versionId: "v1", ownerEmail: "b@example.com", changed: true },
+        { docId: "alpha", address: "alpha", title: "Alpha", versionId: "v2" },
       ],
       hiddenAncestor: true,
       deletedAncestor: false,
       forks: {
         total: 2,
         hidden: 1,
-        visible: [{ docId: "delta", title: "Delta", visibility: "public", forkedAt: Date.UTC(2026, 9, 5) }],
+        visible: [{ docId: "delta", address: "delta", title: "Delta", visibility: "public", forkedAt: Date.UTC(2026, 9, 5) }],
       },
     });
     assert.deepEqual(out, {
       id: "gamma",
       forked: true,
       forkedFrom: [
-        { id: "beta", title: "Beta", version: "v1", owner: "b@example.com", changedSince: true, url: "https://example.test/d/beta" },
-        { id: "alpha", title: "Alpha", version: "v2", url: "https://example.test/d/alpha" },
+        { id: "beta", title: "Beta", version: "v1", owner: "b@example.com", changedSince: true, address: "beta-review", url: "https://example.test/d/beta-review" },
+        { id: "alpha", title: "Alpha", version: "v2", address: "alpha", url: "https://example.test/d/alpha" },
       ],
       moreYouCannotOpen: true,
       moreWasDeleted: false,
@@ -243,7 +249,7 @@ test("lineage reaches an agent renamed and dated, with nothing added", () => {
         total: 2,
         youCannotOpen: 1,
         listed: [
-          { id: "delta", title: "Delta", visibility: "public", forkedAt: "2026-10-05T00:00:00.000Z", url: "https://example.test/d/delta" },
+          { id: "delta", title: "Delta", visibility: "public", forkedAt: "2026-10-05T00:00:00.000Z", address: "delta", url: "https://example.test/d/delta" },
         ],
       },
     });
@@ -371,7 +377,7 @@ test("get_document says a source is cut before the source starts", async () => {
         };
       },
     };
-    const db = { collection: () => ({ doc: () => ref }) };
+    const db = { collection: () => ({ doc: () => ref }), getAll: (...refs) => Promise.all(refs.map((r) => r.get())) };
 
     const result = await tool.run({ db, caller, actor: { tokenId: "t1" } }, { id: "big-deck", as: "source" });
     assert.equal(result.truncated, true);
@@ -600,7 +606,7 @@ function unlistedDb({ grantToken = null, doc = {} } = {}) {
           : { get: async () => ({ exists: child === "v1" }), collection: () => annotations },
     }),
   });
-  return { collection: () => ({ doc: docRef }) };
+  return { collection: () => ({ doc: docRef }), getAll: (...refs) => Promise.all(refs.map((r) => r.get())) };
 }
 
 async function comments(db, args) {

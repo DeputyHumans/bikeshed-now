@@ -101,6 +101,9 @@ export function describeActivity(item: ActivityItem): string {
       return `renamed it to ${quoted(item.to)}`;
     case "doc.moved":
       return `moved it from ${place(item.from)} to ${place(item.to)}`;
+    case "doc.addressed":
+      // Its address, not its folder: what a link names (SPEC §4, ADR 0048).
+      return `changed its address from /d/${String(item.from)} to /d/${String(item.to)}`;
     case "doc.visibility":
       return `made it ${LEVEL[String(item.to)] ?? String(item.to)}${item.publicEdit ? ", open for anyone to edit" : ""}`;
     case "doc.expiry":

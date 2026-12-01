@@ -122,7 +122,12 @@ Organising
   bikeshed mkdir <name> [--parent <id>]  create a folder (--space templates or
                                        designs for one in those spaces)
   bikeshed mv <id> <folder|root>       move a document
-  bikeshed rename <id> <title>         change a document's title; its address stays
+  bikeshed rename <id> <title>         change a document's title
+  bikeshed rename <id> --address <new> give it another address, the part of
+                                       its link after /d/ (its owner's alone);
+                                       its id never changes, and its old
+                                       addresses keep working. --title <title>
+                                       changes both at once
   bikeshed trash [folder] <id>         move a document, or a folder with everything
                                        in it, to your Trash: yours alone and
                                        read-only until restored, and deleted
@@ -210,8 +215,11 @@ ${indented(AGENTS_RULE)}
 
 Options
   --json                 machine-readable output
-  --title <text>         title for publish or fork (fork default: the original's)
-  --id <id>              with publish: the address, /d/<id> (default: from the title)
+  --title <text>         title for publish, fork or rename (fork default: the
+                         original's)
+  --id <id>              with publish: its id, and so its first address, /d/<id>
+                         (default: from the title)
+  --address <address>    with rename: the document's new address
   --folder <id>          destination folder for publish or fork
   --version <v>          get/comments/fork/open: the published version to read
                          or copy; feedback commands: require that version to
@@ -1641,17 +1649,32 @@ async function mv(flags, [id, dest]) {
 }
 
 /**
- * Give a document a new title. Its address is its id, which never changes, so
- * every link already sent keeps working (SPEC §4). The title is the rest of the
- * line, so it needs no quotes.
+ * Give a document a new title, a new address, or both. The title is the rest
+ * of the line, so it needs no quotes, or `--title`. The address is its owner's
+ * to change; its id never does, and every address it has had keeps reaching
+ * it unless its owner retires one, so links already sent keep working
+ * (SPEC §4). The document may be named by its id, any address, or a link.
  */
 async function rename(flags, [ref, ...rest]) {
-  const title = rest.join(" ").trim();
-  if (!ref || !title) fail("usage: bikeshed rename <id> <title>");
+  const usage = "usage: bikeshed rename <id> <title>, or bikeshed rename <id> [--title <title>] [--address <address>]";
+  const line = rest.join(" ").trim();
+  if (flags.title !== undefined && typeof flags.title !== "string") fail(usage);
+  if (flags.address !== undefined && (typeof flags.address !== "string" || !flags.address)) fail("--address needs the new address");
+  if (line && flags.title !== undefined) fail("give the title once: as the rest of the line, or with --title");
+  const title = flags.title !== undefined ? flags.title.trim() : line;
+  const address = flags.address;
+  if (!ref || (!title && address === undefined)) fail(usage);
   const { origin, token } = resolveAuth(flags);
   // Renaming takes no link key, as in the workspace list: only the id is sent.
-  const result = await callTool(origin, token, "rename_document", { id: docArgs(ref).id, title });
-  out(flags.json, result, () => console.log(`renamed ${result.id} to “${result.title}”`));
+  const result = await callTool(origin, token, "rename_document", {
+    id: docArgs(ref).id,
+    ...(title ? { title } : {}),
+    ...(address !== undefined ? { address } : {}),
+  });
+  out(flags.json, result, () => {
+    if (title) console.log(`renamed ${result.id} to “${result.title}”`);
+    if (address !== undefined) console.log(`${result.id} is at ${result.url ?? `/d/${result.address}`} now; links to its old addresses keep working`);
+  });
 }
 
 /**
@@ -1829,6 +1852,7 @@ const ONLY_WITH = {
   facets: ["templates"],
   in: ["templates"],
   file: ["get"],
+  address: ["rename"],
   note: ["suggest", "revise", "publish", "update", "commit", "restyle"],
 };
 
@@ -1855,6 +1879,7 @@ const OPTIONS = {
   // `-v`, on its own, is --version.
   v: { type: "boolean" },
   title: { type: "string" },
+  address: { type: "string" },
   id: { type: "string" },
   folder: { type: "string" },
   version: { type: "string" },

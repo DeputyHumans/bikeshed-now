@@ -72,14 +72,15 @@ bikeshed publish platform.md --id 01-platform
 
 `publish` says where it filed the document and who can read it there. `bikeshed folders` counts who can read each folder, and `bikeshed folder <id>` names them: filing a document in a folder shares it with all of them, and nobody is emailed. Under a folder shared by link or made public it is readable by anyone holding the link, or anyone, and the output says through which folder. Given a folder's link, `bikeshed folder <link>` lists what that link opens, to read only.
 
-Ids are shared by the whole deployment and never change, so choose one every time: put the date first on something time-bound (`2026-10-09-storage-migration-review`), and the project on something that lives on (`billing-storage-migration`, not `migration`). If the id is taken, the document is still published, at the id plus a few random characters, and the CLI says so on stderr.
+Ids are shared by the whole deployment and never change, so choose one every time: put the date first on something time-bound (`2026-10-09-storage-migration-review`), and the project on something that lives on (`billing-storage-migration`, not `migration`). If the id is taken, the document is still published, at the id plus a few random characters, and the CLI says so on stderr. The id is the document's first address; its owner can give it another later, and the id goes on reaching it.
 
 `bikeshed open <link>` opens a document in your browser, an unlisted one's key included. It opens the browser on the machine that runs it, so an agent in CI or a container should hand you the link instead.
 
-A rename changes the title and leaves the address alone, so links already sent keep working:
+A rename changes the title. `--address` gives the document another address, the part of its link after `/d/`, one no other document holds; only its owner can, up to ten in its life. Its id never changes, and every address it has had keeps reaching it unless its owner retires that one in the app, so links already sent keep working:
 
 ```bash
 bikeshed rename 01-platform Platform review, second pass
+bikeshed rename 01-platform --address platform-review
 ```
 
 Wherever a command takes an id, it also takes the link you were sent. An unlisted document you are not a member of needs the link, because its key is in it; without the key the document answers as an id that does not exist.

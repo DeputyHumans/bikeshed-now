@@ -32,7 +32,7 @@ import { locateQuote } from "../../lib/quote";
 import { setThreadResolved } from "../../lib/threads";
 import { changeSuggestion, type DecisionOp } from "../../lib/suggestions";
 import { safeSegment } from "../../lib/http";
-import { asDocId, docRef as docRefOf, resolveDoc, type DocId } from "../../lib/address";
+import { asDocId, docRef as docRefOf, docUrl, recordAddress, resolveDoc, type DocId, type DocRecord } from "../../lib/address";
 
 type Db = admin.firestore.Firestore;
 
@@ -335,7 +335,7 @@ export async function changeOwnSuggestion(
   op: Extract<DecisionOp, "revise" | "withdraw">,
   change: { replacement?: string; note?: string },
 ) {
-  const { ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
+  const { id, ref, data, proof } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
   refuseIfFrozen(data);
   const threadId = str(args, "threadId");
   if (!threadId || !safeSegment(threadId)) throw new Error("threadId is required: the suggestion's thread");
@@ -352,7 +352,7 @@ export async function changeOwnSuggestion(
     ...change,
   });
   if ("status" in changed) throw new Error(changed.error);
-  return withReaderAddress({ threadId, version: versionId, state: changed.state }, ref.id);
+  return withReaderAddress({ threadId, version: versionId, state: changed.state }, { id, data });
 }
 
 /**
@@ -361,7 +361,7 @@ export async function changeOwnSuggestion(
  * is the record of that version's review (SPEC §6, §19).
  */
 export async function changeThread(ctx: ToolContext, args: Record<string, unknown>, resolved: boolean) {
-  const { ref, data } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
+  const { id, ref, data } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
   refuseIfFrozen(data);
   const threadId = str(args, "threadId");
   if (!threadId || !safeSegment(threadId)) throw new Error("threadId is required: the thread, from get_comments");
@@ -376,7 +376,7 @@ export async function changeThread(ctx: ToolContext, args: Record<string, unknow
     actor: ctx.actor,
   });
   if ("status" in changed) throw new Error(changed.error);
-  return withReaderAddress({ threadId, version: versionId, resolved: changed.resolved }, ref.id);
+  return withReaderAddress({ threadId, version: versionId, resolved: changed.resolved }, { id, data });
 }
 
 /** Writes are refused on an expired or trashed document, the owner's included. */
@@ -426,19 +426,23 @@ export async function recordApiRead(
 }
 
 /**
- * A result, plus where a reader opens the document.
+ * A result, plus where a reader opens the document: its `url`, and its
+ * `address`, the part after `/d/` (SPEC §4, §19).
  *
  * An agent over MCP cannot work this out. The origin lives in its client's
  * configuration, not in anything the protocol hands it, so the one thing it has
  * to give a person back — the address — is the one thing only the server knows.
+ * Both name the address the record says is current; `id` stays the document's
+ * id, which never changes, for an agent to keep.
  *
- * Omitted rather than guessed when the deployment has no configured origin: a
- * bare `/d/<id>` path looks like an address and is not one, and an agent that
- * pastes it has handed over something broken (SPEC §17).
+ * `url` is omitted rather than guessed when the deployment has no configured
+ * origin: a bare `/d/<id>` path looks like an address and is not one, and an
+ * agent that pastes it has handed over something broken (SPEC §17).
  */
-export function withReaderAddress<T extends object>(result: T, docId: string, version?: string, k?: string): T {
+export function withReaderAddress<T extends object>(result: T, record: DocRecord, version?: string, k?: string): T & { address: string; url?: string } {
   const origin = publicOrigin();
-  return origin ? { ...result, url: `${origin}/d/${docId}${version ? `/${encodeURIComponent(version)}` : ""}${k ? `?k=${encodeURIComponent(k)}` : ""}` } : result;
+  const address = recordAddress(record);
+  return origin ? { ...result, address, url: docUrl(origin, record, { version, k }) } : { ...result, address };
 }
 
 /**
@@ -449,15 +453,15 @@ export function withReaderAddress<T extends object>(result: T, docId: string, ve
  * caller reached the document by it. Undefined, like `withReaderAddress`'s
  * `url`, when the deployment has no configured origin.
  */
-export function threadAddress(docId: string, version: string, threadId: string, k?: string): string | undefined {
+export function threadAddress(record: DocRecord, version: string, threadId: string, k?: string): string | undefined {
   const origin = publicOrigin();
   if (!origin || !version || !threadId) return undefined;
-  return `${origin}/d/${docId}/${encodeURIComponent(version)}${k ? `?k=${encodeURIComponent(k)}` : ""}#comment=${encodeURIComponent(threadId)}`;
+  return docUrl(origin, record, { version, k, threadId });
 }
 
 /** A result, plus `threadUrl` when the thread's address can be given. */
-export function withThreadAddress<T extends object>(result: T, docId: string, version: string, threadId: string, k?: string): T & { threadUrl?: string } {
-  const threadUrl = threadAddress(docId, version, threadId, k);
+export function withThreadAddress<T extends object>(result: T, record: DocRecord, version: string, threadId: string, k?: string): T & { threadUrl?: string } {
+  const threadUrl = threadAddress(record, version, threadId, k);
   return threadUrl ? { ...result, threadUrl } : result;
 }
 
@@ -472,6 +476,8 @@ export function lineageForAgent(docId: string, lineage: Lineage) {
     id: docId,
     forked: lineage.forked,
     // Nearest first. Stops at the first document the caller cannot open.
+    // Every ancestor listed is one the caller may open, so each is named at
+    // the address it has now; the walk stops before one they may not.
     forkedFrom: lineage.ancestors.map((a) =>
       withReaderAddress(
         {
@@ -481,7 +487,7 @@ export function lineageForAgent(docId: string, lineage: Lineage) {
           ...(a.ownerEmail ? { owner: a.ownerEmail } : {}),
           ...(a.changed !== undefined ? { changedSince: a.changed } : {}),
         },
-        a.docId,
+        { id: a.docId, address: a.address },
       ),
     ),
     moreYouCannotOpen: lineage.hiddenAncestor,
@@ -500,7 +506,7 @@ export function lineageForAgent(docId: string, lineage: Lineage) {
                   forkedAt: f.forkedAt === null ? null : new Date(f.forkedAt).toISOString(),
                   ...(f.ownerEmail ? { owner: f.ownerEmail } : {}),
                 },
-                f.docId,
+                { id: f.docId, address: f.address },
               ),
             ),
           },

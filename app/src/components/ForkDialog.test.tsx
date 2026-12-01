@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Fork asks first: the copy's title, prefilled from the original's, and its folder in the original's space (SPEC §21).
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FolderMeta } from "../types";
+import type { AddressCheck } from "../address";
 
 vi.mock("../auth", () => ({ useAuth: () => ({ user: { uid: "u1" }, emailLower: "me@example.com", gate: "ready" }) }));
+// The live check, as POST /address answers it: free unless a test says otherwise.
+const { checkAddress } = vi.hoisted(() => ({ checkAddress: vi.fn(async (_candidate: string, _id?: string): Promise<AddressCheck> => ({ status: "available" })) }));
+vi.mock("../address", async (importOriginal) => ({ ...(await importOriginal<typeof import("../address")>()), checkAddress }));
 
+import { ConflictError } from "../api";
 import { ForkDialog, forkTitle } from "./ForkDialog";
 import { TITLE_LIMIT } from "./RenameDialog";
+
+beforeEach(() => {
+  checkAddress.mockReset();
+  checkAddress.mockResolvedValue({ status: "available" });
+});
 
 function folder(folderId: string, name: string, extra: Partial<FolderMeta> = {}): FolderMeta {
   return {
@@ -31,7 +41,14 @@ function open(props: Partial<Parameters<typeof ForkDialog>[0]> = {}) {
 
 const dialog = () => screen.getByRole("dialog");
 const field = () => within(dialog()).getByLabelText("Title") as HTMLInputElement;
+const addressField = () => within(dialog()).getByLabelText("Address") as HTMLInputElement;
 const putIn = () => within(dialog()).getByRole("button", { name: /^Put in/ });
+const button = (name: string) => within(dialog()).getByRole("button", { name }) as HTMLButtonElement;
+/** Press the dialog's button once the address has been checked and found free. */
+async function press(name: string) {
+  await waitFor(() => expect(button(name).disabled).toBe(false));
+  await act(async () => fireEvent.click(button(name)));
+}
 
 describe("the title a fork starts with", () => {
   it("is the original's, said to be a fork, or a copy for a template", () => {
@@ -67,9 +84,9 @@ describe("the Fork dialog", () => {
     expect(putIn().textContent).toBe("Documents ▸ Sales");
     expect(within(dialog()).getByText("The members of Sales will be able to read it.")).toBeTruthy();
 
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: "Fork" })));
+    await press("Fork");
     expect(onFork).toHaveBeenCalledTimes(1);
-    expect(onFork).toHaveBeenCalledWith({ title: "Q3 plan for Sales", folderId: "sales" });
+    expect(onFork).toHaveBeenCalledWith({ title: "Q3 plan for Sales", folderId: "sales", address: "q3-plan-for-sales" });
   });
 
   it("leaves Built in out of Put in, wherever it opens, and forks into a folder made there", async () => {
@@ -92,8 +109,8 @@ describe("the Fork dialog", () => {
       fireEvent.change(name, { target: { value: "Drafts" } });
       await act(async () => fireEvent.keyDown(name, { key: "Enter" }));
       expect(putIn().textContent).toBe("Documents ▸ Drafts");
-      await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: "Fork" })));
-      expect(onFork).toHaveBeenCalledWith({ title: "Q3 plan (fork)", folderId: "new-1" });
+      await press("Fork");
+      expect(onFork).toHaveBeenCalledWith({ title: "Q3 plan (fork)", folderId: "new-1", address: "q3-plan-fork" });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -112,17 +129,20 @@ describe("the Fork dialog", () => {
     expect(dialog().getAttribute("aria-label")).toBe("Copy “Invoice”");
     fireEvent.click(putIn());
     expect(within(dialog()).getAllByRole("option").map((o) => o.textContent)).toEqual(["Templates (no folder)", "Letters"]);
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: "Copy" })));
-    expect(onFork).toHaveBeenCalledWith({ title: "Invoice (copy)", folderId: null });
+    await press("Copy");
+    expect(onFork).toHaveBeenCalledWith({ title: "Invoice (copy)", folderId: null, address: "invoice-copy" });
   });
 
   it("refuses an empty title or one past the limit, and sends nothing", async () => {
     const { onFork } = open();
     fireEvent.change(field(), { target: { value: " " } });
     expect(within(dialog()).getByText("Give it a title.")).toBeTruthy();
+    // The address is free: what holds Fork back is the title.
+    await within(dialog()).findByText("Available");
     const fork = within(dialog()).getByRole("button", { name: "Fork" }) as HTMLButtonElement;
     expect(fork.disabled).toBe(true);
     fireEvent.change(field(), { target: { value: "x".repeat(TITLE_LIMIT + 1) } });
+    await within(dialog()).findByText("Available");
     expect(fork.disabled).toBe(true);
     await act(async () => fireEvent.submit(field().form!));
     expect(onFork).not.toHaveBeenCalled();
@@ -133,9 +153,60 @@ describe("the Fork dialog", () => {
       throw new Error("You can't add documents to that folder.");
     });
     render(<ForkDialog title="Q3 plan" kind="document" folders={[SALES]} fromFolderId="sales" onFork={onFork} onClose={() => {}} />);
-    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: "Fork" })));
+    await press("Fork");
     expect(within(dialog()).getByRole("alert").textContent).toBe("You can't add documents to that folder.");
     expect(putIn().textContent).toBe("Documents ▸ Sales");
     expect((within(dialog()).getByRole("button", { name: "Fork" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("the fork's address (ADR 0048)", () => {
+  it("is suggested from the title, follows it until it is typed, and is checked without naming any document", async () => {
+    open();
+    expect(addressField().value).toBe("q3-plan-fork");
+    // The host the bar would show, before the field.
+    expect(addressField().closest(".address-field")?.textContent).toBe(`${window.location.host}/d/`);
+    await within(dialog()).findByText("Available");
+    expect(checkAddress).toHaveBeenCalledTimes(1);
+    expect(checkAddress).toHaveBeenLastCalledWith("q3-plan-fork", undefined);
+
+    fireEvent.change(field(), { target: { value: "Acme plan" } });
+    expect(addressField().value).toBe("acme-plan");
+    fireEvent.change(addressField(), { target: { value: "acme-2027" } });
+    fireEvent.change(field(), { target: { value: "Acme plan, later" } });
+    expect(addressField().value).toBe("acme-2027");
+    await within(dialog()).findByText("Available");
+    expect(checkAddress).toHaveBeenLastCalledWith("acme-2027", undefined);
+  });
+
+  it("waits for the check, and holds Fork back while the address is taken or badly written", async () => {
+    checkAddress.mockResolvedValue({ status: "taken", suggestion: "q3-plan-fork-2" });
+    const { onFork } = open();
+    await within(dialog()).findByText("Taken");
+    expect(button("Fork").disabled).toBe(true);
+    // The check's own free address is one press away.
+    checkAddress.mockResolvedValue({ status: "available" });
+    fireEvent.click(button("Use q3-plan-fork-2"));
+    expect(addressField().value).toBe("q3-plan-fork-2");
+    await press("Fork");
+    expect(onFork).toHaveBeenCalledWith({ title: "Q3 plan (fork)", folderId: null, address: "q3-plan-fork-2" });
+
+    fireEvent.change(addressField(), { target: { value: "Q3--plan" } });
+    expect(within(dialog()).getByText("Lowercase letters, digits and single hyphens")).toBeTruthy();
+    expect(button("Fork").disabled).toBe(true);
+  });
+
+  it("says a 409 where the check is said, and makes nothing", async () => {
+    const onFork = vi.fn(async () => {
+      throw new ConflictError("taken", { error: "taken" });
+    });
+    const onClose = vi.fn();
+    render(<ForkDialog title="Q3 plan" kind="document" folders={[]} onFork={onFork} onClose={onClose} />);
+    await press("Fork");
+    expect(onFork).toHaveBeenCalledTimes(1);
+    expect(within(dialog()).getByText("Taken")).toBeTruthy();
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    expect(button("Fork").disabled).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

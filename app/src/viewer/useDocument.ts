@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Resolving a document for whoever is asking (SPEC §4, §17).
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getPublicDoc, getVersion, listVersions, watchDoc } from "../firestore";
 import { unlockDoc } from "../visibility";
 import { MARKING_OFF } from "../export/labels";
+import { addressOf } from "../address";
 import type { DocMeta, DocVersion, PublicDoc, SourceFormat, Marking } from "../types";
 
 /**
@@ -40,6 +41,33 @@ export interface ReaderAccess {
 
 const ANYONE: ReaderAccess = { k: "", uid: null, settled: true };
 
+/**
+ * What the route already learned about this reader on its way to the docId
+ * (viewer/resolve.ts), so nothing is asked twice: that the member record was
+ * refused to them, and what the reader endpoint or the public mirror answered
+ * them. It holds for one reader with one key; each part is spent once.
+ */
+export interface Arrival {
+  /** Whom it was learned for: a uid, or "" for a reader auth has not named. */
+  for: string;
+  /** The key that was presented, or "". */
+  k: string;
+  /** `docs/{docId}` was refused to them: the route read it by this very id. */
+  denied: boolean;
+  /** What answered for someone who may not read the record, on its way or not; absent when nothing was asked. */
+  reader?: Promise<PublicDoc | null>;
+}
+
+/**
+ * Whether a public mirror carries everything the viewer reads. Older mirrors
+ * predate export policy and download metadata, and the gated reader endpoint
+ * is asked for the current bounded shape instead of guessing them off.
+ */
+export function mirrorIsCurrent(projection: PublicDoc): boolean {
+  return projection.marking !== undefined && projection.sourceEntry !== undefined
+    && projection.fileCount !== undefined && projection.liveEpoch !== undefined;
+}
+
 /** The render fields for someone who may not read the full record, or null. */
 async function resolveReader(
   docId: string,
@@ -50,10 +78,7 @@ async function resolveReader(
   if (k) return unlockDoc(docId, k);
   const projection = await getPublicDoc(docId);
   if (projection) {
-    // Older mirrors predate export policy and download metadata. Ask the gated
-    // reader endpoint for the current bounded shape rather than guessing off.
-    if (projection.marking !== undefined && projection.sourceEntry !== undefined
-      && projection.fileCount !== undefined && projection.liveEpoch !== undefined) return projection;
+    if (mirrorIsCurrent(projection)) return projection;
     return unlockDoc(docId, null);
   }
   // No key and no public mirror. A signed-in reader may still hold a grant
@@ -70,6 +95,8 @@ export interface ResolvedDocument {
   publicDoc: PublicDoc | null;
   /** Present when the document exists but this reader may not see it. */
   notFound: boolean;
+  /** Its current address, from the record or the projection; null until either has answered. */
+  address: string | null;
   /**
    * The identity the current answer was worked out for: a uid, "" for an
    * anonymous reader, null before the first answer. A reader who signs in on
@@ -100,6 +127,7 @@ const EMPTY: ResolvedDocument = {
   meta: null,
   publicDoc: null,
   notFound: false,
+  address: null,
   resolvedFor: null,
   title: "",
   currentVersion: "",
@@ -119,9 +147,15 @@ export function useDocument(
   docId: string,
   versionId?: string,
   access: ReaderAccess = ANYONE,
+  arrival?: Arrival,
 ): ResolvedDocument {
   const { k, uid, settled } = access;
   const who = uid ?? "";
+  // What the route learned is read as it was when this mounted.
+  const [given] = useState(() => arrival ?? null);
+  const skipWatchFor = useRef(given?.denied ? given.for : null);
+  // The route's answer is for this reader with this key.
+  const readerWaiting = given?.reader !== undefined && given.for === who && given.k === k;
   const [meta, setMeta] = useState<DocMeta | null>(null);
   const [publicDoc, setPublicDoc] = useState<PublicDoc | null>(null);
   const [versionList, setVersionList] = useState<{ docId: string; rows: DocVersion[] } | null>(null);
@@ -131,7 +165,7 @@ export function useDocument(
   const [notFound, setNotFound] = useState(false);
   // Whose read of the full record was refused. The fallback runs for that
   // identity, and again when somebody else asks — the same reader, signed in.
-  const [deniedFor, setDeniedFor] = useState<string | null>(null);
+  const [deniedFor, setDeniedFor] = useState<string | null>(() => (given?.denied ? given.for : null));
   // Whom the member record was delivered for. Nothing the fallback answers
   // afterwards for the same reader may replace it.
   const [memberFor, setMemberFor] = useState<string | null>(null);
@@ -144,6 +178,13 @@ export function useDocument(
   // frame and lose the selection they signed in to comment on.
   useEffect(() => {
     if (!settled) return;
+    // The route was refused this record, by this id, for this reader a moment
+    // ago. A refused listener stays closed, so this is where a listener of
+    // ours would have ended up, a round trip later.
+    if (skipWatchFor.current === who) {
+      skipWatchFor.current = null;
+      return;
+    }
     let cancelled = false;
 
     const unsubscribe = watchDoc(
@@ -185,13 +226,18 @@ export function useDocument(
    * Until auth decides, `who` is "", the anonymous reader. The request still
    * carries the session cookie, so a returning account is recognised; if auth
    * then decides on an account, `who` changes and this asks again as them.
+   *
+   * An answer the route already has for this reader (`Arrival`) is taken in
+   * place of asking, as soon as it lands, as a key holder's is, without
+   * waiting for the record to be refused.
    */
-  const askUnlock = memberFor !== who && (k !== "" || (settled && deniedFor === who));
+  const askUnlock = memberFor !== who && (k !== "" || (settled && deniedFor === who) || readerWaiting);
 
   useEffect(() => {
     if (!askUnlock) return;
     let cancelled = false;
-    void resolveReader(docId, k, uid !== null)
+    const asked = readerWaiting && given?.reader ? given.reader : resolveReader(docId, k, uid !== null);
+    void asked
       .catch(() => null)
       .then((projection) => {
         if (cancelled) return;
@@ -260,6 +306,7 @@ export function useDocument(
     meta,
     publicDoc,
     notFound,
+    address: addressOf(meta ?? { docId, address: publicDoc?.address }),
     resolvedFor,
     title: meta?.title ?? publicDoc?.title ?? "Untitled",
     currentVersion: resolvedVersionId,

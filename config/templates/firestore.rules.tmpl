@@ -366,13 +366,22 @@ service cloud.firestore {
       allow write: if false; // POST /team, POST /team-members
     }
 
+    // Every address a document has had, and which document holds it (SPEC
+    // §4, ADR 0048). Server-only: whether a name is taken is answered one
+    // check at a time, within a daily budget, by POST /address; a client that
+    // could read this could list every name and the document behind it, and
+    // one that could write it could take a name or point it elsewhere.
+    match /addresses/{address} {
+      allow read, write: if false; // POST /organize, POST /fork, POST /address
+    }
+
     // --- Accounts (SPEC §14) ----------------------------------------------
     // Self-only. The client may set its own profile and preferences, its view
     // choices among them (`view`, ADR 0041); anything
-    // that gates access — email cooldowns, personal access tokens — is
-    // server-written and unwritable here, so a user cannot clear their own rate
-    // limit. `verification` stays unwritable: it is where a code was kept
-    // before 0.29.1, and nothing may put one back.
+    // that gates access — email cooldowns, the day's address checks, personal
+    // access tokens — is server-written and unwritable here, so a user cannot
+    // clear their own rate limit. `verification` stays unwritable: it is where
+    // a code was kept before 0.29.1, and nothing may put one back.
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create: if isVerifiedUser()
@@ -389,7 +398,7 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.email == resource.data.email
         && !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['uid', 'email', 'verification', 'emailCooldowns', 'createdAt']);
+             .hasAny(['uid', 'email', 'verification', 'emailCooldowns', 'addressChecks', 'createdAt']);
       allow delete: if false;
 
       // Personal access tokens (SPEC §19). Metadata is readable by the owner so

@@ -13,13 +13,15 @@ import { readThumb, type DocThumb } from "./thumbs";
 import { readSwatch, type DesignSwatch } from "./design/vocabulary";
 import { meetsFacets, readFacets, type DesignFacets } from "./design/facets";
 import { NO_PROOF } from "./acl";
-import { asDocId, docRef } from "./address";
+import { addressOf, asDocId, docRef, docUrl } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Kind = "template" | "design";
 
 export interface CatalogueItem {
   id: string;
+  /** Where it is reached now, its id unless its owner gave it another (SPEC §4); a built-in keeps its id. */
+  address: string;
   title: string;
   kind: Kind;
   description: string | null;
@@ -151,6 +153,7 @@ export async function listCatalogue(
     const purpose = kind === "design" && typeof d.latest?.purpose === "string" ? d.latest.purpose.slice(0, 300) : null;
     return {
       id: s.id,
+      address: addressOf(asDocId(s.id), d),
       title: String(d.title ?? s.id),
       kind,
       description: typeof d.latest?.description === "string" ? d.latest.description : null,
@@ -292,7 +295,7 @@ export function catalogueMarkdown(origin: string, builtIn: readonly CatalogueIte
         folder = i.folder;
         if (folder) lines.push(`### ${folder}`, "");
       }
-      lines.push(`- [${i.title}](${origin}/d/${i.id}.md) \`${i.id}\`${i.description ? `: ${i.description}` : ""}`);
+      lines.push(`- [${i.title}](${docUrl(origin, i)}.md) \`${i.id}\`${i.description ? `: ${i.description}` : ""}`);
     }
     lines.push("");
   }

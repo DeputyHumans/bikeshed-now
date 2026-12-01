@@ -95,7 +95,7 @@ import { copyFilesInto, type ForkBucket } from "./fork";
 import type { DesignBinding } from "./design/apply";
 import { isStoredLayout, type VersionFile } from "./storage";
 import { instructionsOf } from "./instructions";
-import { asDocId, docRef as docRefOf, type DocId } from "./address";
+import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 
 type Db = admin.firestore.Firestore;
 
@@ -498,6 +498,14 @@ export async function claimDocument(docId: DocId, bucket: StoreBucket = admin.st
   });
 }
 
+/** Thrown by `placeNewDocument` when an exact name was asked for and somebody holds it. */
+export class NameTaken extends Error {
+  constructor() {
+    super("taken");
+    this.name = "NameTaken";
+  }
+}
+
 /**
  * Allocate an id for a NEW document and put its v1 bytes there.
  *
@@ -505,12 +513,29 @@ export async function claimDocument(docId: DocId, bucket: StoreBucket = admin.st
  * If the claim is refused, the id is in use even though no record says so
  * yet: a create racing this one, or a claim a failed create left behind. Both
  * mean "taken", so the id gets a random suffix and `put` runs once more.
+ *
+ * `exact` asks for `wanted` and nothing else, as a fork given an address is
+ * (SPEC §21): a name a record, a registry entry or a claim holds throws
+ * `NameTaken` before anything is made, rather than a surprise suffix.
  */
 export async function placeNewDocument(
   db: Db,
   wanted: string,
   put: (docId: DocId) => Promise<void>,
+  { exact = false }: { exact?: boolean } = {},
 ): Promise<{ docId: DocId }> {
+  if (exact) {
+    const named = asDocId(wanted);
+    const [held, entry] = await Promise.all([docRefOf(db, named).get(), addressRef(db, named).get()]);
+    if (held.exists || entry.exists) throw new NameTaken();
+    try {
+      await put(named);
+    } catch (e) {
+      if (isPreconditionFailure(e)) throw new NameTaken();
+      throw e;
+    }
+    return { docId: named };
+  }
   const docId = await uniqueDocId(db, wanted);
   try {
     await put(docId);

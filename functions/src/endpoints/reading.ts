@@ -8,6 +8,7 @@ import {
   canRead,
   frozenForReader,
   isDocEditor,
+  isMember,
   isTrashed,
   tokenMatches,
   type DocAclData,
@@ -19,7 +20,7 @@ import { linkGrantRef, linkProofFor, grantTokenOf, recordLinkGrant } from "../li
 import { readerProjection } from "../lib/publicdoc";
 import { badRequest, jsonBody, noStore, rejectMethod, safeSegment, strParam } from "../lib/http";
 import { db, now, PLAIN } from "./runtime";
-import { resolveDoc, resolveDocWith } from "../lib/address";
+import { addressOf, resolveDoc, resolveDocWith } from "../lib/address";
 
 // ---------------------------------------------------------------------------
 // Reading statistics
@@ -247,16 +248,24 @@ export const recordView = onRequest(PLAIN, async (req, res) => {
  * POST /unlock — what a reader who is not a member is told about a document,
  * and the one place an unlisted document's link is exchanged for access.
  *
- * Body `{ docId, k? }`. 200 with the reader projection (lib/publicdoc.ts) when
- * the caller may read it: a public document, an unlisted one with its key, or
- * an unlisted one this account holds a current link grant for. A signed-in
- * caller who presents the key is granted, because the security rules cannot
- * see a URL and that is how they let a link holder comment (SPEC §17).
+ * Body `{ docId, k? }`, where `docId` is the document's id or any address it
+ * has had and has not retired (SPEC §4). 200 with the reader projection
+ * (lib/publicdoc.ts), which carries the document's `docId` and current
+ * `address`, when the caller may read it: a public document, an unlisted one
+ * with its key, or an unlisted one this account holds a current link grant
+ * for. A signed-in caller who presents the key is granted, because the
+ * security rules cannot see a URL and that is how they let a link holder
+ * comment (SPEC §17).
  *
- * Everything else is one identical 404: absent, private — to its members too,
- * who read `docs/{docId}` directly — unlisted without the key or with a wrong
- * one, and a grant from before the link was rotated (SPEC §1.4b). The key
- * travels in the body, never the query, so it stays out of request logs.
+ * A member of a private document who named it by an address is told
+ * `{ docId, address }` and nothing more: enough for the viewer to open the
+ * record it may read directly. Named by its id, that member gets the 404,
+ * as before, since `docs/{docId}` is theirs to read.
+ *
+ * Everything else is one identical 404: absent, retired, private, unlisted
+ * without the key or with a wrong one, and a grant from before the link was
+ * rotated (SPEC §1.4b). The key travels in the body, never the query, so it
+ * stays out of request logs.
  *
  * A document a folder's reach opens is answered too, marked `viaFolder`, and
  * never grants: that reader is read-only (ADR 0019). `{ folderId, k? }` in
@@ -299,19 +308,28 @@ export const unlockDoc = onRequest(PLAIN, async (req, res) => {
     res.status(404).end();
     return;
   }
-  const { ref: docRef, snap: docSnap } = found.doc;
+  const { id: docId, ref: docRef, snap: docSnap } = found.doc;
   const grantSnap = found.beside;
   const data = docSnap.data() as DocAclData & Record<string, unknown>;
+  // A member who came by an address learns which document it is, and only
+  // that; by its id, they already knew, and read the record themselves.
+  const refuse = (): void => {
+    if (found.doc.alias !== undefined && caller && isMember(data, caller.uid, caller.emailLower)) {
+      res.status(200).json({ docId, address: addressOf(docId, data) });
+      return;
+    }
+    res.status(404).end();
+  };
   // In the Trash: the absent id's 404 for every key and grant, and no new
   // grant. Its owner reads it as a member, never through here (SPEC §4).
   if (isTrashed(data)) {
-    res.status(404).end();
+    refuse();
     return;
   }
   const access = await loadReadAccess(db(), data, caller, { k, grantToken: grantTokenOf(grantSnap) });
   const projection = access === null ? null : await readerProjection(docRef, data, access);
   if (!projection) {
-    res.status(404).end();
+    refuse();
     return;
   }
 

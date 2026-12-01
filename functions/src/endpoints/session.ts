@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Health, the session cookie and the app's runtime config (SPEC §2, §3, §14).
+// Health, the session cookie, the address check and the app's runtime config (SPEC §2, §3, §4, §14).
 
 import { healthHandler } from "../lib/health";
 import healthConfig from "../health.json";
@@ -9,7 +9,9 @@ import * as cookie from "cookie";
 import { SESSION_COOKIE_NAME, SESSION_EXPIRES_MS, signInHint } from "../config";
 import { verifyIdToken } from "../lib/auth";
 import { googleAddress, requestMove } from "../lib/accountmove";
-import { jsonBody, rejectMethod } from "../lib/http";
+import { jsonBody, noStore, rejectMethod } from "../lib/http";
+import { resolveCaller } from "../lib/actor";
+import { serveAddressCheck, type ClaimBucket } from "../lib/address";
 import { db, bucket, PLAIN, WARM } from "./runtime";
 
 /** Public operational health; never reads user documents or writes state. */
@@ -34,6 +36,29 @@ function extractIdToken(req: Request): string | null {
 }
 
 /**
+ * POST /address — whether an address is free, while an owner types it, and a
+ * document's addresses for its owner (SPEC §4, ADR 0048). On this function
+ * because it is already warm, and a check that waits on a cold start is no
+ * check while typing (ADR 0018); its answer is per caller, never cached.
+ */
+async function serveAddress(req: Request, res: import("express").Response): Promise<void> {
+  if (rejectMethod(req, res, ["POST"])) return;
+  const caller = await resolveCaller(req);
+  if (!caller) {
+    res.status(401).end();
+    return;
+  }
+  const answer = await serveAddressCheck({
+    db: db(),
+    bucket: bucket() as unknown as ClaimBucket,
+    caller,
+    body: jsonBody(req) as { candidate?: unknown; id?: unknown } | null,
+  });
+  if (answer.body === undefined) res.status(answer.status).end();
+  else res.status(answer.status).json(answer.body);
+}
+
+/**
  * POST /session — mint the __session cookie. DELETE /session — clear it.
  *
  * The response carries a TYPED OUTCOME rather than a bare status code, because
@@ -41,8 +66,16 @@ function extractIdToken(req: Request): string | null {
  * different states with different next actions. Collapsing both into 401 is how
  * a sign-in screen ends up looking broken to the one person who most needs to
  * understand what happened.
+ *
+ * Never cached, whatever it answers: a cookie or an account's state is the
+ * caller's alone. `/address` shares the function, so it is routed here first.
  */
 export const session = onRequest(WARM, async (req, res) => {
+  noStore(res);
+  if (req.path === "/address") {
+    await serveAddress(req, res);
+    return;
+  }
   if (req.method === "DELETE") {
     res.setHeader(
       "Set-Cookie",

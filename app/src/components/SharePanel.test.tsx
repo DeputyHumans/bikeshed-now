@@ -309,6 +309,15 @@ describe("who can see it, inside the share dialog", () => {
     expect(screen.getByRole("status").textContent).toContain("Link copied");
   });
 
+  test("copies the link on the address its owner gave it, and still sends changes for its id", async () => {
+    renderShare({ target: { ...DOC, address: "acme-review" }, visibility: UNLISTED });
+    fireEvent.click(screen.getByRole("button", { name: /copy/i }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/d/acme-review?k=tok`);
+    fireEvent.click(screen.getByRole("radio", { name: /Public/ }));
+    await waitFor(() => expect(setVisibility).toHaveBeenCalled());
+    expect(setVisibility.mock.calls[0][0]).toBe("d1");
+  });
+
   test("a private document has no date to set, and nothing that only a link needs", () => {
     // A date makes it private (SPEC §17), and it is private already.
     renderShare({ visibility: PRIVATE });

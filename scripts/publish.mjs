@@ -281,7 +281,8 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
         `    gs://${bucketName}/${blobKey(docId, f.sha256)}  ${f.rel}  (${mime.getType(f.rel) || "application/octet-stream"})`,
       );
     }
-    console.log(`  would upsert docs/${docId} and move currentVersion.`);
+    console.log(`  would upsert docs/${docId} and move currentVersion,`);
+    console.log(`  and refuse first if no document has that id and another has it as an address.`);
     return;
   }
 
@@ -295,6 +296,12 @@ This is an OPERATOR tool. The end-user equivalent is \`bikeshed publish\`.`;
   // boundary. It is said out loud instead, because each one stays behind,
   // undecided, on a version nobody will read again (SPEC §6a, §9).
   const before = await docRef.get();
+  // A name some document has as an address, now or before, is that
+  // document's for good (SPEC §4, ADR 0048): a record here would make a
+  // second document answer to it, and its old links reach the wrong one.
+  if (!before.exists && (await db.collection("addresses").doc(docId).get()).exists) {
+    fail(`${docId} is an address another document holds; publish under another --doc`);
+  }
   const behind = before.exists ? before.data()?.currentVersion : null;
   const dup = typeof behind === "string" && behind ? await versionsRef.doc(behind).get() : null;
   if (dup?.exists && dup.data()?.contentHash === (dup.data()?.hashVersion === 2 ? contentHash : bytesHash)) {

@@ -228,18 +228,21 @@ test("every valid doc id is a fixed point of slugify", () => {
   }
 });
 
-/** Firestore reduced to the one call uniqueDocId makes: does docs/{id} exist. */
-function docsHolding(taken) {
+/**
+ * Firestore reduced to the two reads uniqueDocId makes: does docs/{id} exist,
+ * and does some document have it as an address (ADR 0048).
+ */
+function docsHolding(taken, addressed = new Set()) {
   const asked = [];
   return {
     asked,
     collection: (name) => {
-      assert.equal(name, "docs");
+      assert.ok(name === "docs" || name === "addresses", name);
       return {
         doc: (id) => ({
           get: async () => {
-            asked.push(id);
-            return { exists: taken.has(id) };
+            if (name === "docs") asked.push(id);
+            return { exists: (name === "docs" ? taken : addressed).has(id) };
           },
         }),
       };
@@ -265,6 +268,14 @@ test("a taken id gets a random suffix, not a count", async () => {
     seen.add(id);
   }
   assert.ok(seen.size > 15, "the suffix must vary between calls");
+});
+
+test("a name some document has as an address is taken, though no record holds it", async () => {
+  // The registry is read beside the record: a new document never answers to
+  // an address another one was reached at (SPEC §4, ADR 0048).
+  const id = await uniqueDocId(docsHolding(new Set(), new Set(["01-platform"])), "01-platform");
+  assert.match(id, /^01-platform-[a-z0-9]{6}$/);
+  assert.equal(await uniqueDocId(docsHolding(new Set(), new Set(["elsewhere"])), "01-platform"), "01-platform", "only the name asked for counts");
 });
 
 test("skipWanted never returns the bare id, even when no record holds it", async () => {

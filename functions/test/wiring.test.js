@@ -366,7 +366,10 @@ test("every byte-serving endpoint sets a cache header before it can return", () 
   // `mcp`, `oauth` and `oauthConsent` answer refusals — a 401, a 405 — before
   // any handler code runs its own header, and a refusal cached for ten minutes
   // is a sign-in that cannot be retried (SPEC §23).
-  for (const name of ["contentProxy", "downloadBundle", "getDraft", "docShell", "docMarkdown", "recordView", "unlockDoc", "forkDoc", "saveThumbs", "setAccess", "setFolderAccess", "setVisibility", "organize", "mcp", "oauth", "oauthConsent"]) {
+  // `session` answers `POST /address` too: whether a name is free, and a
+  // document's addresses, both per caller, and a check of a name cached for
+  // ten minutes would say "available" after somebody took it (SPEC §4).
+  for (const name of ["contentProxy", "downloadBundle", "getDraft", "docShell", "docMarkdown", "recordView", "unlockDoc", "forkDoc", "saveThumbs", "setAccess", "setFolderAccess", "setVisibility", "organize", "session", "mcp", "oauth", "oauthConsent"]) {
     const src = sourceDeclaring(`export const ${name} = onRequest(`);
     const start = src.indexOf(`export const ${name} = onRequest(`);
     assert.ok(start > 0, `${name} not found`);

@@ -8,7 +8,7 @@ import { COMMENT_EMAIL_COOLDOWN_MS, publicOrigin } from "../config";
 import type { Role } from "../lib/access";
 import { canRead, canManageSharing, isFrozen, isMember, visibilityOf } from "../lib/acl";
 import { grantTokenOf, linkGrantRef } from "../lib/linkgrant";
-import { docRef as docRefOf, type DocId } from "../lib/address";
+import { docRef as docRefOf, type DocId, type DocRecord } from "../lib/address";
 import { documentUrl, sendEmail } from "./send";
 import { Invite, inviteText, type InviteProps } from "./templates/Invite";
 import { Verify, verifyText } from "./templates/Verify";
@@ -184,7 +184,8 @@ export async function sendPurgeCode(
 export async function sendCommentNotice(
   to: string,
   props: Omit<CommentNoticeProps, "origin" | "url"> & {
-    docId: string;
+    /** The document as the notice's trigger read it, so the link names its current address. */
+    doc: DocRecord;
     versionId: string;
     /** The thread the comment is in, which the notice's link opens. */
     threadId?: string;
@@ -193,7 +194,7 @@ export async function sendCommentNotice(
   const origin = publicOrigin();
   const full: CommentNoticeProps = {
     origin,
-    url: documentUrl(props.docId, props.versionId, props.threadId),
+    url: documentUrl(props.doc, props.versionId, props.threadId),
     authorEmail: props.authorEmail,
     docTitle: props.docTitle,
     quote: props.quote,

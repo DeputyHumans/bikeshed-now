@@ -41,7 +41,7 @@ import { safeSegment } from "./http";
 import { EMPTY_TEAM_INDEX, findGrantsForTeam, referencedTeamIds, type TeamIndex } from "./teams";
 import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
-import { asDocId, docRef as docRefOf, type DocId } from "./address";
+import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
 
 type Db = admin.firestore.Firestore;
@@ -190,7 +190,7 @@ export const BAD_DOC_ID =
 const SUFFIX_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 /** Six random characters from the docId alphabet. */
-function randomSuffix(): string {
+export function randomSuffix(): string {
   return Array.from(randomBytes(6), (b) => SUFFIX_ALPHABET[b % SUFFIX_ALPHABET.length]).join("");
 }
 
@@ -206,6 +206,10 @@ function randomSuffix(): string {
  *
  * `skipWanted` is for a caller that already knows `wanted` is unusable even
  * though no document record holds it yet — see `placeNewDocument`.
+ *
+ * A name some document has as an address, now or before, is taken too: the
+ * registry is read beside the record, a fast path ahead of the Storage claim,
+ * which stays the arbiter between a create and an address change (ADR 0048).
  */
 export async function uniqueDocId(
   db: Db,
@@ -213,7 +217,10 @@ export async function uniqueDocId(
   skipWanted = false,
 ): Promise<DocId> {
   const base = asDocId(slugify(wanted));
-  const free = async (id: DocId) => !(await docRefOf(db, id).get()).exists;
+  const free = async (id: DocId) => {
+    const [held, entry] = await Promise.all([docRefOf(db, id).get(), addressRef(db, id).get()]);
+    return !held.exists && !entry.exists;
+  };
   if (!skipWanted && (await free(base))) return base;
   // 36^6 ids per name: a single retry is already more than chance needs.
   for (let i = 0; i < 5; i++) {

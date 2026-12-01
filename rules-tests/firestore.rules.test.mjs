@@ -443,6 +443,20 @@ describe("firestore rules", () => {
     );
   });
 
+  it("a member finds their own document by its address, and nobody else's", async () => {
+    // The viewer's second step for an address it was sent (SPEC §4, ADR 0048):
+    // the workspace query narrowed to one address. A stranger asking the same
+    // of someone else's membership is refused as the plain query is.
+    await assertSucceeds(
+      getDocs(query(collection(verified(env, VIEWER).firestore(), "docs"), where("members", "array-contains", VIEWER.email), where("address", "==", "q3-plan"))),
+    );
+    await assertFails(
+      getDocs(query(collection(verified(env, STRANGER).firestore(), "docs"), where("members", "array-contains", OWNER.email), where("address", "==", "q3-plan"))),
+    );
+    // Without the membership filter, an address alone lists nothing.
+    await assertFails(getDocs(query(collection(verified(env, VIEWER).firestore(), "docs"), where("address", "==", "q3-plan"))));
+  });
+
   it("an unfiltered listing of every document is refused", async () => {
     const db = verified(env, VIEWER).firestore();
     await assertFails(getDocs(collection(db, "docs")));
@@ -1101,6 +1115,22 @@ describe("firestore rules", () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "forks/public-doc")));
   });
 
+  it("no client reads, lists or writes which document holds an address", async () => {
+    // Every address a document has had names it here; whether one is taken is
+    // POST /address's to say, one check at a time (SPEC §4, ADR 0048).
+    await seed(env, (db) => setDoc(doc(db, "addresses/old-plan"), { docId: "public-doc", at: 1, by: OWNER.uid }));
+    for (const who of [OWNER, VIEWER, STRANGER, GRANTED]) {
+      const db = verified(env, who).firestore();
+      await assertFails(getDoc(doc(db, "addresses/old-plan")));
+      await assertFails(getDocs(collection(db, "addresses")));
+      await assertFails(getDocs(query(collection(db, "addresses"), where("docId", "==", "public-doc"))));
+      await assertFails(setDoc(doc(db, "addresses/old-plan"), { docId: "elsewhere" }));
+      await assertFails(setDoc(doc(db, "addresses/a-new-name"), { docId: "public-doc" }));
+      await assertFails(deleteDoc(doc(db, "addresses/old-plan")));
+    }
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "addresses/old-plan")));
+  });
+
   it("no client reads or writes which design a document wears or which template it came from", async () => {
     // Its readers never learn either; a document's id is a title's slug, and so
     // is a template's (SPEC §25, §26). The server answers its editors itself.
@@ -1369,6 +1399,13 @@ describe("firestore rules", () => {
     await assertFails(updateDoc(doc(db, "users/u-owner"), { verification: null }));
     await assertFails(updateDoc(doc(db, "users/u-owner"), { emailCooldowns: {} }));
     await assertFails(updateDoc(doc(db, "users/u-owner"), { email: "other@example.com" }));
+    // Nor reset the day's address checks, which would lift the budget (SPEC §4):
+    // as the server leaves them after a day's checks, then cleared or rewritten.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), "users/u-owner"), { addressChecks: { day: "2026-12-01", n: 300 } });
+    });
+    await assertFails(updateDoc(doc(db, "users/u-owner"), { addressChecks: { day: "2026-12-01", n: 0 } }));
+    await assertFails(updateDoc(doc(db, "users/u-owner"), { addressChecks: deleteField() }));
   });
 
   it("a user may set their own profile and preferences", async () => {

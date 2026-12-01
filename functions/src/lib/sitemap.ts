@@ -13,6 +13,8 @@ const PAGES = ["/", "/templates", "/designs", "/terms", "/privacy"] as const;
 
 export interface SitemapDocument {
   id: string;
+  /** Its current address, which is what is listed; its id when absent. */
+  address?: string;
   /** `YYYY-MM-DD`, or empty when the record has no date to give. */
   lastmod: string;
 }
@@ -25,7 +27,7 @@ function entry(loc: string, lastmod: string): string {
 export function sitemapXml(origin: string, documents: readonly SitemapDocument[]): string {
   const entries = [
     ...PAGES.map((path) => entry(`${origin}${path}`, "")),
-    ...documents.map((d) => entry(`${origin}/d/${d.id}`, d.lastmod)),
+    ...documents.map((d) => entry(`${origin}/d/${d.address ?? d.id}`, d.lastmod)),
   ].join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
 }

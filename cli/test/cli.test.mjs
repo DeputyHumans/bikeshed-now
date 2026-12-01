@@ -1429,6 +1429,54 @@ test("rename wants a title", () => {
   );
 });
 
+test("rename --address moves the document, alone or with a title, and says its old links keep working", async () => {
+  const answer = { id: "plan", title: "Q3 plan", address: "q3-plan", url: "https://bikeshed.example/d/q3-plan", aliases: [] };
+  await withServer(rpcOk(answer), async (origin, seen) => {
+    const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };
+    const { stdout } = await runAsync(["rename", "plan", "--address", "q3-plan"], env);
+    assert.equal(seen[0].body.params.name, "rename_document");
+    assert.deepEqual(seen[0].body.params.arguments, { id: "plan", address: "q3-plan" });
+    assert.match(stdout, /plan is at https:\/\/bikeshed\.example\/d\/q3-plan now; links to its old addresses keep working/);
+    assert.doesNotMatch(stdout, /renamed/, "nothing was retitled");
+
+    const both = await runAsync(["rename", "plan", "--title", "Q3 plan", "--address", "q3-plan"], env);
+    assert.deepEqual(seen[1].body.params.arguments, { id: "plan", title: "Q3 plan", address: "q3-plan" });
+    assert.match(both.stdout, /renamed plan to “Q3 plan”/);
+    assert.match(both.stdout, /links to its old addresses keep working/);
+
+    // The title as the rest of the line still works beside --address.
+    await runAsync(["rename", "plan", "Q3", "plan", "--address", "q3-plan", "--json"], env);
+    assert.deepEqual(seen[2].body.params.arguments, { id: "plan", title: "Q3 plan", address: "q3-plan" });
+  });
+});
+
+test("rename names a document by any address it has, or a link to one, and sends that for the server to resolve", async () => {
+  await withServer(rpcOk({ id: "plan", title: "Plan", address: "q3-plan" }), async (origin, seen) => {
+    const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };
+    await runAsync(["rename", "old-plan", "Plan"], env);
+    assert.deepEqual(seen[0].body.params.arguments, { id: "old-plan", title: "Plan" });
+    await runAsync(["rename", "https://bikeshed.example/d/old-plan/v3?k=tok_0123456789abcdefghijk", "--address", "q4-plan"], env);
+    assert.deepEqual(seen[1].body.params.arguments, { id: "old-plan", address: "q4-plan" });
+  });
+});
+
+test("rename refuses a title given twice, an empty --address, and nothing to change", () => {
+  const env = { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" };
+  assert.throws(() => run(["rename", "plan", "Plan", "--title", "Plan"], env), (e) => e.status !== 0 && /give the title once/.test(e.stderr));
+  assert.throws(() => run(["rename", "plan", "--address", ""], env), (e) => e.status !== 0 && /--address needs the new address/.test(e.stderr));
+  assert.throws(() => run(["rename", "plan", "--address"], env), (e) => e.status !== 0 && /--address needs the new address/.test(e.stderr));
+  assert.throws(() => run(["rename", "plan", "--title", ""], env), (e) => e.status !== 0 && /usage: bikeshed rename/.test(e.stderr));
+});
+
+test("--address belongs to rename alone", () => {
+  assert.throws(
+    () => run(["publish", "x.md", "--address", "q3-plan"], { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" }),
+    (e) => e.status !== 0 && /--address is not supported by publish/.test(e.stderr),
+  );
+  assert.match(run(["--help"]), /bikeshed rename <id> --address <new>/);
+  assert.doesNotMatch(run(["--help"]), /its address stays/, "the help no longer promises the address never moves");
+});
+
 test("resolve and reopen name the thread, and carry a link's key", async () => {
   await withServer(rpcOk({ threadId: "t1", version: "v2", resolved: true }), async (origin, seen) => {
     const env = { BIKESHED_ORIGIN: origin, BIKESHED_TOKEN: "bsk_a.b" };

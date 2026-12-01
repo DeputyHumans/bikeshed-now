@@ -4,6 +4,7 @@
 import type { ReactElement } from "react";
 import type { CreateEmailRequestOptions } from "resend";
 import { RESEND_API_KEY, mailFrom, publicOrigin } from "../config";
+import { docUrl, type DocRecord } from "../lib/address";
 
 /**
  * Email is OPTIONAL, and that is a requirement rather than a nicety.
@@ -129,12 +130,10 @@ export async function sendEmail(message: Message): Promise<SendResult> {
 }
 
 /**
- * Absolute link to a document, for use in an email body. With a thread, the
- * link opens the document on it (SPEC §6e): a thread belongs to its version,
- * which the link then always names.
+ * Absolute link to a document, for use in an email body, at the address its
+ * record names now (SPEC §4). With a thread, the link opens the document on it
+ * (SPEC §6e): a thread belongs to its version, which the link then always names.
  */
-export function documentUrl(docId: string, versionId?: string, threadId?: string): string {
-  const base = publicOrigin();
-  const page = versionId ? `${base}/d/${docId}/${versionId}` : `${base}/d/${docId}`;
-  return versionId && threadId ? `${page}#comment=${encodeURIComponent(threadId)}` : page;
+export function documentUrl(record: DocRecord, versionId?: string, threadId?: string): string {
+  return docUrl(publicOrigin(), record, { version: versionId, threadId });
 }
