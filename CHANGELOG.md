@@ -15,6 +15,26 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **Your agent gets the skills by connecting.** Claude Code 2.1.331 and later loads skills from the MCP servers it connects to, and `/mcp` now serves Bikeshed's five that way: they show up as `<server>:bs-publish` and so on, loaded when a task needs them, with nothing to install. Every file comes with its digest, and it is the same file `/skills/` serves from the same deployment. A client that doesn't load skills can still read them as resources, at `skill://bs-publish/SKILL.md` and its neighbours. If you installed the plugin too, you'll see each skill twice; keep one.
 - **`/mcp` speaks MCP 2026-07-28 as well as 2025-06-18.** Each request is answered in the revision it names, so every client connected today goes on exactly as before, and a client that speaks the newer one gets `server/discover`. The newer revision is the one a host has to speak to be handed the skills (ADR 0051).
 
+## 0.48.0 — 2026-12-01
+
+### Added
+
+- **Two guides of their own, for templates and for design systems.** *Start from a template* (`/d/docs-templates`) and *Dress your documents in a design system* (`/d/docs-design-systems`) say what each is and what it isn't, give a quick start, and show how to make your own. The design systems guide says plainly that it follows Google's DESIGN.md and does not replace a company's full design system, and it lists what a document takes from a design and what it doesn't. Both are written for people, in plain words, and link to each other. The public galleries at `/templates` and `/designs` link to them, and so do the user and developer guides. Chapters 08 and 09 of the user guide are now short summaries that point to the new guides, so each detail is written down in one place.
+
+### Fixed
+
+- **No more "every document can wear a design".** The design systems gallery, the landing page, the `/designs` description for crawlers and both guides said any document could wear a design system and take its voice. A web page that sets its own styles can't until it is made design-aware, and a design's voice is guidance for whoever writes, not something applied to the words. Each of them now says only what is true.
+
+### Deploying
+
+- **Publish the two guides before the push.** The galleries link to them, so publish `content/docs-templates` and `content/docs-design-systems` into the deployment's public Docs folder and make them public (`docs/operations/overview.md`). Then `bikeshed update` `docs` and `docs-developers`.
+
+## 0.47.0 — 2026-12-01
+
+### Added
+
+- **Availability has a target: 99.9% over 30 days, in each region.** `scripts/ops.mjs provision` now keeps three service-level objectives on the hosted health probe, one each for Oregon, Virginia and Europe, so a failure in one region counts even while the others pass. The operations dashboard shows each region's availability against the 99.9% line and how much error budget is left. A new alert, *availability budget burn*, emails when one region has two bad minutes within an hour. Replayed over the last 30 days, it would have fired on 2026-11-11 and 2026-11-30, both Hosting incidents, and on nothing else. The 2026-11-30 incident (`docs/operations/incidents/2026-11-30-hosting-routing.md`) sent no alert, because the existing rule needs two regions failing for two straight minutes. Run `provision` once to create the new resources: until then, the hourly audit reports them as drift.
+
 ## 0.46.0 — 2026-12-01
 
 ### Added

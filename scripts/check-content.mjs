@@ -73,8 +73,8 @@ function checkUniversal(name, file, text) {
 }
 
 /**
- * The published guides, content/docs, content/docs-developers and
- * content/docs-embed, are not
+ * The published guides, content/docs, content/docs-developers, and the
+ * embed, templates and design systems guides filed beside them, are not
  * samples, but they are checked like them, and by the same rules: what makes
  * one a good document to read and comment on in the viewer makes the other one.
  */
@@ -227,6 +227,8 @@ const EXPECTATIONS = {
   docs: guideRules("docs"),
   "docs-developers": guideRules("docs-developers"),
   "docs-embed": guideRules("docs-embed"),
+  "docs-templates": guideRules("docs-templates"),
+  "docs-design-systems": guideRules("docs-design-systems"),
 };
 
 for (const name of readdirSync(CONTENT)) {

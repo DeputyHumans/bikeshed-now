@@ -21,12 +21,15 @@ const PAGE = {
     lead: "Documents worth starting from: decks for every occasion, meeting notes your agent writes from a transcript, invoices, plans and reports. Each one tells an agent what to ask you before it writes a word.",
     search: "Search templates",
     other: { to: "/designs", label: "Design systems" },
+    // The public guide, an ordinary document filed in the deployment's Docs folder.
+    guide: { to: "/d/docs-templates", label: "How templates work" },
   },
   design: {
     title: "Design systems",
-    lead: "Every document can wear one: its colours, type, logo and voice, the same on screen, on a slide and on paper. Open one to see documents in it.",
+    lead: "A look for your documents: colours, type and a logo, the same on screen, on a slide and on paper, and a voice for the words. Open one to see documents in it.",
     search: "Search design systems",
     other: { to: "/templates", label: "Templates" },
+    guide: { to: "/d/docs-design-systems", label: "How design systems work" },
   },
 } as const;
 
@@ -164,7 +167,9 @@ export function PublicGallery({ kind, catalogue }: { kind: Kind; catalogue: Cata
       <header className="gallery-hero">
         <p className="gallery-kicker">Built in · free to use</p>
         <h1>{page.title}</h1>
-        <p className="gallery-lead">{page.lead}</p>
+        <p className="gallery-lead">
+          {page.lead} <Link to={page.guide.to}>{page.guide.label}</Link>
+        </p>
         <div className="gallery-hero-actions">
           <Link className="btn btn-primary" to="/signup">
             Start free

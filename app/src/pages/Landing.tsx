@@ -106,7 +106,7 @@ function DressInADesign() {
   return (
     <section className="landing-section landing-designs" aria-labelledby="landing-designs-title" aria-busy={!picks}>
       <h2 id="landing-designs-title">Dress it in a design</h2>
-      <p className="landing-body">Every document can wear a design system: its colours, type, logo and voice, the same on screen, on a slide and on paper.</p>
+      <p className="landing-body">A design system gives your documents one look: its colours, type and logo, the same on screen, on a slide and on paper, and a voice for the words.</p>
       <ul className="landing-designs-row">
         {(picks ?? []).map((item) => {
           const cover = coverUrl(item.id, item.thumb);

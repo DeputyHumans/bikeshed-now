@@ -161,7 +161,7 @@ export function composeCataloguePage(input: {
     title: templates ? "Templates" : "Design systems",
     description: templates
       ? "Built-in templates for documents worth starting from: decks, meeting notes, invoices, plans and reports, each with instructions an agent follows."
-      : "Built-in design systems any document can wear: colours, type, logo and voice, the same on screen, on a slide and on paper.",
+      : "Built-in design systems for your documents: colours, type, a logo and a voice, the same on screen, on a slide and on paper.",
     keywords: null,
     url: `${origin}/${space}`,
     image: `${origin}${DEFAULT_CARD.path}`,

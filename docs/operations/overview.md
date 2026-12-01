@@ -266,6 +266,19 @@ bikeshed visibility docs-embed public
 
 `bikeshed folders` lists the folder's id. Changes go out with `bikeshed update docs-embed content/docs-embed/bundle/index.html`. Under `vite` dev there is no redirect, and `/docs` lands on `/`. The Hosting emulator honours it, but only one started after the change: a running one keeps the configuration it started with.
 
+**The templates and design systems guides**, `content/docs-templates` and `content/docs-design-systems`, are filed the same way. The public galleries at `/templates` and `/designs` link to them, so publish both before deploying the release that adds those links:
+
+```bash
+bikeshed get docs-templates          # must fail, as above
+bikeshed get docs-design-systems     # must fail too
+bikeshed publish content/docs-templates/bundle/index.html --id docs-templates --title "Start from a template" --folder <Docs folder id>
+bikeshed publish content/docs-design-systems/bundle/index.html --id docs-design-systems --title "Dress your documents in a design system" --folder <Docs folder id>
+bikeshed visibility docs-templates public
+bikeshed visibility docs-design-systems public
+```
+
+Like the embed guide's, their ids are not reserved. A `get` that succeeds means another document holds the name: stop rather than publish under another id, because the galleries link these two. Changes go out with `bikeshed update docs-templates content/docs-templates/bundle/index.html`, and the same for `docs-design-systems`.
+
 ### What crawlers may read
 
 `app/public/robots.txt` is the policy, one group for every bot, and every deployment ships it. By default everything public is open to every crawler, including AI training crawlers, and `/terms` tells authors so. To change it, edit that file and deploy, and change what `/terms` and Share say to match. Give a bot a group of its own only by repeating every rule in it: a bot obeys its own group and ignores the shared one. `tools/robots.test.mjs` holds the paths a crawler must be able to read.

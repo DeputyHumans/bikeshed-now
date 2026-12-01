@@ -106,10 +106,10 @@ async function documents() {
       ["claude-plugin/README.md", readFileSync(join(ROOT, "claude-plugin", "README.md"), "utf8")],
       ...skills.map((s) => [`claude-plugin/skills/${s.name}/SKILL.md`, s.text]),
       // The guides a deployment opens at /docs and /docs/developers, and the
-      // embed guide filed beside them. People read them, but the developer
-      // guide makes the same claims about the surface, and the others must go
-      // on naming none they get wrong.
-      ...["docs", "docs-developers", "docs-embed"].map((id) => [
+      // embed, templates and design systems guides filed beside them. People
+      // read them, but the developer guide makes the same claims about the
+      // surface, and the others must go on naming none they get wrong.
+      ...["docs", "docs-developers", "docs-embed", "docs-templates", "docs-design-systems"].map((id) => [
         `content/${id}/bundle/index.html`,
         readFileSync(join(ROOT, "content", id, "bundle", "index.html"), "utf8"),
       ]),

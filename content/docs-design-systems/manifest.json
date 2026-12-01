@@ -1,0 +1,8 @@
+{
+  "title": "Dress your documents in a design system",
+  "slug": "docs-design-systems",
+  "entry": "index.html",
+  "owner": "owner@example.com",
+  "viewers": ["reviewer@example.com"],
+  "label": "v1"
+}
