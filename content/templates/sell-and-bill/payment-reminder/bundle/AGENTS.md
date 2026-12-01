@@ -32,7 +32,7 @@ The client's contact and, if copied, whoever signed the agreement for them.
 
 - Never threaten, and never mention anything the agreement does not provide; a late fee or pause is quoted with its clause, and only when the person asks for it.
 - A sent reminder is never edited; a new one is a new sheet with its own date and days overdue.
-- When the client pays, stop: write "Paid on <date>, thank you" at the top of the latest sheet.
+- When the client pays, stop: write "Paid on [date], thank you" at the top of the latest sheet.
 - When the client explains a delay or disputes the invoice, answer in their thread first and send no further reminder until the person decides.
 
 ## When you change it

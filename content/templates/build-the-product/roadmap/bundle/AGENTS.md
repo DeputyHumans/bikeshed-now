@@ -4,7 +4,7 @@
 
 - **Ask first:** the product and the period the roadmap covers; who reads it and when it is committed; what is being built now, with its ship dates; what comes next and roughly how long each takes; what is likely later; what people ask for that the team will not do, and why; who owns the roadmap and when it is next reviewed.
 - **Never invent:** an item, a date, an estimate, a measure, a figure behind a problem, or a customer's request. A problem without a figure is described in words, and a measure without a baseline says how it will be counted.
-- **Keep:** the title "<Product> roadmap: <period>"; the first paragraph (who reads it, by when it is committed); the facts line; How to read it; Now; Next; Later; What we are not doing, and why; What would change this plan. Headings stay, because comments anchor to them.
+- **Keep:** the title "[Product] roadmap: [period]"; the first paragraph (who reads it, by when it is committed); the facts line; How to read it; Now; Next; Later; What we are not doing, and why; What would change this plan. Headings stay, because comments anchor to them.
 - **Write each item so:**
   - Its heading says what a user can do, never an internal project name.
   - Now and Next items each have the problem, in the users' terms with its evidence; how we will know, as a measure with a date and where it is counted; and Ships (Now, a firm date) or Starts (Next, what it waits for and how long it takes).

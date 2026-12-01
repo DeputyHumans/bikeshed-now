@@ -5,7 +5,7 @@
 - **Ask first:** the feature in one line; the problem it answers and who has it; what evidence exists and what is still being gathered; who decides, and on what day; what success would look like, with today's figure where one exists; the smallest version worth trying; what people will ask for that is out; who answers each open question.
 - **Never invent:** evidence, a number, a quote, a research finding, an estimate, a cost or a person's agreement. Evidence not yet in hand is a bracketed placeholder saying what it is and where it will come from: `[How many calls three bakeries logged in October, from their phone logs]`. A baseline nobody has measured says "Not measured".
 - **Quotes** go in only as the person gives them, with permission, never paraphrased into quotation marks.
-- **Keep:** the title "Feature brief: <the feature, in the user's words>"; the first paragraph (who decides, when, and what about); the facts list; The problem; Who it is for; What success looks like; The smallest version; What is out; Risks; Open questions; What we are asking for. Headings stay, because comments anchor to them.
+- **Keep:** the title "Feature brief: [the feature, in the user's words]"; the first paragraph (who decides, when, and what about); the facts list; The problem; Who it is for; What success looks like; The smallest version; What is out; Risks; Open questions; What we are asking for. Headings stay, because comments anchor to them.
 - **Write each part so:**
   - The problem describes what happens to people today, then lists its evidence, and says what result would stop the work.
   - Who it is for names each group and what they need, including anyone the feature touches who does not ask for it.

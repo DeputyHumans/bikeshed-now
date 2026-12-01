@@ -11,7 +11,7 @@
 - **Check:** the fee by deliverable and the payment schedule each add up to the fixed fee to the cent; the shares add up to 100% and each payment is its share; every date agrees across the key terms, deliverables and timeline, and each weekday is right for its date.
 - **Paper:** US Letter, each page numbered in its footer. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0.55in 0 0.7in; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Logo:** the empty `brand-logo` slot draws the logo of the design the document wears; leave it empty. A built-in design's logo is a sample mark: say so as you hand it over, and offer to make their own design from their brand (`bs-design`).
-- **Title and number:** "Statement of work SOW-…: <the work>, <client>". Continue from the last statement under the same agreement; ask when unsure.
+- **Title and number:** "Statement of work SOW-…: [the work], [client]". Continue from the last statement under the same agreement; ask when unsure.
 - **Replace every example detail:** Kestrel Row Consulting, Alder & Vine Wholesale, Marisol Quintero, Folasade Adebayo, their addresses, deliverables, dates and amounts.
 - **Offer next:** the invoice for the first payment, once both parties have signed.
 

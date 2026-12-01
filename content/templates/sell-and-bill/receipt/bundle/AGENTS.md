@@ -13,7 +13,7 @@
 - **Check:** each amount is quantity times unit price; then the subtotal, the tax on its stated base, the total, the payment and the balance, to the cent. Two decimals throughout, and the figures at the top match the totals.
 - **Paper:** one US Letter page. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Logo:** the empty `brand-logo` slot draws the logo of the design the document wears; leave it empty. A built-in design's logo is a sample mark: say so, and offer to make the person's own design from their brand (`bs-design`).
-- **Title and filing:** "Receipt R-…, <payer>", filed under Documents ▸ Receipts ▸ <year> unless the person says otherwise. Offer to share it with the payer only, and say who will be able to read it.
+- **Title and filing:** "Receipt R-…, [payer]", filed under Documents ▸ Receipts ▸ [year] unless the person says otherwise. Offer to share it with the payer only, and say who will be able to read it.
 - **Replace every example detail:** Quince Street Pottery, Inés Carvalho, Sun-hee Park, the items, amounts, dates and the card digits.
 - **Offer next:** nothing, unless asked.
 
