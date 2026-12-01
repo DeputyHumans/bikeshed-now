@@ -5,8 +5,8 @@ import { AGENTS_RULE } from "./agentsRule";
 import { PORTABLE_CONVENTION_SHORT } from "./conventions";
 import { makingPart } from "./instructions";
 
-/** The CLI a brief names: the release that knows templates. */
-export const CLI_PACKAGE = "bikeshed-now@0.25";
+/** The CLI a brief names: the release that knows templates and prints what a template's AGENTS.md lacks. */
+export const CLI_PACKAGE = "bikeshed-now@0.26";
 
 /**
  * A document's or design's instructions for agents, carried in the front
