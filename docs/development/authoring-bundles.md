@@ -33,7 +33,7 @@ This is the single highest-value thing you can do to a document, and it costs on
 
 **Put what the page uses beside it,** and reference each file by relative path: `style.css`, `app.js`, `fonts/inter.woff2`, `img/chart.png`, `clip.mp4`. A path starting with `/` resolves against the deployment, not your document. Publish the folder, or a zip of it (SPEC §24). Each file is stored once, so a revision that changes one picture sends and stores that picture alone, and a member's browser keeps pictures, stylesheets and fonts between visits. Video and audio play from a link that answers the ranges a player asks for, so `<video controls src="clip.mp4">` seeks, in Safari too. A film can be 200 MB and a version 500 MB: the browser and the CLI send anything large straight to Storage, and a version over 25 MB downloads by a link to a zip built once (ADR 0038).
 
-Inline only what is a few lines long, an icon you style with CSS say. A base64 `data:` URI still works, but it makes the page larger, every revision resends it, and an agent reading the page reads it too.
+Inline only what is a few lines long, an icon you style with CSS say. Never inline a picture as a base64 `data:` URI unless somebody asks for one self-contained file: it makes the page larger, every revision resends it, and an agent reading the page reads it too.
 
 ---
 
@@ -77,7 +77,9 @@ Two consequences for authoring:
 
 ### Decks and artboards
 
-A run of sibling slides gets a slide rail, an overview and Present: elements with the class `slide`, `<section>`s carrying `data-title`, sibling `<section>`s that share a class or all carry an `id`, or Marp's output, read in document order (`app/src/viewer/deck.ts`). Make each about a screen tall, and write the slides into the markup: a deck its script builds is empty until somebody trusts it.
+A run of sibling slides gets a slide rail, an overview and Present: elements with the class `slide`, `<section>`s carrying `data-title`, sibling `<section>`s that share a class or all carry an `id`, or Marp's output, read in document order (`app/src/viewer/deck.ts`). Make each about a screen tall, or give them all one landscape shape, 16:9 say, as wide as the window lets them be. Write the slides into the markup: a deck its script builds is empty until somebody trusts it.
+
+Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 **Artboards come first.** An element marked `data-artboard="1080x1350"` (width × height in CSS pixels, an `x` or a `×`, each side 16 to 4096) is a social post, an ad or a screen made to that exact size, named by its `data-title`, else its first heading (SPEC §6d). Two or more page as slides before any other rule is tried, and the image export becomes **Download images…**, which renders each at exactly its declared size, or twice it, one as a PNG and several as one zip (ADR 0047). Give each its width and height in CSS and size its type in pixels relative to it, never to the window. One inside another is the outer one's content. A size outside the range, or a malformed one, is ignored rather than refused.
 

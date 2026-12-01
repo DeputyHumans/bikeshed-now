@@ -121,7 +121,7 @@ The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough and t
 | A definition list | One paragraph | A table, or bold terms |
 | A bare URL | Unlinked text | `<https://…>` or `[text](url)` |
 | A single newline | One continuous line | Two trailing spaces, or `\` |
-| `![](data:image/svg+xml,…)` | The Markdown as typed | Raw `<img src="data:image/svg+xml,…">`, or PNG, JPEG, GIF or WebP data |
+| `![](data:image/svg+xml,…)` | The Markdown as typed | The SVG as a file beside the page, `![](img/diagram.svg)`, or the `<svg>` pasted in |
 
 A block of raw HTML ends at the first blank line, and what follows is read as Markdown again; only `<script>`, `<style>` and `<pre>` run to their closing tag. So put a pasted `<svg>` inside a `<div>`, with no blank line anywhere in it, or it breaks into paragraphs.
 

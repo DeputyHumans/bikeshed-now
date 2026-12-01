@@ -9,7 +9,7 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 ## What a built-in DESIGN.md carries
 
 - **The Overview opens with labelled paragraphs**, each on its own line:
-  - `**Purpose.**` names the reader, two kinds of document and the first-second feeling.
+  - `**Purpose.**` names the reader, two kinds of document and the feeling at first sight, in a sentence of its own that shares no frame with another built-in's Purpose.
   - `**Temperament.**` gives density 1–3, tempo 1–3 and motion 0–3.
   - `**Stance.**` is one of quiet, marked, bold or immersed.
   - `**Calling card.**` names the token or effect property that carries it.

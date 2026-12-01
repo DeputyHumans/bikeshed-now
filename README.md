@@ -52,7 +52,7 @@ It is for anything written for other people to read carefully: a plan, a spec, a
 
 <img src="docs/assets/readme/suggestion-review.png" alt="Review mode on the same plan: a bar reads 1 of 1, sam@example.com, two weeks changed to three weeks, with Accept and Reject buttons." width="880">
 
-**A deck stays a deck.** Upload it as it is. If each slide is about a screen tall, you get a slide list, an overview and Present.
+**A deck stays a deck.** Upload it as it is. If each slide is about a screen tall, or every slide is one landscape shape such as 16:9, you get a slide list, an overview and Present. Speaker notes stay under each slide for your readers and never show while you present.
 
 <img src="docs/assets/readme/deck.png" alt="A quarter review deck open in Bikeshed, with numbered slide thumbnails down the left and a bar chart slide in view." width="880">
 
@@ -81,7 +81,7 @@ It is for anything written for other people to read carefully: a plan, a spec, a
 
 Start from a template instead of a blank page: a deck for a pitch, a sales call or an all-hands, meeting notes your agent writes from a transcript, an invoice, a proposal, a plan or a report, and social posts and app screens that download as images at their exact size. Each template tells your agent what to ask you first, and never to make anything up about you, your clients or your numbers. Two of the meeting notes go further: one reads what lay beneath the words, and one checks every claim a decision could rest on.
 
-Dress any document in a design system: its colours, type, logo and voice, the same on screen, on a slide and on paper. Pick a built-in design, or ask your agent to make one from your website. Set it on a folder, and everything filed there wears it.
+Dress any document in a design system: its colours, type, logo and voice, the same on screen, on a slide and on paper. Pick one of 62 built-in designs, in ten families from quiet and classic to playful and experimental, or ask your agent to make one from your website. Each design's page shows it at work: a landing page, a dashboard, a phone app, social posts, an email and printed documents. Set it on a folder, and everything filed there wears it.
 
 Browse both without an account, at [bikeshed.now/templates](https://bikeshed.now/templates) and [bikeshed.now/designs](https://bikeshed.now/designs).
 
@@ -150,4 +150,4 @@ See [`SECURITY.md`](SECURITY.md). Please don't open a public issue for anything 
 
 ## Licence
 
-[Apache-2.0](LICENSE). The typeface and some workflow documents are third-party, as [`NOTICE`](NOTICE) records, and dependency licences are in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+[Apache-2.0](LICENSE). The typefaces, a vendored copy of the DESIGN.md library and some workflow documents are third-party, as [`NOTICE`](NOTICE) records, and dependency licences are in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

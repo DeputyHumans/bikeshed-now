@@ -179,9 +179,9 @@ Publish `deck-animated` and sign in as its owner.
 
 1. Open it. Within a few seconds the network panel shows two `POST /thumb` requests, `kind=cover` then `kind=slides`, both `200`. `docs/deck-animated` now holds `thumb` with a cover key and `slides.count: 6`, and its `updatedAt` has not moved. In the Storage emulator the images sit under `docs/deck-animated/thumbs/v1/{key}/`, beside the document's files, never among them.
 2. The rail's thumbnails are `<img src="/thumb/…">`, not preview frames. Every slide shows its final state: the badge on the first, every bar on the third at its value.
-3. Back on Everything, the card leads with the first slide. Reload: the cover comes from the browser's cache, with no request reaching the function.
+3. Back on Documents, the card leads with the first slide. Reload: the cover comes from the browser's cache, with no request reaching the function.
 4. As `reviewer@example.com`, the cover and rail load, and opening the deck sends no `POST /thumb`. A non-member asking for the same image URL gets the same `404` as for one that does not exist.
-5. Publish `deck-quarter-review` and `markdown-reference` and open only Everything, as their owner. Within a few seconds each sends one `POST /thumb … kind=cover` from the workspace itself, and both cards show their first screen. `deck-animated`, trusted and scripted, keeps its placeholder until it is opened. A document whose expiry has passed gets a cover in its owner's workspace, and stays a placeholder for its editors.
+5. Publish `deck-quarter-review` and `markdown-reference` and open only Documents, as their owner. Within a few seconds each sends one `POST /thumb … kind=cover` from the workspace itself, and both cards show their first screen. `deck-animated`, trusted and scripted, keeps its placeholder until it is opened. A document whose expiry has passed gets a cover in its owner's workspace, and stays a placeholder for its editors.
 
 ### 12b · Recent lists what you read and what changed, and says which
 
@@ -189,7 +189,7 @@ Publish `deck-animated` and sign in as its owner.
 2. As `reviewer@example.com`, open a document shared with you, then, as its owner, publish a new version. Back on the reviewer's Recent the row reads "New version … by owner@example.com" with "New since you read it"; opening it and coming back clears the mark.
 3. Turn on "Opened by me", then "New since I read": each narrows the list, and a reload keeps them. With both on and nothing left, "Clear filters" brings everything back.
 4. In the Firestore emulator's request log, the visit made one query on the `viewers` collection group, filtered to the reader's uid. A read of someone else's rows the same way is refused.
-5. Shared with me, in the rail, lists the documents the owner shared with the reviewer, each with its folder; Everything is at `/everything`, and a document's trail leads there.
+5. Shared with me, in the rail, lists the documents the owner shared with the reviewer, each with its folder; Documents is at `/everything`, and a document's trail leads there.
 6. Cmd-click a document you have not read, so it opens in a background tab, wait a few seconds and reload Recent: it is still listed by its version. Switch to that tab for two seconds, come back and reload: it says "You read it just now". Leave the tab behind for two minutes and reload again: the time reads "2m ago" and does not catch up.
 
 What this cannot show: the collection-group index, which the emulator never enforces. After a deploy, confirm it is READY, and until it is, that Recent says it is showing new versions only rather than an error (ADR 0027).
@@ -215,7 +215,7 @@ Run this step through Hosting at `:5050`, not Vite at `:5173`. The Vite proxy re
 3. Point the MCP Inspector at `http://127.0.0.1:5050/mcp`, in direct mode. It registers, opens `/connect`, and the consent page shows the redirect host with the app's name marked as not checked. The address bar shows `/connect` with no query. **Approve**. The Inspector lists thirty-eight tools.
 4. On the account screen the app appears under Access tokens as connected. **Revoke** it. The Inspector's next call answers `401` and offers to sign in again.
 5. `bikeshed login --origin http://127.0.0.1:5050` prints the address, opens the browser, and shows the "program on this computer" warning. **Approve**. The terminal says it is signed in, and `bikeshed list` works.
-6. Download the plugin from the account screen. `unzip -l` lists `.claude-plugin/plugin.json`, `.claude-plugin/icon.png` and each `skills/<name>/SKILL.md`, and nothing else. Open **On Claude's Free plan?** and download a skill: `unzip -l` lists `<name>/SKILL.md` and nothing else.
+6. Download the plugin from the account screen. `unzip -l` lists `.claude-plugin/plugin.json`, `.claude-plugin/icon.png` and each `skills/<name>/SKILL.md`, with `skills/bs-design/references/design-rules.md` beside its skill, and nothing else. Open **On Claude's Free plan?** and download a skill: `unzip -l` lists `<name>/SKILL.md`, and for `bs-design` its `references/`, and nothing else.
 
 ---
 
@@ -282,7 +282,7 @@ The same steps can be driven from a script with the system WebKit: a `WKWebView`
 6. Tap a highlight, then Document: back on the passage.
 7. Signed out: select, Comment, Sign in, sign in. You are back on the document, with your thread on the passage.
 8. A deck: the slide list starts closed, Slides opens it, a tap beside it closes it, and the bars never hide.
-9. A short document: the bars stay. Then Everything, Folders, pick a folder: the drawer closes.
+9. A short document: the bars stay. Then Documents, Folders, pick a folder: the drawer closes.
 10. Share, Trash, Account: nothing cut off.
 11. A comment posted with a token: tap `agent`. A toast says what it came through, and the thread stays as it was.
 
@@ -301,7 +301,7 @@ The embed page is for a page on another site, so check it from one. `localhost` 
 
 Make a folder `talk/` holding `index.html` with `<link rel="stylesheet" href="style.css">`, `<img src="img/chart.png">` and `<video controls src="clip.mp4"></video>`, those three files (a clip of a few MB), and a `.env`.
 
-1. Drop the folder on Everything. The dialog says it opens with `index.html` and that it left `.env` out. Publish. In the Storage emulator the document's files sit under `docs/<id>/blobs/`, one object per distinct file named by its SHA-256, and the version's record lists `files`, `hashes` and `sizes` (SPEC §4).
+1. Drop the folder on Documents. The dialog says it opens with `index.html` and that it left `.env` out. Publish. In the Storage emulator the document's files sit under `docs/<id>/blobs/`, one object per distinct file named by its SHA-256, and the version's record lists `files`, `hashes` and `sizes` (SPEC §4).
 2. Open it: the style applies, the chart shows and the clip plays. The emulator cannot sign, so the clip is streamed; its `302` is checked on a deployment (SPEC §24).
 3. Drop a new `chart.png` on the open document. The dialog says `chart.png` replaces `img/chart.png` and every other file stays as it is. Publish: *Published v2 — 1 file changed, 3 unchanged.* Only one new object appears under `blobs/`.
 4. Drop the same picture again: *No changes — it’s identical to v2.*

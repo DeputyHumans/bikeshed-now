@@ -24,8 +24,9 @@
   Properties worth copying:
     - Every section carries an id. Comments anchor to the nearest id-bearing
       ancestor, so this is what makes feedback survive an edit.
-    - One file. No external URLs, no raster images, no base64. Every byte of a
-      multi-file bundle is a separate authenticated request.
+    - No external URLs and no base64. It needs no pictures, so it is one
+      file; a page that has pictures, stylesheets or fonts ships them as
+      files beside it, by relative path.
     - Inline SVG for every diagram, so it scales, prints, and recolours.
     - #dot-nav is left EMPTY for the script to fill. In edit mode the editor
       outlines it and says so, because otherwise it looks like missing content.

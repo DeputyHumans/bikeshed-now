@@ -24,4 +24,4 @@
 
 Timeless directories update in place; git keeps the history. `acf/`, `agents/`, `architecture/`, `assets/` (the images the root README shows), `development/`, `operations/`, `patterns/`.
 
-Temporal directories take one dated file per entry, `YYYYMMDD-description.md`, and are never edited afterwards. `research/`, `retrospectives/`, and the five under `snapshots/`. They are empty until there is something to put in them.
+Temporal directories take one dated file per entry, `YYYYMMDD-description.md`, and are never edited afterwards. `research/`, `retrospectives/`, and the five under `snapshots/`, of which `planning/` holds the plans larger changes were approved from. The rest are empty until there is something to put in them.
