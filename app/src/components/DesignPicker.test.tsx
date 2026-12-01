@@ -380,6 +380,11 @@ describe("the design picker", () => {
     expect(screen.getByRole("status").textContent).toBe("349 designs found");
   });
 
+  // Drawing a long list to its end is slow in jsdom and slower on a CI runner:
+  // these two walks took 5.2 s and 12.2 s there, against vitest's default 5 s.
+  // The limit only bounds a hang; what they assert is unchanged.
+  const LONG_WALK_MS = 60_000;
+
   it("draws a list past what the catalogue carries as it scrolls, asking for the rest from where the catalogue stops", async () => {
     const asked = serve();
     render(<Harness catalogue={CROWDED} />);
@@ -400,7 +405,7 @@ describe("the design picker", () => {
     expect(new Set(names()).size).toBe(350);
     expect(screen.queryByRole("button", { name: /^Show more/ })).toBeNull();
     expect(asked.map((p) => p.get("cursor"))).toEqual(["50", "75", "100", "125", "150", "175", "200", "225", "250", "275", "300", "325"]);
-  });
+  }, LONG_WALK_MS);
 
   it("draws Everything to its end, every design once, never asking again for what the catalogue carries", async () => {
     const asked = serve();
@@ -417,9 +422,7 @@ describe("the design picker", () => {
     // Theirs from where the catalogue's 50 stop, then the team's from where its 50 stop.
     const yours = Array.from({ length: 12 }, (_, i) => String(50 + 25 * i));
     expect(asked.map((p) => p.get("cursor"))).toEqual([...yours, "400", "425", "450", "475"]);
-    // 503 cards drawn over twenty pages: about 3 s alone under coverage, and past
-    // the default 5 s once the whole suite's workers share the machine.
-  }, 20_000);
+  }, LONG_WALK_MS);
 
   it("asks the server nothing when the catalogue carries every design", () => {
     const asked = serve();

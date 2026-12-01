@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **The design picker's long tests fit a CI runner.** Two of them draw a list of 350 and 503 designs to its end, which took up to 3 s here and 5.2 s and 12.2 s on CI's runner, past vitest's default limit of 5 s, so 0.44.1 failed CI and never deployed. They now share a limit of 60 s, which only bounds a hang; what they assert is unchanged.
+
 ## 0.44.1 — 2026-12-01
 
 ### Fixed
