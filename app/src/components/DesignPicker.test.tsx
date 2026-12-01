@@ -417,7 +417,9 @@ describe("the design picker", () => {
     // Theirs from where the catalogue's 50 stop, then the team's from where its 50 stop.
     const yours = Array.from({ length: 12 }, (_, i) => String(50 + 25 * i));
     expect(asked.map((p) => p.get("cursor"))).toEqual([...yours, "400", "425", "450", "475"]);
-  });
+    // 503 cards drawn over twenty pages: about 3 s alone under coverage, and past
+    // the default 5 s once the whole suite's workers share the machine.
+  }, 20_000);
 
   it("asks the server nothing when the catalogue carries every design", () => {
     const asked = serve();
