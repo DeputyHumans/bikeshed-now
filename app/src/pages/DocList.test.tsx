@@ -1098,6 +1098,19 @@ describe("the three spaces (SPEC §26)", () => {
     expect(marked()).toEqual(["Documents"]);
   });
 
+  it("sets a space's folders a level below its root, and a subfolder a level below that", async () => {
+    mount("everything");
+    await land();
+    fireEvent.click(within(section("Templates")).getByRole("button", { name: "Expand" }));
+    const depth = (name: string) => {
+      const row = Array.from(rail().querySelectorAll<HTMLElement>(".folder-link")).find((b) => b.querySelector(".folder-name")?.textContent === name);
+      return row?.style.getPropertyValue("--folder-depth") || "0";
+    };
+    expect(["Documents", "Templates", "Design systems", "Recent", "Trash"].map(depth)).toEqual(["0", "0", "0", "0", "0"]);
+    expect(["Plans", "Layouts", "Brand"].map(depth)).toEqual(["1", "1", "1"]);
+    expect(depth("Invoices")).toBe("2");
+  });
+
   it("marks the root being looked at, and a folder's own row inside its space", async () => {
     const templates = mount("templates");
     await land();

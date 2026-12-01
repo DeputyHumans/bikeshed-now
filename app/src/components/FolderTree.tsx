@@ -78,7 +78,9 @@ export function FolderTree({
           type="button"
           className="folder-link"
           aria-current={page === "folder" && currentFolderId === id ? "page" : undefined}
-          style={{ ["--folder-depth" as string]: node.depth }}
+          // A space's folders sit a level below its root, as in the explorer:
+          // level with it, Built in read as a fourth root (SPEC §26).
+          style={{ ["--folder-depth" as string]: node.depth + 1 }}
           onClick={() => navigate(`/folder/${id}`)}
         >
           <span
