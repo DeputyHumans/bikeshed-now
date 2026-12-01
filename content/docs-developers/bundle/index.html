@@ -20,8 +20,9 @@
     - Chapters are divs, never <section> or <article>, and no class name a
       deck framework uses, so the viewer never mistakes the guide for slides.
 
-  The stylesheet is the user guide's, copied: a document cannot share a file
-  with another document. Keep the two in step.
+  The stylesheet started as the user guide's, and the embed, templates and
+  design systems guides copy this one byte for byte: a document cannot share
+  a file with another document. Keep those four in step.
 -->
 <style>
 @font-face {
@@ -927,7 +928,7 @@ bikeshed update storage-migration proposal.md</code></pre>
         <tr><td><code>.md</code> <code>.markdown</code></td><td>Rendered to HTML on the server; <code>get_document</code> returns the Markdown</td></tr>
         <tr><td><code>.html</code> <code>.htm</code></td><td>Stored as written; <code>get_document</code> reads it to an agent as Markdown, and <code>as: "source"</code> returns the file</td></tr>
         <tr><td>A folder or a <code>.zip</code></td><td>A page and its files, referenced by relative path, with <code>index.html</code> or <code>index.md</code> at the root. <code>bikeshed publish &lt;folder&gt;</code> sends a folder; dotfiles such as <code>.env</code>, node_modules and symbolic links are left out. A picture, film or recording over 25 MB goes straight to storage first, and resumes if the connection drops</td></tr>
-        <tr><td><code>DESIGN.md</code> with front matter</td><td>A design system: compiled on the server into a stylesheet any document can wear, with a <code>VOICE.md</code>, an <code>effects.css</code>, a <code>specimen.json</code> of the words its page shows, fonts and a logo beside it. Its page opens on a poster of it, then tabs that show it at work, with its tokens and checks on the last tab, <em>Tokens &amp; specs</em>. An error keeps it off every document until it is fixed</td></tr>
+        <tr><td><code>DESIGN.md</code> with front matter</td><td>A design system: compiled on the server into a stylesheet that a Markdown document, or a page that links <code>_design/design.css</code> and styles itself through the design's custom properties, can wear, with a <code>VOICE.md</code>, an <code>effects.css</code>, a <code>specimen.json</code> of the words its page shows, fonts and a logo beside it. Its page opens on a poster of it, then tabs that show it at work, with its tokens and checks on the last tab, <em>Tokens &amp; specs</em>. An error keeps it off every document until it is fixed. <a href="/d/docs-design-systems">Dress your documents in a design system</a> explains it to the people who use one</td></tr>
         <tr><td><code>AGENTS.md</code></td><td>Instructions for agents, never the page. Any document, template or design system may carry one; <code>get_document</code> returns it first, and agents read and follow it before they change anything</td></tr>
         <tr><td><code>METHOD.md</code></td><td>A template's working method, for making that takes more than its instructions can hold, such as analysing a meeting's transcript. An agent reads it with <code>get_document</code> and <code>path</code>; a document made from the template gets no copy</td></tr>
         <tr><td>MCP <code>files</code></td><td><code>[{path, content, encoding?}]</code> beside <code>content</code>, up to 10 MB: stylesheets, scripts and SVG as text, pictures and fonts as base64</td></tr>
@@ -944,7 +945,7 @@ bikeshed update storage-migration proposal.md</code></pre>
     <li>Markdown is CommonMark with tables, strikethrough and task lists. Mermaid, math, footnotes and front matter show as typed.</li>
     <li>Scripts run only for a reader who chooses to run them, or for everyone once a deployment's superadmin who owns the document trusts it. Opened at its own file address, or embedded in another site, a page never runs its scripts. Each version published through the CLI or MCP sandboxes it again. Images, stylesheets and fonts from other sites load either way.</li>
     <li><strong>Posts, ads and screens are artboards.</strong> An element marked <code>data-artboard="1080x1350"</code>, in CSS pixels, with a <code>data-title</code>, is drawn at that exact size. Two or more page in the viewer like slides, and ⋮ → Download images gives each as a PNG of its size, or twice it, several as one zip.</li>
-    <li><strong>What every account starts with</strong> is in the Built in folders of Templates and Design systems. Signed out, <a href="/templates">/templates</a> and <a href="/designs">/designs</a> show them as galleries, and <code>/templates.md</code> lists them as Markdown for an agent not yet connected.</li>
+    <li><strong>What every account starts with</strong> is in the Built in folders of Templates and Design systems. Signed out, <a href="/templates">/templates</a> and <a href="/designs">/designs</a> show them as galleries, and <code>/templates.md</code> lists them as Markdown for an agent not yet connected. <a href="/d/docs-templates">Start from a template</a> explains templates to the people who use them.</li>
     <li><strong>Embed one in another site's page</strong> with an iframe of <code>/embed/&lt;id&gt;</code>, the latest version, or <code>/embed/&lt;id&gt;/&lt;version&gt;</code>, one version. It takes a public document, or an unlisted one with <code>?k=</code>, counts its readers as the viewer does, and opens its links in a new tab. <a href="/d/docs-embed">Put a Bikeshed document on your web page</a> has the snippet.</li>
     <li>Choose the address with <code>--id</code>, or <code>id</code> in <code>publish_document</code>: lowercase letters, digits and hyphens, up to 60 characters. A taken id gets a few random characters added, so hand back the <code>url</code> the result returns, never one built from the id you asked for.</li>
   </ul>
