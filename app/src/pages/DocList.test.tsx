@@ -1541,7 +1541,7 @@ describe("Built in, the platform folders (SPEC §26)", () => {
     expect(screen.getByRole("navigation", { name: "Folder path" }).textContent).toBe("Templates/Built in/Career");
     expect(card("CV").querySelector(".doc-card-thumb img")?.getAttribute("src")).toBe(`/thumb/template-cv/v2/${KEY}/cover.jpg`);
     expect(within(card("CV")).getByText("Built in")).toBeTruthy();
-    expect(menuOf(card("CV")).map((m) => m.textContent)).toEqual(["Use this template", "Open", "Send to your agent", "Fork"]);
+    expect(menuOf(card("CV")).map((m) => m.textContent)).toEqual(["Use this template", "Open", "Send to your agent", "Send to another agent…", "Fork"]);
     // A fork is the forker's, at its space's root: never filed into what they do not keep.
     fireEvent.click(screen.getByRole("menuitem", { name: "Fork" }));
     const copying = screen.getByRole("dialog", { name: "Copy “CV”" });

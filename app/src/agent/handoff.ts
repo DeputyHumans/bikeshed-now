@@ -44,6 +44,9 @@ export interface HandoffItem {
 
 const NOUN: Record<Kind, string> = { document: "document", template: "template", design: "design system" };
 
+/** What the lines below follow, in every hand-off. */
+export const CONNECT_HEADING = "To connect to Bikeshed:";
+
 /** How an agent gets connected, in the words the landing's instructions use. */
 export function connectLines(origin: string): string[] {
   return [
@@ -117,7 +120,7 @@ export function agentHandoff({
     "",
     ...whatToDo(origin, item, role),
     "",
-    "To connect to Bikeshed:",
+    CONNECT_HEADING,
     ...connectLines(origin),
     "",
     AGENTS_RULE,
@@ -136,7 +139,7 @@ export function designAwareHandoff({ origin, item }: { origin: string; item: Han
     `${item.linkKey ? `A link key opened it: pass k: "${item.linkKey}" on every call. ` : ""}Follow the bs-design skill's "Make the page design-aware": link _design/design.css and style the page only through the design's custom properties. Keep every word, section and id as it is.`,
     `Publish it as a new version with update_document${against}, then ask me which design it should wear.`,
     "",
-    "To connect to Bikeshed:",
+    CONNECT_HEADING,
     ...connectLines(origin),
     "",
     AGENTS_RULE,
@@ -149,7 +152,7 @@ export function templateFromHandoff({ origin, item }: { origin: string; item: Ha
     `Make a general template from the Bikeshed document "${item.title}", at ${linkTo(origin, item)} (id ${item.id}${item.version ? `, version ${item.version}` : ""}).`,
     "Use the bs-design skill's template-from-a-document workflow, customised: replace every real person, figure, address and quote with realistic made-up content, make the page design-aware, write its AGENTS.md and description, then publish it as a template and ask me who should see it.",
     "",
-    "To connect to Bikeshed:",
+    CONNECT_HEADING,
     ...connectLines(origin),
     "",
     AGENTS_RULE,
@@ -165,7 +168,7 @@ export function makeFromTemplateHandoff({ origin, item }: { origin: string; item
     `Make me a document from the Bikeshed template "${item.title}", at ${linkTo(origin, item)} (id ${item.id}).`,
     `Read it with get_document and follow its instructions for agents: ask me what they say to ask first, never invent a figure, name or quote, then publish it with publish_document and template: "${item.id}", and give me the link.`,
     "",
-    "To connect to Bikeshed:",
+    CONNECT_HEADING,
     ...connectLines(origin),
     "",
     AGENTS_RULE,
@@ -178,7 +181,7 @@ export function wearDesignHandoff({ origin, item }: { origin: string; item: Pick
     `Dress my Bikeshed documents in the design system "${item.title}", at ${linkTo(origin, item)} (id ${item.id}).`,
     `For a new document, publish it with publish_document and design: "${item.id}"; for one I already have, restyle it with update_document and design: "${item.id}". Tell me which documents you changed, with their links.`,
     "",
-    "To connect to Bikeshed:",
+    CONNECT_HEADING,
     ...connectLines(origin),
     "",
     AGENTS_RULE,

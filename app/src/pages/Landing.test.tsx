@@ -15,6 +15,8 @@ import { Landing, agentInstructions } from "./Landing";
 import { coverUrl } from "../thumbs";
 import type { AuthGate } from "../auth";
 import appPackage from "../../package.json";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 /**
  * The gate is the subject, so it is the thing driven directly. `vi.hoisted` is
@@ -348,7 +350,7 @@ describe("the agent instructions", () => {
     expect(link.getAttribute("href")).toBe("/llms.txt");
   });
 
-  it("copies instructions that name the guide and both formats", () => {
+  it("copies instructions that name the guide and both formats", async () => {
     const writeText = vi.fn();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -369,7 +371,7 @@ describe("the agent instructions", () => {
     // installing the skills, and not publishing somewhere else instead.
     expect(copied).toContain("install the skills");
     expect(copied).toContain("built-in artifact tool");
-    expect(screen.getByText("Instructions copied")).toBeDefined();
+    expect(await screen.findByText("Instructions copied")).toBeDefined();
   });
 
   it("copies the address alone from the glyph, not the whole instructions", () => {

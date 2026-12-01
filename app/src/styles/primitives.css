@@ -61,6 +61,19 @@
 
 .btn-sm { min-height: 30px; padding: 0 var(--s-2); font-size: var(--fs-caption); }
 
+/* A hand-off button and the caret that chooses its agent, joined into one
+   control (SPEC §26, ADR 0050). The menu the caret opens sits after them. */
+.split-btn { display: inline-flex; align-items: stretch; }
+.split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-btn > .split-btn-caret {
+  margin-left: -1px;
+  padding: 0 var(--s-1);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.split-btn > .btn-primary.split-btn-caret { border-left-color: rgba(255, 255, 255, 0.35); }
+.split-btn > .btn-quiet.split-btn-caret { margin-left: 0; }
+
 /* An icon button reads as a BUTTON at rest, not only on hover.
    With a transparent border and a muted glyph there was nothing to indicate a
    control until the pointer found it — and nothing at all on a touch screen,

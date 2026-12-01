@@ -8,6 +8,8 @@ import { phoneActions, ViewerToolbar } from "./ViewerToolbar";
 import { ToastProvider } from "./Toast";
 import { offersRename } from "../roles";
 import type { MenuEntry } from "./Menu";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 const auth = vi.hoisted(() => ({ user: { uid: "u" }, emailLower: "someone@example.com", gate: "ready", signOut: async () => {} }));
 vi.mock("../auth", () => ({ useAuth: () => auth }));
@@ -255,17 +257,25 @@ describe("a template's page, and Send to your agent (SPEC §26)", () => {
     expect(screen.getByRole("button", { name: "Fork" })).toBeTruthy();
   });
 
-  test("Send to your agent is a button beside the menu, and on a phone an entry in it", () => {
-    const onSend = vi.fn();
-    const { unmount } = renderToolbar({ onSendToAgent: onSend });
+  test("Send to your agent is a button beside the menu with a caret that chooses the agent, and in a condensed bar two entries in the menu", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const text = vi.fn(() => "the hand-off");
+    const { unmount } = renderToolbar({ handoff: { text } });
     const send = screen.getByRole("button", { name: "Send to your agent" });
     // An icon at every width, its name and tooltip kept: its label took the
     // room the people present need, and folded two readers of a deck at
     // 1280px into "+2".
     expect(send.querySelector(".btn-label")).toBeNull();
+    expect(send.textContent).toBe("");
     expect(send.getAttribute("title")).toBe("Send to your agent: copy what your agent needs to work on this");
     fireEvent.click(send);
-    expect(onSend).toHaveBeenCalledOnce();
+    expect(writeText).toHaveBeenCalledWith("the hand-off");
+    expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
+    // The caret beside it offers every agent, Copy prompt ticked.
+    fireEvent.click(screen.getByRole("button", { name: "Choose your agent" }));
+    expect(screen.getByRole("menuitemradio", { name: "Copy prompt" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: "Claude Code, in a terminal" }).getAttribute("aria-checked")).toBe("false");
     unmount();
 
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -275,11 +285,15 @@ describe("a template's page, and Send to your agent (SPEC §26)", () => {
       removeEventListener: () => {},
     }));
     try {
-      renderToolbar({ onSendToAgent: onSend, singleColumn: true });
+      renderToolbar({ handoff: { text }, singleColumn: true });
       expect(screen.queryByRole("button", { name: "Send to your agent" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "More actions" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Send to your agent" }));
-      expect(onSend).toHaveBeenCalledTimes(2);
+      expect(writeText).toHaveBeenCalledTimes(2);
+      // The other entry opens the caret's choices as a dialog.
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Send to another agent…" }));
+      expect(within(screen.getByRole("dialog", { name: "Send to another agent" })).getByRole("button", { name: "Copy prompt" })).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }

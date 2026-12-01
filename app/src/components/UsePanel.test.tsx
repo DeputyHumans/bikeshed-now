@@ -17,6 +17,8 @@ vi.mock("../firestore", () => ({
 import { getVersion } from "../firestore";
 import { UsePanel } from "./UsePanel";
 import { ToastProvider } from "./Toast";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 const ME = "me@example.com";
 const folder = (overrides: Partial<FolderMeta>): FolderMeta =>

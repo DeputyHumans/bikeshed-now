@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // View choices are the account's, copied into this browser so a page draws right at once, taken by a tab once, and never break a page when storage is blocked (SPEC §13, ADR 0041).
 
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup as cleanupHooks, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserRecord } from "../types";
 
@@ -27,7 +27,8 @@ vi.mock("../firestore", () => ({
   saveUserProfile: (uid: string, email: string, fields: Partial<UserRecord>) => state.save(uid, email, fields),
 }));
 
-import { LEGACY_KEYS, accountFields, cacheKey, choicesOf, forgetViewChoices, isLayout, useViewChoice } from "./prefs";
+import { LEGACY_KEYS, SIGNED_OUT_KEYS, accountFields, cacheKey, choicesOf, forgetViewChoices, isLayout, useViewChoice } from "./prefs";
+import { isAgentChoice } from "../agent/targets";
 
 const copy = (uid = "u-me") => JSON.parse(window.localStorage.getItem(cacheKey(uid)) ?? "null");
 const answer = (record: Partial<UserRecord> | null) => act(() => state.onData!(record));
@@ -210,3 +211,66 @@ describe("where nothing can be kept", () => {
     expect(window.localStorage.length).toBe(0);
   });
 });
+
+describe("the agent a hand-off opens (SPEC §26, ADR 0050)", () => {
+  const agent = () => renderHook(() => useViewChoice("agent", "copy", isAgentChoice));
+  const signedOut = () => (state.auth = { user: null, emailLower: "", gate: "signed_out" });
+  const signedIn = () => (state.auth = { user: { uid: "u-me" }, emailLower: "me@example.com", gate: "ready" });
+
+  it("lives on the account's view, beside the other choices", () => {
+    expect(choicesOf({ view: { agent: "codex" } })).toEqual({ agent: "codex" });
+    expect(accountFields({ agent: "codex" })).toEqual({ view: { agent: "codex" } });
+    expect(accountFields({ agent: "codex", sort: "name" })).toEqual({ view: { agent: "codex", sort: "name" } });
+  });
+
+  it("signed out, is kept in this browser, so the next page still has it, and reaches no account", async () => {
+    signedOut();
+    const { result } = agent();
+    expect(result.current[0]).toBe("copy");
+    await act(async () => {
+      await result.current[1]("cursor");
+    });
+    expect(result.current[0]).toBe("cursor");
+    expect(window.localStorage.getItem(SIGNED_OUT_KEYS.agent!)).toBe(JSON.stringify("cursor"));
+    // A new page in the same browser.
+    forgetViewChoices();
+    expect(agent().result.current[0]).toBe("cursor");
+    expect(state.watched).toEqual([]);
+    expect(state.save).not.toHaveBeenCalled();
+  });
+
+  it("picked signed out, then signed in on the same page, stands at once and is written up to an account that has none", async () => {
+    signedOut();
+    const { result, rerender } = agent();
+    await act(async () => {
+      await result.current[1]("codex");
+    });
+    signedIn();
+    rerender();
+    expect(result.current[0]).toBe("codex");
+    answer({ view: { sort: "name" } });
+    expect(result.current[0]).toBe("codex");
+    expect(state.save).toHaveBeenCalledWith("u-me", "me@example.com", { view: { agent: "codex" } });
+  });
+
+  it("signed in, the account's own choice wins over this browser's signed-out one, and nothing is written", () => {
+    window.localStorage.setItem(SIGNED_OUT_KEYS.agent!, JSON.stringify("cursor"));
+    window.localStorage.setItem(cacheKey("u-me"), JSON.stringify({ sort: "name" }));
+    const { result } = agent();
+    answer({ view: { agent: "grok", sort: "name" } });
+    expect(result.current[0]).toBe("grok");
+    expect(state.save).not.toHaveBeenCalled();
+  });
+
+  it("reads one this version does not know as Copy prompt, signed in or out", () => {
+    const { result } = agent();
+    answer({ view: { agent: "zed" } });
+    expect(result.current[0]).toBe("copy");
+    cleanupHooks();
+    signedOut();
+    forgetViewChoices();
+    window.localStorage.setItem(SIGNED_OUT_KEYS.agent!, "not json");
+    expect(agent().result.current[0]).toBe("copy");
+  });
+});
+

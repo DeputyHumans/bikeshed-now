@@ -2,6 +2,7 @@
 // A popover menu with keyboard navigation.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
 
 /**
  * Anchored to its trigger and positioned at open time rather than tracked, so
@@ -16,6 +17,11 @@ export interface MenuItem {
   disabled?: boolean;
   /** A reason a disabled item is disabled. Shown as a tooltip. */
   reason?: string;
+  /**
+   * One of a set only one of which is chosen: a radio item, ticked when it is
+   * the one. Absent for an ordinary item.
+   */
+  checked?: boolean;
   onSelect?: () => void;
 }
 
@@ -199,7 +205,8 @@ export function Menu({
               <button
                 key={entry.id}
                 type="button"
-                role="menuitem"
+                role={entry.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={entry.checked}
                 className={entry.danger ? "menu-item menu-item-danger" : "menu-item"}
                 disabled={entry.disabled}
                 title={entry.disabled ? entry.reason : undefined}
@@ -210,6 +217,11 @@ export function Menu({
               >
                 {entry.icon}
                 {entry.label}
+                {entry.checked ? (
+                  <span className="menu-item-check">
+                    <Icon name="check" size={14} />
+                  </span>
+                ) : null}
               </button>
             );
           })}

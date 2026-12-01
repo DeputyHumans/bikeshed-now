@@ -8,6 +8,18 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **Send to your agent opens your agent.** Every button that hands something to an agent now has an arrow that chooses where it goes. *Copy prompt* copies it, as before. Or pick an app, and it opens with the prompt filled in for you to read and send:
+  - Claude, Claude Cowork, and Claude Code in the Claude app, in a terminal, in VS Code or on the web;
+  - Codex, Cursor and VS Code Agents;
+  - the GitHub Copilot app, Grok and Grok Bot.
+
+  The pick becomes the button everywhere: the toolbar, cards and their menus, the Use panel, the galleries, Design…, Make a template and the landing. It stays until you pick another, kept on your account, or in this browser when you're signed out. The prompt is copied as well, in case the app doesn't open. A prompt too long for an app's link, or one carrying a document's link key headed for a web address, is copied instead, and the toast says why. Phones and tablets keep the share sheet. VS Code, the Copilot app, Grok and Cursor show their own marks, where their makers' guidelines allow it (ADR 0050).
+- **Grok Bot gets a lean prompt.** Its link holds 1,000 characters, so its prompt leaves out the AGENTS.md rule and all of "To connect" but the guide. `get_document` still hands its agent the rule. This is the one exception to SPEC §26's rule.
+
 ## 0.45.2 — 2026-12-01
 
 ### Fixed

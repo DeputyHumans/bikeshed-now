@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { templateFromHandoff } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import { AgentButton } from "../agent/AgentButton";
 import { copyAsTemplate } from "../templates";
 import { FolderPicker } from "./FolderPicker";
 import { Modal } from "./Modal";
@@ -24,7 +24,6 @@ export function MakeTemplateDialog({
 }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const send = useSendToAgent();
   const [folderId, setFolderId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,21 +65,17 @@ export function MakeTemplateDialog({
         <p className="field-hint">
           It replaces the real people, figures and addresses with made-up ones, and asks you who should see it.
         </p>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            send(
+        <AgentButton
+          handoff={{
+            text: () =>
               templateFromHandoff({
                 origin: window.location.origin,
                 item: { id: doc.id, address: doc.address, title: doc.title, kind: "document", version: doc.version, linkKey: doc.linkKey },
               }),
-            );
-            onClose();
+            keyed: Boolean(doc.linkKey),
           }}
-        >
-          Send to your agent
-        </button>
+          onSent={onClose}
+        />
       </section>
     </Modal>
   );

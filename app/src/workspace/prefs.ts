@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The view choices an account keeps, and this browser's copy of them: the workspace's sort, layouts and filters, the explorer's open or closed and width (SPEC §13, ADR 0041).
+// The view choices an account keeps, and this browser's copy of them: the workspace's sort, layouts and filters, the explorer's open or closed and width, and the agent a hand-off opens (SPEC §13, §26, ADR 0041, 0050).
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useAuth } from "../auth";
@@ -23,7 +23,8 @@ export type ViewChoice =
   | "layout.shared"
   | "recentFilters"
   | "explorerOpen"
-  | "explorerWidth";
+  | "explorerWidth"
+  | "agent";
 
 export const VIEW_CHOICES: readonly ViewChoice[] = [
   "sort",
@@ -33,6 +34,7 @@ export const VIEW_CHOICES: readonly ViewChoice[] = [
   "recentFilters",
   "explorerOpen",
   "explorerWidth",
+  "agent",
 ];
 
 export type Layout = "grid" | "list";
@@ -53,6 +55,17 @@ export const LEGACY_KEYS: Partial<Record<ViewChoice, string>> = {
   "layout.recent": "bshd-workspace-layout-recent",
   "layout.shared": "bshd-workspace-layout-shared",
   recentFilters: "bshd-workspace-recent-filters",
+};
+
+/**
+ * The choices a signed-out visitor keeps in this browser, where each one is
+ * kept. Only the agent a hand-off opens: the public galleries and the landing
+ * hand off too, and a choice that went at every reload would be no choice
+ * (ADR 0050). It is the visitor's own, and tracks nothing. Signed in, the
+ * account takes it when it has none of its own.
+ */
+export const SIGNED_OUT_KEYS: Partial<Record<ViewChoice, string>> = {
+  agent: "bshd-agent",
 };
 
 type Values = Partial<Record<ViewChoice, unknown>>;
@@ -87,17 +100,28 @@ function removeStored(key: string): void {
   }
 }
 
-/** This browser's copy for `uid`, or, before it had one, the choices it kept for everybody. */
+/**
+ * This browser's copy for `uid`, or, before it had one, the choices it kept for
+ * everybody; and where neither has one, what it kept signed out, so a choice
+ * made before signing in stands, and reaches an account that has none.
+ */
 function copyFor(uid: string): Values {
   const own = readStored(cacheKey(uid));
-  if (own && typeof own === "object" && !Array.isArray(own)) return { ...(own as Values) };
-  const legacy: Values = {};
-  for (const choice of VIEW_CHOICES) {
-    const key = LEGACY_KEYS[choice];
-    const value = key ? readStored(key) : undefined;
-    if (value !== undefined) legacy[choice] = value;
+  const values: Values = {};
+  if (own && typeof own === "object" && !Array.isArray(own)) Object.assign(values, own as Values);
+  else {
+    for (const choice of VIEW_CHOICES) {
+      const key = LEGACY_KEYS[choice];
+      const value = key ? readStored(key) : undefined;
+      if (value !== undefined) values[choice] = value;
+    }
   }
-  return legacy;
+  for (const [choice, key] of Object.entries(SIGNED_OUT_KEYS) as [ViewChoice, string][]) {
+    if (values[choice] !== undefined) continue;
+    const value = readStored(key);
+    if (value !== undefined) values[choice] = value;
+  }
+  return values;
 }
 
 /** Each choice the account holds. Values are checked where they are used, so one an older or newer client wrote never breaks a page. */
@@ -111,6 +135,7 @@ export function choicesOf(record: Partial<UserRecord> | null): Values {
     recentFilters: view.recentFilters,
     explorerOpen: record?.explorerOpen,
     explorerWidth: view.explorerWidth,
+    agent: view.agent,
   };
   for (const choice of VIEW_CHOICES) if (values[choice] === undefined) delete values[choice];
   return values;
@@ -150,8 +175,18 @@ interface Tab {
 }
 
 let tab: Tab | null = null;
-/** Signed out: nothing is kept anywhere, and a choice lasts as long as the page. */
+/**
+ * Signed out: a choice lasts as long as the page, and nothing is kept, but
+ * for those `SIGNED_OUT_KEYS` keeps in this browser, read the first time each
+ * is asked for.
+ */
 let anonymous: Values = {};
+
+function signedOut(choice: ViewChoice): unknown {
+  const key = SIGNED_OUT_KEYS[choice];
+  if (key && !(choice in anonymous)) anonymous = { ...anonymous, [choice]: readStored(key) };
+  return anonymous[choice];
+}
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -258,11 +293,13 @@ export function useViewChoice<T>(
   useEffect(() => {
     if (t) listen(t);
   }, [t]);
-  const value = useSyncExternalStore(subscribe, () => (t ? t.values[choice] : anonymous[choice]));
+  const value = useSyncExternalStore(subscribe, () => (t ? t.values[choice] : signedOut(choice)));
   const set = useCallback(
     (next: T): Promise<boolean> => {
       if (t) return choose(t, choice, next);
       anonymous = { ...anonymous, [choice]: next };
+      const key = SIGNED_OUT_KEYS[choice];
+      if (key) writeStored(key, next);
       notify();
       return Promise.resolve(true);
     },

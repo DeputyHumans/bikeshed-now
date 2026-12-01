@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PublicGallery, templateShape } from "./PublicGallery";
 import { ToastProvider } from "../components/Toast";
 import { NO_CATALOGUE, type Catalogue, type CatalogueItem } from "../templates";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 const item = (id: string, title: string, folderId: string, folder: string, extra: Partial<CatalogueItem> = {}): CatalogueItem => ({
   id,

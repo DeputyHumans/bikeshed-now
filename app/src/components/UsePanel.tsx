@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import { agentHandoff, type HandoffRole } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import { AgentButton } from "../agent/AgentButton";
 import { previewDesign } from "../designs";
 import { getDoc, getPublicDoc, getVersion } from "../firestore";
 import {
@@ -127,7 +127,6 @@ export function UsePanel({
 }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const send = useSendToAgent();
   const { emailLower } = useAuth();
   const me = emailLower ?? "";
   // Folders made from Put in, named and placed here until the folder list holds them.
@@ -227,21 +226,18 @@ export function UsePanel({
             </button>
           ) : null}
           <span className="spacer" />
-          <button
-            type="button"
+          <AgentButton
             className="btn btn-quiet"
-            onClick={() =>
-              send(
+            handoff={{
+              text: () =>
                 agentHandoff({
                   origin: window.location.origin,
                   item: { id: target.id, address: target.address, title: target.title, kind: "template", version: preview.head?.version, linkKey: target.linkKey },
                   role,
                 }),
-              )
-            }
-          >
-            Send to your agent
-          </button>
+              keyed: Boolean(target.linkKey),
+            }}
+          />
         </>
       }
     >

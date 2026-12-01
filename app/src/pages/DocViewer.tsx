@@ -96,7 +96,7 @@ import { NotHere } from "../components/NotHere";
 import { useToast } from "../components/Toast";
 import { visibilityStateOf } from "../visibility";
 import { agentHandoff, handoffRole } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
 import { useFirstPublishNotice } from "../viewer/firstPublish";
@@ -319,17 +319,17 @@ export function DocViewer({
   // A built-in's reader who is no member is led to its Built in folder.
   const listedIn = !doc.meta && trail.folderId && platform.folders.some((f) => f.folderId === trail.folderId) ? trail.folderId : null;
   useClaimHome(homeFrom(doc.meta, folders, signedIn ? emailLower : null, listedIn));
-  const send = useSendToAgent();
-  const sendToAgent = useCallback(
-    () =>
-      send(
+  const handoff = useMemo<Handoff>(
+    () => ({
+      text: () =>
         agentHandoff({
           origin: window.location.origin,
           item: { id: docId, address, title: doc.title, kind, version: unpublished ? null : doc.currentVersion, linkKey },
           role: signedIn ? handoffRole(doc.meta, emailLower) : "reader",
         }),
-      ),
-    [send, docId, address, doc.title, doc.meta, kind, unpublished, doc.currentVersion, linkKey, signedIn, emailLower],
+      keyed: Boolean(linkKey),
+    }),
+    [docId, address, doc.title, doc.meta, kind, unpublished, doc.currentVersion, linkKey, signedIn, emailLower],
   );
   // Use goes through sign-up when signed out, and comes back to the panel, as Fork does.
   const useThisTemplate = useCallback(() => {
@@ -1538,7 +1538,7 @@ export function DocViewer({
           onRename={mayRename ? () => setDialog("rename") : undefined}
           onUseTemplate={isTemplate ? useThisTemplate : undefined}
           onUseDesign={offersUseDesign({ kind, signedIn }) ? useThisDesign : undefined}
-          onSendToAgent={sendToAgent}
+          handoff={handoff}
           forking={forking}
           forked={forked}
           // The count is the owner's to be shown here; a member still sees it

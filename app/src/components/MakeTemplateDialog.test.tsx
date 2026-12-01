@@ -9,6 +9,8 @@ import { MakeTemplateDialog } from "./MakeTemplateDialog";
 import { ToastProvider } from "./Toast";
 import { AGENTS_RULE } from "../agent/rule";
 import type { FolderMeta } from "../types";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 const FOLDERS = [
   { folderId: "plans", name: "Plans", parentId: null, ancestors: [], depth: 0, members: [] },

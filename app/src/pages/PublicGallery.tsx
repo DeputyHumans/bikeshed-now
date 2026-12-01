@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { makeFromTemplateHandoff, wearDesignHandoff } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import { AgentButton } from "../agent/AgentButton";
 import { Icon } from "../components/Icon";
 import { CardSkeletons } from "../components/Spinner";
 import { useToast } from "../components/Toast";
@@ -67,17 +67,19 @@ export function Swatch({ item }: { item: CatalogueItem }) {
 }
 
 function GalleryCard({ kind, item }: { kind: Kind; item: CatalogueItem }) {
-  const send = useSendToAgent();
   const toast = useToast();
   const navigate = useNavigate();
   const cover = coverUrl(item.id, item.thumb);
   const facets = item.facets;
   const tags = kind === "template" ? [templateShape(item), ...(item.design ? [item.design.title] : [])] : facets ? [facets.ground === "dark" ? "Dark" : "Light", facets.energy[0].toUpperCase() + facets.energy.slice(1)] : [];
-  const use = () => {
-    const origin = window.location.origin;
-    send(kind === "template" ? makeFromTemplateHandoff({ origin, item }) : wearDesignHandoff({ origin, item }));
-    toast.show("To keep what your agent makes, sign up.", { label: "Sign up", onSelect: () => navigate(signUpFor(kind, item)) });
+  const handoff = {
+    text: () => {
+      const origin = window.location.origin;
+      return kind === "template" ? makeFromTemplateHandoff({ origin, item }) : wearDesignHandoff({ origin, item });
+    },
   };
+  const offerSignUp = () =>
+    toast.show("To keep what your agent makes, sign up.", { label: "Sign up", onSelect: () => navigate(signUpFor(kind, item)) });
   return (
     <article className="gallery-card" data-kind={kind}>
       <Link to={`/d/${item.id}`} className="gallery-card-visual" tabIndex={-1} aria-hidden="true">
@@ -101,10 +103,13 @@ function GalleryCard({ kind, item }: { kind: Kind; item: CatalogueItem }) {
           <Link className="btn btn-sm" to={`/d/${item.id}`}>
             Preview
           </Link>
-          <button type="button" className="btn btn-primary btn-sm" onClick={use} aria-label={`Use ${item.title} with your agent`}>
-            <Icon name="agent" size={15} />
-            Use with your agent
-          </button>
+          <AgentButton
+            className="btn btn-primary btn-sm"
+            handoff={handoff}
+            words={(name) => `Use with ${name ?? "your agent"}`}
+            ariaLabel={(name) => `Use ${item.title} with ${name ?? "your agent"}`}
+            onSent={offerSignUp}
+          />
         </div>
       </div>
     </article>

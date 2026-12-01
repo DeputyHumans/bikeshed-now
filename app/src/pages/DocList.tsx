@@ -84,7 +84,9 @@ import { isExpired } from "../expiry";
 import { useToast } from "../components/Toast";
 import { DEPLOYMENT_MARKING } from "../config";
 import { agentHandoff, handoffRole } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import { handoffEntries } from "../agent/AgentButton";
+import { AgentPicker } from "../agent/AgentPicker";
+import { useHandoff, type Handoff } from "../agent/send";
 import { TemplateGallery } from "../components/TemplateGallery";
 import { builtInFolders, usePlatform, withPlatform } from "../workspace/platform";
 import { UsePanel, type UseTarget } from "../components/UsePanel";
@@ -320,7 +322,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const toast = useToast();
   const { user, emailLower } = useAuth();
   const singleColumn = useIsSingleColumn();
-  const send = useSendToAgent();
+  const agent = useHandoff();
+  // "Send to another agent…" from a card's menu, for that card's hand-off (ADR 0050).
+  const [agentFor, setAgentFor] = useState<Handoff | null>(null);
   const [query, setQuery] = useSearchParams();
   // Built in, both spaces at once, for every page: the rail lists it on all
   // of them (SPEC §26). Asked again on each visit to a Templates or Design
@@ -738,6 +742,17 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   /** What only those who keep a built-in item or folder may do, left off for everybody else (SPEC §26). */
   const KEEPERS_ONLY = new Set(["share", "rename", "move", "upload-version", "design", "sep", "trash"]);
 
+  // What a card's "Send to your agent" hands over. A card is reached by its
+  // listing, never by a link key, so none is in it.
+  const handoffOf = (doc: DocMeta): Handoff => ({
+    text: () =>
+      agentHandoff({
+        origin: window.location.origin,
+        item: { id: doc.docId, address: addressOf(doc), title: doc.title, kind: kindOf(doc), version: doc.currentVersion },
+        role: handoffRole(doc, me),
+      }),
+  });
+
   const docMenu = (doc: DocMeta): MenuEntry[] => {
     const isOwner = doc.ownerEmail === emailLower;
     const owns = manages(doc, doc.folderId);
@@ -749,18 +764,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, address: addressOf(doc), title: doc.title, mine: isOwner }) }]
         : []),
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
-      {
-        id: "send",
-        label: "Send to your agent",
-        onSelect: () =>
-          send(
-            agentHandoff({
-              origin: window.location.origin,
-              item: { id: doc.docId, address: addressOf(doc), title: doc.title, kind, version: doc.currentVersion },
-              role: handoffRole(doc, me),
-            }),
-          ),
-      },
+      ...handoffEntries(agent, handoffOf(doc), { onPickAnother: () => setAgentFor(handoffOf(doc)) }),
       {
         id: "share",
         label: "Share…",
@@ -1289,6 +1293,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         />
       ) : null}
 
+      {agentFor ? <AgentPicker controls={agent} handoff={agentFor} onClose={() => setAgentFor(null)} /> : null}
       {renamingDoc ? (
         <RenameDialog
           docId={renamingDoc.docId}

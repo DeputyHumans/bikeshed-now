@@ -82,6 +82,30 @@ describe("Menu", () => {
     host.remove();
   });
 
+  it("marks the one chosen of a set as a ticked radio item, and leaves an ordinary item an ordinary one (ADR 0050)", () => {
+    const { getByRole, container } = render(
+      <Menu
+        label="Send with"
+        entries={[
+          { id: "a", label: "Copy prompt", checked: false },
+          { id: "b", label: "Codex", checked: true },
+          { id: "c", label: "Open" },
+        ]}
+        trigger={(p) => (
+          <button type="button" {...p}>
+            Choose
+          </button>
+        )}
+      />,
+    );
+    fireEvent.click(getByRole("button", { name: "Choose" }));
+    expect(getByRole("menuitemradio", { name: "Copy prompt" }).getAttribute("aria-checked")).toBe("false");
+    expect(getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-checked")).toBe("true");
+    expect(getByRole("menuitem", { name: "Open" }).hasAttribute("aria-checked")).toBe(false);
+    expect(container.querySelectorAll(".menu-item-check")).toHaveLength(1);
+    expect(getByRole("menuitemradio", { name: "Codex" }).querySelector(".menu-item-check")).not.toBeNull();
+  });
+
   it("closes on a tap outside it that lands on its backdrop, as a tap on the document must", () => {
     const root = document.documentElement;
     vi.spyOn(root, "clientWidth", "get").mockReturnValue(402);

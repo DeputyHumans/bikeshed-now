@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The viewer's action row (SPEC §7).
 
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Wordmark } from "../brand/Wordmark";
 import { expiringSoon, isExpired } from "../expiry";
@@ -15,6 +16,9 @@ import { Icon, type IconName } from "./Icon";
 import { MoreMenu } from "./MoreMenu";
 import { PresenceBar } from "./PresenceBar";
 import { useToast } from "./Toast";
+import { AgentButton, handoffEntries } from "../agent/AgentButton";
+import { AgentPicker } from "../agent/AgentPicker";
+import { useHandoff, type Handoff } from "../agent/send";
 import type { MenuEntry } from "./Menu";
 import type { Lineage } from "../forks";
 import type { Peer } from "../presence";
@@ -182,14 +186,17 @@ export function ViewerToolbar({
   pane,
   onPane,
   singleColumn,
-  onSendToAgent,
+  handoff,
   onUseTemplate,
   onUseDesign,
   forkLabel = "Fork",
   onRename,
 }: {
-  /** "Send to your agent", for every reader: a button here, a menu entry on a phone (SPEC §26). */
-  onSendToAgent?: () => void;
+  /**
+   * "Send to your agent", for every reader: a button with a caret that chooses
+   * the agent, and in a condensed bar two entries in the menu (SPEC §26, ADR 0050).
+   */
+  handoff?: Handoff;
   /** On a template's page: its chip, and Use as the labelled primary action. */
   onUseTemplate?: () => void;
   /** On a design system's page, for every reader: Use this design system as the labelled primary action, where Use this template is on a template's (SPEC §25). */
@@ -264,6 +271,8 @@ export function ViewerToolbar({
   const wide = useMediaQuery("(min-width: 601px)");
   const navigate = useNavigate();
   const toast = useToast();
+  const agent = useHandoff();
+  const [choosingAgent, setChoosingAgent] = useState(false);
   const slots = wide ? 6 : roomy ? 4 : 3;
   const { row, menu } = phoneActions({
     slots,
@@ -319,15 +328,20 @@ export function ViewerToolbar({
       <span className="btn-label">Use this design system</span>
     </button>
   ) : null;
-  const sendAction = onSendToAgent ? (
-    <Action
-      icon="agent"
-      label="Send to your agent"
+  // An icon at every width, its name and tooltip kept: its label took the room
+  // the people present need.
+  const sendAction = handoff ? (
+    <AgentButton
+      handoff={handoff}
+      className="btn btn-sm"
       iconOnly
-      title="Send to your agent: copy what your agent needs to work on this"
-      onClick={onSendToAgent}
+      title={(app, label) =>
+        app ? `${label}: open ${app.label} with what it needs to work on this` : `${label}: copy what your agent needs to work on this`
+      }
     />
   ) : null;
+  const agentPicker =
+    handoff && choosingAgent ? <AgentPicker controls={agent} handoff={handoff} onClose={() => setChoosingAgent(false)} /> : null;
   const templateChip = onUseTemplate ? (
     <span className="chip kind-chip" title="A template: use it to make a document of your own">
       <Icon name="template" size={12} />
@@ -381,7 +395,7 @@ export function ViewerToolbar({
         : []),
       ...menu.flatMap((action) => onMenu[action] ?? []),
       ...(hasSlides ? [{ id: "m-all-slides", label: "All slides", onSelect: onOverview }] : []),
-      ...(onSendToAgent ? [{ id: "m-send", label: "Send to your agent", onSelect: onSendToAgent }] : []),
+      ...(handoff ? handoffEntries(agent, handoff, { id: "m-send", onPickAnother: () => setChoosingAgent(true) }) : []),
       ...(onOpenForks && forked && !more.some((entry) => entry.id === "forks")
         ? [{
             id: "m-forks",
@@ -432,6 +446,7 @@ export function ViewerToolbar({
           ))}
           <MoreMenu entries={entries} />
         </div>
+        {agentPicker}
       </div>
     );
   }

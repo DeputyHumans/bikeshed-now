@@ -3,6 +3,7 @@
 
 import { Link, useNavigate } from "react-router-dom";
 
+import { AgentButton } from "../agent/AgentButton";
 import { AGENTS_RULE } from "../agent/rule";
 import { Icon } from "../components/Icon";
 import { TemplateCard, useCatalogue } from "../components/TemplateGallery";
@@ -143,9 +144,8 @@ export function designPicks(builtIn: readonly CatalogueItem[]): CatalogueItem[] 
   return out;
 }
 
-function AgentCard({ origin, copyForAgent, copyGuideUrl }: {
+function AgentCard({ origin, copyGuideUrl }: {
   origin: string;
-  copyForAgent: () => void;
   copyGuideUrl: () => void;
 }) {
   return (
@@ -161,9 +161,12 @@ function AgentCard({ origin, copyForAgent, copyGuideUrl }: {
             <Icon name="copy" title="Copy the address" />
           </button>
         </span>
-        <button type="button" className="btn landing-copy" onClick={copyForAgent}>
-          Copy instructions
-        </button>
+        {/* Copies, or opens the agent the visitor chose with them (ADR 0050). */}
+        <AgentButton
+          className="btn landing-copy"
+          handoff={{ text: () => agentInstructions(origin), copied: "Instructions copied" }}
+          words={(name) => (name ? `Open in ${name}` : "Copy instructions")}
+        />
       </p>
       <p className="landing-body landing-manual">
         You can also upload HTML, Markdown, or a ZIP bundle yourself after signing in.
@@ -177,20 +180,13 @@ export function Landing() {
   const singleColumn = useIsSingleColumn();
   const origin = typeof window === "undefined" ? "" : window.location.origin;
 
-  function copyForAgent() {
-    // Same shape as every other copy in the app: the optional call is what
-    // makes it safe where the clipboard API is absent.
-    void navigator.clipboard?.writeText(agentInstructions(origin));
-    toast.show("Instructions copied");
-  }
-
   /** The address alone, for somebody who would rather hand over just that. */
   function copyGuideUrl() {
     void navigator.clipboard?.writeText(`${origin}/llms.txt`);
     toast.show("Address copied");
   }
 
-  const agentCard = <AgentCard origin={origin} copyForAgent={copyForAgent} copyGuideUrl={copyGuideUrl} />;
+  const agentCard = <AgentCard origin={origin} copyGuideUrl={copyGuideUrl} />;
 
   return (
     <div className="landing">

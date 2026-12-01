@@ -366,6 +366,8 @@ export interface AccountView {
   layout?: { folders?: string; recent?: string; shared?: string };
   recentFilters?: { opened?: boolean; shared?: boolean; unread?: boolean };
   explorerWidth?: number;
+  /** The agent a hand-off opens, an id from `agent/targets.ts` (ADR 0050). */
+  agent?: string;
 }
 
 /**

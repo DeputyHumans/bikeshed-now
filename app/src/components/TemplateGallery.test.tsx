@@ -9,6 +9,8 @@ import { TemplateGallery } from "./TemplateGallery";
 import { ToastProvider } from "./Toast";
 import { AGENTS_RULE } from "../agent/rule";
 import { NO_CATALOGUE, type CatalogueItem } from "../templates";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 const item = (id: string, title: string, folder: string | null, extra: Partial<CatalogueItem> = {}): CatalogueItem => ({
   id,

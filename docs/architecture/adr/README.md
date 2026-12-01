@@ -56,6 +56,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0047](0047-artboards-download-as-images.md) | Artboards download as images | Accepted |
 | [0048](0048-a-documents-address-can-change-its-id-cannot.md) | A document's address can change; its id cannot | Accepted |
 | [0049](0049-a-templates-two-parts-are-tagged.md) | A template's two parts are tagged | Accepted |
+| [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted |
 
 ## Format
 

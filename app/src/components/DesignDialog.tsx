@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { designAwareHandoff } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import { AgentButton } from "../agent/AgentButton";
 import { previewDesign, refusalWords, restyle, swapDesignStylesheet, type VersionResult } from "../designs";
 import { catalogueItems, detailsDesignLine, type Binding, type DesignRef } from "../templates";
 import { THUMB_STAGE } from "../thumbs";
@@ -142,7 +142,6 @@ export function DesignDialog({
   onShowReview?: () => void;
 }) {
   const toast = useToast();
-  const send = useSendToAgent();
   const selfStyled = format === "html" && !wearsDesign;
   const choosing = !selfStyled && !unpublished;
   const catalogue = useCatalogue(choosing ? "designs" : null);
@@ -270,16 +269,15 @@ export function DesignDialog({
           <div className="design-self-styled">
             <p>This page sets its own styles.</p>
             <p className="field-hint">A design can dress it once the page is styled only through a design's custom properties. Your agent can do that and keep every word.</p>
-            <button
-              type="button"
+            <AgentButton
               className="btn btn-primary"
-              onClick={() => {
-                send(designAwareHandoff({ origin: window.location.origin, item: { id: docId, address, title, kind, version: baseVersion, linkKey } }));
-                onClose();
+              handoff={{
+                text: () => designAwareHandoff({ origin: window.location.origin, item: { id: docId, address, title, kind, version: baseVersion, linkKey } }),
+                keyed: Boolean(linkKey),
               }}
-            >
-              Have your agent make it design-aware
-            </button>
+              words={(name) => `Have ${name ?? "your agent"} make it design-aware`}
+              onSent={onClose}
+            />
           </div>
         ) : (
           <p className="field-hint">You can change its design once it's published.</p>

@@ -91,6 +91,26 @@
 .menu-item:hover:not(:disabled) { background: var(--color-surface); }
 .menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
 .menu-item-danger { color: var(--color-danger); }
+/* The one of a set that is chosen, ticked at the end of its line (ADR 0050). */
+.menu-item-check { display: inline-flex; margin-left: auto; padding-left: var(--s-2); color: var(--color-accent-strong); }
+/* "Send to another agent…": the caret's choices, for a menu with no room for a caret (ADR 0050). */
+.agent-picker { display: grid; gap: 2px; margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.agent-picker-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+.agent-picker-item:hover { background: var(--color-surface); }
+.agent-picker-item[aria-current="true"] { font-weight: 600; }
 .menu-sep { height: 1px; margin: var(--s-1) 0; background: var(--color-line); }
 .menu-label {
   padding: var(--s-1) var(--s-2);

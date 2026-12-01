@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { agentHandoff } from "../agent/handoff";
-import { useSendToAgent } from "../agent/send";
+import { AgentButton } from "../agent/AgentButton";
 import { fetchCatalogue, NO_CATALOGUE, type Catalogue, type CatalogueItem } from "../templates";
 import { coverUrl } from "../thumbs";
 import { Icon } from "./Icon";
@@ -48,7 +48,6 @@ export function TemplateCard({
   onUse?: (item: CatalogueItem) => void;
   useLabel?: string;
 }) {
-  const send = useSendToAgent();
   const cover = coverUrl(item.id, item.thumb);
   return (
     <div className="doc-card template-card" data-kind={item.kind}>
@@ -74,17 +73,11 @@ export function TemplateCard({
             {useLabel}
           </button>
         ) : null}
-        <button
-          type="button"
+        <AgentButton
           className="btn btn-sm"
-          aria-label={`Send ${item.title} to your agent`}
-          onClick={() =>
-            send(agentHandoff({ origin: window.location.origin, item: { id: item.id, title: item.title, kind: item.kind }, role: "reader" }))
-          }
-        >
-          <Icon name="agent" size={15} />
-          Send to your agent
-        </button>
+          ariaLabel={(name) => `Send ${item.title} to ${name ?? "your agent"}`}
+          handoff={{ text: () => agentHandoff({ origin: window.location.origin, item: { id: item.id, title: item.title, kind: item.kind }, role: "reader" }) }}
+        />
       </div>
     </div>
   );

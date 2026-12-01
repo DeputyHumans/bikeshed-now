@@ -18,6 +18,8 @@ vi.mock("../firestore", () => ({
 import { coverUrl } from "../thumbs";
 import { PREVIEW_SETTLE_MS, UseDesignDialog } from "./UseDesignDialog";
 import { ToastProvider } from "./Toast";
+// Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
+vi.mock("../agent/choice", () => import("../agent/choiceStub"));
 
 const template = (id: string, title: string, extra: Partial<CatalogueItem> = {}): CatalogueItem => ({
   id,
