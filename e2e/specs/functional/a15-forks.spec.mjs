@@ -328,9 +328,13 @@ async function signedOutFork(ctx, visibility) {
     assert.equal(next, `/d/${S.docId}?${keyQuery}fork=1`, "the intent travels as ?fork=1 (with the key, if any) through /signup?next=");
     assert.equal(creates.length, 0, "nothing is forked while signed out");
 
-    ctx.step("the reader signs in on that page; the app returns to the document and opens the fork it made");
+    ctx.step("the reader signs in on that page; the app returns to the document, asks for the fork's name, and opens the fork it made");
     order.beginSignIn();
     await u.signInUi(forker.email, forker.password, { here: true, timeout: UI_WAIT_MS });
+    // Fork asks first: the intent opens the dialog, and nothing is made until it is answered.
+    const ask = u.page.getByRole("dialog").getByRole("button", { name: "Fork", exact: true });
+    await ask.waitFor({ state: "visible", timeout: UI_WAIT_MS });
+    await ask.click();
     const forkId = await u.poll(() => openedOther(u, S.docId), { timeout: UI_WAIT_MS, what: "the fork opened in the viewer" });
     ledgerUiFork(forkId, S.docId, forker.email, "reader");
     await u.waitForFrame({ timeout: UI_WAIT_MS });
@@ -538,9 +542,10 @@ scenario("A15.3 lineage over two hops: nearest first, ownerEmail only to a membe
 
     await share(target, { owner: Oc, doc: C, account: E.account, role: "editor", patient: { ctx } });
     await share(target, { owner: Oc, doc: C, account: P.account, role: "approver", patient: { ctx } });
-    const aEntry = { docId: A.docId, title: A.title, versionId: "v1" };
-    const bEntry = (changed) => ({ docId: B, title: Bt, versionId: "v1", ownerEmail: Ob.account.email, changed });
-    const cListing = { docId: C, title: Ct, visibility: "private", forkedAt: "number", ownerEmail: Oc.account.email };
+    // Nothing here has moved, so every address is the document's own id (ADR 0048).
+    const aEntry = { docId: A.docId, address: A.docId, title: A.title, versionId: "v1" };
+    const bEntry = (changed) => ({ docId: B, address: B, title: Bt, versionId: "v1", ownerEmail: Ob.account.email, changed });
+    const cListing = { docId: C, address: C, title: Ct, visibility: "private", forkedAt: "number", ownerEmail: Oc.account.email };
 
     ctx.step("unchanged: every caller's answer");
     assert.deepEqual(await lineageOf(Oc, C), {
@@ -620,7 +625,7 @@ scenario("A15.3b a key opens only the document it was presented for: a parent re
     precondition(unlock.status === 200 && (await readDoc(target, grantPath)), `POST /unlock recorded the forker's link grant: ${unlock.status}`);
     assert.deepEqual(await lineageOf(Ob, B), {
       forked: true,
-      ancestors: [{ docId: A.docId, title: A.title, versionId: "v1", changed: false }],
+      ancestors: [{ docId: A.docId, address: A.docId, title: A.title, versionId: "v1", changed: false }],
       hiddenAncestor: false, deletedAncestor: false,
       forks: { total: 0, hidden: 0, visible: [] },
     }, "lineage of the fork once the forker holds the origin's grant");
@@ -628,7 +633,7 @@ scenario("A15.3b a key opens only the document it was presented for: a parent re
     const openedFork = await setVisibility(target, { owner: Ob, doc: B, visibility: "unlisted", expiresAt: null, patient: { ctx } });
     assert.deepEqual((await lineageOf(Oa, A.docId)).forks, { total: 1, hidden: 1, visible: [] }, "an unlisted descendant stays hidden without its own grant");
     assert.equal((await Oa.http.postJson("/unlock", { docId: B, k: openedFork.linkToken })).status, 200);
-    assert.deepEqual((await lineageOf(Oa, A.docId)).forks, { total: 1, hidden: 0, visible: [{ docId: B, title: Bt, visibility: "unlisted", forkedAt: "number" }] }, "the descendant's own grant makes it visible, without its owner's email");
+    assert.deepEqual((await lineageOf(Oa, A.docId)).forks, { total: 1, hidden: 0, visible: [{ docId: B, address: B, title: Bt, visibility: "unlisted", forkedAt: "number" }] }, "the descendant's own grant makes it visible, without its owner's email");
     const expiry = Date.now() + LEAD_MS;
     await setVisibility(target, { owner: Ob, doc: B, visibility: "public", expiresAt: expiry });
     await eventually(async () => (await Oa.http.get(`/content/${B}/v1/`)).status === 404, { timeout: TAKE_EFFECT_MS, interval: 500, message: "the descendant expires for the origin owner" });
@@ -765,7 +770,7 @@ scenario("A15.4c an expired source is the absent id's bare 404 to its viewer for
   assert.deepEqual(await lineageOf(V, live.docId), { forked: true, ancestors: [], hiddenAncestor: true, deletedAncestor: false, forks: { total: 0, hidden: 0, visible: [] } }, "an expired source stops a live fork's ancestor walk");
   ctx.step("the owner, for whom it has not expired, still forks it");
   const ownFork = await mustFork(O, S.docId);
-  assert.deepEqual((await lineageOf(O, ownFork.docId)).ancestors, [{ docId: S.docId, title: S.title, versionId: "v1", ownerEmail: O.account.email, changed: false }], "the source owner can still follow the expired ancestor");
+  assert.deepEqual((await lineageOf(O, ownFork.docId)).ancestors, [{ docId: S.docId, address: S.docId, title: S.title, versionId: "v1", ownerEmail: O.account.email, changed: false }], "the source owner can still follow the expired ancestor");
   assert.deepEqual((await forksNaming(S.docId)).map((f) => f.id).sort(), [live.docId, ownFork.docId].sort(), "the owner's fork is recorded");
 });
 
@@ -800,6 +805,8 @@ scenario("A15.4d Fork this version, on an old version in the viewer, forks that 
   const old = await openMoreMenu(u);
   assert.ok(old.labels.includes("Fork this version"), `the menu on v1: ${JSON.stringify(old.labels)}`);
   await old.menu.getByRole("menuitem", { name: "Fork this version", exact: true }).click();
+  // The fork asks for its name, address and folder first; the defaults are taken.
+  await u.page.getByRole("dialog").getByRole("button", { name: "Fork", exact: true }).click();
   const forkId = await u.poll(() => openedOther(u, S.docId), { timeout: UI_WAIT_MS, what: "the fork opened in the viewer" });
   ledgerUiFork(forkId, S.docId, V.account.email, "viewer");
   await u.waitForFrame({ timeout: UI_WAIT_MS });
