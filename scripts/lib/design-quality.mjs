@@ -341,7 +341,7 @@ export function checkDesign(files) {
   };
 
   // The brief (D-01 to D-05) and Decisions (D-78).
-  if (!b.purpose) find("D-01", "no **Purpose.** paragraph: who reads it, two kinds of document, the first-second feeling");
+  if (!b.purpose) find("D-01", "no **Purpose.** paragraph: who reads it, two kinds of document, the feeling at first sight");
   else {
     const loose = EMPTY_DIRECTION_WORDS.filter((w) => new RegExp(`\\b${w}\\b`, "i").test(b.purpose));
     if (loose.length && !/\b(the way|like|as in)\b/i.test(b.purpose)) find("D-02", `the Purpose leans on ${loose.join(", ")} without a reference that narrows it`);
