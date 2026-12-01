@@ -36,9 +36,10 @@
  *          as a hash the client cannot read; lastUsedAt; revoke → /mcp 401
  *          with error="invalid_token". Disabled and deleted Auth owners lose
  *          session and personal-token access alike (the S15 regressions)
- *   A19.6  skill zips: application/zip, attachment, exactly the folder <n>/
- *          and <n>/SKILL.md, stored, byte-equal to the served SKILL.md; the
- *          account screen offers each and the download is those bytes
+ *   A19.6  skill zips: application/zip, attachment, exactly the folder <n>/,
+ *          <n>/SKILL.md and any references/ it ships, stored, byte-equal to
+ *          the served files; the account screen offers each and the download
+ *          is those bytes
  *
  * Only e2e/lib/ talks to the stack.
  */
@@ -988,7 +989,19 @@ function treeSkills() {
   return readdirSync(root).filter((n) => existsSync(join(root, n, "SKILL.md"))).sort();
 }
 
-scenario("A19.6 each skill zip is application/zip, an attachment, holding exactly the folder <name>/ and <name>/SKILL.md, stored and byte-equal to the served SKILL.md; the account screen offers each one and the download is those bytes", {
+/** The longer material a skill in the tree ships beside its SKILL.md: references/*.md, by name. */
+function treeReferences(name) {
+  const dir = join(target.stack?.treeDir ?? REPO_ROOT, "claude-plugin", "skills", name, "references");
+  return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : [];
+}
+
+/** A skill's folder as an archive lists it: the folder, SKILL.md, then its references' folder and each reference. */
+function skillEntries(name, prefix = "") {
+  const refs = treeReferences(name);
+  return [`${prefix}${name}/`, `${prefix}${name}/SKILL.md`, ...(refs.length ? [`${prefix}${name}/references/`, ...refs.map((r) => `${prefix}${name}/references/${r}`)] : [])];
+}
+
+scenario("A19.6 each skill zip is application/zip, an attachment, holding exactly the folder <name>/, <name>/SKILL.md and the references it ships, stored and byte-equal to the served files; the account screen offers each one and the download is those bytes", {
   tiers: BOTH,
   timeoutMs: 180_000,
   ...ON_STALL,
@@ -1012,9 +1025,13 @@ scenario("A19.6 each skill zip is application/zip, an attachment, holding exactl
       { type: "application/zip", disposition: "attachment", nosniff: "nosniff" },
       `${s.name}.zip headers`,
     );
-    // The folder and its one file, nothing else (tools/stamp-deployment.mjs skillArchives).
+    // The folder, its SKILL.md and any references the tree ships for it, nothing else (tools/stamp-deployment.mjs skillArchives).
     const entries = readZip(z.buffer);
-    assert.deepEqual(entries.map((e) => [e.name, e.dir]), [[`${s.name}/`, true], [`${s.name}/SKILL.md`, false]], `${s.name}.zip holds exactly the folder ${s.name}/ and ${s.name}/SKILL.md`);
+    assert.deepEqual(entries.map((e) => [e.name, e.dir]), skillEntries(s.name).map((n) => [n, n.endsWith("/")]), `${s.name}.zip holds exactly ${skillEntries(s.name).join(", ")}`);
+    for (const ref of entries.filter((e) => !e.dir && e.name.startsWith(`${s.name}/references/`))) {
+      const served = await http.get(`/skills/${ref.name}`, { expect: 200 });
+      assert.equal(sha256(ref.data), sha256(served.buffer), `${ref.name}: the zipped reference is the served one, byte for byte`);
+    }
     const file = entries[1];
     assert.equal(file.method, 0, `${s.name}.zip is stored, not compressed`);
     const md = await http.get(`/skills/${s.name}/SKILL.md`, { expect: 200 });
@@ -1034,8 +1051,8 @@ scenario("A19.6 each skill zip is application/zip, an attachment, holding exactl
   const held = readZip(plugin.buffer);
   assert.deepEqual(
     held.map((e) => e.name),
-    [".claude-plugin/", ".claude-plugin/plugin.json", ".claude-plugin/icon.png", "skills/", ...skills.flatMap((s) => [`skills/${s.name}/`, `skills/${s.name}/SKILL.md`])],
-    "the plugin zip holds the manifest, the icon and every skill, and nothing else",
+    [".claude-plugin/", ".claude-plugin/plugin.json", ".claude-plugin/icon.png", "skills/", ...skills.flatMap((s) => skillEntries(s.name, "skills/"))],
+    "the plugin zip holds the manifest, the icon and every skill with its references, and nothing else",
   );
   assert.ok(held.every((e) => e.method === 0), "the plugin zip is stored, not compressed");
   for (const s of skills) {
