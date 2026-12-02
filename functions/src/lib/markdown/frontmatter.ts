@@ -15,14 +15,14 @@ export interface FrontMatterSplit {
  * front matter, and a rule further down the page never is.
  */
 export function splitFrontMatter(source: string): FrontMatterSplit {
-  const m = /^(﻿?)(---|\+\+\+)[ \t]*\r?\n(?:[\s\S]*?\r?\n)??\2[ \t]*(?:\r?\n|$)/.exec(source);
+  const m = /^(\uFEFF?)(---|\+\+\+)[ \t]*\r?\n(?:[\s\S]*?\r?\n)??\2[ \t]*(?:\r?\n|$)/.exec(source);
   if (!m) return { prefix: "", body: source, kind: null };
   return { prefix: m[0], body: source.slice(m[0].length), kind: m[2] === "---" ? "yaml" : "toml" };
 }
 
 /** The title a front matter block names, read with a line regex: the `yaml` package stays lazy, for designs. */
 export function frontMatterTitle(prefix: string): string | null {
-  const toml = prefix.replace(/^﻿/, "").startsWith("+++");
+  const toml = prefix.replace(/^\uFEFF/, "").startsWith("+++");
   const re = toml ? /^title[ \t]*=[ \t]*(.*?)[ \t]*$/m : /^title[ \t]*:[ \t]*(.*?)[ \t]*$/m;
   const m = re.exec(prefix);
   if (!m) return null;
