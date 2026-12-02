@@ -30,7 +30,7 @@ import { htmlToMarkdown } from "./serialize";
  * different.
  */
 
-/** Above this many characters of body, the save is the whole-file save. */
+/** Above this many characters of body, or of the edit as Markdown, the save is the whole-file save. */
 export const SPLICE_MAX_CHARS = 1_000_000;
 
 /** Above this many pairs of blocks between the identical head and tail, aligning them costs more than a save should. */
@@ -255,8 +255,16 @@ export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
   const { prefix, body } = splitFrontMatter(base);
   const eol = lineEnding(prefix, body);
   const file = (text: string): string => withFrontMatter(prefix, text, eol);
-  const fallback: SpliceResult = { markdown: file(whole), spliced: false };
-  if (body.length > SPLICE_MAX_CHARS) return fallback;
+  // The whole-file save, in the base's line ending: the serializer writes LF,
+  // and a CRLF file must not come back mixed. markdown-it reads every line
+  // break alike, so this changes no meaning.
+  const fallback: SpliceResult = {
+    markdown: file(eol === "\n" ? whole : whole.replace(/\r?\n/g, eol)),
+    spliced: false,
+  };
+  // Either side over the limit: a splice costs several times the whole-file
+  // save, and the edit, not only the base, can be large.
+  if (body.length > SPLICE_MAX_CHARS || whole.length > SPLICE_MAX_CHARS) return fallback;
 
   // What a file means, read back as the product reads it. The title only fills
   // <title>, which the serializer drops; naming one spares a second parse.

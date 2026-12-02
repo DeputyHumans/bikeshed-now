@@ -179,6 +179,38 @@ test("a failed check or an oversize base falls back with the front matter kept",
   assert.deepEqual(refused, { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false });
 });
 
+test("a fallback keeps a crlf file crlf", () => {
+  const noLoneLf = (s) => assert.doesNotMatch(s.replace(/\r\n/g, ""), /\n/, JSON.stringify(s.slice(0, 80)));
+
+  // The check refuses the splice.
+  const base = "---\r\ntitle: x\r\n---\r\n- item\r\n\r\nPara\r\n\r\n    code\r\n";
+  const html = renderMarkdown(base).html.replace("<p>Para</p>\n", "");
+  const refused = spliceMarkdown(base, html);
+  assert.deepEqual(refused, {
+    markdown: "---\r\ntitle: x\r\n---\r\n- item\r\n\r\n```\r\ncode\r\n```\r\n",
+    spliced: false,
+  });
+  noLoneLf(refused.markdown);
+  assert.equal(meaning(refused.markdown), meaning("---\ntitle: x\n---\n" + htmlToMarkdown(html)));
+
+  // The base is over the limit.
+  const big = "---\r\ntitle: x\r\n---\r\n" + "para\r\n\r\n".repeat(125_001);
+  const oversize = spliceMarkdown(big, renderMarkdown("# changed\n\nText.\n").html);
+  assert.deepEqual(oversize, { markdown: "---\r\ntitle: x\r\n---\r\n# changed\r\n\r\nText.\r\n", spliced: false });
+  noLoneLf(oversize.markdown);
+});
+
+test("an edit over the limit falls back with the front matter kept", () => {
+  // A small base and a pasted edit of more than a million characters: aligning
+  // it would cost several times the whole-file save, so it is that save.
+  const base = "---\ntitle: x\n---\nShort.\n";
+  const words = "word ".repeat(200_001).trim();
+  const html = edit(renderMarkdown(base).html, "<p>Short.</p>", `<p>Short.</p>\n<p>${words}</p>`);
+  const whole = htmlToMarkdown(html);
+  assert.ok(whole.length > SPLICE_MAX_CHARS);
+  assert.deepEqual(spliceMarkdown(base, html), { markdown: "---\ntitle: x\n---\n" + whole, spliced: false });
+});
+
 test("a splice that would change the meaning is refused", () => {
   // Deleting the paragraph leaves the list and the indented code block both
   // unchanged, so both keep their source lines, but "    code" after a list

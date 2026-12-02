@@ -12,7 +12,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Added
 
-- **A Markdown save can keep every block you did not edit as you wrote it.** The server lays the editor's HTML over the source block by block, so a hard-wrapped paragraph, a `*` list, a setext heading, a reference link and the front matter stay byte for byte unless you changed them, and only the blocks you edited are rewritten. When the result would read differently from today's whole-file rewrite, or the file is over a million characters, the save is that rewrite, front matter kept. The draft save is wired to it in a following change.
+- **A Markdown save can keep every block you did not edit as you wrote it.** The server lays the editor's HTML over the source block by block, so a hard-wrapped paragraph, a `*` list, a setext heading, a reference link and the front matter stay byte for byte unless you changed them, and only the blocks you edited are rewritten. When the result would read differently from today's whole-file rewrite, or the file or the edit is over a million characters, the save is that rewrite, with the front matter and the file's line endings kept. The draft save is wired to it in a following change.
 - **GitHub alerts render as callouts.** A blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own is drawn with a title and a colour, and is written back as the same marker when the document is edited. A marker with text on its line stays an ordinary quote, as on GitHub.
 
 ### Fixed
