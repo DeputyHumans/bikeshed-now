@@ -119,7 +119,7 @@ When marking is disabled the stamp nodes are simply absent; every other export p
 | `BIKESHED_SUPERADMINS` | no | Addresses, separated by commas, that may trust a document for everyone, on documents they own ([ADR 0021](../architecture/adr/0021-a-documents-script-runs-only-with-consent.md)), and that keep the Built in folders of templates and design systems: their sharing, visibility and contents, and their covers, through `publish-catalogue.mjs --public` and `capture-covers.mjs` with one of their tokens ([ADR 0046](../architecture/adr/0046-built-ins-live-in-platform-folders.md)). Unset means nobody may. Never commit them |
 | `BIKESHED_ID_JAG_ISSUERS` | no | Identity issuers trusted to connect an organisation's apps. Unset means the grant is neither accepted nor advertised. Never commit one: its id names the organisation. [`overview.md`](overview.md) walks through it |
 | `BIKESHED_ID_JAG_DOMAINS` | with issuers | The address domains those issuers may vouch for. Unset turns the grant off, because an issuer trusted for every domain could connect any account here |
-| `BIKESHED_GITHUB_SYNC` | no | Who may use GitHub sync: `off`, `superadmins` or `everyone`. Unset, or anything else, is `off`. Read on every call, so it changes with a functions deploy. Nothing else about GitHub exists while it is off ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md), SPEC §27) |
+| `BIKESHED_GITHUB_SYNC` | no | Who may use GitHub sync: `off`, `superadmins` or `everyone`. Unset, or anything else, is `off`. Read on every call from the functions' environment, so it changes with a functions deploy and takes effect on the next request after it. Nothing else about GitHub exists while it is off ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md), SPEC §27) |
 | `BIKESHED_GITHUB_APP_ID`, `BIKESHED_GITHUB_CLIENT_ID`, `BIKESHED_GITHUB_APP_SLUG` | with the App | The GitHub App this deployment registered with `node scripts/github-app.mjs --account <you> --project <id>`, which prints the three lines. Never commit them: they name the App. Its three secrets, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_CLIENT_SECRET`, are Firebase secrets that `setup.mjs` creates holding a single space, as for email |
 
 Set `BIKESHED_PUBLIC_ORIGIN` explicitly. The fallback is the default site's `.web.app` host, which is the app only when the site id equals the project id; `docShell` fetches the shell from that origin at runtime and **fails closed on anything that is not the app** — a 404 page, a stranger's site, the wrong site — so a wrong origin means every document page answers `503` ([ADR 0011](../architecture/adr/0011-document-page-through-a-function.md)). Under the emulator it belongs in `functions/.env.local` as `http://127.0.0.1:5050`; see `docs/development/verification.md`.
@@ -153,6 +153,18 @@ Declared with `defineSecret`, so it never lands on disk.
 **Email is optional by construction**: with a blank key every send is a logged no-op and the app behaves identically. That is the path CI exercises, and it is why the quickstart does not require a Resend account ([ADR 0008](../architecture/adr/0008-runtime-email-rendering.md)).
 
 Sends are wrapped in try/catch and never fail the request that triggered them.
+
+### `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_CLIENT_SECRET` — Firebase secrets, not env vars
+
+The credentials of the deployment's own GitHub App ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md), SPEC §27). Each is declared with `defineSecret`, so none lands on disk, and none is bound to a function yet: nothing reads them while connecting is unbuilt.
+
+| Secret | Holds | Used for, later |
+|---|---|---|
+| `GITHUB_APP_PRIVATE_KEY` | the App's private key, a PEM file's text | signing the App's own requests to GitHub |
+| `GITHUB_WEBHOOK_SECRET` | the shared secret GitHub signs each delivery with | checking a delivery really came from GitHub |
+| `GITHUB_CLIENT_SECRET` | the App's OAuth client secret | proving who installed the App |
+
+**Who writes them.** `scripts/setup.mjs` creates each holding a **single space**, exactly as for `RESEND_API_KEY` and for the same reason: a deploy refuses a declared secret with no version, and Secret Manager refuses an empty payload. A single space reads as "no App registered", and setup never overwrites a secret that exists. `scripts/github-app.mjs` then writes the real values as new versions, from standard input, when it registers the App; it is the only thing that does so apart from you, by hand, when you rotate one. To change one, use `gcloud secrets versions add <NAME> --data-file=-` as in [Rotating a secret](overview.md#6-rotate-a-secret).
 
 ---
 

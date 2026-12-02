@@ -11,6 +11,7 @@
 | know what it protects, and where it stops | [`architecture/threat-model.md`](architecture/threat-model.md) |
 | stop re-arguing a settled decision | [`architecture/adr/`](architecture/adr/) — forty-six records, each with its reversal condition |
 | deploy or run one | [`operations/overview.md`](operations/overview.md) |
+| keep folders in step with GitHub | [`operations/overview.md`](operations/overview.md#keeping-folders-in-step-with-github) to set up, turn on and take down, and [ADR 0054](architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md) for why it is shaped this way |
 | change a setting | [`operations/config.md`](operations/config.md) |
 | publish the terminal client to npm | [`operations/publishing-the-cli.md`](operations/publishing-the-cli.md) |
 | see it working before I believe it | [`development/verification.md`](development/verification.md) — the emulator walkthrough, and what it proves |

@@ -83,7 +83,9 @@ Two of its ten steps exist only because a **fresh** Google Cloud project is far 
 | `iam.serviceAccountTokenCreator` on itself | `createSessionCookie` cannot sign, and no video or audio plays: its signed link cannot be minted |
 | `allUsers` + `run.invoker` | **every** path answers 403 with an HTML body, before any of this code runs |
 
-Step 6 grants the first five to the runtime service account — Storage scoped to the content bucket only, never project-wide — and step 8 makes the 31 HTTP functions publicly invokable. "Publicly invokable" is not "public": each function authenticates its own caller. The five Firestore triggers (`onCommentCreated`, the three `record…Event` triggers that write the change log, and `moveAccount`) and the two scheduled jobs, the Trash's daily `purgeExpiredTrash` and the hourly `applyExpiries`, are deliberately left private. Eventarc invokes the triggers and Cloud Scheduler the jobs, and a fresh project grants those paths nothing of their own. If comment emails already arrive, the triggers' wiring works: all five use the same one. The three log triggers retry on failure. A permission they lack therefore shows as the same function failing again and again in the logs, and as a `get_changes` that never reports a new comment.
+Step 6 grants the first five to the runtime service account — Storage scoped to the content bucket only, never project-wide — and step 8 makes the 33 HTTP functions publicly invokable. "Publicly invokable" is not "public": each function authenticates its own caller. The five Firestore triggers (`onCommentCreated`, the three `record…Event` triggers that write the change log, and `moveAccount`) and the two scheduled jobs, the Trash's daily `purgeExpiredTrash` and the hourly `applyExpiries`, are deliberately left private. Eventarc invokes the triggers and Cloud Scheduler the jobs, and a fresh project grants those paths nothing of their own. If comment emails already arrive, the triggers' wiring works: all five use the same one. The three log triggers retry on failure. A permission they lack therefore shows as the same function failing again and again in the logs, and as a `get_changes` that never reports a new comment.
+
+**Step 5 also creates the GitHub App's three secrets**, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_CLIENT_SECRET`, each holding a single space, which reads as "no App registered" ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md)). A function that declares a secret cannot deploy until the secret exists, whatever the code does with it, and Secret Manager refuses an empty value, so the placeholder is what lets a deployment that never registers an App deploy at all. Only the real secret, `github-app.mjs` or `gcloud secrets versions add` writes a value; setup never overwrites one. Step 8's list includes the `github` function, which answers `GET /github` and so needs the same `allUsers` invoker grant as every other HTTP function. The two triggers that note a change inside a synced folder (`githubDocEvents`, `githubFolderWrites`) stay private, like every trigger. See [Keeping folders in step with GitHub](#keeping-folders-in-step-with-github).
 
 **Step 3 also gives the content bucket a lifecycle rule** that deletes `staging/` and `downloads/` a day after each object is made: large uploads waiting for the publish that names them, and large versions' downloads built once (SPEC §24, [ADR 0038](../architecture/adr/0038-large-media-go-straight-to-storage.md)). An update replaces a bucket's lifecycle whole, so setup reads the rules the bucket has, adds its own once, writes and reads back, and stops if anything it kept went missing. It never adds a rule for `docs/`. Check it with `gcloud storage buckets describe gs://<content bucket> --format='json(lifecycle)'`. Without the rule nothing breaks: staged uploads and built zips stay until the document is deleted forever, and staged uploads not even then.
 
@@ -100,7 +102,7 @@ gcloud resource-manager org-policies set-policy /tmp/policy.yaml --project <id>
 
 That needs `roles/orgpolicy.policyAdmin`, which can only be granted at organization or folder level — not on the project. Grant it, set the override, and revoke it again if you would rather not leave it standing.
 
-The same grant applies to a function created **after** setup. `firebase deploy` grants `allUsers` `roles/run.invoker` itself when it creates a new function such as `docShell`, `unlockDoc`, `saveThumbs`, `manageSuggestion`, `oauth` or `oauthConsent`; under Domain Restricted Sharing that deploy fails at "set invoker" and the function stays private. The symptom of the missing grant is a `403` with an HTML body, before any code runs — every document page looks broken while being perfectly deployed. The repair, once the policy is overridden:
+The same grant applies to a function created **after** setup. `firebase deploy` grants `allUsers` `roles/run.invoker` itself when it creates a new function such as `docShell`, `unlockDoc`, `saveThumbs`, `manageSuggestion`, `oauth`, `oauthConsent` or `github`; under Domain Restricted Sharing that deploy fails at "set invoker" and the function stays private. The symptom of the missing grant is a `403` with an HTML body, before any code runs — every document page looks broken while being perfectly deployed. The repair, once the policy is overridden:
 
 ```bash
 gcloud run services add-iam-policy-binding docshell --region=us-central1 --member=allUsers --role=roles/run.invoker
@@ -109,11 +111,14 @@ gcloud run services add-iam-policy-binding savethumbs --region=us-central1 --mem
 gcloud run services add-iam-policy-binding managesuggestion --region=us-central1 --member=allUsers --role=roles/run.invoker
 gcloud run services add-iam-policy-binding oauth --region=us-central1 --member=allUsers --role=roles/run.invoker
 gcloud run services add-iam-policy-binding oauthconsent --region=us-central1 --member=allUsers --role=roles/run.invoker
+gcloud run services add-iam-policy-binding github --region=us-central1 --member=allUsers --role=roles/run.invoker
 ```
 
 For `unlockDoc` the symptom is narrower and easier to miss: every unlisted document reads "Not here" to anyone but its members, key or no key, while everything else works. `curl -si https://<deployment>/unlock` answers `405` from the function; a `403` with an HTML body is the platform refusing. For `manageSuggestion` it is every suggested edit failing to save, and every Accept and Reject failing, while comments work; `curl -si https://<deployment>/suggestion` answers `405` from the function.
 
 For `oauth` it is every app that connects by signing in failing to find the sign-in. Claude reports "Couldn't reach the MCP server", while personal tokens keep working. `curl -si https://<deployment>/.well-known/oauth-authorization-server` answers JSON from the function when the grant is in place. For `oauthConsent` it is the consent page saying it could not load the request, every time; `curl -si -X POST https://<deployment>/oauth/consent` answers `403` JSON from the function, and a `403` with an HTML body from the platform.
+
+For `github` nothing looks broken either, because no screen calls it yet: `curl -si https://<deployment>/github` answers `200` with `{"available":false}` when the grant is in place, and a `403` with an HTML body from the platform when it is not.
 
 For `saveThumbs` nothing looks broken at all: documents read normally, and their cards and slide rails simply never gain stored thumbnails, because every capture an editor's browser uploads is refused before it arrives. `curl -si https://<deployment>/thumb` answers `405` from the function when the grant is in place.
 
@@ -221,6 +226,162 @@ id-jag refused: assertion expires too far ahead { claims: 'aud client_id email e
 
 **To stop it,** remove the issuer (or its domains) from `functions/.env` and the secret, and deploy. The grant is refused at once, and access tokens already issued expire within the hour. In Claude, switch the connector back to browser sign-in.
 
+### Keeping folders in step with GitHub
+
+A deployment can keep a folder of documents and a folder of a GitHub repository in step with each other ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md), SPEC §27). The feature is built in stages, and this page covers only what exists.
+
+**What exists today.** The foundations, and nothing a person can use. There is a switch, `BIKESHED_GITHUB_SYNC`, that is `off` unless you change it. There is an address, `GET /github`, that tells a signed-in person whether sync is available to them. There are server-only collections, with an automatic expiry on two of them. There is a marker that a folder, or a document inside one, would carry if it were synced. And there are two background triggers that note a change to such an item. **Connecting a folder to a repository is not built yet.** Nothing can be connected, so no item carries the marker and the triggers have nothing to note. While the switch is `off`, the default, nothing changes for anyone: the address answers "not available" to everybody, the triggers return at once and read nothing, and no screen offers it. You can therefore deploy a release that contains the foundations without doing anything on this page. Everything below is preparation, and it can wait until connecting arrives.
+
+**What it will need, and where each piece lives.**
+
+| Piece | Where it lives | Written by |
+|---|---|---|
+| `BIKESHED_GITHUB_SYNC` | `functions/.env`, and CI's `PRODUCTION_FUNCTIONS_ENV` | you, by hand |
+| `BIKESHED_GITHUB_APP_ID`, `BIKESHED_GITHUB_CLIENT_ID`, `BIKESHED_GITHUB_APP_SLUG` | the same two places | you, from three lines `github-app.mjs` prints |
+| `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_CLIENT_SECRET` | Secret Manager, as Firebase secrets | `setup.mjs` creates each holding a single space; `github-app.mjs` writes the real values |
+
+The three secrets are declared, so a deploy needs each to exist, and no function reads them yet. The `BIKESHED_GITHUB_*` values name your App and are deployment facts: keep them in the gitignored files and in CI's secret, never in a tracked file. `docs/operations/config.md` lists every one.
+
+#### 1. Create the secrets' placeholders
+
+Run `setup.mjs` once before the release that carries this feature is deployed (see [Upgrading](#upgrading)). Its dry run prints the three placeholders it would create; nothing is written without the real run:
+
+```bash
+node scripts/setup.mjs --account you@example.com --project your-firebase-project-id --dry-run
+```
+
+```
+      GitHub App secrets (a single space = not registered yet)
+  # ensure secret GITHUB_APP_PRIVATE_KEY in your-firebase-project-id
+  $ gcloud secrets describe GITHUB_APP_PRIVATE_KEY --project=your-firebase-project-id
+  $ printf ' ' | gcloud secrets create GITHUB_APP_PRIVATE_KEY --replication-policy=automatic --data-file=- --project=your-firebase-project-id
+  (the same two lines for GITHUB_WEBHOOK_SECRET and GITHUB_CLIENT_SECRET)
+```
+
+A single space reads as "this deployment has not registered an App", the same convention as email's `RESEND_API_KEY`. Secret Manager refuses an empty value, and a function that declares a secret cannot deploy while the secret is missing, so the placeholder is what lets the deploy go through before any App exists. Running setup is safe to repeat: a secret that already exists is left as it is.
+
+#### 2. Register the App
+
+The App is the identity the deployment will use on GitHub: one per deployment, owned by you or by an organisation you choose. Preview what the script will ask GitHub for, needing no credentials:
+
+```bash
+node scripts/github-app.mjs --dry-run --origin https://example.com
+```
+
+```
+GitHub page the operator opens: https://github.com/settings/apps/new
+It is reached through a one-shot form served on 127.0.0.1 during a real run.
+
+{
+  "name": "Bikeshed example.com",
+  "url": "https://example.com",
+  "hook_attributes": { "url": "https://example.com/github/webhook", "active": true },
+  "redirect_url": "http://127.0.0.1:<port>/done",
+  "callback_urls": [ "https://example.com/github/callback" ],
+  "request_oauth_on_install": true,
+  "public": false,
+  "default_permissions": { "contents": "write", "pull_requests": "write", "statuses": "write", "metadata": "read" },
+  "default_events": [ "push", "pull_request", "repository" ]
+}
+```
+
+(The real output is indented more widely; the manifest is the same.) `--origin` is the address people reach the deployment at. Without it, the script reads `BIKESHED_PUBLIC_ORIGIN` and then `domain` in `config/deploy.json`, and stops if it finds neither. Add `--org <login>` to register the App under a GitHub organisation instead of your own account, and `--name` to choose its name (the script trims it to 34 characters).
+
+Read the manifest as a statement of what you are granting:
+
+- **Contents, pull requests and statuses: write. Metadata: read.** The App will commit to a branch, open and update pull requests, and report a status. It reads a repository's metadata because GitHub requires it.
+- **It never asks for `workflows` or `administration`.** Without `workflows` a synced document cannot change a repository's CI, and without `administration` it cannot change a repository's settings. If GitHub ever shows a permission prompt for either, something is wrong: stop.
+- **Events:** `push`, `pull_request` and `repository`. GitHub sends every App the installation events whatever it subscribes to.
+- **It requests the installer's own authorisation when the App is installed** (`request_oauth_on_install`), and sets no setup address. That is how a later stage will prove who installed it.
+- **It is private** (`public: false`): only the owner you registered it under can install it.
+
+The webhook and callback addresses name routes that do not exist yet. That is deliberate and harmless: nothing sends to them until a folder is connected.
+
+Then the real run:
+
+```bash
+node scripts/github-app.mjs --account you@example.com --project your-firebase-project-id --origin https://your-deployment.example
+```
+
+It prints an address on `127.0.0.1`. Open it in a browser signed in to GitHub as the person who should own the App. The page posts the manifest to GitHub, GitHub shows its own "Create GitHub App" screen, and you press the button there. GitHub then redirects back to the script, which exchanges the one-time code it was given, and writes the three secrets as new versions in Secret Manager, each piped in through standard input so it never appears in a process list. It prints three lines:
+
+```
+BIKESHED_GITHUB_APP_ID=<number>
+BIKESHED_GITHUB_CLIENT_ID=<text>
+BIKESHED_GITHUB_APP_SLUG=<text>
+```
+
+Copy them into `functions/.env`, and into the CI secret `PRODUCTION_FUNCTIONS_ENV` if continuous deployment is on. The script writes no file of its own, so if you lose these, the App's settings page on GitHub shows all three again.
+
+**If it stops half way,** the error names which secrets were written and which were not. The one-time code is spent, so running it again does not recover them. Either delete the App on GitHub (its settings page, "Advanced", "Delete GitHub App") and run the script again, or add the missing versions by hand from the App's settings page, where a new private key, client secret or webhook secret can be generated, with `gcloud secrets versions add <NAME> --data-file=<file> --project=<id>`.
+
+Registering the App changes nothing for anyone: the switch is still `off`, and no function reads the secrets.
+
+#### 3. Turn it on for superadmins
+
+Set the switch in `functions/.env` and in `PRODUCTION_FUNCTIONS_ENV`:
+
+```
+BIKESHED_GITHUB_SYNC=superadmins
+```
+
+`superadmins` means the addresses listed in `BIKESHED_SUPERADMINS`, the same list that may trust a document for everyone. **Check that list first**, because it decides who sees the feature: it must hold the current address of each person you mean, and after an account move (a person whose Google address was renamed) it may still hold the old one. Values are trimmed and lower-cased, so `Superadmins` works; anything the code does not recognise, including a typo, is read as `off`.
+
+Both values are read from the functions' environment, so changing either takes a functions deploy (see [Upgrading](#upgrading) for the commands). Then check it, signed in to the deployment in a browser as a superadmin, by opening `https://<deployment>/github` in a tab:
+
+```
+{"available":true}
+```
+
+Signed in as anyone else, or signed out, it must read `{"available":false}`. Check both, because the second is the one that protects everyone else. The answer is per caller and is never cached. A `POST` to the same address is a bare 404 for a caller who may not use sync, and `400` with `unknown op` for one who may, since no operation exists yet. If a superadmin reads `false`, see "When something is wrong" below.
+
+At this point nothing visible has changed in the app either: there is no screen for it yet. Turning the switch on early is only a way to prove the wiring.
+
+#### 4. Open it to everyone
+
+Set `BIKESHED_GITHUB_SYNC=everyone` and deploy. Every signed-in person then reads `{"available":true}`; a signed-out caller still reads `false`. Do this only after the stage that lets people connect has shipped and a superadmin has used it on a real repository. Opening it earlier gives people a switch that does nothing.
+
+#### 5. Turn it off
+
+Set `BIKESHED_GITHUB_SYNC=off` (or remove the line) in `functions/.env` and `PRODUCTION_FUNCTIONS_ENV`, and deploy functions. The address answers `false` to everybody, `POST` answers 404, and the triggers return at once. **Nothing is deleted:** the collections, the markers on folders and documents, the App on GitHub and the secrets all stay, so turning it back on resumes where it was. Once connecting exists, turning it off also pauses every connection: nothing is sent to GitHub and nothing arrives from it. To remove the feature for good, see "Taking it down".
+
+#### 6. Rotate a secret
+
+Rotate on GitHub first, then in Secret Manager, then deploy. All three are on the App's settings page (GitHub, Settings, Developer settings, GitHub Apps, your App):
+
+- **Webhook secret.** Generate a new one in the "Webhook" section and copy it. Then:
+
+  ```bash
+  printf '%s' '<the new secret>' | gcloud secrets versions add GITHUB_WEBHOOK_SECRET --data-file=- --project=<id>
+  ```
+
+- **Private key.** Generate a new private key under "Private keys". GitHub downloads a `.pem` file, and the old key stays valid until you delete it, so there is no gap:
+
+  ```bash
+  gcloud secrets versions add GITHUB_APP_PRIVATE_KEY --data-file=<the downloaded .pem> --project=<id>
+  ```
+
+  Delete the file when you are done, then delete the old key on GitHub after the deploy below.
+
+- **Client secret.** Generate a new one under "Client secrets", then add it to `GITHUB_CLIENT_SECRET` the same way as the webhook secret, and delete the old one on GitHub after the deploy.
+
+Then run a functions deploy, because a deployed function reads the secret version that was current when it deployed. `gcloud secrets versions list GITHUB_WEBHOOK_SECRET --project=<id>` shows the versions, and `gcloud secrets versions disable <version> <NAME> --project=<id>` retires an old one once the new one is live. Nothing reads these secrets yet, so rotating one today changes nothing a person can see; once connecting exists, a webhook that arrives between the change on GitHub and the deploy fails its signature check and can be redelivered from the App's "Advanced" tab.
+
+#### 7. What the automatic deletions remove
+
+Two collections hold records that are meant to be short-lived, and Firestore deletes them itself through a TTL policy on their `expireAt` field, which `firestore.indexes.json` declares and `setup.mjs` deploys (step 4):
+
+- `githubKicks`: a note that something changed inside a synced tree, written by the two triggers. Each lasts about a day. They are harmless if they pile up, and expiry is the only thing that removes them.
+- `githubLinks`: a connect flow in progress. Nothing writes these yet.
+
+Firestore's deletion runs on its own schedule, typically within a day or so of the expiry, so a record may outlive its `expireAt` a while. Nothing else is deleted automatically: connections, mappings and paths stay until something removes them. To see the policies, and that each is `ACTIVE`:
+
+```bash
+gcloud firestore fields ttls list --project=<id>
+```
+
+Expect one row for `githubKicks` and one for `githubLinks`, both on `expireAt`, alongside any others the deployment has. A policy still `CREATING` after you deploy indexes is normal for a few minutes.
+
 ### The guides at `/docs` and `/docs/developers`
 
 Every deployment redirects (`302`) `/docs` to `/d/docs` and `/docs/developers` to `/d/docs-developers`. Both are ordinary documents whose sources are `content/docs` and `content/docs-developers`, so until a deployment publishes them, both land on "Not here".
@@ -312,6 +473,8 @@ npm --prefix app run build && firebase deploy --only hosting --project <id> --ac
 Deploy **functions before hosting**. The new app may call an endpoint the old functions do not have; the reverse is never a problem, because an endpoint nobody calls yet is inert.
 
 With [continuous deployment](#continuous-deployment) set up, a push to `main` does all of this, and the rules too. These commands are for a deployment without it, or for a migration while it is paused.
+
+**GitHub sync needs setup run first** ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md)). The release that brings it declares three secrets, and a functions deploy fails on a secret that does not exist. Run `node scripts/setup.mjs --account you@example.com --project <id>` on **every** deployment **before** deploying that release, including one that will never use the feature; it only adds the three placeholders and repeats what it already did. With continuous deployment on, run it before the push that carries the release, because the push deploys. The new `github` function needs a `firebase.json` rewrite for `/github`, which ships with hosting, so deploy functions first and hosting second as usual. With the switch at its default, `off`, nothing else changes. See [Keeping folders in step with GitHub](#keeping-folders-in-step-with-github).
 
 **Large media need setup run once more** ([ADR 0038](../architecture/adr/0038-large-media-go-straight-to-storage.md)). `POST /media` is a rewrite to `createDoc`, so no function is new and no invoker grant is needed, but the rewrite ships with hosting, and the content bucket's lifecycle rule comes from step 3 of `scripts/setup.mjs`. Run setup with `--dry-run` first: the lifecycle step prints the rule it would add. Until hosting deploys, the browser's large uploads answer `404` at `/media` and anything up to 25 MB works as before. After the deploy, prove the parts the emulator cannot: a browser's upload of a film over 25 MB to a document (its `PUT` to `storage.googleapis.com` must not be refused for CORS), a `curl -sI` of that film answering `302`, and the download of a version over 25 MB answering `302` with `cache-control: private, no-store` and a `location` that saves a zip.
 
@@ -538,6 +701,21 @@ node scripts/teardown.mjs --yes --account you@example.com --project <id> --funct
 
 Deletes `docs/**`, `forks/**`, `folders/**`, `teams/**`, `tokens/**`, `public/**` and `users/**`, empties the bucket's `docs/` prefix, and clears both RTDB paths; optionally the deployed functions. **Never deletes the project.** The separate public landing-media bucket is not part of document teardown; its removal is an independent operation described above.
 
+**Teardown does not touch GitHub sync's leftovers.** It does not delete the three secrets, and it does not delete the App on GitHub, which is outside your project. It also does not clear the `githubConnections`, `githubPaths`, `githubKicks` or `githubLinks` collections; nothing writes the first three yet, and the last two empty themselves. If the deployment ever registered an App, do these by hand once teardown has finished and the project is not to be used again:
+
+1. On GitHub, open the App's settings (Settings, Developer settings, GitHub Apps, your App, "Advanced") and delete the App. This also removes its installations and stops any delivery to this deployment.
+2. Delete the three secrets, which removes every version:
+
+   ```bash
+   gcloud secrets delete GITHUB_APP_PRIVATE_KEY --project=<id>
+   gcloud secrets delete GITHUB_WEBHOOK_SECRET --project=<id>
+   gcloud secrets delete GITHUB_CLIENT_SECRET --project=<id>
+   ```
+
+3. Remove the `BIKESHED_GITHUB_*` lines from `functions/.env` and from `PRODUCTION_FUNCTIONS_ENV`.
+
+To remove the feature but keep the deployment, set the switch to `off` instead ([above](#5-turn-it-off)), and delete the App and secrets only if you will never want it back: a deploy that still declares the secrets fails once they are gone.
+
 The function list comes from `scripts/lib/endpoints.mjs`, the same table `firebase.json` and the dev proxy derive from, and a wiring test asserts all three agree — so a new endpoint cannot be added without teardown learning about it. The design this replaces deleted two functions by name, because it was written when there were two, and reported success.
 
 ---
@@ -564,6 +742,10 @@ The function list comes from `scripts/lib/endpoints.mjs`, the same table `fireba
 | A document stays frozen, owner-only, more than an hour after its date | the hourly job is not running, or each run fails | Cloud Scheduler's job for `applyexpiries` shows its last run and result. A 401 or 403 there means the job's identity cannot invoke the function: grant that service account `roles/run.invoker` on the `applyexpiries` service. A run that ran logs `expiry_applied` with its counts (monitoring.md); `more: true` hour after hour means it cannot keep up. Until it runs, the owner can clear or move the date to unfreeze the document at once |
 | A film over 25 MB fails from the browser with "The upload of … stopped", every time, and the console shows a CORS refusal from `storage.googleapis.com` | the browser is on an address that is not one of the deployment's own (`BIKESHED_PUBLIC_ORIGIN`, `<project>.web.app`, `<project>.firebaseapp.com`), so the session named the configured origin instead, or Storage did not apply the session's origin | open the deployment at one of its own addresses, or set `BIKESHED_PUBLIC_ORIGIN` to the one people use; the CLI is unaffected, because it is not a browser. If Storage still refuses, the bucket needs CORS for that origin ([ADR 0038](../architecture/adr/0038-large-media-go-straight-to-storage.md), "What would change this") |
 | A publish with a large film says the upload "is not there" or "is more than a day old" | the session was never finished, or the publish came over a day later | send it again; the browser and the CLI open a fresh session each run |
+| `GET /github` says `{"available":false}` to a superadmin | `BIKESHED_GITHUB_SYNC` is unset or misspelt (both read as `off`), or was changed but not deployed, or the address in `BIKESHED_SUPERADMINS` is stale after an account move | check the value in `functions/.env` and in `PRODUCTION_FUNCTIONS_ENV`, check the superadmin's current address is in `BIKESHED_SUPERADMINS`, then deploy functions: both are read from the functions' environment |
+| A functions deploy fails naming `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` or `GITHUB_CLIENT_SECRET` as missing | `setup.mjs` was not re-run after the release that declared them | run `node scripts/setup.mjs --account <you> --project <id>`, which creates each holding a single space, then deploy again |
+| `/github` answers `403` with an HTML body | the `allUsers` invoker grant is missing for `github`, which a deploy under Domain Restricted Sharing cannot add | override the policy for the project and run the `github` line of the repair in §3b |
+| `githubKicks` fills up | each change inside a synced folder writes one; none can exist until connecting is built, and a kick expires after about a day | nothing: they are harmless. The reconciler that consumes them arrives with connecting |
 | Delete forever and Empty trash are missing from the Trash | email is off here: the code has to arrive | set `RESEND_API_KEY`; until then the Trash still empties itself after 30 days |
 
 **Logs.** `firebase functions:log --project <id> --account you@example.com`. Presence, email and stats failures are logged and swallowed by design — they never fail the request that triggered them. Access control never is.
