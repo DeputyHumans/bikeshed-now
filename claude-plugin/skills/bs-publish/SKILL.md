@@ -105,15 +105,16 @@ Reach for HTML when Markdown cannot say it: a slide deck, an inline diagram, a l
 
 ### What Markdown renders, and what it does not
 
-The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough and task lists. Nothing else is added.
+The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough, task lists and GitHub alerts. Nothing else is added.
 
-**Renders:** headings (each one opens a `<section>` with an id), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, and raw HTML, including `<svg>`, `<details>` and `<script>`.
+**Renders:** headings (each one opens a `<section>` with an id), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, a blockquote that opens with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on a line of its own as a callout, and raw HTML, including `<svg>`, `<details>` and `<script>`.
+
+**Read, never shown:** YAML front matter between `---` lines, or TOML between `+++` lines, at the very top. Its `title:` names a new document, and an edit in the app keeps it as written. Only a block of `key: value` lines counts, so a file that opens with a horizontal rule shows that rule.
 
 **Shows as typed, unrendered:**
 
 | You write | Readers see | Instead |
 |---|---|---|
-| YAML front matter | A horizontal rule and a heading reading `title: …` | Leave it out; pass the title |
 | A `mermaid` or other diagram fence | The diagram's source in a code block | Render it to SVG and paste the `<svg>` in |
 | `$…$` or `$$…$$` math | The dollar signs and the TeX | An SVG or image of the formula, or plain text |
 | Footnotes `[^1]` | `[^1]`, and the note as a paragraph | A numbered list under a "Notes" heading |

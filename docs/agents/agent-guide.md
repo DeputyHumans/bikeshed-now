@@ -514,13 +514,14 @@ If your document depends on its own JavaScript, say so in the text, so a reader 
 
 ### Markdown
 
-The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough and task lists. Nothing else is added.
+The renderer is markdown-it 14.3.3 (CommonMark) with tables, strikethrough, task lists and GitHub alerts. Nothing else is added.
 
-**Renders:** headings (each one opens a `<section>` with an id), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, and raw HTML, including `<svg>`, `<details>` and `<script>`.
+**Renders:** headings (each one opens a `<section>` with an id), tables, `~~strikethrough~~`, `- [x]` task lists as disabled checkboxes, fenced code as plain monospace with no syntax colouring, links, `<https://…>` autolinks, images, a blockquote that opens with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on a line of its own as a callout, and raw HTML, including `<svg>`, `<details>` and `<script>`.
+
+**Read, never shown:** YAML front matter between `---` lines, or TOML between `+++` lines, at the very top of the file. Its `title:` names a new document, and an edit in the app keeps it as written. Only a block of `key: value` lines counts, so a file that opens with a horizontal rule shows that rule.
 
 **Shows as typed, unrendered:**
 
-- YAML front matter. It becomes a horizontal rule and a heading. Leave it out
 - Mermaid, PlantUML and every other diagram fence. They show as code blocks
 - Math, `$…$` and `$$…$$`
 - Footnotes, `==highlight==`, `H~2~O`, `x^2^`, `:emoji:` shortcodes, definition lists
