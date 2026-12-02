@@ -133,10 +133,12 @@ test("unconfigured is 404 before the signature is looked at", async () => {
   assert.equal(w.kicks().length, 0);
 });
 
-test("methods other than POST are refused, and /github/callback answers 404 for now", async () => {
+test("methods other than POST are refused, and /github/callback is not the webhook", async () => {
   const w = world();
   assert.equal((await w.send("push", {}, { method: "GET" })).status, 405);
-  assert.equal((await w.send("push", {}, { path: "/github/callback", method: "GET" })).status, 404);
+  const back = await w.send("push", push(101, "refs/heads/main"), { path: "/github/callback", method: "GET" });
+  assert.equal(back.status, 302);
+  assert.equal(w.kicks().length, 0);
 });
 
 test("verifySignature compares in constant time, over bytes", () => {

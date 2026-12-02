@@ -319,8 +319,8 @@ curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:5050/github
 
 1. The superadmin's token answers `{"available":true}`, and any other account's, and a request with no credential, `{"available":false}`. Every answer carries `Cache-Control: private, no-store`.
 2. Set `everyone` and restart: the second account now gets `true`, and still the unauthenticated request does not. Set `off`, or misspell the value, and nobody does.
-3. `POST` with the superadmin's token answers 400 `unknown op`; with the other account's, a bare 404.
-4. Set `superadmins` again, take any one of the three App values out and restart: the superadmin's token now answers `{"available":false}` too, and its `POST` a bare 404, because no App is registered to connect with.
+3. `POST` with either token answers 401: an op takes only the account's ID token, sent from Bikeshed's own page as the consent page's is, never a personal access token or the session cookie (SPEC §27).
+4. Set `superadmins` again, take any one of the three App values out and restart: the superadmin's token now answers `{"available":false}` too, because no App is registered to connect with.
 5. With the flag on, move a document between two folders in the app, or with MCP `move_document`, never by editing its `folderId` in the emulator UI, which skips the membership cascade and the change log, so no trigger would see the move. In the Firestore emulator UI (4040) no `githubKicks` record appears, because neither folder is in a synced tree, and no record gains a `sync` field.
 
 A marker can be seen only by writing one in the emulator UI on a folder's record (`sync: { root: <its id>, conn: "c1", isRoot: true }`; a real `conn` is a 64-character hash, and any text stands in for one here): its children, moved in through the app or MCP as above, or created there, take `root` and `conn`, and a `githubKicks` record whose `conn` is `c1` appears for each change, its id a hash of the event and the connection, to be deleted by the TTL on a deployment (the emulator does not run it). Connecting and the rest are documented here as they are built.

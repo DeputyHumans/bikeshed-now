@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: Apache-2.0
+// Connecting to GitHub, from start to the verified list: bound to the account that asked, its code exchanged once (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { Timestamp } = require("firebase-admin/firestore");
+const { fakeFirestore, fakeToken, withFakeAdmin, invoke } = require("./fakes.js");
+const { fakeGithub } = require("./github-fake.js");
+const { setTransport } = require("../lib/lib/github/client.js");
+const http = require("../lib/index.js");
+
+const ENV = {
+  BIKESHED_GITHUB_SYNC: "everyone",
+  BIKESHED_GITHUB_APP_ID: "1",
+  BIKESHED_GITHUB_CLIENT_ID: "Iv1.client",
+  BIKESHED_GITHUB_APP_SLUG: "bikeshed-test",
+  GITHUB_WEBHOOK_SECRET: "hook",
+  GITHUB_APP_PRIVATE_KEY: "key",
+  GITHUB_CLIENT_SECRET: "client-secret",
+};
+const KEYS = [...Object.keys(ENV), "FUNCTIONS_EMULATOR", "BIKESHED_SUPERADMINS"];
+const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+beforeEach(() => {
+  Object.assign(process.env, ENV);
+  delete process.env.FUNCTIONS_EMULATOR;
+  delete process.env.BIKESHED_SUPERADMINS;
+});
+afterEach(() => {
+  setTransport(null);
+  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+});
+
+const ANA = { uid: "u-ana", email: "ana@example.com", email_verified: true };
+const BEN = { uid: "u-ben", email: "ben@example.com", email_verified: true };
+const idTokens = { "ana-id": ANA, "ben-id": BEN };
+const sessions = { "ana-session": ANA };
+/** Auth's own record, which a personal access token is checked against on every use. */
+const users = { "u-ana": { uid: "u-ana", email: "ana@example.com", emailVerified: true, disabled: false } };
+
+const at = Timestamp.fromMillis(1);
+const grants = { viewers: [], suggesters: [], editors: [], approvers: [] };
+const folder = (id, extra = {}, members = ["ana@example.com"]) => ({
+  folderId: id, name: id, ownerUid: "u-ana", ownerEmail: "ana@example.com", ...grants,
+  members, suggesterMembers: ["ana@example.com"], editorMembers: ["ana@example.com"], approverMembers: ["ana@example.com"],
+  parentId: null, ancestors: [], depth: 0, reach: [], createdAt: at, updatedAt: at, ...extra,
+});
+/** Ana's folders. Ben reads `shared` and nothing else. */
+const FOLDERS = {
+  "folders/handbook": folder("handbook"),
+  "folders/shared": folder("shared", {}, ["ana@example.com", "ben@example.com"]),
+  "folders/binned": folder("binned", { trashed: { at, by: "u-ana" } }),
+  "folders/builtin": folder("builtin", { platform: true }),
+  "folders/builtin-sub": folder("builtin-sub", { parentId: "builtin", ancestors: ["builtin"], depth: 1 }),
+  "folders/root": folder("root", { sync: { root: "root", conn: "c1", isRoot: true, state: "connected" } }),
+};
+
+const TOKEN = "gho_ana_user_token";
+const CODE = "c0de1234";
+/** Two installations, each with a repository Ana can push to and one she cannot; served a page at a time. */
+const GITHUB = () => ({
+  users: { [TOKEN]: { id: 4242, login: "ana-gh" } },
+  codes: { [CODE]: TOKEN },
+  installations: [{ id: 7, account: { login: "ana-gh" } }, { id: 8, account: { login: "acme" } }],
+  repos: {
+    7: [
+      { id: 101, full_name: "ana-gh/notes", private: true, visibility: "private", default_branch: "main", permissions: { admin: true, push: true, pull: true } },
+      { id: 102, full_name: "ana-gh/read-only", private: false, visibility: "public", default_branch: "main", permissions: { push: false, pull: true } },
+    ],
+    8: [
+      { id: 201, full_name: "acme/handbook", private: true, visibility: "internal", default_branch: "trunk", permissions: { push: true, pull: true } },
+      { id: 202, full_name: "acme/site", private: false, visibility: "public", default_branch: "main" },
+    ],
+  },
+  perPage: 1,
+});
+const PUSHABLE = [
+  { id: 101, fullName: "ana-gh/notes", private: true, visibility: "private", defaultBranch: "main", installationId: 7 },
+  { id: 201, fullName: "acme/handbook", private: true, visibility: "internal", defaultBranch: "trunk", installationId: 8 },
+];
+
+function world(extra = {}, github = GITHUB()) {
+  const { db, store } = fakeFirestore({ ...FOLDERS, ...extra });
+  const attempts = { n: 0 };
+  // Counts each run of a transaction's body, so a race can prove it really raced.
+  const counted = { ...db, runTransaction: (fn, o) => db.runTransaction((tx) => { attempts.n += 1; return fn(tx); }, o) };
+  const gh = fakeGithub(github);
+  setTransport(gh.transport);
+  const run = (fn) => withFakeAdmin({ db: counted, idTokens, sessions, users }, fn);
+  const post = (body, { as = "ana-id", headers = {} } = {}) =>
+    invoke(http.github, {
+      method: "POST",
+      path: "/github",
+      body,
+      headers: { "content-type": "application/json", "sec-fetch-site": "same-origin", ...(as ? { authorization: `Bearer ${as}` } : {}), ...headers },
+    });
+  return {
+    store,
+    gh,
+    attempts,
+    run,
+    post,
+    op: (body, opts) => run(() => post(body, opts)),
+    callback: (query, method = "GET") => run(() => invoke(http.github, { method, path: "/github/callback", query })),
+    get: (headers) => run(() => invoke(http.github, { method: "GET", path: "/github", headers })),
+    links: () => [...store.entries()].filter(([p]) => p.startsWith("githubLinks/")),
+    exchanges: () => gh.requests.filter((r) => r.method === "POST" && new URL(r.url).pathname === "/login/oauth/access_token").length,
+    snapshot: () => JSON.stringify([...store.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
+  };
+}
+
+async function start(w, folderId = "handbook", extra = {}) {
+  const r = await w.op({ op: "start", folderId, ...extra });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return new URL(r.body.url).searchParams.get("state");
+}
+
+const answer = (r) => ({ status: r.status, body: r.body });
+
+test("start, the return from GitHub, finish and verified: the repositories the person can push to, and no token kept", async () => {
+  const w = world();
+  const r = await w.op({ op: "start", folderId: "handbook" });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["cache-control"], "private, no-store");
+  const url = new URL(r.body.url);
+  assert.equal(url.origin + url.pathname, "https://github.com/login/oauth/authorize");
+  // No redirect_uri: GitHub uses the App's registered callback.
+  assert.deepEqual([...url.searchParams.keys()].sort(), ["client_id", "state"]);
+  assert.equal(url.searchParams.get("client_id"), "Iv1.client");
+  const state = url.searchParams.get("state");
+  assert.match(state, /^[A-Za-z0-9_-]{43}$/);
+  const link = w.store.get(`githubLinks/${state}`);
+  assert.deepEqual(Object.keys(link).sort(), ["createdAt", "expireAt", "folderId", "uid"]);
+  assert.equal(link.uid, "u-ana");
+  assert.equal(link.folderId, "handbook");
+  assert.equal(link.expireAt.toMillis() - link.createdAt.toMillis(), 30 * 60 * 1000);
+  assert.ok(Math.abs(link.createdAt.toMillis() - Date.now()) < 5000);
+  assert.equal((await w.op({ op: "verified", state })).status, 404, "nothing is verified before finish");
+
+  const before = w.snapshot();
+  const back = await w.callback({ state, code: CODE, installation_id: "7", setup_action: "install" });
+  assert.equal(back.status, 302);
+  assert.equal(back.headers.location, `/folder/handbook?github=${state}&code=${CODE}`);
+  assert.equal(back.headers["cache-control"], "private, no-store");
+  assert.equal(back.headers["referrer-policy"], "no-referrer");
+  assert.equal(back.body, undefined);
+  assert.equal(w.snapshot(), before, "the return writes nothing");
+  assert.equal(w.gh.requests.length, 0, "and asks GitHub nothing");
+
+  const done = await w.op({ op: "finish", state, code: CODE });
+  assert.deepEqual(answer(done), { status: 200, body: { login: "ana-gh", repos: PUSHABLE } });
+  assert.equal(done.headers["cache-control"], "private, no-store");
+  assert.equal(w.exchanges(), 1);
+  const exchange = w.gh.requests.find((q) => q.method === "POST");
+  assert.equal(new URLSearchParams(exchange.body).get("redirect_uri"), null);
+  assert.equal(new URLSearchParams(exchange.body).get("code"), CODE);
+  // Every list was followed past its first page.
+  for (const p of ["/user/installations?", "/user/installations/7/repositories?", "/user/installations/8/repositories?"]) {
+    assert.ok(w.gh.requests.some((q) => q.path.startsWith(p) && q.path.includes("page=2")), p);
+  }
+  const stored = w.store.get(`githubLinks/${state}`);
+  assert.ok(stored.claimedAt, "claimed");
+  assert.deepEqual(stored.verified, { githubUserId: 4242, login: "ana-gh", repos: PUSHABLE });
+  assert.ok(!w.snapshot().includes(TOKEN), "the person's token is never stored");
+  assert.ok(!JSON.stringify(done.body).includes(TOKEN), "nor returned");
+
+  const again = await w.op({ op: "verified", state });
+  assert.deepEqual(answer(again), { status: 200, body: { login: "ana-gh", repos: PUSHABLE } });
+  assert.equal(w.exchanges(), 1, "verified exchanges nothing");
+});
+
+test("start with install opens the App's install page, carrying the state and no redirect", async () => {
+  const w = world();
+  const r = await w.op({ op: "start", folderId: "handbook", install: true });
+  assert.equal(r.status, 200);
+  const url = new URL(r.body.url);
+  assert.equal(url.origin + url.pathname, "https://github.com/apps/bikeshed-test/installations/new");
+  assert.deepEqual([...url.searchParams.keys()], ["state"]);
+  assert.ok(w.store.has(`githubLinks/${url.searchParams.get("state")}`));
+});
+
+test("Review Focus 1: finish with another account's ID token is 404, exchanges nothing, and leaves the link to the account that asked", async () => {
+  const w = world();
+  const state = await start(w);
+  const stolen = await w.op({ op: "finish", state, code: CODE }, { as: "ben-id" });
+  assert.equal(stolen.status, 404);
+  assert.equal(stolen.body, undefined);
+  assert.equal(w.exchanges(), 0, "no token request");
+  assert.equal(w.gh.requests.length, 0);
+  assert.equal(w.store.get(`githubLinks/${state}`).claimedAt, undefined, "and the link is not spent");
+
+  assert.equal((await w.op({ op: "finish", state, code: CODE })).status, 200);
+  assert.equal(w.exchanges(), 1);
+  assert.equal((await w.op({ op: "verified", state }, { as: "ben-id" })).status, 404, "nor can another account read what was verified");
+});
+
+test("Review Focus 2: a second finish is refused, and the code is exchanged once", async () => {
+  const w = world();
+  const state = await start(w);
+  assert.equal((await w.op({ op: "finish", state, code: CODE })).status, 200);
+  const twice = await w.op({ op: "finish", state, code: CODE });
+  assert.equal(twice.status, 404);
+  assert.equal(w.exchanges(), 1);
+});
+
+test("Review Focus 2: two finishes racing for one state make exactly one exchange", async () => {
+  const w = world();
+  const state = await start(w);
+  const before = w.attempts.n;
+  const results = await w.run(() => Promise.all([w.post({ op: "finish", state, code: CODE }), w.post({ op: "finish", state, code: CODE })]));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 404]);
+  assert.equal(w.exchanges(), 1, "one token request");
+  // Both read the link unclaimed before either claimed it, so the loser's transaction ran again: the race was real.
+  assert.equal(w.attempts.n - before, 3);
+});
+
+test("a failed exchange or read leaves the link claimed, and says nothing of the code or the token", async () => {
+  const logged = [];
+  const saved = { warn: console.warn, error: console.error, log: console.log };
+  for (const k of Object.keys(saved)) console[k] = (...a) => logged.push(a.map(String).join(" "));
+  try {
+    const w = world();
+    const state = await start(w);
+    const bad = await w.op({ op: "finish", state, code: "not-a-code" });
+    assert.equal(bad.status, 502);
+    assert.equal(typeof bad.body.error, "string");
+    assert.ok(!JSON.stringify(bad.body).includes("not-a-code"));
+    const link = w.store.get(`githubLinks/${state}`);
+    assert.ok(link.claimedAt);
+    assert.equal(link.verified, undefined);
+    assert.equal((await w.op({ op: "finish", state, code: CODE })).status, 404, "the person starts again");
+    assert.equal(w.exchanges(), 1);
+
+    const w2 = world({}, { ...GITHUB(), fail: { "/user/installations": 500 } });
+    const state2 = await start(w2);
+    const failed = await w2.op({ op: "finish", state: state2, code: CODE });
+    assert.equal(failed.status, 502);
+    assert.ok(!JSON.stringify(failed.body).includes(TOKEN) && !JSON.stringify(failed.body).includes(CODE));
+    assert.ok(w2.store.get(`githubLinks/${state2}`).claimedAt);
+    assert.equal(w2.store.get(`githubLinks/${state2}`).verified, undefined);
+    for (const line of logged) {
+      for (const secret of [TOKEN, CODE, "not-a-code", state, state2]) assert.ok(!line.includes(secret), `logged: ${line}`);
+    }
+  } finally {
+    Object.assign(console, saved);
+  }
+});
+
+test("the return with an unknown, malformed or expired state goes home, and with an error or no code says it failed; it writes nothing either way", async () => {
+  const expired = "e".repeat(43);
+  const w = world({
+    [`githubLinks/${expired}`]: { uid: "u-ana", folderId: "handbook", createdAt: Timestamp.fromMillis(Date.now() - 31 * 60 * 1000), expireAt: Timestamp.fromMillis(Date.now() - 60 * 1000) },
+  });
+  const state = await start(w);
+  const before = w.snapshot();
+  const cases = [
+    [{ state: "u".repeat(43), code: CODE }, "/"],
+    [{ state: "../folders/handbook", code: CODE }, "/"],
+    [{ state: [state, state], code: CODE }, "/"],
+    [{ code: CODE }, "/"],
+    [{}, "/"],
+    [{ state: expired, code: CODE }, "/"],
+    [{ state, error: "access_denied", error_description: "The user has denied your application access." }, "/folder/handbook?github=failed"],
+    [{ state, code: CODE, error: "access_denied" }, "/folder/handbook?github=failed"],
+    [{ state }, "/folder/handbook?github=failed"],
+    [{ state, code: "" }, "/folder/handbook?github=failed"],
+    [{ state, code: [CODE, CODE] }, "/folder/handbook?github=failed"],
+    [{ state, code: "a&b c/d" }, `/folder/handbook?github=${state}&code=a%26b%20c%2Fd`],
+  ];
+  for (const [query, location] of cases) {
+    const r = await w.callback(query);
+    const label = JSON.stringify(query);
+    assert.equal(r.status, 302, label);
+    assert.equal(r.headers.location, location, label);
+    assert.equal(r.headers["cache-control"], "private, no-store", label);
+    assert.equal(r.headers["referrer-policy"], "no-referrer", label);
+    assert.equal(r.body, undefined, label);
+  }
+  const post = await w.callback({ state, code: CODE }, "POST");
+  assert.equal(post.status, 405);
+  assert.equal(post.headers["referrer-policy"], "no-referrer");
+  process.env.BIKESHED_GITHUB_SYNC = "off";
+  assert.equal((await w.callback({ state, code: CODE })).headers.location, "/", "unconfigured, it goes home");
+  assert.equal(w.snapshot(), before);
+  assert.equal(w.gh.requests.length, 0);
+});
+
+test("every op is refused without an ID token, with a personal access token or the session alone, and from another site", async () => {
+  const w = world();
+  const pat = fakeToken({ uid: "u-ana", email: "ana@example.com", channel: "cli" });
+  w.store.set(pat.path, pat.record);
+  // Both are good credentials where a credential of theirs is taken.
+  assert.deepEqual((await w.get({ authorization: `Bearer ${pat.bearer}` })).body, { available: true });
+  assert.deepEqual((await w.get({ cookie: "__session=ana-session" })).body, { available: true });
+  const state = await start(w);
+  const before = w.snapshot();
+  const sign = { status: 401, body: { error: "Sign in to continue." } };
+  const site = { status: 403, body: { error: "This request has to come from Bikeshed's own page." } };
+  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }]) {
+    assert.deepEqual(answer(await w.op(body, { as: null })), sign, `${body.op}: no token`);
+    assert.deepEqual(answer(await w.op(body, { as: pat.bearer })), sign, `${body.op}: a personal access token`);
+    assert.deepEqual(answer(await w.op(body, { as: null, headers: { cookie: "__session=ana-session" } })), sign, `${body.op}: the session alone`);
+    assert.deepEqual(answer(await w.op(body, { as: "forged" })), sign, `${body.op}: a bad ID token`);
+    assert.deepEqual(answer(await w.op(body, { headers: { "sec-fetch-site": "cross-site" } })), site, `${body.op}: cross-site`);
+    assert.deepEqual(answer(await w.op(body, { headers: { "sec-fetch-site": undefined, origin: "https://evil.example" } })), site, `${body.op}: another origin`);
+    assert.deepEqual(answer(await w.op(body, { headers: { "sec-fetch-site": undefined } })), site, `${body.op}: no origin at all`);
+  }
+  assert.equal(w.snapshot(), before);
+  assert.equal(w.exchanges(), 0);
+});
+
+test("a caller sync is not on for gets a bare 404 for every op, and nothing is written", async () => {
+  const w = world();
+  const state = await start(w);
+  const before = w.snapshot();
+  process.env.BIKESHED_GITHUB_SYNC = "superadmins";
+  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, { op: "nope" }]) {
+    assert.deepEqual(answer(await w.op(body)), { status: 404, body: undefined }, body.op);
+  }
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  process.env.GITHUB_CLIENT_SECRET = " ";
+  assert.deepEqual(answer(await w.op({ op: "finish", state, code: CODE })), { status: 404, body: undefined }, "a blank secret");
+  assert.equal(w.snapshot(), before);
+  assert.equal(w.exchanges(), 0);
+});
+
+test("an expired link is refused by finish and by verified, though TTL has not deleted it yet", async () => {
+  const w = world();
+  const done = await start(w);
+  assert.equal((await w.op({ op: "finish", state: done, code: CODE })).status, 200);
+  assert.equal((await w.op({ op: "verified", state: done })).status, 200);
+  w.store.get(`githubLinks/${done}`).expireAt = Timestamp.fromMillis(Date.now() - 1);
+  assert.equal((await w.op({ op: "verified", state: done })).status, 404);
+
+  const late = await start(w);
+  w.store.get(`githubLinks/${late}`).expireAt = Timestamp.fromMillis(Date.now() - 1);
+  assert.equal((await w.op({ op: "finish", state: late, code: CODE })).status, 404);
+  assert.equal(w.exchanges(), 1, "the late one exchanged nothing");
+  assert.equal(w.store.get(`githubLinks/${late}`).claimedAt, undefined);
+});
+
+test("finish and verified refuse a state that is not one, and finish one with no code, before reading anything", async () => {
+  const w = world();
+  const state = await start(w);
+  for (const bad of [undefined, "", "../x", "a".repeat(44), 42]) {
+    assert.equal((await w.op({ op: "finish", state: bad, code: CODE })).status, 404, String(bad));
+    assert.equal((await w.op({ op: "verified", state: bad })).status, 404, String(bad));
+  }
+  for (const bad of [undefined, "", 42, "x".repeat(513)]) {
+    assert.equal((await w.op({ op: "finish", state, code: bad })).status, 400, String(bad));
+  }
+  assert.equal(w.store.get(`githubLinks/${state}`).claimedAt, undefined, "a malformed finish does not spend the link");
+  assert.equal(w.exchanges(), 0);
+  assert.deepEqual(answer(await w.op({ op: "nope" })), { status: 400, body: { error: "unknown op" } });
+});
+
+test("start: a stranger's or a reader's folder, a trashed folder and a built-in are refused; a mapping root its owner holds is not", async () => {
+  const w = world();
+  assert.equal((await w.op({ op: "start", folderId: "handbook" }, { as: "ben-id" })).status, 404, "a stranger");
+  assert.equal((await w.op({ op: "start", folderId: "shared" }, { as: "ben-id" })).status, 403, "a reader");
+  assert.equal((await w.op({ op: "start", folderId: "missing" })).status, 404);
+  assert.equal((await w.op({ op: "start", folderId: "a/b" })).status, 400);
+  assert.equal((await w.op({ op: "start" })).status, 400);
+  const binned = await w.op({ op: "start", folderId: "binned" });
+  assert.equal(binned.status, 409);
+  assert.equal(binned.body.trashed, true);
+  for (const id of ["builtin", "builtin-sub"]) {
+    const r = await w.op({ op: "start", folderId: id });
+    assert.equal(r.status, 409, id);
+    assert.match(r.body.error, /built-in/, id);
+  }
+  assert.equal(w.links().length, 0, "no refusal writes a link");
+
+  const root = await start(w, "root");
+  assert.equal(w.store.get(`githubLinks/${root}`).folderId, "root");
+  assert.equal(w.links().length, 1);
+});

@@ -655,10 +655,15 @@ test("the consent endpoint takes no cross-origin calls and no personal token", (
   const start = src.indexOf("export const oauthConsent = onRequest(");
   assert.ok(start > 0, "oauthConsent not found");
   assert.match(src.slice(start, start + 60), /onRequest\(PLAIN,/, "oauthConsent must not enable CORS");
+  // The consent endpoint, and the module that says who is deciding there and in POST /github.
+  for (const file of [["oauth", "consent.ts"], ["lib", "decider.ts"]]) {
+    const src = readFileSync(join(__dirname, "..", "src", ...file), "utf8");
+    // Calls and imports only: the files explain in prose why they do not use them.
+    assert.doesNotMatch(src, /\b(?:resolveCaller|verifySessionCookie|verifyToken)\s*\(/, file.join("/"));
+    assert.doesNotMatch(src, /import[^;]*\b(?:resolveCaller|verifySessionCookie|verifyToken)\b/, file.join("/"));
+  }
   const consent = readFileSync(join(__dirname, "..", "src", "oauth", "consent.ts"), "utf8");
-  // Calls and imports only: the file explains in prose why it does not use them.
-  assert.doesNotMatch(consent, /\b(?:resolveCaller|verifySessionCookie|verifyToken)\s*\(/);
-  assert.doesNotMatch(consent, /import[^;]*\b(?:resolveCaller|verifySessionCookie|verifyToken)\b/);
+  assert.match(consent, /import \{[^}]*\bdeciding\b[^}]*\} from "\.\.\/lib\/decider"/, "consent decides through the shared module");
 });
 
 test("the dev proxy sends discovery to the function and leaves mcp.json to Hosting", async () => {

@@ -33,6 +33,10 @@ const flag = (v) => { if (v === undefined) delete process.env.BIKESHED_GITHUB_SY
 const call = (method, who) =>
   withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
     invoke(http.github, { method, path: "/github", headers: who ? { cookie: `__session=${who}` } : {} }));
+/** An op as the page sends it: the account's ID token, from our own origin (SPEC §27). */
+const post = (who) =>
+  withFakeAdmin({ db: fakeFirestore({}), sessions, idTokens: sessions }, () =>
+    invoke(http.github, { method: "POST", path: "/github", headers: { "sec-fetch-site": "same-origin", ...(who ? { authorization: `Bearer ${who}` } : {}) } }));
 
 test("the flag is trimmed and lower-cased, and anything unknown is off", () => {
   const read = (v) => { flag(v); return config.githubSync(); };
@@ -74,7 +78,7 @@ test("a caller the flag allows is told sync is available only once the App's thr
   const unregistered = async (label) => {
     assert.equal(githubAllowed("admin@example.com"), false, label);
     assert.deepEqual((await call("GET", "admin")).body, { available: false }, label);
-    assert.equal((await call("POST", "admin")).status, 404, label);
+    assert.equal((await post("admin")).status, 404, label);
   };
   for (const k of Object.keys(APP)) delete process.env[k];
   await unregistered("no App values at all");
@@ -120,16 +124,20 @@ test("GET /github with the flag off or unset: nobody", async () => {
   }
 });
 
-test("POST /github: 404 and empty for who may not, 400 unknown op for who may", async () => {
+test("POST /github: 404 and empty for who may not, 400 unknown op for who may, 401 for nobody", async () => {
   flag("superadmins");
-  const no = await call("POST", "member");
+  const no = await post("member");
   assert.equal(no.status, 404);
   assert.ok(no.body === undefined || no.body === "" || no.body === null, JSON.stringify(no.body));
-  assert.equal((await call("POST", undefined)).status, 404);
-  const yes = await call("POST", "admin");
+  assert.equal((await post(undefined)).status, 401);
+  const yes = await post("admin");
   assert.deepEqual({ status: yes.status, body: yes.body }, { status: 400, body: { error: "unknown op" } });
+  // The session cookie is not how an op is signed in, even from our own page.
+  const cookie = await withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
+    invoke(http.github, { method: "POST", path: "/github", headers: { "sec-fetch-site": "same-origin", cookie: "__session=admin" } }));
+  assert.equal(cookie.status, 401);
   flag("off");
-  assert.equal((await call("POST", "admin")).status, 404);
+  assert.equal((await post("admin")).status, 404);
 });
 
 test("every response is uncached, and other methods are refused", async () => {

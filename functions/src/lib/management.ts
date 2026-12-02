@@ -30,7 +30,7 @@ const bad = (message: string): never => { throw new ManagementError(400, message
 /** A trashed folder is frozen as a trashed document is (SPEC §4): Restore first. */
 const TRASHED_FOLDER = "this folder is in the Trash — restore it first";
 /** Refuse a change to anything in the Trash, read inside the writing transaction, with the body every write path gives it. */
-function refuseTrashed(kind: ResourceKind, data: DocumentData): void {
+export function refuseTrashed(kind: ResourceKind, data: DocumentData): void {
   if (isTrashed(data)) throw new ManagementError(409, kind === "document" ? TRASHED_WRITE : TRASHED_FOLDER, { trashed: true });
 }
 const stamp = () => FieldValue.serverTimestamp();

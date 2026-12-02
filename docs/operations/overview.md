@@ -343,7 +343,7 @@ Both values are read from the functions' environment, so changing either takes a
 {"available":true}
 ```
 
-It reads `true` only once the App is registered (step 2) and its three `BIKESHED_GITHUB_*` values are in the deployed functions' environment: until then the address answers `{"available":false}` to everybody, a superadmin included, because `available` means "this deployment can connect". Signed in as anyone else, or signed out, it must read `{"available":false}`. Check both, because the second is the one that protects everyone else. The answer is per caller and is never cached. A `POST` to the same address is a bare 404 for a caller who may not use sync, and `400` with `unknown op` for one who may, since no operation exists yet. If a superadmin reads `false`, see "When something is wrong" below.
+It reads `true` only once the App is registered (step 2) and its three `BIKESHED_GITHUB_*` values are in the deployed functions' environment: until then the address answers `{"available":false}` to everybody, a superadmin included, because `available` means "this deployment can connect". Signed in as anyone else, or signed out, it must read `{"available":false}`. Check both, because the second is the one that protects everyone else. The answer is per caller and is never cached. A `POST` to the same address takes only the ID token Bikeshed's own page sends, so a personal access token or a session cookie gets `401`, and from the page it is a bare 404 for a caller who may not use sync. If a superadmin reads `false`, see "When something is wrong" below.
 
 At this point nothing visible has changed in the app either: there is no screen for it yet. Turning the switch on early is only a way to prove the wiring.
 

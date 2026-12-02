@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// The GitHub sync endpoint: who may use it, GitHub's signed deliveries, and the ops later stages add (SPEC §2, §27).
+// The GitHub sync endpoint: who may use it, GitHub's signed deliveries, the way back from GitHub, and the ops (SPEC §2, §27).
 
 import type { Response } from "express";
 import type { Request } from "firebase-functions/v2/https";
 import { onRequest } from "firebase-functions/v2/https";
 import { Timestamp } from "firebase-admin/firestore";
 import { GITHUB_FN, db } from "./runtime";
+import { managementFailure } from "./sharing";
 import { GITHUB_WEBHOOK_SECRET } from "../config";
-import { noStore, rejectMethod } from "../lib/http";
-import { resolveCaller } from "../lib/actor";
+import { jsonBody, noStore, rejectMethod } from "../lib/http";
+import { actorFrom, resolveCaller } from "../lib/actor";
+import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
+import { finishCallback, returnAddress, startConnect, verifiedFor } from "../lib/github/connect";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
 import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
@@ -87,30 +90,79 @@ async function webhook(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * `GET /github` answers `{ available }`, per caller and uncached. `POST` is
- * for the ops later stages add: a caller who may not use sync gets a bare 404,
- * as if there were nothing here, and one who may gets 400 until an op exists.
- * `/github/webhook` is GitHub's, signed rather than signed in. `/github/callback`
- * is 404 until the sign-in return lands.
+ * GitHub's way back from sign-in or install. Unauthenticated, and it writes
+ * and exchanges nothing: a `302` to a relative address on this site (see
+ * `returnAddress`), with no body, so no page ever echoes what arrived. The
+ * address carries the code, so no Referer may take it anywhere. While sync is
+ * not configured, every return goes home without a read.
+ */
+async function callback(req: Request, res: Response): Promise<void> {
+  res.setHeader("Referrer-Policy", "no-referrer");
+  if (rejectMethod(req, res, ["GET"])) return;
+  const to = githubConfigured() ? await returnAddress(db(), (req.query ?? {}) as Record<string, unknown>) : "/";
+  res.setHeader("Location", to);
+  res.status(302).end();
+}
+
+/**
+ * The ops, each decided by the account on screen: its ID token, from our own
+ * page, as the consent page takes it, never the session cookie or a personal
+ * access token. Another page is 403 and no usable ID token 401, in the
+ * consent page's words. A caller who may not use sync, or a deployment that
+ * cannot, is a bare 404, as though nothing were here. A 404 or 403 from an op
+ * is bare too, so it says nothing of what exists.
+ */
+async function ops(req: Request, res: Response): Promise<void> {
+  if (!sameOrigin(req)) {
+    res.status(403).json({ error: NOT_OUR_PAGE });
+    return;
+  }
+  const caller = await deciding(req);
+  if (!caller) {
+    res.status(401).json({ error: SIGN_IN });
+    return;
+  }
+  if (!(githubAllowed(caller.emailLower) && githubConfigured())) {
+    res.status(404).end();
+    return;
+  }
+  const raw = jsonBody(req);
+  const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const ctx = { db: db(), caller, actor: actorFrom(caller, req) };
+  try {
+    if (body.op === "start") {
+      res.status(200).json(await startConnect(ctx, body.folderId, body.install === true));
+    } else if (body.op === "finish") {
+      res.status(200).json(await finishCallback(ctx, body.state, body.code));
+    } else if (body.op === "verified") {
+      const verified = await verifiedFor(ctx.db, caller.uid, body.state);
+      if (verified) res.status(200).json({ login: verified.login, repos: verified.repos });
+      else res.status(404).end();
+    } else {
+      res.status(400).json({ error: "unknown op" });
+    }
+  } catch (error) {
+    managementFailure(error, res);
+  }
+}
+
+/**
+ * `GET /github` answers `{ available }`, per caller and uncached, for whatever
+ * credential the request carries. `POST /github` is the ops, decided as `ops`
+ * says. `/github/webhook` is GitHub's, signed rather than signed in, and
+ * `/github/callback` is the browser's way back from GitHub.
  */
 export const github = onRequest(GITHUB_FN, async (req, res) => {
   noStore(res);
   const path = req.path.replace(/\/+$/, "") || "/";
   if (path === "/github/webhook") return webhook(req, res);
+  if (path === "/github/callback") return callback(req, res);
   if (path !== "/github" && path !== "/") {
     res.status(404).end();
     return;
   }
   if (rejectMethod(req, res, ["GET", "POST"])) return;
+  if (req.method === "POST") return ops(req, res);
   const caller = await resolveCaller(req);
-  const allowed = githubAllowed(caller?.emailLower);
-  if (req.method === "GET") {
-    res.status(200).json({ available: allowed && githubConfigured() });
-    return;
-  }
-  if (!allowed) {
-    res.status(404).end();
-    return;
-  }
-  res.status(400).json({ error: "unknown op" });
+  res.status(200).json({ available: githubAllowed(caller?.emailLower) && githubConfigured() });
 });
