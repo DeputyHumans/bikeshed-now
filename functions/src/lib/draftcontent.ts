@@ -55,12 +55,15 @@ export async function draftContent(args: {
     return found;
   };
   if (version.format === "markdown") {
-    const source = await base(() => args.read(version.sourceEntry ?? "index.md"));
+    const rel = version.sourceEntry ?? "index.md";
+    const source = await base(() => args.read(rel));
     let markdown: string;
     if (source === null) markdown = htmlToMarkdown(html);
     else {
       try {
-        const result = (args.splice ?? spliceMarkdown)(source, html);
+        // A version never changes, so what the splice works out about it is kept by its name.
+        const cacheKey = args.docId && version.versionId ? `${args.docId}@${version.versionId}/${rel}` : undefined;
+        const result = (args.splice ?? spliceMarkdown)(source, html, { cacheKey });
         if (!result.spliced) unclean(result.reason);
         markdown = result.markdown;
       } catch {

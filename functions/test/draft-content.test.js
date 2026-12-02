@@ -125,3 +125,14 @@ test("the real splice's fallback is logged with its own reason", async (t) => {
   const logged = await warnings(t, () => draftContent({ version: { ...mdVersion, versionId: "v2" }, docId: "d", html, read: async () => base, readEnds: noEnds }));
   assert.deepEqual(logged.map(([, f]) => f.reason), ["fallback-refused"]);
 });
+
+test("a Markdown save names its base, so the splice can keep what it works out about it", async () => {
+  const seen = [];
+  const splice = (base, html, opts) => (seen.push(opts), { markdown: base, spliced: true });
+  const html = renderMarkdown(MD, { title: "Plan" }).html;
+  await draftContent({ version: { ...mdVersion, versionId: "v2" }, docId: "d", html, read: async () => MD, readEnds: noEnds, splice });
+  await draftContent({ version: { ...mdVersion, versionId: "v2", sourceEntry: "notes/index.md" }, docId: "d", html, read: async () => MD, readEnds: noEnds, splice });
+  // Without a document or a version there is no name to keep it by.
+  await draftContent({ version: mdVersion, html, read: async () => MD, readEnds: noEnds, splice });
+  assert.deepEqual(seen, [{ cacheKey: "d@v2/index.md" }, { cacheKey: "d@v2/notes/index.md" }, { cacheKey: undefined }]);
+});

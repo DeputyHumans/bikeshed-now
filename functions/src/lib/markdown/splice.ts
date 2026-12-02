@@ -4,6 +4,7 @@
 import { splitFrontMatter } from "./frontmatter";
 import { parseMarkdown, renderMarkdown, renderMarkdownBody } from "./render";
 import { htmlToMarkdown } from "./serialize";
+import { SizedCache } from "../sizedcache";
 
 /**
  * Why a splice
@@ -30,8 +31,41 @@ import { htmlToMarkdown } from "./serialize";
  * different.
  */
 
-/** Above this many characters of body, or of the edit as Markdown, the save is the whole-file save. */
-export const SPLICE_MAX_CHARS = 1_000_000;
+/**
+ * Above this many characters of body, or of the edit as Markdown, the save is
+ * the whole-file save. A splice costs several times that save, in time and in
+ * memory: near this limit about a second, on an instance that saves drafts in
+ * 256 MiB, and twice the limit was measured at up to 220 MB more.
+ */
+export const SPLICE_MAX_CHARS = 500_000;
+
+/**
+ * What a splice works out about its base, kept so the next save of the same
+ * version does not work it out again: autosave sends the whole page every
+ * second, and the base never changes. Bounded as the base texts are (8 million
+ * characters, the least recently used first to go); an entry is its body, its
+ * meaning and its blocks' keys, about three times the body, so any base the
+ * splice takes can be kept.
+ */
+const ANALYSIS_CACHE_CHARS = 8_000_000;
+const ANALYSIS_MAX_CHARS = 3 * SPLICE_MAX_CHARS;
+
+/** A base's meaning, and its blocks with their keys once a save has needed them (null when the blocks overlap). */
+interface BaseAnalysis {
+  body: string;
+  meaning: string;
+  blocks?: { side: Side; keys: string[] } | null;
+}
+
+const analyses = new SizedCache<BaseAnalysis>(ANALYSIS_CACHE_CHARS, ANALYSIS_MAX_CHARS);
+
+const analysisSize = (a: BaseAnalysis): number =>
+  a.body.length + a.meaning.length + (a.blocks ? a.blocks.keys.reduce((n, key) => n + key.length, 0) : 0);
+
+/** For tests: forget every base analysis kept so far. */
+export function clearSpliceAnalyses(): void {
+  analyses.clear();
+}
 
 /** Above this many pairs of blocks between the identical head and tail, aligning them costs more than a save should. */
 const MAX_BLOCK_PAIRS = 25_000_000;
@@ -185,10 +219,13 @@ function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[num
  * The spliced body's lines. Every edited block in order: a matched one as the
  * base's exact lines, any other as the whole-file save's. Between two base
  * blocks that were neighbours and both stay, the base's gap, verbatim (blank
- * lines and reference definitions); anywhere else, one blank line. The base's
- * leading gap always stays. Its trailing gap stays, at the end, if its last
- * block does, or if it holds a definition: definitions written at the foot of
- * a file serve the blocks above, not the one they follow.
+ * lines and reference definitions); anywhere else, one blank line, and the
+ * definitions of every base gap passed over since the last base block, in
+ * their order, each run on lines of its own. A definition belongs to no block,
+ * so it stays where it stood among the blocks that do. The base's leading gap
+ * always stays. Its trailing gap stays, at the end, if its last block does, or
+ * if it holds a definition: definitions written at the foot of a file serve
+ * the blocks above, not the one they follow.
  */
 function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): string[] {
   const blocks = base.blocks;
@@ -198,6 +235,21 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): str
   const emit = (lines: string[], start: number, end: number): void => {
     for (let k = start; k < end; k++) out.push(lines[k]);
   };
+  /** The first gap between base blocks not yet written or carried: the gap after block `nextGap`. */
+  let nextGap = 0;
+  /** Carry the definitions of the gaps after blocks nextGap … upTo − 1. A gap's only non-blank lines are definitions. */
+  const carry = (upTo: number): void => {
+    for (let g = nextGap; g < upTo; g++) {
+      let first = blocks[g][1];
+      let last = blocks[g + 1][0];
+      while (first < last && isBlank(base.lines[first])) first++;
+      while (last > first && isBlank(base.lines[last - 1])) last--;
+      if (first === last) continue;
+      if (out.length > 0 && !isBlank(out[out.length - 1])) out.push("");
+      emit(base.lines, first, last);
+    }
+    nextGap = Math.max(nextGap, upTo);
+  };
 
   emit(base.lines, 0, blocks.length > 0 ? blocks[0][0] : base.lines.length);
   /** The base index of the block emitted last; -1 for an edited one, null before the first. */
@@ -205,12 +257,15 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): str
   for (let j = 0; j < edited.blocks.length; j++) {
     const i = baseOf[j];
     if (previous === null) {
+      if (i > 0) carry(i);
       // The leading gap stood before the base's first block. Anything else
       // starts after a blank line, so a definition cannot take it for a title.
       if (i !== 0 && out.length > 0 && !isBlank(out[out.length - 1])) out.push("");
     } else if (previous >= 0 && i === previous + 1) {
       emit(base.lines, blocks[previous][1], blocks[i][0]);
+      nextGap = i;
     } else {
+      if (i >= 0) carry(i);
       out.push("");
     }
     if (i >= 0) emit(base.lines, blocks[i][0], blocks[i][1]);
@@ -220,9 +275,9 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): str
 
   const last = blocks.length - 1;
   if (last >= 0) {
+    carry(last);
     const tail = blocks[last][1];
     const lastKept = pairs.length > 0 && pairs[pairs.length - 1][0] === last;
-    // A gap's only non-blank lines are reference definitions.
     const holdsDefinition = base.lines.slice(tail).some((line) => !isBlank(line));
     if (lastKept || holdsDefinition) {
       // Not straight after the block it followed: a definition must not continue a paragraph.
@@ -271,9 +326,11 @@ export function wholeFileSave(base: string, editedHtml: string): string {
 /**
  * The Markdown a save of `editedHtml` writes over `base`: the base's own lines
  * for every block the edit left alone, and the serializer's for the rest. The
- * front matter is always the base's.
+ * front matter is always the base's. `cacheKey` names the base (its document,
+ * version and file) so its analysis is kept between saves; it is used only
+ * for the same body.
  */
-export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
+export function spliceMarkdown(base: string, editedHtml: string, opts: { cacheKey?: string } = {}): SpliceResult {
   const whole = htmlToMarkdown(editedHtml);
   const { prefix, body } = splitFrontMatter(base);
   const eol = lineEnding(prefix, body);
@@ -287,15 +344,25 @@ export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
   // <title>, which the serializer drops; naming one spares a second parse.
   const canon = (text: string): string => htmlToMarkdown(renderMarkdown(file(text), { title: "-" }).html);
   const target = canon(whole);
-  if (canon(body) === target) return { markdown: base, spliced: true };
+  const cached = opts.cacheKey === undefined ? undefined : analyses.get(opts.cacheKey);
+  const analysis: BaseAnalysis = cached !== undefined && cached.body === body ? cached : { body, meaning: canon(body) };
+  const keep = (): void => {
+    if (opts.cacheKey !== undefined) analyses.set(opts.cacheKey, analysis, analysisSize(analysis));
+  };
+  if (analysis !== cached) keep();
+  if (analysis.meaning === target) return { markdown: base, spliced: true };
 
-  const baseSide = sideOf(body);
+  if (analysis.blocks === undefined) {
+    const side = sideOf(body);
+    analysis.blocks = side ? { side, keys: keysOf(side) } : null;
+    keep();
+  }
   const editedSide = sideOf(whole);
-  if (!baseSide || !editedSide) return fallback("fallback-refused");
+  if (!analysis.blocks || !editedSide) return fallback("fallback-refused");
 
-  const pairs = commonSubsequence(keysOf(baseSide), keysOf(editedSide));
+  const pairs = commonSubsequence(analysis.blocks.keys, keysOf(editedSide));
   if (!pairs) return fallback("fallback-block-pairs");
-  const out = assemble(baseSide, editedSide, pairs);
+  const out = assemble(analysis.blocks.side, editedSide, pairs);
   const finalNewline = body === "" || /[\r\n]$/.test(body);
   const spliced = out.join(eol) + (finalNewline && out.length > 0 ? eol : "");
   if (canon(spliced) !== target) return fallback("fallback-refused");
