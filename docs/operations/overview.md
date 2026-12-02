@@ -303,7 +303,7 @@ Then the real run:
 node scripts/github-app.mjs --account you@example.com --project your-firebase-project-id --origin https://your-deployment.example
 ```
 
-It prints an address on `127.0.0.1`. Open it in a browser signed in to GitHub as the person who should own the App. The page posts the manifest to GitHub, GitHub shows its own "Create GitHub App" screen, and you press the button there. GitHub then redirects back to the script, which exchanges the one-time code it was given, and writes the three secrets as new versions in Secret Manager, each piped in through standard input so it never appears in a process list. It prints three lines:
+It prints an address on `127.0.0.1`. Open it in a browser signed in to GitHub as the person who should own the App, by that exact address: the page answers nothing else, not `localhost` either, so a site open in another tab cannot reach it through a name of its own. It stops by itself after ten minutes, having stored nothing; if it does, run the script again. The page posts the manifest to GitHub, GitHub shows its own "Create GitHub App" screen, and you press the button there. GitHub then redirects back to the script, which exchanges the one-time code it was given, and writes the three secrets as new versions in Secret Manager, each piped in through standard input so it never appears in a process list. It prints three lines:
 
 ```
 BIKESHED_GITHUB_APP_ID=<number>

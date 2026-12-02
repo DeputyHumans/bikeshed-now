@@ -3,9 +3,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildManifest, storeSecrets, newState, conversionUrl, registrationPage } from "../scripts/github-app.mjs";
+import { buildManifest, storeSecrets, newState, conversionUrl, registrationPage, register, REGISTRATION_TIMEOUT_MS } from "../scripts/github-app.mjs";
 
 const script = fileURLToPath(new URL("../scripts/github-app.mjs", import.meta.url));
 const setup = fileURLToPath(new URL("../scripts/setup.mjs", import.meta.url));
@@ -85,4 +86,67 @@ test("a failure on the second secret says what was written, what was not, and wh
   });
   assert.deepEqual(calls, ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET"], "stops at the failure");
   assert.deepEqual(storeSecrets(app, () => {}), ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"]);
+});
+
+/** One request to the local page, with the Host header a browser would send for `host`. */
+function ask(port, path, host) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path, headers: { host }, agent: false }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => { body += c; });
+      res.on("end", () => resolve({ status: res.statusCode, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/** Start a registration whose GitHub is a stub, and hand back its port once it listens. */
+function start(options = {}) {
+  const converted = [];
+  const stored = [];
+  let listening;
+  const ready = new Promise((resolve) => { listening = resolve; });
+  const done = register({
+    origin, name: "Bikeshed demo",
+    convertCode: async (code) => { converted.push(code); return { id: 7, client_id: "Iv1.example", slug: "example-app", pem: "k", webhook_secret: "w", client_secret: "c" }; },
+    store: (app) => { stored.push(app); },
+    onListening: (url) => listening(Number(new URL(url).port)),
+    ...options,
+  });
+  return { done, ready, converted, stored };
+}
+
+test("the local page answers only requests addressed to it, so a name rebound to 127.0.0.1 reaches nothing", async () => {
+  // A deadline of its own, so a failure here leaves no server waiting the full ten minutes.
+  const run = start({ timeoutMs: 15_000 });
+  const port = await run.ready;
+  const right = `127.0.0.1:${port}`;
+  for (const host of [`rebound.example:${port}`, `localhost:${port}`, "127.0.0.1", `127.0.0.1:${port + 1}`]) {
+    const page = await ask(port, "/", host);
+    assert.equal(page.status, 400, host);
+    assert.ok(!page.body.includes("manifest"), `${host} was handed the manifest form`);
+    assert.equal((await ask(port, "/done?state=s&code=c", host)).status, 400, host);
+  }
+  assert.deepEqual(run.converted, [], "a refused request never reached GitHub");
+
+  const page = await ask(port, "/", right);
+  assert.equal(page.status, 200);
+  const state = /\?state=([^"&]+)"/.exec(page.body)?.[1];
+  assert.ok(state, "the page carries its state");
+  const finished = await ask(port, `/done?state=${state}&code=c1`, right);
+  assert.equal(finished.status, 200, finished.body);
+  assert.deepEqual(await run.done, { id: 7, clientId: "Iv1.example", slug: "example-app" });
+  assert.deepEqual(run.converted, ["c1"]);
+  assert.equal(run.stored.length, 1);
+});
+
+test("the local page stops by itself when no answer arrives in time, and says so", async () => {
+  assert.equal(REGISTRATION_TIMEOUT_MS, 10 * 60 * 1000);
+  const run = start({ timeoutMs: 50 });
+  const port = await run.ready;
+  await assert.rejects(run.done, /No answer from GitHub within .*nothing was stored/s);
+  await assert.rejects(ask(port, "/", `127.0.0.1:${port}`), (e) => e.code === "ECONNREFUSED", "it stopped listening");
+  assert.deepEqual(run.converted, []);
 });

@@ -102,13 +102,38 @@ async function convert(code, fetchImpl = fetch) {
   return res.json();
 }
 
-/** Serve the form, wait for the redirect, convert, store. Resolves with the three public values. */
-async function register({ origin, name, org, project, account }) {
+/** How long the local page waits for GitHub's redirect before it stops by itself. */
+export const REGISTRATION_TIMEOUT_MS = 10 * 60 * 1000;
+
+const minutes = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} minutes` : `${ms} ms`);
+
+/**
+ * Serve the form on 127.0.0.1, wait for GitHub's redirect, convert its code once, store the secrets.
+ * Resolves with the three public values.
+ *
+ * The page answers only a request whose Host is exactly its own address, `127.0.0.1:<port>`: a site the
+ * operator happens to have open could otherwise point a name of its own at 127.0.0.1 (DNS rebinding) and
+ * read the form, or finish the flow, through it. And it stops after `timeoutMs`, so a run nobody finishes
+ * does not leave a port open on the operator's machine.
+ */
+export function register({ origin, name, org, store, convertCode = convert, timeoutMs = REGISTRATION_TIMEOUT_MS, onListening = printAddress }) {
   const state = newState();
   return new Promise((resolve, reject) => {
     let manifest;
+    let self;
+    let timer;
+    const stop = (settle, value) => {
+      clearTimeout(timer);
+      server.close();
+      server.closeIdleConnections();
+      settle(value);
+    };
     const server = http.createServer(async (req, res) => {
-      const url = new URL(req.url, "http://127.0.0.1");
+      if (req.headers.host !== self) {
+        res.writeHead(400, { "content-type": "text/plain" }); res.end("This page answers only at the address the script printed.");
+        return;
+      }
+      const url = new URL(req.url, `http://${self}`);
       if (url.pathname === "/") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         res.end(registrationPage({ action: newAppUrl(org), manifest, state }));
@@ -119,24 +144,32 @@ async function register({ origin, name, org, project, account }) {
           return;
         }
         try {
-          const app = await convert(code);
-          storeSecrets(app, (secret, value) => addSecretVersion(secret, value, { project, account }));
+          const app = await convertCode(code);
+          store(app);
           res.writeHead(200, { "content-type": "text/plain" }); res.end("The App is registered. You can close this tab.");
-          server.close();
-          resolve({ id: app.id, clientId: app.client_id, slug: app.slug });
+          stop(resolve, { id: app.id, clientId: app.client_id, slug: app.slug });
         } catch (error) {
           res.writeHead(500, { "content-type": "text/plain" }); res.end("Registration failed; see the terminal.");
-          server.close();
-          reject(error);
+          stop(reject, error);
         }
       } else { res.writeHead(404); res.end(); }
     });
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address();
-      manifest = buildManifest({ origin, name, redirectUrl: `http://127.0.0.1:${port}/done` });
-      console.log(`Open this address in a browser signed in to GitHub:\n\n  http://127.0.0.1:${port}/\n`);
+      self = `127.0.0.1:${port}`;
+      manifest = buildManifest({ origin, name, redirectUrl: `http://${self}/done` });
+      timer = setTimeout(() => {
+        server.closeAllConnections();
+        stop(reject, new Error(`No answer from GitHub within ${minutes(timeoutMs)}, so the local page has stopped and nothing was stored. ` +
+          "Run the script again to start over; if you did create the App on GitHub meanwhile, delete it there first (its settings, \"Advanced\")."));
+      }, timeoutMs);
+      onListening(`http://${self}/`, timeoutMs);
     });
   });
+}
+
+function printAddress(url, timeoutMs) {
+  console.log(`Open this address in a browser signed in to GitHub:\n\n  ${url}\n\nIt stops by itself after ${minutes(timeoutMs)}.\n`);
 }
 
 function defaultName(origin) {
@@ -166,7 +199,8 @@ async function main() {
     return;
   }
   const project = getProjectId(values.project);
-  const app = await register({ origin, name, org: values.org, project, account: values.account });
+  const write = (secret, value) => addSecretVersion(secret, value, { project, account: values.account });
+  const app = await register({ origin, name, org: values.org, store: (registered) => storeSecrets(registered, write) });
   console.log("The App is registered and its three secrets are stored. Put these in functions/.env and in CI's PRODUCTION_FUNCTIONS_ENV:\n");
   console.log(`BIKESHED_GITHUB_APP_ID=${app.id}`);
   console.log(`BIKESHED_GITHUB_CLIENT_ID=${app.clientId}`);
