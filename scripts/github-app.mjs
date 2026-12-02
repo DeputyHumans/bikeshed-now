@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// The operator's GitHub App registration through GitHub's App Manifest flow (SPEC §27).
+
+import http from "node:http";
+import { randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { parse, fail } from "./lib/args.mjs";
+import { getProjectId } from "./lib/firebase.mjs";
+import { resolveMediaOrigin } from "./lib/media.mjs";
+
+/** The three secrets the conversion fills, by the name each function binds them under. */
+export const SECRETS = Object.freeze({ pem: "GITHUB_APP_PRIVATE_KEY", webhook_secret: "GITHUB_WEBHOOK_SECRET", client_secret: "GITHUB_CLIENT_SECRET" });
+
+const PLACEHOLDER_REDIRECT = "http://127.0.0.1:<port>/done";
+
+/**
+ * What the App may do, and no more: it commits to a branch, opens and updates
+ * pull requests, reports a status, and reads repository metadata. It is never
+ * given `workflows`, which would let a synced document change CI, nor
+ * `administration`, which would let it change a repository's settings.
+ */
+export function buildManifest({ origin, name, redirectUrl = PLACEHOLDER_REDIRECT }) {
+  let base;
+  try { base = new URL(origin); } catch { throw new Error("origin must be an absolute URL such as https://example.com"); }
+  if (!/^https?:$/.test(base.protocol)) throw new Error("origin must be an http or https URL");
+  const root = base.origin;
+  return {
+    name,
+    url: root,
+    hook_attributes: { url: `${root}/github/webhook`, active: true },
+    redirect_url: redirectUrl,
+    callback_urls: [`${root}/github/callback`],
+    setup_url: `${root}/github/setup`,
+    setup_on_update: true,
+    request_oauth_on_install: true,
+    public: false,
+    default_permissions: { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" },
+    default_events: ["push", "pull_request", "installation", "installation_repositories", "repository"],
+  };
+}
+
+/** An unguessable value that ties GitHub's redirect to the run that asked for it. */
+export function newState() {
+  return randomBytes(24).toString("base64url");
+}
+
+export function conversionUrl(code) {
+  return `https://api.github.com/app-manifests/${encodeURIComponent(code)}/conversions`;
+}
+
+export function newAppUrl(org) {
+  return org ? `https://github.com/organizations/${encodeURIComponent(org)}/settings/apps/new` : "https://github.com/settings/apps/new";
+}
+
+const escapeAttr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** One page whose form posts the manifest to GitHub as soon as it opens. */
+export function registrationPage({ action, manifest, state }) {
+  return `<!doctype html><meta charset="utf-8"><title>Register the GitHub App</title>
+<form id="f" method="post" action="${escapeAttr(`${action}?state=${encodeURIComponent(state)}`)}">
+<input type="hidden" name="manifest" value="${escapeAttr(JSON.stringify(manifest))}">
+<noscript><button>Continue to GitHub</button></noscript></form>
+<script>document.getElementById("f").submit()</script>`;
+}
+
+/** The secret goes in on stdin, never on a command line a process list could show. */
+function addSecretVersion(name, value, { project, account }) {
+  const res = spawnSync("gcloud", ["secrets", "versions", "add", name, "--data-file=-", `--project=${project}`, `--account=${account}`],
+    { input: value, stdio: ["pipe", "ignore", "inherit"] });
+  if (res.status !== 0) throw new Error(`could not write a new version of ${name}`);
+}
+
+async function convert(code, fetchImpl = fetch) {
+  const res = await fetchImpl(conversionUrl(code), { method: "POST", headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "bikeshed-operator" } });
+  if (!res.ok) throw new Error(`GitHub refused the manifest code (${res.status})`);
+  return res.json();
+}
+
+/** Serve the form, wait for the redirect, convert, store. Resolves with the three public values. */
+async function register({ origin, name, org, project, account }) {
+  const state = newState();
+  return new Promise((resolve, reject) => {
+    let manifest;
+    const server = http.createServer(async (req, res) => {
+      const url = new URL(req.url, "http://127.0.0.1");
+      if (url.pathname === "/") {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        res.end(registrationPage({ action: newAppUrl(org), manifest, state }));
+      } else if (url.pathname === "/done") {
+        const code = url.searchParams.get("code");
+        if (url.searchParams.get("state") !== state || !code) {
+          res.writeHead(400, { "content-type": "text/plain" }); res.end("This redirect is not from the registration this run started.");
+          return;
+        }
+        try {
+          const app = await convert(code);
+          for (const [field, secret] of Object.entries(SECRETS)) {
+            if (typeof app[field] !== "string" || !app[field]) throw new Error(`GitHub's answer had no ${field}`);
+            addSecretVersion(secret, app[field], { project, account });
+          }
+          res.writeHead(200, { "content-type": "text/plain" }); res.end("The App is registered. You can close this tab.");
+          server.close();
+          resolve({ id: app.id, clientId: app.client_id, slug: app.slug });
+        } catch (error) {
+          res.writeHead(500, { "content-type": "text/plain" }); res.end("Registration failed; see the terminal.");
+          server.close();
+          reject(error);
+        }
+      } else { res.writeHead(404); res.end(); }
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      manifest = buildManifest({ origin, name, redirectUrl: `http://127.0.0.1:${port}/done` });
+      console.log(`Open this address in a browser signed in to GitHub:\n\n  http://127.0.0.1:${port}/\n`);
+    });
+  });
+}
+
+function defaultName(origin) {
+  return `Bikeshed ${new URL(origin).host}`.slice(0, 34);
+}
+
+async function main() {
+  const { values } = parse({
+    account: { type: "string" }, project: { type: "string" }, origin: { type: "string" }, name: { type: "string" }, org: { type: "string" },
+    "dry-run": { type: "boolean", default: false },
+  }, {
+    allowPositionals: false,
+    usage: "github-app.mjs --dry-run [--origin <url>] [--org <login>] [--name <app name>]\n" +
+      "github-app.mjs --account <email> --project <id> [--origin <url>] [--org <login>] [--name <app name>]\n\n" +
+      "Registers this deployment's own GitHub App through GitHub's manifest flow and stores its private key, webhook secret and client secret as new versions of GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET and GITHUB_CLIENT_SECRET. Prints the three BIKESHED_GITHUB_* lines; writes no file.",
+  });
+  const dry = values["dry-run"];
+  if (!dry && (!values.account || !values.project)) fail("a real run requires --account and --project (use --dry-run to preview)");
+  const origin = values.origin ?? resolveMediaOrigin();
+  if (!origin) fail("--origin <url> is required (the address the deployment is served from)");
+  const name = values.name ?? defaultName(origin);
+  if (dry) {
+    console.log(`GitHub page the operator opens: ${newAppUrl(values.org)}`);
+    console.log("It is reached through a one-shot form served on 127.0.0.1 during a real run.\n");
+    console.log(JSON.stringify(buildManifest({ origin, name }), null, 2));
+    console.log("\nA real run then reads the redirect's code, exchanges it once at POST /app-manifests/{code}/conversions, and writes three secret versions.");
+    return;
+  }
+  const project = getProjectId(values.project);
+  const app = await register({ origin, name, org: values.org, project, account: values.account });
+  console.log("The App is registered and its three secrets are stored. Put these in functions/.env and in CI's PRODUCTION_FUNCTIONS_ENV:\n");
+  console.log(`BIKESHED_GITHUB_APP_ID=${app.id}`);
+  console.log(`BIKESHED_GITHUB_CLIENT_ID=${app.clientId}`);
+  console.log(`BIKESHED_GITHUB_APP_SLUG=${app.slug}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then(() => process.exit(0)).catch((error) => { console.error(`error: ${error.message}`); process.exit(1); });
+}

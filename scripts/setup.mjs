@@ -294,6 +294,36 @@ function main() {
   }
 
   /**
+   * The GitHub App's three secrets, for the same reason as the email one.
+   *
+   * Later stages bind them to the functions that talk to GitHub, and
+   * `defineSecret` makes a bound secret mandatory at deploy. Each holds a
+   * single space until `github-app.mjs` registers the App and writes the real
+   * values as new versions; the sync flag, not the secret, decides whether any
+   * of it is used.
+   */
+  console.log("\n      GitHub App secrets (a single space = not registered yet)");
+  for (const name of ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"]) {
+    if (DRY) {
+      console.log(`  # ensure secret ${name} in ${projectId}`);
+      console.log(`  $ gcloud secrets describe ${name} --project=${projectId}`);
+      console.log(
+        `  $ printf ' ' | gcloud secrets create ${name} --replication-policy=automatic --data-file=- --project=${projectId}`,
+      );
+    } else if (probe("gcloud", ["secrets", "describe", name, `--project=${projectId}`, ...gcloudAcct])) {
+      console.log(`  ${name}: already exists, leaving it alone.`);
+    } else {
+      console.log(`  ${name}: creating, holding a single space (not registered yet)...`);
+      const made = spawnSync(
+        "gcloud",
+        ["secrets", "create", name, "--replication-policy=automatic", "--data-file=-", `--project=${projectId}`, ...gcloudAcct],
+        { input: " ", stdio: ["pipe", "inherit", "inherit"] },
+      );
+      if (made.status !== 0) fail(`could not create the ${name} secret`);
+    }
+  }
+
+  /**
    * The RUNTIME service account's permissions.
    *
    * Google stopped granting the default compute service account broad roles on
