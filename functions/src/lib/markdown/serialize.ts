@@ -111,6 +111,8 @@ const BLOCK_PARENTS = new Set([
  */
 interface MinimalNode {
   nodeName: string;
+  nodeType?: number;
+  nodeValue?: string | null;
   id?: string;
   type?: string;
   checked?: boolean;
@@ -140,6 +142,44 @@ function tagOf(node: MinimalNode): string {
   return (node.nodeName || "").toLowerCase();
 }
 
+const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
+/** The elements a line break cannot leave: what Markdown writes as a block of its own, a cell, a list item. */
+const BREAK_BLOCKS = new Set([
+  ...HEADINGS, "p", "li", "td", "th", "blockquote", "pre", "div", "section", "main",
+  "article", "aside", "header", "footer", "nav", "figure", "figcaption", "details",
+  "summary", "dd", "dt", "body", "x-turndown",
+]);
+
+/** The block a node stands in, or null at the root. */
+function blockOf(node: MinimalNode): MinimalNode | null {
+  for (let p = node.parentNode ?? null; p; p = p.parentNode ?? null) {
+    if (BREAK_BLOCKS.has(tagOf(p))) return p;
+  }
+  return null;
+}
+
+/** Elements that are content with no text: an image, a control, a drawing. */
+const REPLACED = new Set(["img", "input", "svg", "video", "audio", "iframe", "object", "embed", "canvas", "picture", "math", "hr"]);
+
+/** Whether a node shows anything: text other than HTML whitespace, or an element that is content in itself. */
+function shows(node: MinimalNode): boolean {
+  if (node.nodeType === 3) return /[^ \t\n\r\f]/.test(node.nodeValue ?? "");
+  if (node.nodeType !== 1) return false;
+  const tag = tagOf(node);
+  if (tag === "br") return false;
+  if (REPLACED.has(tag)) return true;
+  return Array.from(node.childNodes ?? []).some(shows);
+}
+
+/** Whether anything shows after `node` before the end of `block`. */
+function contentAfter(node: MinimalNode, block: MinimalNode | null): boolean {
+  for (let n: MinimalNode | null = node; n && n !== block; n = n.parentNode ?? null) {
+    for (let s = n.nextSibling ?? null; s; s = s.nextSibling ?? null) if (shows(s)) return true;
+  }
+  return false;
+}
+
 function createService(): TurndownService {
   const service = new TurndownService({
     headingStyle: "atx",
@@ -150,7 +190,6 @@ function createService(): TurndownService {
     emDelimiter: "*",
     strongDelimiter: "**",
     linkStyle: "inlined",
-    br: "\\",
     preformattedCode: true,
     /**
      * Turndown treats an element with no text content as "blank" and drops it,
@@ -265,6 +304,25 @@ function createService(): TurndownService {
       const body = content.replace(/^\n+|\n+$/g, "");
       const lines = body === "" ? [] : body.split("\n").map((l) => (l === "" ? ">" : `> ${l}`));
       return `\n\n> [!${type.toUpperCase()}]\n${lines.join("\n")}${lines.length ? "\n" : ""}\n`;
+    },
+  });
+
+  // A line break, written by where it stands. A backslash before a line break
+  // is a hard break only between content: a `<br>` the editor leaves at the
+  // end of a block (an empty line after Enter, a Shift+Enter at the end of a
+  // line) would otherwise print a visible backslash. A heading is one line, so
+  // a break there is a space, and a table row is one line, so a cell keeps the
+  // tag, which markdown-it passes through as HTML.
+  service.addRule("hardBreak", {
+    filter: "br",
+    replacement: (_content, node) => {
+      const n = asNode(node);
+      const block = blockOf(n);
+      if (!contentAfter(n, block)) return "";
+      const tag = block ? tagOf(block) : "";
+      if (HEADINGS.has(tag)) return " ";
+      if (tag === "td" || tag === "th") return "<br>";
+      return "\\\n";
     },
   });
 
