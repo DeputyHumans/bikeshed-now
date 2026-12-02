@@ -37,3 +37,18 @@ test("other brackets stay escaped", () => {
   const md = htmlToMarkdown("<p>a \\[b\\] [c]</p>");
   assert.match(md, /\\\[c\\\]/);
 });
+
+test("literal [^1] followed by ( or [ is not unescaped into a link", () => {
+  const a = htmlToMarkdown(renderMarkdown("\\[^1\\](x)\n").html);
+  assert.doesNotMatch(a, /(^|[^\\])\[\^1\]\(/);
+  assert.doesNotMatch(renderMarkdown(a).html, /<a /);
+  const src = "a \\[^1\\][b]\n\n[b]: https://example.com\n";
+  const b = htmlToMarkdown(renderMarkdown(src).html);
+  assert.doesNotMatch(renderMarkdown(b).html, /<a href="https:\/\/example\.com">\^1/);
+});
+
+test("an authored HTML table gains no align attribute", () => {
+  // The parser adds <tbody> today, with or without this change; the cell is what matters.
+  const src = '<table><tr><td style="text-align:right">x</td></tr></table>\n';
+  assert.equal(htmlToMarkdown(renderMarkdown(src).html), '<table><tbody><tr><td style="text-align:right">x</td></tr></tbody></table>\n');
+});

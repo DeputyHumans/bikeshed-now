@@ -114,6 +114,9 @@ interface MinimalNode {
   nextSibling?: MinimalNode | null;
   children?: ArrayLike<MinimalNode>;
   getAttribute?: (name: string) => string | null;
+  setAttribute?: (name: string, value: string) => void;
+  removeAttribute?: (name: string) => void;
+  childNodes?: ArrayLike<MinimalNode>;
 }
 
 function asNode(node: unknown): MinimalNode {
@@ -164,9 +167,39 @@ function createService(): TurndownService {
 
   // turndown escapes `[` and `]` in text. A footnote reference or definition
   // (`[^label]`) is written by the author that way and must come back so.
+  // Not when `(` or `[` follows: `\[^1\](x)` is literal text, and bare it would
+  // become a link. (`:` is handled by the reference rule in render.ts.)
   const escapeText = service.escape.bind(service);
   service.escape = (text: string) =>
-    escapeText(text).replace(/\\\[\^([^\]\\\s]+)\\\]/g, "[^$1]");
+    escapeText(text).replace(/\\\[\^([^\]\\\s]+)\\\](?![(\[])/g, "[^$1]");
+
+  // markdown-it writes a column's alignment as `style="text-align:…"`;
+  // turndown-plugin-gfm reads only an `align` attribute. Lend it one for the
+  // length of the row, on the DOM turndown is converting, so a table that is
+  // kept as authored HTML is never touched.
+  const gfmRow = service.rules.array.find((r) => r.filter === "tr");
+  if (gfmRow) {
+    const replacement = gfmRow.replacement as (c: string, n: unknown, o: unknown) => string;
+    service.addRule("tableRowAlignment", {
+      filter: "tr",
+      replacement: (content, node, options) => {
+        const lent: MinimalNode[] = [];
+        for (const cell of Array.from(asNode(node).childNodes ?? []) as MinimalNode[]) {
+          if (!cell.getAttribute || cell.getAttribute("align")) continue;
+          const m = /(?:^|;)\s*text-align:\s*(left|center|right)\s*(?:;|$)/i.exec(cell.getAttribute("style") ?? "");
+          if (m) {
+            cell.setAttribute?.("align", m[1].toLowerCase());
+            lent.push(cell);
+          }
+        }
+        try {
+          return replacement(content, node, options);
+        } finally {
+          for (const c of lent) c.removeAttribute?.("align");
+        }
+      },
+    });
+  }
 
   // Rules are consulted in REVERSE order of registration, so everything added
   // below overrides both turndown's defaults and the GFM plugin.
@@ -379,18 +412,6 @@ function restoreRawText(markdown: string): string {
 
 let service: TurndownService | null = null;
 
-/**
- * markdown-it writes a column's alignment as `style="text-align:…"`;
- * turndown-plugin-gfm reads only an `align` attribute. Copy it across.
- */
-function alignCells(html: string): string {
-  return html.replace(
-    /<(th|td)(\s[^>]*?)?\sstyle="text-align:\s*(left|center|right)\s*;?"([^>]*)>/gi,
-    (_m, tag: string, before: string | undefined, align: string, after: string) =>
-      `<${tag}${before ?? ""} align="${align}" style="text-align:${align}"${after}>`,
-  );
-}
-
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
   return `${markdown
@@ -411,5 +432,5 @@ export function htmlToMarkdown(html: string): string {
   if (!service) service = createService();
   // Raw text is restored LAST: `tidy` strips trailing spaces and squeezes blank
   // lines, and inside a script or a textarea those are the author's.
-  return restoreRawText(tidy(service.turndown(alignCells(parkComments(parkRawText(html ?? ""))))));
+  return restoreRawText(tidy(service.turndown(parkComments(parkRawText(html ?? "")))));
 }
