@@ -105,31 +105,39 @@ function listed(names: string[]): string {
 const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
 
 /**
- * Why a mapping is paused, and what clears it, in words. Every reason but the
- * owner's own is the reconciler's to clear, so each says what to do and that
- * syncing then carries on (functions/src/lib/github/mappings.ts `why`).
+ * Why a mapping is paused and what clears it, as words that follow "is
+ * paused:", or null for a reason this page does not know. Every reason but
+ * the owner's own is the reconciler's to clear, so each says what to do and
+ * that syncing then carries on (functions/src/lib/github/mappings.ts `why`).
  */
-export function pausedWords(reason: string | undefined, repo: string, name: string): string {
+function pauseWhy(reason: string | undefined, repo: string, name: string): string | null {
   switch (reason) {
     case "by-owner":
-      return "Paused by you. Resume it to carry on.";
+      return "you paused it. Resume it to carry on.";
     case "flag-off":
-      return "Paused. GitHub sync is turned off on this Bikeshed for now. Syncing carries on by itself when it's turned back on.";
+      return "GitHub sync is turned off on this Bikeshed for now. Syncing carries on by itself when it's turned back on.";
     case "app-removed":
-      return `Paused. Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again, and syncing carries on by itself.`;
+      return `Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again, and syncing carries on by itself.`;
     case "repo-gone":
-      return `Paused. ${repo} was deleted, or Bikeshed's GitHub App can't see it any more. If it comes back, syncing carries on by itself; if not, remove this folder's sync.`;
+      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. If it comes back, syncing carries on by itself; if not, remove this folder's sync.`;
     case "archived":
-      return `Paused. ${repo} is archived on GitHub. Unarchive it, and syncing carries on by itself.`;
+      return `${repo} is archived on GitHub. Unarchive it, and syncing carries on by itself.`;
     case "visibility":
-      return `Paused. More people can read ${repo} on GitHub than can read ${name} here. Make ${name} public, or the repository private, and syncing carries on by itself.`;
+      return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private, and syncing carries on by itself.`;
     case "trashed":
-      return `Paused. ${name} is in the Trash. Restore it, and syncing carries on by itself.`;
+      return `${name} is in the Trash. Restore it, and syncing carries on by itself.`;
     case "owner":
-      return `Paused. ${name} syncs only while the account that connected it owns it, with the same verified address. Once it does again, syncing carries on by itself.`;
+      return `${name} syncs only while the account that connected it owns it, with the same verified address. Once it does again, syncing carries on by itself.`;
     default:
-      return "Paused.";
+      return null;
   }
+}
+
+/** A paused mapping's state line: the pause, and what clears it. */
+export function pausedWords(reason: string | undefined, repo: string, name: string): string {
+  if (reason === "by-owner") return "Paused by you. Resume it to carry on.";
+  const why = pauseWhy(reason, repo, name);
+  return why ? `Paused. ${why}` : "Paused.";
 }
 
 const STATE_WORDS: Record<SyncState, string> = {
@@ -310,6 +318,27 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     });
     const done = rows.every((r) => r.state === "connected");
     const names = listed(rows.map((r) => r.name));
+    const paused = rows.filter((r) => r.state === "paused");
+    const going = rows.filter((r) => r.state === "removing");
+    const are = (n: number) => (n === 1 ? "is" : "are");
+    // Never a step that goes on saying it is connecting: a pause, or a removal
+    // made elsewhere meanwhile, is said in words.
+    let headline = "Connecting";
+    let line = `Connecting ${names} to ${made.repo} on ${made.branch}…`;
+    if (done) {
+      headline = "Connected";
+      line = `${names} ${are(rows.length)} connected to ${made.repo} on ${made.branch}.`;
+    } else if (paused.length === 1) {
+      const why = pauseWhy(paused[0].reason, made.repo, paused[0].name);
+      headline = "Paused";
+      line = why ? `${paused[0].name} is paused: ${why}` : `${paused[0].name} is paused.`;
+    } else if (paused.length > 1) {
+      headline = "Paused";
+      line = `${listed(paused.map((r) => r.name))} are paused. Each folder below says what clears it.`;
+    } else if (!rows.some((r) => r.state === "marking") && going.length > 0) {
+      headline = "Disconnecting";
+      line = `${listed(going.map((r) => r.name))} ${are(going.length)} being disconnected.`;
+    }
     return (
       <Modal
         title={title}
@@ -321,12 +350,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
           </button>
         }
       >
-        <h3>{done ? "Connected" : "Connecting"}</h3>
-        <p role="status">
-          {done
-            ? `${names} ${rows.length === 1 ? "is" : "are"} connected to ${made.repo} on ${made.branch}.`
-            : `Connecting ${names} to ${made.repo} on ${made.branch}…`}
-        </p>
+        <h3>{headline}</h3>
+        <p role="status">{line}</p>
         <ul className="member-list">
           {rows.map((r) => (
             <li key={r.folderId} className="member-row">
@@ -679,12 +704,14 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
   if (!status) {
     body = error ? null : <p role="status">Reading where it syncs…</p>;
   } else if (!status.owner) {
-    // A folder's owner who didn't connect it: where it syncs, and nothing to change.
+    // A folder's owner who didn't connect it: where it syncs, and nothing to
+    // change. Its state is the root's live one, as on the connector's rows.
+    const shown = liveState(folder) ?? status;
     body = (
       <>
         <h3>{`${status.repoFullName} · ${status.branch}`}</h3>
         <p>{`${folder.name} syncs with ${pathWords(status.path)} on ${status.branch} of ${status.repoFullName}.`}</p>
-        <p className="share-sub">{stateWords(status.state, status.reason, status.repoFullName, folder.name)}</p>
+        <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name)}</p>
         <p className="field-hint">Only the person who connected it can change how it syncs.</p>
       </>
     );

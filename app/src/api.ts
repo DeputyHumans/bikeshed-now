@@ -87,7 +87,7 @@ export interface IdTokenOptions {
 }
 
 /**
- * POST JSON as the account on screen, with its Firebase ID token rather than
+ * POST JSON as the account on screen, with its Firebase ID token and without
  * the session cookie: for a decision bound to exactly that account, which
  * neither the cookie nor a personal access token may make. The consent page
  * and GitHub sync's ops both send theirs through here (SPEC §19, §27).
@@ -109,6 +109,8 @@ export async function postWithIdToken<T>(
       Authorization: `Bearer ${idToken}`,
     },
     body: JSON.stringify(body),
+    // Never the cookie: the token is the only credential such a decision may carry.
+    credentials: "omit",
   });
   if (res.ok) return (await res.json()) as T;
   if (res.status === 401) throw new ApiError(SIGN_IN_AGAIN, 401);

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The app shell and routing (SPEC §7).
 
-import { useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useAuth } from "./auth";
 import { AddressNotice, signingInLabel } from "./components/AddressNotice";
@@ -22,6 +22,7 @@ import { SignUp } from "./pages/SignUp";
 import { Account } from "./pages/Account";
 import { Connect } from "./pages/Connect";
 import { captureAuthorizeRequest } from "./oauth";
+import { forgetGitHubAvailability, gitHubReturnOf, stripGitHubReturnFromAddress, withoutGitHubReturn, type GitHubReturn } from "./github";
 
 /**
  * Publish the header's MEASURED height as `--header-h`, so every full-height
@@ -50,7 +51,8 @@ function useHeaderHeightVar() {
 /**
  * Your short name, kept in step with the one your sign-in provider gives on
  * every load, and everyone else's forgotten when the account changes: what one
- * account could read is not what the next can (people.ts, ADR 0040).
+ * account could read is not what the next can (people.ts, ADR 0040). Whether
+ * GitHub sync is on for it goes too (github.ts).
  */
 function useSignInName() {
   const { user, gate, emailLower } = useAuth();
@@ -58,6 +60,7 @@ function useSignInName() {
   const providerName = user?.displayName ?? null;
   useEffect(() => {
     forgetNames();
+    forgetGitHubAvailability();
     if (!uid) return;
     void syncSignInName(uid, emailLower, providerName).catch(() => {});
   }, [uid, emailLower, providerName]);
@@ -111,6 +114,47 @@ export function ConnectRoute() {
   return (
     <RequireAccount>
       <Connect request={request} />
+    </RequireAccount>
+  );
+}
+
+/**
+ * `/folder/:folderId`, where GitHub's way back lands with the flow's state
+ * and a code GitHub issued to this person (SPEC §27).
+ *
+ * As `ConnectRoute` does, the two are read and stripped in a state
+ * initialiser, outside the sign-in gate: a way back that lands signed out, or
+ * while the gate is still loading, shows PublicFolder or SignUp, and the code
+ * must not wait in the address or in Back until the workspace mounts. The
+ * address bar loses both during render. The router still holds the address it
+ * started with, so a replacing navigation brings it in line once it listens,
+ * and nothing it writes later puts the code back. The workspace takes the
+ * start once it mounts, and only once.
+ */
+export function FolderRoute() {
+  const { folderId = "" } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [githubReturn, setGithubReturn] = useState<{ folderId: string; start: GitHubReturn } | null>(() => {
+    const start = gitHubReturnOf(location.search);
+    stripGitHubReturnFromAddress();
+    return start && folderId ? { folderId, start } : null;
+  });
+  // An effect, not a layout effect: the router listens from a layout effect of
+  // its own, which runs after this component's, and would miss the change.
+  useEffect(() => {
+    const search = withoutGitHubReturn(location.search);
+    if (search === null) return;
+    navigate({ pathname: location.pathname, search, hash: location.hash }, { replace: true, state: location.state });
+  }, [location, navigate]);
+  const taken = useCallback(() => setGithubReturn(null), []);
+  return (
+    // Signed out, a platform folder is Built in's public page and any other
+    // folder's link opens what it reaches (SPEC §17, §26); signed in, the
+    // workspace decides, and hands a folder its owner never shared with this
+    // account to the shared-folder page.
+    <RequireAccount signedOut={<PublicFolder />}>
+      <DocList githubReturn={githubReturn} onGithubReturnTaken={taken} />
     </RequireAccount>
   );
 }
@@ -174,18 +218,7 @@ export function App() {
               </RequireAccount>
             }
           />
-          <Route
-            path="/folder/:folderId"
-            element={
-              // Signed out, a platform folder is Built in's public page and any
-              // other folder's link opens what it reaches (SPEC §17, §26);
-              // signed in, the workspace decides, and hands a folder its owner
-              // never shared with this account to the shared-folder page.
-              <RequireAccount signedOut={<PublicFolder />}>
-                <DocList />
-              </RequireAccount>
-            }
-          />
+          <Route path="/folder/:folderId" element={<FolderRoute />} />
           <Route
             path="/trash"
             element={

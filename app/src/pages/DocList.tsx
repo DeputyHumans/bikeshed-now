@@ -93,7 +93,7 @@ import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
-import { githubAvailability, insideSyncedTree, syncRootOf } from "../github";
+import { githubAvailability, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
 import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
 
@@ -310,7 +310,17 @@ function FolderCard({
   );
 }
 
-export function DocList({ view: given = "everything" }: { view?: Exclude<WorkspaceView, "folder"> } = {}) {
+export function DocList({
+  view: given = "everything",
+  githubReturn = null,
+  onGithubReturnTaken,
+}: {
+  view?: Exclude<WorkspaceView, "folder">;
+  /** Back from GitHub to this folder, as the route read it from the address and took it out (App.tsx `FolderRoute`, SPEC §27). */
+  githubReturn?: { folderId: string; start: GitHubReturn } | null;
+  /** Called once the dialog has it, so a later mount does not open it again. */
+  onGithubReturnTaken?: () => void;
+} = {}) {
   const params = useParams();
   // A folder's address names it; everything else is the kind of page routed here.
   const view: WorkspaceView = params.folderId ? "folder" : given;
@@ -485,50 +495,28 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   }, [useId, catalogue, setQuery, navigate, openUse]);
 
   // Asked once this account owns a folder, since only a folder's owner is
-  // ever offered it; anyone else's workspace never asks (SPEC §27).
+  // ever offered it; anyone else's workspace never asks. The answer is kept
+  // for the tab, per account (SPEC §27).
   const ownsAFolder = useMemo(() => folders.some((f) => f.ownerEmail === emailLower), [folders, emailLower]);
   useEffect(() => {
-    if (!ownsAFolder || githubOn) return;
+    if (!ownsAFolder || !emailLower || githubOn) return;
     let live = true;
-    void githubAvailability().then((answer) => {
+    void githubAvailability(emailLower).then((answer) => {
       if (live && answer.available) setGithubOn(true);
     });
     return () => {
       live = false;
     };
-  }, [ownsAFolder, githubOn]);
+  }, [ownsAFolder, emailLower, githubOn]);
 
-  // Back from GitHub to the folder its flow started from (SPEC §27). The
-  // address carries the flow's state and a code GitHub issued to this person:
-  // both go at once, replacing this history entry, before anything is asked,
-  // so neither the address bar nor Back keeps the code. The dialog then
-  // exchanges it, once. Nothing waits to be told sync is on: the server
-  // refuses whatever it would not allow.
-  const githubReturn = folderId ? query.get("github") : null;
-  const githubCode = query.get("code");
-  const returned = useRef<string | null>(null);
+  // Back from GitHub: the route has already taken the state and the code out
+  // of the address. The dialog exchanges the code, once. Nothing waits to be
+  // told sync is on: the server refuses whatever it would not allow.
   useEffect(() => {
-    if (!githubReturn || !folderId) {
-      returned.current = null;
-      return;
-    }
-    setQuery(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("github");
-        next.delete("code");
-        return next;
-      },
-      { replace: true },
-    );
-    // React runs this twice in development, before the address has changed.
-    if (returned.current === githubReturn) return;
-    returned.current = githubReturn;
-    setGithub({
-      folderId,
-      start: githubReturn !== "failed" && githubCode ? { kind: "finish", state: githubReturn, code: githubCode } : { kind: "failed" },
-    });
-  }, [githubReturn, githubCode, folderId, setQuery]);
+    if (!githubReturn) return;
+    setGithub(githubReturn);
+    onGithubReturnTaken?.();
+  }, [githubReturn, onGithubReturnTaken]);
 
   // Fetched again on every visit to Recent: a read moves with every minute
   // somebody spends in a document, and none of it is live.
@@ -681,6 +669,15 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   );
 
   const folderById = useMemo(() => new Map(allFolders.map((f) => [f.folderId, f])), [allFolders]);
+
+  // Back from GitHub, or carrying on, for a folder the person's list does not
+  // hold once it has loaded: trashed meanwhile, or no longer theirs. Said in
+  // words, since the dialog has no folder to open on (SPEC §27).
+  useEffect(() => {
+    if (!github || github.start.kind === "open" || foldersLoading || folderById.has(github.folderId)) return;
+    setGithub(null);
+    toast.error("That folder isn't here any more, so it couldn't be connected.");
+  }, [github, foldersLoading, folderById, toast]);
   // Two documents in this list with one title: what tells each apart (SPEC §13).
   const twins = useMemo(() => twinMarks(visibleDocs), [visibleDocs]);
 

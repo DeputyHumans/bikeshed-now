@@ -65,18 +65,66 @@ export interface ConnectionStatus {
   mappings?: MappingLine[];
 }
 
+/** This tab's answers, per account: whether sync is on is the deployment's, not the page's, so it is asked once. */
+const availability = new Map<string, Promise<{ available: boolean }>>();
+
 /**
- * Whether this account may sync with GitHub here: only a plain yes from the
+ * Whether `account` may sync with GitHub here: only a plain yes from the
  * server is one. Anything else, a refusal, an outage or a page from before
  * sync existed, is no, so the item never shows where the ops would refuse.
+ * Asked once per account for the tab, however often the workspace mounts;
+ * a failure is not kept, so the next mount asks again.
  */
-export async function githubAvailability(): Promise<{ available: boolean }> {
-  try {
-    const answer = await get<{ available?: unknown }>("/github", {});
-    return { available: answer?.available === true };
-  } catch {
-    return { available: false };
-  }
+export function githubAvailability(account: string): Promise<{ available: boolean }> {
+  const known = availability.get(account);
+  if (known) return known;
+  const asked = get<{ available?: unknown }>("/github", {}).then(
+    (answer) => ({ available: answer?.available === true }),
+    () => {
+      availability.delete(account);
+      return { available: false };
+    },
+  );
+  availability.set(account, asked);
+  return asked;
+}
+
+/** Forget every answer: what one account may do is not what the next may (App.tsx, as people.ts forgets names). */
+export function forgetGitHubAvailability(): void {
+  availability.clear();
+}
+
+/** Where GitHub's way back left the folder's page: a code to exchange once, or a refusal (functions/src/lib/github/connect.ts `returnAddress`). */
+export type GitHubReturn = { kind: "finish"; state: string; code: string } | { kind: "failed" };
+
+/** What a folder page's query says about a way back from GitHub, or null when it says nothing. */
+export function gitHubReturnOf(search: string): GitHubReturn | null {
+  const query = new URLSearchParams(search);
+  const github = query.get("github");
+  if (github === null) return null;
+  const code = query.get("code");
+  return github !== "failed" && code ? { kind: "finish", state: github, code } : { kind: "failed" };
+}
+
+/**
+ * Take both out of the address bar during render, keeping the history entry's
+ * state, as `captureAuthorizeRequest` does for `/connect`: before any effect,
+ * the router's or analytics', has run, whatever the sign-in gate says.
+ */
+export function stripGitHubReturnFromAddress(): void {
+  const search = withoutGitHubReturn(window.location.search);
+  if (search === null) return;
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
+}
+
+/** The query without `github` and `code`, or null when it holds neither. A folder's page has no other use for a code. */
+export function withoutGitHubReturn(search: string): string | null {
+  const query = new URLSearchParams(search);
+  if (!query.has("github") && !query.has("code")) return null;
+  query.delete("github");
+  query.delete("code");
+  const rest = query.toString();
+  return rest ? `?${rest}` : "";
 }
 
 /** A flow that ran out, or whose code was exchanged already: the server says only 404. */

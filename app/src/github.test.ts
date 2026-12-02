@@ -14,6 +14,8 @@ import {
   connectionStatus,
   disconnect,
   finishConnect,
+  forgetGitHubAvailability,
+  gitHubReturnOf,
   githubAvailability,
   goToGitHub,
   insideSyncedTree,
@@ -21,9 +23,11 @@ import {
   removeMapping,
   resumeMapping,
   startConnect,
+  stripGitHubReturnFromAddress,
   syncNow,
   syncRootOf,
   verifiedRepos,
+  withoutGitHubReturn,
 } from "./github";
 import type { FolderMeta } from "./types";
 
@@ -31,6 +35,7 @@ interface Sent {
   url: string;
   method: string;
   authorization: string | null;
+  credentials: RequestCredentials | undefined;
   body: unknown;
 }
 
@@ -38,6 +43,7 @@ let sent: Sent[] = [];
 let answer: (url: string) => Response = () => new Response("{}", { status: 200 });
 
 beforeEach(() => {
+  forgetGitHubAvailability();
   sent = [];
   answer = () => new Response("{}", { status: 200 });
   auth.currentUser = { getIdToken: async () => "id-token-u1" };
@@ -48,6 +54,7 @@ beforeEach(() => {
         url,
         method: init?.method ?? "GET",
         authorization: new Headers(init?.headers).get("Authorization"),
+        credentials: init?.credentials,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
       return answer(url);
@@ -64,22 +71,41 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 describe("whether GitHub sync is offered", () => {
   it("asks GET /github, with the session cookie and no ID token", async () => {
     answer = () => json({ available: true });
-    expect(await githubAvailability()).toEqual({ available: true });
-    expect(sent).toEqual([{ url: "/github?", method: "GET", authorization: null, body: undefined }]);
+    expect(await githubAvailability("me@example.com")).toEqual({ available: true });
+    expect(sent).toEqual([{ url: "/github?", method: "GET", authorization: null, credentials: "same-origin", body: undefined }]);
   });
 
   it("is off when the server says anything but a plain yes", async () => {
     for (const reply of [json({ available: false }), json({ available: "yes" }), json({}), new Response("<html>", { status: 200 })]) {
+      forgetGitHubAvailability();
       answer = () => reply;
-      expect(await githubAvailability()).toEqual({ available: false });
+      expect(await githubAvailability("me@example.com")).toEqual({ available: false });
     }
   });
 
   it("is off when the server cannot be asked or refuses, rather than failing the page", async () => {
     answer = () => new Response("", { status: 503 });
-    expect(await githubAvailability()).toEqual({ available: false });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false });
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
-    expect(await githubAvailability()).toEqual({ available: false });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false });
+  });
+
+  it("is asked once per account for the tab, again for another account or once forgotten, and never kept from a failure", async () => {
+    answer = () => json({ available: true });
+    await Promise.all([githubAvailability("me@example.com"), githubAvailability("me@example.com")]);
+    await githubAvailability("me@example.com");
+    expect(sent).toHaveLength(1);
+    await githubAvailability("dana@example.com");
+    expect(sent).toHaveLength(2);
+    forgetGitHubAvailability();
+    await githubAvailability("me@example.com");
+    expect(sent).toHaveLength(3);
+    forgetGitHubAvailability();
+    answer = () => new Response("", { status: 503 });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false });
+    answer = () => json({ available: true });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: true });
+    expect(sent).toHaveLength(5);
   });
 });
 
@@ -96,7 +122,8 @@ describe("each op", () => {
     await removeMapping("plans");
     await syncNow("plans");
     await disconnect("plans");
-    expect(sent.map((s) => [s.url, s.method, s.authorization])).toEqual(Array(11).fill(["/github", "POST", "Bearer id-token-u1"]));
+    // The ID token is the only credential: the session cookie is never sent with a decision.
+    expect(sent.map((s) => [s.url, s.method, s.authorization, s.credentials])).toEqual(Array(11).fill(["/github", "POST", "Bearer id-token-u1", "omit"]));
     expect(sent.map((s) => s.body)).toEqual([
       { op: "start", folderId: "plans" },
       { op: "start", folderId: "plans", install: true },
@@ -145,12 +172,35 @@ describe("the ID-token post the consent page and GitHub's ops share", () => {
       status: 401,
       message: "Your sign-in has expired. Sign in again to continue.",
     });
-    expect(sent[0]).toEqual({ url: "/oauth/consent", method: "POST", authorization: "Bearer tok", body: { action: "describe" } });
+    expect(sent[0]).toEqual({ url: "/oauth/consent", method: "POST", authorization: "Bearer tok", credentials: "omit", body: { action: "describe" } });
   });
 
   it("falls back to the status when the server gives no words and the caller has none", async () => {
     answer = () => new Response("oops", { status: 500 });
     await expect(postWithIdToken("/oauth/consent", {}, "tok", { notFound: "gone" })).rejects.toThrow("That didn't work (500).");
+  });
+});
+
+describe("the way back from GitHub", () => {
+  it("reads a code to exchange, or a refusal, from the address", () => {
+    expect(gitHubReturnOf("?github=STATE&code=CODE&k=key")).toEqual({ kind: "finish", state: "STATE", code: "CODE" });
+    expect(gitHubReturnOf("?github=failed")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("?github=STATE")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("?k=key")).toBeNull();
+  });
+
+  it("takes both out of the address bar at once, keeping the history entry's state", () => {
+    window.history.replaceState({ usr: null, key: "k1", idx: 0 }, "", "/folder/plans?github=STATE&code=CODE&k=key#top");
+    stripGitHubReturnFromAddress();
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/folder/plans?k=key#top");
+    expect(window.history.state).toEqual({ usr: null, key: "k1", idx: 0 });
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("takes both parameters out, and only them", () => {
+    expect(withoutGitHubReturn("?github=STATE&code=CODE&k=key")).toBe("?k=key");
+    expect(withoutGitHubReturn("?code=CODE")).toBe("");
+    expect(withoutGitHubReturn("?k=key")).toBeNull();
   });
 });
 

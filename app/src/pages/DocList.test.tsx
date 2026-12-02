@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Icon } from "../components/Icon";
@@ -27,8 +27,13 @@ const { listeners, createFolder, forkDoc, uploadDoc, reading } = vi.hoisted(() =
 }));
 
 vi.mock("../firebase", () => ({ auth: {}, db: {}, rtdb: null }));
+/** Where the sign-in gate stands: ready, but for the tests of a page reached signed out. */
+const { gate } = vi.hoisted(() => ({ gate: { now: "ready" } }));
 vi.mock("../auth", () => ({
-  useAuth: () => ({ user: { uid: "u1" }, emailLower: "me@example.com", gate: "ready" }),
+  useAuth: () =>
+    gate.now === "ready"
+      ? { user: { uid: "u1" }, emailLower: "me@example.com", gate: "ready" }
+      : { user: null, emailLower: null, gate: gate.now },
 }));
 vi.mock("../firestore", () => ({
   formatRelative: () => "just now",
@@ -79,9 +84,13 @@ vi.mock("../analytics", () => ({ logEvent: vi.fn() }));
 const { backfill } = vi.hoisted(() => ({ backfill: vi.fn() }));
 vi.mock("../hooks/useCoverBackfill", () => ({ useCoverBackfill: backfill }));
 vi.mock("./SharedFolder", () => ({ SharedFolder: () => <p>SHARED FOLDER</p> }));
+// What a folder's address shows somebody signed out (App.tsx FolderRoute).
+vi.mock("./Templates", () => ({ PublicFolder: () => <p>PUBLIC FOLDER</p>, Templates: () => null }));
 
 import { DocList } from "./DocList";
+import { FolderRoute } from "../App";
 import { auth as firebaseAuth } from "../firebase";
+import { forgetGitHubAvailability } from "../github";
 import { renameItem as renamed } from "../folders";
 import { forgetViewChoices } from "../workspace/prefs";
 import { ToastProvider } from "../components/Toast";
@@ -139,6 +148,9 @@ beforeEach(() => {
   restoreItem.mockClear();
   reading.mockReset();
   reading.mockImplementation(async () => new Map<string, number>());
+  // Whether GitHub sync is on is asked once per account for the tab (github.ts); every test is a new tab.
+  forgetGitHubAvailability();
+  gate.now = "ready";
 });
 
 afterEach(() => {
@@ -724,17 +736,21 @@ describe("GitHub sync from a folder", () => {
   /** A public repository only, so the plain folder has to be made public first. */
   const PUBLIC_ONLY = { login: "octo", repos: [{ id: 2, fullName: "acme/site", private: false, visibility: "public", defaultBranch: "main", installationId: 9 }] };
 
+  /** The address as the router has it, and how it got there. */
   function Where() {
     const at = useLocation();
-    return <output data-testid="where">{`${at.pathname}${at.search}`}</output>;
+    const how = useNavigationType();
+    return <output data-testid="where" data-how={how}>{`${at.pathname}${at.search}`}</output>;
   }
+  const where = () => screen.getByTestId("where");
 
+  /** The folder's route as the app routes it, sign-in gate and all. */
   async function openFolderAt(path: string, folders: FolderMeta[]) {
-    render(
+    const view = render(
       <MemoryRouter initialEntries={[path]}>
         <ToastProvider>
           <Routes>
-            <Route path="/folder/:folderId" element={<><DocList /><Where /></>} />
+            <Route path="/folder/:folderId" element={<><FolderRoute /><Where /></>} />
           </Routes>
         </ToastProvider>
       </MemoryRouter>,
@@ -742,7 +758,9 @@ describe("GitHub sync from a folder", () => {
     act(() => listeners.docs?.([]));
     act(() => listeners.folders?.(folders));
     await act(async () => {});
+    return view;
   }
+  const asksForAvailability = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/github?")).length;
 
   const menuItems = () => {
     fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
@@ -777,7 +795,7 @@ describe("GitHub sync from a folder", () => {
       folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] }),
       folderMeta({ folderId: "mine", name: "Mine" }),
     ]);
-    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/github?"))).toBe(true));
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
     await act(async () => {});
     expect(menuItems()).toEqual(["Share…", "Rename…", "Move…", "Folder design…", "Move to Trash"]);
   });
@@ -818,10 +836,47 @@ describe("GitHub sync from a folder", () => {
     await openFolderAt(`/folder/plans?github=${STATE}&code=CODE&k=key`, [folderMeta()]);
     await waitFor(() => expect(posted).toEqual([{ op: "finish", state: STATE, code: "CODE" }]));
     expect(releaseFinish).not.toBeNull();
-    expect(screen.getByTestId("where").textContent).toBe("/folder/plans?k=key");
+    expect(where().textContent).toBe("/folder/plans?k=key");
+    // Replacing the entry, so Back never finds the code either.
+    expect(where().dataset.how).toBe("REPLACE");
     await act(async () => releaseFinish!());
     expect(await screen.findByRole("heading", { name: "Where it syncs" })).toBeTruthy();
     expect(posted).toHaveLength(1);
+  });
+
+  it("takes the code out of the address when the way back lands signed out, before anything is asked", async () => {
+    gate.now = "signed_out";
+    serve({ available: true });
+    // The browser's own address bar, which the router here only stands in for.
+    window.history.replaceState(null, "", `/folder/plans?github=${STATE}&code=CODE&k=key`);
+    try {
+      await openFolderAt(`/folder/plans?github=${STATE}&code=CODE&k=key`, [folderMeta()]);
+      expect(screen.getByText("PUBLIC FOLDER")).toBeTruthy();
+      expect(`${window.location.pathname}${window.location.search}`).toBe("/folder/plans?k=key");
+      expect(where().textContent).toBe("/folder/plans?k=key");
+      expect(where().dataset.how).toBe("REPLACE");
+      expect(posted).toEqual([]);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("says so when the folder the way back names isn't in the person's list, rather than doing nothing", async () => {
+    serve({ available: true });
+    await openFolderAt(`/folder/plans?github=${STATE}&code=CODE`, [folderMeta({ folderId: "other", name: "Other" })]);
+    expect((await screen.findByRole("alert")).textContent).toContain("That folder isn't here any more, so it couldn't be connected.");
+    expect(where().textContent).toBe("/folder/plans");
+    expect(posted).toEqual([]);
+  });
+
+  it("asks whether sync is on once for the tab, however often the workspace mounts", async () => {
+    serve({ available: true });
+    const first = await openFolderAt("/folder/plans", [folderMeta()]);
+    await waitFor(() => expect(asksForAvailability()).toBe(1));
+    first.unmount();
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(menuItems()).toContain("Connect to GitHub…");
+    expect(asksForAvailability()).toBe(1);
   });
 
   it("steps aside for Share on a folder that has to be public first, and comes back where it was", async () => {
@@ -844,7 +899,8 @@ describe("GitHub sync from a folder", () => {
   it("opens with a failure when GitHub sent the person back without connecting, and takes that out of the address too", async () => {
     serve({ available: true });
     await openFolderAt("/folder/plans?github=failed", [folderMeta()]);
-    expect(screen.getByTestId("where").textContent).toBe("/folder/plans");
+    expect(where().textContent).toBe("/folder/plans");
+    expect(where().dataset.how).toBe("REPLACE");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/GitHub didn't connect/);
     expect(posted).toEqual([]);

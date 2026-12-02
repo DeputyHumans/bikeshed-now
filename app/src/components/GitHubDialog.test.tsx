@@ -299,6 +299,22 @@ describe("connecting", () => {
     expect(screen.getByRole("status").textContent).toBe("Handbook is connected to acme/handbook on main.");
     await heading("Connected");
   });
+
+  it("says so in words when a folder pauses while it connects, rather than go on saying it is connecting", async () => {
+    const { rerender } = await chooseHandbookRepo();
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await heading("Ready to connect");
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    const paused = root(HANDBOOK, "paused", "archived");
+    act(() => rerender([paused, POLICIES], paused));
+    expect(screen.getByRole("status").textContent).toBe(
+      "Handbook is paused: acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself.",
+    );
+    await heading("Paused");
+  });
 });
 
 describe("managing a connection", () => {
@@ -397,6 +413,16 @@ describe("managing a connection", () => {
     fireEvent.click(button("Add a folder"));
     await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
     expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook" });
+  });
+
+  it("shows a folder's owner who didn't connect it the root's live state, not the answer it opened with", async () => {
+    replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "marking" });
+    const marking = root(HANDBOOK, "marking");
+    const { rerender } = mount({ kind: "open" }, marking, [marking]);
+    expect(await screen.findByText("Connecting")).toBeTruthy();
+    act(() => rerender([ORIGIN], ORIGIN));
+    expect(screen.getByText("Connected")).toBeTruthy();
+    expect(screen.queryByText("Connecting")).toBeNull();
   });
 
   it("tells a folder's owner who didn't connect it where it syncs, and offers nothing to change", async () => {
