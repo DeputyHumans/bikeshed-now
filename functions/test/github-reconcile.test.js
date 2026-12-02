@@ -783,6 +783,25 @@ for (const [label, gone] of [
   });
 }
 
+test("a mapping whose folder is gone is cleaned up while its connection is paused for GitHub's sake", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  await w.pass();
+  w.gh.state.installations = [];
+  w.store.delete("folders/site");
+  await w.pass();
+  assert.equal(w.conn().reason, "app-removed", "the connection stays paused");
+  assert.equal(w.mapping("site"), undefined);
+  assert.equal(w.claim("site"), undefined);
+  finished(w, "handbook");
+  // The last mapping gone the same way takes the connection with it.
+  w.store.delete("folders/handbook");
+  await w.pass();
+  assert.equal(w.mapping("handbook"), undefined);
+  assert.equal(w.claim("docs"), undefined);
+  assert.equal(w.conn(), undefined);
+  assert.deepEqual([...w.store.keys()].filter((p) => p.startsWith("githubConnections/") || p.startsWith("githubPaths/")), []);
+});
+
 test("with no private key, a pass says GitHub is not configured and changes nothing", async () => {
   const w = world();
   process.env.GITHUB_APP_PRIVATE_KEY = " ";

@@ -442,11 +442,12 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   for (const id of await mappingIds(db, connId)) {
     let decide: ((m: DocumentData) => Record<string, unknown> | null) | undefined;
     const current = (await mappingRef(db, connId, id).get()).data();
-    if (current && !connPaused && current.state !== "removing") {
+    if (current && current.state !== "removing") {
       const folder = (await db.collection("folders").doc(id).get()).data();
-      // A folder gone for good takes its mapping with it, paused by its owner or not, or its claim and the connection would stay for ever.
+      // A folder gone for good takes its mapping with it, paused by its owner or under a paused connection alike, or its claim and the
+      // connection would stay for ever. Removing it asks nothing of GitHub.
       if (!folder || isPurged(folder)) decide = forObstacle("gone");
-      else if (!(current.state === "paused" && current.reason === "by-owner")) decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
+      else if (!connPaused && !(current.state === "paused" && current.reason === "by-owner")) decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
     }
     const mapping = await settleMapping(db, connId, id, decide);
     if (mapping) settled.push([id, mapping]);
