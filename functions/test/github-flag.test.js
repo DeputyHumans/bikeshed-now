@@ -14,12 +14,14 @@ const sessions = {
 };
 /** The registered App's three values, in the example shapes `functions/.env.example` gives. */
 const APP = { BIKESHED_GITHUB_APP_ID: "123456", BIKESHED_GITHUB_CLIENT_ID: "Iv1.example", BIKESHED_GITHUB_APP_SLUG: "example-app" };
-const KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_SUPERADMINS", ...Object.keys(APP)];
+/** The three secrets `github` binds, as the runtime would hand them over. */
+const SECRETS = { GITHUB_APP_PRIVATE_KEY: "key", GITHUB_WEBHOOK_SECRET: "hook", GITHUB_CLIENT_SECRET: "client" };
+const KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_SUPERADMINS", ...Object.keys(APP), ...Object.keys(SECRETS)];
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 
 beforeEach(() => {
   process.env.BIKESHED_SUPERADMINS = "admin@example.com";
-  Object.assign(process.env, APP);
+  Object.assign(process.env, APP, SECRETS);
 });
 afterEach(() => {
   for (const k of KEYS) {
@@ -130,4 +132,25 @@ test("every response is uncached, and other methods are refused", async () => {
     assert.equal(r.headers["cache-control"], "private, no-store", `${m} ${who}`);
   }
   assert.equal((await call("DELETE", "admin")).status, 405);
+});
+
+test("a blank App secret makes GET /github say unavailable, and a set one does not", async () => {
+  const NAMES = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"];
+  const before = NAMES.map((k) => process.env[k]);
+  try {
+    flag("superadmins");
+    NAMES.forEach((k) => { process.env[k] = "value"; });
+    assert.equal((await call("GET", "admin")).body.available, true);
+    for (const k of NAMES) {
+      for (const blank of [" ", ""]) {
+        process.env[k] = blank;
+        assert.equal((await call("GET", "admin")).body.available, false, `${k} "${blank}"`);
+      }
+      delete process.env[k];
+      assert.equal((await call("GET", "admin")).body.available, false, `${k} unset`);
+      process.env[k] = "value";
+    }
+  } finally {
+    NAMES.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; });
+  }
 });

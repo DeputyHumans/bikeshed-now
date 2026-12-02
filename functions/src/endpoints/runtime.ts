@@ -17,7 +17,7 @@ import * as admin from "firebase-admin";
  * now pins the shape.
  */
 import { FieldValue } from "firebase-admin/firestore";
-import { REGION, RESEND_API_KEY, bucketName, isEmulated } from "../config";
+import { GITHUB_APP_PRIVATE_KEY, GITHUB_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, REGION, RESEND_API_KEY, bucketName, isEmulated } from "../config";
 import { canRead, type DocAclData, type LinkProof } from "../lib/acl";
 import { warnIfOriginUnconfigured } from "../lib/shell";
 
@@ -54,6 +54,8 @@ export function refusal(
 /** Functions that may send email declare the secret; the rest never load it. */
 export const MAILING = { region: REGION, secrets: [RESEND_API_KEY] };
 export const PLAIN = { region: REGION };
+/** `github` binds the three App secrets, and is the only function that does (SPEC §27). */
+export const GITHUB_FN = { region: REGION, secrets: [GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET] };
 /**
  * The three services a document open waits on, in series: docShell, session,
  * contentProxy. Each is its own Cloud Run service and cold-starts on its own,

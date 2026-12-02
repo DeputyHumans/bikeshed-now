@@ -10,8 +10,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type Kick = {
   conn: string;
-  source: "doc" | "folder";
-  /** The document or folder id that changed. */
+  source: "doc" | "folder" | "webhook" | "connect" | "op" | "continue";
+  /** The document or folder id that changed; for a webhook, the repository id. */
   ref: string;
   /** The event type, or `folder.write`. Never a payload or content. */
   type: string;

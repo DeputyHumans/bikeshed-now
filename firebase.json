@@ -24,6 +24,8 @@
       { "source": "/organize", "function": "organize" },
       { "source": "/purge", "function": "purgeTrash" },
       { "source": "/github", "function": "github" },
+      { "source": "/github/callback", "function": "github" },
+      { "source": "/github/webhook", "function": "github" },
       { "source": "/fork", "function": "forkDoc" },
       { "source": "/trust", "function": "trustDoc" },
       { "source": "/marking", "function": "setMarking" },

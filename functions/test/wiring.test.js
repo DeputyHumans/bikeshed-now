@@ -426,6 +426,13 @@ test("MCP declares its invitation secret and delegates all management writes", (
   assert.match(management, /from "\.\.\/lib\/management"/);
 });
 
+test("github binds the three App secrets, and only github does", () => {
+  const index = sourceDeclaring("export const github = onRequest(");
+  assert.match(index, /export const github = onRequest\(GITHUB_FN,/);
+  const runtime = readFileSync(join(__dirname, "..", "src", "endpoints", "runtime.ts"), "utf8");
+  assert.match(runtime, /GITHUB_FN = \{ region: REGION, secrets: \[GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET\] \}/);
+});
+
 test("noStore is exactly private, no-store — not merely no-cache", () => {
   // `no-cache` still permits a SHARED cache to store the response and
   // revalidate. For a response whose whole point is that it must not be held
