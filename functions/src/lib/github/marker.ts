@@ -46,10 +46,12 @@ export function isMappingRoot(selfId: string, data: unknown): boolean {
  * `parent`, given what it holds now (`existing`, its patched record).
  *
  * A mapping root keeps its own marker wherever it is. Under a marked parent,
- * the item takes the parent's `root` and `conn` and keeps its own status
- * fields; an `isRoot` that does not name it is deleted, which a merge needs
- * said explicitly. Under an unmarked parent, a marker it had is deleted. An
- * item that had none and gets none is `{}`, so nothing is written.
+ * the item takes the parent's `root` and `conn`. Its own status fields say how
+ * it stands with one connection, so it keeps them while its `conn` stays the
+ * same and loses them when a move takes it to another; an `isRoot` that does
+ * not name it goes too. Each is deleted key by key, which a merge needs said
+ * explicitly. Under an unmarked parent, a marker it had is deleted. An item
+ * that had none and gets none is `{}`, so nothing is written.
  *
  * Only a merge write may carry the result, since it can hold
  * `FieldValue.delete()`. A record being created has no `existing`, and then
@@ -59,8 +61,14 @@ export function inheritedMarker(selfId: string, parent: unknown, existing: unkno
   if (isMappingRoot(selfId, existing)) return {};
   const from = markerOf(parent);
   if (from) {
-    const { isRoot, ...kept } = syncOf(existing) ?? {};
-    return { sync: { ...kept, root: from.root, conn: from.conn, ...(isRoot !== undefined ? { isRoot: FieldValue.delete() } : {}) } };
+    const own = syncOf(existing) ?? {};
+    const sameConn = own.conn === from.conn;
+    const sync: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(own)) {
+      if (key === "root" || key === "conn") continue;
+      sync[key] = key === "isRoot" || !sameConn ? FieldValue.delete() : value;
+    }
+    return { sync: { ...sync, root: from.root, conn: from.conn } };
   }
   if ((existing as { sync?: unknown } | null | undefined)?.sync !== undefined) return { sync: FieldValue.delete() };
   return {};

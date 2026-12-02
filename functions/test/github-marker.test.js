@@ -129,11 +129,18 @@ test("inheritedMarker keeps a root's own, copies only root and conn into a child
   // A child copies its parent's root and conn: never the parent's status, never its isRoot.
   assert.deepEqual(inheritedMarker("x", { sync: { ...R_ROOT, state: "error", reason: "conflict" } }, { title: "x" }), { sync: IN_R });
   assert.deepEqual(inheritedMarker("x", { sync: IN_R }, undefined), { sync: IN_R });
-  // Its own status fields stay; an isRoot that does not name it is removed through the merge.
-  const moved = inheritedMarker("x", { sync: IN_S }, { sync: { root: "R", conn: "c1", state: "synced", isRoot: true } });
-  assert.deepEqual(Object.keys(moved.sync).sort(), ["conn", "isRoot", "root", "state"]);
-  assert.deepEqual([moved.sync.root, moved.sync.conn, moved.sync.state], ["S", "c2", "synced"]);
-  assert.ok(moved.sync.isRoot instanceof FieldValue && moved.sync.isRoot.isEqual(DELETE));
+  const deleted = (v) => v instanceof FieldValue && v.isEqual(DELETE);
+  // Moved to another connection: its status there is not its status here, so each status key is deleted through the merge,
+  // and so is an isRoot that does not name it.
+  const moved = inheritedMarker("x", { sync: IN_S }, { sync: { root: "R", conn: "c1", state: "synced", at: STAMP, isRoot: true } });
+  assert.deepEqual(Object.keys(moved.sync).sort(), ["at", "conn", "isRoot", "root", "state"]);
+  assert.deepEqual([moved.sync.root, moved.sync.conn], ["S", "c2"]);
+  assert.ok(deleted(moved.sync.state) && deleted(moved.sync.at) && deleted(moved.sync.isRoot), "status and a stale isRoot are deleted");
+  // Within one connection, even under another of its mappings, its own status fields stay; a stale isRoot still goes.
+  const within = inheritedMarker("x", { sync: { root: "H", conn: "c1" } }, { sync: { root: "R", conn: "c1", state: "synced", at: STAMP, isRoot: true } });
+  assert.deepEqual([within.sync.root, within.sync.conn, within.sync.state, within.sync.at], ["H", "c1", "synced", STAMP]);
+  assert.ok(deleted(within.sync.isRoot));
+  assert.deepEqual(inheritedMarker("x", { sync: IN_R }, { sync: { ...IN_R, state: "synced" } }), { sync: { ...IN_R, state: "synced" } });
   // Outside every tree, a marker it had is deleted.
   const out = inheritedMarker("x", { name: "Plain" }, { sync: IN_R });
   assert.ok(out.sync instanceof FieldValue && out.sync.isEqual(DELETE));
@@ -182,6 +189,15 @@ test("a folder moved into a synced tree marks everything in it; moved out, all o
   assert.equal(w.mark("docs/d2"), "absent");
 });
 
+test("an item keeps its sync status through a move within its connection and loses it on a move to another", async () => {
+  const status = { state: "synced", path: "policies/d.md", at: STAMP };
+  const w = world({ "docs/d": doc("d", "R", { sync: { ...IN_R, ...status } }) });
+  assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "C" })).status, 200);
+  assert.deepEqual(w.mark("docs/d"), { ...IN_R, ...status }, "within c1: kept");
+  assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "S" })).status, 200);
+  assert.deepEqual(w.mark("docs/d"), IN_S, "to c2: only the new root and conn");
+});
+
 test("an item moved from one synced tree to another ends with the second tree's marker", async () => {
   const w = world();
   assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "S" })).status, 200);
@@ -213,7 +229,9 @@ test("a mapping root cannot go inside another synced tree, nor can a folder hold
   assert.equal(refused.body.error, "Policies is synced with GitHub on its own, so it can't go inside another synced folder.");
   assert.deepEqual(snapshot(w.store), before);
 
-  assert.equal((await w.web({ kind: "folder", id: "R", op: "move", targetFolderId: "P" })).status, 200);
+  // Two levels down, so a check of direct children alone would miss it.
+  assert.equal((await w.web({ kind: "folder", id: "R", op: "move", targetFolderId: "P1" })).status, 200);
+  assert.deepEqual(w.store.get("folders/R").ancestors, ["P", "P1"]);
   const held = snapshot(w.store);
   const holding = await w.web({ kind: "folder", id: "P", op: "move", targetFolderId: "S" });
   assert.equal(holding.status, 409);
@@ -329,10 +347,16 @@ async function withStorage(fn) {
   const bucketEnv = process.env.BIKESHED_BUCKET;
   process.env.BIKESHED_BUCKET = "test-bucket";
   const objects = new Map();
-  const file = (name) => ({ name, save: async (bytes) => { objects.set(name, Buffer.from(bytes)); }, download: async () => {
-    if (!objects.has(name)) throw Object.assign(new Error("not found"), { code: 404 });
-    return [objects.get(name)];
-  } });
+  const file = (name) => ({
+    name,
+    save: async (bytes) => { objects.set(name, Buffer.from(bytes)); },
+    download: async () => {
+      if (!objects.has(name)) throw Object.assign(new Error("not found"), { code: 404 });
+      return [objects.get(name)];
+    },
+    copy: async (to) => { objects.set(to, objects.get(name)); },
+    exists: async () => [objects.has(name)],
+  });
   Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => ({
     file, getFiles: async ({ prefix }) => [[...objects.keys()].filter((k) => k.startsWith(prefix)).map(file)],
     deleteFiles: async ({ prefix }) => { for (const k of objects.keys()) if (k.startsWith(prefix)) objects.delete(k); },
@@ -361,6 +385,24 @@ test("a document published into a synced tree takes its marker; one published ou
     assert.deepEqual(await publish("C", "Deeper"), IN_R);
     assert.equal(await publish("P", "Elsewhere"), "absent");
     assert.equal(await publish(null, "Loose"), "absent");
+  });
+});
+
+test("a document an agent publishes into a synced tree takes its marker, and so does one made from a template", async () => {
+  await withStorage(async () => {
+    const w = world();
+    const published = await w.mcp("publish_document", { title: "Agent notes", content: "# Notes", folder: "C" });
+    assert.deepEqual(w.mark(`docs/${published.docId}`), IN_R, "publish_document");
+    const outside = await w.mcp("publish_document", { title: "Elsewhere", content: "# Elsewhere", folder: "P" });
+    assert.equal(w.mark(`docs/${outside.docId}`), "absent");
+
+    const template = await w.mcp("publish_document", { title: "Invoice", kind: "template", content: "# Invoice" });
+    assert.equal(w.mark(`docs/${template.docId}`), "absent", "a template at its space's root is in no tree");
+    const filled = await w.mcp("publish_document", { title: "INV-1", template: template.docId, content: "# INV-1", folder: "R" });
+    assert.deepEqual(w.mark(`docs/${filled.docId}`), IN_R, "a template used with content");
+    const copy = await w.mcp("publish_document", { title: "INV-2", template: template.docId, folder: "C" });
+    assert.equal(w.store.get(`docs/${copy.docId}`).currentVersion, "v0", "a copy its owner fills in first");
+    assert.deepEqual(w.mark(`docs/${copy.docId}`), IN_R, "a template's copy");
   });
 });
 

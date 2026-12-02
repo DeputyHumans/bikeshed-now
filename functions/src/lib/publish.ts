@@ -568,8 +568,8 @@ export interface PublishInput {
   title: string;
   folderId: string | null;
   parentMembership: Membership | null;
-  /** The folder's GitHub sync marker, from the same resolved target as `parentMembership` (SPEC §27). */
-  parentMarker?: SyncMarker | null;
+  /** The folder's GitHub sync marker, from the same resolved target as `parentMembership` (SPEC §27). Required, so no caller can forget it. */
+  parentMarker: SyncMarker | null;
   marking?: unknown;
   /**
    * The id the publisher asked for, already checked with `isValidDocId`. If it
@@ -667,7 +667,7 @@ export async function publishNewDocument(
     ...membership,
     folderId: input.folderId,
     // Filed inside a synced tree, it is part of it from its first version (SPEC §27).
-    ...inheritedMarker(docId, { sync: input.parentMarker ?? null }, null),
+    ...inheritedMarker(docId, { sync: input.parentMarker }, null),
     visibility: "private",
     publicEdit: false,
     trusted: false,
