@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **GitHub alerts render as callouts.** A blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own is drawn with a title and a colour, and is written back as the same marker when the document is edited. A marker with text on its line stays an ordinary quote, as on GitHub.
+
 ### Fixed
 
 - **A Markdown file's front matter is read, not rendered.** A YAML or TOML block at the head of a document no longer shows up as a rule and a paragraph; its `title` names the document. A `#` inside a code block is no longer taken for the title. The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version.

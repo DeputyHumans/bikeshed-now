@@ -53,6 +53,9 @@ const GENERATED_ELEMENTS = new Set([
   "table", "thead", "tbody", "tr", "th", "td",
 ]);
 
+/** The classes the renderer puts on a GitHub alert's blockquote. */
+const ALERT_CLASS = /(?:^|\s)markdown-alert-(note|tip|important|warning|caution)(?:\s|$)/;
+
 /** The placeholder a comment is parked in while turndown walks the tree. */
 const COMMENT_ATTR = "data-md-comment";
 
@@ -193,6 +196,31 @@ function createService(): TurndownService {
   service.addRule("strikethrough", {
     filter: ["del", "s"],
     replacement: (content) => (content.trim() ? `~~${content}~~` : ""),
+  });
+
+  // GitHub alerts. The renderer turns `> [!NOTE]` into a classed blockquote with
+  // a title paragraph; write the marker back, and let the title go, or the
+  // round trip would print the word "Note" into the quote.
+  service.addRule("alertTitle", {
+    filter: nodeFilter(
+      (node) =>
+        tagOf(node) === "p" &&
+        /(^|\s)markdown-alert-title(\s|$)/.test(node.getAttribute?.("class") ?? ""),
+    ),
+    replacement: () => "",
+  });
+  service.addRule("alertBlockquote", {
+    filter: nodeFilter(
+      (node) =>
+        tagOf(node) === "blockquote" &&
+        ALERT_CLASS.test(node.getAttribute?.("class") ?? ""),
+    ),
+    replacement: (content, node) => {
+      const type = ALERT_CLASS.exec(asNode(node).getAttribute?.("class") ?? "")?.[1] ?? "note";
+      const body = content.replace(/^\n+|\n+$/g, "");
+      const lines = body === "" ? [] : body.split("\n").map((l) => (l === "" ? ">" : `> ${l}`));
+      return `\n\n> [!${type.toUpperCase()}]\n${lines.join("\n")}${lines.length ? "\n" : ""}\n`;
+    },
   });
 
   // GFM task list items. The renderer emits a disabled checkbox; turn it back

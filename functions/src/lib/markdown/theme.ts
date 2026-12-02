@@ -97,6 +97,18 @@ blockquote {
   backdrop-filter: var(--backdrop, none);
 }
 blockquote > :last-child { margin-bottom: 0; }
+/* GitHub alerts: a blockquote the author marked with an alert type. Document styles, not app tokens. */
+.markdown-alert-title { margin: 0 0 0.4em; font-weight: 650; }
+.markdown-alert-note { border-left-color: #0969da; }
+.markdown-alert-note > .markdown-alert-title { color: #0969da; }
+.markdown-alert-tip { border-left-color: #1a7f37; }
+.markdown-alert-tip > .markdown-alert-title { color: #1a7f37; }
+.markdown-alert-important { border-left-color: #8250df; }
+.markdown-alert-important > .markdown-alert-title { color: #8250df; }
+.markdown-alert-warning { border-left-color: #9a6700; }
+.markdown-alert-warning > .markdown-alert-title { color: #9a6700; }
+.markdown-alert-caution { border-left-color: #cf222e; }
+.markdown-alert-caution > .markdown-alert-title { color: #cf222e; }
 /* Speaker notes (SPEC §6): the presenter's words, set apart and labelled, and never on paper. */
 .speaker-notes { margin: 0 0 1.15em; padding: 0.6em 1em; border-left: 3px solid var(--color-outline, #c9c6d8); background: var(--color-surface-variant, #f4f3f8); color: var(--color-on-surface-variant, #55526b); font-size: 0.92em; }
 .speaker-notes::before { content: "Speaker notes"; display: block; margin-bottom: 0.3em; font-size: 0.78em; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -220,6 +232,18 @@ blockquote {
   color: #55526b;
 }
 blockquote > :last-child { margin-bottom: 0; }
+/* GitHub alerts: a blockquote the author marked with an alert type. Document styles, not app tokens. */
+.markdown-alert-title { margin: 0 0 0.4em; font-weight: 650; }
+.markdown-alert-note { border-left-color: #0969da; }
+.markdown-alert-note > .markdown-alert-title { color: #0969da; }
+.markdown-alert-tip { border-left-color: #1a7f37; }
+.markdown-alert-tip > .markdown-alert-title { color: #1a7f37; }
+.markdown-alert-important { border-left-color: #8250df; }
+.markdown-alert-important > .markdown-alert-title { color: #8250df; }
+.markdown-alert-warning { border-left-color: #9a6700; }
+.markdown-alert-warning > .markdown-alert-title { color: #9a6700; }
+.markdown-alert-caution { border-left-color: #cf222e; }
+.markdown-alert-caution > .markdown-alert-title { color: #cf222e; }
 /* Speaker notes (SPEC §6): the presenter's words, set apart and labelled, and never on paper. */
 .speaker-notes { margin: 0 0 1.15em; padding: 0.6em 1em; border-left: 3px solid rgba(26, 26, 38, 0.18); background: #f4f3f8; color: #55526b; font-size: 0.92em; }
 .speaker-notes::before { content: "Speaker notes"; display: block; margin-bottom: 0.3em; font-size: 0.78em; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }

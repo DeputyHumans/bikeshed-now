@@ -167,6 +167,58 @@ function taskListPlugin(md: MarkdownIt): void {
   });
 }
 
+const ALERT_TYPES = ["note", "tip", "important", "warning", "caution"];
+/** GitHub's rule: the marker is alone on the first line of the blockquote's first paragraph. */
+const ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i;
+
+/**
+ * GitHub alerts: `> [!NOTE]` as the whole first line of a blockquote makes it a
+ * styled callout with a title. The marker is taken off the paragraph and a
+ * title paragraph put in its place, so the rendered bytes say what the reader
+ * sees; the serializer writes the marker back from the class.
+ */
+function alertsPlugin(md: MarkdownIt): void {
+  md.core.ruler.after("block", "bikeshed_alerts", (state) => {
+    const tokens = state.tokens;
+    for (let i = 0; i + 3 < tokens.length; i++) {
+      if (tokens[i].type !== "blockquote_open") continue;
+      const para = tokens[i + 1];
+      const inline = tokens[i + 2];
+      if (para.type !== "paragraph_open" || inline.type !== "inline") continue;
+      const m = ALERT_MARKER.exec(inline.content);
+      if (!m) continue;
+
+      const type = m[1].toLowerCase();
+      if (!ALERT_TYPES.includes(type)) continue;
+      tokens[i].attrJoin("class", "markdown-alert");
+      tokens[i].attrJoin("class", `markdown-alert-${type}`);
+
+      const rest = inline.content.slice(m[0].length);
+      const title: typeof tokens = [];
+      const titleOpen = new state.Token("paragraph_open", "p", 1);
+      titleOpen.block = true;
+      titleOpen.attrSet("class", "markdown-alert-title");
+      titleOpen.map = para.map;
+      const titleText = new state.Token("inline", "", 0);
+      titleText.content = type[0].toUpperCase() + type.slice(1);
+      titleText.level = para.level + 1;
+      titleText.children = [];
+      titleText.block = true;
+      const titleClose = new state.Token("paragraph_close", "p", -1);
+      titleClose.block = true;
+      title.push(titleOpen, titleText, titleClose);
+
+      if (rest.trim() === "") {
+        // The marker was the whole paragraph: the title replaces it.
+        tokens.splice(i + 1, 3, ...title);
+      } else {
+        inline.content = rest;
+        tokens.splice(i + 1, 0, ...title);
+      }
+    }
+  });
+}
+
 /**
  * The renderer. Pinned configuration, no nondeterministic plugins: rendering the
  * same source twice must be byte-identical, including across process restarts.
@@ -179,6 +231,7 @@ function createRenderer(html = true): MarkdownIt {
     breaks: false,
     xhtmlOut: false,
   });
+  md.use(alertsPlugin);
   md.use(taskListPlugin);
   md.use(sectionPlugin);
   return md;
