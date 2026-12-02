@@ -395,6 +395,27 @@ export async function writeDraft(args: {
   return { ...draft, draftRevision: draftRevision({ currentVersion: baseVersion, draft }), liveEpoch: savedEpoch };
 }
 
+const VERSION_TEXT_CACHE_MAX = 32;
+const versionTexts = new Map<string, string | null>();
+
+/**
+ * One file of a stored version, as text, or null when it has none. A version
+ * is immutable, so what was read once is never stale: kept, at most 32, the
+ * oldest to go.
+ */
+export async function readVersionText(docId: DocId, version: VersionMeta, rel: string): Promise<string | null> {
+  const key = versionKey(docId, version, rel);
+  if (key === null) return null;
+  const cacheKey = `${docId}@${version.versionId}/${rel}`;
+  if (versionTexts.has(cacheKey)) return versionTexts.get(cacheKey) ?? null;
+  const text = await readFirst([key]);
+  if (text !== null) {
+    versionTexts.set(cacheKey, text);
+    if (versionTexts.size > VERSION_TEXT_CACHE_MAX) versionTexts.delete(versionTexts.keys().next().value as string);
+  }
+  return text;
+}
+
 /** The first of these objects that exists, as text, or null. */
 async function readFirst(keys: string[]): Promise<string | null> {
   for (const key of keys) {

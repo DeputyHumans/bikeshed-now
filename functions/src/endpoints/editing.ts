@@ -14,14 +14,14 @@ import {
   draftRevision,
   loadVersionMeta,
   markdownDesign,
+  readVersionText,
   versionKey,
   writeDraft,
 } from "../lib/draft";
 import { WriteAuthorityError } from "../lib/writeAuthority";
 import { versionNote } from "../lib/publish";
 import { publishFirst } from "../lib/templates";
-import { renderMarkdown } from "../lib/markdown/render";
-import { htmlToMarkdown } from "../lib/markdown/serialize";
+import { draftContent } from "../lib/draftcontent";
 import { isServiceWorkerFetch } from "../lib/scriptlock";
 import {
   badRequest,
@@ -134,9 +134,15 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  // For Markdown the posted HTML is converted back to Markdown HERE, and its
+  // For Markdown the posted HTML is laid over the base's source HERE, and its
   // rendering stored beside it (SPEC §11).
-  const markdown = version.format === "markdown" ? htmlToMarkdown(html) : null;
+  const content = await draftContent({
+    version,
+    html,
+    title: data.title,
+    ...markdownDesign(docId, version),
+    read: (rel) => readVersionText(docId, version, rel),
+  });
   let draft;
   try {
     draft = await writeDraft({
@@ -150,8 +156,7 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
       ...(!causal ? (expectedRevision === undefined ? { expectedDraft: data.draft } : { expectedRevision }) : {}),
       retireLive: !causal,
       version,
-      content:
-        markdown === null ? { html } : { markdown, html: renderMarkdown(markdown, { title: data.title, ...markdownDesign(docId, version) }).html },
+      content,
       emailLower: caller.emailLower,
       actor: actorFrom(caller, req),
     });

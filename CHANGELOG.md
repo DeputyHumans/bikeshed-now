@@ -17,6 +17,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Fixed
 
+- **Saving an edit in the editor keeps what you did not touch.** A Markdown document's draft is laid over its source, so only the blocks you changed are rewritten and the front matter stays, and an HTML page keeps its doctype's spelling, the comments before `<html>` and its final newline. If the original cannot be read the save is the whole-file rewrite it was.
 - **A Markdown file's hard breaks, table alignment and footnotes survive a save.** A line ending in two spaces or a backslash is written back as a backslash break instead of being joined, a column's `:--`, `:-:` and `--:` are kept, and `[^1]: Note.` is a footnote label rather than a link to `Note.`.
 - **A Markdown file's front matter is read, not rendered.** A YAML or TOML block at the head of a document no longer shows up as a rule and a paragraph; its `title` names the document. A `#` inside a code block is no longer taken for the title. The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version.
 
