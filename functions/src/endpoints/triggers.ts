@@ -300,8 +300,8 @@ const idOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ?
  * event alone. A change GitHub itself made (`channel: "github"`) is not news.
  *
  * A move reads the folder it left too, since the document now says only where
- * it is. And a document's first version with no marker, a fork or any other
- * creation the marker did not reach, is settled from its folder here.
+ * it is. And a document's first version (`v1`) with no marker, a fork or any
+ * other creation the marker did not reach, is settled from its folder here.
  *
  * `retry: true`: a lost kick is a tree that stays behind. Retrying is safe
  * because a kick is created under the event's id and a redelivery finds it.
@@ -310,7 +310,7 @@ export const githubDocEvents = onDocumentCreated(
   { document: "docs/{docId}/events/{eventId}", region: REGION, retry: true },
   async (event) => {
     if (githubSync() === "off") return;
-    const ev = event.data?.data() as { type?: unknown; actor?: { channel?: unknown }; data?: { from?: unknown } } | undefined;
+    const ev = event.data?.data() as { type?: unknown; version?: unknown; actor?: { channel?: unknown }; data?: { from?: unknown } } | undefined;
     if (!ev || typeof ev.type !== "string" || !SYNC_EVENTS.has(ev.type)) return;
     if (ev.actor?.channel === "github") return;
     const docId = asDocId(event.params.docId);
@@ -334,7 +334,8 @@ export const githubDocEvents = onDocumentCreated(
         if (left) await ask(left.conn);
       }
     }
-    if (type === "version.published" && !own && snap.exists) {
+    // A document is made with `v1`, so the event itself says it is the first version: the folder is read for no other.
+    if (type === "version.published" && ev.version === "v1" && !own && snap.exists) {
       const folderId = idOf(data?.folderId);
       if (folderId) {
         const folder = (await firestore.collection("folders").doc(folderId).get()).data();

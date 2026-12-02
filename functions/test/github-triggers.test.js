@@ -99,7 +99,7 @@ test("a move from c1 to an unmarked folder, and one from the root, kick only wha
 
 test("a first version of an unmarked document in a marked folder gets the marker, then a kick, without moving updatedAt", async () => {
   const w = world({ "docs/fresh": { folderId: "f1", updatedAt: "keep" } });
-  await w.docEvent("fresh", ev("version.published"), "ev1");
+  await w.docEvent("fresh", ev("version.published", { version: "v1" }), "ev1");
   assert.deepEqual(w.store.get("docs/fresh").sync, C1);
   assert.equal(w.store.get("docs/fresh").updatedAt, "keep");
   assert.deepEqual(w.kicks().map(([p]) => p), ["githubKicks/ev1~c1"]);
@@ -107,9 +107,18 @@ test("a first version of an unmarked document in a marked folder gets the marker
   assert.deepEqual(w.ops.writtenPaths().sort(), ["docs/fresh", "githubKicks/ev1~c1"]);
 });
 
+test("a later version of an unmarked document in a marked folder makes one read and no repair", async () => {
+  const w = world();
+  await w.docEvent("fresh", ev("version.published", { version: "v2" }), "ev2");
+  assert.equal(w.ops.counts().reads, 1);
+  assert.equal(w.ops.counts().writes, 0);
+  assert.equal(w.store.get("docs/fresh").sync, undefined);
+  assert.equal(w.kicks().length, 0);
+});
+
 test("an unmarked document in an unmarked folder is read twice and left alone", async () => {
   const w = world();
-  await w.docEvent("loose", ev("version.published"));
+  await w.docEvent("loose", ev("version.published", { version: "v1" }));
   assert.equal(w.kicks().length, 0);
   assert.equal(w.ops.counts().writes, 0);
   assert.equal(w.ops.counts().reads, 2);
