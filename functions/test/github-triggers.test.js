@@ -121,6 +121,83 @@ test("a first version of an unmarked document in a marked folder gets the marker
   assert.deepEqual(w.ops.writtenPaths().sort(), ["docs/fresh", at("ev1", C1)].sort());
 });
 
+test("a first version of a document that is already marked kicks its own connection, with one read and no repair", async () => {
+  // The repair is for a document with no marker; one that has its own never reads its folder or is written again.
+  const w = world({ "docs/marked": { folderId: "f1", sync: C1, updatedAt: "keep" } });
+  await w.docEvent("marked", ev("version.published", { version: "v1" }), "ev3");
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("ev3", C1)]);
+  assert.equal(w.ops.counts().reads, 1, w.ops.log().join("\n"));
+  assert.deepEqual(w.ops.writtenPaths(), [at("ev3", C1)]);
+  assert.deepEqual(w.store.get("docs/marked"), { folderId: "f1", sync: C1, updatedAt: "keep" });
+});
+
+/**
+ * Run the event with `between` made at the trigger's first read of `path`, as
+ * if another request wrote while the trigger was working. It runs once, and
+ * only through the raw database, so the trigger's own counts are unchanged.
+ */
+async function interleaved(w, path, between, docId, event, id) {
+  let pending = true;
+  const fire = async () => { if (pending) { pending = false; await between(w.db); } };
+  const wrapRef = (ref) => new Proxy(ref, {
+    get(t, p) {
+      if (p === "get" && t.path === path) return async () => { await fire(); return t.get(); };
+      const v = Reflect.get(t, p);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const wrapCollection = (c) => new Proxy(c, {
+    get(t, p) {
+      if (p === "doc") return (docPath) => wrapRef(t.doc(docPath));
+      const v = Reflect.get(t, p);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const db = new Proxy(w.ops.db, {
+    get(t, p) {
+      if (p === "collection") return (name) => wrapCollection(t.collection(name));
+      if (p === "runTransaction") return (fn, opts) => t.runTransaction((tx) => fn(new Proxy(tx, {
+        get(x, q) {
+          if (q === "get") return async (target) => { if (target.path === path) await fire(); return x.get(target); };
+          const v = Reflect.get(x, q);
+          return typeof v === "function" ? v.bind(x) : v;
+        },
+      })), opts);
+      const v = Reflect.get(t, p);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  await withFakeAdmin({ db }, () => triggers.githubDocEvents.run({ id, params: { docId, eventId: "x" }, data: { data: () => event } }));
+  assert.equal(pending, false, `nothing read ${path}, so nothing happened in between`);
+}
+
+test("a document moved out of the tree between the trigger's first read and its write is not marked", async () => {
+  const w = world();
+  await interleaved(w, "folders/f1", (db) => db.doc("docs/fresh").set({ folderId: "plain" }, { merge: true }),
+    "fresh", ev("version.published", { version: "v1" }), "ev4");
+  assert.deepEqual(w.store.get("docs/fresh"), { folderId: "plain" }, "it took the marker of a folder it had left");
+  assert.equal(w.kicks().length, 0);
+});
+
+test("a document deleted forever between the trigger's first read and its write is not touched", async () => {
+  const w = world();
+  const tombstone = { purgedAt: Timestamp.fromMillis(1_700_000_000_000), purgePending: true };
+  await interleaved(w, "folders/f1", (db) => db.doc("docs/fresh").set(tombstone),
+    "fresh", ev("version.published", { version: "v1" }), "ev5");
+  assert.deepEqual(w.store.get("docs/fresh"), tombstone, "its tombstone gained a field");
+  assert.equal(w.kicks().length, 0);
+});
+
+test("a first version that arrives after its document was deleted forever reads only the tombstone", async () => {
+  // A real tombstone names no folder; this one does, so that the purge itself is what stops the repair.
+  const tombstone = { purgedAt: Timestamp.fromMillis(1_700_000_000_000), purgePending: true, folderId: "f1" };
+  const w = world({ "docs/gone": tombstone });
+  await w.docEvent("gone", ev("version.published", { version: "v1" }), "ev6");
+  assert.deepEqual(w.store.get("docs/gone"), tombstone);
+  assert.equal(w.ops.counts().writes, 0);
+  assert.equal(w.ops.counts().reads, 1, w.ops.log().join("\n"));
+});
+
 test("a later version of an unmarked document in a marked folder makes one read and no repair", async () => {
   const w = world();
   await w.docEvent("fresh", ev("version.published", { version: "v2" }), "ev2");

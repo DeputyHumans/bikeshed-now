@@ -5,7 +5,7 @@ import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/fire
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
 import { REGION, RESEND_API_KEY, githubSync } from "../config";
-import { Timestamp } from "firebase-admin/firestore";
+import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { inheritedMarker, markerOf } from "../lib/github/marker";
 import { kick } from "../lib/github/kicks";
 import { runMove, type MoveJob } from "../lib/accountmove";
@@ -19,6 +19,7 @@ import { syncPublicProjection } from "../lib/publicdoc";
 import { annotationEvents, commentEvents, recordTriggered, versionEvents } from "../lib/events";
 import { db } from "./runtime";
 import { asDocId, docRef as docRefOf } from "../lib/address";
+import { isPurged } from "../lib/acl";
 
 // ---------------------------------------------------------------------------
 // Comment notifications — the only non-HTTP function in the codebase
@@ -291,21 +292,48 @@ const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.move
 const idOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 /**
+ * A document's first version: the connection to kick, from its own marker or,
+ * when it has none, from its folder's, which it is then given. The document
+ * and its folder are read in the transaction that writes the marker, so one
+ * moved out of the tree, or deleted forever, while this runs is read again and
+ * left alone, never handed the marker of a folder it has left; and the
+ * transaction's read is the only read of the document, so it is still two.
+ */
+async function firstVersion(firestore: Firestore, docRef: DocumentReference): Promise<string | null> {
+  return firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    const data = snap.data();
+    const own = markerOf(data);
+    if (own) return own.conn;
+    const folderId = idOf(data?.folderId);
+    if (!snap.exists || isPurged(data) || !folderId) return null;
+    const folder = (await tx.get(firestore.collection("folders").doc(folderId))).data();
+    const marker = markerOf(folder);
+    if (!marker) return null;
+    // Merge, and not `updatedAt`: marking a document is not an edit to it.
+    tx.set(docRef, inheritedMarker(docRef.id, folder, data), { merge: true });
+    return marker.conn;
+  });
+}
+
+/**
  * Every version, move, Trash and restore already writes an event to the
  * document's log, so one trigger on the log sees every path that does it,
  * the ones added later included, and no write path carries a hook. It turns
  * what it sees inside a tree into a kick for that tree's connection
- * (lib/github/kicks.ts), and for everything else it reads nothing and writes
- * nothing: the flag, the event's type and who made it are settled from the
- * event alone. A change GitHub itself made (`channel: "github"`) is not news.
+ * (lib/github/kicks.ts). Whether to look at all is settled from the event
+ * alone, with no read: the flag, the event's type and who made it. A change
+ * GitHub itself made (`channel: "github"`) is not news. An event it does look
+ * at costs one read of the document, and writes nothing outside a tree.
  *
  * A move reads the folder it left too, since the document now says only where
  * it is. And a document's first version (`v1`) with no marker, from a path
  * that made it without one (the operator's `scripts/publish.mjs --folder`),
- * is settled from its folder here.
+ * is settled from its folder in a transaction, `firstVersion` above.
  *
  * `retry: true`: a lost kick is a tree that stays behind. Retrying is safe
- * because a kick is created under the event's id and a redelivery finds it.
+ * because a kick is created under the event and the connection, and a
+ * redelivery finds it.
  */
 export const githubDocEvents = onDocumentCreated(
   { document: "docs/{docId}/events/{eventId}", region: REGION, retry: true },
@@ -318,34 +346,25 @@ export const githubDocEvents = onDocumentCreated(
     const type = ev.type;
     const firestore = db();
     const docRef = docRefOf(firestore, docId);
-    const snap = await docRef.get();
-    const data = snap.data();
     const done = new Set<string>();
     const ask = async (conn: string) => {
       if (done.has(conn)) return;
       done.add(conn);
       await kick(firestore, event.id, { conn, source: "doc", ref: docId, type, at: Timestamp.now() });
     };
-    const own = markerOf(data);
+    // A document is made with `v1`, so the event itself says it is the first version: the folder is read for no other.
+    if (type === "version.published" && ev.version === "v1") {
+      const conn = await firstVersion(firestore, docRef);
+      if (conn) await ask(conn);
+      return;
+    }
+    const own = markerOf((await docRef.get()).data());
     if (own) await ask(own.conn);
     if (type === "doc.moved") {
       const from = idOf(ev.data?.from);
       if (from) {
         const left = markerOf((await firestore.collection("folders").doc(from).get()).data());
         if (left) await ask(left.conn);
-      }
-    }
-    // A document is made with `v1`, so the event itself says it is the first version: the folder is read for no other.
-    if (type === "version.published" && ev.version === "v1" && !own && snap.exists) {
-      const folderId = idOf(data?.folderId);
-      if (folderId) {
-        const folder = (await firestore.collection("folders").doc(folderId).get()).data();
-        const marker = markerOf(folder);
-        if (marker) {
-          // Merge, and not `updatedAt`: marking a document is not an edit to it.
-          await docRef.set(inheritedMarker(docId, folder, data), { merge: true });
-          await ask(marker.conn);
-        }
       }
     }
   },
