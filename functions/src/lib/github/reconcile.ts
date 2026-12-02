@@ -179,10 +179,9 @@ type Reach =
  * Not installed is a 404, and the App's own credential refused, any other
  * lasting refusal. A repository renamed while the App was away is asked for by
  * its old name, which GitHub answers with a redirect the client never follows,
- * and so does not find it either; a failed request reads the same, since the
- * client cannot tell the two apart. Each is null, so the connection pauses
- * rather than retrying for a day. GitHub busy is thrown, for the trigger to
- * retry.
+ * a lasting refusal too, so it is not found either. Each is null, and the
+ * connection pauses. Anything transient, GitHub busy, a timeout or a reset,
+ * is thrown, for the trigger to retry, as every transient failure is.
  */
 async function installationNow(fullName: unknown): Promise<number | null> {
   const parts = typeof fullName === "string" ? fullName.split("/") : [];
@@ -191,7 +190,7 @@ async function installationNow(fullName: unknown): Promise<number | null> {
   try {
     found = await appApi().get(`/repos/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}/installation`);
   } catch (error) {
-    if (error instanceof GithubError && (error.permanent || error.status === 0)) return null;
+    if (error instanceof GithubError && error.permanent) return null;
     throw error;
   }
   const id = Number(found?.id);

@@ -346,9 +346,28 @@ test("the real transport refuses a response over 5 MB, by its length or by the b
   });
 });
 
-test("a fetch that throws (a redirect, a timeout) is a transient GithubError", async () => {
+test("a fetch that throws (a timeout, a reset or a refused connection) is a transient GithubError", async () => {
   await withFetch(() => { throw new TypeError("fetch failed"); }, async () => {
     await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && e.status === 0 && !e.permanent);
+  });
+  // Each as Node 24's fetch rejects with it.
+  const thrown = [
+    new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { name: "SocketError", code: "UND_ERR_SOCKET" }) }),
+    new TypeError("fetch failed", { cause: new Error("bad port") }),
+    new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+  ];
+  for (const error of thrown) {
+    await withFetch(() => { throw error; }, async () => {
+      await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && e.status === 0 && !e.permanent, String(error.cause?.message ?? error.name));
+    });
+  }
+});
+
+test("a redirect the transport refuses is a lasting GithubError, since asking again gets the same one", async () => {
+  // Node 24's fetch, with redirect: "error", rejects so for a 3xx.
+  await withFetch(() => { throw new TypeError("fetch failed", { cause: new Error("unexpected redirect") }); }, async () => {
+    await assert.rejects(gh.appApi().get("/repos/acme/old-name/installation"), (e) => e instanceof gh.GithubError && e.status === 0 && e.permanent && /redirect/.test(e.message));
+    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && e.permanent);
   });
 });
 

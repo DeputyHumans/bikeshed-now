@@ -482,7 +482,12 @@ test("a connection that never reached its installation finds the new one on its 
   outsideUntouched(w);
 });
 
-test("a repository no installation holds, or whose lookup is refused or redirected, pauses with app-removed; GitHub busy is retried", async () => {
+/** What Node's fetch rejects with, as the real transport would see it (Node 24). */
+const redirected = () => new TypeError("fetch failed", { cause: new Error("unexpected redirect") });
+const reset = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { name: "SocketError", code: "UND_ERR_SOCKET" }) });
+const timedOut = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
+
+test("a repository no installation holds, whose old name GitHub redirects, or whose lookup the App is refused, pauses with app-removed", async () => {
   // The stored name is asked for as it is, each part encoded, so nothing in it can change the path.
   const w = world({ conn: { repoFullName: "ana-gh/no tes#1" } });
   w.gh.state.installations = [];
@@ -495,19 +500,39 @@ test("a repository no installation holds, or whose lookup is refused or redirect
   assert.equal(w.conn().reason, "app-removed");
   assert.equal(w.conn().installationId, 7, "the installation it knew stays");
   unmarkedBeneath(w, "handbook");
-  // A repository renamed while the App was away answers its old name with a redirect, which the client never follows.
-  w.gh.state.fail["/repos/"] = () => {
-    throw new TypeError("fetch failed");
-  };
+  // A repository renamed while the App was away answers its old name with a redirect, which the client never follows: a lasting answer.
+  for (const [label, answer] of [["redirected", () => { throw redirected(); }], ["refused", 403]]) {
+    const r = world();
+    r.gh.state.installations = [];
+    r.gh.state.fail["/repos/"] = answer;
+    assert.deepEqual(await r.pass(), { outcome: "done", loops: 1 }, label);
+    assert.equal(r.gh.requests.filter((q) => q.path === "/repos/ana-gh/notes/installation").length, 1, label);
+    assert.equal(r.conn().state, "paused", label);
+    assert.equal(r.conn().reason, "app-removed", label);
+  }
+});
+
+test("a lookup GitHub didn't answer, reset, timed out or busy, is thrown for a retry, pausing nothing and letting the lease go", async () => {
+  for (const [label, answer] of [["reset", () => { throw reset(); }], ["timed out", () => { throw timedOut(); }], ["busy", 502]]) {
+    const w = world();
+    w.gh.state.installations = [];
+    w.gh.state.fail["/repos/"] = answer;
+    await assert.rejects(w.pass(), (e) => e instanceof GithubError && !e.permanent, label);
+    assert.equal(w.gh.requests.filter((q) => q.path === "/repos/ana-gh/notes/installation").length, 1, label);
+    assert.equal(w.conn().state, "active", `${label}: nothing is paused`);
+    assert.equal(w.conn().reason, undefined, label);
+    assert.equal(w.conn().installationId, 7, label);
+    assert.equal(w.conn().lease, undefined, `${label}: the lease is let go`);
+    assert.equal(w.mapping("handbook").state, "marking", label);
+  }
+});
+
+test("a token refused with 403, as for a suspended installation, looks nothing up and pauses with app-removed", async () => {
+  const w = world();
+  w.gh.state.fail["/app/installations/7/access_tokens"] = 403;
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["POST /app/installations/7/access_tokens"]);
   assert.equal(w.conn().reason, "app-removed");
-  w.gh.state.fail["/repos/"] = 403;
-  await w.pass();
-  assert.equal(w.conn().reason, "app-removed");
-  // GitHub busy says nothing about the installation: thrown, for the trigger to retry.
-  w.gh.state.fail["/repos/"] = 502;
-  await assert.rejects(w.pass(), (e) => e instanceof GithubError && !e.permanent);
-  assert.equal(w.conn().lease, undefined, "the lease is let go");
 });
 
 test("a token refused with 422 and a repository GitHub no longer has each pause with repo-gone, and clear when it is back", async () => {

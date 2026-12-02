@@ -135,13 +135,25 @@ function apiHeaders(authorization: string, extra: Record<string, string> = {}): 
   return { "User-Agent": "bikeshed", Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: authorization, ...extra };
 }
 
+/**
+ * Is this the fetch failure for a redirect `redirect: "error"` refused? Node's
+ * fetch rejects with `TypeError("fetch failed")` and a cause whose message is
+ * "unexpected redirect" (Node 24); a reset or a refused connection has a cause
+ * of its own, and a timeout is a `TimeoutError`.
+ */
+function refusedRedirect(e: unknown): boolean {
+  return e instanceof TypeError && (e as { cause?: unknown }).cause instanceof Error && ((e as { cause: Error }).cause.message === "unexpected redirect");
+}
+
 async function send(req: { method: string; url: string; headers: Record<string, string>; body?: string }) {
   let res;
   try {
     res = await transport(req);
   } catch (e) {
     if (e instanceof GithubError) throw e;
-    // A timeout, a refused or reset connection, a redirect we refuse: none says the request was wrong.
+    // A redirect is never followed, so asking again gets the same one: GitHub answers a renamed repository's old name so.
+    if (refusedRedirect(e)) throw new GithubError("GitHub answered with a redirect, which is never followed", 0, true);
+    // A timeout, a refused or reset connection: none says the request was wrong.
     throw new GithubError("GitHub could not be reached", 0, false);
   }
   const headers = lower(res.headers);

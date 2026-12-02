@@ -85,20 +85,48 @@ test("installation, installation_repositories and repository events kick every m
   assert.equal(w.kicks().filter(([, k]) => k.type === "repository" && k.ref === "101").length, 2);
 });
 
-test("an installation event kicks each connection on a repository it names, whatever installation the connection knew", async () => {
+test("an installation created, or given repositories, kicks each connection on a repository it brings, whatever installation the connection knew", async () => {
   const w = world();
   // Installed again: a new installation, 9, that holds 101, while its connections still name 7.
   assert.equal((await w.send("installation", { action: "created", installation: { id: 9 }, repositories: [{ id: 101, full_name: "acme/notes" }] }, { delivery: "n1" })).status, 202);
   assert.deepEqual(w.kicks().map(([, k]) => k.conn).sort(), [CONN, connectionId(101, "dev")].sort());
   assert.ok(w.kicks().every(([, k]) => k.type === "installation" && k.ref === "101"));
-  await w.send("installation_repositories", { action: "added", installation: { id: 9 }, repositories_added: [{ id: 202 }], repositories_removed: [] }, { delivery: "n2" });
+  // Only what it adds: what it removes is found by the installation's own id.
+  await w.send("installation_repositories", { action: "added", installation: { id: 9 }, repositories_added: [{ id: 202 }], repositories_removed: [{ id: 101 }] }, { delivery: "n2" });
   assert.deepEqual(w.kicks().filter(([, k]) => k.type === "installation_repositories").map(([, k]) => k.conn), [connectionId(202, "main")]);
-  // Matched by its installation and by a repository at once, a connection is kicked once; a list longer than one query is read in parts.
+  // A list longer than one query is read in parts, and what isn't a repository id is passed over.
   const many = [...Array.from({ length: 64 }, (_, i) => ({ id: 5000 + i })), { id: 202 }, { id: "101" }, null, { id: -1 }];
-  await w.send("installation", { action: "unsuspend", installation: { id: 7 }, repositories: many }, { delivery: "n3" });
-  const n3 = w.kicks().filter(([p]) => [CONN, connectionId(101, "dev"), connectionId(202, "main")].some((c) => p === `githubKicks/${kickId("n3", c)}`));
-  assert.equal(n3.length, 3);
-  assert.equal(w.kicks().length, 6);
+  await w.send("installation", { action: "created", installation: { id: 10 }, repositories: many }, { delivery: "n3" });
+  assert.deepEqual(w.kicks().filter(([p]) => p.endsWith(kickId("n3", connectionId(202, "main")))).length, 1);
+  assert.equal(w.kicks().length, 4);
+});
+
+test("an installation deleted, suspended, unsuspended or given new permissions kicks by its own id alone, whatever repositories it lists", async () => {
+  for (const action of ["deleted", "suspend", "unsuspend", "new_permissions_accepted"]) {
+    const w = world();
+    // Installation 8 holds 202; its list names 101 too, which installation 7's connections hold.
+    await w.send("installation", { action, installation: { id: 8 }, repositories: [{ id: 101 }, { id: 202 }] }, { delivery: `x-${action}` });
+    assert.deepEqual(w.kicks().map(([, k]) => k.conn), [connectionId(202, "main")], action);
+  }
+});
+
+test("a connection matched by its installation and by a repository at once is kicked once", async () => {
+  const kicks = require("../lib/lib/github/kicks.js");
+  const real = kicks.kick;
+  const asked = [];
+  kicks.kick = (db, eventId, k) => {
+    asked.push(k.conn);
+    return real(db, eventId, k);
+  };
+  try {
+    const w = world();
+    // Installation 7 holds 101's two connections, and the event names 101 as well.
+    await w.send("installation", { action: "created", installation: { id: 7 }, repositories: [{ id: 101 }] }, { delivery: "both" });
+    assert.deepEqual(asked.sort(), [CONN, connectionId(101, "dev")].sort(), "each connection is asked for once");
+    assert.equal(w.kicks().length, 2);
+  } finally {
+    kicks.kick = real;
+  }
 });
 
 test("ping is 200, and pull_request and everything else is 202 with no kick", async () => {

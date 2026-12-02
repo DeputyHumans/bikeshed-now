@@ -343,7 +343,7 @@ describe("managing a connection", () => {
     expect(posted).toEqual([{ op: "status", folderId: "handbook" }]);
     expect(screen.getByText("acme/handbook · main · docs/policies ⇄ Policies")).toBeTruthy();
     expect(screen.getByText("Connected")).toBeTruthy();
-    expect(screen.getByText("Paused by you. Resume it to carry on.")).toBeTruthy();
+    expect(screen.getByText("Paused. Resume it to carry on.")).toBeTruthy();
     // A pause of the person's own is undone by Resume, and only by it.
     expect(rowButton("Policies", "Resume")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Sync now" })).toHaveLength(1);
@@ -412,7 +412,8 @@ describe("managing a connection", () => {
       expect(words, reason).not.toMatch(/by itself/);
       expect(pausedWords(reason, "acme/handbook", "Handbook", false), reason).not.toMatch(/Sync now/);
     }
-    expect(pausedWords("by-owner", "acme/handbook", "Handbook")).toBe("Paused by you. Resume it to carry on.");
+    // Neutral: its owner and the person who connected it may be two people, and either may have paused it.
+    expect(pausedWords("by-owner", "acme/handbook", "Handbook")).toBe("Paused. Resume it to carry on.");
     expect(pausedWords("app-removed", "acme/handbook", "Handbook")).toBe(
       "Paused. Bikeshed's GitHub App can't reach acme/handbook any more. Install the App on acme/handbook again, then choose Sync now.",
     );

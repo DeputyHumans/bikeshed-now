@@ -116,7 +116,8 @@ function pauseWhy(reason: string | undefined, repo: string, name: string, act = 
   const then = act ? ", then choose Sync now" : "";
   switch (reason) {
     case "by-owner":
-      return "you paused it. Resume it to carry on.";
+      // Neutral: whoever manages it may have paused it, its owner or the person who connected it.
+      return "it was paused by hand. Resume it to carry on.";
     case "flag-off":
       return `GitHub sync was turned off on this Bikeshed. Wait until it's back on${then}.`;
     case "app-removed":
@@ -138,7 +139,7 @@ function pauseWhy(reason: string | undefined, repo: string, name: string, act = 
 
 /** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
 export function pausedWords(reason: string | undefined, repo: string, name: string, act = true): string {
-  if (reason === "by-owner") return "Paused by you. Resume it to carry on.";
+  if (reason === "by-owner") return "Paused. Resume it to carry on.";
   const why = pauseWhy(reason, repo, name, act);
   return why ? `Paused. ${why}` : "Paused.";
 }
