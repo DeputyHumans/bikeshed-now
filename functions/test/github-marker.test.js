@@ -410,6 +410,22 @@ test("a document an agent publishes into a synced tree takes its marker, and so 
   });
 });
 
+test("a fork made into a synced tree is marked as it is made; one made outside writes no sync key", async () => {
+  await withStorage(async () => {
+    const w = world();
+    const source = await w.mcp("publish_document", { title: "Original", content: "# Original", folder: "P" });
+    const into = await w.mcp("fork_document", { id: source.docId, title: "Copy in the tree", folder: "C" });
+    assert.deepEqual(w.mark(`docs/${into.docId}`), IN_R, "marked by the fork itself, before any trigger runs");
+
+    const ops = countOps(w.db);
+    const outside = await withFakeAdmin({ db: ops.db, sessions: { s: owner } }, () =>
+      toolByName("fork_document").run({ ...w.ctx, db: ops.db }, { id: source.docId, title: "Copy outside", folder: "Q" }));
+    assert.equal(w.mark(`docs/${outside.docId}`), "absent");
+    assert.ok(ops.writtenPaths().includes(`docs/${outside.docId}`), "the fork's record was written through the counter");
+    assert.ok(!ops.writtenKeys().includes("sync"), "a fork outside every tree carries no sync key");
+  });
+});
+
 // --- Connecting and disconnecting a tree ------------------------------------------
 
 test("setTreeMarkers marks an existing tree and clearTreeMarkers clears it, writing nothing twice and never announcing an edit", async () => {

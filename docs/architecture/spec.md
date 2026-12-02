@@ -2369,8 +2369,8 @@ The first three are keyed by a hash, because a branch (`release/1.0`) or a repos
 It is derived where membership is derived (§13), from the parent record that transaction already reads, so no path pays a read for it:
 
 - a folder's move, share, team change, account move, Trash and restore rewrite it in `persistFolderMembership`, and a document's in `persistDocMembership`, so the subtree cascade carries it;
-- a folder made inside a synced one, and a document published there by the browser, an agent or `createDoc`, a template copy or MCP `publish_document`, takes it at creation, from the same resolved target as its membership; `publishNewDocument` requires it as an input, so a new caller cannot leave it out;
-- a document made inside a tree by any path that did not mark it, a fork for one, is marked from its folder when its first version's event arrives, below;
+- a folder made inside a synced one, and a document published there by the browser, an agent or `createDoc`, a template copy, MCP `publish_document` or a fork, takes it at creation, from the same resolved target as its membership; `publishNewDocument` requires it as an input, so a new caller cannot leave it out;
+- a document made inside a tree by any path that did not mark it, the operator's `scripts/publish.mjs --folder` for one, is marked from its folder when its first version's event arrives, below;
 - a mapped folder keeps its own marker wherever it is; an item moved under a marked parent takes that parent's `root` and `conn`, and under an unmarked one loses its marker;
 - an item moved between trees keeps its status fields only while its `conn` is unchanged: moving to another connection drops them, and an `isRoot` that does not name the item goes too;
 - writing a marker is never an edit: it does not move `updatedAt` when it is made on its own.
