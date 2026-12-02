@@ -452,6 +452,16 @@ test("setTreeMarkers marks an existing tree and clearTreeMarkers clears it, writ
   assert.deepEqual(w.mark("folders/S"), S_ROOT);
 });
 
+test("setTreeMarkers keeps a root's status for the same connection and drops it for another", async () => {
+  const { setTreeMarkers } = markerLib();
+  const status = { state: "error", reason: "conflict", at: STAMP };
+  const w = world({ "folders/P": folder("P", "Plain", null, [], { sync: { root: "P", conn: C1, isRoot: true, ...status } }) });
+  await setTreeMarkers(w.db, "P", C1);
+  assert.deepEqual(w.mark("folders/P"), { root: "P", conn: C1, isRoot: true, ...status }, "the same connection: its status stays");
+  await setTreeMarkers(w.db, "P", C9);
+  assert.deepEqual(w.mark("folders/P"), { root: "P", conn: C9, isRoot: true }, "another connection: its status there is not its status here");
+});
+
 // --- What readers are handed ---------------------------------------------------
 
 test("the public mirror of a synced document never carries its marker", async () => {

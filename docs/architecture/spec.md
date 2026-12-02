@@ -2375,7 +2375,7 @@ It is derived where membership is derived (§13), from the parent record that tr
 - an item moved between trees keeps its status fields only while its `conn` is unchanged: moving to another connection drops them, and an `isRoot` that does not name the item goes too;
 - writing a marker is never an edit: it does not move `updatedAt` when it is made on its own.
 
-`setTreeMarkers` and `clearTreeMarkers` (`lib/github/marker.ts`) mark and unmark a whole tree, parents before children; connecting and disconnecting call them. Nothing does yet.
+`setTreeMarkers` and `clearTreeMarkers` (`lib/github/marker.ts`) mark and unmark a whole tree, parents before children; connecting and disconnecting call them. Nothing does yet. A root marked again for the connection it has keeps its status fields, and one marked for another loses them, as an item moved between connections does.
 
 ### Mappings never nest
 

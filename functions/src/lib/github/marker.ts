@@ -140,12 +140,27 @@ async function walkTree(
 }
 
 /**
+ * A mapping root's own marker on `conn`, as a merge patch. Its status fields
+ * say how it stands with one connection, so, as `inheritedMarker` does for a
+ * child, it keeps them while `conn` stays the same and each is deleted when
+ * the root is marked for another.
+ */
+function rootMarker(rootFolderId: string, conn: string, existing: unknown): Record<string, unknown> {
+  const own = syncOf(existing) ?? {};
+  const sync: Record<string, unknown> = {};
+  if (own.conn !== conn) {
+    for (const key of Object.keys(own)) if (key !== "root" && key !== "conn" && key !== "isRoot") sync[key] = FieldValue.delete();
+  }
+  return { sync: { ...sync, root: rootFolderId, conn, isRoot: true } };
+}
+
+/**
  * Make `rootFolderId` a mapping root on `conn` and mark everything beneath it.
  * Whoever calls it has already checked that no other mapping sits above or
  * below it: mappings never nest.
  */
 export function setTreeMarkers(db: Firestore, rootFolderId: string, conn: string): Promise<{ folders: number; documents: number }> {
-  return walkTree(db, rootFolderId, () => ({ sync: { root: rootFolderId, conn, isRoot: true } }));
+  return walkTree(db, rootFolderId, (data) => rootMarker(rootFolderId, conn, data));
 }
 
 /** Take `rootFolderId`'s own marker away and with it the marker of everything beneath it. */
