@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Stack options some areas need — email off, allowlisted app build variables — and the capabilities a stack advertises (SPEC §12, §14, §15, §20).
+// Stack options some areas need — email off, allowlisted app build variables, the aux process's services — and the capabilities a stack advertises (SPEC §12, §14, §15, §20, §27).
 
 /**
  *   node e2e/run.mjs stack up --email-off
@@ -44,6 +44,13 @@
  *                  onto an existing object: 412) under one lock per object,
  *                  as Cloud Storage does. Capability `storage-shim`, and
  *                  through the readiness probe `storage-preconditions`.
+ * --github-fake    the aux process runs a fake GitHub (lib/github-fake.mjs)
+ *                  on the role `githubFake`, the functions get a generated
+ *                  App (BIKESHED_GITHUB_SYNC=superadmins, its id, client id
+ *                  and slug, both bases at the fake, its three secrets) and
+ *                  a second superadmin, and readiness proves the github
+ *                  function holds it with a signed ping. Capability
+ *                  `github-fake`.
  *
  * Options are recorded in stack.json (`options`) and target.json (`options`,
  * plus the capabilities they imply), so a spec declares `needs` instead of
@@ -176,12 +183,12 @@ export function parseAppEnvArgs(list = []) {
 
 /**
  * Normalize what startStack() was given: {emailOff, appEnv, rtdbProxy,
- * gates, storageShim} with every app value resolved (a `dummy` becomes the
- * generated value). Idempotent on its own output only for keys whose
- * resolver accepts it — so resolve ONCE, at stack start. `gates` here is what
- * was ASKED for; startStack adds it for an amplify set (stackGates).
+ * gates, storageShim, githubFake} with every app value resolved (a `dummy`
+ * becomes the generated value). Idempotent on its own output only for keys
+ * whose resolver accepts it — so resolve ONCE, at stack start. `gates` here
+ * is what was ASKED for; startStack adds it for an amplify set (stackGates).
  */
-export function normalizeStackOptions({ emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false } = {}) {
+export function normalizeStackOptions({ emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, githubFake = false } = {}) {
   const resolved = {};
   for (const [k, v] of Object.entries(appEnv ?? {})) {
     const rule = APP_ENV_ALLOWLIST[k];
@@ -189,7 +196,7 @@ export function normalizeStackOptions({ emailOff = false, appEnv = {}, rtdbProxy
     resolved[k] = rule.resolve(v);
     if (/[\n\r"]/.test(resolved[k])) throw new Error(`app env ${k}: the value cannot be passed to the build`);
   }
-  return { emailOff: !!emailOff, appEnv: resolved, rtdbProxy: !!rtdbProxy, gates: !!gates, storageShim: !!storageShim };
+  return { emailOff: !!emailOff, appEnv: resolved, rtdbProxy: !!rtdbProxy, gates: !!gates, storageShim: !!storageShim, githubFake: !!githubFake };
 }
 
 /** Whether a stack with these options and patch sets runs the gate service: asked for, or implied by an amplify-* set. */
@@ -198,13 +205,14 @@ export function stackGates({ gates = false, patchSets = [] } = {}) {
 }
 
 /** The CLI arguments that rebuild a stack with these (unresolved) options, for controls and reruns. */
-export function stackOptionArgs({ emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, patches = [] } = {}) {
+export function stackOptionArgs({ emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, githubFake = false, patches = [] } = {}) {
   return [
     ...(emailOff ? ["--email-off"] : []),
     ...Object.entries(appEnv ?? {}).flatMap(([k, v]) => ["--app-env", v === "" ? k : `${k}=${v}`]),
     ...(rtdbProxy ? ["--rtdb-proxy"] : []),
     ...(gates ? ["--gates"] : []),
     ...(storageShim ? ["--storage-shim"] : []),
+    ...(githubFake ? ["--github-fake"] : []),
     ...(patches ?? []).flatMap((p) => ["--patches", p]),
   ];
 }
@@ -212,16 +220,17 @@ export function stackOptionArgs({ emailOff = false, appEnv = {}, rtdbProxy = fal
 /**
  * Parse the stack-option arguments that `run`, `stack up` and a control.json
  * accept: --email-off, --app-env KEY=VALUE, --rtdb-proxy, --gates,
- * --storage-shim, and `--patches <set>` for an amplify set or one of the
- * named capability-only sets below. Both control sides get that setup;
- * arbitrary product patches and other controls remain refused here. Returns {emailOff, appEnv}, plus `rtdbProxy: true`,
- * `gates: true`, `storageShim: true` and `patches: [sets]` only when given
- * (so a list without them parses as it always did).
+ * --storage-shim, --github-fake, and `--patches <set>` for an amplify set or
+ * one of the named capability-only sets below. Both control sides get that
+ * setup; arbitrary product patches and other controls remain refused here.
+ * Returns {emailOff, appEnv}, plus `rtdbProxy: true`, `gates: true`,
+ * `storageShim: true`, `githubFake: true` and `patches: [sets]` only when
+ * given (so a list without them parses as it always did).
  */
 export const CONTROL_CAPABILITY_PATCHES = Object.freeze(["a12-projection-unavailable", "a28-sampled-frame", "a19-analytics-live", "a20-cli-bad-skill-name", "a20-cli-uppercase-skill", "a20-cli-underscore-skill", "a20-cli-no-retry-delay"]);
 
 export function parseStackOptionArgs(args = []) {
-  const out = { emailOff: false, appEnv: [], rtdbProxy: false, gates: false, storageShim: false, patches: [] };
+  const out = { emailOff: false, appEnv: [], rtdbProxy: false, gates: false, storageShim: false, githubFake: false, patches: [] };
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--email-off") out.emailOff = true;
     else if (args[i] === "--app-env" && i + 1 < args.length) out.appEnv.push(args[++i]);
@@ -229,14 +238,16 @@ export function parseStackOptionArgs(args = []) {
     else if (args[i] === "--rtdb-proxy") out.rtdbProxy = true;
     else if (args[i] === "--gates") out.gates = true;
     else if (args[i] === "--storage-shim") out.storageShim = true;
+    else if (args[i] === "--github-fake") out.githubFake = true;
     else if (args[i] === "--patches" && i + 1 < args.length && (isAmplifySet(args[i + 1]) || CONTROL_CAPABILITY_PATCHES.includes(args[i + 1]))) out.patches.push(args[++i]);
     else if (args[i] === "--patches") throw new Error(`not a stack option: --patches ${args[i + 1] ?? ""} (only an amplify-* or allowlisted capability set may be named here)`);
-    else throw new Error(`not a stack option: ${args[i]} (allowed: --email-off, --app-env KEY=VALUE, --rtdb-proxy, --gates, --storage-shim, --patches amplify-<name>)`);
+    else throw new Error(`not a stack option: ${args[i]} (allowed: --email-off, --app-env KEY=VALUE, --rtdb-proxy, --gates, --storage-shim, --github-fake, --patches amplify-<name>)`);
   }
   const parsed = { emailOff: out.emailOff, appEnv: parseAppEnvArgs(out.appEnv) };
   if (out.rtdbProxy) parsed.rtdbProxy = true;
   if (out.gates) parsed.gates = true;
   if (out.storageShim) parsed.storageShim = true;
+  if (out.githubFake) parsed.githubFake = true;
   if (out.patches.length) parsed.patches = out.patches;
   return parsed;
 }
@@ -299,6 +310,10 @@ export function capabilitiesFor(rec) {
   // The Storage shim (lib/storage-shim.mjs): the aux serves it on its block role, and readiness
   // proved the function workers dial it (stack.mjs waitReady, rec.storageShim.redirect).
   if (aux && Number.isInteger(rec?.ports?.storageShim) && rec?.aux?.storageShim === rec.ports.storageShim && rec?.storageShim?.redirect?.ok === true) caps.add("storage-shim");
+  // The fake GitHub (lib/github-fake.mjs): the aux serves it on its block role, and readiness
+  // proved the github function holds its App with a signed ping (stack.mjs waitReady, rec.githubFake.ready).
+  // (The names are lib/github-fake.mjs's GITHUB_FAKE_ROLE and GITHUB_FAKE, which its self-test pins to these.)
+  if (aux && Number.isInteger(rec?.ports?.githubFake) && rec?.aux?.githubFake === rec.ports.githubFake && rec?.githubFake?.ready === true) caps.add("github-fake");
   for (const set of patchSetsOf(rec)) caps.add(patchCapability(set));
   return caps;
 }

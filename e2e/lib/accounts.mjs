@@ -274,6 +274,22 @@ export async function castSuperadmin(target, o = {}) {
 }
 
 /**
+ * A second superadmin, on a stack built with `--github-fake` only, where
+ * lib/patch.mjs adds it to BIKESHED_SUPERADMINS. GitHub sync there is the
+ * superadmins', so two accounts that may both use it are what a case needs
+ * to show that one account's flow is never finished by another (A43): with
+ * `everyone` it would be any two. Cast as castSuperadmin casts the first.
+ */
+export const E2E_SECOND_SUPERADMIN = "superadmin-two@example.com";
+
+/** The stack's second superadmin as an account, as castSuperadmin; refused on a stack without `github-fake`. */
+export async function castSecondSuperadmin(target, o = {}) {
+  if (target.kind !== "local") throw new Error("castSecondSuperadmin is local-only");
+  if (!target.capabilities?.has?.("github-fake")) throw new Error(`castSecondSuperadmin: stack ${target.runId} has no second superadmin (build it with --github-fake)`);
+  return castFixed(target, { role: "superadmin2", email: E2E_SECOND_SUPERADMIN, password: o.password ?? passwordFor(E2E_SECOND_SUPERADMIN) }, o);
+}
+
+/**
  * The password every review stack's fixed accounts share (`stack up
  * --review`), so a person reviewing one can sign in without reading a seed's
  * output: E2E_REVIEW_PASSWORD when set, otherwise this default. It is
