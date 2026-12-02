@@ -90,7 +90,7 @@ export function storeSecrets(app, write) {
       const missing = names.filter((n) => !written.includes(n));
       throw new Error(`${cause.message}. Written: ${written.join(", ") || "none"}. Not written: ${missing.join(", ")}. ` +
         "The manifest code is spent, so re-running will not recover them: either delete the App in GitHub's settings and run this again, " +
-        "or add the missing versions by hand with gcloud secrets versions add (the values are in GitHub's App settings, where a new private key, client secret or webhook secret can be generated).");
+        "or add the missing versions by hand with gcloud secrets versions add (in GitHub's App settings, generate a new private key or client secret, or make a webhook secret yourself, with openssl rand -hex 32, and set it there).");
     }
   }
   return written;
