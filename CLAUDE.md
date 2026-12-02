@@ -153,7 +153,7 @@ bikeshed publish proposal.md --title "Storage migration"        # user or agent
 
 ## Deliberately not built
 
-Each is a decision with a reason in `docs/architecture/overview.md`, not a gap: no operational transform · no plugin system · no theming engine · no i18n · no multi-tenancy · no SSO or SCIM · no search index · no mobile app · no admin console · no rate limiter · no deletion without a way back first · no scopes on the agent surface · no service accounts · no unique-visitor tracking.
+Each is a decision with a reason in `docs/architecture/overview.md`, not a gap: no operational transform · no plugin system · no theming engine · no i18n · no multi-tenancy · no SSO or SCIM · no search index · no mobile app · no admin console · no rate limiter · no deletion without a way back first · no scopes on the agent surface · no service accounts of their own (a folder connected to GitHub is written as the person who connected it, [ADR 0054](docs/architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md)) · no unique-visitor tracking.
 
 ## Known limits
 
@@ -173,8 +173,9 @@ Each is a decision with a reason in `docs/architecture/overview.md`, not a gap: 
 | `app/src/brand/dom.ts` | every `bshd-` identifier, defined once |
 | `functions/src/lib/agentsRule.ts`, `functions/src/lib/conventions.ts` | the paragraphs every agent-facing text states word for word: AGENTS.md comes first, a page's files beside it, how speaker notes are written, a design system or template that works anywhere, placeholders in square brackets. `agents-rule.test.js` and `conventions.test.js` find each in every surface that must carry it, so change the source and every copy together; the app's twins are `app/src/agent/rule.ts` and `app/src/viewer/notes.ts` |
 | `content/templates/`, `content/designs/` | the built-in catalogue, in category folders that nest; decks written by `tools/build-decks.mjs` from their `deck.json`, and every item held to `claude-plugin/skills/bs-design/references/design-rules.md` by `scripts/check-design-quality.mjs`. `docs/development/authoring-templates.md` is the guide |
+| `functions/src/lib/github/`, `scripts/github-app.mjs` | GitHub sync, off unless `BIKESHED_GITHUB_SYNC` is set (SPEC §27): the flag, the marker every item inside a synced tree carries and how a move carries it, and the kicks the two central triggers write; and the operator's one-command App registration. Nothing outside a synced tree reads or writes any of it (O3) |
 | `scripts/` vs `cli/` | operator tools with Admin credentials vs the end-user CLI over HTTPS |
-| `docs/architecture/adr/` | fifty-one decisions, each with its reversal condition |
+| `docs/architecture/adr/` | fifty-three decisions, each with its reversal condition |
 | `docs/development/verification.md` | the emulator walkthrough, and what it proves |
 | `docs/README.md` | every document, by what you want to do |
 | `README.md`, `docs/assets/readme/` | the page for people deciding whether to use Bikeshed, and its images. The SVGs are the source, each in a light and a dark file, with Basic Latin of Bikeshed Sans embedded so a wording change needs no new subset. The screenshots come from a kept e2e stack with the sample documents, made-up names and `example.com` addresses; retake them when the screens they show change. A new PNG there must be added to `EXPECTED_BINARIES` in `scripts/check-secrets.sh`, which reads tracked files only, so it passes `verify` until the commit and then fails CI |

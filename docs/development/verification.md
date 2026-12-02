@@ -309,6 +309,21 @@ Make a folder `talk/` holding `index.html` with `<link rel="stylesheet" href="st
 
 Large media are not proven here. A film over 25 MB goes up through a Storage session, and its link, its download and the bucket's lifecycle rule are Storage's and IAM's; the emulator is not evidence for any of them ([ADR 0038](../architecture/adr/0038-large-media-go-straight-to-storage.md)). Unit tests stand in for Storage (`functions/test/large-media.test.js`, `cli/test/media.test.mjs`), and the checks after a deploy are in `docs/operations/overview.md`, "Upgrading".
 
+### 22 · GitHub sync's foundations answer per caller, and nothing else moves
+
+Only the groundwork exists (SPEC §27): the flag, the marker and the triggers, with nothing yet able to connect. Put `BIKESHED_GITHUB_SYNC=superadmins` and `BIKESHED_SUPERADMINS=you@example.com` in `functions/.env.local` and restart the emulators, then ask the endpoint as two accounts, each with its own personal access token:
+
+```bash
+curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:5050/github
+```
+
+1. The superadmin's token answers `{"available":true}`, and any other account's, and a request with no credential, `{"available":false}`. Every answer carries `Cache-Control: private, no-store`.
+2. Set `everyone` and restart: the second account now gets `true`, and still the unauthenticated request does not. Set `off`, or misspell the value, and nobody does.
+3. `POST` with the superadmin's token answers 400 `unknown op`; with the other account's, a bare 404.
+4. With the flag on, move a document between two folders in the Firestore emulator UI (4040): no `githubKicks` record appears, because neither folder is in a synced tree, and nothing outside one reads or writes a `sync` field.
+
+A marker can be seen only by writing one in the emulator UI on a folder's record (`sync: { root: <its id>, conn: "r1~main", isRoot: true }`): its children, moved in or created there, take `root` and `conn`, and a `githubKicks` record named `{eventId}~r1~main` appears for each change, to be deleted by the TTL on a deployment (the emulator does not run it). Connecting and the rest arrive with their stages.
+
 ## Automated: `npm run test:e2e`
 
 The suite in `e2e/` runs most of this walkthrough by itself. It builds a copy of the product from the tree and starts it on its own ports, with its own emulators, a local Mailpit for mail and its own `functions/.env.local`. It builds the app from `app/.env.example` with the copy's own origin, so none of "Running it" applies to it and nothing in it can reach a deployment. It is **opt-in**, and neither `npm run verify` nor CI runs it. One run takes minutes and gigabytes, and it needs Java, Mailpit and system Chrome on the machine. Its concurrency tier is a measurement that wants the machine to itself. [`e2e/README.md`](../../e2e/README.md) is the full guide.

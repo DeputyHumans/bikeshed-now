@@ -21,6 +21,8 @@ What this system protects, from whom, and where it deliberately stops.
 - **Any verified account.** Passes the §1 gate. Sees only what its email is in `members` for, plus public documents, plus unlisted documents it holds the key to or a current link grant for.
 - **Viewer / suggester / editor / approver / owner.** The ACL ladder (SPEC §13).
 - **An agent holding a personal access token, or an app connected by signing in** (SPEC §23). Exactly its owner's identity and exactly its owner's ACL. No service accounts, no impersonation, no scopes.
+- **A repo pusher acting as a mapping's owner.** *Arrives with connecting; nothing can be connected yet.* Whoever can push to a repository a folder is mapped to can cause a write into that folder as the person who mapped it, on the `github` channel, through the same gates as any save (SPEC §27, [ADR 0054](adr/0054-a-folder-can-be-kept-in-step-with-github.md)). Their reach is that folder's tree and that owner's rights over it, re-checked every pass, and never another folder, another owner's mapping or another repository. They are hostile to the same degree as a document author, and what they write is a document author's: untrusted, and without trust, so a script they add does not run for a reader.
+
 - **A document author.** Supplies arbitrary HTML, CSS and JavaScript, which will be rendered in a frame on this origin. Treated as hostile by default.
 - **The deployment operator.** Owns the data. Not in the threat model.
 
@@ -319,6 +321,19 @@ Deleting forever cannot be undone, so the attacks that matter are a stranger's b
 **Mitigation.** Nothing is deleted at once: deleting moves to the Trash, and only the daily job, 30 days later, or the item's owner sooner, deletes for good (ADR 0024, ADR 0025). Sooner needs a code emailed to the account's own address, for exactly that item or for the whole Trash, valid ten minutes, used once and burned by five wrong guesses; it is kept in `purgeCodes/{uid}`, which no client can read, because a six-digit code's hash is the code to whoever reads it. The endpoint takes the browser's session and refuses every token, so no agent can do it, and where email is off nobody can. An early purge takes only its owner's things: a folder's owner cannot destroy the documents other people had in it before their 30 days. A deleted document leaves a tombstone that keeps its id, so a link, a fork's lineage or an agent's saved cursor that names it finds nothing, never the next document of that name.
 
 **What cannot be recalled, stated.** A page a CDN cached is served for up to five minutes after it is deleted, a thumbnail a browser cached for up to a day, and email already sent stays sent. Anything a reader downloaded, printed or copied is theirs. A purge stopped between its tombstone and its last deletion leaves bytes in Storage until the next daily run, readable by nobody, since every path to them goes through the record.
+
+### GitHub sync's surface, before anything connects
+
+Behind `BIKESHED_GITHUB_SYNC` the deployment grows a small surface, and while the flag is off it is nothing. This is what exists now; connecting adds to it here as it lands.
+
+- **`GET /github`** says only whether the caller may use the feature: `{ available }`, per caller, `no-store`. It answers an unauthenticated caller `false` like any other, and reveals nothing about whether an App is registered or what is connected. `POST /github` gives a caller who may not use it a bare 404, so there is nothing to probe.
+- **The collections are server-only.** `githubConnections` (with everything beneath it), `githubPaths`, `githubKicks` and `githubLinks` are denied to every client, by name and under the catch-all, and the rules tests pin each so that loosening one fails. A signed-in account therefore learns that a folder syncs only from the `sync` marker on the folder's own record, which anyone who can read the folder can read, never from a connection's record, which names the repository, its paths and who mapped each.
+- **The triggers take no client input.** They run on a change to the change log or a folder record that a server wrote, read the record's own fields, and make records holding an id, a type and a time, never content. A client cannot write the log or a folder, so it cannot make one fire, and a kick it could not make is one it cannot flood. While the flag is off they return before reading anything.
+- **Three secrets the server holds:** the App's private key, its webhook secret and its OAuth client secret, Firebase secrets bound to no function yet, created holding a single space by `setup.mjs`. The operator's registration script writes them as new versions and prints no secret.
+- **The App's permissions** are contents, pull requests and statuses (write) and metadata (read), and never `workflows` or `administration`, so a synced document cannot change a repository's CI or its settings. The registration script's dry run shows the manifest, and a test pins that neither permission is in it.
+- **The marker is derived by the server,** from the parent, in the transaction that moves or creates the item, so a client cannot mark or unmark anything. A folder synced on its own cannot be moved into another synced tree, so no file belongs to two mappings.
+
+**Not yet defended, because not yet built.** The webhook's signature, the user authorisation that proves who may push, the repository-visibility rule and what a push may write are specified, and their attacks written here, when each exists.
 
 ## Out of scope, stated so it is a decision
 

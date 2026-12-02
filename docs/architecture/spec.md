@@ -354,6 +354,10 @@ public/{docId}                                 PublicDoc        (projection, pub
 purgeCodes/{uid}                               PurgeCode        (server-only, §4 "Deleted forever")
 accountMoves/{jobId}                           AccountMove      (server-written; its own account may read, §14)
 verifications/{uid}                            Verification     (server-only, §14)
+githubConnections/{repoId~branch}              GithubConnection (server-only, §27; with mappings/{folderId} and items/{key} beneath)
+githubPaths/{repoId~branch~path}               GithubPath       (server-only, §27)
+githubKicks/{id}                               GithubKick       (server-only, expires after a day, §27)
+githubLinks/{state}                            GithubLink       (server-only, expires, §27)
 ```
 
 **An `Annotation` with a `suggestion` field is a suggested edit** (§22): `suggestion: { replacement, state: "pending" | "accepted" | "rejected" | "withdrawn", claim?, decidedBy?, decidedAt?, revisions? }`, where `decidedBy` and `decidedAt` say who closed it — an approver deciding, or its author withdrawing — and when, and `revisions` holds, oldest first, what each change its author made replaced: `{ replacement, note?, at, actor, operationId? }`, the note only when a new one replaced the author's own. Its `resolved` is `false` while pending and `true` once closed, so it counts as an open thread everywhere one is counted. Only `POST /suggestion` writes the field. A **`Comment`** may carry `opensSuggestion` (the thread's first comment) and `generated` (text the server wrote rather than the author), and no client may write either.
@@ -382,6 +386,8 @@ A saved cursor, `users/{uid}/cursors/{tokenId}~{docId}`, is `{ cursor, docId, to
 `users/{uid}.addressChecks` is server-written; the rules refuse a client write that touches it, as they refuse `emailCooldowns`.
 
 **`verifications/{uid}`** is `{ hash, email, expiresAt, attempts, sentAt, reservationId, attemptIds? }`: the one code an account has asked for to prove an address (§14). It is server-only, its own account included, because `hash` is `sha256(uid:code)` and a six-digit code's hash is the code to whoever reads it. It was kept on `users/{uid}` as `verification` until 0.29.1, where its account could read it; that field is no longer read, stays unwritable by clients, and is cleared when a verification completes or an account moves.
+
+**`sync`** is `{ root, conn, isRoot? }` on a folder or a document that lies inside a tree synced with GitHub, and is absent on everything else (§27). It is derived and written only by the server, as `members` is: no client writes a document or folder record. Later stages add status fields beside `root` and `conn`; none is written yet. The four collections above are server-only too, and the rules refuse every client read and write of them, however deep.
 
 **`linkGrants/{uid}`** is `{ uid, token, grantedAt }`: this account presented an unlisted document's key, and `token` is the one it presented. It counts only while that is still `linkToken`, so rotating the link revokes every grant without touching one. Written only by `POST /unlock`; no client reads or writes it (§17).
 
@@ -2315,3 +2321,73 @@ Grok Bot's link gets the lean prompt (`leanPrompt`): no AGENTS.md rule, and of h
 **Marks.** Each app is shown with its own mark, drawn from its maker's file in its maker's colours (`marks.tsx`): the Claude Spark on Claude's six, OpenAI's Blossom on Codex, Cursor's cube, VS Code's icon, GitHub's Invertocat on the Copilot app, and Grok's mark. On a button in the accent colour each uses its maker's variant for a dark ground, and each is hidden from assistive technology. Grok Bot has none and shows the robot. NOTICE names each mark, and ADR 0050 quotes each maker's rule, including the two, Anthropic's and OpenAI's, used without the approval they ask for.
 
 **Touch.** On a phone or a tablet the button opens the share sheet, as before, whatever was chosen, with no caret: these links open desktop apps.
+
+## 27. GitHub sync
+
+A folder can be kept in step with a GitHub repository, with Bikeshed as home ([ADR 0054](adr/0054-a-folder-can-be-kept-in-step-with-github.md)). This section says what exists now: the flag, the marker, the triggers and the records that hold them. The reconcile, connecting and the interface are specified here as they are built.
+
+### Optional by construction
+
+Six guarantees hold for every deployment, and the code is held to them:
+
+| | Guarantee |
+|---|---|
+| O1 | With the flag off, or no App registered, nothing about GitHub exists in the app, MCP, CLI, email or copy |
+| O2 | Outside a connected tree the interface is today's; the only addition is the owner's "Connect to GitHub…", under the flag |
+| O3 | The request path for an item outside every synced tree makes the same Firestore operations it made before this section, and no write of it carries a `sync` key. The background triggers return at once while the flag is off, and with it on make at most one read per event, or two for `doc.moved` and for a document's first version |
+| O4 | Agents and the CLI get today's results for unconnected items: new fields are absent, never null |
+| O5 | Disconnecting clears the markers and leaves the documents; file names stay stored, unused (ADR 0053) |
+| O6 | Moving a document out of a tree makes it ordinary again, and the repository gets a removal commit |
+
+O3 is pinned by a test that counts the Firestore operations of the real publish, draft, move, rename, Trash and folder paths against the count they made before this section. O1, O2, O4, O5 and O6 describe behaviour that arrives with connecting; today nothing can be connected, so they hold trivially.
+
+### The flag
+
+`BIKESHED_GITHUB_SYNC` is `off`, `superadmins` or `everyone`, trimmed and lower-cased; absent, or anything else, is `off`, so a misspelling never widens who may use it. It is read on every call, so changing it takes a functions deploy and no more, and turning it off pauses and deletes nothing. `superadmins` means an address in `BIKESHED_SUPERADMINS` (§17); `everyone` means any caller with an address; a caller with none is never allowed.
+
+`GET /github` answers `{ "available": boolean }` for the caller the request carries, a session or a token, `Cache-Control: private, no-store`. A caller who is not signed in is answered `{ "available": false }` like any other, so the answer reveals only whether *this caller* may use the feature, never whether the deployment has registered an App. `POST /github` answers 404 with no body to a caller who may not use sync, as though nothing were there, and 400 `unknown op` to one who may, until an op exists. Any other method is 405. The Hosting rewrite is the exact route `/github`; the function is `github` (§2).
+
+The deployment's own binding is configuration, never committed: `BIKESHED_GITHUB_APP_ID`, `BIKESHED_GITHUB_CLIENT_ID` and `BIKESHED_GITHUB_APP_SLUG` in `functions/.env`, and three Firebase secrets, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_CLIENT_SECRET`, declared with `defineSecret` and bound to no function yet. `scripts/setup.mjs` creates each holding a single space, as for email, so a later deploy that binds them is not refused, and `scripts/github-app.mjs` registers the App through GitHub's manifest flow and writes the real values as new versions. The manifest asks for contents, pull requests and statuses (write) and metadata (read), requests the user's authorisation on install, subscribes to `push`, `pull_request` and `repository` (installation events arrive by default), and never asks for `workflows` or `administration`. It sets no setup URL.
+
+### The records
+
+All four collections are server-only: the rules refuse every client read and write of each, and of everything beneath `githubConnections`, and `rules-tests` pin it. Nothing writes `githubConnections`, `githubPaths` or `githubLinks` yet.
+
+- **`githubConnections/{repoId~branch}`** is one repository and branch, with `mappings/{folderId}` (one per synced folder, belonging to that folder's owner) and `items/{key}` (per-item state) beneath it.
+- **`githubPaths/{repoId~branch~path}`** is the claim, created only if absent, that keeps two mappings off one repository path.
+- **`githubKicks/{eventId~conn}`** is `{ conn, source, ref, type, at, expireAt }`: a request that `conn` be reconciled. `source` is `doc` or `folder`, `ref` the document or folder that changed, `type` the event's type or `folder.write`. It holds no payload and no content. It is made with `create()`, so a redelivered event finds it there and writes nothing.
+- **`githubLinks/{state}`** is a connect flow in progress, keyed by its OAuth state, with an `expireAt`.
+
+`firestore.indexes.json` turns on TTL deletion on `expireAt` for `githubKicks` and `githubLinks`, and keeps that field out of every index; a kick therefore lasts about a day. It also holds a `folders` index on `ancestors` and `sync.isRoot`, which the nesting refusal below queries.
+
+### The marker
+
+`sync: { root, conn, isRoot? }` on a folder's or a document's own record says it lies inside a tree mapped to a repository: `root` is the mapped folder's id, `conn` is the connection's. Only the mapped folder carries `isRoot: true`, and `root` is then its own id. Every other item copies `root` and `conn` from its parent and never the parent's status fields; an item outside every tree has no `sync` field at all. Later stages add status fields (`state`, `at`, `reason`, `pr`, `path`) beside `root` and `conn`; none is written yet.
+
+It is derived where membership is derived (§13), from the parent record that transaction already reads, so no path pays a read for it:
+
+- a folder's move, share, team change, account move, Trash and restore rewrite it in `persistFolderMembership`, and a document's in `persistDocMembership`, so the subtree cascade carries it;
+- a folder made inside a synced one, and a document published there by the browser, an agent or `createDoc`, a template copy or MCP `publish_document`, takes it at creation, from the same resolved target as its membership; `publishNewDocument` requires it as an input, so a new caller cannot leave it out;
+- a document made inside a tree by any path that did not mark it, a fork for one, is marked from its folder when its first version's event arrives, below;
+- a mapped folder keeps its own marker wherever it is; an item moved under a marked parent takes that parent's `root` and `conn`, and under an unmarked one loses its marker;
+- an item moved between trees keeps its status fields only while its `conn` is unchanged: moving to another connection drops them, and an `isRoot` that does not name the item goes too;
+- writing a marker is never an edit: it does not move `updatedAt` when it is made on its own.
+
+`setTreeMarkers` and `clearTreeMarkers` (`lib/github/marker.ts`) mark and unmark a whole tree, parents before children; connecting and disconnecting call them. Nothing does yet.
+
+### Mappings never nest
+
+A folder that is a mapping's root, or that holds one, cannot be moved into a synced tree, because one file would belong to two mappings. `organizeFolder`, which the browser, MCP and the command line all reach, answers 409 and names the folder, and the one inside it. The check is made only when the destination carries a marker, so a move between unsynced folders reads nothing more.
+
+### Triggers and kicks
+
+There is no queue and no scheduler (the overview, "What this is not"). Two Firestore triggers turn changes into kicks, and both return at once while the flag is `off`.
+
+- **`githubDocEvents`** is `onDocumentCreated` on `docs/{docId}/events/{eventId}`, retried on failure. It acts only on `version.published`, `version.withdrawn`, `doc.moved`, `doc.trashed` and `doc.restored`, and never on an event whose actor's channel is `github`, so a change GitHub made is not news. It reads the document once; a document carrying a marker makes a kick for its `conn`. A `doc.moved` also reads the folder the document left, named in the event's `from`, and kicks that tree's connection too. A `version.published` of `v1` for a document with no marker reads its folder, and when the folder is marked, writes the marker on the document with a merge that leaves `updatedAt` alone, and kicks.
+- **`githubFolderWrites`** is `onDocumentWritten` on `folders/{folderId}`, retried on failure, and makes no read: the event holds both sides. It acts when either side carries a marker and the folder's `name`, `parentId`, `trashed` or `reach` differs, or its marker does, and kicks the connection of each side.
+
+A kick is created under the event's id and the connection's, so a retry, which the lost-kick case needs, writes nothing twice. Nothing reads a kick yet.
+
+### Not yet specified
+
+The reconcile, connecting, file names on the records (ADR 0053), the webhook and the interface are specified as they are built.

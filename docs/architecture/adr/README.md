@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Fifty decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Fifty-three decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -59,6 +59,8 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted |
 | [0051](0051-mcp-answers-both-revisions-and-serves-its-skills.md) | MCP answers both revisions, and serves its skills | Accepted |
 | [0052](0052-a-save-changes-only-what-was-edited.md) | A save changes only what was edited | Accepted |
+| [0053](0053-a-synced-document-has-a-file-name.md) | A synced document has a file name, and nothing else renames it | Accepted |
+| [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Accepted |
 
 ## Format
 
