@@ -41,7 +41,7 @@ export interface Connected {
   mappings: { folderId: string; path: string; state: SyncState }[];
 }
 
-/** One of the caller's own mappings on a connection, as `status` lists them for the person who connected them. */
+/** One mapping on a connection that the caller manages, having connected it or owning its folder, as `status` lists them. */
 export interface MappingLine {
   folderId: string;
   name: string;
@@ -51,9 +51,9 @@ export interface MappingLine {
 }
 
 /**
- * Where a folder syncs, for anyone who can read it. The person who connected
- * it also gets `owner` and every mapping of theirs on the connection, and
- * nobody else's.
+ * Where a folder syncs, for anyone who can read it. Whoever manages it, the
+ * person who connected it or the folder's owner, also gets `owner` and every
+ * mapping they manage on the connection, and nobody else's.
  */
 export interface ConnectionStatus {
   repoFullName: string;
@@ -130,7 +130,7 @@ export function withoutGitHubReturn(search: string): string | null {
 /** A flow that ran out, or whose code was exchanged already: the server says only 404. */
 const GONE = "That connection to GitHub has run out, or was already used. Start again from the folder.";
 const NOT_SYNCED = "This folder isn't synced with GitHub any more.";
-const NOT_YOURS = "Only the person who connected this folder can change how it syncs.";
+const NOT_YOURS = "Only the folder's owner, or the person who connected it, can change how it syncs.";
 const FLOW: IdTokenOptions = { notFound: GONE };
 const MANAGING: IdTokenOptions = { notFound: NOT_SYNCED, forbidden: NOT_YOURS };
 
@@ -170,7 +170,7 @@ export function pauseMapping(folderId: string): Promise<{ state: SyncState; reas
   return op({ op: "pause", folderId }, MANAGING);
 }
 
-/** Refused, in words, for a pause the system made: what clears it is not a button here. */
+/** Refused, in words, for a pause the system made: that one is Sync now's, once its cause is put right. */
 export function resumeMapping(folderId: string): Promise<{ state: SyncState; reason?: string }> {
   return op({ op: "resume", folderId }, MANAGING);
 }
@@ -179,11 +179,12 @@ export function removeMapping(folderId: string): Promise<{ state: SyncState; rea
   return op({ op: "remove", folderId }, MANAGING);
 }
 
+/** One more walk of a connected folder, or for a paused one, a pass that checks its pause again. */
 export function syncNow(folderId: string): Promise<{ state: SyncState; reason?: string }> {
   return op({ op: "syncNow", folderId }, MANAGING);
 }
 
-/** Every mapping of this connection that the caller connected, and nobody else's. */
+/** Every mapping of this connection that the caller manages, and nobody else's. */
 export function disconnect(folderId: string): Promise<{ mappings: { folderId: string; state: string }[] }> {
   return op({ op: "disconnect", folderId }, MANAGING);
 }

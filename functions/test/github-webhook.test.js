@@ -85,6 +85,22 @@ test("installation, installation_repositories and repository events kick every m
   assert.equal(w.kicks().filter(([, k]) => k.type === "repository" && k.ref === "101").length, 2);
 });
 
+test("an installation event kicks each connection on a repository it names, whatever installation the connection knew", async () => {
+  const w = world();
+  // Installed again: a new installation, 9, that holds 101, while its connections still name 7.
+  assert.equal((await w.send("installation", { action: "created", installation: { id: 9 }, repositories: [{ id: 101, full_name: "acme/notes" }] }, { delivery: "n1" })).status, 202);
+  assert.deepEqual(w.kicks().map(([, k]) => k.conn).sort(), [CONN, connectionId(101, "dev")].sort());
+  assert.ok(w.kicks().every(([, k]) => k.type === "installation" && k.ref === "101"));
+  await w.send("installation_repositories", { action: "added", installation: { id: 9 }, repositories_added: [{ id: 202 }], repositories_removed: [] }, { delivery: "n2" });
+  assert.deepEqual(w.kicks().filter(([, k]) => k.type === "installation_repositories").map(([, k]) => k.conn), [connectionId(202, "main")]);
+  // Matched by its installation and by a repository at once, a connection is kicked once; a list longer than one query is read in parts.
+  const many = [...Array.from({ length: 64 }, (_, i) => ({ id: 5000 + i })), { id: 202 }, { id: "101" }, null, { id: -1 }];
+  await w.send("installation", { action: "unsuspend", installation: { id: 7 }, repositories: many }, { delivery: "n3" });
+  const n3 = w.kicks().filter(([p]) => [CONN, connectionId(101, "dev"), connectionId(202, "main")].some((c) => p === `githubKicks/${kickId("n3", c)}`));
+  assert.equal(n3.length, 3);
+  assert.equal(w.kicks().length, 6);
+});
+
 test("ping is 200, and pull_request and everything else is 202 with no kick", async () => {
   const w = world();
   assert.equal((await w.send("ping", { zen: "x" })).status, 200);

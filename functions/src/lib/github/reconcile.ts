@@ -11,10 +11,11 @@
  * that item's marker, which mops up an item made under a parent the removal
  * had not reached yet. The flag off pauses the connection and stops. Then,
  * holding the lease, it asks GitHub for an installation token and for the
- * repository; checks each mapping's folder and owner; pauses or resumes what
- * those say; and works through each mapping by its state, marking or
- * unmarking its tree in chunks. It stops starting work at 480 seconds, and a
- * continuation kick carries on where it stopped.
+ * repository, finding the installation again by the repository when the App
+ * was installed anew; checks each mapping's folder and owner; pauses or
+ * resumes what those say; and works through each mapping by its state,
+ * marking or unmarking its tree in chunks. It stops starting work at 480
+ * seconds, and a continuation kick carries on where it stopped.
  *
  * Every state change is made in a transaction that reads what it changes, and
  * a mapping's root folder shows its state as the person sees it, with the
@@ -30,7 +31,7 @@ import { GITHUB_APP_PRIVATE_KEY, githubAppId, githubSync } from "../../config";
 import { isAllowedEmail } from "../../generated/policy";
 import { canManageFolder, isPurged, isTrashed, type FolderAclData } from "../acl";
 import { asDocId, docRef } from "../address";
-import { forgetInstallationToken, GithubError, installationApi, installationToken } from "./client";
+import { appApi, forgetInstallationToken, GithubError, installationApi, installationToken } from "./client";
 import { publicNow, visibilityOf } from "./connect";
 import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
@@ -166,29 +167,74 @@ async function pauseForFlag(db: Firestore, connId: string): Promise<boolean> {
 
 // --- What GitHub says ------------------------------------------------------------
 
-type Reach = { reason: ConnectionReason } | { repo: { fullName?: string; visibility: "public" | "private" | "internal"; private: boolean } };
+type Reach =
+  | { reason: ConnectionReason }
+  | { installationId: number; repo: { fullName?: string; visibility: "public" | "private" | "internal"; private: boolean } };
+
+/**
+ * The installation that holds the repository now, asked as the App by the
+ * name the connection knows, or null. Installing the App again after an
+ * uninstall makes a new installation, which no connection knows yet.
+ *
+ * Not installed is a 404, and the App's own credential refused, any other
+ * lasting refusal. A repository renamed while the App was away is asked for by
+ * its old name, which GitHub answers with a redirect the client never follows,
+ * and so does not find it either; a failed request reads the same, since the
+ * client cannot tell the two apart. Each is null, so the connection pauses
+ * rather than retrying for a day. GitHub busy is thrown, for the trigger to
+ * retry.
+ */
+async function installationNow(fullName: unknown): Promise<number | null> {
+  const parts = typeof fullName === "string" ? fullName.split("/") : [];
+  if (parts.length !== 2 || parts.some((p) => p === "")) return null;
+  let found: { id?: unknown } | null;
+  try {
+    found = await appApi().get(`/repos/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}/installation`);
+  } catch (error) {
+    if (error instanceof GithubError && (error.permanent || error.status === 0)) return null;
+    throw error;
+  }
+  const id = Number(found?.id);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 
 /**
  * Ask GitHub, as the App, whether this connection can still be served: an
  * installation token first, on its own, since through the API a 404 could be
  * either; then the repository, by id, since a rename does not change it.
  *
- * The token refused with 401, 404 or any other lasting answer is the App gone
- * from the installation; with 422, the repository gone from it. The
+ * The token refused with 401 or 404 is the App gone from the installation it
+ * knew: the installation that holds the repository now is looked up, once,
+ * and when there is another, its old token is dropped and the checks run
+ * again under it. With none, or with any other lasting refusal, it is
+ * `app-removed`; with 422, the repository gone from the installation. The
  * repository answering 404 or another lasting refusal is the repository gone;
  * `archived` is archived. A 401 there is a cached token GitHub revoked: it is
  * dropped, and the checks run once more with a new one. A transient failure
- * is thrown, for the trigger to retry.
+ * is thrown, for the trigger to retry. Reached, it answers the installation
+ * it reached the repository through, for the connection to keep.
  */
 async function reach(conn: DocumentData): Promise<Reach> {
-  const installationId = Number(conn.installationId);
+  let installationId = Number(conn.installationId);
   const repoId = Number(conn.repoId);
-  for (let attempt = 0; ; attempt++) {
+  let lookedUp = false;
+  let refreshed = false;
+  for (;;) {
     try {
       await installationToken(installationId, repoId);
     } catch (error) {
-      if (error instanceof GithubError && error.permanent) return { reason: error.status === 422 ? "repo-gone" : "app-removed" };
-      throw error;
+      if (!(error instanceof GithubError && error.permanent)) throw error;
+      if (error.status === 422) return { reason: "repo-gone" };
+      if ((error.status === 401 || error.status === 404) && !lookedUp) {
+        lookedUp = true;
+        const now = await installationNow(conn.repoFullName);
+        if (now !== null && now !== installationId) {
+          forgetInstallationToken(installationId, repoId);
+          installationId = now;
+          continue;
+        }
+      }
+      return { reason: "app-removed" };
     }
     let repo: { full_name?: unknown; archived?: unknown; visibility?: unknown; private?: unknown } | null;
     try {
@@ -196,7 +242,10 @@ async function reach(conn: DocumentData): Promise<Reach> {
     } catch (error) {
       if (error instanceof GithubError && error.status === 401) {
         forgetInstallationToken(installationId, repoId);
-        if (attempt === 0) continue;
+        if (!refreshed) {
+          refreshed = true;
+          continue;
+        }
         return { reason: "app-removed" };
       }
       if (error instanceof GithubError && error.permanent) return { reason: "repo-gone" };
@@ -204,6 +253,7 @@ async function reach(conn: DocumentData): Promise<Reach> {
     }
     if (repo?.archived === true) return { reason: "archived" };
     return {
+      installationId,
       repo: {
         ...(typeof repo?.full_name === "string" && repo.full_name !== "" ? { fullName: repo.full_name } : {}),
         visibility: visibilityOf(repo ?? {}),
@@ -213,13 +263,14 @@ async function reach(conn: DocumentData): Promise<Reach> {
   }
 }
 
-/** The connection's state from what GitHub said: a pause with its reason, or active and up to date with the repository's name and visibility. */
+/** The connection's state from what GitHub said: a pause with its reason, or active and up to date with the installation, the repository's name and its visibility. */
 function fromReach(reached: Reach) {
   return (c: DocumentData): Record<string, unknown> | null => {
     if ("reason" in reached) return pauseWith(reached.reason)(c);
     const patch: Record<string, unknown> = {};
     if (c.state !== "active") patch.state = "active";
     if (c.reason !== undefined) patch.reason = DELETE;
+    if (Number(c.installationId) !== reached.installationId) patch.installationId = reached.installationId;
     const { fullName, visibility, private: isPrivate } = reached.repo;
     if (fullName !== undefined && c.repoFullName !== fullName) patch.repoFullName = fullName;
     if (c.visibility !== visibility) patch.visibility = visibility;
@@ -233,17 +284,19 @@ function fromReach(reached: Reach) {
 type UserRecord = { email?: string; emailVerified?: boolean; disabled?: boolean };
 
 /**
- * May this mapping's owner still sync it, as a personal access token's owner
- * is checked on every use (lib/tokens.ts): the account exists, is enabled and
- * verified, still has the address the mapping was made with, which the gate
- * still lets in; that address still owns the folder; and the flag still lets
- * it use GitHub sync. Auth failing for any other reason is thrown, so a pass
- * retries rather than pausing on a hiccup.
+ * May this mapping's owner still sync it? The owner is the account that
+ * connected it, followed by its uid rather than the address it connected
+ * with, so an account that moves to a new address (lib/accountmove.ts) keeps
+ * its mappings. As a personal access token's owner is checked on every use
+ * (lib/tokens.ts): the account exists, is enabled and verified, and has an
+ * address the gate lets in. Then the address it has now must own the folder,
+ * and the flag must let it use GitHub sync. Answers that address, in lower
+ * case, or null when the owner may not. Auth failing for any other reason is
+ * thrown, so a pass retries rather than pausing on a hiccup.
  */
-async function ownerEligible(mapping: DocumentData, folder: DocumentData, users: Map<string, Promise<UserRecord | null>>): Promise<boolean> {
+async function ownerNow(mapping: DocumentData, folder: DocumentData, users: Map<string, Promise<UserRecord | null>>): Promise<string | null> {
   const uid = typeof mapping.ownerUid === "string" ? mapping.ownerUid : "";
-  const ownerEmail = typeof mapping.ownerEmail === "string" ? mapping.ownerEmail : "";
-  if (!uid || !ownerEmail) return false;
+  if (!uid) return null;
   if (!users.has(uid)) {
     users.set(
       uid,
@@ -258,16 +311,22 @@ async function ownerEligible(mapping: DocumentData, folder: DocumentData, users:
     );
   }
   const user = await users.get(uid);
-  if (!user) return false;
+  if (!user) return null;
   const email = typeof user.email === "string" ? user.email.toLowerCase() : "";
-  if (user.disabled || user.emailVerified !== true || !email || email !== ownerEmail || !isAllowedEmail(email)) return false;
-  return canManageFolder(folder as FolderAclData, ownerEmail) && githubAllowed(ownerEmail);
+  if (user.disabled || user.emailVerified !== true || !email || !isAllowedEmail(email)) return null;
+  return canManageFolder(folder as FolderAclData, email) && githubAllowed(email) ? email : null;
+}
+
+/** What stands in a mapping's way, and the address its owner has now when the owner was checked and passed. */
+interface Obstacle {
+  found: MappingReason | "gone" | null;
+  ownerEmail?: string;
 }
 
 /**
  * What stands in a mapping's way now, by its root folder: gone for good, in
  * the Trash, an owner who can no longer sync it, or a folder not public under
- * a repository that is. Null for nothing.
+ * a repository that is. `found` is null for nothing.
  */
 async function obstacle(
   mapping: DocumentData,
@@ -275,12 +334,13 @@ async function obstacle(
   conn: DocumentData,
   nowMs: number,
   users: Map<string, Promise<UserRecord | null>>,
-): Promise<MappingReason | "gone" | null> {
-  if (!folder || isPurged(folder)) return "gone";
-  if (isTrashed(folder)) return "trashed";
-  if (!(await ownerEligible(mapping, folder, users))) return "owner";
-  if (conn.visibility !== "private" && !publicNow(folder, nowMs)) return "visibility";
-  return null;
+): Promise<Obstacle> {
+  if (!folder || isPurged(folder)) return { found: "gone" };
+  if (isTrashed(folder)) return { found: "trashed" };
+  const ownerEmail = await ownerNow(mapping, folder, users);
+  if (ownerEmail === null) return { found: "owner" };
+  if (conn.visibility !== "private" && !publicNow(folder, nowMs)) return { found: "visibility", ownerEmail };
+  return { found: null, ownerEmail };
 }
 
 /**
@@ -289,16 +349,23 @@ async function obstacle(
  * replaced by what stands in the way now, or, with nothing, resumed: to
  * `connected` once it has been marked, otherwise to `marking`. A walk in
  * progress is dropped with a change of state, and the next walk starts at the
- * root, which converges since a walk writes only what changes.
+ * root, which converges since a walk writes only what changes. An owner who
+ * passed the check at another address than the mapping holds, having moved,
+ * has it stored.
  */
-function forObstacle(found: MappingReason | "gone" | null) {
-  return (m: DocumentData): Record<string, unknown> | null => {
-    if (m.state === "removing") return null;
+function forObstacle({ found, ownerEmail }: Obstacle) {
+  const state = (m: DocumentData): Record<string, unknown> | null => {
     if (found === "gone") return { state: "removing", reason: DELETE, cursor: DELETE, walk: DELETE };
     if (m.state === "paused" && m.reason === "by-owner") return null;
     if (found) return m.state === "paused" && m.reason === found ? null : { state: "paused", reason: found, cursor: DELETE, walk: DELETE };
     if (m.state === "paused" && SYSTEM.includes(String(m.reason))) return { state: m.marked === true ? "connected" : "marking", reason: DELETE };
     return null;
+  };
+  return (m: DocumentData): Record<string, unknown> | null => {
+    if (m.state === "removing") return null;
+    const patch = { ...state(m) };
+    if (ownerEmail !== undefined && m.ownerEmail !== ownerEmail) patch.ownerEmail = ownerEmail;
+    return Object.keys(patch).length > 0 ? patch : null;
   };
 }
 
@@ -446,7 +513,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
       const folder = (await db.collection("folders").doc(id).get()).data();
       // A folder gone for good takes its mapping with it, paused by its owner or under a paused connection alike, or its claim and the
       // connection would stay for ever. Removing it asks nothing of GitHub.
-      if (!folder || isPurged(folder)) decide = forObstacle("gone");
+      if (!folder || isPurged(folder)) decide = forObstacle({ found: "gone" });
       else if (!connPaused && !(current.state === "paused" && current.reason === "by-owner")) decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
     }
     const mapping = await settleMapping(db, connId, id, decide);

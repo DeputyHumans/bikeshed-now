@@ -16,7 +16,7 @@ vi.mock("../github", async (importOriginal) => ({
 
 import { goToGitHub } from "../github";
 import type { FolderMeta } from "../types";
-import { GitHubDialog, type GitHubStart } from "./GitHubDialog";
+import { GitHubDialog, pausedWords, type GitHubStart } from "./GitHubDialog";
 
 const ME = "me@example.com";
 const folder = (over: Partial<FolderMeta>): FolderMeta =>
@@ -310,9 +310,8 @@ describe("connecting", () => {
     await heading(/^Connecting/);
     const paused = root(HANDBOOK, "paused", "archived");
     act(() => rerender([paused, POLICIES], paused));
-    expect(screen.getByRole("status").textContent).toBe(
-      "Handbook is paused: acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself.",
-    );
+    // Said as what to fix: Sync now is in GitHub…, not on this step.
+    expect(screen.getByRole("status").textContent).toBe("Handbook is paused: acme/handbook is archived on GitHub. Unarchive it.");
     await heading("Paused");
   });
 });
@@ -345,6 +344,9 @@ describe("managing a connection", () => {
     expect(screen.getByText("acme/handbook · main · docs/policies ⇄ Policies")).toBeTruthy();
     expect(screen.getByText("Connected")).toBeTruthy();
     expect(screen.getByText("Paused by you. Resume it to carry on.")).toBeTruthy();
+    // A pause of the person's own is undone by Resume, and only by it.
+    expect(rowButton("Policies", "Resume")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Sync now" })).toHaveLength(1);
   });
 
   it("pauses, resumes and syncs now, each with its own op on its own folder", async () => {
@@ -389,15 +391,31 @@ describe("managing a connection", () => {
     expect(posted.find((p) => p.op === "disconnect")).toEqual({ op: "disconnect", folderId: "handbook" });
   });
 
-  it("says what to do about a pause the system made, and a refused resume's words", async () => {
-    replies.resume = () => json({ error: "acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself." }, 409);
+  it("offers Sync now beside a pause the system made, after saying what to fix, and no Resume, which would only refuse", async () => {
     await manage(
       { ...STATUS, state: "paused", reason: "archived", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "archived" }] },
       root(HANDBOOK, "paused", "archived"),
     );
-    expect(screen.getByText("Paused. acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself.")).toBeTruthy();
-    fireEvent.click(rowButton("Handbook", "Resume"));
-    expect((await screen.findByRole("alert")).textContent).toBe("acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself.");
+    const words = screen.getByText("Paused. acme/handbook is archived on GitHub. Unarchive it, then choose Sync now.");
+    const row = words.closest("li") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Pause" })).toBeNull();
+    fireEvent.click(rowButton("Handbook", "Sync now"));
+    await waitFor(() => expect(ops()).toEqual(["status", "syncNow", "status"]));
+    expect(posted[1]).toEqual({ op: "syncNow", folderId: "handbook" });
+  });
+
+  it("says what to fix, then Sync now, for every pause the system makes, and Resume only for the person's own", () => {
+    for (const reason of ["flag-off", "app-removed", "repo-gone", "archived", "visibility", "trashed", "owner"]) {
+      const words = pausedWords(reason, "acme/handbook", "Handbook");
+      expect(words, reason).toMatch(/^Paused\. .+, then choose Sync now[.;]/);
+      expect(words, reason).not.toMatch(/by itself/);
+      expect(pausedWords(reason, "acme/handbook", "Handbook", false), reason).not.toMatch(/Sync now/);
+    }
+    expect(pausedWords("by-owner", "acme/handbook", "Handbook")).toBe("Paused by you. Resume it to carry on.");
+    expect(pausedWords("app-removed", "acme/handbook", "Handbook")).toBe(
+      "Paused. Bikeshed's GitHub App can't reach acme/handbook any more. Install the App on acme/handbook again, then choose Sync now.",
+    );
   });
 
   it("follows a root's live state over what the server said", async () => {
@@ -415,7 +433,7 @@ describe("managing a connection", () => {
     expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook" });
   });
 
-  it("shows a folder's owner who didn't connect it the root's live state, not the answer it opened with", async () => {
+  it("shows someone who can't manage it the root's live state, not the answer it opened with", async () => {
     replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "marking" });
     const marking = root(HANDBOOK, "marking");
     const { rerender } = mount({ kind: "open" }, marking, [marking]);
@@ -425,11 +443,21 @@ describe("managing a connection", () => {
     expect(screen.queryByText("Connecting")).toBeNull();
   });
 
-  it("tells a folder's owner who didn't connect it where it syncs, and offers nothing to change", async () => {
-    replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "paused", reason: "owner" });
-    mount({ kind: "open" }, ORIGIN, [ORIGIN]);
+  it("tells someone who can't manage it where it syncs, and offers nothing to change", async () => {
+    // A folder's owner always can: this is a list gone stale, the folder given away while the dialog opened.
+    replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "paused", reason: "trashed" });
+    const trashed = root(HANDBOOK, "paused", "trashed");
+    mount({ kind: "open" }, trashed, [trashed]);
     expect(await screen.findByText(/Handbook syncs with docs\/handbook on main of acme\/handbook\./)).toBeTruthy();
-    expect(screen.getByText(/Only the person who connected it can change how it syncs\./)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Pause|Resume|Remove|Disconnect/ })).toBeNull();
+    expect(screen.getByText("Paused. Handbook is in the Trash. Restore it.")).toBeTruthy();
+    expect(screen.getByText(/Only the folder's owner can change how it syncs\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pause|Resume|Sync now|Remove|Disconnect/ })).toBeNull();
+  });
+
+  it("manages a folder its owner didn't connect, as the server says she may", async () => {
+    await manage({ ...STATUS, state: "paused", reason: "owner", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "owner" }] }, root(HANDBOOK, "paused", "owner"));
+    expect(screen.getByText(/^Paused\. Handbook syncs as the account that connected it/)).toBeTruthy();
+    expect(rowButton("Handbook", "Sync now")).toBeTruthy();
+    expect(rowButton("Handbook", "Remove…")).toBeTruthy();
   });
 });

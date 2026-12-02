@@ -160,7 +160,7 @@ describe("each op", () => {
     await expect(connectionStatus("plans")).rejects.toThrow("This folder isn't synced with GitHub any more.");
     await expect(startConnect({ folderId: "plans" })).rejects.toThrow("GitHub sync isn't available for this folder.");
     answer = () => new Response(null, { status: 403 });
-    await expect(removeMapping("plans")).rejects.toThrow("Only the person who connected this folder can change how it syncs.");
+    await expect(removeMapping("plans")).rejects.toThrow("Only the folder's owner, or the person who connected it, can change how it syncs.");
     await expect(startConnect({ folderId: "plans" })).rejects.toThrow("Only the folder's owner can connect it to GitHub.");
   });
 });

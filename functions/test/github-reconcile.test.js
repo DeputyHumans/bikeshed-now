@@ -411,6 +411,7 @@ test("an installation gone pauses with app-removed, its cached token dropped on 
   assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), [
     "GET /repositories/101", // the cached token, now revoked: 401
     "POST /app/installations/7/access_tokens", // asked again, on its own: 404
+    "GET /repos/ana-gh/notes/installation", // no installation holds the repository now: 404
   ]);
   assert.equal(w.conn().state, "paused");
   assert.equal(w.conn().reason, "app-removed");
@@ -440,6 +441,73 @@ test("a 401 with a cached token drops it and checks once more, so a token revoke
   w.gh.state.fail["/repositories/101"] = 401;
   await w.pass();
   assert.equal(w.conn().reason, "app-removed");
+});
+
+test("an App installed again is found through the repository, and the pass carries on under the new installation", async () => {
+  const w = world();
+  await w.pass();
+  finished(w, "handbook");
+  // Uninstalled, then installed again: GitHub gives the installation a new id, and the connection still names the old one.
+  w.gh.state.installations = [{ id: 9, account: { login: "ana-gh" } }];
+  w.gh.state.repos = { 9: [REPO()] };
+  w.gh.requests.length = 0;
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), [
+    "GET /repositories/101", // the cached token, revoked with its installation: 401
+    "POST /app/installations/7/access_tokens", // asked again, on its own: 404
+    "GET /repos/ana-gh/notes/installation", // which installation holds the repository now
+    "POST /app/installations/9/access_tokens",
+    "GET /repositories/101",
+  ]);
+  const lookup = w.gh.requests[2];
+  assert.equal(lookup.headers.Authorization.replace(/^Bearer /, "").split(".").length, 3, "asked as the App, with its JWT");
+  assert.equal(w.conn().installationId, 9);
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  finished(w, "handbook");
+  // The new installation's token is the one kept: the next pass asks for nothing else.
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["GET /repositories/101"]);
+});
+
+test("a connection that never reached its installation finds the new one on its first pass, and marks its tree", async () => {
+  const w = world();
+  w.gh.state.installations = [{ id: 9, account: { login: "ana-gh" } }];
+  w.gh.state.repos = { 9: [REPO()] };
+  assert.deepEqual(await w.pass({ kick: { source: "webhook", ref: "101", type: "installation" } }), { outcome: "done", loops: 1 });
+  assert.equal(w.conn().installationId, 9);
+  finished(w, "handbook");
+  markedTree(w, "handbook");
+  outsideUntouched(w);
+});
+
+test("a repository no installation holds, or whose lookup is refused or redirected, pauses with app-removed; GitHub busy is retried", async () => {
+  // The stored name is asked for as it is, each part encoded, so nothing in it can change the path.
+  const w = world({ conn: { repoFullName: "ana-gh/no tes#1" } });
+  w.gh.state.installations = [];
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), [
+    "POST /app/installations/7/access_tokens",
+    "GET /repos/ana-gh/no%20tes%231/installation",
+  ]);
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "app-removed");
+  assert.equal(w.conn().installationId, 7, "the installation it knew stays");
+  unmarkedBeneath(w, "handbook");
+  // A repository renamed while the App was away answers its old name with a redirect, which the client never follows.
+  w.gh.state.fail["/repos/"] = () => {
+    throw new TypeError("fetch failed");
+  };
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
+  assert.equal(w.conn().reason, "app-removed");
+  w.gh.state.fail["/repos/"] = 403;
+  await w.pass();
+  assert.equal(w.conn().reason, "app-removed");
+  // GitHub busy says nothing about the installation: thrown, for the trigger to retry.
+  w.gh.state.fail["/repos/"] = 502;
+  await assert.rejects(w.pass(), (e) => e instanceof GithubError && !e.permanent);
+  assert.equal(w.conn().lease, undefined, "the lease is let go");
 });
 
 test("a token refused with 422 and a repository GitHub no longer has each pause with repo-gone, and clear when it is back", async () => {
@@ -514,7 +582,7 @@ test("the repository turning public pauses only the mappings whose folder is not
 for (const [label, change] of [
   ["disabled", (w) => { w.users["u-ben"].disabled = true; }],
   ["no longer verified", (w) => { w.users["u-ben"].emailVerified = false; }],
-  ["at another address", (w) => { w.users["u-ben"].email = "ben@elsewhere.example"; }],
+  ["at another address, which doesn't own the folder", (w) => { w.users["u-ben"].email = "ben@elsewhere.example"; }],
   ["gone from Auth", (w) => { delete w.users["u-ben"]; }],
   ["no longer the folder's owner", (w) => { w.store.get("folders/ben-notes").ownerEmail = "cat@example.com"; }],
   ["no longer let in by the flag", () => { process.env.BIKESHED_GITHUB_SYNC = "superadmins"; process.env.BIKESHED_SUPERADMINS = "ana@example.com"; }],
@@ -541,6 +609,29 @@ test("an owner made eligible again resumes on the next pass", async () => {
   await w.pass();
   finished(w, "ben-notes");
   markedTree(w, "ben");
+});
+
+test("the owner check follows the account: at a new address that owns the folder it carries on, and the mapping takes the address", async () => {
+  // An account move: the same account, at the address Google now vouches for, owning what the old one did.
+  const w = world({ maps: ["handbook", "ben"] });
+  await w.pass();
+  w.users["u-ben"].email = "Ben@New.Example";
+  w.store.get("folders/ben-notes").ownerEmail = "ben@new.example";
+  await w.pass();
+  finished(w, "ben-notes");
+  markedTree(w, "ben");
+  assert.equal(w.mark("folders/ben-notes").reason, undefined);
+  assert.equal(w.mapping("ben-notes").ownerEmail, "ben@new.example");
+  assert.equal(w.mapping("handbook").ownerEmail, "ana@example.com", "nobody else's changes");
+  // Before the folder follows, the new address owns nothing, and the mapping waits for it.
+  w.users["u-ben"].email = "ben@newer.example";
+  await w.pass();
+  assert.equal(w.mapping("ben-notes").reason, "owner");
+  assert.equal(w.mapping("ben-notes").ownerEmail, "ben@new.example", "an address that fails the check is never stored");
+  w.store.get("folders/ben-notes").ownerEmail = "ben@newer.example";
+  await w.pass();
+  finished(w, "ben-notes");
+  assert.equal(w.mapping("ben-notes").ownerEmail, "ben@newer.example");
 });
 
 // --- A connection that is gone ---------------------------------------------------
@@ -676,6 +767,33 @@ test("sync now walks a connected tree again and repairs a marker that went missi
   assert.equal(w.mark("docs/d3"), "absent");
 });
 
+test("sync now starts a pass while a pause the system made holds, so a cause put right clears at once", async () => {
+  const w = world();
+  w.store.get("folders/handbook").trashed = { at, by: "u-ana" };
+  await w.pass();
+  assert.equal(w.mapping("handbook").reason, "trashed");
+  // Restored with nothing to kick a pass, as a fix made elsewhere is.
+  w.store.get("folders/handbook").trashed = null;
+  assert.deepEqual(answer(await w.op({ op: "syncNow", folderId: "handbook" })), { status: 200, body: { state: "paused", reason: "trashed" } });
+  assert.equal(w.kickPaths().length, 1);
+  const k = w.store.get(w.kickPaths()[0]);
+  assert.deepEqual([k.conn, k.source, k.type], [C, "op", "syncNow"]);
+  await w.drain();
+  finished(w, "handbook");
+  markedTree(w, "handbook");
+
+  // The connection's own pause, the same way.
+  w.repo().archived = true;
+  await w.pass();
+  assert.equal(w.conn().reason, "archived");
+  w.repo().archived = false;
+  assert.deepEqual(answer(await w.op({ op: "syncNow", folderId: "handbook" })), { status: 200, body: { state: "paused", reason: "archived" } });
+  await w.drain();
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.mark("folders/handbook").reason, undefined);
+  finished(w, "handbook");
+});
+
 test("disconnect removes every mapping of the connection the caller owns, and nobody else's", async () => {
   const w = world({ maps: ["handbook", "site", "ben"] });
   await w.pass();
@@ -690,7 +808,7 @@ test("disconnect removes every mapping of the connection the caller owns, and no
   assert.ok(w.conn(), "Ben's mapping keeps the connection");
 });
 
-test("each managing op is refused to anyone but the mapping's owner: 403 to a reader, 404 to anyone else", async () => {
+test("each managing op is refused to anyone who neither connected the folder nor owns it: 403 to a reader, 404 to anyone else", async () => {
   const w = world({ maps: ["handbook", "ben"], seed: {} });
   await w.pass();
   // Ben reads Handbook; Cat reads nothing.
@@ -703,6 +821,56 @@ test("each managing op is refused to anyone but the mapping's owner: 403 to a re
     assert.deepEqual(answer(await w.op({ op, folderId: "nope" })), { status: 404, body: undefined }, `${op}: no folder`);
   }
   assert.equal(w.snapshot(), before, "nothing was written");
+});
+
+/** Ben's folder, now Cat's: she owns it, and Ben still reads it. */
+const toCat = (w) => Object.assign(w.store.get("folders/ben-notes"), { ownerUid: "u-cat", ownerEmail: "cat@example.com", members: ["ben@example.com", "cat@example.com"] });
+
+test("a folder that now belongs to another account pauses with owner, and its new owner manages the mapping and can remove it", async () => {
+  const w = world({ maps: ["handbook", "ben"] });
+  await w.pass();
+  toCat(w);
+  await w.pass();
+  assert.equal(w.mapping("ben-notes").reason, "owner");
+  // Cat is told it is hers to manage, and is listed only what she manages.
+  assert.deepEqual(answer(await w.op({ op: "status", folderId: "ben-notes" }, "cat-id")), {
+    status: 200,
+    body: {
+      repoFullName: "ana-gh/notes", branch: "main", path: "ben", state: "paused", reason: "owner", owner: true,
+      mappings: [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "paused", reason: "owner" }],
+    },
+  });
+  // Sync now, pause and resume act for her too, and a pass still finds that Ben, who connected it, can't sync it.
+  assert.equal((await w.op({ op: "syncNow", folderId: "ben-notes" }, "cat-id")).status, 200);
+  await w.drain();
+  assert.equal(w.mapping("ben-notes").reason, "owner");
+  assert.deepEqual(answer(await w.op({ op: "pause", folderId: "ben-notes" }, "cat-id")), { status: 200, body: { state: "paused", reason: "by-owner" } });
+  assert.deepEqual(answer(await w.op({ op: "resume", folderId: "ben-notes" }, "cat-id")), { status: 200, body: { state: "connected" } });
+  await w.drain();
+  assert.equal(w.mapping("ben-notes").reason, "owner");
+  assert.equal(w.mapping("ben-notes").ownerUid, "u-ben", "managing it is not taking it over");
+  // She removes it: the tree is unmarked, and the records go.
+  assert.deepEqual(answer(await w.op({ op: "remove", folderId: "ben-notes" }, "cat-id")), { status: 200, body: { state: "removing" } });
+  await w.drain();
+  cleared(w, "ben");
+  assert.equal(w.mapping("ben-notes"), undefined);
+  assert.equal(w.claim("ben"), undefined);
+  finished(w, "handbook");
+  markedTree(w, "handbook");
+  outsideUntouched(w);
+});
+
+test("disconnect by a folder's new owner removes the mappings she manages, and nobody else's", async () => {
+  const w = world({ maps: ["handbook", "site", "ben"] });
+  await w.pass();
+  toCat(w);
+  const r = await w.op({ op: "disconnect", folderId: "ben-notes" }, "cat-id");
+  assert.deepEqual(answer(r), { status: 200, body: { mappings: [{ folderId: "ben-notes", state: "removing" }] } });
+  await w.drain();
+  cleared(w, "ben");
+  finished(w, "handbook");
+  finished(w, "site");
+  assert.ok(w.conn(), "Ana's mappings keep the connection");
 });
 
 test("status answers a reader of the tree, and lists only the caller's own mappings to an owner", async () => {

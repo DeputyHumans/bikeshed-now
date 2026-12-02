@@ -103,6 +103,24 @@ test("setTransport empties the cache, and another repository has its own token",
   assert.notEqual(await gh.installationToken(7, 99), a);
 });
 
+test("a request as the App itself carries a fresh JWT of its own, never an installation's token, and only a /-path", async () => {
+  const fake = app();
+  assert.deepEqual(await gh.appApi().get("/repos/acme/docs/installation"), { id: 7, account: { login: "acme" }, app_id: 1, target_type: "Organization" });
+  const [req] = fake.requests;
+  assert.equal(req.url, "https://api.github.com/repos/acme/docs/installation");
+  const jwt = req.headers.Authorization.replace("Bearer ", "");
+  const [h, c, s] = jwt.split(".");
+  assert.equal(decode(c).iss, "12345");
+  assert.equal(crypto.verify("RSA-SHA256", Buffer.from(`${h}.${c}`), KEYS.publicKey, Buffer.from(s, "base64url")), true);
+  assert.equal(req.headers["User-Agent"], "bikeshed");
+  await assert.rejects(gh.appApi().get("/repos/acme/gone/installation"), (e) => e instanceof gh.GithubError && e.status === 404 && e.permanent);
+  await assert.rejects(gh.appApi().get("@elsewhere.example/x"), (e) => e instanceof gh.GithubError && e.permanent);
+  assert.equal(fake.requests.length, 2, "a path that is not one is never sent");
+  process.env.GITHUB_APP_PRIVATE_KEY = "  ";
+  await assert.rejects(gh.appApi().get("/repos/acme/docs/installation"), (e) => e instanceof gh.GithubError && e.permanent === true);
+  assert.equal(fake.requests.length, 2, "no key, no request");
+});
+
 test("an installation token with no private key configured fails permanently without calling GitHub", async () => {
   const fake = app();
   process.env.GITHUB_APP_PRIVATE_KEY = "  ";

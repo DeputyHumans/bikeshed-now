@@ -105,38 +105,41 @@ function listed(names: string[]): string {
 const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
 
 /**
- * Why a mapping is paused and what clears it, as words that follow "is
- * paused:", or null for a reason this page does not know. Every reason but
- * the owner's own is the reconciler's to clear, so each says what to do and
- * that syncing then carries on (functions/src/lib/github/mappings.ts `why`).
+ * Why a mapping is paused and what to fix, as words that follow "is paused:",
+ * or null for a reason this page does not know. Every reason but the owner's
+ * own is the reconciler's to clear, and a pass checks it again on Sync now,
+ * so where that button is beside the words (`act`), they end by saying to
+ * choose it once the cause is put right (functions/src/lib/github/mappings.ts
+ * `why`).
  */
-function pauseWhy(reason: string | undefined, repo: string, name: string): string | null {
+function pauseWhy(reason: string | undefined, repo: string, name: string, act = true): string | null {
+  const then = act ? ", then choose Sync now" : "";
   switch (reason) {
     case "by-owner":
       return "you paused it. Resume it to carry on.";
     case "flag-off":
-      return "GitHub sync is turned off on this Bikeshed for now. Syncing carries on by itself when it's turned back on.";
+      return `GitHub sync was turned off on this Bikeshed. Wait until it's back on${then}.`;
     case "app-removed":
-      return `Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again, and syncing carries on by itself.`;
+      return `Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again${then}.`;
     case "repo-gone":
-      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. If it comes back, syncing carries on by itself; if not, remove this folder's sync.`;
+      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back${then}; if it's gone for good, remove this folder's sync.`;
     case "archived":
-      return `${repo} is archived on GitHub. Unarchive it, and syncing carries on by itself.`;
+      return `${repo} is archived on GitHub. Unarchive it${then}.`;
     case "visibility":
-      return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private, and syncing carries on by itself.`;
+      return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
     case "trashed":
-      return `${name} is in the Trash. Restore it, and syncing carries on by itself.`;
+      return `${name} is in the Trash. Restore it${then}.`;
     case "owner":
-      return `${name} syncs only while the account that connected it owns it, with the same verified address. Once it does again, syncing carries on by itself.`;
+      return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right${act ? `${then};` : ","} or remove this folder's sync and connect it again yourself.`;
     default:
       return null;
   }
 }
 
-/** A paused mapping's state line: the pause, and what clears it. */
-export function pausedWords(reason: string | undefined, repo: string, name: string): string {
+/** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
+export function pausedWords(reason: string | undefined, repo: string, name: string, act = true): string {
   if (reason === "by-owner") return "Paused by you. Resume it to carry on.";
-  const why = pauseWhy(reason, repo, name);
+  const why = pauseWhy(reason, repo, name, act);
   return why ? `Paused. ${why}` : "Paused.";
 }
 
@@ -147,8 +150,8 @@ const STATE_WORDS: Record<SyncState, string> = {
   removing: "Disconnecting",
 };
 
-function stateWords(state: SyncState, reason: string | undefined, repo: string, name: string): string {
-  return state === "paused" ? pausedWords(reason, repo, name) : (STATE_WORDS[state] ?? state);
+function stateWords(state: SyncState, reason: string | undefined, repo: string, name: string, act = true): string {
+  return state === "paused" ? pausedWords(reason, repo, name, act) : (STATE_WORDS[state] ?? state);
 }
 
 /** Who can read a repository on GitHub, by its visibility. */
@@ -329,7 +332,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       headline = "Connected";
       line = `${names} ${are(rows.length)} connected to ${made.repo} on ${made.branch}.`;
     } else if (paused.length === 1) {
-      const why = pauseWhy(paused[0].reason, made.repo, paused[0].name);
+      // What to fix, without Sync now: that button is in GitHub…, where the folder is managed.
+      const why = pauseWhy(paused[0].reason, made.repo, paused[0].name, false);
       headline = "Paused";
       line = why ? `${paused[0].name} is paused: ${why}` : `${paused[0].name} is paused.`;
     } else if (paused.length > 1) {
@@ -358,7 +362,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
               <Icon name="sync" size={16} />
               <span className="share-principal">
                 <span className="share-name">{mappingLine(made.repo, made.branch, r.path, r.name)}</span>
-                <span className="share-sub">{stateWords(r.state, r.reason, made.repo, r.name)}</span>
+                <span className="share-sub">{stateWords(r.state, r.reason, made.repo, r.name, false)}</span>
               </span>
             </li>
           ))}
@@ -704,15 +708,17 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
   if (!status) {
     body = error ? null : <p role="status">Reading where it syncs…</p>;
   } else if (!status.owner) {
-    // A folder's owner who didn't connect it: where it syncs, and nothing to
-    // change. Its state is the root's live one, as on the connector's rows.
+    // Someone who can read it but not manage it: where it syncs, and nothing
+    // to change. The folder's owner always manages it, whoever connected it,
+    // so this is a list gone stale. Its state is the root's live one, as on
+    // the rows of those who manage it.
     const shown = liveState(folder) ?? status;
     body = (
       <>
         <h3>{`${status.repoFullName} · ${status.branch}`}</h3>
         <p>{`${folder.name} syncs with ${pathWords(status.path)} on ${status.branch} of ${status.repoFullName}.`}</p>
-        <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name)}</p>
-        <p className="field-hint">Only the person who connected it can change how it syncs.</p>
+        <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name, false)}</p>
+        <p className="field-hint">Only the folder's owner can change how it syncs.</p>
       </>
     );
   } else {
@@ -726,6 +732,8 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
             const { state, reason } = now(line);
             const described = `${ids}-line-${i}`;
             const one = busy !== null;
+            // A pause of the person's own is Resume's; one the system made, Sync now's, once its cause is put right.
+            const mine = state === "paused" && reason === "by-owner";
             return (
               <li key={line.folderId} className="member-row">
                 <Icon name="sync" size={16} />
@@ -736,16 +744,16 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
                   <span className="share-sub">{stateWords(state, reason, repo, line.name)}</span>
                 </span>
                 <span className="member-actions">
-                  {state === "paused" ? (
+                  {mine ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("resume", () => resumeMapping(line.folderId))}>
                       Resume
                     </button>
-                  ) : state !== "removing" ? (
+                  ) : state !== "removing" && state !== "paused" ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("pause", () => pauseMapping(line.folderId))}>
                       Pause
                     </button>
                   ) : null}
-                  {state === "connected" ? (
+                  {state === "connected" || (state === "paused" && !mine) ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("sync", () => syncNow(line.folderId))}>
                       Sync now
                     </button>

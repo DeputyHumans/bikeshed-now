@@ -1,6 +1,6 @@
 --- a/functions/src/endpoints/github.ts
 +++ b/functions/src/endpoints/github.ts
-@@ -85,7 +85,7 @@ async function webhook(req: Request, res: Response): Promise<void> {
+@@ -118,7 +118,7 @@ async function webhook(req: Request, res: Response): Promise<void> {
    }
    const at = Timestamp.now();
    for (const c of conns) {

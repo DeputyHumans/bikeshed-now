@@ -20,6 +20,33 @@ import { verifySignature } from "../lib/github/webhook";
 
 /** The largest delivery read. GitHub's own cap is 25 MB, but a push names files and never holds them. */
 const MAX_DELIVERY_BYTES = 2 * 1024 * 1024;
+/** The most values Firestore takes in one `in` query. */
+const IN_MAX = 30;
+
+/** The repository ids an installation event names: `repositories` and `repositories_added`, each once. */
+function namedRepos(payload: { repositories?: unknown; repositories_added?: unknown }): number[] {
+  const ids = new Set<number>();
+  for (const list of [payload.repositories, payload.repositories_added]) {
+    if (!Array.isArray(list)) continue;
+    for (const r of list) {
+      const id = (r as { id?: unknown } | null)?.id;
+      if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/** Every connection on one of these repositories, thirty ids to a query, ten queries at a time. */
+async function onRepos(ids: number[]): Promise<{ id: string; repoId: unknown }[]> {
+  const parts: number[][] = [];
+  for (let i = 0; i < ids.length; i += IN_MAX) parts.push(ids.slice(i, i + IN_MAX));
+  const out: { id: string; repoId: unknown }[] = [];
+  for (let i = 0; i < parts.length; i += 10) {
+    const got = await Promise.all(parts.slice(i, i + 10).map((part) => db().collection("githubConnections").where("repoId", "in", part).get()));
+    for (const snap of got) out.push(...snap.docs.map((d) => ({ id: d.id, repoId: d.data().repoId })));
+  }
+  return out;
+}
 
 const header = (req: Request, name: string): string | undefined => {
   const v = req.headers[name];
@@ -31,8 +58,12 @@ const header = (req: Request, name: string): string | undefined => {
  * anything else is looked at; 401 for a signature that does not match the
  * raw bytes; 200 for `ping`; and 202 for the rest. A `push` to a connected
  * branch, and an installation or repository change, each leave one kick per
- * connection, keyed by the delivery GUID so a redelivery adds none. Nothing
- * of the payload is stored or logged.
+ * connection, keyed by the delivery GUID so a redelivery adds none. An
+ * installation event kicks the connections on its installation and those on
+ * each repository it names: installing the App again makes a new
+ * installation that no connection knows yet, and its event is what starts
+ * the pass that finds it (lib/github/reconcile.ts). Nothing of the payload is
+ * stored or logged.
  */
 async function webhook(req: Request, res: Response): Promise<void> {
   if (rejectMethod(req, res, ["POST"])) return;
@@ -59,7 +90,7 @@ async function webhook(req: Request, res: Response): Promise<void> {
     res.status(202).end();
     return;
   }
-  let payload: { ref?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown } };
+  let payload: { ref?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
   try {
     payload = JSON.parse(raw.toString("utf8"));
   } catch {
@@ -78,10 +109,12 @@ async function webhook(req: Request, res: Response): Promise<void> {
     }
   } else {
     const [field, value] = event === "repository" ? (["repoId", repoId] as const) : (["installationId", installationId] as const);
+    const found = new Map<string, unknown>();
     if (typeof value === "number" || typeof value === "string") {
-      const found = await db().collection("githubConnections").where(field, "==", value).get();
-      conns.push(...found.docs.map((d) => ({ id: d.id, repoId: d.data().repoId })));
+      for (const d of (await db().collection("githubConnections").where(field, "==", value).get()).docs) found.set(d.id, d.data().repoId);
     }
+    if (event !== "repository") for (const c of await onRepos(namedRepos(payload))) found.set(c.id, c.repoId);
+    conns.push(...[...found].map(([id, repo]) => ({ id, repoId: repo })));
   }
   const at = Timestamp.now();
   for (const c of conns) {

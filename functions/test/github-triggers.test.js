@@ -242,6 +242,14 @@ test("a write that changes only updatedAt, or a status field, on a marked folder
   quiet(w);
 });
 
+test("a marked folder that changes owner kicks, so a pass checks who owns it now, with no read", async () => {
+  const w = world();
+  const root = { ...C1, isRoot: true };
+  await w.folderWrite("f1", { name: "One", ownerEmail: "ana@example.com", sync: root }, { name: "One", ownerEmail: "ana@new.example", sync: root }, "own");
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("own", C1)]);
+  assert.equal(w.ops.counts().reads, 0);
+});
+
 test("trashing a marked folder, or marking one, kicks", async () => {
   const w = world();
   await w.folderWrite("sub", { name: "A", sync: C1 }, { name: "A", sync: C1, trashed: true }, "a");

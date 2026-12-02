@@ -372,10 +372,11 @@ export const githubDocEvents = onDocumentCreated(
 );
 
 /**
- * A folder inside a tree changes name, place, Trash state or reach, or gains
- * or loses the tree's marker: its tree needs another look, and so does the
- * tree it left. Compared on the two sides of the write with no read, and a
- * folder in no tree, before or after, costs nothing.
+ * A folder inside a tree changes name, place, Trash state, reach or owner, or
+ * gains or loses the tree's marker: its tree needs another look, and so does
+ * the tree it left. A new owner is a mapping's owner check to make again, as
+ * when an account moves to a new address. Compared on the two sides of the
+ * write with no read, and a folder in no tree, before or after, costs nothing.
  */
 export const githubFolderWrites = onDocumentWritten(
   { document: "folders/{folderId}", region: REGION, retry: true },
@@ -387,7 +388,7 @@ export const githubFolderWrites = onDocumentWritten(
     const is = markerOf(after);
     if (!was && !is) return;
     const same = (k: string) => JSON.stringify(before?.[k] ?? null) === JSON.stringify(after?.[k] ?? null);
-    const moved = ["name", "parentId", "trashed", "reach"].some((k) => !same(k)) || JSON.stringify(was) !== JSON.stringify(is);
+    const moved = ["name", "parentId", "trashed", "reach", "ownerEmail"].some((k) => !same(k)) || JSON.stringify(was) !== JSON.stringify(is);
     if (!moved) return;
     const firestore = db();
     const folderId = event.params.folderId;

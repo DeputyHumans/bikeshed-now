@@ -15,6 +15,8 @@
 //   perPage:       when set, lists are served that many at a time with a Link header
 // Branches and trees are served at /repos/{owner}/{repo}/... (owner and repo found through a repo's full_name) and at /repositories/{id}/...
 // `/repositories/{id}` asked with an installation's token answers 401 once that installation is gone, and 404 for a repository it does not hold.
+// `/repos/{owner}/{repo}/installation` answers only the App's own JWT (401 to anything else): the installation in `installations`
+// whose `repos` hold that repository, or 404.
 // `requests` holds { method, url, path, headers, body, json } for every call, in order.
 // A request the fake does not know answers 404.
 
@@ -111,6 +113,13 @@ function fakeGithub(options = {}) {
       const all = Object.values(state.repos).flat();
       const repo = all.find((r) => String(r.id) === m[1]);
       return repo ? json(200, repo) : json(404, { message: "Not Found" });
+    }
+    if ((m = /^\/repos\/([^/]+)\/([^/]+)\/installation$/.exec(url.pathname))) {
+      // As the App itself: a JWT, never an installation's token or a person's.
+      if (bearer.split(".").length !== 3) return json(401, { message: "A JSON web token could not be decoded" });
+      const fullName = `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`;
+      const holder = state.installations.find((i) => (state.repos[i.id] || []).some((r) => r.full_name === fullName));
+      return holder ? json(200, { id: holder.id, account: holder.account, app_id: 1, target_type: "Organization" }) : json(404, { message: "Not Found" });
     }
     // GitHub serves a repository's branches and trees by name or by id; so does the fake.
     let repoId = null;

@@ -170,18 +170,23 @@ function secret(s: { value(): string }): string {
   }
 }
 
+/** The App's own credential, made fresh for one request and never kept, logged or returned. */
+function appBearer(): string {
+  const pem = secret(GITHUB_APP_PRIVATE_KEY);
+  if (!pem) throw new GithubError("The GitHub App's private key is not configured", 0, true);
+  return `Bearer ${appJwt(githubAppId(), pem, Math.floor(Date.now() / 1000))}`;
+}
+
 /** A token for one installation, restricted to one repository and the four permissions sync uses. Cached in memory until five minutes before it expires. */
 export async function installationToken(installationId: number, repoId: number): Promise<string> {
   const key = `${installationId}:${repoId}`;
   const hit = tokenCache.get(key);
   if (hit && hit.refreshAt > Date.now()) return hit.token;
-  const pem = secret(GITHUB_APP_PRIVATE_KEY);
-  if (!pem) throw new GithubError("The GitHub App's private key is not configured", 0, true);
-  const jwt = appJwt(githubAppId(), pem, Math.floor(Date.now() / 1000));
+  const authorization = appBearer();
   const res = await send({
     method: "POST",
     url: `${apiBase()}/app/installations/${installationId}/access_tokens`,
-    headers: apiHeaders(`Bearer ${jwt}`, { "Content-Type": "application/json" }),
+    headers: apiHeaders(authorization, { "Content-Type": "application/json" }),
     body: JSON.stringify({
       repository_ids: [repoId],
       permissions: { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" },
@@ -286,6 +291,14 @@ function api(authorization: () => Promise<string>): GithubApi {
 /** Requests as the person, with the token their sign-in gave. */
 export function userApi(token: string): GithubApi {
   return api(async () => `Bearer ${token}`);
+}
+
+/**
+ * Requests as the App itself, with its JWT: what GitHub answers the App and
+ * not an installation, such as which installation holds a repository now.
+ */
+export function appApi(): GithubApi {
+  return api(async () => appBearer());
 }
 
 /** Requests as the App, restricted to one repository of one installation. */
