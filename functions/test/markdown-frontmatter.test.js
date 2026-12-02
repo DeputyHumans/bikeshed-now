@@ -69,3 +69,63 @@ test("a closed fence pair further down the page is not front matter", () => {
   assert.equal(splitFrontMatter(src).kind, null);
   assert.equal(titleFromMarkdown(src, "fb"), "fb");
 });
+
+/** A rendered body as its elements, in order. */
+const tagsOf = (html) => [...(/<main>([\s\S]*)<\/main>/.exec(html)?.[1] ?? "").matchAll(/<(hr|h1|p)\b/g)].map((m) => m[1]);
+
+test("a document that opens with a rule is not front matter", () => {
+  const src = "---\n\n# Quarterly plan\n\nWe ship the thing.\n\n---\n\nRisks are listed here.\n";
+  assert.deepEqual(splitFrontMatter(src), { prefix: "", body: src, kind: null });
+  const { html, title } = renderMarkdown(src);
+  assert.deepEqual(tagsOf(html), ["hr", "h1", "p", "hr", "p"]);
+  assert.match(html, /We ship the thing\./);
+  assert.equal(title, "Quarterly plan");
+});
+
+test("a fenced block that is not YAML or TOML is not front matter", () => {
+  for (const src of [
+    "---\nJust a sentence between two rules.\n---\n\nBody.\n",
+    "---\ntitle: Plan\nWe ship the thing.\n---\n\nBody.\n",
+    "+++\n\ntitle = \"T\"\n+++\nBody.\n",
+  ]) assert.equal(splitFrontMatter(src).kind, null, JSON.stringify(src));
+});
+
+test("front matter of every usual shape still splits", () => {
+  const cases = [
+    ["---\ntitle: Plan\n---\nBody\n", "yaml"],
+    ["---\ntitle: \"Q3: plan\"\ntags:\n  - one\n  - two\nsummary: >-\n  Folded\n  text.\n# a comment\n\nlayout: post\n---\nBody\n", "yaml"],
+    ["---\n- a list\n- at the top\n---\nBody\n", "yaml"],
+    ["---\n'quoted key': 1\ntítulo: Plan\n---\nBody\n", "yaml"],
+    ["+++\ntitle = \"T\"\n\n[params]\nauthor = \"A\"\n[[menu.main]]\nname = 'x'\n+++\nBody\n", "toml"],
+    ["---\n---\n# H\n", "yaml"],
+  ];
+  for (const [src, kind] of cases) {
+    const s = splitFrontMatter(src);
+    assert.equal(s.kind, kind, JSON.stringify(src));
+    assert.equal(s.prefix + s.body, src);
+    assert.match(s.body, /^(Body|# H)\n$/);
+  }
+});
+
+test("a setext title wrapped over lines is one line", () => {
+  assert.equal(titleFromMarkdown("A long title\nthat wraps\n===\n\nText.\n", "fb"), "A long title that wraps");
+  assert.equal(renderMarkdown("A long title\nthat wraps\n===\n").title, "A long title that wraps");
+  assert.equal(titleFromMarkdown("---\ntitle: \"Two  spaces\tand a tab\"\n---\n", "fb"), "Two spaces and a tab");
+});
+
+test("a block scalar title is not a title, so the heading names the page", () => {
+  for (const marker of ["|", ">", "|-", ">-", "|+", ">2"]) {
+    assert.equal(frontMatterTitle(`---\ntitle: ${marker}\n  Long\n---\n`), null, marker);
+    assert.equal(titleFromMarkdown(`---\ntitle: ${marker}\n  Long\n---\n# Heading\n`, "fb"), "Heading", marker);
+  }
+});
+
+test("a trailing comment is not part of a title", () => {
+  assert.equal(frontMatterTitle("---\ntitle: Plan # draft\n---\n"), "Plan");
+  assert.equal(frontMatterTitle("---\ntitle: \"Plan\" # draft\n---\n"), "Plan");
+  assert.equal(frontMatterTitle("---\ntitle: 'Plan # one' # draft\n---\n"), "Plan # one");
+  assert.equal(frontMatterTitle("+++\ntitle = \"T\" # comment\n+++\n"), "T");
+  // Not a comment: a # with no space before it is part of the value.
+  assert.equal(frontMatterTitle("---\ntitle: C# notes\n---\n"), "C# notes");
+  assert.equal(frontMatterTitle("---\ntitle: # nothing\n---\n"), null);
+});

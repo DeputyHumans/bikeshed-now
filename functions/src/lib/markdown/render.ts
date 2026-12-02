@@ -314,7 +314,8 @@ export function titleFromMarkdown(source: string, fallback: string): string {
   const tokens = md().parse(body, {});
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type === "heading_open" && tokens[i].tag === "h1") {
-      const text = (tokens[i + 1]?.content ?? "").trim();
+      // A setext heading may be wrapped over lines; a title is one.
+      const text = (tokens[i + 1]?.content ?? "").replace(/\s+/g, " ").trim();
       if (text) return text.slice(0, 200);
     }
   }
