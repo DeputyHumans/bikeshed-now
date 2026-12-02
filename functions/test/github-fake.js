@@ -7,13 +7,14 @@
 //   users:         { [userToken]: { id, login } }
 //   codes:         { [code]: userToken }                         what /login/oauth/access_token accepts
 //   installations: [{ id, account }]                             what /user/installations lists
-//   repos:         { [installationId]: [{ id, full_name, private, visibility, default_branch, permissions }] }
+//   repos:         { [installationId]: [{ id, full_name, private, visibility, default_branch, permissions, archived }] }
 //   branches:      { [repoId]: { [branch]: sha | { sha, tree } } }   a branch's commit, and the tree it holds (the commit's own sha when only that is given)
 //   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served
-// Branches and trees are served at /repos/{owner}/{repo}/... (owner and repo found through a repo's full_name) and at /repositories/{id}/...
 //   tokenLife:     ms an installation token lives (default one hour)
 //   fail:          { [pathPrefix]: status | { status, headers, body } | () => response }   checked by prefix, first match wins
 //   perPage:       when set, lists are served that many at a time with a Link header
+// Branches and trees are served at /repos/{owner}/{repo}/... (owner and repo found through a repo's full_name) and at /repositories/{id}/...
+// `/repositories/{id}` asked with an installation's token answers 401 once that installation is gone, and 404 for a repository it does not hold.
 // `requests` holds { method, url, path, headers, body, json } for every call, in order.
 // A request the fake does not know answers 404.
 
@@ -100,6 +101,13 @@ function fakeGithub(options = {}) {
       return paged(state.repos[mine[1]] || [], "repositories", req.url);
     }
     if ((m = /^\/repositories\/(\d+)$/.exec(url.pathname))) {
+      const inst = bearer.match(/^ghs_fake_(\d+)_/);
+      if (inst) {
+        // An installation's token dies with the installation, and sees only that installation's repositories.
+        if (!state.installations.some((i) => String(i.id) === inst[1])) return json(401, { message: "Bad credentials" });
+        const repo = (state.repos[inst[1]] || []).find((r) => String(r.id) === m[1]);
+        return repo ? json(200, repo) : json(404, { message: "Not Found" });
+      }
       const all = Object.values(state.repos).flat();
       const repo = all.find((r) => String(r.id) === m[1]);
       return repo ? json(200, repo) : json(404, { message: "Not Found" });

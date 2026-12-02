@@ -13,6 +13,7 @@ import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
 import { connectFolders, finishCallback, returnAddress, startConnect, verifiedFor } from "../lib/github/connect";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
+import { disconnect, manageMapping, mappingStatus } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
 import { verifySignature } from "../lib/github/webhook";
@@ -140,6 +141,12 @@ async function ops(req: Request, res: Response): Promise<void> {
       else res.status(404).end();
     } else if (body.op === "connect") {
       res.status(200).json(await connectFolders(ctx, body));
+    } else if (body.op === "status") {
+      res.status(200).json(await mappingStatus(ctx, body.folderId));
+    } else if (body.op === "pause" || body.op === "resume" || body.op === "remove" || body.op === "syncNow") {
+      res.status(200).json(await manageMapping(ctx, body.op, body.folderId));
+    } else if (body.op === "disconnect") {
+      res.status(200).json(await disconnect(ctx, body.folderId));
     } else {
       res.status(400).json({ error: "unknown op" });
     }

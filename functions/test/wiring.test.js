@@ -163,19 +163,20 @@ test("exactly the three services a document open waits on are kept warm", () => 
   assert.deepEqual(warm, ["contentProxy=1", "docShell=1", "session=1"]);
 });
 
-test("exactly the services that make a Markdown reading or splice a save have the memory for it", () => {
+test("exactly the services that make a Markdown reading, splice a save, move an account or reconcile GitHub have the memory for it", () => {
   // At the 256 MiB default, reading a 2.2 MB page, production killed
   // docMarkdown three times in thirty seconds and mcp on the fourth page of one
   // read (READS_PAGES), and a splice near a million characters took 70–220 MB
   // more than the whole-file save (SAVES_DRAFTS). The emulator has no memory
   // limit, so only the built endpoint can show the setting, and only a
-  // production log can show that it was enough.
+  // production log can show that it was enough. githubReconcile has the 2 GiB
+  // the outbound sync after it needs (SPEC §27), so that adds no change here.
   const built = require("../lib/index.js");
   const sized = Object.keys(built)
     .filter((n) => built[n]?.__endpoint?.availableMemoryMb !== undefined)
     .map((n) => `${n}=${built[n].__endpoint.availableMemoryMb}`)
     .sort();
-  assert.deepEqual(sized, ["docMarkdown=1024", "mcp=1024", "moveAccount=512", "saveDraft=1024"]);
+  assert.deepEqual(sized, ["docMarkdown=1024", "githubReconcile=2048", "mcp=1024", "moveAccount=512", "saveDraft=1024"]);
 });
 
 test("every function deploys with the runtime settings the operator manages left alone", () => {
@@ -426,11 +427,14 @@ test("MCP declares its invitation secret and delegates all management writes", (
   assert.match(management, /from "\.\.\/lib\/management"/);
 });
 
-test("github binds the three App secrets, and only github does", () => {
+test("github binds the three App secrets, and githubReconcile the private key alone", () => {
   const index = sourceDeclaring("export const github = onRequest(");
   assert.match(index, /export const github = onRequest\(GITHUB_FN,/);
   const runtime = readFileSync(join(__dirname, "..", "src", "endpoints", "runtime.ts"), "utf8");
   assert.match(runtime, /GITHUB_FN = \{ region: REGION, secrets: \[GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET\] \}/);
+  // The reconciler acts as the App and never as a person, so it needs neither the webhook's secret nor the client's.
+  const triggers = sourceDeclaring("export const githubReconcile = onDocumentCreated(");
+  assert.match(triggers, /export const githubReconcile = onDocumentCreated\(\n\s+\{ document: "githubKicks\/\{id\}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: \[GITHUB_APP_PRIVATE_KEY\] \}/);
 });
 
 test("noStore is exactly private, no-store — not merely no-cache", () => {

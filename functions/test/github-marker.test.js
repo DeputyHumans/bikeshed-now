@@ -434,22 +434,74 @@ test("setTreeMarkers marks an existing tree and clearTreeMarkers clears it, writ
   const tree = ["folders/P", "folders/P1", "docs/p", "docs/p1"];
   const others = snapshot(new Map([...w.store].filter(([path]) => !tree.includes(path))));
 
-  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 2, documents: 2 });
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 2, documents: 2, done: true });
   assert.deepEqual(w.mark("folders/P"), { root: "P", conn: C9, isRoot: true });
   for (const path of tree.slice(1)) assert.deepEqual(w.mark(path), { root: "P", conn: C9 }, path);
   for (const path of tree) assert.ok(w.store.get(path).updatedAt.isEqual(STAMP), `${path} reads as updated`);
-  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 0, documents: 0 }, "a second run writes nothing");
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 0, documents: 0, done: true }, "a second run writes nothing");
 
-  assert.deepEqual(await clearTreeMarkers(w.db, "P"), { folders: 2, documents: 2 });
+  assert.deepEqual(await clearTreeMarkers(w.db, "P", C9), { folders: 2, documents: 2, done: true });
   for (const path of tree) assert.equal(w.mark(path), "absent", path);
   for (const path of tree) assert.ok(w.store.get(path).updatedAt.isEqual(STAMP), `${path} reads as updated`);
-  assert.deepEqual(await clearTreeMarkers(w.db, "P"), { folders: 0, documents: 0 }, "a second run writes nothing");
+  assert.deepEqual(await clearTreeMarkers(w.db, "P", C9), { folders: 0, documents: 0, done: true }, "a second run writes nothing");
   assert.equal(snapshot(new Map([...w.store].filter(([path]) => !tree.includes(path)))), others, "nothing outside the tree changed");
 
   // A tree marked by the cascade clears the same way.
-  assert.deepEqual(await clearTreeMarkers(w.db, "R"), { folders: 2, documents: 2 });
+  assert.deepEqual(await clearTreeMarkers(w.db, "R", C1), { folders: 2, documents: 2, done: true });
   for (const path of ["folders/R", "folders/C", "docs/d", "docs/d2"]) assert.equal(w.mark(path), "absent", path);
   assert.deepEqual(w.mark("folders/S"), S_ROOT);
+});
+
+test("a walk with a deadline stops after a folder, and its cursor carries on to the same end", async () => {
+  const { setTreeMarkers } = markerLib();
+  const whole = world();
+  await setTreeMarkers(whole.db, "P", C9);
+  const w = world();
+  // A deadline already past: each chunk settles one folder, so it always makes progress.
+  const first = await setTreeMarkers(w.db, "P", C9, { deadline: 0 });
+  assert.deepEqual(first, { folders: 1, documents: 1, done: false, cursor: JSON.stringify(["P1"]) });
+  assert.equal(w.mark("folders/P1"), "absent");
+  const second = await setTreeMarkers(w.db, "P", C9, { deadline: 0, cursor: first.cursor });
+  assert.deepEqual(second, { folders: 1, documents: 1, done: true });
+  assert.equal(snapshot(w.store), snapshot(whole.store));
+});
+
+test("a queue over 500 folders is not kept: the next chunk starts again from the root", async () => {
+  const { setTreeMarkers, MAX_CURSOR } = markerLib();
+  assert.equal(MAX_CURSOR, 500);
+  const wide = {};
+  for (let i = 0; i <= MAX_CURSOR; i++) wide[`folders/w${i}`] = folder(`w${i}`, `W${i}`, "Q", ["Q"]);
+  const w = world(wide);
+  const first = await setTreeMarkers(w.db, "Q", C9, { deadline: 0 });
+  assert.deepEqual(first, { folders: 1, documents: 0, done: false }, "501 pending: no cursor");
+  // Without one it walks from the root again, which it finds marked already, and moves on.
+  const again = await setTreeMarkers(w.db, "Q", C9, { deadline: 0, cursor: first.cursor });
+  assert.deepEqual(again, { folders: 0, documents: 0, done: false });
+  assert.deepEqual(await setTreeMarkers(w.db, "Q", C9), { folders: 501, documents: 0, done: true });
+});
+
+test("a folder its cursor names that has left the tree is neither settled nor walked", async () => {
+  const { setTreeMarkers } = markerLib();
+  const w = world();
+  const before = snapshot(w.store);
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9, { cursor: JSON.stringify(["Q", "S"]) }), { folders: 0, documents: 0, done: true });
+  assert.equal(snapshot(w.store), before, "Archive and Handbook lie outside Plain");
+  // A cursor that is not one starts from the root.
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9, { cursor: "not json" }), { folders: 2, documents: 2, done: true });
+});
+
+test("clearTreeMarkers takes away only this root's markers on this connection", async () => {
+  const { clearTreeMarkers } = markerLib();
+  // R was connected again, to c9, and C kept the old connection's marker; d2 belongs to another root of c1.
+  const w = world({
+    "folders/R": folder("R", "Policies", null, [], { sync: { root: "R", conn: C9, isRoot: true, state: "marking" } }),
+    "docs/d2": doc("d2", "C", { sync: { root: "H", conn: C1 } }),
+  });
+  assert.deepEqual(await clearTreeMarkers(w.db, "R", C1), { folders: 1, documents: 1, done: true });
+  assert.deepEqual(w.mark("folders/R"), { root: "R", conn: C9, isRoot: true, state: "marking" }, "the new connection's root stays");
+  assert.equal(w.mark("folders/C"), "absent");
+  assert.equal(w.mark("docs/d"), "absent");
+  assert.deepEqual(w.mark("docs/d2"), { root: "H", conn: C1 });
 });
 
 test("setTreeMarkers keeps a root's status for the same connection and drops it for another", async () => {

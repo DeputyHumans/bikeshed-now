@@ -1,0 +1,768 @@
+// SPDX-License-Identifier: Apache-2.0
+// The reconciler and managing a connection: one pass per branch at a time, which checks GitHub and each mapping, then marks or unmarks their trees (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { generateKeyPairSync } = require("node:crypto");
+const { Timestamp } = require("firebase-admin/firestore");
+const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
+const { fakeGithub } = require("./github-fake.js");
+const { setTransport, GithubError } = require("../lib/lib/github/client.js");
+const { connectionId, pathId } = require("../lib/lib/github/ids.js");
+const kicks = require("../lib/lib/github/kicks.js");
+const http = require("../lib/index.js");
+
+/** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
+const reconcile = () => require("../lib/lib/github/reconcile.js");
+
+const ENV = {
+  BIKESHED_GITHUB_SYNC: "everyone",
+  BIKESHED_GITHUB_APP_ID: "1",
+  BIKESHED_GITHUB_CLIENT_ID: "Iv1.client",
+  BIKESHED_GITHUB_APP_SLUG: "bikeshed-test",
+  GITHUB_WEBHOOK_SECRET: "hook",
+  // A pass asks for an installation token, so the App's JWT is really signed.
+  GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } }).privateKey,
+  GITHUB_CLIENT_SECRET: "client-secret",
+};
+const KEYS = [...Object.keys(ENV), "FUNCTIONS_EMULATOR", "BIKESHED_SUPERADMINS"];
+const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+beforeEach(() => {
+  Object.assign(process.env, ENV);
+  delete process.env.FUNCTIONS_EMULATOR;
+  delete process.env.BIKESHED_SUPERADMINS;
+});
+afterEach(() => {
+  setTransport(null);
+  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+});
+
+const C = connectionId(101, "main");
+const B = connectionId(101, "release");
+const CONN = `githubConnections/${C}`;
+const at = Timestamp.fromMillis(1);
+const grants = { viewers: [], suggesters: [], editors: [], approvers: [] };
+const owned = (who, members = [`${who}@example.com`]) => ({
+  ownerUid: `u-${who}`, ownerEmail: `${who}@example.com`, ...grants,
+  members, suggesterMembers: [`${who}@example.com`], editorMembers: [`${who}@example.com`], approverMembers: [`${who}@example.com`],
+});
+const folder = (id, name, extra = {}, who = "ana") => ({
+  folderId: id, name, ...owned(who), parentId: null, ancestors: [], depth: 0, reach: [], createdAt: at, updatedAt: at, ...extra,
+});
+const under = (parent, ancestors) => ({ parentId: parent, ancestors, depth: ancestors.length });
+const doc = (id, folderId, who = "ana") => ({ docId: id, title: id, folderId, ...owned(who), visibility: "private", currentVersion: "v1", createdAt: at, updatedAt: at });
+const PUBLIC = (id) => ({ folderId: id, visibility: "public", expiresAt: null });
+const ROOT = (root, path, state = "marking", conn = C, extra = {}) => ({ root, conn, isRoot: true, state, repo: "ana-gh/notes", branch: "main", path, ...extra });
+const IN = (root, conn = C) => ({ root, conn });
+
+/** Each mapping a world may hold: its owner, its path and the tree beneath it, unmarked but for its root. */
+const MAPS = {
+  handbook: {
+    who: "ana",
+    path: "docs",
+    tree: {
+      "folders/handbook": folder("handbook", "Handbook"),
+      "folders/guides": folder("guides", "Guides", under("handbook", ["handbook"])),
+      "folders/policies": folder("policies", "Policies", under("guides", ["handbook", "guides"])),
+      "docs/d1": doc("d1", "handbook"),
+      "docs/d2": doc("d2", "handbook"),
+      "docs/d3": doc("d3", "guides"),
+      "docs/d4": doc("d4", "policies"),
+      "docs/d5": doc("d5", "policies"),
+    },
+  },
+  site: {
+    who: "ana",
+    path: "site",
+    tree: {
+      "folders/site": folder("site", "Site", { visibility: "public", reach: [PUBLIC("site")] }),
+      "docs/s1": doc("s1", "site"),
+    },
+  },
+  ben: {
+    who: "ben",
+    path: "ben",
+    tree: {
+      "folders/ben-notes": folder("ben-notes", "Ben's notes", {}, "ben"),
+      "docs/b1": doc("b1", "ben-notes", "ben"),
+    },
+  },
+};
+const ROOT_OF = { handbook: "handbook", site: "site", ben: "ben-notes" };
+/** Nothing here is in any tree, and nothing a pass does may touch it (O3). */
+const OUTSIDE = {
+  "folders/plain": folder("plain", "Plain"),
+  "docs/loose": doc("loose", "plain"),
+  "docs/m": doc("m", null),
+};
+
+const mapping = (who, path, state = "marking", extra = {}) => ({
+  ownerUid: `u-${who}`, ownerEmail: `${who}@example.com`, githubUserId: who === "ana" ? 4242 : 5151, githubLogin: `${who}-gh`,
+  path, space: "document", state, createdAt: at, ...extra,
+});
+const REPO = () => ({ id: 101, full_name: "ana-gh/notes", private: true, visibility: "private", default_branch: "main", archived: false, permissions: { push: true } });
+
+const ANA = { uid: "u-ana", email: "ana@example.com", email_verified: true };
+const BEN = { uid: "u-ben", email: "ben@example.com", email_verified: true };
+const CAT = { uid: "u-cat", email: "cat@example.com", email_verified: true };
+const idTokens = { "ana-id": ANA, "ben-id": BEN, "cat-id": CAT };
+const account = (who) => ({ uid: `u-${who}`, email: `${who}@example.com`, emailVerified: true, disabled: false });
+
+function world({ maps = ["handbook"], seed = {}, conn = {}, states = {} } = {}) {
+  const records = { ...OUTSIDE };
+  for (const name of maps) {
+    const m = MAPS[name];
+    const root = ROOT_OF[name];
+    Object.assign(records, m.tree);
+    records[`folders/${root}`] = { ...records[`folders/${root}`], sync: ROOT(root, m.path, states[name] ?? "marking") };
+    records[`${CONN}/mappings/${root}`] = mapping(m.who, m.path, states[name] ?? "marking");
+    records[`githubPaths/${pathId(101, "main", m.path)}`] = { conn: C, repoId: 101, branch: "main", path: m.path, folderId: root };
+  }
+  records[CONN] = {
+    repoId: 101, repoFullName: "ana-gh/notes", private: true, visibility: "private", branch: "main", installationId: 7,
+    state: "active", createdAt: at, claimsVersion: maps.length, ...conn,
+  };
+  const { db, store } = fakeFirestore({ ...records, ...seed });
+  const gh = fakeGithub({ installations: [{ id: 7, account: { login: "ana-gh" } }], repos: { 7: [REPO()] } });
+  setTransport(gh.transport);
+  const users = { "u-ana": account("ana"), "u-ben": account("ben"), "u-cat": account("cat") };
+  const handled = new Set();
+  const run = (fn) => withFakeAdmin({ db, idTokens, users }, fn);
+  const w = {
+    db,
+    store,
+    gh,
+    users,
+    run,
+    pass: (deps = {}) => run(() => reconcile().runPass(db, C, deps)),
+    /** Every kick not yet handled, oldest first, each through a pass of its own, until none is left, or `max` have run. */
+    async drain(deps = {}, max = Infinity) {
+      const outcomes = [];
+      while (outcomes.length < max) {
+        const next = [...store.keys()].find((p) => p.startsWith("githubKicks/") && !handled.has(p));
+        if (!next) return outcomes;
+        if (outcomes.length >= 400) throw new Error("the kicks never settled");
+        handled.add(next);
+        const k = store.get(next);
+        outcomes.push((await run(() => reconcile().runPass(db, k.conn, { ...deps, kick: k }))).outcome);
+      }
+      return outcomes;
+    },
+    /** Kick the connection as a webhook would. */
+    async poke(source = "webhook", type = "push", ref = "101") {
+      await kicks.kick(db, `t-${Math.random()}`, { conn: C, source, ref, type, at: Timestamp.now() });
+    },
+    kickPaths: () => [...store.keys()].filter((p) => p.startsWith("githubKicks/")),
+    conn: () => store.get(CONN),
+    mapping: (root) => store.get(`${CONN}/mappings/${root}`),
+    claim: (path) => store.get(`githubPaths/${pathId(101, "main", path)}`),
+    mark: (path) => (store.get(path) && Object.hasOwn(store.get(path), "sync") ? store.get(path).sync : "absent"),
+    /** Everything but the kicks, which a chunked run makes more of. */
+    state: () => JSON.stringify([...store.entries()].filter(([p]) => !p.startsWith("githubKicks/")).sort(([a], [b]) => (a < b ? -1 : 1))),
+    snapshot: () => JSON.stringify([...store.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
+    repo: () => gh.state.repos[7][0],
+    op: (body, as = "ana-id") =>
+      run(() =>
+        invoke(http.github, {
+          method: "POST",
+          path: "/github",
+          body,
+          headers: { "content-type": "application/json", "sec-fetch-site": "same-origin", authorization: `Bearer ${as}` },
+        })),
+  };
+  return w;
+}
+
+/** The marks a finished marking of `name` leaves, its root showing `state`. */
+function markedTree(w, name, state = "connected", extra = {}) {
+  const m = MAPS[name];
+  const root = ROOT_OF[name];
+  assert.deepEqual(w.mark(`folders/${root}`), ROOT(root, m.path, state, C, extra), `folders/${root}`);
+  for (const path of Object.keys(m.tree)) {
+    if (path === `folders/${root}`) continue;
+    assert.deepEqual(w.mark(path), IN(root), path);
+  }
+}
+/** Nothing beneath the root is marked: only the root's own marker, which connecting wrote. */
+function unmarkedBeneath(w, name) {
+  for (const path of Object.keys(MAPS[name].tree)) if (path !== `folders/${ROOT_OF[name]}`) assert.equal(w.mark(path), "absent", path);
+}
+/** No marker anywhere in the tree, the root's included. */
+function cleared(w, name) {
+  for (const path of Object.keys(MAPS[name].tree)) assert.equal(w.mark(path), "absent", path);
+}
+function outsideUntouched(w) {
+  for (const [path, data] of Object.entries(OUTSIDE)) assert.deepEqual(w.store.get(path), data, path);
+}
+const finished = (w, root) => {
+  const m = w.mapping(root);
+  assert.equal(m.state, "connected", `${root} is connected`);
+  assert.equal(m.marked, true, `${root} is marked`);
+  assert.equal(m.cursor, undefined);
+  assert.equal(m.walk, undefined);
+};
+const answer = (r) => ({ status: r.status, body: r.body });
+const tokenRequests = (w) => w.gh.requests.filter((r) => r.method === "POST" && r.path.startsWith("/app/installations/")).length;
+const repoReads = (w) => w.gh.requests.filter((r) => r.path === "/repositories/101").length;
+
+// --- Marking --------------------------------------------------------------------
+
+test("marking a tree of three folders and five documents completes in one pass, never moving updatedAt", async () => {
+  const w = world();
+  const report = await w.pass({ kick: { source: "connect", ref: "101", type: "connect" } });
+  assert.deepEqual(report, { outcome: "done", loops: 1 });
+  markedTree(w, "handbook");
+  finished(w, "handbook");
+  for (const path of Object.keys(MAPS.handbook.tree)) assert.ok(w.store.get(path).updatedAt.isEqual(at), `${path} reads as updated`);
+  outsideUntouched(w);
+  const conn = w.conn();
+  assert.equal(conn.state, "active");
+  assert.equal(conn.lease, undefined, "the lease is released");
+  assert.equal(conn.dirty, undefined);
+  assert.deepEqual(w.kickPaths(), [], "nothing was left for another pass");
+  // It asked GitHub as the App: a token first, on its own, then the repository by id.
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), ["POST /app/installations/7/access_tokens", "GET /repositories/101"]);
+});
+
+test("with a deadline forcing chunks, marking completes across continuation kicks with the same end state as one pass", async () => {
+  const one = world();
+  await one.pass();
+  const chunked = world();
+  const first = await chunked.pass({ deadlineMs: 0 });
+  assert.equal(first.outcome, "continued");
+  const cursor = chunked.mapping("handbook").cursor;
+  assert.equal(typeof cursor, "string", "the walk's place is kept");
+  assert.ok(Array.isArray(JSON.parse(cursor)), "as the pending folder queue");
+  assert.equal(chunked.conn().lease, undefined, "a handed-over pass releases its lease");
+  const outcomes = await chunked.drain({ deadlineMs: 0 });
+  assert.ok(outcomes.filter((o) => o === "continued").length >= 3, `it really ran in chunks: ${outcomes.join(", ")}`);
+  assert.equal(outcomes.at(-1), "done");
+  assert.equal(chunked.state(), one.state(), "the same end state");
+  // Each continuation is a kick of its own, named by the pass that wrote it.
+  const continued = chunked.kickPaths().map((p) => chunked.store.get(p));
+  assert.equal(continued.length, outcomes.length);
+  for (const k of continued) assert.deepEqual([k.conn, k.source, k.ref, k.type], [C, "continue", "101", "continue"]);
+});
+
+test("with the default budget, a pass stops starting work at 480 seconds and hands over", async () => {
+  const w = world();
+  const t0 = 1_000_000;
+  // Time stands still until Guides is marked, and is then 481 seconds on.
+  const report = await w.pass({ now: () => (w.mark("docs/d3") === "absent" ? t0 : t0 + 481_000) });
+  assert.equal(report.outcome, "continued");
+  assert.equal(w.kickPaths().length, 1);
+  assert.equal(w.conn().lease, undefined);
+  assert.deepEqual(w.mark("docs/d3"), IN("handbook"));
+  assert.equal(w.mark("docs/d4"), "absent", "Policies was not started");
+  assert.equal(w.mapping("handbook").cursor, JSON.stringify(["policies"]));
+  await w.drain();
+  markedTree(w, "handbook");
+  finished(w, "handbook");
+});
+
+test("a folder created under an unmarked parent after the walk listed that parent's children is marked by the repeat walk", async () => {
+  const w = world();
+  let listed = 0;
+  const { db } = w;
+  const collection = db.collection;
+  // A folder made in Guides by someone who read Guides before the walk marked it, landing just after the walk listed Guides' children.
+  db.collection = (name) => {
+    const c = collection(name);
+    if (name !== "folders") return c;
+    return {
+      ...c,
+      where: (field, op, value) => {
+        const q = c.where(field, op, value);
+        if (field !== "parentId" || value !== "guides") return q;
+        return {
+          ...q,
+          get: async () => {
+            const got = await q.get();
+            if (++listed === 1) w.store.set("folders/late", folder("late", "Late", under("guides", ["handbook", "guides"])));
+            return got;
+          },
+        };
+      },
+    };
+  };
+  const report = await w.pass();
+  assert.equal(report.outcome, "done");
+  assert.deepEqual(w.mark("folders/late"), IN("handbook"), "the repeat walk found it");
+  assert.ok(listed >= 2, "Guides was listed again");
+  finished(w, "handbook");
+});
+
+// --- One pass per branch at a time ------------------------------------------------
+
+test("a kick while the lease is held sets dirty and asks GitHub nothing, and the holder loops once more", async () => {
+  const w = world();
+  let reached;
+  const blocked = new Promise((r) => (reached = r));
+  let open;
+  const gate = new Promise((r) => (open = r));
+  let calls = 0;
+  w.gh.state.fail["/repositories/101"] = async () => {
+    calls += 1;
+    if (calls === 1) {
+      reached();
+      await gate;
+    }
+    return { status: 200, headers: {}, body: JSON.stringify(w.repo()) };
+  };
+  const holder = w.pass({ kick: { source: "connect", ref: "101", type: "connect" } });
+  await blocked;
+  const asked = w.gh.requests.length;
+  const second = await w.pass({ kick: { source: "doc", ref: "d1", type: "version.published" } });
+  assert.equal(w.gh.requests.length, asked, "the second pass did no work of its own");
+  assert.equal(second.outcome, "busy");
+  assert.equal(w.conn().dirty, true);
+  open();
+  assert.deepEqual(await holder, { outcome: "done", loops: 2 });
+  assert.equal(w.conn().dirty, undefined, "the holder took the second kick's work");
+  assert.equal(w.conn().lease, undefined);
+  assert.equal(calls, 2, "and checked GitHub once per loop");
+  markedTree(w, "handbook");
+});
+
+test("an expired lease is taken over, a finished pass leaves no lease, and a live one is respected", async () => {
+  const w = world({ conn: { lease: { holder: "crashed", until: Timestamp.fromMillis(Date.now() - 1) }, dirty: true } });
+  assert.equal((await w.pass()).outcome, "done");
+  assert.equal(w.conn().lease, undefined);
+  assert.equal(w.conn().dirty, undefined);
+  markedTree(w, "handbook");
+  // The next pass finds no lease in its way.
+  assert.equal((await w.pass()).outcome, "done");
+  assert.equal(w.conn().lease, undefined);
+  w.conn().lease = { holder: "alive", until: Timestamp.fromMillis(Date.now() + 60_000) };
+  assert.equal((await w.pass()).outcome, "busy");
+  assert.equal(w.conn().lease.holder, "alive");
+  assert.equal(w.conn().dirty, true);
+});
+
+test("a transient GitHub failure is thrown for the trigger to retry, and leaves the records as they were", async () => {
+  const w = world();
+  w.gh.state.fail["/repositories/101"] = 502;
+  const before = w.snapshot();
+  await assert.rejects(w.pass(), (e) => e instanceof GithubError && !e.permanent);
+  assert.equal(w.snapshot(), before, "no pause, no lease left behind");
+});
+
+// --- The flag (Review Focus 4) ------------------------------------------------------
+
+test("the flag turned off part way through marking pauses the connection; on again, a kick finishes it with nothing missing or doubled", async () => {
+  const one = world();
+  await one.pass();
+  const w = world();
+  assert.equal((await w.pass({ deadlineMs: 0 })).outcome, "continued");
+  assert.equal((await w.drain({ deadlineMs: 0 }, 1))[0], "continued");
+  const partway = Object.keys(MAPS.handbook.tree).filter((p) => w.mark(p) === "absent");
+  assert.ok(partway.length > 0, "the tree is part marked");
+
+  process.env.BIKESHED_GITHUB_SYNC = "off";
+  assert.deepEqual(await w.drain({ deadlineMs: 0 }), ["flag-off"]);
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "flag-off");
+  assert.equal(w.conn().lease, undefined);
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "paused", C, { reason: "flag-off" }), "the root shows the pause");
+  assert.equal(w.mapping("handbook").state, "marking", "the mapping keeps its own state");
+  assert.deepEqual(Object.keys(MAPS.handbook.tree).filter((p) => w.mark(p) === "absent"), partway, "nothing more was marked");
+
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  await w.poke();
+  const outcomes = await w.drain({ deadlineMs: 0 });
+  assert.equal(outcomes.at(-1), "done");
+  assert.equal(w.state(), one.state(), "the same end state as one uninterrupted pass");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+});
+
+// --- The root in the Trash (Review Focus 5) -----------------------------------------
+
+test("the root trashed part way through marking pauses its mapping and deletes nothing; restored, the next pass finishes marking", async () => {
+  const w = world();
+  assert.equal((await w.pass({ deadlineMs: 0 })).outcome, "continued");
+  w.store.get("folders/handbook").trashed = { at, by: "u-ana" };
+  assert.deepEqual(await w.drain({ deadlineMs: 0 }), ["done"], "a paused mapping is not worked on, so nothing is handed over");
+  const m = w.mapping("handbook");
+  assert.equal(m.state, "paused");
+  assert.equal(m.reason, "trashed");
+  assert.equal(w.mark("folders/handbook").state, "paused");
+  assert.equal(w.mark("folders/handbook").reason, "trashed");
+  assert.ok(w.claim("docs"), "the claim stays");
+  assert.ok(w.conn(), "the connection stays");
+  for (const path of Object.keys(MAPS.handbook.tree)) assert.ok(w.store.get(path), `${path} stays`);
+
+  w.store.get("folders/handbook").trashed = null;
+  await w.poke("folder", "folder.write", "handbook");
+  assert.equal((await w.drain({ deadlineMs: 0 })).at(-1), "done");
+  markedTree(w, "handbook");
+  finished(w, "handbook");
+});
+
+// --- What GitHub says ---------------------------------------------------------------
+
+test("an installation gone pauses with app-removed, its cached token dropped on the 401; it clears when the App is back", async () => {
+  const w = world();
+  await w.pass();
+  assert.equal(tokenRequests(w), 1);
+  w.gh.state.installations = [];
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(w.gh.requests.map((r) => `${r.method} ${r.path}`), [
+    "GET /repositories/101", // the cached token, now revoked: 401
+    "POST /app/installations/7/access_tokens", // asked again, on its own: 404
+  ]);
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "app-removed");
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "paused", C, { reason: "app-removed" }));
+  assert.equal(w.mapping("handbook").state, "connected", "a connection's pause is not the mapping's");
+
+  w.gh.state.installations = [{ id: 7 }];
+  await w.pass();
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "connected"));
+});
+
+test("a 401 with a cached token drops it and checks once more, so a token revoked and reissued does not pause anything", async () => {
+  const w = world();
+  await w.pass();
+  let refused = 0;
+  w.gh.state.fail["/repositories/101"] = () => {
+    if (refused++ === 0) return { status: 401, headers: {}, body: JSON.stringify({ message: "Bad credentials" }) };
+    return { status: 200, headers: {}, body: JSON.stringify(w.repo()) };
+  };
+  await w.pass();
+  assert.equal(tokenRequests(w), 2, "a fresh token was asked for");
+  assert.equal(repoReads(w), 3);
+  assert.equal(w.conn().state, "active");
+  // Refused every time, it is the App that has gone.
+  w.gh.state.fail["/repositories/101"] = 401;
+  await w.pass();
+  assert.equal(w.conn().reason, "app-removed");
+});
+
+test("a token refused with 422 and a repository GitHub no longer has each pause with repo-gone, and clear when it is back", async () => {
+  const w = world();
+  w.gh.state.tokenLife = 0; // nothing cached: every pass asks for a token
+  w.gh.state.repos[7] = [];
+  await w.pass();
+  assert.equal(w.gh.requests.at(-1).path, "/app/installations/7/access_tokens");
+  assert.equal(w.gh.requests.filter((r) => r.path === "/repositories/101").length, 0, "the token's 422 settled it");
+  assert.equal(w.conn().reason, "repo-gone");
+  assert.equal(w.mapping("handbook").state, "marking", "nothing is marked while the connection is paused");
+  unmarkedBeneath(w, "handbook");
+  w.gh.state.repos[7] = [REPO()];
+  await w.pass();
+  assert.equal(w.conn().state, "active");
+  finished(w, "handbook");
+
+  w.gh.state.fail["/repositories/101"] = 404;
+  await w.pass();
+  assert.equal(w.conn().reason, "repo-gone");
+  delete w.gh.state.fail["/repositories/101"];
+  await w.pass();
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+});
+
+test("an archived repository pauses with archived, and clears when it is unarchived", async () => {
+  const w = world();
+  w.repo().archived = true;
+  await w.pass();
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "archived");
+  w.repo().archived = false;
+  await w.pass();
+  assert.equal(w.conn().state, "active");
+  finished(w, "handbook");
+});
+
+test("a renamed repository is recorded, and its root folders show the new name", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  await w.pass();
+  w.repo().full_name = "ana-gh/handbook";
+  await w.pass();
+  assert.equal(w.conn().repoFullName, "ana-gh/handbook");
+  assert.equal(w.mark("folders/handbook").repo, "ana-gh/handbook");
+  assert.equal(w.mark("folders/site").repo, "ana-gh/handbook");
+});
+
+test("the repository turning public pauses only the mappings whose folder is not public", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  w.repo().visibility = "public";
+  w.repo().private = false;
+  await w.pass();
+  assert.equal(w.conn().visibility, "public");
+  assert.equal(w.conn().private, false);
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.mapping("handbook").state, "paused");
+  assert.equal(w.mapping("handbook").reason, "visibility");
+  assert.equal(w.mark("folders/handbook").reason, "visibility");
+  unmarkedBeneath(w, "handbook");
+  finished(w, "site");
+  markedTree(w, "site");
+  // The folder made public, they are compatible again.
+  w.store.get("folders/handbook").reach = [PUBLIC("handbook")];
+  await w.pass();
+  finished(w, "handbook");
+  assert.equal(w.mark("folders/handbook").reason, undefined);
+});
+
+// --- Who owns each mapping --------------------------------------------------------
+
+for (const [label, change] of [
+  ["disabled", (w) => { w.users["u-ben"].disabled = true; }],
+  ["no longer verified", (w) => { w.users["u-ben"].emailVerified = false; }],
+  ["at another address", (w) => { w.users["u-ben"].email = "ben@elsewhere.example"; }],
+  ["gone from Auth", (w) => { delete w.users["u-ben"]; }],
+  ["no longer the folder's owner", (w) => { w.store.get("folders/ben-notes").ownerEmail = "cat@example.com"; }],
+  ["no longer let in by the flag", () => { process.env.BIKESHED_GITHUB_SYNC = "superadmins"; process.env.BIKESHED_SUPERADMINS = "ana@example.com"; }],
+]) {
+  test(`an owner ${label} pauses only that owner's mapping, and the other owner's carries on`, async () => {
+    const w = world({ maps: ["handbook", "ben"] });
+    change(w);
+    await w.pass();
+    assert.equal(w.mapping("ben-notes").state, "paused");
+    assert.equal(w.mapping("ben-notes").reason, "owner");
+    assert.equal(w.mark("folders/ben-notes").reason, "owner");
+    unmarkedBeneath(w, "ben");
+    finished(w, "handbook");
+    markedTree(w, "handbook");
+  });
+}
+
+test("an owner made eligible again resumes on the next pass", async () => {
+  const w = world({ maps: ["handbook", "ben"] });
+  w.users["u-ben"].disabled = true;
+  await w.pass();
+  assert.equal(w.mapping("ben-notes").reason, "owner");
+  w.users["u-ben"].disabled = false;
+  await w.pass();
+  finished(w, "ben-notes");
+  markedTree(w, "ben");
+});
+
+// --- A connection that is gone ---------------------------------------------------
+
+test("a kick for a connection that no longer exists clears its item's stale marker, and touches nothing else", async () => {
+  const other = connectionId(202, "main");
+  const { db, store } = fakeFirestore({
+    "docs/stray": { ...doc("stray", "handbook"), sync: IN("handbook") },
+    "folders/stray-f": { ...folder("stray-f", "Stray"), sync: IN("handbook") },
+    "docs/theirs": { ...doc("theirs", "x"), sync: IN("x", other) },
+    "docs/clean": doc("clean", "plain"),
+  });
+  const before = (path) => JSON.stringify(store.get(path));
+  const keep = ["docs/theirs", "docs/clean"].map((p) => [p, before(p)]);
+  setTransport(fakeGithub({}).transport);
+  const pass = (source, ref) => withFakeAdmin({ db }, () => reconcile().runPass(db, C, { kick: { source, ref, type: "x" } }));
+  assert.equal((await pass("doc", "stray")).outcome, "gone");
+  assert.equal(Object.hasOwn(store.get("docs/stray"), "sync"), false);
+  assert.equal((await pass("folder", "stray-f")).outcome, "gone");
+  assert.equal(Object.hasOwn(store.get("folders/stray-f"), "sync"), false);
+  assert.equal((await pass("doc", "theirs")).outcome, "gone");
+  assert.equal((await pass("doc", "clean")).outcome, "gone");
+  assert.equal((await pass("webhook", "101")).outcome, "gone");
+  for (const [p, b] of keep) assert.equal(before(p), b, `${p} is left alone`);
+  assert.deepEqual([...store.keys()].filter((p) => p.startsWith("githubConnections/")), [], "nothing was made for it");
+});
+
+// --- Managing a connection ------------------------------------------------------------
+
+test("remove clears every marker, then deletes the mapping and its claim, and the connection goes with its last mapping", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  await w.pass();
+  finished(w, "handbook");
+  const r = await w.op({ op: "remove", folderId: "handbook" });
+  assert.deepEqual(answer(r), { status: 200, body: { state: "removing" } });
+  assert.equal(r.headers["cache-control"], "private, no-store");
+  assert.equal(w.mark("folders/handbook").state, "removing", "the root says so at once");
+  const k = w.store.get(w.kickPaths()[0]);
+  assert.deepEqual([k.conn, k.source, k.ref, k.type], [C, "op", "101", "remove"]);
+  await w.drain();
+  cleared(w, "handbook");
+  for (const path of Object.keys(MAPS.handbook.tree)) assert.ok(w.store.get(path).updatedAt.isEqual(at), `${path} reads as updated`);
+  assert.equal(w.mapping("handbook"), undefined);
+  assert.equal(w.claim("docs"), undefined);
+  assert.ok(w.conn(), "the connection stays while it has a mapping");
+  markedTree(w, "site");
+  outsideUntouched(w);
+
+  assert.equal((await w.op({ op: "remove", folderId: "site" })).status, 200);
+  await w.drain();
+  cleared(w, "site");
+  assert.equal(w.claim("site"), undefined);
+  assert.deepEqual([...w.store.keys()].filter((p) => p.startsWith("githubConnections/") || p.startsWith("githubPaths/")), [], "nothing of the connection is left");
+  outsideUntouched(w);
+});
+
+test("a removal clears only its own connection's markers, so a folder connected again elsewhere keeps the new one", async () => {
+  // Handbook was connected to the release branch after its main mapping's root marker was cleared, and a retried removal walks it again.
+  const w = world({
+    states: { handbook: "removing" },
+    seed: {
+      "folders/handbook": folder("handbook", "Handbook", { sync: ROOT("handbook", "docs", "marking", B) }),
+      "folders/guides": folder("guides", "Guides", { ...under("handbook", ["handbook"]), sync: IN("handbook") }),
+      "folders/policies": folder("policies", "Policies", { ...under("guides", ["handbook", "guides"]), sync: IN("handbook", B) }),
+      "docs/d3": { ...doc("d3", "guides"), sync: IN("handbook") },
+      "docs/d4": { ...doc("d4", "policies"), sync: IN("handbook", B) },
+    },
+  });
+  await w.pass();
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "marking", B), "the other connection's root marker stays");
+  assert.deepEqual(w.mark("folders/policies"), IN("handbook", B));
+  assert.deepEqual(w.mark("docs/d4"), IN("handbook", B));
+  assert.equal(w.mark("folders/guides"), "absent", "this connection's own stale markers go");
+  assert.equal(w.mark("docs/d3"), "absent");
+  assert.equal(w.mapping("handbook"), undefined);
+  assert.equal(w.conn(), undefined);
+});
+
+test("pause and resume: pausing is the owner's, and resume goes back to where marking was", async () => {
+  const w = world();
+  assert.deepEqual(answer(await w.op({ op: "pause", folderId: "handbook" })), { status: 200, body: { state: "paused", reason: "by-owner" } });
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "paused", C, { reason: "by-owner" }));
+  assert.deepEqual(w.kickPaths(), [], "pausing asks for no pass");
+  await w.pass();
+  assert.equal(w.mapping("handbook").reason, "by-owner", "no pass clears it");
+  unmarkedBeneath(w, "handbook");
+  assert.deepEqual(answer(await w.op({ op: "resume", folderId: "handbook" })), { status: 200, body: { state: "marking" } });
+  await w.drain();
+  finished(w, "handbook");
+  markedTree(w, "handbook");
+  // Marked once, a pause resumes to connected.
+  await w.op({ op: "pause", folderId: "handbook" });
+  assert.deepEqual(answer(await w.op({ op: "resume", folderId: "handbook" })), { status: 200, body: { state: "connected" } });
+});
+
+test("resume does not clear a pause the system made, and says why in words", async () => {
+  const w = world();
+  w.store.get("folders/handbook").trashed = { at, by: "u-ana" };
+  await w.pass();
+  assert.equal(w.mapping("handbook").reason, "trashed");
+  const r = await w.op({ op: "resume", folderId: "handbook" });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /Handbook is in the Trash/);
+  assert.equal(w.mapping("handbook").reason, "trashed");
+
+  // A connection's pause is the system's too.
+  w.store.get("folders/handbook").trashed = null;
+  w.repo().archived = true;
+  await w.pass();
+  await w.op({ op: "pause", folderId: "handbook" });
+  const archived = await w.op({ op: "resume", folderId: "handbook" });
+  assert.equal(archived.status, 409);
+  assert.match(archived.body.error, /ana-gh\/notes is archived on GitHub/);
+  assert.equal(w.mapping("handbook").reason, "by-owner", "nothing changed");
+});
+
+test("sync now walks a connected tree again and repairs a marker that went missing", async () => {
+  const w = world();
+  await w.pass();
+  delete w.store.get("docs/d3").sync;
+  w.store.set("folders/new", folder("new", "New", under("policies", ["handbook", "guides", "policies"])));
+  assert.deepEqual(answer(await w.op({ op: "syncNow", folderId: "handbook" })), { status: 200, body: { state: "connected" } });
+  const k = w.store.get(w.kickPaths()[0]);
+  assert.deepEqual([k.source, k.type], ["op", "syncNow"]);
+  await w.drain();
+  assert.deepEqual(w.mark("docs/d3"), IN("handbook"));
+  assert.deepEqual(w.mark("folders/new"), IN("handbook"));
+  finished(w, "handbook");
+  // A kick of any other kind leaves a connected tree alone.
+  delete w.store.get("docs/d3").sync;
+  await w.poke("doc", "version.published", "d1");
+  await w.drain();
+  assert.equal(w.mark("docs/d3"), "absent");
+});
+
+test("disconnect removes every mapping of the connection the caller owns, and nobody else's", async () => {
+  const w = world({ maps: ["handbook", "site", "ben"] });
+  await w.pass();
+  const r = await w.op({ op: "disconnect", folderId: "site" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { mappings: [{ folderId: "handbook", state: "removing" }, { folderId: "site", state: "removing" }] });
+  await w.drain();
+  cleared(w, "handbook");
+  cleared(w, "site");
+  finished(w, "ben-notes");
+  markedTree(w, "ben");
+  assert.ok(w.conn(), "Ben's mapping keeps the connection");
+});
+
+test("each managing op is refused to anyone but the mapping's owner: 403 to a reader, 404 to anyone else", async () => {
+  const w = world({ maps: ["handbook", "ben"], seed: {} });
+  await w.pass();
+  // Ben reads Handbook; Cat reads nothing.
+  w.store.get("folders/handbook").members.push("ben@example.com");
+  const before = w.snapshot();
+  for (const op of ["pause", "resume", "remove", "syncNow", "disconnect"]) {
+    assert.deepEqual(answer(await w.op({ op, folderId: "handbook" }, "ben-id")), { status: 403, body: undefined }, `${op}: a reader`);
+    assert.deepEqual(answer(await w.op({ op, folderId: "handbook" }, "cat-id")), { status: 404, body: undefined }, `${op}: a stranger`);
+    assert.deepEqual(answer(await w.op({ op, folderId: "plain" })), { status: 404, body: undefined }, `${op}: a folder that is not synced`);
+    assert.deepEqual(answer(await w.op({ op, folderId: "nope" })), { status: 404, body: undefined }, `${op}: no folder`);
+  }
+  assert.equal(w.snapshot(), before, "nothing was written");
+});
+
+test("status answers a reader of the tree, and lists only the caller's own mappings to an owner", async () => {
+  const w = world({ maps: ["handbook", "site", "ben"] });
+  await w.pass();
+  w.store.get("folders/handbook").members.push("ben@example.com");
+  w.store.get("folders/guides").members.push("ben@example.com", "cat@example.com");
+  const mine = await w.op({ op: "status", folderId: "guides" });
+  assert.deepEqual(answer(mine), {
+    status: 200,
+    body: {
+      repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "connected", owner: true,
+      mappings: [
+        { folderId: "handbook", name: "Handbook", path: "docs", state: "connected" },
+        { folderId: "site", name: "Site", path: "site", state: "connected" },
+      ],
+    },
+  });
+  assert.deepEqual(answer(await w.op({ op: "status", folderId: "handbook" }, "ben-id")), {
+    status: 200,
+    body: { repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "connected" },
+  }, "a reader sees the mapping, and no list");
+  const bens = await w.op({ op: "status", folderId: "ben-notes" }, "ben-id");
+  assert.deepEqual(bens.body.mappings, [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "connected" }], "never another owner's mapping");
+  // Cat reads Guides but not the folder it is synced through, which alone names the repository.
+  assert.deepEqual(answer(await w.op({ op: "status", folderId: "guides" }, "cat-id")), { status: 404, body: undefined });
+  assert.deepEqual(answer(await w.op({ op: "status", folderId: "handbook" }, "cat-id")), { status: 404, body: undefined });
+  assert.deepEqual(answer(await w.op({ op: "status", folderId: "plain" })), { status: 404, body: undefined });
+  // A connection's pause is what everyone is told.
+  w.repo().archived = true;
+  await w.pass();
+  assert.deepEqual((await w.op({ op: "status", folderId: "handbook" }, "ben-id")).body, {
+    repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "paused", reason: "archived",
+  });
+});
+
+// --- The trigger ------------------------------------------------------------------
+
+test("githubReconcile runs a pass for the kick that made it", async () => {
+  const w = world();
+  await kicks.kick(w.db, "connect-state", { conn: C, source: "connect", ref: "101", type: "connect", at: Timestamp.now() });
+  const [path] = w.kickPaths();
+  await w.run(() => http.githubReconcile.run({ id: "e1", params: { id: path.split("/")[1] }, data: { data: () => w.store.get(path) } }));
+  markedTree(w, "handbook");
+  finished(w, "handbook");
+});
+
+test("with no private key, a pass says GitHub is not configured and changes nothing", async () => {
+  const w = world();
+  process.env.GITHUB_APP_PRIVATE_KEY = " ";
+  const before = w.snapshot();
+  const logged = [];
+  const warn = console.warn;
+  console.warn = (...a) => logged.push(a.join(" "));
+  try {
+    assert.deepEqual(await w.pass(), { outcome: "not-configured", loops: 0 });
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(logged, ["[github] not configured"]);
+  assert.equal(w.snapshot(), before);
+  assert.equal(w.gh.requests.length, 0);
+});

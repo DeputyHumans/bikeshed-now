@@ -197,6 +197,16 @@ export async function installationToken(installationId: number, repoId: number):
   return parsed.token;
 }
 
+/**
+ * Drop one cached installation token. GitHub revokes a token when the App is
+ * uninstalled or loses the repository, and the cache would otherwise hand the
+ * dead one out for up to 55 minutes; whoever is answered 401 with it calls this
+ * and asks again.
+ */
+export function forgetInstallationToken(installationId: number, repoId: number): void {
+  tokenCache.delete(`${installationId}:${repoId}`);
+}
+
 /** Trade the code GitHub put in the browser's address for the person's token. No `redirect_uri` is sent: GitHub uses the App's registered callback. */
 export async function exchangeCode(code: string): Promise<string> {
   const form = new URLSearchParams({
@@ -232,6 +242,17 @@ function nextLink(link: string | undefined): string | null {
   return null;
 }
 
+/**
+ * A path on the API, as the caller built it: it must start with `/`, so it can
+ * only ever extend `apiBase()`. Without it, `@elsewhere.example/x` would make
+ * the address another host's, and the token would go with it. Every segment
+ * from outside is the caller's to encode.
+ */
+function onApi(path: string): string {
+  if (typeof path !== "string" || !path.startsWith("/")) throw new GithubError("A GitHub API path must start with /", 0, true);
+  return `${apiBase()}${path}`;
+}
+
 function api(authorization: () => Promise<string>): GithubApi {
   async function fetchUrl(url: string) {
     const res = await send({ method: "GET", url, headers: apiHeaders(await authorization()) });
@@ -243,11 +264,11 @@ function api(authorization: () => Promise<string>): GithubApi {
   }
   return {
     async get(path) {
-      return (await fetchUrl(`${apiBase()}${path}`)).parsed;
+      return (await fetchUrl(onApi(path))).parsed;
     },
     async paged(path, key) {
       const out: any[] = [];
-      let url: string | null = `${apiBase()}${path}`;
+      let url: string | null = onApi(path);
       for (let page = 0; url && page < MAX_PAGES; page++) {
         const { parsed, headers } = await fetchUrl(url);
         const items = key ? (parsed as any)?.[key] : parsed;

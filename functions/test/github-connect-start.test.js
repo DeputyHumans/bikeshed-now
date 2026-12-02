@@ -115,6 +115,21 @@ async function start(w, folderId = "handbook", extra = {}) {
 }
 
 const answer = (r) => ({ status: r.status, body: r.body });
+/** A verified link and a real mapping on `root`, Ana's, so each op below would act if it got past the gate. */
+const VERIFIED = "v".repeat(43);
+const MANAGED = {
+  [`githubLinks/${VERIFIED}`]: {
+    uid: "u-ana", folderId: "handbook", createdAt: Timestamp.fromMillis(Date.now()), expireAt: Timestamp.fromMillis(Date.now() + 30 * 60 * 1000),
+    claimedAt: at, verified: { githubUserId: 4242, login: "ana-gh", repos: [PUSHABLE[0]] },
+  },
+  "githubConnections/c1": { repoId: 101, repoFullName: "ana-gh/notes", private: true, visibility: "private", branch: "main", installationId: 7, state: "active", createdAt: at, claimsVersion: 1 },
+  "githubConnections/c1/mappings/root": { ownerUid: "u-ana", ownerEmail: "ana@example.com", githubUserId: 4242, githubLogin: "ana-gh", path: "", space: "document", state: "connected", marked: true, createdAt: at },
+};
+/** Every op after the verified list. */
+const MANAGING = [
+  { op: "connect", state: VERIFIED, repoId: 101, branch: "main", mappings: [{ folderId: "handbook", path: "docs" }] },
+  ...["status", "pause", "resume", "remove", "syncNow", "disconnect"].map((op) => ({ op, folderId: "root" })),
+];
 
 test("start, the return from GitHub, finish and verified: the repositories the person can push to, and no token kept", async () => {
   const w = world();
@@ -285,7 +300,7 @@ test("the return with an unknown, malformed or expired state goes home, and with
 });
 
 test("every op is refused without an ID token, with a personal access token or the session alone, and from another site", async () => {
-  const w = world();
+  const w = world(MANAGED);
   const pat = fakeToken({ uid: "u-ana", email: "ana@example.com", channel: "cli" });
   w.store.set(pat.path, pat.record);
   // Both are good credentials where a credential of theirs is taken.
@@ -295,7 +310,7 @@ test("every op is refused without an ID token, with a personal access token or t
   const before = w.snapshot();
   const sign = { status: 401, body: { error: "Sign in to continue." } };
   const site = { status: 403, body: { error: "This request has to come from Bikeshed's own page." } };
-  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }]) {
+  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, ...MANAGING]) {
     assert.deepEqual(answer(await w.op(body, { as: null })), sign, `${body.op}: no token`);
     assert.deepEqual(answer(await w.op(body, { as: pat.bearer })), sign, `${body.op}: a personal access token`);
     assert.deepEqual(answer(await w.op(body, { as: null, headers: { cookie: "__session=ana-session" } })), sign, `${body.op}: the session alone`);
@@ -309,14 +324,17 @@ test("every op is refused without an ID token, with a personal access token or t
 });
 
 test("a caller sync is not on for gets a bare 404 for every op, and nothing is written", async () => {
-  const w = world();
+  const w = world(MANAGED);
   const state = await start(w);
   const before = w.snapshot();
   process.env.BIKESHED_GITHUB_SYNC = "superadmins";
-  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, { op: "nope" }]) {
+  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, ...MANAGING, { op: "nope" }]) {
     assert.deepEqual(answer(await w.op(body)), { status: 404, body: undefined }, body.op);
   }
   process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  // Let in, the same records answer: the 404s above were the gate's.
+  assert.equal((await w.op({ op: "status", folderId: "root" })).status, 200);
+  assert.notEqual((await w.op(MANAGING[0])).status, 404, "connect gets as far as GitHub");
   process.env.GITHUB_CLIENT_SECRET = " ";
   assert.deepEqual(answer(await w.op({ op: "finish", state, code: CODE })), { status: 404, body: undefined }, "a blank secret");
   assert.equal(w.snapshot(), before);

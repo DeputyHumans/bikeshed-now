@@ -131,6 +131,7 @@ Hosting rewrites → Cloud Functions v2, region **`us-central1`** (FIXED; Hostin
 | — (Firestore trigger) | `moveAccount` |
 | — (Firestore trigger) | `githubDocEvents` |
 | — (Firestore trigger) | `githubFolderWrites` |
+| — (Firestore trigger) | `githubReconcile` |
 | — (daily schedule) | `purgeExpiredTrash` |
 | — (hourly schedule) | `applyExpiries` |
 
@@ -716,7 +717,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/{prolog,draftcontent,sizedcache}.ts
-  lib/github/{flag,ids,kicks,marker,client,webhook,connect}.ts
+  lib/github/{flag,ids,kicks,marker,client,webhook,connect,reconcile,mappings}.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{reading,source,budget,worker,stored,render,frontmatter,serialize,splice,slug,theme}.ts
   lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,effects,graphics,specimen,facets,compile,preview,preview-scenes,previews,sourcefile,bundle,apply,restyle}.ts
@@ -2364,10 +2365,10 @@ All four collections are server-only: the rules refuse every client read and wri
 
 The first three are keyed by a hash, because a branch (`release/1.0`) or a repository path (`docs/handbook`) may hold a slash, which no document id can. Each id is the hex SHA-256 of its parts joined by a line break, made by `lib/github/ids.ts`, and each record keeps those parts as fields (`repoId`, `branch`, `path`, `conn`), so a query or the nesting check reads fields and never takes an id apart.
 
-- **`githubConnections/{connId}`** is one repository and branch, `connId` the hash of the repository's numeric id and the branch: `{ repoId, repoFullName, private, visibility, branch, installationId, state, reason?, createdAt, claimsVersion }`, `state` `active` or `paused` with a `reason`. `mappings/{folderId}` (one per synced folder, belonging to that folder's owner) and `items/{key}` (per-item state) are beneath it. The same id is every marker's `conn`.
-- **`…/mappings/{folderId}`** is `{ ownerUid, ownerEmail, githubUserId, githubLogin, path, space, state, createdAt }`: who connected the folder, as Bikeshed and as GitHub knows them, the repository path, the folder's space as its kind (`document`, `template` or `design`), and `state`, `marking` until the tree beneath it is marked.
+- **`githubConnections/{connId}`** is one repository and branch, `connId` the hash of the repository's numeric id and the branch: `{ repoId, repoFullName, private, visibility, branch, installationId, state, reason?, lease?, dirty?, createdAt, claimsVersion }`, `state` `active` or `paused` with a `reason`, and `lease` and `dirty` the reconciler's (below). `mappings/{folderId}` (one per synced folder, belonging to that folder's owner) and `items/{key}` (per-item state) are beneath it. The same id is every marker's `conn`.
+- **`…/mappings/{folderId}`** is `{ ownerUid, ownerEmail, githubUserId, githubLogin, path, space, state, reason?, marked?, cursor?, walk?, createdAt }`: who connected the folder, as Bikeshed and as GitHub knows them, the repository path, the folder's space as its kind (`document`, `template` or `design`), and `state`, `marking` until the tree beneath it is marked, then `connected`, or `paused` with a `reason`, or `removing`. `marked` is set once marking has finished, so a resumed mapping knows where to go back to; `cursor` and `walk` are where a walk of the tree stopped.
 - **`githubPaths/{pathId}`** is the claim, created only if absent, that keeps two mappings off one repository path, `pathId` the hash of the repository id, the branch and the path: `{ conn, repoId, branch, path, folderId }`.
-- **`githubKicks/{kickId}`** is `{ conn, source, ref, type, at, expireAt }`, `kickId` the hash of the event's id and `conn`: a request that `conn` be reconciled. `source` is `doc`, `folder`, `webhook` or `connect`, `ref` the document or folder that changed, or for the last two the repository's id, `type` the event's type, `folder.write` or `connect`. It holds no payload and no content. It is made with `create()`, so a redelivered event finds it there and writes nothing.
+- **`githubKicks/{kickId}`** is `{ conn, source, ref, type, at, expireAt }`, `kickId` the hash of the event's id and `conn`: a request that `conn` be reconciled. `source` is `doc`, `folder`, `webhook`, `connect`, `op` or `continue`, `ref` the document or folder that changed, or for the others the repository's id, `type` the event's type, `folder.write`, `connect`, the op's name or `continue`. It holds no payload and no content. It is made with `create()`, so a redelivered event finds it there and writes nothing.
 - **`githubLinks/{state}`** is a connect flow in progress, keyed by its OAuth state: `{ uid, folderId, createdAt, expireAt, claimedAt?, verified? }`, never a GitHub token. The connect that spends it deletes it.
 
 `firestore.indexes.json` turns on TTL deletion on `expireAt` for `githubKicks` and `githubLinks`, and keeps that field out of every index; a kick therefore lasts about a day. It also holds a `folders` index on `ancestors` and `sync.isRoot`, which the nesting refusal below queries.
@@ -2385,7 +2386,7 @@ It is derived where membership is derived (§13), from the parent record that tr
 - an item moved between trees keeps its status fields only while its `conn` is unchanged: moving to another connection drops them, and an `isRoot` that does not name the item goes too;
 - writing a marker is never an edit: it does not move `updatedAt` when it is made on its own.
 
-`setTreeMarkers` and `clearTreeMarkers` (`lib/github/marker.ts`) mark and unmark a whole tree, parents before children. Connecting writes only each mapped folder's own marker and leaves the tree beneath it to the reconciler, which calls them; nothing does yet. A root marked again for the connection it has keeps its status fields, and one marked for another loses them, as an item moved between connections does.
+`setTreeMarkers` and `clearTreeMarkers` (`lib/github/marker.ts`) mark and unmark a whole tree, parents before children. Connecting writes only each mapped folder's own marker and leaves the tree beneath it to the reconciler, which calls them (below). Given a deadline, a walk stops starting folders once it has passed, after at least one, and answers its pending folder queue as a cursor to carry on from, unless the queue holds more than 500 ids, when the next chunk walks again from the root; a walk writes only what changes, so that converges. `clearTreeMarkers` takes away only markers naming its root and its connection, so a removal retried after the folder was connected again leaves the new connection's markers alone. A root marked again for the connection it has keeps its status fields, and one marked for another loses them, as an item moved between connections does.
 
 ### Mappings never nest
 
@@ -2398,8 +2399,24 @@ There is no queue and no scheduler (the overview, "What this is not"). Two Fires
 - **`githubDocEvents`** is `onDocumentCreated` on `docs/{docId}/events/{eventId}`, retried on failure. It acts only on `version.published`, `version.withdrawn`, `doc.moved`, `doc.trashed` and `doc.restored`, and never on an event whose actor's channel is `github`, so a change GitHub made is not news. It reads the document once; a document carrying a marker makes a kick for its `conn`. A `doc.moved` also reads the folder the document left, named in the event's `from`, and kicks that tree's connection too. A `version.published` of `v1` is settled in one transaction instead: it reads the document, and when the document has no marker of its own, still exists, is not deleted forever and names a folder, reads that folder; when the folder is marked, it writes the marker on the document with a merge that leaves `updatedAt` alone, and kicks. A document moved out of the tree, or deleted forever, while the transaction runs is read again and left alone. The transaction's read is the event's only read of the document, so it stays within two.
 - **`githubFolderWrites`** is `onDocumentWritten` on `folders/{folderId}`, retried on failure, and makes no read: the event holds both sides. It acts when either side carries a marker and the folder's `name`, `parentId`, `trashed` or `reach` differs, or its marker does, and kicks the connection of each side.
 
-A kick is created under the hash of the event's id and the connection's, so a retry, which the lost-kick case needs, writes nothing twice. Nothing reads a kick yet.
+A kick is created under the hash of the event's id and the connection's, so a retry, which the lost-kick case needs, writes nothing twice. `githubReconcile` acts on each one.
+
+### The reconciler
+
+**`githubReconcile`** is `onDocumentCreated` on `githubKicks/{id}`, retried on failure, with 540 seconds and 2 GiB, and binds `GITHUB_APP_PRIVATE_KEY` alone. Each kick runs one pass over its connection (`lib/github/reconcile.ts`). With no App key or id it logs `[github] not configured` and changes nothing. In order:
+
+1. A `doc` or `folder` kick for a connection that no longer exists clears that item's marker when it names the connection, and stops: an item made under a parent the removal had not reached took the marker, and its kick finds it.
+2. With the flag `off`, the connection is paused with `flag-off`, and the pass stops; nothing is deleted.
+3. It takes the connection's `lease`, `{ holder, until }`, ten minutes, in a transaction. While another pass holds a live one, it sets `dirty` and stops; the holder loops once more before it lets go, and decides that and lets go in one transaction, so no kick is lost. A lease past `until` is taken over.
+4. It asks GitHub, as the App, for an installation token on its own, then `GET /repositories/{id}`. The token refused with 401 or 404 pauses the connection with `app-removed`, and with 422 with `repo-gone`; the repository answering 404 is `repo-gone`, and `archived` is `archived`. A 401 from the repository is a cached token GitHub revoked: it is dropped, and the checks run once more. A changed name, visibility or `private` is recorded, since the repository is followed by id.
+5. For each mapping, by its root folder: deleted forever makes it `removing`; in the Trash pauses it with `trashed`; an owner whose account is gone, disabled or unverified, has another address, no longer owns the folder or is no longer let in by the flag pauses it with `owner`, as a personal access token's owner is checked; and a public or internal repository with a folder that is not public now pauses it with `visibility`. A pause the system made clears once its cause has, to `connected` when `marked` and otherwise `marking`; `by-owner` clears only by Resume.
+6. Each mapping is worked on by its state: `marking` walks its tree with `setTreeMarkers` until a walk changes nothing, three walks at most, then becomes `connected` with `marked`; `removing` walks it with `clearTreeMarkers` the same way, then deletes the mapping, its claim, and the connection with its last mapping, in one transaction; a `connected` mapping is walked once more when Sync now asked; `paused` is left alone. Unmarking asks nothing of GitHub, so a connection paused for GitHub's sake can still be disconnected; marking waits for it.
+7. It stops starting work 480 seconds after it began. A pass out of time writes a continuation kick, `source: "continue"`, under an id unique to the pass, and lets the lease go, in one transaction; where each walk stopped is kept on its mapping.
+
+A lasting answer from GitHub is a pause, never a retry; a transient one, or Auth failing, is thrown and retried. A mapping's root folder carries its state as the person sees it: the connection's pause, with its reason, comes first, then the mapping's state and reason; with `repo`, `branch` and `path`, written by merge without moving `updatedAt`, and only on a folder that already carries the mapping's root marker.
+
+Six more ops of `POST /github`, authenticated as connecting's are, manage a connection, each naming a folder in a tree. `status` answers `{ repoFullName, branch, path, state, reason? }`, `state` the connection's pause first, to anyone who can read the folder and the mapping's root, which alone names the repository; to the mapping's owner it adds `owner: true` and `mappings`, each of the connection's mappings that person connected, `{ folderId, name, path, state, reason? }`, and never anyone else's. `pause`, `resume`, `remove` and `syncNow` are the mapping's owner's, 403 to another reader and 404 to anyone else: pause sets `paused` with `by-owner`; resume clears that, and answers 409 in words for a pause the system made, the connection's included; remove sets `removing`; and sync now asks for one more walk of a connected tree. `disconnect`, also the named mapping's owner's, removes every mapping of the connection the caller connected. Each answers the state, writes the root's status in the same transaction, and all but pause kick the reconciler with `source: "op"`.
 
 ### Not yet specified
 
-The reconcile, file names on the records (ADR 0053), the webhook and the interface are specified as they are built.
+Syncing content, file names on the records (ADR 0053) and the interface are specified as they are built.

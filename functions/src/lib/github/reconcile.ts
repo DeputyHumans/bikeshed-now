@@ -1,0 +1,606 @@
+// SPDX-License-Identifier: Apache-2.0
+// The reconciler: one pass per connection at a time, which checks GitHub and each mapping, then marks or unmarks their trees (SPEC §27).
+
+/**
+ * A pass runs for each kick (`githubReconcile`), and takes the connection's
+ * lease so that one branch has one pass at a time. A kick that finds the lease
+ * held sets `dirty`, and the holder loops once more before it lets go, so no
+ * kick's work is lost and none is done twice at once.
+ *
+ * In order: a kick for an item of a connection that no longer exists clears
+ * that item's marker, which mops up an item made under a parent the removal
+ * had not reached yet. The flag off pauses the connection and stops. Then,
+ * holding the lease, it asks GitHub for an installation token and for the
+ * repository; checks each mapping's folder and owner; pauses or resumes what
+ * those say; and works through each mapping by its state, marking or
+ * unmarking its tree in chunks. It stops starting work at 480 seconds, and a
+ * continuation kick carries on where it stopped.
+ *
+ * Every state change is made in a transaction that reads what it changes, and
+ * a mapping's root folder shows its state as the person sees it, with the
+ * connection's pause first. Nothing outside a connected tree is read for its
+ * own sake or written (O3).
+ */
+
+import * as admin from "firebase-admin";
+import type { DocumentData, DocumentReference, Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { randomBytes } from "node:crypto";
+import { GITHUB_APP_PRIVATE_KEY, githubAppId, githubSync } from "../../config";
+import { isAllowedEmail } from "../../generated/policy";
+import { canManageFolder, isPurged, isTrashed, type FolderAclData } from "../acl";
+import { asDocId, docRef } from "../address";
+import { forgetInstallationToken, GithubError, installationApi, installationToken } from "./client";
+import { publicNow, visibilityOf } from "./connect";
+import { githubAllowed, secretValue } from "./flag";
+import { pathId } from "./ids";
+import { kickRecord } from "./kicks";
+import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
+
+/** How long a pass holds its connection. */
+export const LEASE_MS = 10 * 60 * 1000;
+/** When a pass stops starting work: the trigger has 540 s, and the last chunk must finish inside it. */
+export const BUDGET_MS = 480 * 1000;
+/** A tree is walked again until a walk changes nothing, but no more than this many times in all. */
+export const MAX_WALKS = 3;
+
+export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived";
+export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner";
+export type MappingState = "marking" | "connected" | "paused" | "removing";
+/** The reasons the reconciler gives a mapping, and so clears. `by-owner` is the owner's, and only Resume clears it. */
+const SYSTEM: readonly string[] = ["visibility", "trashed", "owner"];
+
+const DELETE = FieldValue.delete();
+const CONN_ID = /^[0-9a-f]{64}$/;
+const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
+
+export const connectionRef = (db: Firestore, connId: string): DocumentReference => db.collection("githubConnections").doc(connId);
+export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>
+  connectionRef(db, connId).collection("mappings").doc(folderId);
+
+/** The state a mapping is in as a person sees it: the connection's pause, when it has one, comes first. */
+export function effectiveState(conn: DocumentData | undefined, mapping: DocumentData): { state: MappingState; reason?: string } {
+  if (conn?.state === "paused") return { state: "paused", ...(typeof conn.reason === "string" ? { reason: conn.reason } : {}) };
+  const state = mapping.state as MappingState;
+  if (state === "paused" && typeof mapping.reason === "string") return { state, reason: mapping.reason };
+  return { state };
+}
+
+/**
+ * What the mapping's root folder must be told: its effective state and
+ * reason, and the repository, branch and path, each only where it differs.
+ * Null when there is nothing to write, or the folder is not this mapping's
+ * root on this connection any more, which it then never becomes here: only a
+ * folder that already carries the marker is written.
+ */
+function rootStatus(folderId: string, folder: DocumentData | undefined, connId: string, conn: DocumentData, mapping: DocumentData): Record<string, unknown> | null {
+  const marker = markerOf(folder);
+  if (!folder || !marker || marker.isRoot !== true || marker.root !== folderId || marker.conn !== connId) return null;
+  const had = (folder.sync ?? {}) as Record<string, unknown>;
+  const { state, reason } = effectiveState(conn, mapping);
+  const want: Record<string, unknown> = { state, repo: conn.repoFullName, branch: conn.branch, path: mapping.path };
+  const patch: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(want)) if (had[k] !== v) patch[k] = v;
+  if (reason !== undefined && had.reason !== reason) patch.reason = reason;
+  if (reason === undefined && had.reason !== undefined) patch.reason = DELETE;
+  return Object.keys(patch).length > 0 ? { sync: patch } : null;
+}
+
+/** A record with a patch of top-level fields applied, deletes included. */
+function applied(data: DocumentData, patch: Record<string, unknown>): DocumentData {
+  const out: DocumentData = { ...data };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v instanceof FieldValue) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Change one mapping in a transaction, and with it what its root folder
+ * shows. `decide` sees the mapping and the connection as they are now and
+ * answers the fields to write, or null for none; without it, only the root is
+ * brought up to date. Null when the connection or the mapping is gone.
+ */
+export async function settleMapping(
+  db: Firestore,
+  connId: string,
+  folderId: string,
+  decide?: (mapping: DocumentData, conn: DocumentData) => Record<string, unknown> | null,
+): Promise<DocumentData | null> {
+  const connRef = connectionRef(db, connId);
+  const ref = mappingRef(db, connId, folderId);
+  const folderRef = db.collection("folders").doc(folderId);
+  return db.runTransaction(async (tx) => {
+    const c = await tx.get(connRef);
+    const m = await tx.get(ref);
+    const f = await tx.get(folderRef);
+    if (!c.exists || !m.exists) return null;
+    const conn = c.data() ?? {};
+    let mapping = m.data() ?? {};
+    const patch = decide ? decide(mapping, conn) : null;
+    if (patch && Object.keys(patch).length > 0) {
+      tx.update(ref, patch);
+      mapping = applied(mapping, patch);
+    }
+    const status = rootStatus(folderId, f.data(), connId, conn, mapping);
+    // A merge, and never `updatedAt`: a root's status is not an edit to the folder.
+    if (status) tx.set(folderRef, status, { merge: true });
+    return mapping;
+  });
+}
+
+/** Change the connection in a transaction; `decide` answers the fields to write, or null. Null when it is gone. */
+async function settleConnection(db: Firestore, connId: string, decide: (conn: DocumentData) => Record<string, unknown> | null): Promise<DocumentData | null> {
+  const ref = connectionRef(db, connId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const conn = snap.data() ?? {};
+    const patch = decide(conn);
+    if (!patch || Object.keys(patch).length === 0) return conn;
+    tx.update(ref, patch);
+    return applied(conn, patch);
+  });
+}
+
+/** Every mapping's id, in a stable order. */
+async function mappingIds(db: Firestore, connId: string): Promise<string[]> {
+  return (await connectionRef(db, connId).collection("mappings").get()).docs.map((d) => d.id).sort();
+}
+
+/** Each root of the connection shows its state again, after the connection's own changed. */
+async function refreshRoots(db: Firestore, connId: string): Promise<void> {
+  for (const id of await mappingIds(db, connId)) await settleMapping(db, connId, id);
+}
+
+const pauseWith = (reason: ConnectionReason) => (c: DocumentData) => (c.state === "paused" && c.reason === reason ? null : { state: "paused", reason });
+
+/** The flag is off: the connection pauses, and its roots say so. Nothing is deleted. */
+async function pauseForFlag(db: Firestore, connId: string): Promise<boolean> {
+  const conn = await settleConnection(db, connId, pauseWith("flag-off"));
+  if (!conn) return false;
+  await refreshRoots(db, connId);
+  return true;
+}
+
+// --- What GitHub says ------------------------------------------------------------
+
+type Reach = { reason: ConnectionReason } | { repo: { fullName?: string; visibility: "public" | "private" | "internal"; private: boolean } };
+
+/**
+ * Ask GitHub, as the App, whether this connection can still be served: an
+ * installation token first, on its own, since through the API a 404 could be
+ * either; then the repository, by id, since a rename does not change it.
+ *
+ * The token refused with 401, 404 or any other lasting answer is the App gone
+ * from the installation; with 422, the repository gone from it. The
+ * repository answering 404 or another lasting refusal is the repository gone;
+ * `archived` is archived. A 401 there is a cached token GitHub revoked: it is
+ * dropped, and the checks run once more with a new one. A transient failure
+ * is thrown, for the trigger to retry.
+ */
+async function reach(conn: DocumentData): Promise<Reach> {
+  const installationId = Number(conn.installationId);
+  const repoId = Number(conn.repoId);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await installationToken(installationId, repoId);
+    } catch (error) {
+      if (error instanceof GithubError && error.permanent) return { reason: error.status === 422 ? "repo-gone" : "app-removed" };
+      throw error;
+    }
+    let repo: { full_name?: unknown; archived?: unknown; visibility?: unknown; private?: unknown } | null;
+    try {
+      repo = await installationApi(installationId, repoId).get(`/repositories/${encodeURIComponent(String(repoId))}`);
+    } catch (error) {
+      if (error instanceof GithubError && error.status === 401) {
+        forgetInstallationToken(installationId, repoId);
+        if (attempt === 0) continue;
+        return { reason: "app-removed" };
+      }
+      if (error instanceof GithubError && error.permanent) return { reason: "repo-gone" };
+      throw error;
+    }
+    if (repo?.archived === true) return { reason: "archived" };
+    return {
+      repo: {
+        ...(typeof repo?.full_name === "string" && repo.full_name !== "" ? { fullName: repo.full_name } : {}),
+        visibility: visibilityOf(repo ?? {}),
+        private: repo?.private === true,
+      },
+    };
+  }
+}
+
+/** The connection's state from what GitHub said: a pause with its reason, or active and up to date with the repository's name and visibility. */
+function fromReach(reached: Reach) {
+  return (c: DocumentData): Record<string, unknown> | null => {
+    if ("reason" in reached) return pauseWith(reached.reason)(c);
+    const patch: Record<string, unknown> = {};
+    if (c.state !== "active") patch.state = "active";
+    if (c.reason !== undefined) patch.reason = DELETE;
+    const { fullName, visibility, private: isPrivate } = reached.repo;
+    if (fullName !== undefined && c.repoFullName !== fullName) patch.repoFullName = fullName;
+    if (c.visibility !== visibility) patch.visibility = visibility;
+    if (c.private !== isPrivate) patch.private = isPrivate;
+    return patch;
+  };
+}
+
+// --- Each mapping ----------------------------------------------------------------
+
+type UserRecord = { email?: string; emailVerified?: boolean; disabled?: boolean };
+
+/**
+ * May this mapping's owner still sync it, as a personal access token's owner
+ * is checked on every use (lib/tokens.ts): the account exists, is enabled and
+ * verified, still has the address the mapping was made with, which the gate
+ * still lets in; that address still owns the folder; and the flag still lets
+ * it use GitHub sync. Auth failing for any other reason is thrown, so a pass
+ * retries rather than pausing on a hiccup.
+ */
+async function ownerEligible(mapping: DocumentData, folder: DocumentData, users: Map<string, Promise<UserRecord | null>>): Promise<boolean> {
+  const uid = typeof mapping.ownerUid === "string" ? mapping.ownerUid : "";
+  const ownerEmail = typeof mapping.ownerEmail === "string" ? mapping.ownerEmail : "";
+  if (!uid || !ownerEmail) return false;
+  if (!users.has(uid)) {
+    users.set(
+      uid,
+      admin
+        .auth()
+        .getUser(uid)
+        .then((u) => u as UserRecord)
+        .catch((err) => {
+          if ((err as { code?: string })?.code === "auth/user-not-found") return null;
+          throw err;
+        }),
+    );
+  }
+  const user = await users.get(uid);
+  if (!user) return false;
+  const email = typeof user.email === "string" ? user.email.toLowerCase() : "";
+  if (user.disabled || user.emailVerified !== true || !email || email !== ownerEmail || !isAllowedEmail(email)) return false;
+  return canManageFolder(folder as FolderAclData, ownerEmail) && githubAllowed(ownerEmail);
+}
+
+/**
+ * What stands in a mapping's way now, by its root folder: gone for good, in
+ * the Trash, an owner who can no longer sync it, or a folder not public under
+ * a repository that is. Null for nothing.
+ */
+async function obstacle(
+  mapping: DocumentData,
+  folder: DocumentData | undefined,
+  conn: DocumentData,
+  nowMs: number,
+  users: Map<string, Promise<UserRecord | null>>,
+): Promise<MappingReason | "gone" | null> {
+  if (!folder || isPurged(folder)) return "gone";
+  if (isTrashed(folder)) return "trashed";
+  if (!(await ownerEligible(mapping, folder, users))) return "owner";
+  if (conn.visibility !== "private" && !publicNow(folder, nowMs)) return "visibility";
+  return null;
+}
+
+/**
+ * The mapping's state for what stands in its way. A folder gone for good is
+ * removed. A pause its owner made stays until Resume; one the system made is
+ * replaced by what stands in the way now, or, with nothing, resumed: to
+ * `connected` once it has been marked, otherwise to `marking`. A walk in
+ * progress is dropped with a change of state, and the next walk starts at the
+ * root, which converges since a walk writes only what changes.
+ */
+function forObstacle(found: MappingReason | "gone" | null) {
+  return (m: DocumentData): Record<string, unknown> | null => {
+    if (m.state === "removing") return null;
+    if (found === "gone") return { state: "removing", reason: DELETE, cursor: DELETE, walk: DELETE };
+    if (m.state === "paused" && m.reason === "by-owner") return null;
+    if (found) return m.state === "paused" && m.reason === found ? null : { state: "paused", reason: found, cursor: DELETE, walk: DELETE };
+    if (m.state === "paused" && SYSTEM.includes(String(m.reason))) return { state: m.marked === true ? "connected" : "marking", reason: DELETE };
+    return null;
+  };
+}
+
+// --- Walking a tree ----------------------------------------------------------------
+
+interface Walk {
+  round: number;
+  changed: boolean;
+}
+const walkOf = (v: unknown): Walk | null => {
+  const w = v as { round?: unknown; changed?: unknown } | null | undefined;
+  return w && Number.isSafeInteger(w.round) && (w.round as number) >= 1 && typeof w.changed === "boolean" ? { round: w.round as number, changed: w.changed } : null;
+};
+
+interface Pass {
+  db: Firestore;
+  connId: string;
+  holder: string;
+  now: () => number;
+  deadline: number;
+  leaseMs: number;
+  /** Whether this pass has walked at all: each pass walks at least one folder, so a chunk always makes progress. */
+  worked: boolean;
+}
+
+const past = (p: Pass) => p.worked && p.now() >= p.deadline;
+
+/**
+ * Walk one mapping's tree in chunks, while it stays in `state`, until a walk
+ * changes nothing or `rounds` walks have run. Where it stopped is kept on the
+ * mapping, `cursor` and `walk`, so the next pass carries on: written only while
+ * the mapping is still in `state`, since another state walks from the root.
+ */
+async function walkMapping(
+  p: Pass,
+  folderId: string,
+  state: MappingState,
+  mapping: DocumentData,
+  rounds: number,
+  run: (opts: WalkOptions) => Promise<WalkResult>,
+): Promise<"finished" | "deadline"> {
+  const had = { walk: walkOf(mapping.walk), cursor: typeof mapping.cursor === "string" ? mapping.cursor : undefined };
+  let walk: Walk = had.walk ?? { round: 1, changed: false };
+  let cursor = had.cursor;
+  const keep = async () => {
+    if (JSON.stringify(had) === JSON.stringify({ walk, cursor })) return;
+    await settleMapping(p.db, p.connId, folderId, (m) => (m.state === state ? { walk, cursor: cursor ?? DELETE } : null));
+  };
+  for (;;) {
+    if (past(p)) {
+      await keep();
+      return "deadline";
+    }
+    const done = await run({ deadline: p.deadline, cursor, now: p.now });
+    p.worked = true;
+    walk = { round: walk.round, changed: walk.changed || done.folders + done.documents > 0 };
+    if (!done.done) {
+      cursor = done.cursor;
+      await keep();
+      return "deadline";
+    }
+    cursor = undefined;
+    if (!walk.changed || walk.round >= rounds) return "finished";
+    walk = { round: walk.round + 1, changed: false };
+  }
+}
+
+/**
+ * The removal is done: delete the mapping and its claim, and the connection
+ * with its last mapping, in one transaction that reads them all, so a connect
+ * adding a mapping meanwhile keeps the connection. The claim goes only while
+ * it still names this folder on this connection.
+ */
+async function finishRemoval(db: Firestore, connId: string, folderId: string): Promise<void> {
+  const connRef = connectionRef(db, connId);
+  const ref = mappingRef(db, connId, folderId);
+  await db.runTransaction(async (tx) => {
+    const c = await tx.get(connRef);
+    const m = await tx.get(ref);
+    if (!c.exists || !m.exists || m.data()?.state !== "removing") return;
+    const conn = c.data() ?? {};
+    const mapping = m.data() ?? {};
+    const claimRef = db.collection("githubPaths").doc(pathId(String(conn.repoId), String(conn.branch), String(mapping.path)));
+    const claim = await tx.get(claimRef);
+    const others = (await tx.get(connRef.collection("mappings"))).docs.filter((d) => d.id !== folderId);
+    tx.delete(ref);
+    if (claim.exists && claim.data()?.folderId === folderId && claim.data()?.conn === connId) tx.delete(claimRef);
+    if (others.length === 0) tx.delete(connRef);
+  });
+}
+
+/** One mapping's work for its state: marking or unmarking its tree, or walking it again when Sync now asked. */
+async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused: boolean): Promise<"done" | "deadline"> {
+  const { db, connId } = p;
+  const state = mapping.state as MappingState;
+  if (state === "removing") {
+    // Unmarking asks nothing of GitHub, so a connection paused for GitHub's sake can still be disconnected.
+    const walked = await walkMapping(p, folderId, state, mapping, MAX_WALKS, (o) => clearTreeMarkers(db, folderId, connId, o));
+    if (walked === "deadline") return "deadline";
+    await finishRemoval(db, connId, folderId);
+    return "done";
+  }
+  if (connPaused) return "done";
+  if (state === "marking") {
+    const walked = await walkMapping(p, folderId, state, mapping, MAX_WALKS, (o) => setTreeMarkers(db, folderId, connId, o));
+    if (walked === "deadline") return "deadline";
+    await settleMapping(db, connId, folderId, (m) => {
+      if (m.state === "marking") return { state: "connected", marked: true, cursor: DELETE, walk: DELETE };
+      // Paused while the last walk ran: marking did finish, so Resume goes back to connected.
+      if (m.state === "paused") return { marked: true, cursor: DELETE, walk: DELETE };
+      return null;
+    });
+    return "done";
+  }
+  if (state === "connected" && walkOf(mapping.walk)) {
+    // Sync now asked for one more walk, which marks any item that missed its marker.
+    const walked = await walkMapping(p, folderId, state, mapping, 1, (o) => setTreeMarkers(db, folderId, connId, o));
+    if (walked === "deadline") return "deadline";
+    await settleMapping(db, connId, folderId, (m) => (m.state === "connected" ? { cursor: DELETE, walk: DELETE } : null));
+  }
+  return "done";
+}
+
+/**
+ * One loop of a pass, holding the lease: the flag, GitHub, each mapping's
+ * folder and owner, then each mapping's work, in a stable order.
+ */
+async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"> {
+  const { db, connId } = p;
+  if (githubSync() === "off") return (await pauseForFlag(db, connId)) ? "flag-off" : "gone";
+  const snap = await connectionRef(db, connId).get();
+  if (!snap.exists) return "gone";
+  const reached = await reach(snap.data() ?? {});
+  const conn = await settleConnection(db, connId, fromReach(reached));
+  if (!conn) return "gone";
+  const connPaused = conn.state === "paused";
+  const users = new Map<string, Promise<UserRecord | null>>();
+  const settled: [string, DocumentData][] = [];
+  for (const id of await mappingIds(db, connId)) {
+    let decide: ((m: DocumentData) => Record<string, unknown> | null) | undefined;
+    const current = (await mappingRef(db, connId, id).get()).data();
+    if (current && !connPaused && current.state !== "removing" && !(current.state === "paused" && current.reason === "by-owner")) {
+      const folder = (await db.collection("folders").doc(id).get()).data();
+      decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
+    }
+    const mapping = await settleMapping(db, connId, id, decide);
+    if (mapping) settled.push([id, mapping]);
+  }
+  for (const [id, mapping] of settled) {
+    if (past(p)) return "deadline";
+    if ((await work(p, id, mapping, connPaused)) === "deadline") return "deadline";
+  }
+  return "done";
+}
+
+// --- The lease and the pass ------------------------------------------------------
+
+const untilOf = (lease: unknown): number => {
+  const until = (lease as { until?: { toMillis?: () => number } } | null | undefined)?.until;
+  return typeof until?.toMillis === "function" ? until.toMillis() : 0;
+};
+
+/** Take the lease, or, while another pass holds it, leave `dirty` for that pass to loop on. Taking it clears `dirty`: this pass is that loop. */
+async function takeLease(p: Pass): Promise<"taken" | "busy" | "gone"> {
+  const ref = connectionRef(p.db, p.connId);
+  return p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return "gone";
+    const data = snap.data() ?? {};
+    const lease = data.lease as { holder?: unknown } | undefined;
+    if (lease && lease.holder !== p.holder && untilOf(lease) > p.now()) {
+      if (data.dirty !== true) tx.update(ref, { dirty: true });
+      return "busy";
+    }
+    tx.update(ref, { lease: { holder: p.holder, until: Timestamp.fromMillis(p.now() + p.leaseMs) }, dirty: DELETE });
+    return "taken";
+  });
+}
+
+/**
+ * After a loop: when a kick came meanwhile, keep the lease, for longer, and
+ * loop again; otherwise let it go. Both in one transaction, so a kick either
+ * sees the lease and sets `dirty` before this reads it, or finds it gone and
+ * runs a pass of its own.
+ */
+async function loopOrRelease(p: Pass): Promise<"again" | "released"> {
+  const ref = connectionRef(p.db, p.connId);
+  return p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return "released";
+    const data = snap.data() ?? {};
+    if ((data.lease as { holder?: unknown } | undefined)?.holder !== p.holder) return "released";
+    if (data.dirty) {
+      tx.update(ref, { dirty: DELETE, lease: { holder: p.holder, until: Timestamp.fromMillis(p.now() + p.leaseMs) } });
+      return "again";
+    }
+    tx.update(ref, { lease: DELETE });
+    return "released";
+  });
+}
+
+/** Out of time: a continuation kick, unique to this pass, and the lease let go, in one transaction, so the next pass never finds it held. */
+async function handOver(p: Pass, loops: number): Promise<void> {
+  const ref = connectionRef(p.db, p.connId);
+  await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const data = snap.data() ?? {};
+    const next = kickRecord(p.db, `continue:${p.holder}:${loops}`, {
+      conn: p.connId, source: "continue", ref: String(data.repoId ?? ""), type: "continue", at: Timestamp.now(),
+    });
+    tx.create(next.ref, next.data);
+    if ((data.lease as { holder?: unknown } | undefined)?.holder === p.holder) tx.update(ref, { lease: DELETE });
+  });
+}
+
+/** Let the lease go if this pass still holds it: after a failure, so the retry need not wait ten minutes. */
+async function release(p: Pass): Promise<void> {
+  const ref = connectionRef(p.db, p.connId);
+  await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && (snap.data()?.lease as { holder?: unknown } | undefined)?.holder === p.holder) tx.update(ref, { lease: DELETE });
+  });
+}
+
+/**
+ * The connection is gone: a kick for an item still carrying its marker clears
+ * it. An item made under a parent the removal had not reached yet took the
+ * marker, and its kick is how it is found. Read in one transaction with the
+ * connection, so a connect of the same branch meanwhile is never undone.
+ */
+async function mopUp(db: Firestore, connId: string, source: string, ref: string): Promise<"gone" | "here"> {
+  const connRef = connectionRef(db, connId);
+  const itemRef = source === "doc" ? docRef(db, asDocId(ref)) : db.collection("folders").doc(ref);
+  return db.runTransaction(async (tx) => {
+    if ((await tx.get(connRef)).exists) return "here";
+    const item = await tx.get(itemRef);
+    if (markerOf(item.data())?.conn === connId) tx.update(itemRef, { sync: DELETE });
+    return "gone";
+  });
+}
+
+export interface PassDeps {
+  /** The kick this pass runs for. */
+  kick?: { source?: unknown; ref?: unknown; type?: unknown };
+  now?: () => number;
+  /** How long after it starts a pass stops starting work; 480 s unless a test says otherwise. */
+  deadlineMs?: number;
+  leaseMs?: number;
+  holder?: string;
+}
+
+export type PassOutcome = "not-configured" | "gone" | "flag-off" | "busy" | "done" | "continued";
+
+/**
+ * One pass over connection `connId` (see the top of this file). Answers what
+ * it did and how many loops it ran. A transient failure is thrown, for the
+ * trigger to retry; a lasting one from GitHub is a pause. With no App key or
+ * id it says `[github] not configured` and touches nothing. It never logs a
+ * token or a key.
+ */
+export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}): Promise<{ outcome: PassOutcome; loops: number }> {
+  const now = deps.now ?? Date.now;
+  const started = now();
+  if (secretValue(GITHUB_APP_PRIVATE_KEY) === "" || githubAppId() === "") {
+    console.warn("[github] not configured");
+    return { outcome: "not-configured", loops: 0 };
+  }
+  if (!CONN_ID.test(connId)) return { outcome: "gone", loops: 0 };
+  const kick = deps.kick;
+  if (kick && (kick.source === "doc" || kick.source === "folder") && isId(kick.ref)) {
+    if ((await mopUp(db, connId, kick.source, kick.ref)) === "gone") return { outcome: "gone", loops: 0 };
+  } else if (!(await connectionRef(db, connId).get()).exists) {
+    return { outcome: "gone", loops: 0 };
+  }
+  if (githubSync() === "off") return { outcome: (await pauseForFlag(db, connId)) ? "flag-off" : "gone", loops: 0 };
+
+  const p: Pass = {
+    db,
+    connId,
+    holder: deps.holder ?? randomBytes(12).toString("hex"),
+    now,
+    deadline: started + (deps.deadlineMs ?? BUDGET_MS),
+    leaseMs: deps.leaseMs ?? LEASE_MS,
+    worked: false,
+  };
+  const took = await takeLease(p);
+  if (took !== "taken") return { outcome: took, loops: 0 };
+  let loops = 0;
+  try {
+    for (;;) {
+      loops += 1;
+      const ran = await cycle(p);
+      if (ran === "gone" || ran === "flag-off") return { outcome: ran, loops };
+      if (ran !== "deadline" && (await loopOrRelease(p)) === "released") return { outcome: "done", loops };
+      // Out of time, or asked again with none left: the next pass carries on.
+      if (ran === "deadline" || p.now() >= p.deadline) {
+        await handOver(p, loops);
+        return { outcome: "continued", loops };
+      }
+    }
+  } finally {
+    await release(p).catch((error) => console.warn(`[github] reconcile: the lease was not released: ${(error as Error)?.name ?? "error"}`));
+  }
+}

@@ -124,10 +124,10 @@ export const ENDPOINTS = [
  * sends comment notices; the three `record…Event` triggers write the change
  * log (SPEC §19, ADR 0016); `moveAccount` moves an account to the address
  * Google renamed it to (SPEC §14, ADR 0020); `githubDocEvents` and
- * `githubFolderWrites` turn changes inside a tree synced with GitHub into kicks
- * (SPEC §27).
+ * `githubFolderWrites` turn changes inside a tree synced with GitHub into kicks,
+ * and `githubReconcile` acts on each kick (SPEC §27).
  */
-export const TRIGGERS = ["onCommentCreated", "recordVersionEvent", "recordThreadEvent", "recordCommentEvent", "moveAccount", "githubDocEvents", "githubFolderWrites"];
+export const TRIGGERS = ["onCommentCreated", "recordVersionEvent", "recordThreadEvent", "recordCommentEvent", "moveAccount", "githubDocEvents", "githubFolderWrites", "githubReconcile"];
 
 /**
  * Functions Cloud Scheduler calls, with no Hosting rewrite and no public

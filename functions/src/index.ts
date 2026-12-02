@@ -49,5 +49,6 @@ export {
   recordCommentEvent,
   githubDocEvents,
   githubFolderWrites,
+  githubReconcile,
 } from "./endpoints/triggers";
 export { mcp, oauth, oauthConsent } from "./endpoints/agents";

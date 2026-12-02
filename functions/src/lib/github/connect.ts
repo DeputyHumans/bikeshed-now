@@ -131,7 +131,7 @@ export async function returnAddress(db: Firestore, query: Record<string, unknown
   return `${folder}?github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
 }
 
-function visibilityOf(repo: { visibility?: unknown; private?: unknown }): VerifiedRepo["visibility"] {
+export function visibilityOf(repo: { visibility?: unknown; private?: unknown }): VerifiedRepo["visibility"] {
   const v = repo.visibility;
   if (v === "public" || v === "private" || v === "internal") return v;
   // An answer without the field says only whether it is private; read anything else as public, the stricter case.
@@ -359,7 +359,7 @@ async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, 
 }
 
 /** Anyone at all can read it now: a public entry in its reach, its own or a folder's above it, that has not ended. An unlisted one needs its link. */
-function publicNow(data: DocumentData, nowMs: number): boolean {
+export function publicNow(data: DocumentData, nowMs: number): boolean {
   return openedReach(data as FolderAclData, null, nowMs).some((e) => e.visibility === "public");
 }
 

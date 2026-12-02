@@ -82,22 +82,61 @@ function changes(data: DocumentData, patch: Record<string, unknown>): boolean {
   return Object.entries(patch.sync as Record<string, unknown>).some(([k, v]) => v instanceof FieldValue || had[k] !== v);
 }
 
+/** What a walk is asked: where to stop, where it stopped last, and the clock it stops by. */
+export interface WalkOptions {
+  /** Stop starting folders at this time (ms), once at least one is done; absent, walk to the end. */
+  deadline?: number;
+  /** Where an earlier chunk of the same walk stopped: its pending folder queue, as a JSON array of ids. */
+  cursor?: string;
+  now?: () => number;
+}
+
+/** Records written, whether the walk reached its end, and where to carry on when it did not. */
+export interface WalkResult {
+  folders: number;
+  documents: number;
+  done: boolean;
+  cursor?: string;
+}
+
+/** The most folder ids a cursor holds. A longer queue is not kept, and the next chunk walks again from the root. */
+export const MAX_CURSOR = 500;
+
+const isId = (v: unknown): v is string => filled(v) && !v.includes("/");
+
+/** The queue a cursor names, or the root alone for none, or one that is not ours to read. */
+function queueOf(cursor: string | undefined, rootId: string): string[] {
+  if (typeof cursor !== "string") return [rootId];
+  try {
+    const parsed: unknown = JSON.parse(cursor);
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.length <= MAX_CURSOR && parsed.every(isId)) return parsed;
+  } catch {
+    /* not a cursor: start from the root */
+  }
+  return [rootId];
+}
+
+type Patch = (data: DocumentData) => Record<string, unknown>;
+
 /**
- * Settle one record's marker in a transaction of its own: from `own` for the
- * tree's root, otherwise from its parent folder as it stands now. Writes only
+ * Settle one record's marker in a transaction of its own: from `own` when it
+ * is given, otherwise from its parent folder as it stands now. Writes only
  * what changes, and never `updatedAt`: connecting a folder is not an edit to
- * anything in it. Null when the record is gone.
+ * anything in it. Null when the record is gone, or `inTree` says it has left
+ * the tree being walked.
  */
 async function settle(
   db: Firestore,
   ref: DocumentReference,
   parentField: "parentId" | "folderId",
-  own?: (data: DocumentData) => Record<string, unknown>,
+  own?: Patch,
+  inTree?: (data: DocumentData) => boolean,
 ): Promise<boolean | null> {
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const data = snap.data() ?? {};
+    if (inTree && !inTree(data)) return null;
     let patch: Record<string, unknown>;
     if (own) patch = own(data);
     else {
@@ -112,31 +151,43 @@ async function settle(
 }
 
 /**
- * Settle the root with `root`, then every folder and document beneath it from
- * its parent, parents before children, as `recomputeSubtree` walks
- * (lib/folders.ts). Counts the records written.
+ * Settle the root with `root`, then every folder and document beneath it,
+ * with `item` or else from its parent, parents before children, as
+ * `recomputeSubtree` walks (lib/folders.ts). Counts the records written.
+ *
+ * With a `deadline`, it starts no folder once the time has come, after at
+ * least one, so every chunk makes progress; it then answers `done: false` and
+ * the pending queue as `cursor`, unless that holds more than `MAX_CURSOR` ids,
+ * when the next chunk starts again from the root. Settling writes only what
+ * changes, so walking a part again costs reads and writes nothing. A folder
+ * the queue names that has since left the tree is not settled, nor anything
+ * beneath it: a walk touches only what lies inside its tree.
  */
-async function walkTree(
-  db: Firestore,
-  rootId: string,
-  root: (data: DocumentData) => Record<string, unknown>,
-): Promise<{ folders: number; documents: number }> {
+async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch | undefined, opts: WalkOptions = {}): Promise<WalkResult> {
+  const now = opts.now ?? Date.now;
   const count = { folders: 0, documents: 0 };
-  const queue: string[] = [rootId];
+  const queue = queueOf(opts.cursor, rootId);
   const visited = new Set<string>();
+  const inTree = (data: DocumentData) => Array.isArray(data.ancestors) && data.ancestors.includes(rootId);
+  let started = 0;
   while (queue.length > 0) {
+    if (opts.deadline !== undefined && started > 0 && now() >= opts.deadline) {
+      return { ...count, done: false, ...(queue.length <= MAX_CURSOR ? { cursor: JSON.stringify(queue) } : {}) };
+    }
     const folderId = queue.shift() as string;
     if (visited.has(folderId)) continue;
     visited.add(folderId);
-    const wrote = await settle(db, db.collection("folders").doc(folderId), "parentId", folderId === rootId ? root : undefined);
+    started += 1;
+    const isRoot = folderId === rootId;
+    const wrote = await settle(db, db.collection("folders").doc(folderId), "parentId", isRoot ? root : item, isRoot ? undefined : inTree);
     if (wrote === null) continue;
     if (wrote) count.folders += 1;
     const docs = await db.collection("docs").where("folderId", "==", folderId).get();
-    for (const d of docs.docs) if (await settle(db, d.ref, "folderId")) count.documents += 1;
+    for (const d of docs.docs) if (await settle(db, d.ref, "folderId", item)) count.documents += 1;
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }
-  return count;
+  return { ...count, done: true };
 }
 
 /**
@@ -159,11 +210,20 @@ function rootMarker(rootFolderId: string, conn: string, existing: unknown): Reco
  * Whoever calls it has already checked that no other mapping sits above or
  * below it: mappings never nest.
  */
-export function setTreeMarkers(db: Firestore, rootFolderId: string, conn: string): Promise<{ folders: number; documents: number }> {
-  return walkTree(db, rootFolderId, (data) => rootMarker(rootFolderId, conn, data));
+export function setTreeMarkers(db: Firestore, rootFolderId: string, conn: string, opts: WalkOptions = {}): Promise<WalkResult> {
+  return walkTree(db, rootFolderId, (data) => rootMarker(rootFolderId, conn, data), undefined, opts);
 }
 
-/** Take `rootFolderId`'s own marker away and with it the marker of everything beneath it. */
-export function clearTreeMarkers(db: Firestore, rootFolderId: string): Promise<{ folders: number; documents: number }> {
-  return walkTree(db, rootFolderId, (data) => (data.sync !== undefined ? { sync: FieldValue.delete() } : {}));
+/**
+ * Take the marker of `rootFolderId`'s mapping on `conn` away from it and
+ * everything beneath it: only a marker naming this root and this connection.
+ * A removal retried after the folder was connected again, to another branch,
+ * finds that connection's markers and leaves them.
+ */
+export function clearTreeMarkers(db: Firestore, rootFolderId: string, conn: string, opts: WalkOptions = {}): Promise<WalkResult> {
+  const ours: Patch = (data) => {
+    const sync = syncOf(data);
+    return sync && sync.root === rootFolderId && sync.conn === conn ? { sync: FieldValue.delete() } : {};
+  };
+  return walkTree(db, rootFolderId, ours, ours, opts);
 }

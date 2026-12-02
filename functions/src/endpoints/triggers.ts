@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The functions nobody calls: Firestore triggers and the two schedules (SPEC §2, §4, §14, §19).
+// The functions nobody calls: Firestore triggers and the two schedules (SPEC §2, §4, §14, §19, §27).
 
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
-import { REGION, RESEND_API_KEY, githubSync } from "../config";
+import { GITHUB_APP_PRIVATE_KEY, REGION, RESEND_API_KEY, githubSync } from "../config";
 import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { inheritedMarker, markerOf } from "../lib/github/marker";
 import { kick } from "../lib/github/kicks";
+import { runPass } from "../lib/github/reconcile";
 import { runMove, type MoveJob } from "../lib/accountmove";
 import { purgeExpired } from "../lib/purge";
 import { expireDue } from "../lib/expire";
@@ -393,5 +394,29 @@ export const githubFolderWrites = onDocumentWritten(
     for (const conn of new Set([was?.conn, is?.conn])) {
       if (conn) await kick(firestore, event.id, { conn, source: "folder", ref: folderId, type: "folder.write", at: Timestamp.now() });
     }
+  },
+);
+
+/**
+ * One pass of the reconciler for each kick (lib/github/reconcile.ts), which
+ * holds the connection's lease, so one branch has one pass at a time and a
+ * kick that finds it held leaves `dirty` for the holder to loop on.
+ *
+ * `retry: true`: a transient failure, GitHub's or Firestore's, is thrown, and
+ * the retried pass carries on, since every step writes only what changes; a
+ * lasting one from GitHub is a pause, never a retry. 540 seconds, of which a
+ * pass uses 480 before a continuation kick carries on, and 2 GiB, the size
+ * the outbound work that comes next needs, so that adds no second change to
+ * the pin. It binds the App's private key alone: it acts as the App, never as
+ * a person, and needs neither the webhook's secret nor the client's. Like
+ * every trigger that retries, it deploys by name only with `--force`, which
+ * the deploy passes (functions/test/wiring.test.js).
+ */
+export const githubReconcile = onDocumentCreated(
+  { document: "githubKicks/{id}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: [GITHUB_APP_PRIVATE_KEY] },
+  async (event) => {
+    const k = event.data?.data() as { conn?: unknown; source?: unknown; ref?: unknown; type?: unknown } | undefined;
+    if (!k || typeof k.conn !== "string") return;
+    await runPass(db(), k.conn, { kick: { source: k.source, ref: k.ref, type: k.type } });
   },
 );

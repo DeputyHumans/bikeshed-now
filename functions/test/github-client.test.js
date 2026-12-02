@@ -170,6 +170,30 @@ test("paged stops at ten pages however many GitHub offers", async () => {
   assert.equal(out.length, 10);
 });
 
+test("a path that does not start with / is refused before anything is sent, so no token can reach another host", async () => {
+  let calls = 0;
+  gh.setTransport(async () => {
+    calls += 1;
+    return { status: 200, headers: {}, body: "{}" };
+  });
+  for (const path of ["@evil.example/x", "evil.example/x", "", "repositories/1"]) {
+    await assert.rejects(gh.userApi("t").get(path), (e) => e instanceof gh.GithubError && e.permanent, JSON.stringify(path));
+    await assert.rejects(gh.installationApi(7, 99).paged(path), (e) => e instanceof gh.GithubError && e.permanent, JSON.stringify(path));
+  }
+  assert.equal(calls, 0);
+});
+
+test("forgetInstallationToken drops one cached token, so the next request asks for a new one", async () => {
+  const fake = app();
+  await gh.installationApi(7, 99).get("/repositories/99");
+  await gh.installationApi(7, 99).get("/repositories/99");
+  const minted = () => fake.requests.filter((r) => r.method === "POST").length;
+  assert.equal(minted(), 1);
+  gh.forgetInstallationToken(7, 99);
+  await gh.installationApi(7, 99).get("/repositories/99");
+  assert.equal(minted(), 2);
+});
+
 test("paged will not send the person's token to a next page on another host", async () => {
   let calls = 0;
   gh.setTransport(async () => {
