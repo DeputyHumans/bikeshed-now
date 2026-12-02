@@ -91,7 +91,7 @@ published notes v1
 ```
 
 An indented block stays as written when the document is edited, and becomes a
-fenced one only when the whole file is rewritten:
+fenced one when the file is rewritten whole, or when you edit that block:
 
     indented code becomes fenced
 
@@ -113,7 +113,7 @@ fenced one only when the whole file is rewritten:
 ## Links
 
 An [inline link](https://example.com) and a [reference link][ref], which stays
-a reference link unless the whole file is rewritten.
+a reference link unless the file is rewritten whole, or you edit that block.
 
 [ref]: https://example.org
 

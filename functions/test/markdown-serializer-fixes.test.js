@@ -105,3 +105,18 @@ test("an authored HTML table gains no align attribute", () => {
   const src = '<table><tr><td style="text-align:right">x</td></tr></table>\n';
   assert.equal(htmlToMarkdown(renderMarkdown(src).html), '<table><tbody><tr><td style="text-align:right">x</td></tr></tbody></table>\n');
 });
+
+test("a non-breaking space after a last break is nothing, and a second save is identical", () => {
+  const cases = [
+    ["# T\n\nLast para.\n", "Last para.</p>", "Last para.<br>&nbsp;</p>"],
+    ["- one\n- two\n", "two</li>", "two<br>&nbsp;</li>"],
+  ];
+  for (const [src, from, to] of cases) {
+    const html = renderMarkdown(src).html;
+    assert.ok(html.includes(from), "the sample holds the end it edits");
+    const first = spliceMarkdown(src, html.replace(from, to)).markdown;
+    assert.ok(!/\\\s*$/.test(first), `no trailing backslash in ${JSON.stringify(first)}`);
+    const second = spliceMarkdown(first, renderMarkdown(first).html).markdown;
+    assert.equal(second, first);
+  }
+});

@@ -12,6 +12,27 @@ import { keepProlog, type PageEnds } from "./prolog";
  * Why a save did not keep the base's bytes: the splice fell back, the base
  * was not there, it could not be read, or the splice threw.
  */
+/** When each oversize save was last logged, by document and version, so a typing editor does not log it every second. */
+const OVERSIZE_LOGGED = new Map<string, number>();
+const OVERSIZE_EVERY_MS = 10 * 60 * 1000;
+const OVERSIZE_KEYS = 200;
+
+/** Whether an oversize save of this version has not been logged in the last ten minutes; records it when so. */
+function oversizeDue(docId: string | undefined, versionId: string | undefined): boolean {
+  const key = `${docId}@${versionId}`;
+  const now = Date.now();
+  const last = OVERSIZE_LOGGED.get(key);
+  if (last !== undefined && now - last < OVERSIZE_EVERY_MS) return false;
+  OVERSIZE_LOGGED.delete(key);
+  if (OVERSIZE_LOGGED.size >= OVERSIZE_KEYS) {
+    for (const [k, at] of OVERSIZE_LOGGED) if (now - at >= OVERSIZE_EVERY_MS) OVERSIZE_LOGGED.delete(k);
+    // Still full: drop the oldest, which a Map keeps first.
+    if (OVERSIZE_LOGGED.size >= OVERSIZE_KEYS) OVERSIZE_LOGGED.delete(OVERSIZE_LOGGED.keys().next().value as string);
+  }
+  OVERSIZE_LOGGED.set(key, now);
+  return true;
+}
+
 export type UncleanSave = SpliceFallback | "base-missing" | "base-error" | "splice-threw";
 
 /**
@@ -41,6 +62,7 @@ export async function draftContent(args: {
 }): Promise<DraftContent> {
   const { version, html } = args;
   const unclean = (reason: UncleanSave): void => {
+    if (reason === "fallback-oversize" && !oversizeDue(args.docId, version.versionId)) return;
     logger.warn("draft save did not keep its base", { docId: args.docId, versionId: version.versionId, format: version.format, reason });
   };
   const base = async <T>(read: () => Promise<T | null>): Promise<T | null> => {

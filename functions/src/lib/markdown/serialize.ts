@@ -162,9 +162,10 @@ function blockOf(node: MinimalNode): MinimalNode | null {
 /** Elements that are content with no text: an image, a control, a drawing. */
 const REPLACED = new Set(["img", "input", "svg", "video", "audio", "iframe", "object", "embed", "canvas", "picture", "math", "hr"]);
 
-/** Whether a node shows anything: text other than HTML whitespace, or an element that is content in itself. */
+/** Whether a node shows anything: text other than whitespace, or an element that is content in itself. */
 function shows(node: MinimalNode): boolean {
-  if (node.nodeType === 3) return /[^ \t\n\r\f]/.test(node.nodeValue ?? "");
+  // Unicode whitespace, a non-breaking space among it, is not content: an editor leaves one after a last break.
+  if (node.nodeType === 3) return /\S/u.test(node.nodeValue ?? "");
   if (node.nodeType !== 1) return false;
   const tag = tagOf(node);
   if (tag === "br") return false;

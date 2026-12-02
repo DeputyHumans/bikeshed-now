@@ -20,6 +20,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
   - GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` on a line of their own) render as callouts and are written back as the same marker. A marker with text on its line stays an ordinary quote, as on GitHub.
   - A hard break between words is written back as a backslash, while an empty line or a break at the end of a line writes nothing, one in a heading is a space and one in a table cell stays `<br>`; a column's `:--`, `:-:` and `--:` are kept, and `[^1]: Note.` is a footnote label rather than a link to `Note.`.
   - The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version. Versions already stored are not re-rendered.
+  - A non-breaking space left after a last break is nothing, so it no longer stores a trailing backslash, and a repeated oversize save of one version logs its warning once in ten minutes. The Markdown reference now says an indented block or a reference link is normalised when the file is rewritten whole or when you edit that block.
 
 ### Deploying
 

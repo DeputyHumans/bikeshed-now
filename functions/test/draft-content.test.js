@@ -136,3 +136,21 @@ test("a Markdown save names its base, so the splice can keep what it works out a
   await draftContent({ version: mdVersion, html, read: async () => MD, readEnds: noEnds, splice });
   assert.deepEqual(seen, [{ cacheKey: "d@v2/index.md" }, { cacheKey: "d@v2/notes/index.md" }, { cacheKey: undefined }]);
 });
+
+test("repeated oversize saves of one version log one warning within ten minutes", async (t) => {
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  const md = { ...mdVersion, versionId: "v-rate" };
+  const save = (docId) => draftContent({
+    version: md, docId, html: "<p>x</p>", read: async () => MD, readEnds: noEnds,
+    splice: () => ({ markdown: "x\n", spliced: false, reason: "fallback-oversize" }),
+  });
+  const logged = await warnings(t, async () => {
+    await save("rate-doc");
+    await save("rate-doc");
+    await save("other-doc");
+    now += 11 * 60 * 1000;
+    await save("rate-doc");
+  });
+  assert.deepEqual(logged.map(([, f]) => f.docId), ["rate-doc", "other-doc", "rate-doc"]);
+});
