@@ -100,7 +100,7 @@ const GITHUB = () => ({
   installations: [{ id: 7 }, { id: 8 }],
   repos: { 7: [raw(REPO.notes)], 8: [raw(REPO.handbook), raw(REPO.site), raw(REPO.intranet)] },
   branches: {
-    101: { main: { sha: "c101", tree: "t101" }, "release/1.0": { sha: "c101r", tree: "t101" } },
+    101: { main: { sha: "c101", tree: "t101" }, "release/1.0": { sha: "c101r", tree: "t101" }, dots: { sha: "c101d", tree: "t101d" } },
     201: { main: { sha: "c201", tree: "t201" } },
     202: { main: { sha: "c202", tree: "t202" } },
     203: { main: { sha: "c203", tree: "t203" } },
@@ -117,6 +117,13 @@ const GITHUB = () => ({
         dir("pages"), blob("pages/index.html"), dir("old"), blob("old/page.HTM"), dir("long"), blob("long/x.markdown"),
         // A folder named like a page is not one.
         dir("shelf.md"), blob("shelf.md/cover.png"),
+      ],
+    },
+    // Pages under a dot-folder are sync's to leave alone, so they block nothing.
+    "101:t101d": {
+      tree: [
+        blob("LICENSE"), dir(".github"), blob(".github/pull_request_template.md"), dir(".vscode"), blob(".vscode/notes.md"),
+        dir("docs"), blob("docs/guide.png"), dir("docs/.drafts"), blob("docs/.drafts/plan.md"), blob("docs/.notes.md"),
       ],
     },
     "201:t201": { tree: [blob("LICENSE"), dir("docs"), dir("docs/a"), blob("docs/a/diagram.svg")] },
@@ -273,7 +280,7 @@ test("a path holding only LICENSE and an image connects; one holding a page at a
   const boundary = world();
   assert.equal((await boundary.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs" }]))).status, 200);
 
-  for (const [path, shown] of [["a", "a"], ["a/b", "a/b"], ["a/b/notes.md", "a/b/notes.md"], ["upper", "upper"], ["pages", "pages"], ["old", "old"], ["long", "long"], ["", "The root of ana-gh/notes"]]) {
+  for (const [path, shown] of [["a", "a"], ["a/b", "a/b"], ["upper", "upper"], ["pages", "pages"], ["old", "old"], ["long", "long"], ["", "The root of ana-gh/notes"]]) {
     const w = world();
     const before = w.snapshot();
     const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path }]));
@@ -362,12 +369,67 @@ test("ownership, the Trash, built-ins, the link and the repository: each refused
 });
 
 test("the App no longer reaching the repository is told apart from a missing branch", async () => {
-  for (const status of [401, 404, 422]) {
+  for (const status of [403, 404, 422]) {
     const w = world({ github: { ...GITHUB(), fail: { "/app/installations/7/access_tokens": status } } });
     const before = w.snapshot();
     const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
     assert.deepEqual(answer(r), { status: 409, body: { error: "Bikeshed's GitHub App can't reach ana-gh/notes any more. Start again from the folder." } }, String(status));
     assert.equal(w.snapshot(), before);
+  }
+});
+
+test("GitHub refusing the App's own credential is the deployment's fault: logged, and a 502", async () => {
+  const logged = [];
+  const keep = console.warn;
+  console.warn = (...a) => logged.push(a.map(String).join(" "));
+  try {
+    const w = world({ github: { ...GITHUB(), fail: { "/app/installations/7/access_tokens": 401 } } });
+    const before = w.snapshot();
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+    assert.deepEqual(answer(r), { status: 502, body: { error: "GitHub didn't answer. Try again in a moment." } });
+    assert.equal(w.snapshot(), before);
+    assert.deepEqual(logged, ["[github] connect failed: GitHub answered 401"]);
+  } finally {
+    console.warn = keep;
+  }
+});
+
+test("a tree whose listing is over the client's cap is refused as too large, as a truncated one is", async () => {
+  const w = world();
+  // The real transport, so the cap is the client's own: GitHub's other answers come from the fake.
+  setTransport(null);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/git/trees/")) return new Response("{}", { status: 200, headers: { "content-length": String(6 * 1024 * 1024) } });
+    const r = await w.gh.transport({ method: init.method, url: String(url), headers: init.headers, body: init.body });
+    return new Response(r.body, { status: r.status, headers: r.headers });
+  };
+  try {
+    const before = w.snapshot();
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+    assert.deepEqual(answer(r), { status: 409, body: { error: "ana-gh/notes on main is too large to connect: GitHub won't list all of its files at once." } });
+    assert.equal(w.snapshot(), before);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a path that names a file is refused", async () => {
+  for (const path of ["LICENSE", "docs/handbook/logo.png", "a/b/notes.md"]) {
+    const w = world();
+    const before = w.snapshot();
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path }]));
+    assert.deepEqual(answer(r), { status: 409, body: { error: `${path} on main is a file, not a folder.` } }, path);
+    assert.equal(w.snapshot(), before);
+  }
+});
+
+test("pages beneath a dot-folder or with a dot-name are left alone, so they never block connecting", async () => {
+  for (const path of ["", "docs"]) {
+    const w = world();
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "dots", [{ folderId: "handbook", path }]));
+    assert.equal(r.status, 200, `${JSON.stringify(path)}: ${JSON.stringify(r.body)}`);
+    assert.equal(w.store.get("folders/handbook").sync.path, path);
   }
 });
 
@@ -488,6 +550,24 @@ test("no two paths overlap on the repository side, at a segment boundary, with t
   const ben = await w.op(connect(BEN_LINK, REPO.handbook, "main", [{ folderId: "ben-notes", path: "x-y" }]), { as: "ben-id" });
   assert.equal(ben.status, 200, JSON.stringify(ben.body));
   assert.equal(w.under("githubPaths/").length, 4);
+});
+
+test("repository paths overlap whatever their case, and a path is kept as given", async () => {
+  const w = world();
+  assert.equal((await w.op(connect(ANA_LINK, REPO.handbook, "main", [{ folderId: "handbook", path: "docs" }]))).status, 200);
+  const before = w.snapshot();
+  for (const [path, error] of [["Docs", "Docs on main overlaps docs, which is already connected."], ["DOCS/a", "DOCS/a on main overlaps docs, which is already connected."]]) {
+    const r = await w.op(connect(BEN_LINK, REPO.handbook, "main", [{ folderId: "ben-notes", path }]), { as: "ben-id" });
+    assert.deepEqual(answer(r), { status: 409, body: { error } }, path);
+  }
+  const twins = await w.op(connect(ANA_LINK2, REPO.handbook, "main", [{ folderId: "guides", path: "Notes" }, { folderId: "forms", path: "notes/x" }]));
+  assert.deepEqual(answer(twins), { status: 409, body: { error: "Notes and notes/x overlap: each mapping needs a folder of its own in the repository." } });
+  assert.equal(w.snapshot(), before);
+
+  const ok = await w.op(connect(BEN_LINK, REPO.handbook, "main", [{ folderId: "ben-notes", path: "Ben/Notes" }]), { as: "ben-id" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(w.store.get(`githubPaths/${pathId(201, "main", "Ben/Notes")}`).path, "Ben/Notes");
+  assert.equal(w.store.get("folders/ben-notes").sync.path, "Ben/Notes");
 });
 
 test("validation runs in order: the folders, the repository, the branch, the path, its pages, visibility, nesting, overlap", async () => {

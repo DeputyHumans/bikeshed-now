@@ -47,6 +47,8 @@ export class GithubError extends Error {
   status: number;
   permanent: boolean;
   retryAfter?: number;
+  /** The answer was over the 5 MB cap, so no wait or retry will ever get it. */
+  tooLarge?: true;
   constructor(message: string, status: number, permanent: boolean, retryAfter?: number) {
     super(message);
     this.name = "GithubError";
@@ -56,11 +58,13 @@ export class GithubError extends Error {
   }
 }
 
+const tooLarge = (status: number) => Object.assign(new GithubError("GitHub's response is too large", status, true), { tooLarge: true as const });
+
 async function readCapped(res: Response): Promise<string> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BYTES) {
     try { await res.body?.cancel(); } catch { /* nothing to release */ }
-    throw new GithubError("GitHub's response is too large", res.status, true);
+    throw tooLarge(res.status);
   }
   if (!res.body) return "";
   const reader = res.body.getReader();
@@ -72,7 +76,7 @@ async function readCapped(res: Response): Promise<string> {
     total += value.byteLength;
     if (total > MAX_BYTES) {
       try { await reader.cancel(); } catch { /* nothing to release */ }
-      throw new GithubError("GitHub's response is too large", res.status, true);
+      throw tooLarge(res.status);
     }
     chunks.push(value);
   }

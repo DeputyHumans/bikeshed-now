@@ -293,11 +293,11 @@ test("the code exchange has the same limits, and asks for JSON", async () => {
 test("the real transport refuses a response over 5 MB, by its length or by the bytes it reads", async () => {
   const big = "x".repeat(5 * 1024 * 1024 + 1);
   await withFetch(() => new Response("[]", { status: 200, headers: { "content-length": String(big.length) } }), async () => {
-    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && /too large/.test(e.message));
+    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && /too large/.test(e.message) && e.permanent && e.tooLarge === true);
   });
   // No length declared: the bytes themselves are counted.
   await withFetch(() => new Response(new ReadableStream({ start(c) { c.enqueue(Buffer.from(big)); c.close(); } }), { status: 200 }), async () => {
-    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && /too large/.test(e.message));
+    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && /too large/.test(e.message) && e.permanent && e.tooLarge === true);
   });
   await withFetch(() => new Response(JSON.stringify({ ok: true }), { status: 200 }), async () => {
     assert.deepEqual(await gh.userApi("t").get("/x"), { ok: true });

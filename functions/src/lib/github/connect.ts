@@ -274,7 +274,11 @@ function repoPathOf(raw: string): string {
 export function within(p: string, root: string): boolean {
   return root === "" || p === root || p.startsWith(`${root}/`);
 }
-const overlaps = (a: string, b: string) => within(a, b) || within(b, a);
+/** Two repository paths overlap when either holds the other, ignoring case: `Docs` and `docs` are one folder in a clone on macOS or Windows. */
+function overlaps(a: string, b: string): boolean {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return within(x, y) || within(y, x);
+}
 
 /** A repository path as a sentence names it, the root by the repository's name. */
 const named = (path: string, repo: string, start = false) => (path !== "" ? path : `${start ? "The" : "the"} root of ${repo}`);
@@ -288,21 +292,23 @@ function unanswered(error: unknown): ManagementError {
 /** `/repos/{owner}/{repo}`, each part encoded, for the repository a link verified. */
 function repoRoute(fullName: string): string {
   const at = fullName.indexOf("/");
-  if (at <= 0 || at === fullName.length - 1) throw unanswered(new GithubError("GitHub's answer was not what was asked for", 0, true));
+  if (at <= 0 || at === fullName.length - 1) throw unanswered(malformed());
   return `/repos/${encodeURIComponent(fullName.slice(0, at))}/${encodeURIComponent(fullName.slice(at + 1))}`;
 }
 
 /**
  * The tree a branch holds, read as the App. The installation's token is asked
  * for first, so the App no longer reaching the repository is told apart from
- * a branch that is not there: through `installationApi` both are a 404.
+ * a branch that is not there: through `installationApi` both are a 404. A 401
+ * there is GitHub refusing the App's own JWT, a private key or App id set
+ * wrong, which is the deployment's to fix, not the person's.
  */
 async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
   const route = repoRoute(repo.fullName);
   try {
     await installationToken(repo.installationId, repo.id);
   } catch (error) {
-    if (error instanceof GithubError && error.permanent) {
+    if (error instanceof GithubError && error.permanent && error.status !== 401) {
       throw new ManagementError(409, `Bikeshed's GitHub App can't reach ${repo.fullName} any more. Start again from the folder.`);
     }
     throw unanswered(error);
@@ -315,29 +321,37 @@ async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
     throw unanswered(error);
   }
   const sha = found?.commit?.commit?.tree?.sha;
-  if (typeof sha !== "string" || sha === "") throw unanswered(new GithubError("GitHub's answer was not what was asked for", 0, true));
+  if (typeof sha !== "string" || sha === "") throw unanswered(malformed());
   return sha;
 }
 
 /**
- * Connecting in this stage needs each path to hold no pages yet: no `.md`,
- * `.markdown`, `.html` or `.htm` file at any depth beneath it. Anything else,
- * a LICENSE or an image, is left alone. The branch's whole tree is read once,
- * whatever the number of paths, and a tree GitHub truncates is too large.
+ * Connecting in this stage needs each path to be a folder, or nothing yet, and
+ * to hold no pages: no `.md`, `.markdown`, `.html` or `.htm` file at any depth
+ * beneath it. Anything else, a LICENSE or an image, is left alone, and so is
+ * anything with a segment starting with a dot, `.github` among them, which
+ * sync never imports, writes or deletes. The branch's whole tree is read once,
+ * whatever the number of paths. A tree GitHub truncates, or whose listing is
+ * over the client's cap, is too large, which no retry changes.
  */
 async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, paths: string[]): Promise<void> {
+  const tooBig = () => new ManagementError(409, `${repo.fullName} on ${branch} is too large to connect: GitHub won't list all of its files at once.`);
   let listed: { tree?: unknown; truncated?: unknown } | null;
   try {
     listed = await installationApi(repo.installationId, repo.id).get(`${repoRoute(repo.fullName)}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
   } catch (error) {
+    if (error instanceof GithubError && error.tooLarge) throw tooBig();
     throw unanswered(error);
   }
-  if (!Array.isArray(listed?.tree)) throw unanswered(new GithubError("GitHub's answer was not what was asked for", 0, true));
-  if (listed.truncated === true) throw new ManagementError(409, `${repo.fullName} on ${branch} is too large to connect: GitHub won't list all of its files at once.`);
-  const pages = (listed.tree as { path?: unknown; type?: unknown }[])
-    .filter((e) => e?.type === "blob" && typeof e.path === "string" && PAGE.test(e.path))
+  if (!Array.isArray(listed?.tree)) throw unanswered(malformed());
+  if (listed.truncated === true) throw tooBig();
+  const blobs = (listed.tree as { path?: unknown; type?: unknown }[])
+    .filter((e) => e?.type === "blob" && typeof e.path === "string")
     .map((e) => e.path as string);
+  const files = new Set(blobs);
+  const pages = blobs.filter((p) => PAGE.test(p) && !p.split("/").some((s) => s.startsWith(".")));
   for (const path of paths) {
+    if (files.has(path)) throw new ManagementError(409, `${path} on ${branch} is a file, not a folder.`);
     if (pages.some((p) => within(p, path))) {
       throw new ManagementError(409, `${named(path, repo.fullName, true)} on ${branch} already has pages. Connecting to a folder that has pages comes with importing.`);
     }
