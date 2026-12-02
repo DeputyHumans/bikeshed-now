@@ -32,6 +32,10 @@ test("a break with nothing after it in its block writes nothing", () => {
   assert.equal(settles("<blockquote><p>q<br></p></blockquote>"), "> q\n");
   assert.equal(settles("<p>a</p><p><br></p><p>b</p>"), "a\n\nb\n");
   assert.equal(settles("<p><em>a<br></em> </p>"), "*a*\n");
+  // A nested block ends the line too.
+  assert.equal(settles("<ul><li>a<br><ul><li>b</li></ul></li></ul>"), "- a\n  - b\n");
+  assert.equal(settles("<blockquote><p>a</p><br><p>b</p></blockquote>"), "> a\n>\n> b\n");
+  assert.doesNotMatch(settles("<ol><li>a<br><p>b</p></li></ol>"), /\\/);
 });
 
 test("an empty line left by Enter adds nothing to a saved file", () => {

@@ -1,6 +1,6 @@
 --- a/functions/src/lib/markdown/serialize.ts
 +++ b/functions/src/lib/markdown/serialize.ts
-@@ -439,7 +439,8 @@ function createService(): TurndownService {
+@@ -445,7 +445,8 @@ function createService(): TurndownService {
   * match. The only `<!--` left in the rendered HTML is a real one.
   */
  function parkComments(html: string): string {

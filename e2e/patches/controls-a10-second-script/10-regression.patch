@@ -1,6 +1,6 @@
 --- a/functions/src/lib/markdown/serialize.ts
 +++ b/functions/src/lib/markdown/serialize.ts
-@@ -460,5 +460,5 @@
+@@ -466,5 +466,5 @@
        tag === undefined
          ? all
 -        : `<${tag}${attrs}>bshd-raw(${Buffer.from(text, "utf8").toString("base64")})</${tag}>`,

@@ -172,10 +172,16 @@ function shows(node: MinimalNode): boolean {
   return Array.from(node.childNodes ?? []).some(shows);
 }
 
-/** Whether anything shows after `node` before the end of `block`. */
+/** Elements that start a block of their own in Markdown, so the line before them ends there. */
+const LINE_ENDERS = new Set([...BREAK_BLOCKS, "ul", "ol", "dl", "table", "hr"]);
+
+/** Whether anything shows after `node` on its line: before the end of `block`, or a nested block such as a list. */
 function contentAfter(node: MinimalNode, block: MinimalNode | null): boolean {
   for (let n: MinimalNode | null = node; n && n !== block; n = n.parentNode ?? null) {
-    for (let s = n.nextSibling ?? null; s; s = s.nextSibling ?? null) if (shows(s)) return true;
+    for (let s = n.nextSibling ?? null; s; s = s.nextSibling ?? null) {
+      if (s.nodeType === 1 && LINE_ENDERS.has(tagOf(s))) return false;
+      if (shows(s)) return true;
+    }
   }
   return false;
 }
