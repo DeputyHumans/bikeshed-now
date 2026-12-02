@@ -317,7 +317,7 @@ interface Pass {
   db: Firestore;
   connId: string;
   holder: string;
-  /** This attempt's own id: a retry keeps its holder, so a continuation it writes needs this to be a kick of its own. */
+  /** This attempt's own id, in the lease beside the holder: a retry keeps its holder, so only this tells two attempts apart, and names each one's continuation. */
   run: string;
   now: () => number;
   deadline: number;
@@ -461,16 +461,39 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
 
 // --- The lease and the pass ------------------------------------------------------
 
+/** Is this lease this attempt's own: the same holder and the same run. */
+const ours = (p: Pass, lease: unknown): boolean => {
+  const l = lease as { holder?: unknown; run?: unknown } | null | undefined;
+  return !!l && l.holder === p.holder && l.run === p.run;
+};
+const leaseOf = (p: Pass) => ({ holder: p.holder, run: p.run, until: Timestamp.fromMillis(p.now() + p.leaseMs) });
+
+/**
+ * Another attempt for the same event holds the lease: a second delivery of the
+ * event, or an instance that timed out still running beside its retry. Thrown,
+ * so the platform delivers again with backoff, and the retry takes the lease
+ * once it is let go or has expired; the lease outlasts the trigger's timeout,
+ * so a killed instance can never hold it longer.
+ */
+export class LeaseHeldElsewhere extends Error {
+  constructor() {
+    super("another attempt for this event holds the connection's lease");
+    this.name = "LeaseHeldElsewhere";
+  }
+}
+
 const untilOf = (lease: unknown): number => {
   const until = (lease as { until?: { toMillis?: () => number } } | null | undefined)?.until;
   return typeof until?.toMillis === "function" ? until.toMillis() : 0;
 };
 
 /**
- * Take the lease when it is free, expired, or already this holder's, which is
- * a retry of the same event taking back what a crash left; while another pass
- * holds it, leave `dirty` for that pass to loop on. Taking it clears `dirty`:
- * this pass is that loop.
+ * The lease is `{ holder, run, until }`: the holder is the event's id, the run
+ * this attempt's own. Free or expired, it is taken, and taking it clears
+ * `dirty`: this pass is the loop a kick asked for. Live and this run's, it is
+ * held already. Live and the same holder's in another run, it is another
+ * attempt for this event, still running: `LeaseHeldElsewhere` is thrown, for a
+ * retry. Live and another holder's, `dirty` is left for that pass to loop on.
  */
 async function takeLease(p: Pass): Promise<"taken" | "busy" | "gone"> {
   const ref = connectionRef(p.db, p.connId);
@@ -478,12 +501,13 @@ async function takeLease(p: Pass): Promise<"taken" | "busy" | "gone"> {
     const snap = await tx.get(ref);
     if (!snap.exists) return "gone";
     const data = snap.data() ?? {};
-    const lease = data.lease as { holder?: unknown } | undefined;
-    if (lease && lease.holder !== p.holder && untilOf(lease) > p.now()) {
+    const lease = data.lease as { holder?: unknown; run?: unknown } | undefined;
+    if (lease && untilOf(lease) > p.now() && !ours(p, lease)) {
+      if (lease.holder === p.holder) throw new LeaseHeldElsewhere();
       if (data.dirty !== true) tx.update(ref, { dirty: true });
       return "busy";
     }
-    tx.update(ref, { lease: { holder: p.holder, until: Timestamp.fromMillis(p.now() + p.leaseMs) }, dirty: DELETE });
+    tx.update(ref, { lease: leaseOf(p), dirty: DELETE });
     return "taken";
   });
 }
@@ -500,9 +524,9 @@ async function loopOrRelease(p: Pass): Promise<"again" | "released"> {
     const snap = await tx.get(ref);
     if (!snap.exists) return "released";
     const data = snap.data() ?? {};
-    if ((data.lease as { holder?: unknown } | undefined)?.holder !== p.holder) return "released";
+    if (!ours(p, data.lease)) return "released";
     if (data.dirty) {
-      tx.update(ref, { dirty: DELETE, lease: { holder: p.holder, until: Timestamp.fromMillis(p.now() + p.leaseMs) } });
+      tx.update(ref, { dirty: DELETE, lease: leaseOf(p) });
       return "again";
     }
     tx.update(ref, { lease: DELETE });
@@ -521,7 +545,7 @@ async function handOver(p: Pass, loops: number): Promise<void> {
       conn: p.connId, source: "continue", ref: String(data.repoId ?? ""), type: "continue", at: Timestamp.now(),
     });
     tx.create(next.ref, next.data);
-    if ((data.lease as { holder?: unknown } | undefined)?.holder === p.holder) tx.update(ref, { lease: DELETE });
+    if (ours(p, data.lease)) tx.update(ref, { lease: DELETE });
   });
 }
 
@@ -530,7 +554,7 @@ async function release(p: Pass): Promise<void> {
   const ref = connectionRef(p.db, p.connId);
   await p.db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (snap.exists && (snap.data()?.lease as { holder?: unknown } | undefined)?.holder === p.holder) tx.update(ref, { lease: DELETE });
+    if (snap.exists && ours(p, snap.data()?.lease)) tx.update(ref, { lease: DELETE });
   });
 }
 
@@ -558,7 +582,7 @@ export interface PassDeps {
   /** How long after it starts a pass stops starting work; 480 s unless a test says otherwise. */
   deadlineMs?: number;
   leaseMs?: number;
-  /** Who holds the lease: the trigger gives the event's id, so its retry takes back what a crash left held. Random otherwise. */
+  /** Who holds the lease: the trigger gives the event's id, so a retry finds what an earlier attempt left. Random otherwise. */
   holder?: string;
 }
 

@@ -401,10 +401,15 @@ export const githubFolderWrites = onDocumentWritten(
  * One pass of the reconciler for each kick (lib/github/reconcile.ts), which
  * holds the connection's lease, so one branch has one pass at a time and a
  * kick that finds it held leaves `dirty` for the holder to loop on. The lease
- * is held under the event's id, which a retry keeps: a pass that died without
- * letting go, at the timeout or out of memory, is retried, and the retry takes
- * back its own lease instead of finding it held and waiting ten minutes for a
- * kick that may never come.
+ * is `{ holder, run, until }`: the holder is the event's id, which a retry
+ * keeps, and the run is each attempt's own. A pass that died without letting
+ * go, at the timeout or out of memory, is retried. While its lease is live,
+ * the retry finds the same holder in another run, and throws, so the platform
+ * delivers again with backoff; once the lease expires, ten minutes being
+ * longer than the 540-second timeout, the retry takes it. A second delivery of
+ * the event, or a timed-out instance still running beside its retry, is
+ * refused the same way, so the lease stays with one pass. Only the attempt
+ * whose holder and run it names lets it go or hands it over.
  *
  * `retry: true`: a transient failure, GitHub's or Firestore's, is thrown, and
  * the retried pass carries on, since every step writes only what changes; a

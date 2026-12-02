@@ -753,19 +753,52 @@ test("githubReconcile runs a pass for the kick that made it", async () => {
   finished(w, "handbook");
 });
 
-test("a retry of the same event takes back the lease its crashed attempt left held; another event still finds it held", async () => {
-  const w = world({ conn: { lease: { holder: "e1", until: Timestamp.fromMillis(Date.now() + 5 * 60_000) } } });
+/** The connect kick, delivered to githubReconcile under a given event id. */
+async function deliverer(w) {
   await kicks.kick(w.db, "connect-state", { conn: C, source: "connect", ref: "101", type: "connect", at: Timestamp.now() });
   const [path] = w.kickPaths();
-  const deliver = (id) => w.run(() => http.githubReconcile.run({ id, params: { id: path.split("/")[1] }, data: { data: () => w.store.get(path) } }));
-  await deliver("e2");
-  assert.equal(w.conn().dirty, true, "another event leaves dirty");
-  unmarkedBeneath(w, "handbook");
+  return (id) => w.run(() => http.githubReconcile.run({ id, params: { id: path.split("/")[1] }, data: { data: () => w.store.get(path) } }));
+}
+
+test("a retry of an event takes the lease once its crashed attempt's lease has expired", async () => {
+  const w = world({ conn: { lease: { holder: "e1", run: "old", until: Timestamp.fromMillis(Date.now() - 1) } } });
+  const deliver = await deliverer(w);
   await deliver("e1");
   markedTree(w, "handbook");
   finished(w, "handbook");
   assert.equal(w.conn().lease, undefined);
   assert.equal(w.conn().dirty, undefined);
+});
+
+test("a second attempt for the same event, while the first's lease is live, throws for a retry and touches nothing", async () => {
+  const w = world({ conn: { lease: { holder: "e1", run: "other", until: Timestamp.fromMillis(Date.now() + 5 * 60_000) } } });
+  const deliver = await deliverer(w);
+  const lease = JSON.stringify(w.conn().lease);
+  const before = w.state();
+  await assert.rejects(deliver("e1"), (e) => e.name === "LeaseHeldElsewhere");
+  assert.equal(JSON.stringify(w.conn().lease), lease, "the lease is untouched");
+  assert.equal(w.state(), before, "nothing is marked or written");
+  assert.equal(w.gh.requests.length, 0);
+});
+
+test("a live lease of another event's sets dirty and returns", async () => {
+  const w = world({ conn: { lease: { holder: "e1", run: "other", until: Timestamp.fromMillis(Date.now() + 5 * 60_000) } } });
+  const deliver = await deliverer(w);
+  await deliver("e2");
+  assert.equal(w.conn().dirty, true);
+  assert.equal(w.conn().lease.holder, "e1");
+  unmarkedBeneath(w, "handbook");
+});
+
+test("a retry whose earlier attempt already handed over hands over again, under a continuation of its own", async () => {
+  const w = world();
+  // The first attempt for event e1 runs out of time and hands over, then dies before it can return: the platform delivers e1 again.
+  assert.equal((await w.pass({ holder: "e1", deadlineMs: 0 })).outcome, "continued");
+  assert.equal(w.kickPaths().length, 1);
+  assert.equal((await w.pass({ holder: "e1", deadlineMs: 0 })).outcome, "continued", "the retry's continuation does not collide with the first's");
+  assert.equal(w.kickPaths().length, 2);
+  for (const k of w.kickPaths().map((p) => w.store.get(p))) assert.equal(k.source, "continue");
+  assert.equal(w.conn().lease, undefined);
 });
 
 for (const [label, gone] of [
