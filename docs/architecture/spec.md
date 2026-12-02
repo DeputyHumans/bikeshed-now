@@ -354,8 +354,8 @@ public/{docId}                                 PublicDoc        (projection, pub
 purgeCodes/{uid}                               PurgeCode        (server-only, §4 "Deleted forever")
 accountMoves/{jobId}                           AccountMove      (server-written; its own account may read, §14)
 verifications/{uid}                            Verification     (server-only, §14)
-githubConnections/{repoId~branch}              GithubConnection (server-only, §27; with mappings/{folderId} and items/{key} beneath)
-githubPaths/{repoId~branch~path}               GithubPath       (server-only, §27)
+githubConnections/{connId}                     GithubConnection (server-only, §27; with mappings/{folderId} and items/{key} beneath)
+githubPaths/{pathId}                           GithubPath       (server-only, §27)
 githubKicks/{id}                               GithubKick       (server-only, expires after a day, §27)
 githubLinks/{state}                            GithubLink       (server-only, expires, §27)
 ```
@@ -387,7 +387,7 @@ A saved cursor, `users/{uid}/cursors/{tokenId}~{docId}`, is `{ cursor, docId, to
 
 **`verifications/{uid}`** is `{ hash, email, expiresAt, attempts, sentAt, reservationId, attemptIds? }`: the one code an account has asked for to prove an address (§14). It is server-only, its own account included, because `hash` is `sha256(uid:code)` and a six-digit code's hash is the code to whoever reads it. It was kept on `users/{uid}` as `verification` until 0.29.1, where its account could read it; that field is no longer read, stays unwritable by clients, and is cleared when a verification completes or an account moves.
 
-**`sync`** is `{ root, conn, isRoot? }` on a folder or a document that lies inside a tree synced with GitHub, and is absent on everything else (§27). It is derived and written only by the server, as `members` is: no client writes a document or folder record. Later work adds status fields beside `root` and `conn`; none is written yet. The four collections above are server-only too, and the rules refuse every client read and write of them, however deep.
+**`sync`** is `{ root, conn, isRoot? }` on a folder or a document that lies inside a tree synced with GitHub, and is absent on everything else (§27). `conn` is the connection's id, an opaque hash, so whoever reads the item learns that it syncs and never reads the repository's id or the branch from it. It is derived and written only by the server, as `members` is: no client writes a document or folder record. Later work adds status fields beside `root` and `conn`; none is written yet. The four collections above are server-only too, and the rules refuse every client read and write of them, however deep.
 
 **`linkGrants/{uid}`** is `{ uid, token, grantedAt }`: this account presented an unlisted document's key, and `token` is the one it presented. It counts only while that is still `linkToken`, so rotating the link revokes every grant without touching one. Written only by `POST /unlock`; no client reads or writes it (§17).
 
@@ -714,7 +714,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/{prolog,draftcontent,sizedcache}.ts
-  lib/github/{flag,kicks,marker}.ts
+  lib/github/{flag,ids,kicks,marker}.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{reading,source,budget,worker,stored,render,frontmatter,serialize,splice,slug,theme}.ts
   lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,effects,graphics,specimen,facets,compile,preview,preview-scenes,previews,sourcefile,bundle,apply,restyle}.ts
@@ -2353,16 +2353,18 @@ The deployment's own binding is configuration, never committed: `BIKESHED_GITHUB
 
 All four collections are server-only: the rules refuse every client read and write of each, and of everything beneath `githubConnections`, and `rules-tests` pin it. Nothing writes `githubConnections`, `githubPaths` or `githubLinks` yet.
 
-- **`githubConnections/{repoId~branch}`** is one repository and branch, with `mappings/{folderId}` (one per synced folder, belonging to that folder's owner) and `items/{key}` (per-item state) beneath it.
-- **`githubPaths/{repoId~branch~path}`** is the claim, created only if absent, that keeps two mappings off one repository path.
-- **`githubKicks/{eventId~conn}`** is `{ conn, source, ref, type, at, expireAt }`: a request that `conn` be reconciled. `source` is `doc` or `folder`, `ref` the document or folder that changed, `type` the event's type or `folder.write`. It holds no payload and no content. It is made with `create()`, so a redelivered event finds it there and writes nothing.
+The first three are keyed by a hash, because a branch (`release/1.0`) or a repository path (`docs/handbook`) may hold a slash, which no document id can. Each id is the hex SHA-256 of its parts joined by a line break, made by `lib/github/ids.ts`, and each record keeps those parts as fields (`repoId`, `branch`, `path`, `conn`), so a query or the nesting check reads fields and never takes an id apart.
+
+- **`githubConnections/{connId}`** is one repository and branch, `connId` the hash of the repository's numeric id and the branch, with `mappings/{folderId}` (one per synced folder, belonging to that folder's owner) and `items/{key}` (per-item state) beneath it. The same id is every marker's `conn`.
+- **`githubPaths/{pathId}`** is the claim, created only if absent, that keeps two mappings off one repository path, `pathId` the hash of the repository id, the branch and the path.
+- **`githubKicks/{kickId}`** is `{ conn, source, ref, type, at, expireAt }`, `kickId` the hash of the event's id and `conn`: a request that `conn` be reconciled. `source` is `doc` or `folder`, `ref` the document or folder that changed, `type` the event's type or `folder.write`. It holds no payload and no content. It is made with `create()`, so a redelivered event finds it there and writes nothing.
 - **`githubLinks/{state}`** is a connect flow in progress, keyed by its OAuth state, with an `expireAt`.
 
 `firestore.indexes.json` turns on TTL deletion on `expireAt` for `githubKicks` and `githubLinks`, and keeps that field out of every index; a kick therefore lasts about a day. It also holds a `folders` index on `ancestors` and `sync.isRoot`, which the nesting refusal below queries.
 
 ### The marker
 
-`sync: { root, conn, isRoot? }` on a folder's or a document's own record says it lies inside a tree mapped to a repository: `root` is the mapped folder's id, `conn` is the connection's. Only the mapped folder carries `isRoot: true`, and `root` is then its own id. Every other item copies `root` and `conn` from its parent and never the parent's status fields; an item outside every tree has no `sync` field at all. Later work adds status fields (`state`, `at`, `reason`, `pr`, `path`) beside `root` and `conn`; none is written yet.
+`sync: { root, conn, isRoot? }` on a folder's or a document's own record says it lies inside a tree mapped to a repository: `root` is the mapped folder's id, `conn` is the connection's id. That id is a hash (above), so a member of the item reads only an opaque `conn`: the repository's id and the branch are not readable from it. Only the mapped folder carries `isRoot: true`, and `root` is then its own id. Every other item copies `root` and `conn` from its parent and never the parent's status fields; an item outside every tree has no `sync` field at all. Later work adds status fields (`state`, `at`, `reason`, `pr`, `path`) beside `root` and `conn`; none is written yet.
 
 It is derived where membership is derived (§13), from the parent record that transaction already reads, so no path pays a read for it:
 
@@ -2386,7 +2388,7 @@ There is no queue and no scheduler (the overview, "What this is not"). Two Fires
 - **`githubDocEvents`** is `onDocumentCreated` on `docs/{docId}/events/{eventId}`, retried on failure. It acts only on `version.published`, `version.withdrawn`, `doc.moved`, `doc.trashed` and `doc.restored`, and never on an event whose actor's channel is `github`, so a change GitHub made is not news. It reads the document once; a document carrying a marker makes a kick for its `conn`. A `doc.moved` also reads the folder the document left, named in the event's `from`, and kicks that tree's connection too. A `version.published` of `v1` for a document with no marker reads its folder, and when the folder is marked, writes the marker on the document with a merge that leaves `updatedAt` alone, and kicks.
 - **`githubFolderWrites`** is `onDocumentWritten` on `folders/{folderId}`, retried on failure, and makes no read: the event holds both sides. It acts when either side carries a marker and the folder's `name`, `parentId`, `trashed` or `reach` differs, or its marker does, and kicks the connection of each side.
 
-A kick is created under the event's id and the connection's, so a retry, which the lost-kick case needs, writes nothing twice. Nothing reads a kick yet.
+A kick is created under the hash of the event's id and the connection's, so a retry, which the lost-kick case needs, writes nothing twice. Nothing reads a kick yet.
 
 ### Not yet specified
 

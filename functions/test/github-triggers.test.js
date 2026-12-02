@@ -6,14 +6,17 @@ const assert = require("node:assert/strict");
 const { Timestamp } = require("firebase-admin/firestore");
 const { fakeFirestore, withFakeAdmin } = require("./fakes.js");
 const { countOps } = require("./opcount.js");
+const { connectionId, kickId } = require("../lib/lib/github/ids.js");
 const triggers = require("../lib/index.js");
 
 const saved = process.env.BIKESHED_GITHUB_SYNC;
 beforeEach(() => { process.env.BIKESHED_GITHUB_SYNC = "everyone"; });
 afterEach(() => { if (saved === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = saved; });
 
-const C1 = { root: "f1", conn: "c1" };
-const C2 = { root: "f2", conn: "c2" };
+const C1 = { root: "f1", conn: connectionId(101, "main") };
+const C2 = { root: "f2", conn: connectionId(202, "main") };
+/** Where a kick for one event and connection lands. */
+const at = (eventId, marker) => `githubKicks/${kickId(eventId, marker.conn)}`;
 
 function world(extra = {}) {
   const { db, store } = fakeFirestore({
@@ -61,9 +64,9 @@ for (const [name, e] of [
 test("a version.published event for a marked document writes one kick, one read", async () => {
   const w = world();
   await w.docEvent("marked", ev("version.published"), "ev9");
-  assert.deepEqual(w.kicks().map(([p]) => p), ["githubKicks/ev9~c1"]);
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("ev9", C1)]);
   const [[, k]] = w.kicks();
-  assert.equal(k.conn, "c1"); assert.equal(k.source, "doc"); assert.equal(k.ref, "marked"); assert.equal(k.type, "version.published");
+  assert.equal(k.conn, C1.conn); assert.equal(k.source, "doc"); assert.equal(k.ref, "marked"); assert.equal(k.type, "version.published");
   assert.ok(k.expireAt instanceof Timestamp);
   assert.ok(Math.abs(k.expireAt.toMillis() - Date.now() - 86400000) < 60000);
   assert.deepEqual(Object.keys(k).sort(), ["at", "conn", "expireAt", "ref", "source", "type"]);
@@ -73,24 +76,35 @@ test("a version.published event for a marked document writes one kick, one read"
 test("the same event delivered twice leaves one kick, and keeps the first time", async () => {
   const w = world();
   await w.docEvent("marked", ev("doc.trashed"), "ev9");
-  const first = w.store.get("githubKicks/ev9~c1").at.toMillis();
+  const first = w.store.get(at("ev9", C1)).at.toMillis();
   await new Promise((r) => setTimeout(r, 15));
   await w.docEvent("marked", ev("doc.trashed"), "ev9");
   assert.equal(w.kicks().length, 1);
-  assert.equal(w.store.get("githubKicks/ev9~c1").at.toMillis(), first);
+  assert.equal(w.store.get(at("ev9", C1)).at.toMillis(), first);
+});
+
+test("a kick for a connection on a slashed branch lands under one valid id", async () => {
+  // `release/1.0` cannot be part of a document id: joined into one, it would name a path two levels down, or none.
+  const marker = { root: "rel", conn: connectionId(303, "release/1.0") };
+  const w = world({ "docs/slashed": { folderId: "rel", sync: marker } });
+  await w.docEvent("slashed", ev("version.published"), "ev7");
+  const [[path, k]] = w.kicks();
+  assert.match(path, /^githubKicks\/[0-9a-f]{64}$/, `${path} is not one document directly under githubKicks`);
+  assert.equal(path, at("ev7", marker));
+  assert.equal(k.conn, marker.conn);
 });
 
 test("a move from tree c1 to tree c2 kicks both, with two reads", async () => {
   const w = world();
   await w.docEvent("tomove", ev("doc.moved", { data: { from: "f1", to: "f2" } }), "mv");
-  assert.deepEqual(w.kicks().map(([p]) => p).sort(), ["githubKicks/mv~c1", "githubKicks/mv~c2"]);
+  assert.deepEqual(w.kicks().map(([p]) => p).sort(), [at("mv", C1), at("mv", C2)].sort());
   assert.equal(w.ops.counts().reads, 2);
 });
 
 test("a move from c1 to an unmarked folder, and one from the root, kick only what is marked", async () => {
   const w = world({ "docs/out": { folderId: "plain" } });
   await w.docEvent("out", ev("doc.moved", { data: { from: "f1", to: "plain" } }), "mv");
-  assert.deepEqual(w.kicks().map(([p]) => p), ["githubKicks/mv~c1"]);
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("mv", C1)]);
   const x = world({ "docs/out": { folderId: "plain" } });
   await x.docEvent("out", ev("doc.moved", { data: { from: null, to: "plain" } }), "mv");
   assert.equal(x.kicks().length, 0);
@@ -102,9 +116,9 @@ test("a first version of an unmarked document in a marked folder gets the marker
   await w.docEvent("fresh", ev("version.published", { version: "v1" }), "ev1");
   assert.deepEqual(w.store.get("docs/fresh").sync, C1);
   assert.equal(w.store.get("docs/fresh").updatedAt, "keep");
-  assert.deepEqual(w.kicks().map(([p]) => p), ["githubKicks/ev1~c1"]);
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("ev1", C1)]);
   assert.equal(w.ops.counts().reads, 2);
-  assert.deepEqual(w.ops.writtenPaths().sort(), ["docs/fresh", "githubKicks/ev1~c1"]);
+  assert.deepEqual(w.ops.writtenPaths().sort(), ["docs/fresh", at("ev1", C1)].sort());
 });
 
 test("a later version of an unmarked document in a marked folder makes one read and no repair", async () => {
@@ -127,7 +141,7 @@ test("an unmarked document in an unmarked folder is read twice and left alone", 
 test("renaming a folder inside a tree kicks its connection, with no read", async () => {
   const w = world();
   await w.folderWrite("sub", { name: "A", parentId: "f1", sync: C1 }, { name: "B", parentId: "f1", sync: C1 }, "fw");
-  assert.deepEqual(w.kicks().map(([p]) => p), ["githubKicks/fw~c1"]);
+  assert.deepEqual(w.kicks().map(([p]) => p), [at("fw", C1)]);
   assert.equal(w.kicks()[0][1].source, "folder");
   assert.equal(w.ops.counts().reads, 0);
 });
@@ -135,7 +149,7 @@ test("renaming a folder inside a tree kicks its connection, with no read", async
 test("a folder that leaves one tree for another kicks both", async () => {
   const w = world();
   await w.folderWrite("sub", { name: "A", parentId: "f1", sync: C1 }, { name: "A", parentId: "f2", sync: C2 }, "fw");
-  assert.deepEqual(w.kicks().map(([p]) => p).sort(), ["githubKicks/fw~c1", "githubKicks/fw~c2"]);
+  assert.deepEqual(w.kicks().map(([p]) => p).sort(), [at("fw", C1), at("fw", C2)].sort());
 });
 
 test("a write to an unmarked folder makes zero reads and zero writes", async () => {
@@ -155,5 +169,5 @@ test("trashing a marked folder, or marking one, kicks", async () => {
   const w = world();
   await w.folderWrite("sub", { name: "A", sync: C1 }, { name: "A", sync: C1, trashed: true }, "a");
   await w.folderWrite("sub", { name: "A" }, { name: "A", sync: C1 }, "b");
-  assert.deepEqual(w.kicks().map(([p]) => p).sort(), ["githubKicks/a~c1", "githubKicks/b~c1"]);
+  assert.deepEqual(w.kicks().map(([p]) => p).sort(), [at("a", C1), at("b", C1)].sort());
 });

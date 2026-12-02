@@ -322,7 +322,7 @@ curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:5050/github
 3. `POST` with the superadmin's token answers 400 `unknown op`; with the other account's, a bare 404.
 4. With the flag on, move a document between two folders in the Firestore emulator UI (4040): no `githubKicks` record appears, because neither folder is in a synced tree, and nothing outside one reads or writes a `sync` field.
 
-A marker can be seen only by writing one in the emulator UI on a folder's record (`sync: { root: <its id>, conn: "r1~main", isRoot: true }`): its children, moved in or created there, take `root` and `conn`, and a `githubKicks` record named `{eventId}~r1~main` appears for each change, to be deleted by the TTL on a deployment (the emulator does not run it). Connecting and the rest are documented here as they are built.
+A marker can be seen only by writing one in the emulator UI on a folder's record (`sync: { root: <its id>, conn: "c1", isRoot: true }`; a real `conn` is a 64-character hash, and any text stands in for one here): its children, moved in or created there, take `root` and `conn`, and a `githubKicks` record whose `conn` is `c1` appears for each change, its id a hash of the event and the connection, to be deleted by the TTL on a deployment (the emulator does not run it). Connecting and the rest are documented here as they are built.
 
 ## Automated: `npm run test:e2e`
 

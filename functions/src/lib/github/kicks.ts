@@ -3,6 +3,7 @@
 
 import type { Firestore } from "firebase-admin/firestore";
 import { Timestamp } from "firebase-admin/firestore";
+import { kickId } from "./ids";
 
 /** A kick expires, by the TTL policy on `githubKicks.expireAt`, a day after it is made. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,9 +17,6 @@ export type Kick = {
   type: string;
   at: Timestamp;
 };
-
-/** One kick per event and connection, so a redelivery names the same record. */
-export const kickId = (eventId: string, conn: string): string => `${eventId}~${conn}`;
 
 /**
  * Ask the reconciler to look at `conn`. `create()` makes it idempotent: a

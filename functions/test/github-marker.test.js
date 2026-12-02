@@ -18,6 +18,7 @@ const { syncPublicProjection } = require("../lib/lib/publicdoc.js");
 const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
 const http = require("../lib/index.js");
+const { connectionId } = require("../lib/lib/github/ids.js");
 
 /** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
 const markerLib = () => require("../lib/lib/github/marker.js");
@@ -41,10 +42,13 @@ const folder = (id, name, parentId = null, ancestors = [], extra = {}) =>
   own({ folderId: id, name, slug: name.toLowerCase(), parentId, ancestors, depth: ancestors.length, reach: {}, ...extra });
 const doc = (id, folderId = null, extra = {}) => own({ docId: id, title: id, slug: id, currentVersion: "v1", folderId, visibility: "private", ...extra });
 
-const R_ROOT = { root: "R", conn: "c1", isRoot: true };
-const IN_R = { root: "R", conn: "c1" };
-const S_ROOT = { root: "S", conn: "c2", isRoot: true };
-const IN_S = { root: "S", conn: "c2" };
+const C1 = connectionId(101, "main");
+const C2 = connectionId(202, "main");
+const C9 = connectionId(909, "release/2.0");
+const R_ROOT = { root: "R", conn: C1, isRoot: true };
+const IN_R = { root: "R", conn: C1 };
+const S_ROOT = { root: "S", conn: C2, isRoot: true };
+const IN_S = { root: "S", conn: C2 };
 
 /**
  * R ("Policies") is a mapping root on connection c1, holding folder C and
@@ -115,7 +119,7 @@ test("markerOf reads a marker only when root and conn are both non-empty strings
   assert.deepEqual(markerOf({ sync: R_ROOT }), R_ROOT);
   assert.deepEqual(markerOf({ sync: { ...IN_R, state: "synced", at: STAMP } }), IN_R, "status fields are not the marker");
   assert.deepEqual(markerOf({ sync: { ...IN_R, isRoot: "yes" } }), IN_R, "isRoot counts only as true");
-  for (const none of [null, undefined, "R", {}, { sync: null }, { sync: "R" }, { sync: { root: "", conn: "c1" } }, { sync: { root: "R" } }, { sync: { root: "R", conn: 7 } }]) {
+  for (const none of [null, undefined, "R", {}, { sync: null }, { sync: "R" }, { sync: { root: "", conn: C1 } }, { sync: { root: "R" } }, { sync: { root: "R", conn: 7 } }]) {
     assert.equal(markerOf(none), null, JSON.stringify(none));
   }
 });
@@ -132,13 +136,13 @@ test("inheritedMarker keeps a root's own, copies only root and conn into a child
   const deleted = (v) => v instanceof FieldValue && v.isEqual(DELETE);
   // Moved to another connection: its status there is not its status here, so each status key is deleted through the merge,
   // and so is an isRoot that does not name it.
-  const moved = inheritedMarker("x", { sync: IN_S }, { sync: { root: "R", conn: "c1", state: "synced", at: STAMP, isRoot: true } });
+  const moved = inheritedMarker("x", { sync: IN_S }, { sync: { root: "R", conn: C1, state: "synced", at: STAMP, isRoot: true } });
   assert.deepEqual(Object.keys(moved.sync).sort(), ["at", "conn", "isRoot", "root", "state"]);
-  assert.deepEqual([moved.sync.root, moved.sync.conn], ["S", "c2"]);
+  assert.deepEqual([moved.sync.root, moved.sync.conn], ["S", C2]);
   assert.ok(deleted(moved.sync.state) && deleted(moved.sync.at) && deleted(moved.sync.isRoot), "status and a stale isRoot are deleted");
   // Within one connection, even under another of its mappings, its own status fields stay; a stale isRoot still goes.
-  const within = inheritedMarker("x", { sync: { root: "H", conn: "c1" } }, { sync: { root: "R", conn: "c1", state: "synced", at: STAMP, isRoot: true } });
-  assert.deepEqual([within.sync.root, within.sync.conn, within.sync.state, within.sync.at], ["H", "c1", "synced", STAMP]);
+  const within = inheritedMarker("x", { sync: { root: "H", conn: C1 } }, { sync: { root: "R", conn: C1, state: "synced", at: STAMP, isRoot: true } });
+  assert.deepEqual([within.sync.root, within.sync.conn, within.sync.state, within.sync.at], ["H", C1, "synced", STAMP]);
   assert.ok(deleted(within.sync.isRoot));
   assert.deepEqual(inheritedMarker("x", { sync: IN_R }, { sync: { ...IN_R, state: "synced" } }), { sync: { ...IN_R, state: "synced" } });
   // Outside every tree, a marker it had is deleted.
@@ -149,7 +153,7 @@ test("inheritedMarker keeps a root's own, copies only root and conn into a child
   assert.deepEqual(inheritedMarker("x", null, null), {});
   assert.deepEqual(inheritedMarker("x", undefined, undefined), {});
   assert.deepEqual(inheritedMarker("x", { name: "Plain" }, { title: "x" }), {});
-  assert.deepEqual(inheritedMarker("x", { sync: { root: "", conn: "c1" } }, { title: "x" }), {});
+  assert.deepEqual(inheritedMarker("x", { sync: { root: "", conn: C1 } }, { title: "x" }), {});
 });
 
 // --- Moves -------------------------------------------------------------------
@@ -414,11 +418,11 @@ test("setTreeMarkers marks an existing tree and clearTreeMarkers clears it, writ
   const tree = ["folders/P", "folders/P1", "docs/p", "docs/p1"];
   const others = snapshot(new Map([...w.store].filter(([path]) => !tree.includes(path))));
 
-  assert.deepEqual(await setTreeMarkers(w.db, "P", "c9"), { folders: 2, documents: 2 });
-  assert.deepEqual(w.mark("folders/P"), { root: "P", conn: "c9", isRoot: true });
-  for (const path of tree.slice(1)) assert.deepEqual(w.mark(path), { root: "P", conn: "c9" }, path);
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 2, documents: 2 });
+  assert.deepEqual(w.mark("folders/P"), { root: "P", conn: C9, isRoot: true });
+  for (const path of tree.slice(1)) assert.deepEqual(w.mark(path), { root: "P", conn: C9 }, path);
   for (const path of tree) assert.ok(w.store.get(path).updatedAt.isEqual(STAMP), `${path} reads as updated`);
-  assert.deepEqual(await setTreeMarkers(w.db, "P", "c9"), { folders: 0, documents: 0 }, "a second run writes nothing");
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 0, documents: 0 }, "a second run writes nothing");
 
   assert.deepEqual(await clearTreeMarkers(w.db, "P"), { folders: 2, documents: 2 });
   for (const path of tree) assert.equal(w.mark(path), "absent", path);

@@ -3,6 +3,7 @@
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1148,13 +1149,17 @@ describe("firestore rules", () => {
   // syncs with, who mapped it, the state of each item, the claims that keep
   // mappings apart and the short-lived kicks and connect states. Only the
   // server reads or writes any of them; the catch-all refuses them too, and
-  // each block says why.
+  // each block says why. Their ids are made as lib/github/ids.ts makes them:
+  // the SHA-256 of the parts, one to a line, since a branch or a path may hold
+  // a slash. The functions are not built for this suite, so it hashes here.
+  const githubId = (...parts) => createHash("sha256").update(parts.join("\n"), "utf8").digest("hex");
+  const CONN = githubId("123", "release/1.0");
   for (const [what, path] of [
-    ["a GitHub connection", "githubConnections/123~main"],
-    ["a connection's mapping", "githubConnections/123~main/mappings/f1"],
-    ["a connection's record of a synced item", "githubConnections/123~main/items/d~public-doc"],
-    ["a claim on a repository path", "githubPaths/123~main~docs"],
-    ["a kick waiting for the reconciler", "githubKicks/e1~123~main"],
+    ["a GitHub connection", `githubConnections/${CONN}`],
+    ["a connection's mapping", `githubConnections/${CONN}/mappings/f1`],
+    ["a connection's record of a synced item", `githubConnections/${CONN}/items/d~public-doc`],
+    ["a claim on a repository path", `githubPaths/${githubId("123", "release/1.0", "docs/handbook")}`],
+    ["a kick waiting for the reconciler", `githubKicks/${githubId("e1", CONN)}`],
     ["a connect flow's state", "githubLinks/state-1"],
   ]) {
     it(`no client reads, lists or writes ${what}, not even the owner of the folder it names`, async () => {
@@ -1176,20 +1181,20 @@ describe("firestore rules", () => {
   it("a member reads that a folder or a document syncs with GitHub, and no client can write the marker", async () => {
     // Filing is sharing (SPEC §13): whoever can read a synced item is told that
     // it syncs. Only the server writes `sync`, so nobody can forge it (SPEC §27).
-    const marker = { root: "synced", conn: "123~main", isRoot: true };
+    const marker = { root: "synced", conn: CONN, isRoot: true };
     await seed(env, async (db) => {
       await setDoc(doc(db, "folders/synced"), { folderId: "synced", ownerUid: OWNER.uid, ownerEmail: OWNER.email, members: [OWNER.email, VIEWER.email], editorMembers: [OWNER.email], sync: marker });
-      await setDoc(doc(db, "docs/synced-doc"), { docId: "synced-doc", ownerUid: OWNER.uid, ownerEmail: OWNER.email, members: [OWNER.email, VIEWER.email], editorMembers: [OWNER.email], folderId: "synced", sync: { root: "synced", conn: "123~main" } });
+      await setDoc(doc(db, "docs/synced-doc"), { docId: "synced-doc", ownerUid: OWNER.uid, ownerEmail: OWNER.email, members: [OWNER.email, VIEWER.email], editorMembers: [OWNER.email], folderId: "synced", sync: { root: "synced", conn: CONN } });
     });
     const viewer = verified(env, VIEWER).firestore();
     assert.deepEqual((await assertSucceeds(getDoc(doc(viewer, "folders/synced")))).data().sync, marker);
-    assert.deepEqual((await assertSucceeds(getDoc(doc(viewer, "docs/synced-doc")))).data().sync, { root: "synced", conn: "123~main" });
+    assert.deepEqual((await assertSucceeds(getDoc(doc(viewer, "docs/synced-doc")))).data().sync, { root: "synced", conn: CONN });
     for (const who of [OWNER, VIEWER, STRANGER]) {
       const db = verified(env, who).firestore();
       await assertFails(updateDoc(doc(db, "folders/synced"), { sync: deleteField() }));
-      await assertFails(updateDoc(doc(db, "folders/f1"), { sync: { root: "f1", conn: "123~main", isRoot: true } }));
+      await assertFails(updateDoc(doc(db, "folders/f1"), { sync: { root: "f1", conn: CONN, isRoot: true } }));
       await assertFails(updateDoc(doc(db, "docs/synced-doc"), { "sync.root": "elsewhere" }));
-      await assertFails(updateDoc(doc(db, "docs/private-doc"), { sync: { root: "synced", conn: "123~main" } }));
+      await assertFails(updateDoc(doc(db, "docs/private-doc"), { sync: { root: "synced", conn: CONN } }));
     }
     await assertFails(getDoc(doc(verified(env, STRANGER).firestore(), "folders/synced")));
   });
