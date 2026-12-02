@@ -118,6 +118,11 @@ test("takeLease takes a free or expired lease, holds its own, and tells another 
   const expired = world({ holder: "e2", run: "x", until: Timestamp.fromMillis(T - 1) });
   assert.equal(await takeLease(expired.p), "taken");
 
+  // Live and its own: held already, and taken again for a full term from now.
+  const own = world(live("e1", "mine"));
+  assert.equal(await takeLease(own.p), "taken");
+  assert.deepEqual([own.conn().lease.holder, own.conn().lease.run, own.conn().lease.until.toMillis()], ["e1", "mine", T + TERM], "extended");
+
   const busy = world(live("e2", "x"));
   assert.equal(await takeLease(busy.p), "busy");
   assert.equal(busy.conn().dirty, true);

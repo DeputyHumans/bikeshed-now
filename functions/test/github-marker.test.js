@@ -543,6 +543,34 @@ test("a folder its cursor names that has left the tree is neither settled nor wa
   assert.deepEqual(await setTreeMarkers(w.db, "P", C9, { cursor: "not json" }), { folders: 2, documents: 2, done: true });
 });
 
+test("a folder of more than 200 documents is read 200 at a time, never whole", async () => {
+  const { setTreeMarkers } = markerLib();
+  const many = { "folders/Q": folder("Q", "Archive") };
+  const ids = Array.from({ length: 450 }, (_, i) => `q${String(i).padStart(3, "0")}`);
+  for (const id of ids) many[`docs/${id}`] = { docId: id, folderId: "Q" };
+  const { db, store } = fakeFirestore(many);
+  // How many documents each query of the docs collection returned.
+  const pages = [];
+  const track = (q) => new Proxy(q, {
+    get(t, key) {
+      if (key === "get") return async () => { const r = await t.get(); pages.push(r.docs.length); return r; };
+      if (["where", "orderBy", "limit", "startAfter"].includes(key)) return (...a) => track(t[key](...a));
+      const v = Reflect.get(t, key);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const spy = new Proxy(db, {
+    get(t, key) {
+      if (key === "collection") return (name) => (name === "docs" ? track(t.collection(name)) : t.collection(name));
+      const v = Reflect.get(t, key);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  assert.deepEqual(await setTreeMarkers(spy, "Q", C9), { folders: 1, documents: 450, done: true });
+  assert.deepEqual(pages, [200, 200, 50], "three pages, and never the whole folder");
+  assert.deepEqual(ids.filter((id) => JSON.stringify(markOf(store.get(`docs/${id}`))) !== JSON.stringify({ root: "Q", conn: C9 })), [], "every page was settled");
+});
+
 test("isOtherRoot is a mapping root's marker naming another folder than the walk's root", () => {
   const { isOtherRoot } = markerLib();
   assert.equal(isOtherRoot("R", { sync: S_ROOT }), true, "another mapping's root");

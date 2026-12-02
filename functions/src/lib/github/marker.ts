@@ -125,6 +125,9 @@ export interface WalkResult {
  */
 export const MAX_CURSOR_BYTES = 900_000;
 
+/** A folder's documents are read this many at a time, so a huge folder is never read, or held, whole. */
+const DOCUMENT_PAGE = 200;
+
 const isId = (v: unknown): v is string => filled(v) && !v.includes("/");
 
 /** A folder still to walk: its id, or, where a chunk stopped among its documents, the folder and the last of them it settled. */
@@ -187,7 +190,7 @@ async function settle(
  * Settle the root with `root`, then every folder and document beneath it,
  * with `item` or else from its parent, parents before children, as
  * `recomputeSubtree` walks (lib/folders.ts), each folder's documents in id
- * order. Counts the records written.
+ * order, read a page at a time. Counts the records written.
  *
  * With a `deadline`, it starts no folder and no document once the time has
  * come, after at least one, so every chunk makes progress however many
@@ -228,14 +231,18 @@ async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch 
     const wrote = await settle(db, db.collection("folders").doc(folderId), "parentId", isRoot ? root : item, isRoot ? undefined : inTree);
     if (wrote === null) continue;
     if (wrote) count.folders += 1;
-    let docs: Query = db.collection("docs").where("folderId", "==", folderId).orderBy(FieldPath.documentId());
-    if (after !== undefined) docs = docs.startAfter(after);
     let last = after;
-    for (const d of (await docs.get()).docs) {
-      if (due()) return stop([{ folder: folderId, ...(last !== undefined ? { after: last } : {}) }, ...queue]);
-      started += 1;
-      if (await settle(db, d.ref, "folderId", item)) count.documents += 1;
-      last = d.id;
+    for (;;) {
+      let page: Query = db.collection("docs").where("folderId", "==", folderId).orderBy(FieldPath.documentId()).limit(DOCUMENT_PAGE);
+      if (last !== undefined) page = page.startAfter(last);
+      const docs = (await page.get()).docs;
+      for (const d of docs) {
+        if (due()) return stop([{ folder: folderId, ...(last !== undefined ? { after: last } : {}) }, ...queue]);
+        started += 1;
+        if (await settle(db, d.ref, "folderId", item)) count.documents += 1;
+        last = d.id;
+      }
+      if (docs.length < DOCUMENT_PAGE) break;
     }
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) if (!beyond(child.data())) queue.push(child.id);

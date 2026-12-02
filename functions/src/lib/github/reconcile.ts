@@ -387,7 +387,7 @@ const walkOf = (v: unknown): Walk | null => {
 /** One attempt of a pass: the lease it holds (lib/github/lease.ts), and its own clock and progress. */
 interface Pass extends LeasePass {
   deadline: number;
-  /** Whether this pass has walked at all: each pass walks at least one folder, so a chunk always makes progress. */
+  /** Whether this pass has walked at all: each pass settles at least one record, so a chunk always makes progress. */
   worked: boolean;
 }
 

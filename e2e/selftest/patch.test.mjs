@@ -174,7 +174,7 @@ test("every committed patch set applies independently to staged HEAD with its de
         }
         for (const name of sequence) applied += applyPatchSet(tree, name).applied.length;
       } catch (err) {
-        failed.push(`${set}: ${err.message}`);
+        failed.push(`${set}: ${err?.message ?? String(err)}`);
       } finally { rmSync(tree, { recursive: true, force: true }); }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
