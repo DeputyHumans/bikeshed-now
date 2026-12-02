@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+// GitHub sync's client: offered only when the server says so, every op sent as the account on screen, and refusals in words (SPEC §27).
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { auth } = vi.hoisted(() => ({
+  auth: { currentUser: null as null | { getIdToken: () => Promise<string> } },
+}));
+vi.mock("./firebase", () => ({ auth, db: {}, rtdb: null }));
+
+import { postWithIdToken } from "./api";
+import {
+  connect,
+  connectionStatus,
+  disconnect,
+  finishConnect,
+  githubAvailability,
+  goToGitHub,
+  insideSyncedTree,
+  pauseMapping,
+  removeMapping,
+  resumeMapping,
+  startConnect,
+  syncNow,
+  syncRootOf,
+  verifiedRepos,
+} from "./github";
+import type { FolderMeta } from "./types";
+
+interface Sent {
+  url: string;
+  method: string;
+  authorization: string | null;
+  body: unknown;
+}
+
+let sent: Sent[] = [];
+let answer: (url: string) => Response = () => new Response("{}", { status: 200 });
+
+beforeEach(() => {
+  sent = [];
+  answer = () => new Response("{}", { status: 200 });
+  auth.currentUser = { getIdToken: async () => "id-token-u1" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      sent.push({
+        url,
+        method: init?.method ?? "GET",
+        authorization: new Headers(init?.headers).get("Authorization"),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      return answer(url);
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe("whether GitHub sync is offered", () => {
+  it("asks GET /github, with the session cookie and no ID token", async () => {
+    answer = () => json({ available: true });
+    expect(await githubAvailability()).toEqual({ available: true });
+    expect(sent).toEqual([{ url: "/github?", method: "GET", authorization: null, body: undefined }]);
+  });
+
+  it("is off when the server says anything but a plain yes", async () => {
+    for (const reply of [json({ available: false }), json({ available: "yes" }), json({}), new Response("<html>", { status: 200 })]) {
+      answer = () => reply;
+      expect(await githubAvailability()).toEqual({ available: false });
+    }
+  });
+
+  it("is off when the server cannot be asked or refuses, rather than failing the page", async () => {
+    answer = () => new Response("", { status: 503 });
+    expect(await githubAvailability()).toEqual({ available: false });
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    expect(await githubAvailability()).toEqual({ available: false });
+  });
+});
+
+describe("each op", () => {
+  it("posts its body to /github with the account's ID token", async () => {
+    await startConnect({ folderId: "plans" });
+    await startConnect({ folderId: "plans", install: true });
+    await finishConnect("STATE", "CODE");
+    await verifiedRepos("STATE");
+    await connect({ state: "STATE", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/plans" }] });
+    await connectionStatus("plans");
+    await pauseMapping("plans");
+    await resumeMapping("plans");
+    await removeMapping("plans");
+    await syncNow("plans");
+    await disconnect("plans");
+    expect(sent.map((s) => [s.url, s.method, s.authorization])).toEqual(Array(11).fill(["/github", "POST", "Bearer id-token-u1"]));
+    expect(sent.map((s) => s.body)).toEqual([
+      { op: "start", folderId: "plans" },
+      { op: "start", folderId: "plans", install: true },
+      { op: "finish", state: "STATE", code: "CODE" },
+      { op: "verified", state: "STATE" },
+      { op: "connect", state: "STATE", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/plans" }] },
+      { op: "status", folderId: "plans" },
+      { op: "pause", folderId: "plans" },
+      { op: "resume", folderId: "plans" },
+      { op: "remove", folderId: "plans" },
+      { op: "syncNow", folderId: "plans" },
+      { op: "disconnect", folderId: "plans" },
+    ]);
+  });
+
+  it("asks nothing while nobody is signed in, and says to sign in again", async () => {
+    auth.currentUser = null;
+    await expect(pauseMapping("plans")).rejects.toThrow("Your sign-in has expired. Sign in again to continue.");
+    expect(sent).toEqual([]);
+  });
+
+  it("shows the server's words for a refusal", async () => {
+    answer = () => json({ error: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing." }, 409);
+    await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/handbook" }] })).rejects.toMatchObject({
+      status: 409,
+      message: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing.",
+    });
+  });
+
+  it("puts a bare 404 or 403 in words of its own, since the server says nothing about what exists", async () => {
+    answer = () => new Response(null, { status: 404 });
+    await expect(finishConnect("S", "C")).rejects.toThrow("That connection to GitHub has run out, or was already used. Start again from the folder.");
+    await expect(verifiedRepos("S")).rejects.toThrow("That connection to GitHub has run out, or was already used. Start again from the folder.");
+    await expect(connectionStatus("plans")).rejects.toThrow("This folder isn't synced with GitHub any more.");
+    await expect(startConnect({ folderId: "plans" })).rejects.toThrow("GitHub sync isn't available for this folder.");
+    answer = () => new Response(null, { status: 403 });
+    await expect(removeMapping("plans")).rejects.toThrow("Only the person who connected this folder can change how it syncs.");
+    await expect(startConnect({ folderId: "plans" })).rejects.toThrow("Only the folder's owner can connect it to GitHub.");
+  });
+});
+
+describe("the ID-token post the consent page and GitHub's ops share", () => {
+  it("sends the token as a bearer, and says a 401 is an expired sign-in whatever the server wrote", async () => {
+    answer = () => json({ error: "Sign in to continue." }, 401);
+    await expect(postWithIdToken("/oauth/consent", { action: "describe" }, "tok")).rejects.toMatchObject({
+      status: 401,
+      message: "Your sign-in has expired. Sign in again to continue.",
+    });
+    expect(sent[0]).toEqual({ url: "/oauth/consent", method: "POST", authorization: "Bearer tok", body: { action: "describe" } });
+  });
+
+  it("falls back to the status when the server gives no words and the caller has none", async () => {
+    answer = () => new Response("oops", { status: 500 });
+    await expect(postWithIdToken("/oauth/consent", {}, "tok", { notFound: "gone" })).rejects.toThrow("That didn't work (500).");
+  });
+});
+
+describe("leaving for GitHub", () => {
+  it("refuses an address that is not a web page", () => {
+    expect(() => goToGitHub("javascript:alert(1)")).toThrow();
+    expect(() => goToGitHub("/relative")).toThrow();
+  });
+});
+
+describe("where a folder stands", () => {
+  const folder = (over: Partial<FolderMeta>) => ({ folderId: "plans", ...over }) as FolderMeta;
+
+  it("is a mapping's root only when its marker names it as the root", () => {
+    const root = folder({ sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } });
+    expect(syncRootOf(root)?.repo).toBe("acme/handbook");
+    expect(insideSyncedTree(root)).toBe(false);
+  });
+
+  it("is inside a synced tree when its marker names another root", () => {
+    const inside = folder({ sync: { root: "handbook", conn: "c1" } });
+    expect(syncRootOf(inside)).toBeNull();
+    expect(insideSyncedTree(inside)).toBe(true);
+    // A stale isRoot that names another folder is still inside, never a root.
+    expect(insideSyncedTree(folder({ sync: { root: "handbook", conn: "c1", isRoot: true } }))).toBe(true);
+  });
+
+  it("is neither without a marker", () => {
+    expect(syncRootOf(folder({}))).toBeNull();
+    expect(insideSyncedTree(folder({}))).toBe(false);
+  });
+});

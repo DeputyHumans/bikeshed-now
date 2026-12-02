@@ -154,6 +154,29 @@ export interface DocMeta {
   stats?: ViewStats;
   /** Which version's thumbnails are stored. Admin SDK only; never moves `updatedAt`. */
   thumb?: DocThumb;
+  /** In a folder synced with GitHub: the marker, and nothing outside one (SPEC §27). */
+  sync?: SyncMarker;
+}
+
+/** Where a mapping stands: being marked, in step, paused with a reason, or being taken apart (SPEC §27). */
+export type SyncState = "marking" | "connected" | "paused" | "removing";
+
+/**
+ * GitHub sync's marker, server-written on everything inside a synced folder
+ * and on nothing outside one (SPEC §27). `root` is the mapped folder and
+ * `conn` its connection, both opaque. Only that root carries `isRoot` and the
+ * status beside them: the repository, branch and path it syncs with, and its
+ * state, the connection's pause first.
+ */
+export interface SyncMarker {
+  root: string;
+  conn: string;
+  isRoot?: boolean;
+  state?: SyncState;
+  repo?: string;
+  branch?: string;
+  path?: string;
+  reason?: string;
 }
 
 /**
@@ -281,6 +304,8 @@ export interface FolderMeta {
   platform?: boolean;
   /** A Documents folder's design, inherited by its subfolders from the nearest that sets one (SPEC §25). */
   design?: { id: string; title: string } | null;
+  /** In a folder synced with GitHub, or the synced folder itself: the marker (SPEC §27). */
+  sync?: SyncMarker;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

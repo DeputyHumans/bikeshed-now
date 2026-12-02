@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Icon } from "../components/Icon";
@@ -81,6 +81,7 @@ vi.mock("../hooks/useCoverBackfill", () => ({ useCoverBackfill: backfill }));
 vi.mock("./SharedFolder", () => ({ SharedFolder: () => <p>SHARED FOLDER</p> }));
 
 import { DocList } from "./DocList";
+import { auth as firebaseAuth } from "../firebase";
 import { renameItem as renamed } from "../folders";
 import { forgetViewChoices } from "../workspace/prefs";
 import { ToastProvider } from "../components/Toast";
@@ -693,6 +694,160 @@ describe("the open folder's own actions", () => {
     act(() => listeners.docs?.([]));
     act(() => listeners.folders?.([folderMeta()]));
     expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
+  });
+});
+
+describe("GitHub sync from a folder", () => {
+  const STATE = "S".repeat(43);
+  const VERIFIED = { login: "octo", repos: [{ id: 1, fullName: "acme/handbook", private: true, visibility: "private", defaultBranch: "main", installationId: 9 }] };
+  let posted: Array<Record<string, unknown>> = [];
+  let releaseFinish: (() => void) | null = null;
+
+  /** The server: GitHub sync on or off for this caller, the ops it answers, and the platform listing for the rest. */
+  function serve({ available, holdFinish = false, verified = VERIFIED }: { available: boolean; holdFinish?: boolean; verified?: unknown }) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith("/github?")) return new Response(JSON.stringify({ available }), { status: 200 });
+        if (url === "/github") {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          posted.push(body);
+          const reply = () => new Response(JSON.stringify(body.op === "status" ? { repoFullName: "acme/handbook", branch: "main", path: "docs", state: "connected", owner: true, mappings: [{ folderId: "plans", name: "Plans", path: "docs", state: "connected" }] } : verified), { status: 200 });
+          if (body.op === "finish" && holdFinish) return new Promise<Response>((resolve) => (releaseFinish = () => resolve(reply())));
+          return reply();
+        }
+        return new Response(JSON.stringify({ yours: [], shared: [], usedBefore: [], builtIn: [] }), { status: 200 });
+      }),
+    );
+  }
+
+  /** A public repository only, so the plain folder has to be made public first. */
+  const PUBLIC_ONLY = { login: "octo", repos: [{ id: 2, fullName: "acme/site", private: false, visibility: "public", defaultBranch: "main", installationId: 9 }] };
+
+  function Where() {
+    const at = useLocation();
+    return <output data-testid="where">{`${at.pathname}${at.search}`}</output>;
+  }
+
+  async function openFolderAt(path: string, folders: FolderMeta[]) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/folder/:folderId" element={<><DocList /><Where /></>} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    act(() => listeners.docs?.([]));
+    act(() => listeners.folders?.(folders));
+    await act(async () => {});
+  }
+
+  const menuItems = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    return screen.getAllByRole("menuitem").map((b) => b.textContent);
+  };
+
+  beforeEach(() => {
+    posted = [];
+    releaseFinish = null;
+    (firebaseAuth as { currentUser?: unknown }).currentUser = { getIdToken: async () => "id-token-u1" };
+  });
+  afterEach(() => {
+    delete (firebaseAuth as { currentUser?: unknown }).currentUser;
+  });
+
+  it("is offered to the folder's owner once the server says it is on", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Connect to GitHub…", "Move to Trash"]);
+  });
+
+  it("leaves the menu as it was while the server says it is off", async () => {
+    serve({ available: false });
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("is hidden, not disabled, from anyone but the folder's owner", async () => {
+    serve({ available: true });
+    // A folder of their own too, so sync is on for this person: only Dana's folder may lack the item.
+    await openFolderAt("/folder/plans", [
+      folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] }),
+      folderMeta({ folderId: "mine", name: "Mine" }),
+    ]);
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/github?"))).toBe(true));
+    await act(async () => {});
+    expect(menuItems()).toEqual(["Share…", "Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("is hidden inside a synced tree", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta({ sync: { root: "handbook", conn: "c1" } })]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "Move to Trash"]);
+  });
+
+  it("is hidden on a built-in folder, even to its owner", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta({ platform: true })]);
+    expect(screen.queryByText("Connect to GitHub…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Folder actions" })).toBeNull();
+  });
+
+  it("reads GitHub… on a mapping's root, and opens the connection", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta({ sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } })]);
+    expect(menuItems()).toEqual(["Rename…", "Move…", "Folder design…", "GitHub…", "Move to Trash"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "GitHub…" }));
+    expect(await screen.findByRole("dialog", { name: "“Plans” on GitHub" })).toBeTruthy();
+    await waitFor(() => expect(posted).toEqual([{ op: "status", folderId: "plans" }]));
+  });
+
+  it("opens Connect to GitHub… at its start", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans", [folderMeta()]);
+    fireEvent.click(screen.getByRole("button", { name: "Folder actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Connect to GitHub…" }));
+    expect(await screen.findByRole("dialog", { name: "Connect “Plans” to GitHub" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue on GitHub" })).toBeTruthy();
+  });
+
+  it("takes GitHub's code out of the address before the exchange answers, then opens at Choose, without waiting to be told sync is on", async () => {
+    serve({ available: false, holdFinish: true });
+    await openFolderAt(`/folder/plans?github=${STATE}&code=CODE&k=key`, [folderMeta()]);
+    await waitFor(() => expect(posted).toEqual([{ op: "finish", state: STATE, code: "CODE" }]));
+    expect(releaseFinish).not.toBeNull();
+    expect(screen.getByTestId("where").textContent).toBe("/folder/plans?k=key");
+    await act(async () => releaseFinish!());
+    expect(await screen.findByRole("heading", { name: "Where it syncs" })).toBeTruthy();
+    expect(posted).toHaveLength(1);
+  });
+
+  it("steps aside for Share on a folder that has to be public first, and comes back where it was", async () => {
+    serve({ available: true, verified: PUBLIC_ONLY });
+    await openFolderAt(`/folder/plans?github=${STATE}&code=CODE`, [folderMeta()]);
+    await screen.findByRole("heading", { name: "Where it syncs" });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Who can read it" });
+    fireEvent.click(screen.getByRole("button", { name: "Open Share" }));
+    const share = await screen.findByRole("dialog", { name: "Share “Plans”" });
+    expect(screen.queryByRole("dialog", { name: "Connect “Plans” to GitHub" })).toBeNull();
+    fireEvent.click(within(share).getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Who can read it" })).toBeTruthy();
+    expect(posted).toEqual([
+      { op: "finish", state: STATE, code: "CODE" },
+      { op: "verified", state: STATE },
+    ]);
+  });
+
+  it("opens with a failure when GitHub sent the person back without connecting, and takes that out of the address too", async () => {
+    serve({ available: true });
+    await openFolderAt("/folder/plans?github=failed", [folderMeta()]);
+    expect(screen.getByTestId("where").textContent).toBe("/folder/plans");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/GitHub didn't connect/);
+    expect(posted).toEqual([]);
   });
 });
 

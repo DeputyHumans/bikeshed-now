@@ -92,6 +92,8 @@ import { builtInFolders, usePlatform, withPlatform } from "../workspace/platform
 import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
+import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
+import { githubAvailability, insideSyncedTree, syncRootOf } from "../github";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
 import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
 
@@ -345,6 +347,10 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const [templating, setTemplating] = useState<DocMeta | null>(null);
   /** The Documents folder "Folder design…" is open on, by id: read live from the list. */
   const [designing, setDesigning] = useState<string | null>(null);
+  /** The folder Connect to GitHub… is open on, by id, read live from the list, and where the dialog starts (SPEC §27). */
+  const [github, setGithub] = useState<{ folderId: string; start: GitHubStart } | null>(null);
+  /** Whether this account may sync with GitHub here. No until the server says yes. */
+  const [githubOn, setGithubOn] = useState(false);
   // "Start from a template" in a Documents folder says where the new document goes.
   const putIn = (location.state as { putIn?: string | null } | null)?.putIn ?? null;
 
@@ -477,6 +483,52 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     if (found) openUse(found);
     else navigate(`/d/${encodeURIComponent(useId)}?${USE_INTENT}=1`);
   }, [useId, catalogue, setQuery, navigate, openUse]);
+
+  // Asked once this account owns a folder, since only a folder's owner is
+  // ever offered it; anyone else's workspace never asks (SPEC §27).
+  const ownsAFolder = useMemo(() => folders.some((f) => f.ownerEmail === emailLower), [folders, emailLower]);
+  useEffect(() => {
+    if (!ownsAFolder || githubOn) return;
+    let live = true;
+    void githubAvailability().then((answer) => {
+      if (live && answer.available) setGithubOn(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ownsAFolder, githubOn]);
+
+  // Back from GitHub to the folder its flow started from (SPEC §27). The
+  // address carries the flow's state and a code GitHub issued to this person:
+  // both go at once, replacing this history entry, before anything is asked,
+  // so neither the address bar nor Back keeps the code. The dialog then
+  // exchanges it, once. Nothing waits to be told sync is on: the server
+  // refuses whatever it would not allow.
+  const githubReturn = folderId ? query.get("github") : null;
+  const githubCode = query.get("code");
+  const returned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!githubReturn || !folderId) {
+      returned.current = null;
+      return;
+    }
+    setQuery(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("github");
+        next.delete("code");
+        return next;
+      },
+      { replace: true },
+    );
+    // React runs this twice in development, before the address has changed.
+    if (returned.current === githubReturn) return;
+    returned.current = githubReturn;
+    setGithub({
+      folderId,
+      start: githubReturn !== "failed" && githubCode ? { kind: "finish", state: githubReturn, code: githubCode } : { kind: "failed" },
+    });
+  }, [githubReturn, githubCode, folderId, setQuery]);
 
   // Fetched again on every visit to Recent: a read moves with every minute
   // somebody spends in a document, and none of it is live.
@@ -880,6 +932,17 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
             disabled: !isDocEditor(folder, me),
             reason: `Only ${nameOf(folder)} and the folder's editors can choose its design.`,
             onSelect: () => setDesigning(folder.folderId),
+          }]
+        : []),
+      // Its owner's alone, and hidden from everyone else rather than
+      // disabled, so a workspace that never syncs looks as it always did.
+      // Never on what is built in, nor beneath a synced folder; on a synced
+      // folder itself, it opens the connection (SPEC §27).
+      ...(githubOn && folder.ownerEmail === emailLower && !isBuiltIn(folder.folderId) && !insideSyncedTree(folder)
+        ? [{
+            id: "github",
+            label: syncRootOf(folder) ? "GitHub…" : "Connect to GitHub…",
+            onSelect: () => setGithub({ folderId: folder.folderId, start: { kind: "open" } }),
           }]
         : []),
       { id: "sep", separator: true },
@@ -1351,6 +1414,23 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           docs={docs}
           me={me}
           onClose={() => setDesigning(null)}
+        />
+      ) : null}
+
+      {/* Hidden while Share is open on a folder it asked to be made public,
+          and back where it was once Share closes. */}
+      {github && !sharing && folderById.get(github.folderId) ? (
+        <GitHubDialog
+          folder={folderById.get(github.folderId)!}
+          folders={folders}
+          me={me}
+          builtIn={builtIn}
+          start={github.start}
+          onShare={(target, carryOn) => {
+            setGithub({ folderId: github.folderId, start: carryOn });
+            shareFolder(target);
+          }}
+          onClose={() => setGithub(null)}
         />
       ) : null}
 

@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: Apache-2.0
+// Connect to GitHub… goes to GitHub and back, says who will read what, connects exactly what was chosen, and manages the connection once made (SPEC §27).
+
+import { StrictMode } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { auth } = vi.hoisted(() => ({
+  auth: { currentUser: { getIdToken: async () => "id-token-u1" } as null | { getIdToken: () => Promise<string> } },
+}));
+vi.mock("../firebase", () => ({ auth, db: {}, rtdb: null }));
+vi.mock("../github", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../github")>()),
+  goToGitHub: vi.fn(),
+}));
+
+import { goToGitHub } from "../github";
+import type { FolderMeta } from "../types";
+import { GitHubDialog, type GitHubStart } from "./GitHubDialog";
+
+const ME = "me@example.com";
+const folder = (over: Partial<FolderMeta>): FolderMeta =>
+  ({ parentId: null, ancestors: [], depth: 0, ownerEmail: ME, members: [ME], viewers: [], editors: [], editorMembers: [ME], ...over }) as FolderMeta;
+
+const HANDBOOK = folder({ folderId: "handbook", name: "Handbook", slug: "handbook", members: [ME, "dana@example.com"] });
+const POLICIES = folder({ folderId: "policies", name: "Policies", slug: "policies" });
+const THEIRS = folder({ folderId: "theirs", name: "Theirs", ownerEmail: "dana@example.com", members: ["dana@example.com", ME] });
+const INSIDE = folder({ folderId: "inside", name: "Inside a synced one", sync: { root: "elsewhere", conn: "c9" } });
+const BUILT_IN = folder({ folderId: "built", name: "Built in" });
+const FOLDERS = [HANDBOOK, POLICIES, THEIRS, INSIDE, BUILT_IN];
+const PUBLIC = { reach: [{ folderId: "handbook", visibility: "public" as const, expiresAt: null }], visibility: "public" as const };
+
+const STATE = "S".repeat(43);
+const REPOS = [
+  { id: 1, fullName: "acme/handbook", private: true, visibility: "private", defaultBranch: "main", installationId: 9 },
+  { id: 2, fullName: "acme/site", private: false, visibility: "public", defaultBranch: "trunk", installationId: 9 },
+];
+const VERIFIED = { login: "octo", repos: REPOS };
+
+/** The root of a connection, as the reconciler leaves its marker. */
+const root = (f: FolderMeta, state = "connected", reason?: string): FolderMeta => ({
+  ...f,
+  sync: { root: f.folderId, conn: "c1", isRoot: true, state: state as "connected", repo: "acme/handbook", branch: "main", path: `docs/${f.slug}`, ...(reason ? { reason } : {}) },
+});
+
+let posted: Array<Record<string, unknown>> = [];
+let replies: Record<string, () => Response | Promise<Response>> = {};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+beforeEach(() => {
+  posted = [];
+  auth.currentUser = { getIdToken: async () => "id-token-u1" };
+  replies = {
+    start: () => json({ url: "https://github.com/login/oauth/authorize?state=x" }),
+    finish: () => json(VERIFIED),
+    verified: () => json(VERIFIED),
+    connect: () => json({ repo: "acme/handbook", branch: "main", mappings: [{ folderId: "handbook", path: "docs/handbook", state: "marking" }] }),
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      posted.push(body);
+      const reply = replies[String(body.op)];
+      return reply ? reply() : json({ state: "connected" });
+    }),
+  );
+  vi.mocked(goToGitHub).mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+interface Mounted {
+  onShare: ReturnType<typeof vi.fn>;
+  onClose: ReturnType<typeof vi.fn>;
+  rerender: (folders: FolderMeta[], origin?: FolderMeta) => void;
+}
+
+function mount(start: GitHubStart, origin: FolderMeta = HANDBOOK, folders: FolderMeta[] = FOLDERS, strict = false): Mounted {
+  const onShare = vi.fn();
+  const onClose = vi.fn();
+  const ui = (o: FolderMeta, fs: FolderMeta[]) => {
+    const dialog = (
+      <GitHubDialog folder={o} folders={fs} me={ME} builtIn={new Set(["built"])} start={start} onShare={onShare} onClose={onClose} />
+    );
+    return strict ? <StrictMode>{dialog}</StrictMode> : dialog;
+  };
+  const view = render(ui(origin, folders));
+  return { onShare, onClose, rerender: (fs, o = origin) => view.rerender(ui(o, fs)) };
+}
+
+const heading = (name: string | RegExp) => screen.findByRole("heading", { name });
+/** A button on one folder's row of the manage view. */
+const rowButton = (folderName: string, name: string) => {
+  const row = screen.getByText(new RegExp(`⇄ ${folderName}$`)).closest("li") as HTMLElement;
+  return within(row).getByRole("button", { name }) as HTMLButtonElement;
+};
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const ops = () => posted.map((p) => p.op);
+
+/** Back from GitHub, on Choose, with the private repository chosen. */
+async function chooseHandbookRepo(start: GitHubStart = { kind: "finish", state: STATE, code: "CODE" }) {
+  const view = mount(start);
+  await heading("Where it syncs");
+  fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+  return view;
+}
+
+describe("before GitHub", () => {
+  it("says what syncing does, and goes to GitHub from this folder", async () => {
+    mount({ kind: "open" });
+    expect(screen.getByRole("dialog", { name: "Connect “Handbook” to GitHub" })).toBeTruthy();
+    expect(screen.getByText(/Changes here become commits there, and pushes there become new versions here\./)).toBeTruthy();
+    expect(screen.getByText(/Comments, suggestions and sharing stay in Bikeshed\./)).toBeTruthy();
+    fireEvent.click(button("Continue on GitHub"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalledWith("https://github.com/login/oauth/authorize?state=x"));
+    expect(posted).toEqual([{ op: "start", folderId: "handbook" }]);
+  });
+
+  it("shows why it could not start, in the server's words", async () => {
+    replies.start = () => json({ error: "A built-in folder can't be connected to GitHub." }, 409);
+    mount({ kind: "open" });
+    fireEvent.click(button("Continue on GitHub"));
+    expect((await screen.findByRole("alert")).textContent).toContain("A built-in folder can't be connected to GitHub.");
+    expect(goToGitHub).not.toHaveBeenCalled();
+  });
+
+  it("opens with a failure when GitHub sent the person back without connecting, and lets them try again", async () => {
+    mount({ kind: "failed" });
+    expect(screen.getByRole("alert").className).toContain("banner-error");
+    expect(screen.getByRole("alert").textContent).toMatch(/GitHub didn't connect/);
+    expect(button("Continue on GitHub").disabled).toBe(false);
+  });
+});
+
+describe("back from GitHub", () => {
+  it("exchanges the code once, even when React mounts twice, and opens at Choose", async () => {
+    mount({ kind: "finish", state: STATE, code: "CODE" }, HANDBOOK, FOLDERS, true);
+    await heading("Where it syncs");
+    expect(posted).toEqual([{ op: "finish", state: STATE, code: "CODE" }]);
+    expect(screen.getByText(/Signed in to GitHub as @octo/)).toBeTruthy();
+    const options = within(screen.getByLabelText("Repository")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Choose a repository", "acme/handbook · private", "acme/site · public"]);
+  });
+
+  it("says why the exchange failed, and goes back to the start", async () => {
+    replies.finish = () => json({ error: "GitHub didn't confirm your account. Start again from the folder." }, 502);
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    expect((await screen.findByRole("alert")).textContent).toContain("GitHub didn't confirm your account.");
+    expect(button("Continue on GitHub")).toBeTruthy();
+  });
+
+  it("takes the chosen repository's default branch, and starts the path from the folder's own name", async () => {
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "2" } });
+    expect((screen.getByLabelText("Branch") as HTMLInputElement).value).toBe("trunk");
+    expect((screen.getByLabelText("Path for Handbook") as HTMLInputElement).value).toBe("handbook");
+    expect(button("Next").disabled).toBe(false);
+  });
+
+  it("adds a mapping only from the person's own folders that are free to sync", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(button("Add a mapping"));
+    const options = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Choose a folder", "Policies"]);
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
+    expect(button("Next").disabled).toBe(false);
+    fireEvent.click(button("Remove folder 2"));
+    expect(screen.queryByLabelText("Folder 2")).toBeNull();
+  });
+
+  it("asks GitHub's install page when the repository isn't listed", async () => {
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    fireEvent.click(button("Can't see your repository?"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
+    expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook", install: true });
+  });
+
+  it("adds a folder to the connection its root is on, from that root", async () => {
+    const origin = root(HANDBOOK);
+    mount({ kind: "finish", state: STATE, code: "CODE" }, origin, [origin, POLICIES]);
+    await heading("Where it syncs");
+    expect((screen.getByLabelText("Repository") as HTMLSelectElement).value).toBe("1");
+    expect((screen.getByLabelText("Branch") as HTMLInputElement).value).toBe("main");
+    const options = within(screen.getByLabelText("Folder 1")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Choose a folder", "Policies"]);
+  });
+});
+
+describe("who can read it", () => {
+  it("puts both audiences side by side", async () => {
+    await chooseHandbookRepo();
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    expect(screen.getByText(/Shared through Handbook\. The members of Handbook can read it\./)).toBeTruthy();
+    expect(screen.getByText(/Private: acme\/handbook\./)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Next").disabled).toBe(false);
+  });
+
+  it("refuses a public repository while a folder isn't public, offers Share, and won't go on", async () => {
+    const { onShare } = mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "2" } });
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    const alert = screen.getByRole("alert");
+    expect(alert.className).toContain("banner-error");
+    expect(alert.textContent).toContain("acme/site is public on GitHub, and Handbook isn't public here. Make Handbook public first, or choose a private repository.");
+    expect(button("Next").disabled).toBe(true);
+    fireEvent.click(within(alert).getByRole("button", { name: "Open Share" }));
+    expect(onShare).toHaveBeenCalledWith(HANDBOOK, {
+      kind: "carryOn",
+      state: STATE,
+      at: "audience",
+      draft: { repoId: 2, branch: "trunk", rows: [{ folderId: "handbook", path: "handbook" }] },
+    });
+  });
+
+  it("carries on after Share from where it left off, asking GitHub's answer again", async () => {
+    const draft = { repoId: 2, branch: "trunk", rows: [{ folderId: "handbook", path: "handbook" }] };
+    const now = { ...HANDBOOK, ...PUBLIC };
+    mount({ kind: "carryOn", state: STATE, at: "audience", draft }, now, [now, POLICIES]);
+    await heading("Who can read it");
+    expect(posted).toEqual([{ op: "verified", state: STATE }]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/Public through Handbook\. Anyone can read it\./)).toBeTruthy();
+    expect(button("Next").disabled).toBe(false);
+  });
+});
+
+describe("connecting", () => {
+  async function toConfirm() {
+    const view = await chooseHandbookRepo();
+    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: " main " } });
+    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: " /docs/handbook/ " } });
+    fireEvent.click(button("Add a mapping"));
+    fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
+    fireEvent.change(screen.getByLabelText("Path for Policies"), { target: { value: "docs/policies" } });
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await heading("Ready to connect");
+    return view;
+  }
+
+  it("connects exactly what was chosen, and only on the button", async () => {
+    await toConfirm();
+    expect(screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
+    expect(ops()).toEqual(["finish"]);
+    fireEvent.click(button("Connect"));
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    expect(posted.filter((p) => p.op === "connect")).toEqual([
+      {
+        op: "connect",
+        state: STATE,
+        repoId: 1,
+        branch: "main",
+        mappings: [
+          { folderId: "handbook", path: "docs/handbook" },
+          { folderId: "policies", path: "docs/policies" },
+        ],
+      },
+    ]);
+  });
+
+  it("says a refusal in the server's words, and stays to let it be changed", async () => {
+    replies.connect = () => json({ error: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing." }, 409);
+    await toConfirm();
+    fireEvent.click(button("Connect"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.className).toContain("banner-error");
+    expect(alert.textContent).toBe("docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing.");
+    expect(button("Back")).toBeTruthy();
+  });
+
+  it("follows the folder's live state to the end", async () => {
+    const { rerender } = await chooseHandbookRepo();
+    fireEvent.change(screen.getByLabelText("Path for Handbook"), { target: { value: "docs/handbook" } });
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await heading("Ready to connect");
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    expect(screen.getByRole("status").textContent).toBe("Connecting Handbook to acme/handbook on main…");
+    const marking = root(HANDBOOK, "marking");
+    act(() => rerender([marking, POLICIES], marking));
+    expect(screen.getByRole("status").textContent).toBe("Connecting Handbook to acme/handbook on main…");
+    const done = root(HANDBOOK, "connected");
+    act(() => rerender([done, POLICIES], done));
+    expect(screen.getByRole("status").textContent).toBe("Handbook is connected to acme/handbook on main.");
+    await heading("Connected");
+  });
+});
+
+describe("managing a connection", () => {
+  const ORIGIN = root(HANDBOOK);
+  const STATUS = {
+    repoFullName: "acme/handbook",
+    branch: "main",
+    path: "docs/handbook",
+    state: "connected",
+    owner: true,
+    mappings: [
+      { folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "connected" },
+      { folderId: "policies", name: "Policies", path: "docs/policies", state: "paused", reason: "by-owner" },
+    ],
+  };
+
+  async function manage(status: unknown = STATUS, origin: FolderMeta = ORIGIN) {
+    replies.status = () => json(status);
+    const view = mount({ kind: "open" }, origin, [origin, POLICIES]);
+    await screen.findByText("acme/handbook · main · docs/handbook ⇄ Handbook");
+    return view;
+  }
+
+  it("lists each of the person's folders on the connection, with its state in words", async () => {
+    await manage();
+    expect(screen.getByRole("dialog", { name: "“Handbook” on GitHub" })).toBeTruthy();
+    expect(posted).toEqual([{ op: "status", folderId: "handbook" }]);
+    expect(screen.getByText("acme/handbook · main · docs/policies ⇄ Policies")).toBeTruthy();
+    expect(screen.getByText("Connected")).toBeTruthy();
+    expect(screen.getByText("Paused by you. Resume it to carry on.")).toBeTruthy();
+  });
+
+  it("pauses, resumes and syncs now, each with its own op on its own folder", async () => {
+    await manage();
+    expect(rowButton("Handbook", "Pause").getAttribute("aria-describedby")).toBeTruthy();
+    fireEvent.click(rowButton("Handbook", "Pause"));
+    await waitFor(() => expect(ops()).toEqual(["status", "pause", "status"]));
+    fireEvent.click(rowButton("Policies", "Resume"));
+    await waitFor(() => expect(ops()).toContain("resume"));
+    await waitFor(() => expect(rowButton("Handbook", "Sync now").disabled).toBe(false));
+    fireEvent.click(rowButton("Handbook", "Sync now"));
+    await waitFor(() => expect(ops()).toContain("syncNow"));
+    expect(posted.filter((p) => p.op !== "status")).toEqual([
+      { op: "pause", folderId: "handbook" },
+      { op: "resume", folderId: "policies" },
+      { op: "syncNow", folderId: "handbook" },
+    ]);
+  });
+
+  it("asks before removing, saying nothing is deleted on either side", async () => {
+    await manage();
+    fireEvent.click(rowButton("Policies", "Remove…"));
+    expect(ops()).toEqual(["status"]);
+    const ask = screen.getByRole("group", { name: "Stop syncing Policies?" });
+    expect(ask.textContent).toContain("Nothing is deleted on either side");
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep syncing" }));
+    expect(screen.queryByRole("group", { name: "Stop syncing Policies?" })).toBeNull();
+    fireEvent.click(rowButton("Policies", "Remove…"));
+    fireEvent.click(within(screen.getByRole("group", { name: "Stop syncing Policies?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(ops()).toContain("remove"));
+    expect(posted.find((p) => p.op === "remove")).toEqual({ op: "remove", folderId: "policies" });
+  });
+
+  it("asks before disconnecting, saying nothing is deleted on either side", async () => {
+    await manage();
+    fireEvent.click(button("Disconnect…"));
+    const ask = screen.getByRole("group", { name: "Disconnect from acme/handbook?" });
+    expect(ask.textContent).toContain("Nothing is deleted on either side");
+    expect(ops()).toEqual(["status"]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(ops()).toContain("disconnect"));
+    expect(posted.find((p) => p.op === "disconnect")).toEqual({ op: "disconnect", folderId: "handbook" });
+  });
+
+  it("says what to do about a pause the system made, and a refused resume's words", async () => {
+    replies.resume = () => json({ error: "acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself." }, 409);
+    await manage(
+      { ...STATUS, state: "paused", reason: "archived", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "archived" }] },
+      root(HANDBOOK, "paused", "archived"),
+    );
+    expect(screen.getByText("Paused. acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself.")).toBeTruthy();
+    fireEvent.click(rowButton("Handbook", "Resume"));
+    expect((await screen.findByRole("alert")).textContent).toBe("acme/handbook is archived on GitHub. Unarchive it, and syncing carries on by itself.");
+  });
+
+  it("follows a root's live state over what the server said", async () => {
+    const marking = root(HANDBOOK, "marking");
+    const { rerender } = await manage({ ...STATUS, state: "marking", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "marking" }] }, marking);
+    expect(screen.getByText("Connecting")).toBeTruthy();
+    act(() => rerender([ORIGIN, POLICIES], ORIGIN));
+    expect(screen.getByText("Connected")).toBeTruthy();
+  });
+
+  it("adds a folder by starting again from this one", async () => {
+    await manage();
+    fireEvent.click(button("Add a folder"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
+    expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook" });
+  });
+
+  it("tells a folder's owner who didn't connect it where it syncs, and offers nothing to change", async () => {
+    replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "paused", reason: "owner" });
+    mount({ kind: "open" }, ORIGIN, [ORIGIN]);
+    expect(await screen.findByText(/Handbook syncs with docs\/handbook on main of acme\/handbook\./)).toBeTruthy();
+    expect(screen.getByText(/Only the person who connected it can change how it syncs\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pause|Resume|Remove|Disconnect/ })).toBeNull();
+  });
+});

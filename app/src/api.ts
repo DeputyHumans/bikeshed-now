@@ -76,6 +76,53 @@ export async function get<T>(
   return reply<T>(res, opts);
 }
 
+/** What a 401 to a decision made with the ID token says: the token on screen ran out, or the account changed. */
+export const SIGN_IN_AGAIN = "Your sign-in has expired. Sign in again to continue.";
+
+export interface IdTokenOptions {
+  /** Shown for a 403 that carries no words of the server's. */
+  forbidden?: string;
+  /** Shown for a 404 that carries no words of the server's. */
+  notFound?: string;
+}
+
+/**
+ * POST JSON as the account on screen, with its Firebase ID token rather than
+ * the session cookie: for a decision bound to exactly that account, which
+ * neither the cookie nor a personal access token may make. The consent page
+ * and GitHub sync's ops both send theirs through here (SPEC §19, §27).
+ *
+ * A 401 always reads as an expired sign-in. Otherwise the server's words are
+ * shown as they are; a bare 403 or 404, which says nothing about what exists,
+ * takes the caller's.
+ */
+export async function postWithIdToken<T>(
+  path: string,
+  body: unknown,
+  idToken: string,
+  opts: IdTokenOptions = {},
+): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) return (await res.json()) as T;
+  if (res.status === 401) throw new ApiError(SIGN_IN_AGAIN, 401);
+  let message = "";
+  try {
+    const error = ((await res.json()) as { error?: unknown }).error;
+    if (typeof error === "string") message = error;
+  } catch {
+    /* keep the fallback below */
+  }
+  const bare = res.status === 403 ? opts.forbidden : res.status === 404 ? opts.notFound : undefined;
+  throw new ApiError(message || bare || `That didn't work (${res.status}).`, res.status);
+}
+
 /** The JSON of a success, or the error a person can act on. */
 async function reply<T>(res: Response, opts: ApiOptions): Promise<T> {
   if (res.ok) return (await res.json()) as T;
