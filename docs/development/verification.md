@@ -311,7 +311,7 @@ Large media are not proven here. A film over 25 MB goes up through a Storage ses
 
 ### 22 · GitHub sync's foundations answer per caller, and nothing else moves
 
-Only the groundwork exists (SPEC §27): the flag, the marker and the triggers, with nothing yet able to connect. Put `BIKESHED_GITHUB_SYNC=superadmins` and `BIKESHED_SUPERADMINS=you@example.com` in `functions/.env.local` and restart the emulators, then ask the endpoint as two accounts, each with its own personal access token:
+Only the groundwork exists (SPEC §27): the flag, the marker and the triggers, with nothing yet able to connect. Put `BIKESHED_GITHUB_SYNC=superadmins` and `BIKESHED_SUPERADMINS=you@example.com` in `functions/.env.local`, with the App's three values in the example shapes `functions/.env.example` gives (`BIKESHED_GITHUB_APP_ID=123456`, `BIKESHED_GITHUB_CLIENT_ID=Iv1.example`, `BIKESHED_GITHUB_APP_SLUG=example-app`; nothing here calls GitHub), and restart the emulators, then ask the endpoint as two accounts, each with its own personal access token:
 
 ```bash
 curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:5050/github
@@ -320,7 +320,8 @@ curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:5050/github
 1. The superadmin's token answers `{"available":true}`, and any other account's, and a request with no credential, `{"available":false}`. Every answer carries `Cache-Control: private, no-store`.
 2. Set `everyone` and restart: the second account now gets `true`, and still the unauthenticated request does not. Set `off`, or misspell the value, and nobody does.
 3. `POST` with the superadmin's token answers 400 `unknown op`; with the other account's, a bare 404.
-4. With the flag on, move a document between two folders in the Firestore emulator UI (4040): no `githubKicks` record appears, because neither folder is in a synced tree, and nothing outside one reads or writes a `sync` field.
+4. Set `superadmins` again, take any one of the three App values out and restart: the superadmin's token now answers `{"available":false}` too, and its `POST` a bare 404, because no App is registered to connect with.
+5. With the flag on, move a document between two folders in the Firestore emulator UI (4040): no `githubKicks` record appears, because neither folder is in a synced tree, and nothing outside one reads or writes a `sync` field.
 
 A marker can be seen only by writing one in the emulator UI on a folder's record (`sync: { root: <its id>, conn: "c1", isRoot: true }`; a real `conn` is a 64-character hash, and any text stands in for one here): its children, moved in or created there, take `root` and `conn`, and a `githubKicks` record whose `conn` is `c1` appears for each change, its id a hash of the event and the connection, to be deleted by the TTL on a deployment (the emulator does not run it). Connecting and the rest are documented here as they are built.
 

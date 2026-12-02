@@ -12,12 +12,18 @@ const sessions = {
   admin: { uid: "u-admin", email: "admin@example.com", email_verified: true },
   member: { uid: "u-member", email: "member@example.com", email_verified: true },
 };
-const saved = { sync: process.env.BIKESHED_GITHUB_SYNC, admins: process.env.BIKESHED_SUPERADMINS };
+/** The registered App's three values, in the example shapes `functions/.env.example` gives. */
+const APP = { BIKESHED_GITHUB_APP_ID: "123456", BIKESHED_GITHUB_CLIENT_ID: "Iv1.example", BIKESHED_GITHUB_APP_SLUG: "example-app" };
+const KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_SUPERADMINS", ...Object.keys(APP)];
+const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 
-beforeEach(() => { process.env.BIKESHED_SUPERADMINS = "admin@example.com"; });
+beforeEach(() => {
+  process.env.BIKESHED_SUPERADMINS = "admin@example.com";
+  Object.assign(process.env, APP);
+});
 afterEach(() => {
-  for (const [k, v] of [["BIKESHED_GITHUB_SYNC", saved.sync], ["BIKESHED_SUPERADMINS", saved.admins]]) {
-    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  for (const k of KEYS) {
+    if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
   }
 });
 
@@ -59,6 +65,29 @@ test("githubAllowed follows the flag and the caller", () => {
   assert.equal(githubAllowed("member@example.com"), true);
   assert.equal(githubAllowed(null), false);
   assert.equal(githubAllowed(undefined), false);
+});
+
+test("a caller the flag allows is told sync is available only once the App's three values are deployed", async () => {
+  flag("superadmins");
+  const unregistered = async (label) => {
+    assert.equal(githubAllowed("admin@example.com"), false, label);
+    assert.deepEqual((await call("GET", "admin")).body, { available: false }, label);
+    assert.equal((await call("POST", "admin")).status, 404, label);
+  };
+  for (const k of Object.keys(APP)) delete process.env[k];
+  await unregistered("no App values at all");
+  for (const k of Object.keys(APP)) {
+    Object.assign(process.env, APP);
+    delete process.env[k];
+    await unregistered(`${k} unset`);
+    process.env[k] = "  ";
+    await unregistered(`${k} blank`);
+  }
+  Object.assign(process.env, APP);
+  assert.equal(githubAllowed("admin@example.com"), true);
+  assert.deepEqual((await call("GET", "admin")).body, { available: true });
+  // Only a caller the flag allows learns it: anyone else reads false either way.
+  assert.equal(githubAllowed("member@example.com"), false);
 });
 
 test("GET /github under superadmins: only a superadmin may", async () => {
