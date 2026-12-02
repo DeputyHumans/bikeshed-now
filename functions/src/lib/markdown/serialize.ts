@@ -141,7 +141,7 @@ function createService(): TurndownService {
     emDelimiter: "*",
     strongDelimiter: "**",
     linkStyle: "inlined",
-    br: "  ",
+    br: "\\",
     preformattedCode: true,
     /**
      * Turndown treats an element with no text content as "blank" and drops it,
@@ -161,6 +161,12 @@ function createService(): TurndownService {
   });
 
   service.use(turndownGfm.gfm);
+
+  // turndown escapes `[` and `]` in text. A footnote reference or definition
+  // (`[^label]`) is written by the author that way and must come back so.
+  const escapeText = service.escape.bind(service);
+  service.escape = (text: string) =>
+    escapeText(text).replace(/\\\[\^([^\]\\\s]+)\\\]/g, "[^$1]");
 
   // Rules are consulted in REVERSE order of registration, so everything added
   // below overrides both turndown's defaults and the GFM plugin.
@@ -373,6 +379,18 @@ function restoreRawText(markdown: string): string {
 
 let service: TurndownService | null = null;
 
+/**
+ * markdown-it writes a column's alignment as `style="text-align:…"`;
+ * turndown-plugin-gfm reads only an `align` attribute. Copy it across.
+ */
+function alignCells(html: string): string {
+  return html.replace(
+    /<(th|td)(\s[^>]*?)?\sstyle="text-align:\s*(left|center|right)\s*;?"([^>]*)>/gi,
+    (_m, tag: string, before: string | undefined, align: string, after: string) =>
+      `<${tag}${before ?? ""} align="${align}" style="text-align:${align}"${after}>`,
+  );
+}
+
 /** Collapse runs of blank lines and normalize the trailing newline. */
 function tidy(markdown: string): string {
   return `${markdown
@@ -393,5 +411,5 @@ export function htmlToMarkdown(html: string): string {
   if (!service) service = createService();
   // Raw text is restored LAST: `tidy` strips trailing spaces and squeezes blank
   // lines, and inside a script or a textarea those are the author's.
-  return restoreRawText(tidy(service.turndown(parkComments(parkRawText(html ?? "")))));
+  return restoreRawText(tidy(service.turndown(alignCells(parkComments(parkRawText(html ?? ""))))));
 }

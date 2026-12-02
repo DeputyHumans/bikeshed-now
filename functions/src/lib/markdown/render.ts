@@ -177,6 +177,36 @@ const ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i
  * title paragraph put in its place, so the rendered bytes say what the reader
  * sees; the serializer writes the marker back from the class.
  */
+/**
+ * GitHub reserves `[^label]:` for footnotes. Left alone, markdown-it reads it
+ * as a link reference definition and turns the note's text into a link target.
+ * A line that starts that way is therefore never a definition, and stays text.
+ */
+function footnoteLabelsPlugin(md: MarkdownIt): void {
+  // `__rules__` is markdown-it's own list of { name, fn, alt }.
+  const rules = (md.block.ruler as unknown as {
+    __rules__: Array<{ name: string; fn: (...a: never[]) => boolean; alt: string[] }>;
+  }).__rules__;
+  const original = rules.find((r) => r.name === "reference");
+  if (!original) return;
+  const inner = original.fn as unknown as (
+    state: { src: string; bMarks: number[]; tShift: number[]; eMarks: number[] },
+    startLine: number,
+    endLine: number,
+    silent: boolean,
+  ) => boolean;
+  md.block.ruler.at(
+    "reference",
+    ((state: Parameters<typeof inner>[0], startLine: number, endLine: number, silent: boolean) => {
+      const pos = state.bMarks[startLine] + state.tShift[startLine];
+      const indent = pos - state.bMarks[startLine];
+      if (indent <= 3 && state.src.startsWith("[^", pos) && pos < state.eMarks[startLine]) return false;
+      return inner(state, startLine, endLine, silent);
+    }) as unknown as Parameters<MarkdownIt["block"]["ruler"]["at"]>[1],
+    { alt: original.alt.slice() },
+  );
+}
+
 function alertsPlugin(md: MarkdownIt): void {
   md.core.ruler.after("block", "bikeshed_alerts", (state) => {
     const tokens = state.tokens;
@@ -231,6 +261,7 @@ function createRenderer(html = true): MarkdownIt {
     breaks: false,
     xhtmlOut: false,
   });
+  md.use(footnoteLabelsPlugin);
   md.use(alertsPlugin);
   md.use(taskListPlugin);
   md.use(sectionPlugin);
