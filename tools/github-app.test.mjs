@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildManifest, newState, conversionUrl, registrationPage } from "../scripts/github-app.mjs";
+import { buildManifest, storeSecrets, newState, conversionUrl, registrationPage } from "../scripts/github-app.mjs";
 
 const script = fileURLToPath(new URL("../scripts/github-app.mjs", import.meta.url));
 const setup = fileURLToPath(new URL("../scripts/setup.mjs", import.meta.url));
@@ -14,14 +14,14 @@ const origin = "https://example.com";
 test("the manifest names the permissions, events and URLs, and nothing more", () => {
   const m = buildManifest({ origin, name: "Bikeshed demo", redirectUrl: "http://127.0.0.1:4321/done" });
   assert.deepEqual(m.default_permissions, { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" });
-  assert.deepEqual(m.default_events, ["push", "pull_request", "installation", "installation_repositories", "repository"]);
+  assert.deepEqual(m.default_events, ["push", "pull_request", "repository"]);
   assert.equal(m.hook_attributes.url, `${origin}/github/webhook`);
   assert.deepEqual(m.callback_urls, [`${origin}/github/callback`]);
   assert.equal(m.url, origin);
   assert.equal(m.redirect_url, "http://127.0.0.1:4321/done");
-  assert.equal(m.setup_url, `${origin}/github/setup`);
+  assert.ok(!("setup_url" in m) && !("setup_on_update" in m), "request_oauth_on_install makes setup_url unavailable");
   assert.equal(m.request_oauth_on_install, true);
-  assert.equal(m.setup_on_update, true);
+  assert.deepEqual(Object.keys(m).sort(), ["callback_urls", "default_events", "default_permissions", "hook_attributes", "name", "public", "redirect_url", "request_oauth_on_install", "url"]);
   assert.equal(m.public, false);
 });
 
@@ -70,4 +70,19 @@ test("setup lists the three GitHub secrets in its dry run", () => {
   const r = spawnSync(process.execPath, [setup, "--dry-run", "--project", "demo-bikeshed"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: "/nonexistent" } });
   assert.equal(r.status, 0, r.stderr);
   for (const name of ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"]) assert.ok(r.stdout.includes(`ensure secret ${name}`), name);
+});
+
+test("a failure on the second secret says what was written, what was not, and what to do", () => {
+  const app = { pem: "k", webhook_secret: "w", client_secret: "c" };
+  const calls = [];
+  const write = (name) => { calls.push(name); if (name === "GITHUB_WEBHOOK_SECRET") throw new Error("could not write a new version of GITHUB_WEBHOOK_SECRET"); };
+  assert.throws(() => storeSecrets(app, write), (e) => {
+    assert.match(e.message, /Written: GITHUB_APP_PRIVATE_KEY\./);
+    assert.match(e.message, /Not written: GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_SECRET\./);
+    assert.match(e.message, /delete the App/);
+    assert.match(e.message, /by hand/);
+    return true;
+  });
+  assert.deepEqual(calls, ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET"], "stops at the failure");
+  assert.deepEqual(storeSecrets(app, () => {}), ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"]);
 });

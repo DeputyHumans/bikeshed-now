@@ -32,12 +32,14 @@ export function buildManifest({ origin, name, redirectUrl = PLACEHOLDER_REDIRECT
     hook_attributes: { url: `${root}/github/webhook`, active: true },
     redirect_url: redirectUrl,
     callback_urls: [`${root}/github/callback`],
-    setup_url: `${root}/github/setup`,
-    setup_on_update: true,
+    // GitHub documents that request_oauth_on_install makes setup_url unavailable, so neither it nor
+    // setup_on_update is set: the connect flow proves the installation through the user authorisation.
     request_oauth_on_install: true,
     public: false,
     default_permissions: { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" },
-    default_events: ["push", "pull_request", "installation", "installation_repositories", "repository"],
+    // `installation` and `installation_repositories` are absent on purpose: every GitHub App is sent them
+    // whatever it subscribes to, they are not selectable, and listing them risks a rejected manifest.
+    default_events: ["push", "pull_request", "repository"],
   };
 }
 
@@ -72,6 +74,28 @@ function addSecretVersion(name, value, { project, account }) {
   if (res.status !== 0) throw new Error(`could not write a new version of ${name}`);
 }
 
+/**
+ * Write the three secrets one after another. The manifest code is single-use, so a failure part-way
+ * cannot be retried: the error says what was stored, what was not, and what to do about it.
+ */
+export function storeSecrets(app, write) {
+  const written = [];
+  const names = Object.values(SECRETS);
+  for (const [field, secret] of Object.entries(SECRETS)) {
+    try {
+      if (typeof app[field] !== "string" || !app[field]) throw new Error(`GitHub's answer had no ${field}`);
+      write(secret, app[field]);
+      written.push(secret);
+    } catch (cause) {
+      const missing = names.filter((n) => !written.includes(n));
+      throw new Error(`${cause.message}. Written: ${written.join(", ") || "none"}. Not written: ${missing.join(", ")}. ` +
+        "The manifest code is spent, so re-running will not recover them: either delete the App in GitHub's settings and run this again, " +
+        "or add the missing versions by hand with gcloud secrets versions add (the values are in GitHub's App settings, where a new private key, client secret or webhook secret can be generated).");
+    }
+  }
+  return written;
+}
+
 async function convert(code, fetchImpl = fetch) {
   const res = await fetchImpl(conversionUrl(code), { method: "POST", headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "bikeshed-operator" } });
   if (!res.ok) throw new Error(`GitHub refused the manifest code (${res.status})`);
@@ -96,10 +120,7 @@ async function register({ origin, name, org, project, account }) {
         }
         try {
           const app = await convert(code);
-          for (const [field, secret] of Object.entries(SECRETS)) {
-            if (typeof app[field] !== "string" || !app[field]) throw new Error(`GitHub's answer had no ${field}`);
-            addSecretVersion(secret, app[field], { project, account });
-          }
+          storeSecrets(app, (secret, value) => addSecretVersion(secret, value, { project, account }));
           res.writeHead(200, { "content-type": "text/plain" }); res.end("The App is registered. You can close this tab.");
           server.close();
           resolve({ id: app.id, clientId: app.client_id, slug: app.slug });
