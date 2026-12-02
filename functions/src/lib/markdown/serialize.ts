@@ -20,14 +20,20 @@ const turndownGfm = require("turndown-plugin-gfm") as {
  *
  * The contract this must satisfy
  * ------------------------------
- * `md -> html -> md'` may normalize: `*` bullets become `-`, setext headings
- * become ATX, an indented code block becomes a fenced one, a reference link
- * becomes inline, a hard-wrapped paragraph becomes one line. That first pass is
- * visible at a version boundary, which is the honest place for it.
+ * This file is the whole-file save, and it is now the fallback. A browser save
+ * goes through `splice.ts` first, which keeps the source lines of every block
+ * the editor did not change and accepts its result only if it means exactly
+ * what this file's output means (ADR 0052). So the rules below decide what an
+ * edited block looks like, and what the whole file looks like whenever the
+ * splice declines.
  *
- * `md' -> html' -> md''` must change NOTHING. Idempotence after the first pass
- * is the whole contract, and it is what keeps editing a Markdown document from
- * degrading it one save at a time.
+ * Written whole, `md -> html -> md'` may normalize: `*` bullets become `-`,
+ * setext headings become ATX, an indented code block becomes a fenced one, a
+ * reference link becomes inline, a hard-wrapped paragraph becomes one line.
+ *
+ * `md' -> html' -> md''` must change NOTHING. Idempotence is what keeps a
+ * whole-file save from degrading a document one save at a time, and it is what
+ * lets the splice compare the two by meaning.
  *
  * Normalization must also never be LOSSY. Bugs of that shape are fixed
  * explicitly below — strikethrough emitted with a single tilde, raw HTML

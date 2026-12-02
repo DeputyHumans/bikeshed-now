@@ -58,6 +58,7 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0049](0049-a-templates-two-parts-are-tagged.md) | A template's two parts are tagged | Accepted |
 | [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted |
 | [0051](0051-mcp-answers-both-revisions-and-serves-its-skills.md) | MCP answers both revisions, and serves its skills | Accepted |
+| [0052](0052-a-save-changes-only-what-was-edited.md) | A save changes only what was edited | Accepted |
 
 ## Format
 

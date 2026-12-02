@@ -10,16 +10,15 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
-### Added
+### Changed
 
-- **A Markdown save can keep every block you did not edit as you wrote it.** The server lays the editor's HTML over the source block by block, so a hard-wrapped paragraph, a `*` list, a setext heading, a reference link and the front matter stay byte for byte unless you changed them, and only the blocks you edited are rewritten. When the result would read differently from today's whole-file rewrite, or the file or the edit is over a million characters, the save is that rewrite, with the front matter and the file's line endings kept. The draft save is wired to it in a following change.
-- **GitHub alerts render as callouts.** A blockquote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own is drawn with a title and a colour, and is written back as the same marker when the document is edited. A marker with text on its line stays an ordinary quote, as on GitHub.
-
-### Fixed
-
-- **Saving an edit in the editor keeps what you did not touch.** A Markdown document's draft is laid over its source, so only the blocks you changed are rewritten and the front matter stays, and an HTML page keeps its doctype's spelling, the comments before `<html>` and its final newline. If the original cannot be read the save is the whole-file rewrite it was.
-- **A Markdown file's hard breaks, table alignment and footnotes survive a save.** A line ending in two spaces or a backslash is written back as a backslash break instead of being joined, a column's `:--`, `:-:` and `--:` are kept, and `[^1]: Note.` is a footnote label rather than a link to `Note.`.
-- **A Markdown file's front matter is read, not rendered.** A YAML or TOML block at the head of a document no longer shows up as a rule and a paragraph; its `title` names the document. A `#` inside a code block is no longer taken for the title. The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version.
+- **Saving an edit changes only what you edited, in Markdown and HTML documents.**
+  - A Markdown document's edit is laid over its source block by block, so the paragraphs, lists, headings, reference links and front matter you did not touch stay byte for byte, and an untouched page saves exactly as it was. When the result would read differently from a whole-file rewrite, or the file or the edit is over a million characters, the save is that rewrite, with the front matter and the file's line endings kept. A list is one block, so editing one item rewrites that list.
+  - An HTML page keeps its doctype's spelling, the comments before `<html>` and its final newline.
+  - A YAML or TOML front matter block is read, not rendered: it no longer shows as a rule and a paragraph, its `title` names a new document, and a `#` inside a code block is no longer taken for the title.
+  - GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` on a line of their own) render as callouts and are written back as the same marker. A marker with text on its line stays an ordinary quote, as on GitHub.
+  - A hard break is written back as a backslash, a column's `:--`, `:-:` and `--:` are kept, and `[^1]: Note.` is a footnote label rather than a link to `Note.`.
+  - The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version. Versions already stored are not re-rendered.
 
 ## 0.49.0 — 2026-12-01
 
