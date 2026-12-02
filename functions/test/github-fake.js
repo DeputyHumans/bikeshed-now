@@ -9,7 +9,8 @@
 //   installations: [{ id, account }]                             what /user/installations lists
 //   repos:         { [installationId]: [{ id, full_name, private, visibility, default_branch, permissions }] }
 //   branches:      { [repoId]: { [branch]: sha } }
-//   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }
+//   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served
+// Branches and trees are served at /repos/{owner}/{repo}/... (owner and repo found through a repo's full_name) and at /repositories/{id}/...
 //   tokenLife:     ms an installation token lives (default one hour)
 //   fail:          { [pathPrefix]: status | { status, headers, body } | () => response }   checked by prefix, first match wins
 //   perPage:       when set, lists are served that many at a time with a Link header
@@ -103,13 +104,27 @@ function fakeGithub(options = {}) {
       const repo = all.find((r) => String(r.id) === m[1]);
       return repo ? json(200, repo) : json(404, { message: "Not Found" });
     }
-    if ((m = /^\/repositories\/(\d+)\/branches\/(.+)$/.exec(url.pathname))) {
-      const sha = state.branches[m[1]]?.[decodeURIComponent(m[2])];
-      return sha ? json(200, { name: decodeURIComponent(m[2]), commit: { sha } }) : json(404, { message: "Branch not found" });
+    // GitHub serves a repository's branches and trees by name or by id; so does the fake.
+    let repoId = null;
+    let rest = null;
+    if ((m = /^\/repositories\/(\d+)\/(.+)$/.exec(url.pathname))) { repoId = m[1]; rest = m[2]; }
+    else if ((m = /^\/repos\/([^/]+)\/([^/]+)\/(.+)$/.exec(url.pathname))) {
+      const found = Object.values(state.repos).flat().find((r) => r.full_name === `${m[1]}/${m[2]}`);
+      if (!found) return json(404, { message: "Not Found" });
+      repoId = String(found.id);
+      rest = m[3];
     }
-    if ((m = /^\/repositories\/(\d+)\/git\/trees\/([^/]+)$/.exec(url.pathname))) {
-      const t = state.trees[`${m[1]}:${m[2]}`];
-      return t ? json(200, { sha: m[2], tree: t.tree, truncated: Boolean(t.truncated) }) : json(404, { message: "Not Found" });
+    if (repoId && (m = /^branches\/(.+)$/.exec(rest))) {
+      const name = decodeURIComponent(m[1]);
+      const sha = state.branches[repoId]?.[name];
+      return sha ? json(200, { name, commit: { sha } }) : json(404, { message: "Branch not found" });
+    }
+    if (repoId && (m = /^git\/trees\/([^/]+)$/.exec(rest))) {
+      const t = state.trees[`${repoId}:${m[1]}`];
+      if (!t) return json(404, { message: "Not Found" });
+      const recursive = url.searchParams.get("recursive") === "1";
+      const tree = recursive ? t.tree : t.tree.filter((e) => !e.path.includes("/"));
+      return json(200, { sha: m[1], tree, truncated: recursive && Boolean(t.truncated) });
     }
     return json(404, { message: "Not Found" });
   }

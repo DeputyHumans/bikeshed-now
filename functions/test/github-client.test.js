@@ -77,6 +77,11 @@ test("the second call is served from the cache, and one near expiry is fetched a
   assert.equal(a, b);
   assert.equal(fake.requests.length, 1);
   // Four minutes left is inside the five-minute margin.
+  fake.state.tokenLife = 6 * 60 * 1000;
+  gh.setTransport(fake.transport);
+  const six = await gh.installationToken(7, 99);
+  assert.equal(await gh.installationToken(7, 99), six, "six minutes left is outside the margin, so it is reused");
+  assert.equal(fake.requests.length, 2);
   fake.state.tokenLife = 4 * 60 * 1000;
   gh.setTransport(fake.transport);
   const c = await gh.installationToken(7, 99);
@@ -303,4 +308,21 @@ test("a fetch that throws (a redirect, a timeout) is a transient GithubError", a
   await withFetch(() => { throw new TypeError("fetch failed"); }, async () => {
     await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && e.status === 0 && !e.permanent);
   });
+});
+
+test("the fake serves branches and trees where GitHub does, and a tree is nested only when asked", async () => {
+  const fake = app({
+    branches: { 99: { main: "sha1" } },
+    trees: { "99:sha1": { truncated: true, tree: [{ path: "a", type: "tree" }, { path: "a/b", type: "tree" }, { path: "a/b/notes.md", type: "blob" }, { path: "top.md", type: "blob" }] } },
+  });
+  const api = gh.installationApi(7, 99);
+  assert.equal((await api.get("/repos/acme/docs/branches/main")).commit.sha, "sha1");
+  assert.equal((await api.get("/repositories/99/branches/main")).commit.sha, "sha1");
+  await assert.rejects(api.get("/repos/acme/docs/branches/nope"), (e) => e.status === 404);
+  const deep = await api.get("/repos/acme/docs/git/trees/sha1?recursive=1");
+  assert.deepEqual(deep.tree.map((e) => e.path), ["a", "a/b", "a/b/notes.md", "top.md"]);
+  assert.equal(deep.truncated, true);
+  const flat = await api.get("/repos/acme/docs/git/trees/sha1");
+  assert.deepEqual(flat.tree.map((e) => e.path), ["a", "top.md"]);
+  assert.equal(flat.truncated, false);
 });
