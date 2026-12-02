@@ -274,6 +274,22 @@ function md(): MarkdownIt {
   return renderer;
 }
 
+export type MarkdownToken = ReturnType<MarkdownIt["parse"]>[number];
+
+/**
+ * A body's tokens from the renderer itself, plugins and all, so the splice
+ * (lib/markdown/splice.ts) sees the blocks the page is drawn from. `env`
+ * collects the body's link reference definitions.
+ */
+export function parseMarkdown(body: string, env: object): MarkdownToken[] {
+  return md().parse(body, env);
+}
+
+/** A body rendered as a fragment by the same renderer, with `env`: how the splice renders one block with its document's references. */
+export function renderMarkdownBody(body: string, env: object): string {
+  return md().render(body, env);
+}
+
 let inert: MarkdownIt | null = null;
 
 /**

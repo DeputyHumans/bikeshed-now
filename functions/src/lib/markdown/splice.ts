@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: Apache-2.0
+// A save of a Markdown document spliced into its source, so every block the editor left alone keeps its bytes (SPEC §11).
+
+import { splitFrontMatter } from "./frontmatter";
+import { parseMarkdown, renderMarkdown, renderMarkdownBody } from "./render";
+import { htmlToMarkdown } from "./serialize";
+
+/**
+ * Why a splice
+ * ------------
+ * The editor edits the rendered page, so a save arrives as HTML, and turning
+ * all of it back into Markdown (`htmlToMarkdown`) writes the whole file in the
+ * serializer's style: a hard-wrapped paragraph joined onto one line, `*`
+ * bullets as `-`, a setext heading as `#`, a reference link inline. For a file
+ * somebody wrote by hand, one edited word then shows as a change to every line.
+ *
+ * So the save is laid over the source block by block. Each top-level block is
+ * compared by its canonical form, `htmlToMarkdown(render(block))`, which is what
+ * the whole-file save writes for it. A block whose form the edit did not change
+ * keeps its exact source lines; only the others are written by the serializer.
+ *
+ * What makes it safe
+ * ------------------
+ * A block's lines can mean something else in a new neighbourhood: an indented
+ * code block after a list item is a paragraph of that item, and a reference
+ * link loses its target when the definition goes with a deleted block. So the
+ * spliced file is read back, and accepted only if it means exactly what the
+ * whole-file save means; otherwise the save IS the whole-file save. A splice
+ * may keep fewer of the author's bytes than it could, but never means anything
+ * different.
+ */
+
+/** Above this many characters of body, the save is the whole-file save. */
+export const SPLICE_MAX_CHARS = 1_000_000;
+
+/** Above this many pairs of blocks, aligning the two sides costs more than a save should. */
+const MAX_BLOCK_PAIRS = 25_000_000;
+
+/** markdown-it's own line break, so a line here is a line its token maps count. */
+const LINE_BREAK = /\r\n?|\n/;
+
+export interface SpliceResult {
+  markdown: string;
+  /** False when the result is the whole-file save: the check refused the splice, or the base was too large to align. */
+  spliced: boolean;
+}
+
+/** One side of the comparison: its lines, and the top-level blocks among them. */
+interface Side {
+  lines: string[];
+  /** Each block's lines as `[start, end)`. Trailing blank lines belong to the gap after it. */
+  blocks: Array<[number, number]>;
+  /** The side's link reference definitions, as markdown-it collected them. */
+  references: Record<string, unknown> | undefined;
+}
+
+const isBlank = (line: string): boolean => /^[ \t]*$/.test(line);
+
+function linesOf(text: string): string[] {
+  if (text === "") return [];
+  const lines = text.split(LINE_BREAK);
+  // A final line break ends the last line; it does not start another.
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+/**
+ * The top-level blocks: tokens at depth 0 that open or are a block and carry a
+ * map. Depth is counted from `nesting` rather than read from `level`, because
+ * an alert's title tokens are made inside a blockquote with level 0. The
+ * section wrappers carry no map and are skipped. `null` if the maps ever
+ * overlap, which the splice does not try to make sense of.
+ */
+function sideOf(text: string): Side | null {
+  const env: { references?: Record<string, unknown> } = {};
+  const tokens = parseMarkdown(text, env);
+  const lines = linesOf(text);
+  const blocks: Array<[number, number]> = [];
+  let depth = 0;
+  for (const token of tokens) {
+    if (depth === 0 && token.nesting >= 0 && token.map) {
+      const start = token.map[0];
+      let end = Math.min(token.map[1], lines.length);
+      while (end > start && isBlank(lines[end - 1])) end--;
+      const previous = blocks[blocks.length - 1];
+      if (previous && start < previous[1]) return null;
+      if (end > start) blocks.push([start, end]);
+    }
+    depth += token.nesting;
+  }
+  return { lines, blocks, references: env.references };
+}
+
+/** Each block's canonical form, rendered alone with its side's references so a reference link still resolves. */
+function keysOf(side: Side): string[] {
+  const memo = new Map<string, string>();
+  return side.blocks.map(([start, end]) => {
+    const text = `${side.lines.slice(start, end).join("\n")}\n`;
+    let key = memo.get(text);
+    if (key === undefined) {
+      // Over a prototype, so a definition the render meets is never written back to the side's own.
+      const env = side.references ? { references: Object.create(side.references) as object } : {};
+      key = htmlToMarkdown(renderMarkdownBody(text, env));
+      memo.set(text, key);
+    }
+    return key;
+  });
+}
+
+/**
+ * The index pairs `[base, edited]` of a longest common subsequence of the keys,
+ * in order. The common head and tail are matched first, which leaves an
+ * ordinary edit nothing between them to align.
+ */
+function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[number, number]> {
+  const ids = new Map<string, number>();
+  const idOf = (key: string): number => {
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = ids.size;
+      ids.set(key, id);
+    }
+    return id;
+  };
+  const a = baseKeys.map(idOf);
+  const b = editedKeys.map(idOf);
+
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > head && endB > head && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+
+  const pairs: Array<[number, number]> = [];
+  for (let i = 0; i < head; i++) pairs.push([i, i]);
+  const n = endA - head;
+  const m = endB - head;
+  if (n > 0 && m > 0) {
+    // length[i * w + j] is the LCS length of a[head + i ..] and b[head + j ..].
+    // At most MAX_BLOCK_PAIRS pairs means the shorter side has at most 5,000
+    // blocks, so 16 bits hold every length.
+    const w = m + 1;
+    const length = new Uint16Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) {
+      const row = i * w;
+      const below = row + w;
+      for (let j = m - 1; j >= 0; j--) {
+        length[row + j] =
+          a[head + i] === b[head + j]
+            ? length[below + j + 1] + 1
+            : Math.max(length[below + j], length[row + j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[head + i] === b[head + j]) {
+        pairs.push([head + i, head + j]);
+        i++;
+        j++;
+      } else if (length[(i + 1) * w + j] >= length[i * w + j + 1]) {
+        i++;
+      } else {
+        j++;
+      }
+    }
+  }
+  for (let k = 0; endA + k < a.length; k++) pairs.push([endA + k, endB + k]);
+  return pairs;
+}
+
+/**
+ * The spliced body's lines. Every edited block in order: a matched one as the
+ * base's exact lines, any other as the whole-file save's. Between two base
+ * blocks that were neighbours and both stay, the base's gap, verbatim (blank
+ * lines and reference definitions); anywhere else, one blank line. The base's
+ * leading gap always stays; its trailing gap stays, at the end, if its last
+ * block does.
+ */
+function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): string[] {
+  const blocks = base.blocks;
+  const baseOf = new Int32Array(edited.blocks.length).fill(-1);
+  for (const [i, j] of pairs) baseOf[j] = i;
+  const out: string[] = [];
+  const emit = (lines: string[], start: number, end: number): void => {
+    for (let k = start; k < end; k++) out.push(lines[k]);
+  };
+
+  emit(base.lines, 0, blocks.length > 0 ? blocks[0][0] : base.lines.length);
+  /** The base index of the block emitted last; -1 for an edited one, null before the first. */
+  let previous: number | null = null;
+  for (let j = 0; j < edited.blocks.length; j++) {
+    const i = baseOf[j];
+    if (previous === null) {
+      // The leading gap stood before the base's first block. Anything else
+      // starts after a blank line, so a definition cannot take it for a title.
+      if (i !== 0 && out.length > 0 && !isBlank(out[out.length - 1])) out.push("");
+    } else if (previous >= 0 && i === previous + 1) {
+      emit(base.lines, blocks[previous][1], blocks[i][0]);
+    } else {
+      out.push("");
+    }
+    if (i >= 0) emit(base.lines, blocks[i][0], blocks[i][1]);
+    else emit(edited.lines, edited.blocks[j][0], edited.blocks[j][1]);
+    previous = i;
+  }
+
+  const last = blocks.length - 1;
+  if (last >= 0 && pairs.length > 0 && pairs[pairs.length - 1][0] === last) {
+    const tail = blocks[last][1];
+    if (previous !== last && tail < base.lines.length && !isBlank(base.lines[tail])) out.push("");
+    emit(base.lines, tail, base.lines.length);
+  }
+  return out;
+}
+
+/** The base's line ending: its body's, or, for a body with no line break, its front matter's. */
+function lineEnding(prefix: string, body: string): string {
+  if (body.includes("\r\n")) return "\r\n";
+  if (/[\r\n]/.test(body)) return "\n";
+  return prefix.includes("\r\n") ? "\r\n" : "\n";
+}
+
+/** The front matter, then the body, below the closing fence even when that fence ended the file. */
+function withFrontMatter(prefix: string, body: string, eol: string): string {
+  return prefix !== "" && body !== "" && !/[\r\n]$/.test(prefix) ? prefix + eol + body : prefix + body;
+}
+
+/**
+ * The Markdown a save of `editedHtml` writes over `base`: the base's own lines
+ * for every block the edit left alone, and the serializer's for the rest. The
+ * front matter is always the base's.
+ */
+export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
+  const whole = htmlToMarkdown(editedHtml);
+  const { prefix, body } = splitFrontMatter(base);
+  const eol = lineEnding(prefix, body);
+  const file = (text: string): string => withFrontMatter(prefix, text, eol);
+  const fallback: SpliceResult = { markdown: file(whole), spliced: false };
+  if (body.length > SPLICE_MAX_CHARS) return fallback;
+
+  // What a file means, read back as the product reads it. The title only fills
+  // <title>, which the serializer drops; naming one spares a second parse.
+  const canon = (text: string): string => htmlToMarkdown(renderMarkdown(file(text), { title: "-" }).html);
+  const target = canon(whole);
+  if (canon(body) === target) return { markdown: base, spliced: true };
+
+  const baseSide = sideOf(body);
+  const editedSide = sideOf(whole);
+  if (!baseSide || !editedSide) return fallback;
+  if (baseSide.blocks.length * editedSide.blocks.length > MAX_BLOCK_PAIRS) return fallback;
+
+  const pairs = commonSubsequence(keysOf(baseSide), keysOf(editedSide));
+  const out = assemble(baseSide, editedSide, pairs);
+  const finalNewline = body === "" || /[\r\n]$/.test(body);
+  const spliced = out.join(eol) + (finalNewline && out.length > 0 ? eol : "");
+  if (canon(spliced) !== target) return fallback;
+  return { markdown: file(spliced), spliced: true };
+}
