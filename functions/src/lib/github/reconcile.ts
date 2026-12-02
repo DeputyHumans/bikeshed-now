@@ -18,9 +18,9 @@
  * seconds, and a continuation kick carries on where it stopped.
  *
  * Every state change is made in a transaction that reads what it changes, and
- * a mapping's root folder shows its state as the person sees it, with the
- * connection's pause first. Nothing outside a connected tree is read for its
- * own sake or written (O3).
+ * a mapping's root folder shows its state as the person sees it, a removal
+ * first and then the connection's pause. Nothing outside a connected tree is
+ * read for its own sake or written (O3).
  */
 
 import * as admin from "firebase-admin";
@@ -59,8 +59,14 @@ export const connectionRef = (db: Firestore, connId: string): DocumentReference 
 export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>
   connectionRef(db, connId).collection("mappings").doc(folderId);
 
-/** The state a mapping is in as a person sees it: the connection's pause, when it has one, comes first. */
+/**
+ * The state a mapping is in as a person sees it: a removal first, since it
+ * goes ahead under every pause of the connection but `flag-off`, and nothing
+ * but waiting is left to do; then the connection's pause, when it has one;
+ * then the mapping's own.
+ */
 export function effectiveState(conn: DocumentData | undefined, mapping: DocumentData): { state: MappingState; reason?: string } {
+  if (mapping.state === "removing") return { state: "removing" };
   if (conn?.state === "paused") return { state: "paused", ...(typeof conn.reason === "string" ? { reason: conn.reason } : {}) };
   const state = mapping.state as MappingState;
   if (state === "paused" && typeof mapping.reason === "string") return { state, reason: mapping.reason };

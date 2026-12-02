@@ -99,11 +99,11 @@ function why(reason: unknown, conn: DocumentData, name: string): string {
 }
 
 /**
- * `status`: the mapping's repository, branch and path, and its state, the
- * connection's pause first, with the reason. Whoever manages it also gets
- * `owner` and every mapping of the connection they manage; a mapping they
- * neither connected nor own the folder of is never listed, since that folder
- * may be private to someone else.
+ * `status`: the mapping's repository, branch and path, and its state, a
+ * removal first, then the connection's pause, with the reason. Whoever
+ * manages it also gets `owner` and every mapping of the connection they
+ * manage; a mapping they neither connected nor own the folder of is never
+ * listed, since that folder may be private to someone else.
  */
 export async function mappingStatus(ctx: ManagementContext, folderId: unknown): Promise<Record<string, unknown>> {
   const f = await mappingOf(ctx, folderId);

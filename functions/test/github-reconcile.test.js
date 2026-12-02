@@ -735,6 +735,27 @@ test("a removal clears only its own connection's markers, so a folder connected 
   assert.equal(w.conn(), undefined);
 });
 
+test("a removal under a connection paused for GitHub's sake reads as being removed, not as the pause, and goes ahead", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  await w.pass();
+  w.gh.state.installations = [];
+  await w.pass();
+  assert.equal(w.conn().reason, "app-removed");
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "paused", C, { reason: "app-removed" }));
+  // repo-gone's own words tell the person to remove it; once they have, the row must not go on saying to choose Sync now.
+  assert.deepEqual(answer(await w.op({ op: "remove", folderId: "handbook" })), { status: 200, body: { state: "removing" } });
+  assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "removing"), "the root says it is being removed, with no reason");
+  assert.deepEqual((await w.op({ op: "status", folderId: "handbook" })).body.mappings, [
+    { folderId: "handbook", name: "Handbook", path: "docs", state: "removing" },
+    { folderId: "site", name: "Site", path: "site", state: "paused", reason: "app-removed" },
+  ], "the other mapping still shows the connection's pause");
+  assert.deepEqual(reconcile().effectiveState({ state: "paused", reason: "repo-gone" }, { state: "removing" }), { state: "removing" });
+  await w.drain();
+  cleared(w, "handbook");
+  assert.equal(w.mapping("handbook"), undefined);
+  assert.equal(w.claim("docs"), undefined);
+});
+
 test("pause and resume: pausing is the owner's, and resume goes back to where marking was", async () => {
   const w = world();
   assert.deepEqual(answer(await w.op({ op: "pause", folderId: "handbook" })), { status: 200, body: { state: "paused", reason: "by-owner" } });

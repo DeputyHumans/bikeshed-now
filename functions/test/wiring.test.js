@@ -437,6 +437,22 @@ test("github binds the three App secrets, and githubReconcile the private key al
   assert.match(triggers, /export const githubReconcile = onDocumentCreated\(\n\s+\{ document: "githubKicks\/\{id\}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: \[GITHUB_APP_PRIVATE_KEY\] \}/);
 });
 
+test("only github and githubReconcile bind the GitHub App's secrets, as they are built to deploy", () => {
+  // The source test above reads two declarations; this reads every built
+  // endpoint, so a secret bound anywhere else, through a spread option set or
+  // a module of its own, fails here. SPEC §27 and the threat model say no
+  // other function can read them.
+  const built = require("../lib/index.js");
+  const APP = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET"];
+  const holders = {};
+  for (const name of Object.keys(built).filter((n) => built[n]?.__endpoint)) {
+    const bound = (built[name].__endpoint.secretEnvironmentVariables ?? []).map((s) => s.key).filter((k) => APP.includes(k));
+    if (bound.length > 0) holders[name] = bound.sort();
+  }
+  assert.ok(Object.keys(built).filter((n) => built[n]?.__endpoint?.secretEnvironmentVariables).length >= 2, "the built endpoints' secrets were read");
+  assert.deepEqual(holders, { github: APP, githubReconcile: ["GITHUB_APP_PRIVATE_KEY"] });
+});
+
 test("noStore is exactly private, no-store — not merely no-cache", () => {
   // `no-cache` still permits a SHARED cache to store the response and
   // revalidate. For a response whose whole point is that it must not be held
