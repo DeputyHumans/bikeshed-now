@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Markdown documents: the constrained palette, both files at rest, editing that normalises once and then never again, the format-aware download menu (SPEC §11).
+// Markdown documents: the constrained palette, both files at rest, editing that changes only what was edited and normalises once and then never again where the whole file is converted, the format-aware download menu (SPEC §11).
 
 /**
  * Catalogue A10, one scenario per case, each with its own accounts and
@@ -20,23 +20,28 @@
  *        uploaded and index.html what /content serves; the rendering wraps
  *        each heading in a section with a GitHub slug (deduped -1) and names
  *        no external URL
- *   10.3 an in-app commit changes index.md by the edit and SPEC §11's
- *        first-pass normalisation and by nothing else; every comment (SPDX
- *        included) survives, and the text of a script, a style and a
- *        textarea comes back byte for byte; a no-op commit after it is
- *        `deduped: true` on the same version and mints nothing
+ *   10.3 an in-app commit changes index.md by the edit and by nothing else
+ *        (ADR 0052): the blocks it did not touch keep their authored bytes,
+ *        so a setext heading stays setext, a hard-wrapped paragraph stays
+ *        wrapped and `*` bullets stay `*`; every comment (SPDX included)
+ *        survives, and the text of a script, a style and a textarea comes
+ *        back byte for byte; a no-op commit after it is `deduped: true` on
+ *        the same version and mints nothing
  *   10.3b an HTML commit preserves the parsed authored DOM plus the edit,
  *        including all attributes and whitespace within authored elements.
  *        Browser parsing can move document-boundary whitespace; X-a10-markdown-1
  *        retains that harmless established behavior rather than requiring a
  *        raw-source editor beneath contentEditable
  *   10.4 idempotence after the first pass, through the browser's own
- *        serialization: md' (the first in-app save of the markdown-reference
- *        sample, published as v2) equals md'' (the draft the editor writes
- *        when md', published as a document of its own whose rendering is
- *        v2's index.html byte for byte, is saved unchanged); a second
- *        session on the first document would adopt the live log the commit
- *        left behind (S8), see the case
+ *        serialization, where the whole file is converted: on a document
+ *        over the splice limit, so that every save is the whole-file
+ *        conversion SPEC §11 holds to idempotence, md' (the first in-app
+ *        save of the markdown-reference sample, published as v2) equals md''
+ *        (the draft the editor writes when md', published as a document of
+ *        its own whose rendering is v2's index.html byte for byte, is saved
+ *        unchanged); a second session on the first document would adopt the
+ *        live log the commit left behind (S8), see the case. Under the limit
+ *        an untouched save keeps the source and mints nothing (10.3)
  *   10.5 the More menu of a Markdown document offers exactly "Download the
  *        rendered HTML", "Download the Markdown source" and "Download
  *        everything as a .zip", and each downloads the stored bytes; a
@@ -116,13 +121,14 @@ const STORED_MD = [
 ].join("\n");
 
 /**
- * 10.3: one of each first-pass normalisation SPEC §11 names (setext → ATX,
- * `*` bullets → `-`, a hard-wrapped paragraph → one line), two comments, a
- * script, a style and a textarea whose whitespace is meaning (trailing
- * spaces, a blank line, indentation, a `//` comment ending at its line), and
- * constructs already in their normal form, which must come back unchanged:
- * the lossy-but-idempotent shape serialize.ts names (a strikethrough with one
- * tilde) is invisible to 10.4 and visible only here.
+ * 10.3: one of each construct SPEC §11's whole-file conversion normalises
+ * (setext → ATX, `*` bullets → `-`, a hard-wrapped paragraph → one line),
+ * which a save that did not touch them must leave as written (ADR 0052), two
+ * comments, a script, a style and a textarea whose whitespace is meaning
+ * (trailing spaces, a blank line, indentation, a `//` comment ending at its
+ * line), and constructs already in their normal form. 10.4 puts the same
+ * source through the whole-file conversion, where the raw text must survive
+ * the serializer itself.
  */
 const CANONICAL = [
   "Marks: *emphasis*, **strong**, ~~struck~~, `code`, and [a link](https://example.com/a10).",
@@ -185,35 +191,34 @@ const PROBE_MD = [
   "",
 ].join("\n");
 
-/** PROBE_MD after SPEC §11's first pass, written from the SPEC's rules, with `edit` appended to the target sentence. */
-function probeNormalised(edit) {
-  return [
-    SPDX,
-    "",
-    `# ${PROBE_TITLE}`,
-    "",
-    "This paragraph is hard wrapped in the source, so the first save joins its two lines into one.",
-    "",
-    "- a starred bullet",
-    "- another starred bullet",
-    "",
-    NOTE,
-    "",
-    "## Edit target",
-    "",
-    `${TARGET_SENTENCE}${edit}`,
-    "",
-    ...CANONICAL,
-    "",
-    SCRIPT_BLOCK,
-    "",
-    STYLE_BLOCK,
-    "",
-    TEXTAREA_BLOCK,
-    "",
-    "Closing paragraph.",
-    "",
-  ].join("\n");
+/** PROBE_MD with `edit` appended to the target sentence: what a save of that one edit stores, every other block as authored (ADR 0052). */
+function probeEdited(edit) {
+  const out = PROBE_MD.replace(`\n${TARGET_SENTENCE}\n`, `\n${TARGET_SENTENCE}${edit}\n`);
+  if (out === PROBE_MD) throw new Error("the target sentence is on a line of its own in PROBE_MD");
+  return out;
+}
+
+/** The lines the whole-file conversion would rewrite, which an untouched save keeps (ADR 0052). */
+const AUTHORED_SHAPES = Object.freeze({
+  "the setext title": `${PROBE_TITLE}\n===================`,
+  "the hard-wrapped paragraph": "This paragraph is hard wrapped in the source,\nso the first save joins its two lines into one.",
+  "the `*` bullets": "* a starred bullet\n* another starred bullet",
+  "the setext heading above the edit": "Edit target\n-----------",
+});
+
+/** functions/src/lib/markdown/splice.ts SPLICE_MAX_CHARS: over it, a Markdown save is the whole-file conversion. */
+const SPLICE_MAX_CHARS = 500_000;
+
+/**
+ * 10.4: plain paragraphs that take a document past SPLICE_MAX_CHARS, so each
+ * of its saves is the whole-file conversion, and its idempotence is what the
+ * case measures. Plain words, which that conversion leaves as they are.
+ */
+function pastSpliceLimit(text) {
+  const paragraph = (n) => `Padding paragraph ${n}: ${"every save of this document converts the whole file ".repeat(150).trim()}`;
+  const extra = [];
+  for (let n = 1; text.length + extra.join("\n\n").length <= SPLICE_MAX_CHARS + 10_000; n++) extra.push(paragraph(n));
+  return `${text.replace(/\n*$/, "")}\n\n${extra.join("\n\n")}\n`;
 }
 
 /** 10.1 and 10.5: a small Markdown document. */
@@ -510,8 +515,11 @@ scenario("A10.3 an in-app commit changes index.md by the edit and the first-pass
   }
   assert.equal(md2.split(token).length, 2, "the edit is in the source, once");
 
-  ctx.step("the whole diff v1 → v2 is the edit plus SPEC §11's first pass, nothing more");
-  assert.deepEqual(lineHunks(probeNormalised(token), md2), [], "index.md v2 is v1 + the edit + SPEC §11's first pass, and nothing else");
+  ctx.step("the whole diff v1 → v2 is the edit, nothing more: every block it did not touch keeps its authored bytes (ADR 0052)");
+  for (const [what, lines] of Object.entries(AUTHORED_SHAPES)) {
+    assert.ok(md2.includes(`\n${lines}\n`), `${what} keeps its authored lines`);
+  }
+  assert.deepEqual(lineHunks(probeEdited(token), md2), [], "index.md v2 is v1 + the edit, and nothing else (ADR 0052)");
 
   ctx.step("open v2 again, type one character and delete it; the autosave takes the no-op; Save as new version");
   // While S8 stands this session adopts the live log the commit left behind,
@@ -578,7 +586,9 @@ scenario("A10.3b an in-app HTML commit preserves the complete parsed authored DO
 scenario("A10.4 idempotence after the first pass: md' (the first in-app save of the markdown-reference sample) equals md'' (the draft the editor writes from md' published and saved unchanged)", { tiers: ["local", "prod"], timeoutMs: 240_000 }, async (ctx) => {
   const { acct, session } = await castOwner();
   const sample = readSample(target, "markdown-reference");
-  const inputBytes = Buffer.concat([sample.bytes, Buffer.from(`\n\n${PROBE_MD}`)]);
+  // Past the splice limit, every save is the whole-file conversion whose idempotence this case measures.
+  const inputBytes = Buffer.from(pastSpliceLimit(`${sample.bytes.toString("utf8")}\n\n${PROBE_MD}`), "utf8");
+  precondition(inputBytes.toString("utf8").length > SPLICE_MAX_CHARS, `the document is over the splice limit (${inputBytes.length} bytes)`);
   const up = await publish(session.http, { body: inputBytes, filename: sample.filename, title: sample.title, name: "a104" });
   const docId = up.docId;
   const u = await signedIn(ctx, acct);
