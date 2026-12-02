@@ -158,11 +158,18 @@ export function githubSync(): "off" | "superadmins" | "everyone" {
   return v === "superadmins" || v === "everyone" ? v : "off";
 }
 
-/** The GitHub App's private key, for signing the app's own token. Declared here, bound to no function yet. */
+/*
+ * The GitHub App's three secrets. Declared here and bound to no function yet,
+ * yet every functions deploy checks that each one exists and has a version,
+ * as for any declared secret; only the emulator skips the check. `setup.mjs`
+ * creates each holding a single space, so never delete one while it is
+ * declared here.
+ */
+/** The GitHub App's private key, for signing the app's own token. */
 export const GITHUB_APP_PRIVATE_KEY = defineSecret("GITHUB_APP_PRIVATE_KEY");
-/** The secret GitHub signs webhook deliveries with. Declared here, bound to no function yet. */
+/** The secret GitHub signs webhook deliveries with. */
 export const GITHUB_WEBHOOK_SECRET = defineSecret("GITHUB_WEBHOOK_SECRET");
-/** The GitHub App's OAuth client secret. Declared here, bound to no function yet. */
+/** The GitHub App's OAuth client secret. */
 export const GITHUB_CLIENT_SECRET = defineSecret("GITHUB_CLIENT_SECRET");
 
 /** The GitHub App's id (`BIKESHED_GITHUB_APP_ID`). Deployment configuration, never committed; empty when unset. */
