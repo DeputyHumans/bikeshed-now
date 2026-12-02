@@ -26,7 +26,7 @@ A document inside a synced tree has one **file name**, the same in Bikeshed and 
 
 The rest of ADR 0048 stands: the docId is the key, an address resolves through the registry, and a change of address redirects nothing. What this adds to its account of what an address affects is a limit: an address change touches links, the registry and what is copied or sent out, and never a file name, a path in a repository or a commit. A rename of the file does not touch the address either.
 
-Today this is the contract and none of its machinery: no record holds a file name yet. The only part of the sync machinery that exists is the marker that says an item is inside a synced tree (SPEC §27).
+Today this is the contract and none of its machinery: no record holds a file name yet. Of what file names will rest on, only the marker that says an item is inside a synced tree exists (SPEC §27).
 
 ## Consequences
 
@@ -39,4 +39,4 @@ Today this is the contract and none of its machinery: no record holds a file nam
 
 ## What would change this
 
-If people routinely want a title change to rename the file, because the two drift apart in practice and the drift is read as a bug, offer the rename as one explicit step beside the title rather than make it automatic: an automatic one reintroduces the delete-and-add this exists to avoid. If a deployment's names keep failing the portability rules from GitHub's side, loosen N6 to what GitHub itself accepts and let the platform that cannot check them out be told so.
+If people routinely want a title change to rename the file, because the two drift apart in practice and the drift is read as a bug, offer the rename as one explicit step beside the title rather than make it automatic: an automatic one reintroduces the delete-and-add this exists to avoid. If a deployment's names keep failing the portability rules from GitHub's side, loosen rule 6 to what GitHub itself accepts and let the platform that cannot check them out be told so.

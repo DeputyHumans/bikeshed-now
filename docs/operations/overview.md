@@ -305,7 +305,7 @@ Read the manifest as a statement of what you are granting:
 - **It requests the installer's own authorisation when the App is installed** (`request_oauth_on_install`), and sets no setup address. That is how a later stage will prove who installed it.
 - **It is private** (`public: false`): only the owner you registered it under can install it.
 
-The webhook and callback addresses name routes that do not exist yet. That is deliberate and harmless: nothing sends to them until a folder is connected.
+The webhook and callback addresses name routes that this release does not serve yet. GitHub sends installation events to the webhook address as soon as anyone installs the App, before any folder is connected, and nothing here handles them yet: they arrive at a route that does not exist. That is harmless, because nothing acts on an installation until connecting exists; the App's "Advanced" tab on GitHub lists each delivery.
 
 Then the real run:
 
@@ -323,7 +323,7 @@ BIKESHED_GITHUB_APP_SLUG=<text>
 
 Copy them into `functions/.env`, and into the CI secret `PRODUCTION_FUNCTIONS_ENV` if continuous deployment is on. The script writes no file of its own, so if you lose these, the App's settings page on GitHub shows all three again.
 
-**If it stops half way,** the error names which secrets were written and which were not. The one-time code is spent, so running it again does not recover them. Either delete the App on GitHub (its settings page, "Advanced", "Delete GitHub App") and run the script again, or add the missing versions by hand from the App's settings page, where a new private key, client secret or webhook secret can be generated, with `gcloud secrets versions add <NAME> --data-file=<file> --project=<id>`.
+**If it stops half way,** the error names which secrets were written and which were not. The one-time code is spent, so running it again does not recover them. Either delete the App on GitHub (its settings page, "Advanced", "Delete GitHub App") and run the script again, or add the missing versions by hand with `gcloud secrets versions add <NAME> --data-file=<file> --project=<id>`: on the App's settings page GitHub generates a new private key or client secret, and a webhook secret you make yourself and set there, as in [Rotate a secret](#6-rotate-a-secret).
 
 Registering the App changes nothing for anyone: the switch is still `off`, and no function reads the secrets.
 
@@ -351,6 +351,8 @@ At this point nothing visible has changed in the app either: there is no screen 
 
 Set `BIKESHED_GITHUB_SYNC=everyone` and deploy. Every signed-in person then reads `{"available":true}`; a signed-out caller still reads `false`. Do this only after the stage that lets people connect has shipped and a superadmin has used it on a real repository. Opening it earlier gives people a switch that does nothing.
 
+`everyone` opens Bikeshed's side, not GitHub's. The App is private (`public: false`), and GitHub installs a private App only on the account or organisation that owns it, so people can connect only that owner's repositories. That is deliberate ([ADR 0054](../architecture/adr/0054-a-folder-can-be-kept-in-step-with-github.md)): the deployment's App reaches no repository outside the organisation that registered it.
+
 #### 5. Turn it off
 
 Set `BIKESHED_GITHUB_SYNC=off` (or remove the line) in `functions/.env` and `PRODUCTION_FUNCTIONS_ENV`, and deploy functions. The address answers `false` to everybody, `POST` answers 404, and the triggers return at once. **Nothing is deleted:** the collections, the markers on folders and documents, the App on GitHub and the secrets all stay, so turning it back on resumes where it was. Once connecting exists, turning it off also pauses every connection: nothing is sent to GitHub and nothing arrives from it. To remove the feature for good, see "Taking it down".
@@ -359,13 +361,13 @@ Set `BIKESHED_GITHUB_SYNC=off` (or remove the line) in `functions/.env` and `PRO
 
 Rotate on GitHub first, then in Secret Manager, then deploy. All three are on the App's settings page (GitHub, Settings, Developer settings, GitHub Apps, your App):
 
-- **Webhook secret.** Generate a new one in the "Webhook" section and copy it. Then:
+- **Webhook secret.** GitHub does not generate this one: make it yourself, with `openssl rand -hex 32`, which prints 64 hexadecimal characters. Set the same value in both places: paste it into the App's "Webhook secret" field on GitHub and save, then store it:
 
   ```bash
   read -rs NEW_SECRET && printf '%s' "$NEW_SECRET" | gcloud secrets versions add GITHUB_WEBHOOK_SECRET --data-file=- --project=<id>; unset NEW_SECRET
   ```
 
-  `read -s` takes the value from the prompt without echoing it or leaving it in your shell history; paste it, press Enter. Never write the secret into the command line itself.
+  `read -s` takes the value from the prompt without echoing it or leaving it in your shell history; paste it, press Enter. Never write the secret into the command line itself, and clear the terminal afterwards, since `openssl` printed it there.
 
 - **Private key.** Generate a new private key under "Private keys". GitHub downloads a `.pem` file, and the old key stays valid until you delete it, so there is no gap:
 
