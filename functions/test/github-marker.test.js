@@ -1,0 +1,400 @@
+// SPDX-License-Identifier: Apache-2.0
+// The sync marker: it follows every move as membership does, a mapping root keeps its own, and mappings never nest (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const admin = require("firebase-admin");
+const { FieldValue, Timestamp } = require("firebase-admin/firestore");
+const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
+const { countOps } = require("./opcount.js");
+const { toolByName } = require("../lib/mcp/tools.js");
+const { emptyGrants } = require("../lib/lib/access.js");
+const { computeMembership, refanTeam } = require("../lib/lib/folders.js");
+const { trashDocument, trashFolder, restoreDocument, restoreFolder } = require("../lib/lib/trash.js");
+const { moveJobId, runMove } = require("../lib/lib/accountmove.js");
+const { syncPublicProjection } = require("../lib/lib/publicdoc.js");
+const presence = require("../lib/lib/presence.js");
+const notify = require("../lib/email/notify.js");
+const http = require("../lib/index.js");
+
+/** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
+const markerLib = () => require("../lib/lib/github/marker.js");
+
+const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations };
+beforeEach(() => {
+  presence.syncPresenceAccess = async () => {};
+  notify.sendInvitations = async () => {};
+});
+afterEach(() => {
+  presence.syncPresenceAccess = saved.presence;
+  notify.sendInvitations = saved.mail;
+});
+
+const owner = { uid: "u-owner", email: "owner@example.com", email_verified: true };
+const STAMP = Timestamp.fromMillis(1_700_000_000_000);
+const own = (extra = {}) => ({
+  ownerUid: owner.uid, ownerEmail: owner.email, ...emptyGrants(), ...computeMembership(owner.email, emptyGrants(), null, new Map()), updatedAt: STAMP, ...extra,
+});
+const folder = (id, name, parentId = null, ancestors = [], extra = {}) =>
+  own({ folderId: id, name, slug: name.toLowerCase(), parentId, ancestors, depth: ancestors.length, reach: {}, ...extra });
+const doc = (id, folderId = null, extra = {}) => own({ docId: id, title: id, slug: id, currentVersion: "v1", folderId, visibility: "private", ...extra });
+
+const R_ROOT = { root: "R", conn: "c1", isRoot: true };
+const IN_R = { root: "R", conn: "c1" };
+const S_ROOT = { root: "S", conn: "c2", isRoot: true };
+const IN_S = { root: "S", conn: "c2" };
+
+/**
+ * R ("Policies") is a mapping root on connection c1, holding folder C and
+ * document d; C holds d2. S ("Handbook") is a mapping root on c2. P ("Plain")
+ * holds P1 and p, P1 holds p1; Q ("Archive") is empty; m is loose. Nothing
+ * outside R and S carries a marker.
+ */
+function seed() {
+  return {
+    "folders/R": folder("R", "Policies", null, [], { sync: R_ROOT }),
+    "folders/C": folder("C", "Contracts", "R", ["R"], { sync: IN_R }),
+    "docs/d": doc("d", "R", { sync: IN_R }),
+    "docs/d2": doc("d2", "C", { sync: IN_R }),
+    "folders/S": folder("S", "Handbook", null, [], { sync: S_ROOT }),
+    "folders/P": folder("P", "Plain"),
+    "folders/P1": folder("P1", "Inner", "P", ["P"]),
+    "docs/p": doc("p", "P"),
+    "docs/p1": doc("p1", "P1"),
+    "folders/Q": folder("Q", "Archive"),
+    "docs/m": doc("m"),
+  };
+}
+
+const RECORDS = Object.keys(seed());
+const withVersions = (records) => {
+  const out = { ...records };
+  for (const path of Object.keys(records)) if (/^docs\/[^/]+$/.test(path)) out[`${path}/versions/v1`] = { entry: "index.html" };
+  return out;
+};
+/** The same records with every marker taken off: what an unconnected deployment holds. */
+const stripped = (records) => Object.fromEntries(Object.entries(records).map(([path, data]) => {
+  const { sync, ...rest } = data;
+  return [path, rest];
+}));
+/** A record's marker, or "absent" when it has no `sync` field at all. */
+const markOf = (data) => (data && Object.hasOwn(data, "sync") ? data.sync : "absent");
+const snapshot = (store) => JSON.stringify([...store].sort(([a], [b]) => (a < b ? -1 : 1)));
+/** How many writes the counter saw to one document. */
+const writesTo = (ops, path) => ops.log().filter((line) => line.startsWith("write ") && line.endsWith(` ${path}`)).length;
+
+function world(over = {}) {
+  const { db, store } = fakeFirestore({ ...withVersions(seed()), ...over });
+  const ctx = {
+    db,
+    caller: { uid: owner.uid, emailLower: owner.email, channel: "mcp" },
+    actor: { uid: owner.uid, email: owner.email, channel: "mcp", tokenId: "token" },
+  };
+  const asOwner = (fn) => withFakeAdmin({ db, sessions: { s: owner } }, fn);
+  return {
+    db,
+    store,
+    ctx,
+    /** POST /organize as the owner. */
+    web: (body) => asOwner(() => invoke(http.organize, { headers: { cookie: "__session=s" }, body })),
+    /** An MCP tool as the owner. */
+    mcp: (tool, args) => asOwner(() => toolByName(tool).run(ctx, args)),
+    /** POST /createFolder as the owner. */
+    createFolder: (body) => asOwner(() => invoke(http.createFolder, { headers: { cookie: "__session=s" }, body })),
+    mark: (path) => markOf(store.get(path)),
+  };
+}
+
+// --- The two functions every path shares ---------------------------------------
+
+test("markerOf reads a marker only when root and conn are both non-empty strings", () => {
+  const { markerOf } = markerLib();
+  assert.deepEqual(markerOf({ sync: IN_R }), IN_R);
+  assert.deepEqual(markerOf({ sync: R_ROOT }), R_ROOT);
+  assert.deepEqual(markerOf({ sync: { ...IN_R, state: "synced", at: STAMP } }), IN_R, "status fields are not the marker");
+  assert.deepEqual(markerOf({ sync: { ...IN_R, isRoot: "yes" } }), IN_R, "isRoot counts only as true");
+  for (const none of [null, undefined, "R", {}, { sync: null }, { sync: "R" }, { sync: { root: "", conn: "c1" } }, { sync: { root: "R" } }, { sync: { root: "R", conn: 7 } }]) {
+    assert.equal(markerOf(none), null, JSON.stringify(none));
+  }
+});
+
+test("inheritedMarker keeps a root's own, copies only root and conn into a child, removes one outside, and says nothing for an unconnected item", () => {
+  const { inheritedMarker } = markerLib();
+  const DELETE = FieldValue.delete();
+  // A mapping root keeps its own marker, whatever is above it.
+  assert.deepEqual(inheritedMarker("R", null, { sync: R_ROOT }), {});
+  assert.deepEqual(inheritedMarker("R", { sync: IN_S }, { sync: R_ROOT }), {});
+  // A child copies its parent's root and conn: never the parent's status, never its isRoot.
+  assert.deepEqual(inheritedMarker("x", { sync: { ...R_ROOT, state: "error", reason: "conflict" } }, { title: "x" }), { sync: IN_R });
+  assert.deepEqual(inheritedMarker("x", { sync: IN_R }, undefined), { sync: IN_R });
+  // Its own status fields stay; an isRoot that does not name it is removed through the merge.
+  const moved = inheritedMarker("x", { sync: IN_S }, { sync: { root: "R", conn: "c1", state: "synced", isRoot: true } });
+  assert.deepEqual(Object.keys(moved.sync).sort(), ["conn", "isRoot", "root", "state"]);
+  assert.deepEqual([moved.sync.root, moved.sync.conn, moved.sync.state], ["S", "c2", "synced"]);
+  assert.ok(moved.sync.isRoot instanceof FieldValue && moved.sync.isRoot.isEqual(DELETE));
+  // Outside every tree, a marker it had is deleted.
+  const out = inheritedMarker("x", { name: "Plain" }, { sync: IN_R });
+  assert.ok(out.sync instanceof FieldValue && out.sync.isEqual(DELETE));
+  assert.ok(inheritedMarker("x", null, { sync: null }).sync.isEqual(DELETE), "even a malformed one");
+  // Never inside one: nothing at all, so an unconnected write carries no `sync` key.
+  assert.deepEqual(inheritedMarker("x", null, null), {});
+  assert.deepEqual(inheritedMarker("x", undefined, undefined), {});
+  assert.deepEqual(inheritedMarker("x", { name: "Plain" }, { title: "x" }), {});
+  assert.deepEqual(inheritedMarker("x", { sync: { root: "", conn: "c1" } }, { title: "x" }), {});
+});
+
+// --- Moves -------------------------------------------------------------------
+
+test("a document moved into a synced folder takes its marker, the same through organize and move_document", async () => {
+  const viaWeb = world();
+  const viaMcp = world();
+  assert.equal((await viaWeb.web({ kind: "doc", id: "m", op: "move", targetFolderId: "R" })).status, 200);
+  await viaMcp.mcp("move_document", { id: "m", folder: "R" });
+  assert.deepEqual(viaWeb.mark("docs/m"), IN_R, "into the root: its root and conn, not its isRoot");
+  assert.deepEqual(viaMcp.mark("docs/m"), viaWeb.mark("docs/m"));
+  assert.equal((await viaWeb.web({ kind: "doc", id: "p", op: "move", targetFolderId: "C" })).status, 200);
+  await viaMcp.mcp("move_document", { id: "p", folder: "C" });
+  assert.deepEqual(viaWeb.mark("docs/p"), IN_R, "into a folder inside the tree");
+  assert.deepEqual(viaMcp.mark("docs/p"), viaWeb.mark("docs/p"));
+});
+
+test("a document moved out of a synced tree loses its marker entirely, through organize and move_document", async () => {
+  const w = world();
+  assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "P" })).status, 200);
+  assert.equal(w.mark("docs/d"), "absent");
+  await w.mcp("move_document", { id: "d2" });
+  assert.equal(w.store.get("docs/d2").folderId, null);
+  assert.equal(w.mark("docs/d2"), "absent");
+});
+
+test("a folder moved into a synced tree marks everything in it; moved out, all of it loses the mark", async () => {
+  const w = world();
+  const inside = ["folders/P", "folders/P1", "docs/p", "docs/p1"];
+  assert.equal((await w.web({ kind: "folder", id: "P", op: "move", targetFolderId: "C" })).status, 200);
+  for (const path of inside) assert.deepEqual(w.mark(path), IN_R, path);
+  assert.equal((await w.web({ kind: "folder", id: "P", op: "move", targetFolderId: "Q" })).status, 200);
+  for (const path of inside) assert.equal(w.mark(path), "absent", path);
+  // A folder that was born inside the tree leaves it the same way.
+  assert.equal((await w.web({ kind: "folder", id: "C", op: "move" })).status, 200);
+  assert.equal(w.mark("folders/C"), "absent");
+  assert.equal(w.mark("docs/d2"), "absent");
+});
+
+test("an item moved from one synced tree to another ends with the second tree's marker", async () => {
+  const w = world();
+  assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "S" })).status, 200);
+  assert.deepEqual(w.mark("docs/d"), IN_S);
+  assert.equal((await w.web({ kind: "folder", id: "C", op: "move", targetFolderId: "S" })).status, 200);
+  assert.deepEqual(w.mark("folders/C"), IN_S);
+  assert.deepEqual(w.mark("docs/d2"), IN_S);
+});
+
+// --- Mapping roots -------------------------------------------------------------
+
+test("a mapping root keeps its own marker under an unsynced folder, and so does everything in it", async () => {
+  const w = world();
+  assert.equal((await w.web({ kind: "folder", id: "R", op: "move", targetFolderId: "P" })).status, 200);
+  assert.deepEqual(w.mark("folders/R"), R_ROOT);
+  for (const path of ["folders/C", "docs/d", "docs/d2"]) assert.deepEqual(w.mark(path), IN_R, path);
+  assert.equal(w.mark("folders/P"), "absent", "the folder holding it is not synced");
+  // The folder holding it may still move between unsynced folders.
+  assert.equal((await w.web({ kind: "folder", id: "P", op: "move", targetFolderId: "Q" })).status, 200);
+  assert.deepEqual(w.mark("folders/R"), R_ROOT);
+  assert.deepEqual(w.mark("docs/d2"), IN_R);
+});
+
+test("a mapping root cannot go inside another synced tree, nor can a folder holding one, and a refusal changes nothing", async () => {
+  const w = world();
+  const before = snapshot(w.store);
+  const refused = await w.web({ kind: "folder", id: "R", op: "move", targetFolderId: "S" });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, "Policies is synced with GitHub on its own, so it can't go inside another synced folder.");
+  assert.deepEqual(snapshot(w.store), before);
+
+  assert.equal((await w.web({ kind: "folder", id: "R", op: "move", targetFolderId: "P" })).status, 200);
+  const held = snapshot(w.store);
+  const holding = await w.web({ kind: "folder", id: "P", op: "move", targetFolderId: "S" });
+  assert.equal(holding.status, 409);
+  assert.equal(holding.body.error, "Plain holds Policies, which is synced with GitHub on its own, so it can't go inside another synced folder.");
+  assert.deepEqual(snapshot(w.store), held);
+  // An agent is refused the same, by the same function.
+  await assert.rejects(w.mcp("move_folder", { id: "P", parent: "S" }), (e) => e.status === 409 && /^Plain holds Policies/.test(e.message));
+  assert.deepEqual(snapshot(w.store), held);
+});
+
+test("the nesting query has the composite index production needs", () => {
+  // The emulator answers it without one; production is not asked to merge single-field indexes for it.
+  const { indexes } = JSON.parse(readFileSync(join(__dirname, "..", "..", "firestore.indexes.json"), "utf8"));
+  const match = indexes.find((i) => i.collectionGroup === "folders" && i.queryScope === "COLLECTION"
+    && JSON.stringify(i.fields) === JSON.stringify([{ fieldPath: "ancestors", arrayConfig: "CONTAINS" }, { fieldPath: "sync.isRoot", order: "ASCENDING" }]));
+  assert.ok(match, "firestore.indexes.json has no (ancestors, sync.isRoot) index on folders");
+});
+
+// --- Paths that recompute without moving ----------------------------------------
+
+/** Run `body` over a counted database seeded with `records`, then with the same records unmarked. */
+async function markedAndNot(records, body) {
+  const run = async (initial) => {
+    const { db, store } = fakeFirestore(initial);
+    const ops = countOps(db);
+    await body(ops.db, store);
+    return { store, ops };
+  };
+  return { marked: await run(records), unmarked: await run(stripped(records)) };
+}
+
+function assertUnchangedAndFree({ marked, unmarked }, unconnected, label) {
+  for (const path of RECORDS) assert.deepEqual(markOf(marked.store.get(path)), markOf(seed()[path]), `${label}: ${path}`);
+  assert.deepEqual(marked.ops.counts(), unmarked.ops.counts(), `${label}: markers ride in writes already made`);
+  assert.ok(!unmarked.ops.writtenKeys().includes("sync"), `${label}: an unconnected write carries a sync key`);
+  for (const path of unconnected) {
+    assert.equal(writesTo(marked.ops, path), writesTo(unmarked.ops, path), `${label}: ${path} written more often`);
+    assert.ok(writesTo(marked.ops, path) > 0, `${label}: ${path} was not recomputed at all`);
+  }
+}
+
+test("a team re-expanded leaves every marker as it was, and costs an unconnected document nothing more", async () => {
+  const records = withVersions(seed());
+  for (const path of ["folders/R", "folders/C", "docs/d", "docs/p", "docs/m"]) records[path] = { ...records[path], viewers: ["team:t"] };
+  records["teams/t"] = { name: "T", members: ["t1@example.com"] };
+  const runs = await markedAndNot(records, (db) => refanTeam(db, "t"));
+  assert.ok(runs.marked.store.get("docs/d2").members.includes("t1@example.com"), "the team reached through the folders");
+  assertUnchangedAndFree(runs, ["docs/p", "docs/m"], "refanTeam");
+  for (const path of ["docs/p", "docs/m"]) assert.equal(writesTo(runs.marked.ops, path), 1, `${path}: one membership write and nothing else`);
+});
+
+test("an account move leaves every marker as it was, and costs an unconnected document nothing more", async () => {
+  const OLD = "ana@old.example.com";
+  const NEW = "ana@new.example.com";
+  const job = { uid: "u-ana", from: OLD, to: NEW, state: "pending" };
+  const jobId = moveJobId("u-ana", NEW);
+  const records = withVersions(seed());
+  for (const path of ["folders/R", "docs/d", "docs/p", "docs/m"]) {
+    const grants = { ...emptyGrants(), viewers: [OLD] };
+    records[path] = { ...records[path], ...grants, ...computeMembership(owner.email, grants, null, new Map()) };
+  }
+  records[`accountMoves/${jobId}`] = { ...job };
+  records["users/u-ana"] = { uid: "u-ana", email: OLD };
+  const runs = await markedAndNot(records, async (db) => {
+    const users = { "u-ana": { uid: "u-ana", email: OLD, emailVerified: true, providerData: [{ providerId: "google.com" }] } };
+    assert.equal(await withFakeAdmin({ db, users }, () => runMove(db, jobId, job)), "done");
+  });
+  assert.ok(runs.marked.store.get("docs/d2").members.includes(NEW), "the move reached through the folders");
+  assertUnchangedAndFree(runs, ["docs/p", "docs/m"], "account move");
+});
+
+test("the Trash and back keeps every marker: a folder inside the tree, a document, and the mapping root itself", async () => {
+  const w = world();
+  await trashFolder(w.ctx, "C");
+  assert.ok(w.store.get("folders/C").trashed);
+  assert.deepEqual([w.mark("folders/C"), w.mark("docs/d2")], [IN_R, IN_R]);
+  await restoreFolder(w.ctx, "C");
+  assert.equal(w.store.get("folders/C").trashed, null);
+  assert.equal(w.store.get("folders/C").parentId, "R");
+  assert.deepEqual([w.mark("folders/C"), w.mark("docs/d2")], [IN_R, IN_R]);
+
+  await trashDocument(w.ctx, "d");
+  assert.deepEqual(w.mark("docs/d"), IN_R);
+  await restoreDocument(w.ctx, "d");
+  assert.deepEqual(w.mark("docs/d"), IN_R);
+
+  await trashFolder(w.ctx, "R");
+  assert.deepEqual([w.mark("folders/R"), w.mark("folders/C"), w.mark("docs/d")], [R_ROOT, IN_R, IN_R]);
+  await restoreFolder(w.ctx, "R");
+  assert.deepEqual([w.mark("folders/R"), w.mark("folders/C"), w.mark("docs/d"), w.mark("docs/d2")], [R_ROOT, IN_R, IN_R, IN_R]);
+});
+
+// --- Items born inside a tree ----------------------------------------------------
+
+test("a folder made inside a synced tree takes its marker, through createFolder and create_folder; one made outside has none", async () => {
+  const w = world();
+  const made = async (body) => {
+    const response = await w.createFolder(body);
+    assert.equal(response.status, 200);
+    return w.mark(`folders/${response.body.folderId}`);
+  };
+  assert.deepEqual(await made({ name: "New", parentId: "R" }), IN_R);
+  assert.deepEqual(await made({ name: "Deeper", parentId: "C" }), IN_R);
+  assert.equal(await made({ name: "Elsewhere", parentId: "P" }), "absent");
+  assert.equal(await made({ name: "Top" }), "absent");
+  const viaMcp = await w.mcp("create_folder", { name: "Agent's", parent: "C" });
+  assert.deepEqual(w.mark(`folders/${viaMcp.folderId}`), IN_R);
+});
+
+/** A bucket that keeps what is saved, enough for publishing. */
+async function withStorage(fn) {
+  const before = Object.getOwnPropertyDescriptor(admin, "storage");
+  const bucketEnv = process.env.BIKESHED_BUCKET;
+  process.env.BIKESHED_BUCKET = "test-bucket";
+  const objects = new Map();
+  const file = (name) => ({ name, save: async (bytes) => { objects.set(name, Buffer.from(bytes)); }, download: async () => {
+    if (!objects.has(name)) throw Object.assign(new Error("not found"), { code: 404 });
+    return [objects.get(name)];
+  } });
+  Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => ({
+    file, getFiles: async ({ prefix }) => [[...objects.keys()].filter((k) => k.startsWith(prefix)).map(file)],
+    deleteFiles: async ({ prefix }) => { for (const k of objects.keys()) if (k.startsWith(prefix)) objects.delete(k); },
+  }) }) });
+  try { return await fn(); }
+  finally {
+    if (before) Object.defineProperty(admin, "storage", before); else delete admin.storage;
+    if (bucketEnv === undefined) delete process.env.BIKESHED_BUCKET; else process.env.BIKESHED_BUCKET = bucketEnv;
+  }
+}
+
+test("a document published into a synced tree takes its marker; one published outside has none", async () => {
+  await withStorage(async () => {
+    const w = world();
+    const publish = async (folderId, title) => {
+      const body = Buffer.from(`<!DOCTYPE html><html><head><title>${title}</title></head><body><p>hello</p></body></html>`);
+      const response = await withFakeAdmin({ db: w.db, sessions: { s: owner } }, () => invoke(http.createDoc, {
+        headers: { cookie: "__session=s", "content-type": "application/octet-stream" },
+        query: { filename: "index.html", ...(folderId ? { folderId } : {}), title },
+        rawBody: body, body,
+      }));
+      assert.equal(response.status, 200);
+      return w.mark(`docs/${response.body.docId}`);
+    };
+    assert.deepEqual(await publish("R", "Into the root"), IN_R);
+    assert.deepEqual(await publish("C", "Deeper"), IN_R);
+    assert.equal(await publish("P", "Elsewhere"), "absent");
+    assert.equal(await publish(null, "Loose"), "absent");
+  });
+});
+
+// --- Connecting and disconnecting a tree ------------------------------------------
+
+test("setTreeMarkers marks an existing tree and clearTreeMarkers clears it, writing nothing twice and never announcing an edit", async () => {
+  const { setTreeMarkers, clearTreeMarkers } = markerLib();
+  const w = world();
+  const tree = ["folders/P", "folders/P1", "docs/p", "docs/p1"];
+  const others = snapshot(new Map([...w.store].filter(([path]) => !tree.includes(path))));
+
+  assert.deepEqual(await setTreeMarkers(w.db, "P", "c9"), { folders: 2, documents: 2 });
+  assert.deepEqual(w.mark("folders/P"), { root: "P", conn: "c9", isRoot: true });
+  for (const path of tree.slice(1)) assert.deepEqual(w.mark(path), { root: "P", conn: "c9" }, path);
+  for (const path of tree) assert.ok(w.store.get(path).updatedAt.isEqual(STAMP), `${path} reads as updated`);
+  assert.deepEqual(await setTreeMarkers(w.db, "P", "c9"), { folders: 0, documents: 0 }, "a second run writes nothing");
+
+  assert.deepEqual(await clearTreeMarkers(w.db, "P"), { folders: 2, documents: 2 });
+  for (const path of tree) assert.equal(w.mark(path), "absent", path);
+  for (const path of tree) assert.ok(w.store.get(path).updatedAt.isEqual(STAMP), `${path} reads as updated`);
+  assert.deepEqual(await clearTreeMarkers(w.db, "P"), { folders: 0, documents: 0 }, "a second run writes nothing");
+  assert.equal(snapshot(new Map([...w.store].filter(([path]) => !tree.includes(path)))), others, "nothing outside the tree changed");
+
+  // A tree marked by the cascade clears the same way.
+  assert.deepEqual(await clearTreeMarkers(w.db, "R"), { folders: 2, documents: 2 });
+  for (const path of ["folders/R", "folders/C", "docs/d", "docs/d2"]) assert.equal(w.mark(path), "absent", path);
+  assert.deepEqual(w.mark("folders/S"), S_ROOT);
+});
+
+// --- What readers are handed ---------------------------------------------------
+
+test("the public mirror of a synced document never carries its marker", async () => {
+  const { db, store } = fakeFirestore(withVersions({ "docs/d": doc("d", null, { visibility: "public", sync: IN_R }) }));
+  await syncPublicProjection(db, "d");
+  assert.ok(store.get("public/d"), "it is public, so it is mirrored");
+  assert.equal(markOf(store.get("public/d")), "absent");
+});

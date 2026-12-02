@@ -13,6 +13,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Added
 
 - **A flag for GitHub sync, off by default.** `BIKESHED_GITHUB_SYNC` takes `off`, `superadmins` or `everyone`, and `GET /github` tells the caller whether it is on for them. Nothing else changes while it is off.
+- **Everything inside a folder synced with GitHub carries a marker that follows it through every move.** A folder synced on its own can't be moved inside another synced folder. Nothing carries a marker yet, because nothing can be connected yet, and anything outside a synced tree is written exactly as before.
 
 ### Changed
 

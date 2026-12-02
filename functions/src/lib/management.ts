@@ -18,6 +18,7 @@ import { linkProofFor } from "./linkgrant";
 import { safeSegment } from "./http";
 import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
+import { isMappingRoot } from "./github/marker";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
 export type ResourceKind = "document" | "folder";
@@ -270,6 +271,22 @@ export async function setFolderVisibility(ctx: ManagementContext, id: string, pa
   return { id, ...after, linkToken: data.linkToken ?? null };
 }
 
+const NESTED_MAPPING = "is synced with GitHub on its own, so it can't go inside another synced folder.";
+const folderName = (data: DocumentData) => (typeof data.name === "string" && data.name ? data.name : "This folder");
+
+/**
+ * Mappings never nest (SPEC §27): a folder synced on its own, or one holding
+ * such a folder, cannot go inside another synced tree, or one file would
+ * belong to two mappings and could ping-pong between them. Its owner, the
+ * only one who may move it, can read everything in it, so naming the folder
+ * inside tells them nothing new.
+ */
+async function refuseNestedMapping(db: Firestore, id: string, data: DocumentData): Promise<void> {
+  if (isMappingRoot(id, data)) throw new ManagementError(409, `${folderName(data)} ${NESTED_MAPPING}`);
+  const held = await db.collection("folders").where("ancestors", "array-contains", id).where("sync.isRoot", "==", true).limit(1).get();
+  if (!held.empty) throw new ManagementError(409, `${folderName(data)} holds ${folderName(held.docs[0].data())}, which ${NESTED_MAPPING}`);
+}
+
 export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}) {
   const { ref, data, maintainer } = await load(ctx, "folder", id, false);
   if (!maintainer && !canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
@@ -289,6 +306,8 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     const target = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, kindOf(data));
     if (!target.ok) throw new ManagementError(target.status, target.error);
     if (target.id && await wouldCycle(ctx.db, id, target.id)) bad("cannot move a folder into itself or a descendant");
+    // Asked only of a synced destination, so a move between unsynced folders reads nothing more (SPEC §27).
+    if (target.marker) await refuseNestedMapping(ctx.db, id, data);
     await ref.set({ parentId: target.id, updatedAt: stamp() }, { merge: true });
     await recomputeSubtree(ctx.db, id);
   }

@@ -43,6 +43,7 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
+import { inheritedMarker, markerOf, type SyncMarker } from "./github/marker";
 
 type Db = admin.firestore.Firestore;
 
@@ -292,6 +293,8 @@ export type FolderTarget =
       reach: ReachEntry[];
       /** The space the target folder is in, or null at a root, which every space has. */
       kind: Kind | null;
+      /** The target's GitHub sync marker, which anything put in it inherits. Null outside every synced tree (SPEC §27). */
+      marker: SyncMarker | null;
     }
   | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
@@ -319,7 +322,7 @@ export async function resolveFolderTarget(
   kind?: Kind,
 ): Promise<FolderTarget> {
   const id = typeof folderId === "string" ? folderId.trim() : "";
-  if (!id) return { ok: true, id: null, membership: null, ancestors: [], reach: [], kind: null };
+  if (!id) return { ok: true, id: null, membership: null, ancestors: [], reach: [], kind: null, marker: null };
   if (!safeSegment(id)) {
     return { ok: false, status: 400, error: "invalid folder id" };
   }
@@ -357,6 +360,7 @@ export async function resolveFolderTarget(
     ancestors: asArray(data.ancestors),
     reach: reachOf(data),
     kind: space,
+    marker: markerOf(data),
   };
 }
 
@@ -392,6 +396,8 @@ export async function createFolderRecord(
     depth: ancestors.length,
     // A new folder is private, so its reach is exactly its parent's.
     reach: computeReach(ref.id, {}, target.reach),
+    // Inside a synced tree it is part of it from the start (SPEC §27).
+    ...inheritedMarker(ref.id, { sync: target.marker }, null),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -454,15 +460,17 @@ export async function persistFolderMembership(
     // From the patched record: a restore may move it to the owner's root.
     const parentId = typeof next.parentId === "string" ? next.parentId : null;
     const parentSnap = parentId ? await tx.get(db.collection("folders").doc(parentId)) : null;
-    const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
-    const parentAncestors = parentSnap?.exists ? asArray(parentSnap.data()?.ancestors) : [];
+    const parentData = parentSnap?.exists ? parentSnap.data() : null;
+    const parent = parentData ? membershipOf(parentData) : null;
+    const parentAncestors = parentData ? asArray(parentData.ancestors) : [];
     const grants = grantsOf(next);
     const teams = await transactionTeams(db, tx, grants);
     const beforeTeams = await transactionTeams(db, tx, grantsOf(data));
     const before = computeMembership(String(data.ownerEmail || ""), grantsOf(data), parent, beforeTeams, ownerAlone(data));
     const membership = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(next));
     const ancestors = parentId ? [...parentAncestors, parentId] : [];
-    tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach: computeReach(ref.id, next as FolderAclData, parentSnap?.exists ? reachOf(parentSnap.data()) : []), ...stampOf(opts) }, { merge: true });
+    // The sync marker is derived beside `reach`, from the same parent: a move carries it with no read of its own (SPEC §27).
+    tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach: computeReach(ref.id, next as FolderAclData, parentData ? reachOf(parentData) : []), ...inheritedMarker(ref.id, parentData, next), ...stampOf(opts) }, { merge: true });
     if (receipt) {
       originalData = data; // request-local only: never persist a document snapshot in its receipt
       recordReceipt(tx, ref, snap, receipt, { before, membership, grants });
@@ -557,7 +565,8 @@ export async function persistDocMembership(
     const data = { ...before, ...patch };
     const folderId = typeof data.folderId === "string" ? data.folderId : null;
     const parentSnap = folderId ? await tx.get(db.collection("folders").doc(folderId)) : null;
-    const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
+    const parentData = parentSnap?.exists ? parentSnap.data() : null;
+    const parent = parentData ? membershipOf(parentData) : null;
     const grants = grantsOf(data);
     const teams = await transactionTeams(db, tx, grants);
     const beforeFolderId = typeof before.folderId === "string" ? before.folderId : null;
@@ -567,7 +576,8 @@ export async function persistDocMembership(
     const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
     const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before));
     const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data));
-    tx.set(docRef, { ...patch, ...next, ...stampOf(opts) }, { merge: true });
+    // Its folder's sync marker, from the folder this transaction already read; a document is never a mapping root (SPEC §27).
+    tx.set(docRef, { ...patch, ...next, ...inheritedMarker(docRef.id, parentData, data), ...stampOf(opts) }, { merge: true });
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
     return next;

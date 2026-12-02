@@ -475,6 +475,7 @@ export const createDoc = onRequest(MINTING, async (req, res) => {
     title: strParam(req, "title") || compiled.title,
     folderId: target.id,
     parentMembership: target.membership,
+    parentMarker: target.marker,
     marking: strParam(req, "marking") ? jsonParam(req, "marking") : undefined,
     ...(wantedId ? { docId: wantedId } : {}),
     ...(note ? { note } : {}),

@@ -96,6 +96,7 @@ import type { DesignBinding } from "./design/apply";
 import { isStoredLayout, type VersionFile } from "./storage";
 import { AGENTS_FILE, instructionsOf, templateAgentsWarnings } from "./instructions";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
+import { inheritedMarker, type SyncMarker } from "./github/marker";
 
 type Db = admin.firestore.Firestore;
 
@@ -567,6 +568,8 @@ export interface PublishInput {
   title: string;
   folderId: string | null;
   parentMembership: Membership | null;
+  /** The folder's GitHub sync marker, from the same resolved target as `parentMembership` (SPEC §27). */
+  parentMarker?: SyncMarker | null;
   marking?: unknown;
   /**
    * The id the publisher asked for, already checked with `isValidDocId`. If it
@@ -663,6 +666,8 @@ export async function publishNewDocument(
     ...emptyGrants(),
     ...membership,
     folderId: input.folderId,
+    // Filed inside a synced tree, it is part of it from its first version (SPEC §27).
+    ...inheritedMarker(docId, { sync: input.parentMarker ?? null }, null),
     visibility: "private",
     publicEdit: false,
     trusted: false,
