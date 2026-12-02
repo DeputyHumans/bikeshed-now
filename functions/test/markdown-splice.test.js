@@ -45,18 +45,15 @@ const PARA_DELETE = "A short paragraph that the delete test removes: DELETEME,\n
 const STAR_LIST = "* A star bullet\n* Another star bullet\n* A third, which the list test edits: LISTWORD";
 const FIRST_PARA_END = "and it links to the [project page][ref] the way people do.";
 
-test("the limit is half a million characters", () => {
-  assert.equal(SPLICE_MAX_CHARS, 500_000);
+test("the limit is a million characters", () => {
+  assert.equal(SPLICE_MAX_CHARS, 1_000_000);
 });
 
-test("a base between half a million and a million characters is the whole-file save", () => {
+test("a base between half a million and a million characters still splices", () => {
   const big = "---\ntitle: x\n---\n" + `${"long ".repeat(2_000).trim()}\n\n`.repeat(61) + "para\n";
   assert.ok(big.length > 600_000 && big.length < 1_000_000);
   const html = renderMarkdown(big).html.replace("<p>para</p>", "<p>para edited</p>");
-  const r = spliceMarkdown(big, html);
-  assert.equal(r.spliced, false);
-  assert.equal(r.reason, "fallback-oversize");
-  assert.equal(r.markdown, "---\ntitle: x\n---\n" + htmlToMarkdown(html));
+  assert.deepEqual(spliceMarkdown(big, html), { markdown: big.replace(/para\n$/, "para edited\n"), spliced: true });
 });
 
 test("a base's analysis is kept by its name, and used only for the same body", (t) => {

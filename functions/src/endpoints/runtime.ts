@@ -80,3 +80,12 @@ export const MINTING = { ...PLAIN, timeoutSeconds: 300 };
  * takes up to 80 requests. Neither service is warm, so it is paid per request.
  */
 export const READS_PAGES = { memory: "1GiB" } as const;
+/**
+ * `saveDraft`, which lays a Markdown save over its base version's source
+ * (ADR 0052). Near the top of the size range the splice's RSS was measured
+ * 70–220 MB above today's whole-file save, on the 256 MiB default, and the
+ * splice also keeps what it works out about each base it has seen. 1 GiB lets
+ * a file up to `SPLICE_MAX_CHARS` splice. The service is not warm, so it is
+ * paid per request; only a production log can show it is enough.
+ */
+export const SAVES_DRAFTS = { memory: "1GiB" } as const;

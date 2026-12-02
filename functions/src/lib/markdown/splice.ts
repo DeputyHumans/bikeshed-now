@@ -33,22 +33,24 @@ import { SizedCache } from "../sizedcache";
 
 /**
  * Above this many characters of body, or of the edit as Markdown, the save is
- * the whole-file save. A splice costs several times that save, in time and in
- * memory: near this limit about a second, on an instance that saves drafts in
- * 256 MiB, and twice the limit was measured at up to 220 MB more.
+ * the whole-file save. A splice costs several times that save: near this limit
+ * over a second the first time a version is saved, and 70–220 MB more memory
+ * than the whole-file save, which is why `saveDraft` runs with 1 GiB
+ * (`SAVES_DRAFTS` in endpoints/runtime.ts).
  */
-export const SPLICE_MAX_CHARS = 500_000;
+export const SPLICE_MAX_CHARS = 1_000_000;
 
 /**
  * What a splice works out about its base, kept so the next save of the same
  * version does not work it out again: autosave sends the whole page every
  * second, and the base never changes. Bounded as the base texts are (8 million
- * characters, the least recently used first to go); an entry is its body, its
- * meaning and its blocks' keys, about three times the body, so any base the
- * splice takes can be kept.
+ * characters, the least recently used first to go). An entry is its body, its
+ * meaning and its blocks' keys, about three times the body, and is kept up to
+ * 1.5 million characters, a base of about half a million; a larger base is
+ * worked out on each save.
  */
 const ANALYSIS_CACHE_CHARS = 8_000_000;
-const ANALYSIS_MAX_CHARS = 3 * SPLICE_MAX_CHARS;
+const ANALYSIS_MAX_CHARS = 1_500_000;
 
 /** A base's meaning, and its blocks with their keys once a save has needed them (null when the blocks overlap). */
 interface BaseAnalysis {

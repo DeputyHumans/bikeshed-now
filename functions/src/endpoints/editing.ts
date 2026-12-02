@@ -34,7 +34,7 @@ import {
   safeSegment,
   strParam,
 } from "../lib/http";
-import { db, bucket, refusal, PLAIN } from "./runtime";
+import { db, bucket, refusal, PLAIN, SAVES_DRAFTS } from "./runtime";
 import { redirectToMedia, setScriptLock, streamObject } from "./content";
 import { resolveDoc } from "../lib/address";
 
@@ -49,7 +49,7 @@ import { resolveDoc } from "../lib/address";
  * HERE and both files are written: the source, which is canonical, and a freshly
  * rendered HTML so the draft read-back below needs no special case (SPEC §11).
  */
-export const saveDraft = onRequest(PLAIN, async (req, res) => {
+export const saveDraft = onRequest({ ...PLAIN, ...SAVES_DRAFTS }, async (req, res) => {
   if (rejectMethod(req, res, ["POST"])) return;
   const caller = await resolveCaller(req);
   if (!caller) {

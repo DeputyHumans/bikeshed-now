@@ -13,13 +13,17 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Changed
 
 - **Saving an edit changes only what you edited, in Markdown and HTML documents.**
-  - A Markdown document's edit is laid over its source block by block, so the paragraphs, lists, headings, reference links, their definitions and the front matter you did not touch stay byte for byte, and an untouched page saves exactly as it was. When the result would read differently from a whole-file rewrite, or the file or the edit is over half a million characters, the save is that rewrite, with the front matter and the file's line endings kept. A list is one block, so editing one item rewrites that list.
+  - A Markdown document's edit is laid over its source block by block, so the paragraphs, lists, headings, reference links, their definitions and the front matter you did not touch stay byte for byte, and an untouched page saves exactly as it was. When the result would read differently from a whole-file rewrite, or the file or the edit is over a million characters, the save is that rewrite, with the front matter and the file's line endings kept. A list is one block, so editing one item rewrites that list.
   - An HTML page keeps its doctype's spelling, the comments around `<html>` and its final newline, and a page saved again with no change comes back byte for byte.
   - A save that cannot keep the base's bytes (the base is gone or unreadable, the splice threw or fell back) logs one warning with the document and version ids, the format and a reason, never the content. A save reads only the two 64 KiB ends of a large HTML page, and keeps what it has read and worked out about a base within 8 million characters per instance, so the next autosave of the same version is quicker.
   - A YAML or TOML front matter block is read, not rendered: it no longer shows as a rule and a paragraph, its `title` names a new document, and a `#` inside a code block is no longer taken for the title. Only a block shaped like front matter counts, so a document that opens with a rule keeps showing everything after it. A title is one line, and a trailing ` # comment` or a `title: |` block is not part of it.
   - GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` on a line of their own) render as callouts and are written back as the same marker. A marker with text on its line stays an ordinary quote, as on GitHub.
   - A hard break between words is written back as a backslash, while an empty line or a break at the end of a line writes nothing, one in a heading is a space and one in a table cell stays `<br>`; a column's `:--`, `:-:` and `--:` are kept, and `[^1]: Note.` is a footnote label rather than a link to `Note.`.
   - The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version. Versions already stored are not re-rendered.
+
+### Deploying
+
+- **`saveDraft` now runs with 1 GiB of memory**, up from the 256 MiB default, so a Markdown save near a million characters can splice. It is not kept warm, so the memory is paid per request. After the deploy, check its log for memory-limit kills while someone edits a large Markdown document.
 
 ## 0.49.0 — 2026-12-01
 

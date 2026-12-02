@@ -150,9 +150,9 @@ the document is reopened, this opens itself so the highlight is visible.
 Saving from the editor changes only what you edited. A paragraph, list or
 heading you did not touch keeps its exact lines, and so does front matter. Only
 if the editor's result would read differently from a rewrite of the whole file
-(or the file is over half a million characters) is the whole file rewritten, and
-then a few things change, all of them harmless and all of them visible at the
-version boundary:
+(or the file is over a million characters) is the whole file rewritten, and then
+a few things change, all of them harmless and all of them visible at the version
+boundary:
 
 - A paragraph wrapped across several lines becomes one line
 - `*` bullets become `-`
