@@ -10,11 +10,23 @@
  * The prolog is a run, from the start, of whitespace, doctypes, comments and
  * XML declarations, and counts only when `<html` follows it. When in doubt the
  * edit is returned as it came.
+ *
+ * The tail is subtler, because the browser has already read it. The HTML
+ * parser moves whitespace after `</html>` (and after `</body>`) to the end of
+ * `<body>`, and keeps comments there as the document's own. So the posted page
+ * already holds the tail's whitespace, just before `</body>`; putting the tail
+ * back as well would add one more final newline on every save. When `<body>`
+ * ends with exactly that whitespace it moves back out, and the tail is the
+ * base's, byte for byte; otherwise only the tail's comments are added. Either
+ * way the page parses to the DOM the person edited, and a page saved again
+ * with no change comes back byte for byte.
  */
-const PROLOG = /^(?:\s+|<!doctype[^>]*>|<!--[\s\S]*?-->|<\?xml[\s\S]*?\?>)*/i;
+const PROLOG = /^(?:[\t\n\f\r ]+|<!doctype[^>]*>|<!--[\s\S]*?-->|<\?xml[\s\S]*?\?>)*/i;
 const HTML_START = /<html(?=[\s>/])/i;
 
 const CLOSE = "</html>";
+const BODY_CLOSE = "</body>";
+const COMMENT = /<!--[\s\S]*?-->/g;
 
 /** Where each `</html>` (any case) starts, in one pass. */
 function closes(text: string): number[] {
@@ -24,21 +36,29 @@ function closes(text: string): number[] {
   return at;
 }
 
-/** Whether `c` is a whitespace character, as `\s` says. */
-const isSpace = (c: string): boolean => /\s/.test(c);
+/** HTML's own whitespace, the characters its parser moves into <body>: not `\s`, which takes a no-break space too. */
+function isSpace(c: number): boolean {
+  return c === 0x20 || c === 0x0a || c === 0x09 || c === 0x0d || c === 0x0c;
+}
+
+/** The whitespace that ends `text`. */
+function trailingSpace(text: string): string {
+  let cut = text.length;
+  while (cut > 0 && isSpace(text.charCodeAt(cut - 1))) cut--;
+  return text.slice(cut);
+}
 
 /**
- * The base's tail: what follows the last `</html>` that is followed by only
- * whitespace and whole comments. A `</html>` inside a comment or a script is
- * not a close. A linear scan with no backtracking, memoised by position, so no
- * base can cost more than its own length (times a logarithm).
+ * What follows the first `</html>` that is followed by only whitespace and
+ * whole comments, or null when none is. A `</html>` inside a comment or a
+ * script is not a close: the first clean one is the real one, because a later
+ * one inside a trailing comment can be followed by a clean run too. A linear
+ * scan with no backtracking, memoised by position, so no base can cost more
+ * than its own length (times a logarithm).
  */
-function tailOf(base: string): string {
-  let cut = base.length;
-  while (cut > 0 && isSpace(base[cut - 1]!)) cut--;
-  const trailing = base.slice(cut);
+function afterClose(base: string): string | null {
   const candidates = closes(base);
-  if (candidates.length === 0) return trailing;
+  if (candidates.length === 0) return null;
   const ends: number[] = []; // every "-->", ascending
   for (let at = base.indexOf("-->"); at >= 0; at = base.indexOf("-->", at + 3)) ends.push(at);
   const nextEnd = (from: number): number => {
@@ -64,7 +84,7 @@ function tailOf(base: string): string {
       }
       seen.push(at);
       let k = at;
-      while (k < base.length && isSpace(base[k]!)) k++;
+      while (k < base.length && isSpace(base.charCodeAt(k))) k++;
       if (k >= base.length) {
         result = true;
         break;
@@ -83,11 +103,44 @@ function tailOf(base: string): string {
     for (const p of seen) clean.set(p, result);
     return result;
   };
-  for (let n = candidates.length - 1; n >= 0; n--) {
-    const from = candidates[n]! + CLOSE.length;
+  for (const candidate of candidates) {
+    const from = candidate + CLOSE.length;
     if (cleanFrom(from)) return base.slice(from);
   }
-  return trailing;
+  return null;
+}
+
+/**
+ * Where the `</body>` that ends `core` starts: the one followed by nothing but
+ * whole comments (the parser hangs a comment after `</body>` on <html>) and
+ * the closing `</html>`. -1 when there is none, as in a frameset page.
+ */
+function bodyCloseAtEnd(core: string): number {
+  if (core.length < CLOSE.length || core.slice(-CLOSE.length).toLowerCase() !== CLOSE) return -1;
+  let end = core.length - CLOSE.length;
+  while (core.endsWith("-->", end)) {
+    const open = core.lastIndexOf("<!--", end - 3);
+    if (open < 0) return -1;
+    end = open;
+  }
+  const at = end - BODY_CLOSE.length;
+  return at >= 0 && core.slice(at, end).toLowerCase() === BODY_CLOSE ? at : -1;
+}
+
+/**
+ * `core`, the posted `<html>` element, with the base's tail after it. The
+ * tail's whitespace, as the parser reads it (a CRLF is one LF), is what the
+ * browser left at the end of <body>: when it is there it moves back out and
+ * the tail goes on verbatim; when it is not, only the tail's comments do.
+ */
+function withTail(core: string, tail: string): string {
+  const comments = tail.match(COMMENT)?.join("") ?? "";
+  const space = tail.replace(COMMENT, "").replace(/\r\n?/g, "\n");
+  const body = bodyCloseAtEnd(core);
+  if (body >= 0 && core.slice(0, body).endsWith(space)) {
+    return core.slice(0, body - space.length) + core.slice(body) + tail;
+  }
+  return core + comments;
 }
 
 export function keepProlog(base: string, edited: string): string {
@@ -99,7 +152,7 @@ export function keepProlog(base: string, edited: string): string {
     const editedCloses = closes(edited);
     const close = editedCloses.length > 0 ? editedCloses[editedCloses.length - 1]! : -1;
     const end = close < start ? edited.length : close + CLOSE.length;
-    return prolog + edited.slice(start, end) + tailOf(base);
+    return prolog + withTail(edited.slice(start, end), afterClose(base) ?? trailingSpace(base));
   } catch {
     return edited;
   }

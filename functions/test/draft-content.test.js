@@ -41,8 +41,10 @@ test("a read that throws still saves, as today", async () => {
 
 test("an HTML base gives the prolog kept", async () => {
   const base = "<!doctype html>\n<!-- licence -->\n<html><body>a</body></html>\n";
-  const out = await draftContent({ version: htmlVersion, html: "<!DOCTYPE html>\n<html><body>b</body></html>", read: async () => base });
-  assert.deepEqual(out, { html: "<!doctype html>\n<!-- licence -->\n<html><body>b</body></html>\n" });
+  // What a browser posts: the newline after </html> has moved into <body>.
+  const html = "<!DOCTYPE html>\n<html><head></head><body>b\n</body></html>";
+  const out = await draftContent({ version: htmlVersion, html, read: async () => base });
+  assert.deepEqual(out, { html: "<!doctype html>\n<!-- licence -->\n<html><head></head><body>b</body></html>\n" });
 });
 
 test("an HTML save with no base, or a throwing read, is stored as posted", async () => {
