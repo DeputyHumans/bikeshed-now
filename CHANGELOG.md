@@ -14,6 +14,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **A flag for GitHub sync, off by default.** `BIKESHED_GITHUB_SYNC` takes `off`, `superadmins` or `everyone`, and `GET /github` tells the caller whether it is on for them. Nothing else changes while it is off.
 - **Everything inside a folder synced with GitHub carries a marker that follows it through every move**, and a folder or document made there, in the browser, by an agent or from a template, has it from the start. A folder synced on its own can't be moved inside another synced folder. Nothing carries a marker yet, because nothing can be connected yet, and anything outside a synced tree is written exactly as before.
+- **Changes inside a synced tree become kicks for the reconciler to act on.** A version, a withdrawal, a move, the Trash and a restore are seen through the document's change log, and a folder's rename, move, Trash or reach through its own write, so no write path needed a hook. Each is one record per event and connection, deleted after a day, holding no content. A change GitHub made is not one, a document made inside a tree by a path that did not mark it is marked on its first version, and nothing outside a tree reads or writes anything.
 
 ### Changed
 

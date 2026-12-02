@@ -47,5 +47,7 @@ export {
   recordVersionEvent,
   recordThreadEvent,
   recordCommentEvent,
+  githubDocEvents,
+  githubFolderWrites,
 } from "./endpoints/triggers";
 export { mcp, oauth, oauthConsent } from "./endpoints/agents";

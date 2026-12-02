@@ -121,9 +121,11 @@ export const ENDPOINTS = [
  * Functions with no Hosting rewrite: Firestore triggers. `onCommentCreated`
  * sends comment notices; the three `record…Event` triggers write the change
  * log (SPEC §19, ADR 0016); `moveAccount` moves an account to the address
- * Google renamed it to (SPEC §14, ADR 0020).
+ * Google renamed it to (SPEC §14, ADR 0020); `githubDocEvents` and
+ * `githubFolderWrites` turn changes inside a tree synced with GitHub into kicks
+ * (SPEC §27).
  */
-export const TRIGGERS = ["onCommentCreated", "recordVersionEvent", "recordThreadEvent", "recordCommentEvent", "moveAccount"];
+export const TRIGGERS = ["onCommentCreated", "recordVersionEvent", "recordThreadEvent", "recordCommentEvent", "moveAccount", "githubDocEvents", "githubFolderWrites"];
 
 /**
  * Functions Cloud Scheduler calls, with no Hosting rewrite and no public

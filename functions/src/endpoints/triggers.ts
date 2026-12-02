@@ -4,7 +4,10 @@
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
-import { REGION, RESEND_API_KEY } from "../config";
+import { REGION, RESEND_API_KEY, githubSync } from "../config";
+import { Timestamp } from "firebase-admin/firestore";
+import { inheritedMarker, markerOf } from "../lib/github/marker";
+import { kick } from "../lib/github/kicks";
 import { runMove, type MoveJob } from "../lib/accountmove";
 import { purgeExpired } from "../lib/purge";
 import { expireDue } from "../lib/expire";
@@ -276,5 +279,98 @@ export const recordCommentEvent = onDocumentCreated(
     const { versionId, annId, commentId } = event.params;
     const docId = asDocId(event.params.docId);
     await recordTriggered(db(), docId, event.id, commentEvents(versionId, annId, commentId, event.data?.data()));
+  },
+);
+
+// ---------------------------------------------------------------------------
+// GitHub sync: what changed inside a synced tree (SPEC §27)
+// ---------------------------------------------------------------------------
+
+const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.moved", "doc.trashed", "doc.restored"]);
+
+const idOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/**
+ * Every version, move, Trash and restore already writes an event to the
+ * document's log, so one trigger on the log sees every path that does it,
+ * the ones added later included, and no write path carries a hook. It turns
+ * what it sees inside a tree into a kick for that tree's connection
+ * (lib/github/kicks.ts), and for everything else it reads nothing and writes
+ * nothing: the flag, the event's type and who made it are settled from the
+ * event alone. A change GitHub itself made (`channel: "github"`) is not news.
+ *
+ * A move reads the folder it left too, since the document now says only where
+ * it is. And a document's first version with no marker, a fork or any other
+ * creation the marker did not reach, is settled from its folder here.
+ *
+ * `retry: true`: a lost kick is a tree that stays behind. Retrying is safe
+ * because a kick is created under the event's id and a redelivery finds it.
+ */
+export const githubDocEvents = onDocumentCreated(
+  { document: "docs/{docId}/events/{eventId}", region: REGION, retry: true },
+  async (event) => {
+    if (githubSync() === "off") return;
+    const ev = event.data?.data() as { type?: unknown; actor?: { channel?: unknown }; data?: { from?: unknown } } | undefined;
+    if (!ev || typeof ev.type !== "string" || !SYNC_EVENTS.has(ev.type)) return;
+    if (ev.actor?.channel === "github") return;
+    const docId = asDocId(event.params.docId);
+    const type = ev.type;
+    const firestore = db();
+    const docRef = docRefOf(firestore, docId);
+    const snap = await docRef.get();
+    const data = snap.data();
+    const done = new Set<string>();
+    const ask = async (conn: string) => {
+      if (done.has(conn)) return;
+      done.add(conn);
+      await kick(firestore, event.id, { conn, source: "doc", ref: docId, type, at: Timestamp.now() });
+    };
+    const own = markerOf(data);
+    if (own) await ask(own.conn);
+    if (type === "doc.moved") {
+      const from = idOf(ev.data?.from);
+      if (from) {
+        const left = markerOf((await firestore.collection("folders").doc(from).get()).data());
+        if (left) await ask(left.conn);
+      }
+    }
+    if (type === "version.published" && !own && snap.exists) {
+      const folderId = idOf(data?.folderId);
+      if (folderId) {
+        const folder = (await firestore.collection("folders").doc(folderId).get()).data();
+        const marker = markerOf(folder);
+        if (marker) {
+          // Merge, and not `updatedAt`: marking a document is not an edit to it.
+          await docRef.set(inheritedMarker(docId, folder, data), { merge: true });
+          await ask(marker.conn);
+        }
+      }
+    }
+  },
+);
+
+/**
+ * A folder inside a tree changes name, place, Trash state or reach, or gains
+ * or loses the tree's marker: its tree needs another look, and so does the
+ * tree it left. Compared on the two sides of the write with no read, and a
+ * folder in no tree, before or after, costs nothing.
+ */
+export const githubFolderWrites = onDocumentWritten(
+  { document: "folders/{folderId}", region: REGION, retry: true },
+  async (event) => {
+    if (githubSync() === "off") return;
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    const was = markerOf(before);
+    const is = markerOf(after);
+    if (!was && !is) return;
+    const same = (k: string) => JSON.stringify(before?.[k] ?? null) === JSON.stringify(after?.[k] ?? null);
+    const moved = ["name", "parentId", "trashed", "reach"].some((k) => !same(k)) || JSON.stringify(was) !== JSON.stringify(is);
+    if (!moved) return;
+    const firestore = db();
+    const folderId = event.params.folderId;
+    for (const conn of new Set([was?.conn, is?.conn])) {
+      if (conn) await kick(firestore, event.id, { conn, source: "folder", ref: folderId, type: "folder.write", at: Timestamp.now() });
+    }
   },
 );
