@@ -86,6 +86,7 @@ Hosting rewrites → Cloud Functions v2, region **`us-central1`** (FIXED; Hostin
 | `/folder-access` | `setFolderAccess` |
 | `/organize` | `organize` |
 | `/purge` | `purgeTrash` |
+| `/github` | `github` |
 | `/fork` | `forkDoc` |
 | `/trust` | `trustDoc` |
 | `/marking` | `setMarking` |
@@ -696,7 +697,7 @@ functions/src/
   reserved-addresses.json              names no document may move to: the /docs shortcuts and the built-in catalogue (§4)
   index.ts                 all exports (§2), each re-exported from endpoints/
   endpoints/runtime.ts     global options, the option sets, db, bucket, now, refusal
-  endpoints/{session,content,sharing,editing,workspace,design,template,reading,verification,account,discovery,triggers,agents}.ts
+  endpoints/{session,content,sharing,editing,workspace,design,template,reading,verification,account,discovery,triggers,agents,github}.ts
   config.ts                bucket, region, limits, secrets
   generated/{policy,skills}.ts  GENERATED
   lib/{address,auth,acl,access,management,trash,expire,purge,purgecode,audience,events,changefeed,folders,hash,bundle,presence,actor,publicdoc,linkgrant,reach,teams,tokens}.ts
@@ -705,6 +706,7 @@ functions/src/
 
   lib/accountmove.ts
   lib/{prolog,draftcontent,sizedcache}.ts
+  lib/github/flag.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{reading,source,budget,worker,stored,render,frontmatter,serialize,splice,slug,theme}.ts
   lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,effects,graphics,specimen,facets,compile,preview,preview-scenes,previews,sourcefile,bundle,apply,restyle}.ts

@@ -10,6 +10,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ## Unreleased
 
+### Added
+
+- **A flag for GitHub sync, off by default.** `BIKESHED_GITHUB_SYNC` takes `off`, `superadmins` or `everyone`, and `GET /github` tells the caller whether it is on for them. Nothing else changes while it is off.
+
 ### Changed
 
 - **Saving an edit changes only what you edited, in Markdown and HTML documents.**

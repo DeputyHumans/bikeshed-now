@@ -36,6 +36,7 @@ export {
 } from "./endpoints/workspace";
 export { recordView, unlockDoc } from "./endpoints/reading";
 export { verifyEmail } from "./endpoints/verification";
+export { github } from "./endpoints/github";
 export { purgeTrash, manageTokens, manageTeam, manageTeamMembers } from "./endpoints/account";
 export { sitemap, docShell, docMarkdown } from "./endpoints/discovery";
 export {

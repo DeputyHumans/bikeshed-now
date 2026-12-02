@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// The GitHub sync flag and the endpoint that says who may use it (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
+const config = require("../lib/config.js");
+const { githubAllowed } = require("../lib/lib/github/flag.js");
+const http = require("../lib/index.js");
+
+const sessions = {
+  admin: { uid: "u-admin", email: "admin@example.com", email_verified: true },
+  member: { uid: "u-member", email: "member@example.com", email_verified: true },
+};
+const saved = { sync: process.env.BIKESHED_GITHUB_SYNC, admins: process.env.BIKESHED_SUPERADMINS };
+
+beforeEach(() => { process.env.BIKESHED_SUPERADMINS = "admin@example.com"; });
+afterEach(() => {
+  for (const [k, v] of [["BIKESHED_GITHUB_SYNC", saved.sync], ["BIKESHED_SUPERADMINS", saved.admins]]) {
+    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
+
+const flag = (v) => { if (v === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = v; };
+const call = (method, who) =>
+  withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
+    invoke(http.github, { method, headers: who ? { cookie: `__session=${who}` } : {} }));
+
+test("the flag is trimmed and lower-cased, and anything unknown is off", () => {
+  const read = (v) => { flag(v); return config.githubSync(); };
+  assert.equal(read(undefined), "off");
+  assert.equal(read(" Superadmins "), "superadmins");
+  assert.equal(read("everyon"), "off");
+  assert.equal(read("EVERYONE"), "everyone");
+  assert.equal(read(""), "off");
+});
+
+test("the three non-secret values read as empty when unset", () => {
+  const keys = ["BIKESHED_GITHUB_APP_ID", "BIKESHED_GITHUB_CLIENT_ID", "BIKESHED_GITHUB_APP_SLUG"];
+  const before = keys.map((k) => process.env[k]);
+  try {
+    keys.forEach((k) => delete process.env[k]);
+    assert.deepEqual([config.githubAppId(), config.githubClientId(), config.githubAppSlug()], ["", "", ""]);
+    process.env.BIKESHED_GITHUB_APP_ID = " 123 ";
+    assert.equal(config.githubAppId(), "123");
+  } finally {
+    keys.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; });
+  }
+});
+
+test("githubAllowed follows the flag and the caller", () => {
+  flag("off");
+  assert.equal(githubAllowed("admin@example.com"), false);
+  flag("superadmins");
+  assert.equal(githubAllowed("admin@example.com"), true);
+  assert.equal(githubAllowed("member@example.com"), false);
+  assert.equal(githubAllowed(null), false);
+  flag("everyone");
+  assert.equal(githubAllowed("member@example.com"), true);
+  assert.equal(githubAllowed(null), false);
+  assert.equal(githubAllowed(undefined), false);
+});
+
+test("GET /github under superadmins: only a superadmin may", async () => {
+  flag("superadmins");
+  for (const [who, available] of [["admin", true], ["member", false], [undefined, false]]) {
+    const r = await call("GET", who);
+    assert.deepEqual({ status: r.status, body: r.body, cache: r.headers["cache-control"] }, { status: 200, body: { available }, cache: "private, no-store" }, String(who));
+  }
+});
+
+test("GET /github under everyone: a signed-in caller may, an anonymous one may not", async () => {
+  flag("everyone");
+  assert.equal((await call("GET", "member")).body.available, true);
+  assert.equal((await call("GET", undefined)).body.available, false);
+});
+
+test("GET /github with the flag off or unset: nobody", async () => {
+  for (const v of ["off", undefined, "everyon"]) {
+    flag(v);
+    for (const who of ["admin", "member", undefined]) assert.equal((await call("GET", who)).body.available, false, `${v} ${who}`);
+  }
+});
+
+test("POST /github: 404 and empty for who may not, 400 unknown op for who may", async () => {
+  flag("superadmins");
+  const no = await call("POST", "member");
+  assert.equal(no.status, 404);
+  assert.ok(no.body === undefined || no.body === "" || no.body === null, JSON.stringify(no.body));
+  assert.equal((await call("POST", undefined)).status, 404);
+  const yes = await call("POST", "admin");
+  assert.deepEqual({ status: yes.status, body: yes.body }, { status: 400, body: { error: "unknown op" } });
+  flag("off");
+  assert.equal((await call("POST", "admin")).status, 404);
+});
+
+test("every response is uncached, and other methods are refused", async () => {
+  flag("superadmins");
+  for (const [m, who] of [["GET", "admin"], ["GET", undefined], ["POST", "member"], ["POST", "admin"], ["DELETE", "admin"]]) {
+    const r = await call(m, who);
+    assert.equal(r.headers["cache-control"], "private, no-store", `${m} ${who}`);
+  }
+  assert.equal((await call("DELETE", "admin")).status, 405);
+});

@@ -23,6 +23,7 @@
       { "source": "/folder-access", "function": "setFolderAccess" },
       { "source": "/organize", "function": "organize" },
       { "source": "/purge", "function": "purgeTrash" },
+      { "source": "/github", "function": "github" },
       { "source": "/fork", "function": "forkDoc" },
       { "source": "/trust", "function": "trustDoc" },
       { "source": "/marking", "function": "setMarking" },

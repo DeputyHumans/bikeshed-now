@@ -57,6 +57,8 @@ export const ENDPOINTS = [
   { path: "/folder-access", fn: "setFolderAccess", match: "exact" },
   { path: "/organize", fn: "organize", match: "exact" },
   { path: "/purge", fn: "purgeTrash", match: "exact" },
+  // Whether GitHub sync is on for the caller (SPEC §27).
+  { path: "/github", fn: "github", match: "exact" },
   { path: "/fork", fn: "forkDoc", match: "exact" },
   { path: "/trust", fn: "trustDoc", match: "exact" },
   { path: "/marking", fn: "setMarking", match: "exact" },
