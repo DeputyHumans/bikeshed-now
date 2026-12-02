@@ -154,17 +154,37 @@ test("a 200 that carries an error is a permanent GithubError, and says nothing s
   });
 });
 
+test("a refused code keeps only GitHub's error word, a fixed word that never holds the code, and anything else as unknown", async () => {
+  const cases = [
+    ["bad_verification_code", "bad_verification_code"],
+    ["incorrect_client_credentials", "incorrect_client_credentials"],
+    ["The code abc123 is wrong", "unknown"],
+    ["Bad_Code", "unknown"],
+    [42, "unknown"],
+  ];
+  for (const [error, word] of cases) {
+    gh.setTransport(async () => ({ status: 200, headers: {}, body: JSON.stringify({ error, error_description: "The code abc123 passed is incorrect or expired." }) }));
+    await assert.rejects(gh.exchangeCode("abc123"), (e) => {
+      assert.ok(e instanceof gh.GithubError, String(error));
+      assert.equal(e.refused, word, String(error));
+      assert.equal(e.message, `GitHub refused the code: ${word}`, String(error));
+      return true;
+    });
+  }
+});
+
 test("paged follows Link and joins each page, by key or as arrays", async () => {
   const fake = app({ perPage: 1 });
   fake.state.installations.push({ id: 8, account: { login: "two" } }, { id: 9, account: { login: "three" } });
   fake.state.users.tok = { id: 1, login: "me" };
   const api = gh.userApi("tok");
   const list = await api.paged("/user/installations?per_page=1", "installations");
-  assert.deepEqual(list.map((i) => i.id), [7, 8, 9]);
+  assert.deepEqual(list.items.map((i) => i.id), [7, 8, 9]);
+  assert.equal(list.incomplete, false);
   assert.equal(fake.requests.length, 3);
   assert.equal(fake.requests[0].headers.Authorization, "Bearer tok");
   const plain = await api.paged("/user/installations/7/repositories?x=1", "repositories");
-  assert.equal(plain.length, 1);
+  assert.equal(plain.items.length, 1);
 });
 
 test("paged without a key joins array bodies", async () => {
@@ -173,10 +193,10 @@ test("paged without a key joins array bodies", async () => {
     const page = Number(new URL(req.url).searchParams.get("page") || 1);
     return { status: 200, headers: page < 2 ? { Link: `<https://api.github.com/x?page=${page + 1}>; rel="next", <https://api.github.com/x?page=9>; rel="last"` } : {}, body: JSON.stringify(pages[page]) };
   });
-  assert.deepEqual(await gh.userApi("t").paged("/x"), [1, 2, 3]);
+  assert.deepEqual(await gh.userApi("t").paged("/x"), { items: [1, 2, 3], incomplete: false });
 });
 
-test("paged stops at ten pages however many GitHub offers", async () => {
+test("paged stops at ten pages however many GitHub offers, and says the list is incomplete", async () => {
   let calls = 0;
   gh.setTransport(async (req) => {
     calls += 1;
@@ -185,7 +205,16 @@ test("paged stops at ten pages however many GitHub offers", async () => {
   });
   const out = await gh.userApi("t").paged("/x");
   assert.equal(calls, 10);
-  assert.equal(out.length, 10);
+  assert.equal(out.items.length, 10);
+  assert.equal(out.incomplete, true);
+});
+
+test("paged whose tenth page is the last is complete", async () => {
+  gh.setTransport(async (req) => {
+    const page = Number(new URL(req.url).searchParams.get("page") || 1);
+    return { status: 200, headers: page < 10 ? { link: `<https://api.github.com/x?page=${page + 1}>; rel="next"` } : {}, body: "[0]" };
+  });
+  assert.deepEqual(await gh.userApi("t").paged("/x"), { items: Array(10).fill(0), incomplete: false });
 });
 
 test("a path that does not start with / is refused before anything is sent, so no token can reach another host", async () => {

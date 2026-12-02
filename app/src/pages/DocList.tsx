@@ -510,13 +510,25 @@ export function DocList({
   }, [ownsAFolder, emailLower, githubOn]);
 
   // Back from GitHub: the route has already taken the state and the code out
-  // of the address. The dialog exchanges the code, once. Nothing waits to be
-  // told sync is on: the server refuses whatever it would not allow.
+  // of the address. The dialog opens, and exchanges the code once, only when
+  // the server says sync is on for this account: anyone can make a link that
+  // looks like a way back, and where sync is off no screen may show anything
+  // of GitHub (SPEC §27, O1). Otherwise the return is dropped without a word.
   useEffect(() => {
-    if (!githubReturn) return;
-    setGithub(githubReturn);
-    onGithubReturnTaken?.();
-  }, [githubReturn, onGithubReturnTaken]);
+    if (!githubReturn || !emailLower) return;
+    let live = true;
+    void githubAvailability(emailLower).then((answer) => {
+      if (!live) return;
+      if (answer.available) {
+        setGithubOn(true);
+        setGithub(githubReturn);
+      }
+      onGithubReturnTaken?.();
+    });
+    return () => {
+      live = false;
+    };
+  }, [githubReturn, onGithubReturnTaken, emailLower]);
 
   // Fetched again on every visit to Recent: a read moves with every minute
   // somebody spends in a document, and none of it is live.

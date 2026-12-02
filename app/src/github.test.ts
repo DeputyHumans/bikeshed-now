@@ -182,25 +182,28 @@ describe("the ID-token post the consent page and GitHub's ops share", () => {
 });
 
 describe("the way back from GitHub", () => {
-  it("reads a code to exchange, or a refusal, from the address", () => {
-    expect(gitHubReturnOf("?github=STATE&code=CODE&k=key")).toEqual({ kind: "finish", state: "STATE", code: "CODE" });
-    expect(gitHubReturnOf("?github=failed")).toEqual({ kind: "failed" });
-    expect(gitHubReturnOf("?github=STATE")).toEqual({ kind: "failed" });
-    expect(gitHubReturnOf("?k=key")).toBeNull();
+  it("reads a code to exchange, or a refusal, from the address's fragment, which no server is sent", () => {
+    expect(gitHubReturnOf("#github=STATE&code=CODE")).toEqual({ kind: "finish", state: "STATE", code: "CODE" });
+    expect(gitHubReturnOf("#github=failed")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("#github=STATE")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("#top")).toBeNull();
+    expect(gitHubReturnOf("")).toBeNull();
   });
 
-  it("takes both out of the address bar at once, keeping the history entry's state", () => {
-    window.history.replaceState({ usr: null, key: "k1", idx: 0 }, "", "/folder/plans?github=STATE&code=CODE&k=key#top");
+  it("takes both out of the address bar at once, keeping the query and the history entry's state", () => {
+    window.history.replaceState({ usr: null, key: "k1", idx: 0 }, "", "/folder/plans?k=key#github=STATE&code=CODE");
     stripGitHubReturnFromAddress();
-    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/folder/plans?k=key#top");
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/folder/plans?k=key");
     expect(window.history.state).toEqual({ usr: null, key: "k1", idx: 0 });
     window.history.replaceState(null, "", "/");
   });
 
-  it("takes both parameters out, and only them", () => {
-    expect(withoutGitHubReturn("?github=STATE&code=CODE&k=key")).toBe("?k=key");
-    expect(withoutGitHubReturn("?code=CODE")).toBe("");
-    expect(withoutGitHubReturn("?k=key")).toBeNull();
+  it("takes both parameters out of the fragment, and only them", () => {
+    expect(withoutGitHubReturn("#github=STATE&code=CODE")).toBe("");
+    expect(withoutGitHubReturn("#github=STATE&code=CODE&k=key")).toBe("#k=key");
+    expect(withoutGitHubReturn("#code=CODE")).toBe("");
+    expect(withoutGitHubReturn("#top")).toBeNull();
+    expect(withoutGitHubReturn("")).toBeNull();
   });
 });
 

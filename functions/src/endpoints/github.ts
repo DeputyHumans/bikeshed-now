@@ -11,7 +11,7 @@ import { GITHUB_WEBHOOK_SECRET } from "../config";
 import { jsonBody, noStore, rejectMethod } from "../lib/http";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
-import { connectFolders, finishCallback, returnAddress, startConnect, verifiedFor } from "../lib/github/connect";
+import { connectFolders, finishCallback, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
 import { disconnect, manageMapping, mappingStatus } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
@@ -135,8 +135,9 @@ async function webhook(req: Request, res: Response): Promise<void> {
  * GitHub's way back from sign-in or install. Unauthenticated, and it writes
  * and exchanges nothing: a `302` to a relative address on this site (see
  * `returnAddress`), with no body, so no page ever echoes what arrived. The
- * address carries the code, so no Referer may take it anywhere. While sync is
- * not configured, every return goes home without a read.
+ * code arrives in this request's own address, as GitHub sends it, so no
+ * Referer may take it anywhere; it leaves in the fragment, which no server is
+ * sent. While sync is not configured, every return goes home without a read.
  */
 async function callback(req: Request, res: Response): Promise<void> {
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -178,7 +179,7 @@ async function ops(req: Request, res: Response): Promise<void> {
       res.status(200).json(await finishCallback(ctx, body.state, body.code));
     } else if (body.op === "verified") {
       const verified = await verifiedFor(ctx.db, caller.uid, body.state);
-      if (verified) res.status(200).json({ login: verified.login, repos: verified.repos });
+      if (verified) res.status(200).json(shown(verified));
       else res.status(404).end();
     } else if (body.op === "connect") {
       res.status(200).json(await connectFolders(ctx, body));

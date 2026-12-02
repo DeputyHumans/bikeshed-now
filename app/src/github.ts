@@ -26,6 +26,8 @@ export interface GitHubRepo {
 export interface Verified {
   login: string;
   repos: GitHubRepo[];
+  /** GitHub had more than the server reads, 1,000 to an installation, so a repository may be missing from `repos`. */
+  incomplete?: true;
 }
 
 /** One folder paired with one path in the repository; `""` is the whole repository. */
@@ -94,15 +96,23 @@ export function forgetGitHubAvailability(): void {
   availability.clear();
 }
 
-/** Where GitHub's way back left the folder's page: a code to exchange once, or a refusal (functions/src/lib/github/connect.ts `returnAddress`). */
+/**
+ * Where GitHub's way back left the folder's page: a code to exchange once, or
+ * a refusal (functions/src/lib/github/connect.ts `returnAddress`). Both come
+ * in the address's fragment, which no browser sends a server, so the folder
+ * page's own request, and whatever logs or caches it, never holds the code.
+ */
 export type GitHubReturn = { kind: "finish"; state: string; code: string } | { kind: "failed" };
 
-/** What a folder page's query says about a way back from GitHub, or null when it says nothing. */
-export function gitHubReturnOf(search: string): GitHubReturn | null {
-  const query = new URLSearchParams(search);
-  const github = query.get("github");
+/** The fragment's parameters, `#github=…&code=…` read as a query. */
+const fragment = (hash: string) => new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+
+/** What a folder page's fragment says about a way back from GitHub, or null when it says nothing. */
+export function gitHubReturnOf(hash: string): GitHubReturn | null {
+  const params = fragment(hash);
+  const github = params.get("github");
   if (github === null) return null;
-  const code = query.get("code");
+  const code = params.get("code");
   return github !== "failed" && code ? { kind: "finish", state: github, code } : { kind: "failed" };
 }
 
@@ -112,19 +122,19 @@ export function gitHubReturnOf(search: string): GitHubReturn | null {
  * the router's or analytics', has run, whatever the sign-in gate says.
  */
 export function stripGitHubReturnFromAddress(): void {
-  const search = withoutGitHubReturn(window.location.search);
-  if (search === null) return;
-  window.history.replaceState(window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
+  const hash = withoutGitHubReturn(window.location.hash);
+  if (hash === null) return;
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
 }
 
-/** The query without `github` and `code`, or null when it holds neither. A folder's page has no other use for a code. */
-export function withoutGitHubReturn(search: string): string | null {
-  const query = new URLSearchParams(search);
-  if (!query.has("github") && !query.has("code")) return null;
-  query.delete("github");
-  query.delete("code");
-  const rest = query.toString();
-  return rest ? `?${rest}` : "";
+/** The fragment without `github` and `code`, or null when it holds neither. A folder's page has no other use for a code. */
+export function withoutGitHubReturn(hash: string): string | null {
+  const params = fragment(hash);
+  if (!params.has("github") && !params.has("code")) return null;
+  params.delete("github");
+  params.delete("code");
+  const rest = params.toString();
+  return rest ? `#${rest}` : "";
 }
 
 /** A flow that ran out, or whose code was exchanged already: the server says only 404. */

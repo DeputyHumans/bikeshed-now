@@ -88,6 +88,8 @@ export interface GitHubDialogProps {
 /** The server allows this many in one connect (functions/src/lib/github/connect.ts). */
 const MAX_ROWS = 20;
 const RETURN_FAILED = "GitHub didn't connect this folder: the sign-in was cancelled, or GitHub said no. You can try again.";
+const INCOMPLETE =
+  "Only the first 1,000 repositories in each account or organisation are listed. If yours isn't here, ask an organisation owner to give Bikeshed's GitHub App access to fewer repositories, or to yours alone.";
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -144,14 +146,18 @@ export function pausedWords(reason: string | undefined, repo: string, name: stri
   return why ? `Paused. ${why}` : "Paused.";
 }
 
-const STATE_WORDS: Record<SyncState, string> = {
+/** A mapping's state as a row shows it: the marker's, or `disconnected` once a removal has finished and the mapping is gone. */
+type Shown = SyncState | "disconnected";
+
+const STATE_WORDS: Record<Shown, string> = {
   marking: "Connecting",
   connected: "Connected",
   paused: "Paused",
   removing: "Disconnecting",
+  disconnected: "Disconnected. It no longer syncs with GitHub.",
 };
 
-function stateWords(state: SyncState, reason: string | undefined, repo: string, name: string, act = true): string {
+function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true): string {
   return state === "paused" ? pausedWords(reason, repo, name, act) : (STATE_WORDS[state] ?? state);
 }
 
@@ -520,6 +526,10 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       {proof.repos.length === 0 ? (
         <p>Bikeshed's GitHub App isn't on any repository you can push to yet. “Can't see your repository?” installs it, and brings you back here.</p>
       ) : null}
+      {proof.incomplete ? (
+        // Installing the App again lists nothing more: it is on them already, past what the server reads (functions/src/lib/github/connect.ts).
+        <p className="field-hint">{INCOMPLETE}</p>
+      ) : null}
       <div className="field">
         <label className="field-label" htmlFor="github-repo">
           Repository
@@ -645,6 +655,8 @@ function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; child
 }
 
 function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
+  // The connection this dialog manages, as the root it opened on names it.
+  const [conn] = useState(() => syncRootOf(folder)?.conn ?? null);
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -696,8 +708,18 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
       true,
     );
 
-  /** Each root's live state over the server's answer, which the reconciler moves on from. */
-  const now = (line: MappingLine) => liveState(line.folderId === folder.folderId ? folder : folders.find((f) => f.folderId === line.folderId)) ?? line;
+  /**
+   * Each root's live state over the server's answer, which the reconciler
+   * moves on from. A removal ends with the mapping and its root's marker gone,
+   * so a folder the server last said was being removed, whose marker no
+   * longer names this connection, is disconnected: there is no answer left to
+   * fall back on, and nothing left to do.
+   */
+  const now = (line: MappingLine): { state: Shown; reason?: string } => {
+    const live = line.folderId === folder.folderId ? folder : folders.find((f) => f.folderId === line.folderId);
+    if (line.state === "removing" && live && syncRootOf(live)?.conn !== conn) return { state: "disconnected" };
+    return liveState(live) ?? line;
+  };
 
   const done = (
     <button type="button" className="btn btn-primary" onClick={onClose}>
@@ -749,17 +771,18 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("resume", () => resumeMapping(line.folderId))}>
                       Resume
                     </button>
-                  ) : state !== "removing" && state !== "paused" ? (
+                  ) : state === "marking" || state === "connected" ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("pause", () => pauseMapping(line.folderId))}>
                       Pause
                     </button>
                   ) : null}
-                  {state === "connected" || (state === "paused" && !mine) ? (
+                  {/* At Connecting too: a pass that stalled is started again by it, where Pause then Resume was the only way. */}
+                  {state === "marking" || state === "connected" || (state === "paused" && !mine) ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("sync", () => syncNow(line.folderId))}>
                       Sync now
                     </button>
                   ) : null}
-                  {state !== "removing" ? (
+                  {state !== "removing" && state !== "disconnected" ? (
                     <button type="button" className="btn btn-quiet btn-sm" aria-describedby={described} disabled={one} onClick={() => setAsking({ kind: "remove", line })}>
                       Remove…
                     </button>

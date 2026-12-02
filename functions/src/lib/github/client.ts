@@ -49,6 +49,14 @@ export class GithubError extends Error {
   retryAfter?: number;
   /** The answer was over the 5 MB cap, so no wait or retry will ever get it. */
   tooLarge?: true;
+  /**
+   * GitHub refused a sign-in code, with this word from its `error` field:
+   * `bad_verification_code` for a code spent or too old,
+   * `incorrect_client_credentials` for a client secret that is not the App's.
+   * Only a word of lower-case letters and underscores is kept, anything else
+   * is `unknown`, so it is safe to log and never carries the code.
+   */
+  refused?: string;
   constructor(message: string, status: number, permanent: boolean, retryAfter?: number) {
     super(message);
     this.name = "GithubError";
@@ -240,14 +248,23 @@ export async function exchangeCode(code: string): Promise<string> {
   let parsed: { access_token?: unknown; error?: unknown } = {};
   try { parsed = JSON.parse(res.body); } catch { /* handled below */ }
   // GitHub answers 200 to a bad or used code, with the failure in the body.
-  if (typeof parsed.error === "string") throw new GithubError(`GitHub refused the code: ${parsed.error.slice(0, 100)}`, res.status, true);
+  if (parsed.error !== undefined && parsed.error !== null) {
+    const refused = typeof parsed.error === "string" && /^[a-z_]+$/.test(parsed.error) ? parsed.error : "unknown";
+    throw Object.assign(new GithubError(`GitHub refused the code: ${refused}`, res.status, true), { refused });
+  }
   if (typeof parsed.access_token !== "string" || !parsed.access_token) throw new GithubError("GitHub gave no token", res.status, true);
   return parsed.access_token;
 }
 
+/** A list read a page at a time: its items, and whether it stopped at the page cap with more pages left. */
+export interface Paged {
+  items: any[];
+  incomplete: boolean;
+}
+
 export interface GithubApi {
   get(path: string): Promise<any>;
-  paged(path: string, key?: string): Promise<any[]>;
+  paged(path: string, key?: string): Promise<Paged>;
 }
 
 function nextLink(link: string | undefined): string | null {
@@ -283,19 +300,25 @@ function api(authorization: () => Promise<string>): GithubApi {
     async get(path) {
       return (await fetchUrl(onApi(path))).parsed;
     },
+    /**
+     * Every page, following GitHub's `Link: rel="next"`, up to ten. The caller
+     * asks for the page size in `path` (GitHub's default is 30, its most 100).
+     * `incomplete` says the cap stopped it while GitHub still named a next
+     * page, so whoever shows the list can say it is not all there.
+     */
     async paged(path, key) {
-      const out: any[] = [];
+      const items: any[] = [];
       let url: string | null = onApi(path);
       for (let page = 0; url && page < MAX_PAGES; page++) {
         const { parsed, headers } = await fetchUrl(url);
-        const items = key ? (parsed as any)?.[key] : parsed;
-        if (Array.isArray(items)) out.push(...items);
+        const got = key ? (parsed as any)?.[key] : parsed;
+        if (Array.isArray(got)) items.push(...got);
         const next = nextLink(headers["link"]);
         // The person's token goes only where GitHub's API lives.
         if (next && !next.startsWith(`${apiBase()}/`)) throw new GithubError("GitHub's next page is elsewhere", 0, true);
         url = next;
       }
-      return out;
+      return { items, incomplete: url !== null };
     },
   };
 }

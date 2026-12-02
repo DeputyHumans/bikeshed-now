@@ -5,7 +5,9 @@
  * Cases (all need `github-fake`: build the stack with --github-fake)
  *   A43.1  the stack's superadmin, as a person would: opens a folder holding a
  *          document, finds Connect to GitHub… in its menu, goes to the fake
- *          GitHub and back, is refused a public repository for a folder that
+ *          GitHub and back, the folder's page asked for with no query (the
+ *          state and code come in the fragment, which no server is sent),
+ *          is refused a public repository for a folder that
  *          isn't public (the banner, Next disabled), connects a private one,
  *          and sees "<folder> is connected to acme/handbook on main." once the
  *          reconciler has marked the tree; the document then carries the
@@ -35,7 +37,11 @@
  * answered 200; `kick-redelivered` keys each webhook kick by its delivery and
  * a random suffix, and A43.1 fails on "still exactly one webhook kick";
  * `flag-leak` lets every signed-in account through githubAllowed while the
- * flag is not off, and A43.2 fails on being told sync is on.
+ * flag is not off, and A43.2 fails on being told sync is on;
+ * `code-in-query` has the callback put the state and code in the query as
+ * well as the fragment, so the flow still works and the folder's page
+ * request carries the code, and A43.1 fails on "the folder's page was asked
+ * for with no query".
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -189,6 +195,8 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     const posts = u.capture({ paths: ["/github"] });
     // The page leaves as soon as start answers, so the browser's own trip is the evidence of where it went, not start's body.
     const trip = u.capture({ paths: ["/login/oauth/authorize"], method: "GET", responseJson: false });
+    // The folder's page as the browser asks the server for it on the way back: the code rides in the fragment, which it never sends.
+    const landing = u.capture({ paths: [`/folder/${F.folderId}`], method: "GET", responseJson: false });
     const dialog = dialogOf(u, connectTitle(name));
     await dialog.getByRole("button", { name: "Continue on GitHub", exact: true }).click();
     const started = await posts.waitFor({ path: "/github", op: "start" }, { timeout: UI_MS });
@@ -199,8 +207,12 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     assert.deepEqual([went.searchParams.has("client_id"), went.searchParams.has("state"), went.searchParams.has("redirect_uri")], [true, true, false], "with the App's client id and the flow's state, and no redirect_uri");
     const finished = await posts.waitFor({ path: "/github", op: "finish" }, { timeout: UI_MS });
     assert.equal(finished.status, 200, `finish: ${finished.status}`);
+    landing.stop();
+    const pages = landing.filter((r) => r.type === "document");
+    assert.ok(pages.length >= 1, `the way back loaded the folder's page: ${JSON.stringify(landing.map((r) => [r.type, r.path]))}`);
+    assert.deepEqual(pages.map((r) => new URL(r.url).search), pages.map(() => ""), "the folder's page was asked for with no query: the state and the code stayed in the fragment, which no server is sent");
     const back = new URL(u.page.url());
-    assert.deepEqual([back.origin, back.pathname, back.search], [target.origin, `/folder/${F.folderId}`, ""], "back on the folder's page, the code and state taken out of the address");
+    assert.deepEqual([back.origin, back.pathname, back.search, back.hash], [target.origin, `/folder/${F.folderId}`, "", ""], "back on the folder's page, the code and state taken out of the address");
     await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByText(`Signed in to GitHub as @${login}.`, { exact: true }).waitFor({ timeout: UI_MS });
 

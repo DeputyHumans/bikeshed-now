@@ -740,7 +740,7 @@ describe("GitHub sync from a folder", () => {
   function Where() {
     const at = useLocation();
     const how = useNavigationType();
-    return <output data-testid="where" data-how={how}>{`${at.pathname}${at.search}`}</output>;
+    return <output data-testid="where" data-how={how}>{`${at.pathname}${at.search}${at.hash}`}</output>;
   }
   const where = () => screen.getByTestId("where");
 
@@ -831,9 +831,9 @@ describe("GitHub sync from a folder", () => {
     expect(screen.getByRole("button", { name: "Continue on GitHub" })).toBeTruthy();
   });
 
-  it("takes GitHub's code out of the address before the exchange answers, then opens at Choose, without waiting to be told sync is on", async () => {
-    serve({ available: false, holdFinish: true });
-    await openFolderAt(`/folder/plans?github=${STATE}&code=CODE&k=key`, [folderMeta()]);
+  it("takes GitHub's code out of the address before the exchange answers, then opens at Choose once the server says sync is on", async () => {
+    serve({ available: true, holdFinish: true });
+    await openFolderAt(`/folder/plans?k=key#github=${STATE}&code=CODE`, [folderMeta()]);
     await waitFor(() => expect(posted).toEqual([{ op: "finish", state: STATE, code: "CODE" }]));
     expect(releaseFinish).not.toBeNull();
     expect(where().textContent).toBe("/folder/plans?k=key");
@@ -848,11 +848,11 @@ describe("GitHub sync from a folder", () => {
     gate.now = "signed_out";
     serve({ available: true });
     // The browser's own address bar, which the router here only stands in for.
-    window.history.replaceState(null, "", `/folder/plans?github=${STATE}&code=CODE&k=key`);
+    window.history.replaceState(null, "", `/folder/plans?k=key#github=${STATE}&code=CODE`);
     try {
-      await openFolderAt(`/folder/plans?github=${STATE}&code=CODE&k=key`, [folderMeta()]);
+      await openFolderAt(`/folder/plans?k=key#github=${STATE}&code=CODE`, [folderMeta()]);
       expect(screen.getByText("PUBLIC FOLDER")).toBeTruthy();
-      expect(`${window.location.pathname}${window.location.search}`).toBe("/folder/plans?k=key");
+      expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/folder/plans?k=key");
       expect(where().textContent).toBe("/folder/plans?k=key");
       expect(where().dataset.how).toBe("REPLACE");
       expect(posted).toEqual([]);
@@ -863,7 +863,7 @@ describe("GitHub sync from a folder", () => {
 
   it("says so when the folder the way back names isn't in the person's list, rather than doing nothing", async () => {
     serve({ available: true });
-    await openFolderAt(`/folder/plans?github=${STATE}&code=CODE`, [folderMeta({ folderId: "other", name: "Other" })]);
+    await openFolderAt(`/folder/plans#github=${STATE}&code=CODE`, [folderMeta({ folderId: "other", name: "Other" })]);
     expect((await screen.findByRole("alert")).textContent).toContain("That folder isn't here any more, so it couldn't be connected.");
     expect(where().textContent).toBe("/folder/plans");
     expect(posted).toEqual([]);
@@ -881,7 +881,7 @@ describe("GitHub sync from a folder", () => {
 
   it("steps aside for Share on a folder that has to be public first, and comes back where it was", async () => {
     serve({ available: true, verified: PUBLIC_ONLY });
-    await openFolderAt(`/folder/plans?github=${STATE}&code=CODE`, [folderMeta()]);
+    await openFolderAt(`/folder/plans#github=${STATE}&code=CODE`, [folderMeta()]);
     await screen.findByRole("heading", { name: "Where it syncs" });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Who can read it" });
@@ -898,12 +898,30 @@ describe("GitHub sync from a folder", () => {
 
   it("opens with a failure when GitHub sent the person back without connecting, and takes that out of the address too", async () => {
     serve({ available: true });
-    await openFolderAt("/folder/plans?github=failed", [folderMeta()]);
+    await openFolderAt("/folder/plans#github=failed", [folderMeta()]);
     expect(where().textContent).toBe("/folder/plans");
     expect(where().dataset.how).toBe("REPLACE");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/GitHub didn't connect/);
     expect(posted).toEqual([]);
+  });
+
+  it("shows nothing of GitHub for a way back while sync is off for the account, made-up or not, and still takes it out of the address", async () => {
+    // Anyone can send a link that looks like a way back; with sync off, no screen may show anything of GitHub (SPEC §27, O1).
+    for (const back of [`#github=${STATE}&code=CODE`, "#github=failed"]) {
+      serve({ available: false });
+      forgetGitHubAvailability();
+      const view = await openFolderAt(`/folder/plans?k=key${back}`, [folderMeta()]);
+      await waitFor(() => expect(asksForAvailability()).toBe(1));
+      await act(async () => {});
+      expect(where().textContent, back).toBe("/folder/plans?k=key");
+      expect(where().dataset.how, back).toBe("REPLACE");
+      expect(screen.queryByRole("dialog"), back).toBeNull();
+      expect(screen.queryByRole("alert"), back).toBeNull();
+      expect(document.body.textContent, back).not.toMatch(/GitHub/);
+      expect(posted, back).toEqual([]);
+      view.unmount();
+    }
   });
 });
 

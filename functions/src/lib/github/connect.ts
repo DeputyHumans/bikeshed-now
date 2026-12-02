@@ -53,6 +53,8 @@ export interface Verified {
   githubUserId: number;
   login: string;
   repos: VerifiedRepo[];
+  /** GitHub had more than the ten pages read of an installation's repositories, or of the installations: the list is not all there. */
+  incomplete?: true;
 }
 
 const links = (db: Firestore) => db.collection("githubLinks");
@@ -60,8 +62,13 @@ const links = (db: Firestore) => db.collection("githubLinks");
 const gone = () => new ManagementError(404, "no connection in progress here");
 const BUILT_IN = "A built-in folder can't be connected to GitHub.";
 
-/** What a failure says in the log: GitHub's status, or the error's name, never its message, which could carry what was sent. */
+/**
+ * What a failure says in the log: the word GitHub refused a code with, which
+ * tells a wrong client secret from a spent code; otherwise GitHub's status,
+ * or the error's name. Never a message, which could carry what was sent.
+ */
 function cause(error: unknown): string {
+  if (error instanceof GithubError && error.refused !== undefined) return `GitHub refused the code: ${error.refused}`;
   return error instanceof GithubError ? `GitHub answered ${error.status}${error.permanent ? "" : " (transient)"}` : (error as Error)?.name ?? "error";
 }
 
@@ -116,9 +123,13 @@ export async function startConnect(ctx: ManagementContext, folderId: unknown, in
  * Where `GET /github/callback` sends the browser, always a relative address:
  * home for a state that names no live flow; the folder with `github=failed`
  * when GitHub says the person cancelled, or gives no code; otherwise the
- * folder with the state and the code, for its page to finish with. One read,
- * no write, no exchange. The `installation_id` and `setup_action` an install
- * adds are ignored: what the person can use comes only from GitHub's own lists.
+ * folder with the state and the code, for its page to finish with. Both go in
+ * the fragment, never the query: a browser sends no fragment to any server,
+ * so the code stays out of the folder page's request, `docShell`'s log and
+ * any cached address. Only this callback's own request carries it, as GitHub
+ * sent it. One read, no write, no exchange. The `installation_id` and
+ * `setup_action` an install adds are ignored: what the person can use comes
+ * only from GitHub's own lists.
  */
 export async function returnAddress(db: Firestore, query: Record<string, unknown>, nowMs = Date.now()): Promise<string> {
   const state = once(query.state);
@@ -127,8 +138,8 @@ export async function returnAddress(db: Firestore, query: Record<string, unknown
   if (!live(link, nowMs) || typeof link?.folderId !== "string" || link.folderId === "") return "/";
   const folder = `/folder/${encodeURIComponent(link.folderId)}`;
   const code = once(query.code);
-  if (query.error !== undefined || !code || code.length > MAX_CODE) return `${folder}?github=failed`;
-  return `${folder}?github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
+  if (query.error !== undefined || !code || code.length > MAX_CODE) return `${folder}#github=failed`;
+  return `${folder}#github=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`;
 }
 
 export function visibilityOf(repo: { visibility?: unknown; private?: unknown }): VerifiedRepo["visibility"] {
@@ -140,18 +151,28 @@ export function visibilityOf(repo: { visibility?: unknown; private?: unknown }):
 
 const malformed = () => new GithubError("GitHub's answer was not what was asked for", 0, true);
 
-/** Who the token is, and every repository of every installation they can use that they can push to. */
+/**
+ * Who the token is, and every repository of every installation they can use
+ * that they can push to. Each list is read 100 at a time, GitHub's most, so
+ * the client's ten pages reach 1,000; past that, `incomplete` says so, since a
+ * repository not listed can't be connected and installing the App again
+ * would not list it.
+ */
 async function pushable(token: string): Promise<Verified> {
   const api = userApi(token);
   const user = await api.get("/user");
   if (!Number.isSafeInteger(user?.id) || typeof user?.login !== "string" || user.login === "") throw malformed();
   const repos: VerifiedRepo[] = [];
   const seen = new Set<number>();
-  for (const installation of await api.paged("/user/installations", "installations")) {
+  const installations = await api.paged("/user/installations?per_page=100", "installations");
+  let incomplete = installations.incomplete;
+  for (const installation of installations.items) {
     const installationId = installation?.id;
     // A number, or it never becomes part of a path.
     if (!Number.isSafeInteger(installationId) || installationId <= 0) continue;
-    for (const repo of await api.paged(`/user/installations/${installationId}/repositories`, "repositories")) {
+    const listed = await api.paged(`/user/installations/${installationId}/repositories?per_page=100`, "repositories");
+    incomplete ||= listed.incomplete;
+    for (const repo of listed.items) {
       if (repo?.permissions?.push !== true) continue;
       if (!Number.isSafeInteger(repo.id) || typeof repo.full_name !== "string" || seen.has(repo.id)) continue;
       seen.add(repo.id);
@@ -165,7 +186,12 @@ async function pushable(token: string): Promise<Verified> {
       });
     }
   }
-  return { githubUserId: user.id, login: user.login, repos };
+  return { githubUserId: user.id, login: user.login, repos, ...(incomplete ? { incomplete: true as const } : {}) };
+}
+
+/** What `finish` and `verified` answer: who the person is on GitHub, what they can push to, and whether that list is all there. */
+export function shown(verified: Verified): { login: string; repos: VerifiedRepo[]; incomplete?: true } {
+  return { login: verified.login, repos: verified.repos, ...(verified.incomplete === true ? { incomplete: true as const } : {}) };
 }
 
 /**
@@ -178,7 +204,7 @@ async function pushable(token: string): Promise<Verified> {
  * anyway. The answer to a failure names no token and no code, and neither is
  * ever logged.
  */
-export async function finishCallback(ctx: ManagementContext, state: unknown, code: unknown): Promise<{ login: string; repos: VerifiedRepo[] }> {
+export async function finishCallback(ctx: ManagementContext, state: unknown, code: unknown): Promise<{ login: string; repos: VerifiedRepo[]; incomplete?: true }> {
   if (!isState(state)) throw gone();
   if (typeof code !== "string" || code === "" || code.length > MAX_CODE) throw new ManagementError(400, "code is required");
   const ref = links(ctx.db).doc(state);
@@ -195,7 +221,7 @@ export async function finishCallback(ctx: ManagementContext, state: unknown, cod
     throw new ManagementError(502, "GitHub didn't confirm your account. Start again from the folder.");
   }
   await ref.update({ verified });
-  return { login: verified.login, repos: verified.repos };
+  return shown(verified);
 }
 
 /** The `verified` a link holds for this caller while it lasts, or null. For a record already read, as a transaction reads it. */

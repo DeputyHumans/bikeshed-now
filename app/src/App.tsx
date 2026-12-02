@@ -120,7 +120,8 @@ export function ConnectRoute() {
 
 /**
  * `/folder/:folderId`, where GitHub's way back lands with the flow's state
- * and a code GitHub issued to this person (SPEC §27).
+ * and a code GitHub issued to this person, in the address's fragment, which
+ * no server is sent (SPEC §27).
  *
  * As `ConnectRoute` does, the two are read and stripped in a state
  * initialiser, outside the sign-in gate: a way back that lands signed out, or
@@ -129,23 +130,23 @@ export function ConnectRoute() {
  * address bar loses both during render. The router still holds the address it
  * started with, so a replacing navigation brings it in line once it listens,
  * and nothing it writes later puts the code back. The workspace takes the
- * start once it mounts, and only once.
+ * start once it mounts, and only once, and opens it only where sync is on.
  */
 export function FolderRoute() {
   const { folderId = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const [githubReturn, setGithubReturn] = useState<{ folderId: string; start: GitHubReturn } | null>(() => {
-    const start = gitHubReturnOf(location.search);
+    const start = gitHubReturnOf(location.hash);
     stripGitHubReturnFromAddress();
     return start && folderId ? { folderId, start } : null;
   });
   // An effect, not a layout effect: the router listens from a layout effect of
   // its own, which runs after this component's, and would miss the change.
   useEffect(() => {
-    const search = withoutGitHubReturn(location.search);
-    if (search === null) return;
-    navigate({ pathname: location.pathname, search, hash: location.hash }, { replace: true, state: location.state });
+    const hash = withoutGitHubReturn(location.hash);
+    if (hash === null) return;
+    navigate({ pathname: location.pathname, search: location.search, hash }, { replace: true, state: location.state });
   }, [location, navigate]);
   const taken = useCallback(() => setGithubReturn(null), []);
   return (

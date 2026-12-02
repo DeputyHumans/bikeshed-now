@@ -2,7 +2,7 @@
 // Connect to GitHub… goes to GitHub and back, says who will read what, connects exactly what was chosen, and manages the connection once made (SPEC §27).
 
 import { StrictMode } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { auth } = vi.hoisted(() => ({
@@ -180,6 +180,24 @@ describe("back from GitHub", () => {
     fireEvent.click(button("Can't see your repository?"));
     await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
     expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook", install: true });
+  });
+
+  it("says when GitHub's list is incomplete, and how to make room for a repository past it", async () => {
+    const note = /^Only the first 1,000 repositories in each account or organisation are listed\. If yours isn't here, ask an organisation owner/;
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    expect(screen.queryByText(note)).toBeNull();
+    cleanup();
+    replies.finish = () => json({ ...VERIFIED, incomplete: true });
+    mount({ kind: "finish", state: STATE, code: "CODE" });
+    await heading("Where it syncs");
+    expect(screen.getByText(note).textContent).toContain("give Bikeshed's GitHub App access to fewer repositories, or to yours alone.");
+    // Carried on after Share, from the server's own record of it.
+    cleanup();
+    replies.verified = () => json({ ...VERIFIED, incomplete: true });
+    mount({ kind: "carryOn", state: STATE, at: "choose", draft: { repoId: null, branch: "", rows: [{ folderId: "handbook", path: "handbook" }] } });
+    await heading("Where it syncs");
+    expect(screen.getByText(note)).toBeTruthy();
   });
 
   it("adds a folder to the connection its root is on, from that root", async () => {
@@ -425,6 +443,39 @@ describe("managing a connection", () => {
     expect(screen.getByText("Connecting")).toBeTruthy();
     act(() => rerender([ORIGIN, POLICIES], ORIGIN));
     expect(screen.getByText("Connected")).toBeTruthy();
+  });
+
+  it("offers Sync now at Connecting too, so a pass that stalled can be started again", async () => {
+    const marking = root(HANDBOOK, "marking");
+    await manage({ ...STATUS, state: "marking", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "marking" }] }, marking);
+    expect(screen.getByText("Connecting")).toBeTruthy();
+    fireEvent.click(rowButton("Handbook", "Sync now"));
+    await waitFor(() => expect(ops()).toEqual(["status", "syncNow", "status"]));
+    expect(posted[1]).toEqual({ op: "syncNow", folderId: "handbook" });
+  });
+
+  it("says a folder is disconnected once its removal has finished, and offers nothing more for it", async () => {
+    const going = { ...POLICIES, sync: { root: "policies", conn: "c1", isRoot: true, state: "removing" as const, repo: "acme/handbook", branch: "main", path: "docs/policies" } };
+    const status = {
+      ...STATUS,
+      mappings: [STATUS.mappings[0], { folderId: "policies", name: "Policies", path: "docs/policies", state: "removing" }],
+    };
+    replies.status = () => json(status);
+    const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, going]);
+    await screen.findByText("acme/handbook · main · docs/policies ⇄ Policies");
+    const row = () => screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    expect(within(row()).getByText("Disconnecting")).toBeTruthy();
+    expect(within(row()).queryAllByRole("button")).toEqual([]);
+    // The reconciler has cleared its marker and deleted the mapping: the server's last answer is all that is left.
+    act(() => rerender([ORIGIN, POLICIES], ORIGIN));
+    expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(row()).queryByText("Disconnecting")).toBeNull();
+    expect(within(row()).queryAllByRole("button")).toEqual([]);
+    // Connected again elsewhere meanwhile: its marker names another connection, and this one is still done.
+    act(() => rerender([ORIGIN, { ...going, sync: { ...going.sync, conn: "c2", state: "marking" as const } }], ORIGIN));
+    expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    // The other folder is as it was.
+    expect(rowButton("Handbook", "Pause")).toBeTruthy();
   });
 
   it("adds a folder by starting again from this one", async () => {

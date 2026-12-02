@@ -12,7 +12,8 @@
 //   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served
 //   tokenLife:     ms an installation token lives (default one hour)
 //   fail:          { [pathPrefix]: status | { status, headers, body } | () => response }   checked by prefix, first match wins
-//   perPage:       when set, lists are served that many at a time with a Link header
+//   perPage:       when set, lists are served that many at a time with a Link header; otherwise as GitHub does, `per_page` at a
+//                  time (at most 100), and 30 when the request names none
 // Branches and trees are served at /repos/{owner}/{repo}/... (owner and repo found through a repo's full_name) and at /repositories/{id}/...
 // `/repositories/{id}` asked with an installation's token answers 401 once that installation is gone, and 404 for a repository it does not hold.
 // `/repos/{owner}/{repo}/installation` answers only the App's own JWT (401 to anything else): the installation in `installations`
@@ -41,7 +42,8 @@ function fakeGithub(options = {}) {
   function paged(items, key, url, headers) {
     const u = new URL(url);
     const page = Number(u.searchParams.get("page") || 1);
-    const size = state.perPage || items.length || 1;
+    const asked = Number(u.searchParams.get("per_page"));
+    const size = state.perPage || (Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30);
     const slice = items.slice((page - 1) * size, page * size);
     const out = { ...headers };
     if (page * size < items.length) {

@@ -154,7 +154,9 @@ test("start, the return from GitHub, finish and verified: the repositories the p
   const before = w.snapshot();
   const back = await w.callback({ state, code: CODE, installation_id: "7", setup_action: "install" });
   assert.equal(back.status, 302);
-  assert.equal(back.headers.location, `/folder/handbook?github=${state}&code=${CODE}`);
+  // In the fragment, which no browser sends a server: the folder's page, docShell's log and any cached address never hold the code.
+  assert.equal(back.headers.location, `/folder/handbook#github=${state}&code=${CODE}`);
+  assert.equal(new URL(back.headers.location, "https://bikeshed.example").search, "", "nothing in the query");
   assert.equal(back.headers["cache-control"], "private, no-store");
   assert.equal(back.headers["referrer-policy"], "no-referrer");
   assert.equal(back.body, undefined);
@@ -260,6 +262,65 @@ test("a failed exchange or read leaves the link claimed, and says nothing of the
   }
 });
 
+/** Ana's own installation with `count` repositories she can push to, served as GitHub serves a list: 30 a page unless asked for up to 100. */
+function many(count) {
+  const repos = Array.from({ length: count }, (_, i) => ({
+    id: 1000 + i, full_name: `ana-gh/r${i}`, private: true, visibility: "private", default_branch: "main", permissions: { push: true },
+  }));
+  return { ...GITHUB(), installations: [{ id: 7, account: { login: "ana-gh" } }], repos: { 7: repos }, perPage: 0 };
+}
+
+test("finish lists every repository of an installation past GitHub's default page of 30, 100 a page", async () => {
+  // 450 is past the 300 that ten pages of GitHub's default 30 would reach.
+  const w = world({}, many(450));
+  const state = await start(w);
+  const done = await w.op({ op: "finish", state, code: CODE });
+  assert.equal(done.status, 200, JSON.stringify(done.body).slice(0, 200));
+  assert.equal(done.body.repos.length, 450);
+  assert.deepEqual(new Set(done.body.repos.map((r) => r.id)).size, 450);
+  assert.equal(done.body.incomplete, undefined, "all there, so nothing says otherwise");
+  assert.equal(w.store.get(`githubLinks/${state}`).verified.incomplete, undefined);
+  const lists = w.gh.requests.filter((q) => q.path.startsWith("/user/installations"));
+  for (const q of lists) assert.equal(new URL(q.url).searchParams.get("per_page"), "100", q.path);
+  assert.equal(lists.filter((q) => q.path.startsWith("/user/installations/7/repositories")).length, 5, "450 in five pages of 100");
+});
+
+test("finish says the list is incomplete when an installation has more than ten full pages, and verified says it again", async () => {
+  const w = world({}, many(1001));
+  const state = await start(w);
+  const done = await w.op({ op: "finish", state, code: CODE });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.repos.length, 1000, "ten pages of 100");
+  assert.equal(done.body.incomplete, true);
+  assert.equal(w.store.get(`githubLinks/${state}`).verified.incomplete, true);
+  const again = await w.op({ op: "verified", state });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.incomplete, true);
+  assert.equal(again.body.repos.length, 1000);
+});
+
+test("a code GitHub refuses is logged with GitHub's word for why, and nothing else", async () => {
+  const logged = [];
+  const keep = console.warn;
+  console.warn = (...a) => logged.push(a.map(String).join(" "));
+  try {
+    const cases = [
+      ["bad_verification_code", "The code passed is incorrect or expired."],
+      ["incorrect_client_credentials", "The client_id and/or client_secret passed are incorrect."],
+    ];
+    for (const [error, description] of cases) {
+      logged.length = 0;
+      const w = world({}, { ...GITHUB(), fail: { "/login/oauth/access_token": { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ error, error_description: description }) } } });
+      const state = await start(w);
+      const r = await w.op({ op: "finish", state, code: CODE });
+      assert.equal(r.status, 502, error);
+      assert.deepEqual(logged, [`[github] finish failed: GitHub refused the code: ${error}`], error);
+    }
+  } finally {
+    console.warn = keep;
+  }
+});
+
 test("the return with an unknown, malformed or expired state goes home, and with an error or no code says it failed; it writes nothing either way", async () => {
   const expired = "e".repeat(43);
   const w = world({
@@ -274,12 +335,12 @@ test("the return with an unknown, malformed or expired state goes home, and with
     [{ code: CODE }, "/"],
     [{}, "/"],
     [{ state: expired, code: CODE }, "/"],
-    [{ state, error: "access_denied", error_description: "The user has denied your application access." }, "/folder/handbook?github=failed"],
-    [{ state, code: CODE, error: "access_denied" }, "/folder/handbook?github=failed"],
-    [{ state }, "/folder/handbook?github=failed"],
-    [{ state, code: "" }, "/folder/handbook?github=failed"],
-    [{ state, code: [CODE, CODE] }, "/folder/handbook?github=failed"],
-    [{ state, code: "a&b c/d" }, `/folder/handbook?github=${state}&code=a%26b%20c%2Fd`],
+    [{ state, error: "access_denied", error_description: "The user has denied your application access." }, "/folder/handbook#github=failed"],
+    [{ state, code: CODE, error: "access_denied" }, "/folder/handbook#github=failed"],
+    [{ state }, "/folder/handbook#github=failed"],
+    [{ state, code: "" }, "/folder/handbook#github=failed"],
+    [{ state, code: [CODE, CODE] }, "/folder/handbook#github=failed"],
+    [{ state, code: "a&b c/d" }, `/folder/handbook#github=${state}&code=a%26b%20c%2Fd`],
   ];
   for (const [query, location] of cases) {
     const r = await w.callback(query);
