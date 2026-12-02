@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: Apache-2.0
+// The GitHub client: its tokens, its errors, its pagination and the limits on every request (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const { fakeGithub } = require("./github-fake.js");
+const gh = require("../lib/lib/github/client.js");
+
+const KEYS = crypto.generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs1", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
+
+const ENV = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_CLIENT_SECRET", "BIKESHED_GITHUB_APP_ID", "BIKESHED_GITHUB_CLIENT_ID", "BIKESHED_GITHUB_API_BASE", "BIKESHED_GITHUB_WEB_BASE", "FUNCTIONS_EMULATOR"];
+let saved;
+beforeEach(() => {
+  saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
+  process.env.GITHUB_APP_PRIVATE_KEY = KEYS.privateKey;
+  process.env.GITHUB_CLIENT_SECRET = "client-secret-value";
+  process.env.BIKESHED_GITHUB_APP_ID = "12345";
+  process.env.BIKESHED_GITHUB_CLIENT_ID = "Iv1.client";
+  delete process.env.BIKESHED_GITHUB_API_BASE;
+  delete process.env.BIKESHED_GITHUB_WEB_BASE;
+  delete process.env.FUNCTIONS_EMULATOR;
+  gh.setTransport(null);
+});
+afterEach(() => {
+  for (const k of ENV) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  gh.setTransport(null);
+});
+
+function app(extra) {
+  const fake = fakeGithub({
+    installations: [{ id: 7, account: { login: "acme" } }],
+    repos: { 7: [{ id: 99, full_name: "acme/docs", private: true, default_branch: "main", permissions: { push: true } }] },
+    ...extra,
+  });
+  gh.setTransport(fake.transport);
+  return fake;
+}
+
+const decode = (part) => JSON.parse(Buffer.from(part, "base64url").toString());
+
+test("the App's JWT verifies with the public key, and its claims and timing are exact", () => {
+  const jwt = gh.appJwt("12345", KEYS.privateKey, 1_000_000);
+  const [h, c, s] = jwt.split(".");
+  assert.deepEqual(decode(h), { alg: "RS256", typ: "JWT" });
+  assert.deepEqual(decode(c), { iat: 1_000_000 - 60, exp: 1_000_000 + 540, iss: "12345" });
+  assert.equal(crypto.verify("RSA-SHA256", Buffer.from(`${h}.${c}`), KEYS.publicKey, Buffer.from(s, "base64url")), true);
+  assert.equal(crypto.verify("RSA-SHA256", Buffer.from(`${h}.${c}x`), KEYS.publicKey, Buffer.from(s, "base64url")), false);
+  assert.doesNotMatch(jwt, /[+/=]/);
+});
+
+test("an installation token names exactly one repository and the four permissions, signed by the App", async () => {
+  const fake = app();
+  const token = await gh.installationToken(7, 99);
+  assert.match(token, /^ghs_fake_7_/);
+  const [req] = fake.requests;
+  assert.equal(req.method, "POST");
+  assert.equal(req.url, "https://api.github.com/app/installations/7/access_tokens");
+  assert.deepEqual(req.json, {
+    repository_ids: [99],
+    permissions: { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" },
+  });
+  const jwt = req.headers.Authorization.replace("Bearer ", "");
+  const [h, c, s] = jwt.split(".");
+  assert.equal(decode(c).iss, "12345");
+  assert.equal(crypto.verify("RSA-SHA256", Buffer.from(`${h}.${c}`), KEYS.publicKey, Buffer.from(s, "base64url")), true);
+});
+
+test("the second call is served from the cache, and one near expiry is fetched again", async () => {
+  const fake = app();
+  const a = await gh.installationToken(7, 99);
+  const b = await gh.installationToken(7, 99);
+  assert.equal(a, b);
+  assert.equal(fake.requests.length, 1);
+  // Four minutes left is inside the five-minute margin.
+  fake.state.tokenLife = 4 * 60 * 1000;
+  gh.setTransport(fake.transport);
+  const c = await gh.installationToken(7, 99);
+  const d = await gh.installationToken(7, 99);
+  assert.notEqual(c, d);
+  fake.state.tokenLife = 60 * 60 * 1000;
+  const e = await gh.installationToken(7, 99);
+  assert.notEqual(d, e);
+  assert.equal(await gh.installationToken(7, 99), e);
+});
+
+test("setTransport empties the cache, and another repository has its own token", async () => {
+  const fake = app();
+  fake.state.repos[7].push({ id: 100, full_name: "acme/other", permissions: { push: true } });
+  const a = await gh.installationToken(7, 99);
+  const b = await gh.installationToken(7, 100);
+  assert.notEqual(a, b);
+  gh.setTransport(fake.transport);
+  assert.notEqual(await gh.installationToken(7, 99), a);
+});
+
+test("an installation token with no private key configured fails permanently without calling GitHub", async () => {
+  const fake = app();
+  process.env.GITHUB_APP_PRIVATE_KEY = "  ";
+  await assert.rejects(gh.installationToken(7, 99), (e) => e instanceof gh.GithubError && e.permanent === true);
+  assert.equal(fake.requests.length, 0);
+});
+
+test("exchangeCode posts the form without a redirect_uri and returns the person's token", async () => {
+  const fake = app({ codes: { abc: "ghu_person" } });
+  assert.equal(await gh.exchangeCode("abc"), "ghu_person");
+  const [req] = fake.requests;
+  assert.equal(req.method, "POST");
+  assert.equal(req.url, "https://github.com/login/oauth/access_token");
+  assert.equal(req.headers.Accept, "application/json");
+  assert.equal(req.headers["Content-Type"], "application/x-www-form-urlencoded");
+  const form = new URLSearchParams(req.body);
+  assert.deepEqual([...form.keys()].sort(), ["client_id", "client_secret", "code"]);
+  assert.equal(form.get("client_id"), "Iv1.client");
+  assert.equal(form.get("client_secret"), "client-secret-value");
+  assert.equal(form.get("code"), "abc");
+});
+
+test("a 200 that carries an error is a permanent GithubError, and says nothing secret", async () => {
+  app({ codes: {} });
+  await assert.rejects(gh.exchangeCode("stale-code-123"), (e) => {
+    assert.ok(e instanceof gh.GithubError);
+    assert.equal(e.permanent, true);
+    assert.match(e.message, /bad_verification_code/);
+    assert.doesNotMatch(e.message, /stale-code-123|client-secret-value/);
+    return true;
+  });
+});
+
+test("paged follows Link and joins each page, by key or as arrays", async () => {
+  const fake = app({ perPage: 1 });
+  fake.state.installations.push({ id: 8, account: { login: "two" } }, { id: 9, account: { login: "three" } });
+  fake.state.users.tok = { id: 1, login: "me" };
+  const api = gh.userApi("tok");
+  const list = await api.paged("/user/installations?per_page=1", "installations");
+  assert.deepEqual(list.map((i) => i.id), [7, 8, 9]);
+  assert.equal(fake.requests.length, 3);
+  assert.equal(fake.requests[0].headers.Authorization, "Bearer tok");
+  const plain = await api.paged("/user/installations/7/repositories?x=1", "repositories");
+  assert.equal(plain.length, 1);
+});
+
+test("paged without a key joins array bodies", async () => {
+  const pages = { 1: [1, 2], 2: [3], };
+  gh.setTransport(async (req) => {
+    const page = Number(new URL(req.url).searchParams.get("page") || 1);
+    return { status: 200, headers: page < 2 ? { Link: `<https://api.github.com/x?page=${page + 1}>; rel="next", <https://api.github.com/x?page=9>; rel="last"` } : {}, body: JSON.stringify(pages[page]) };
+  });
+  assert.deepEqual(await gh.userApi("t").paged("/x"), [1, 2, 3]);
+});
+
+test("paged stops at ten pages however many GitHub offers", async () => {
+  let calls = 0;
+  gh.setTransport(async (req) => {
+    calls += 1;
+    const page = Number(new URL(req.url).searchParams.get("page") || 1);
+    return { status: 200, headers: { link: `<https://api.github.com/x?page=${page + 1}>; rel="next"` }, body: "[0]" };
+  });
+  const out = await gh.userApi("t").paged("/x");
+  assert.equal(calls, 10);
+  assert.equal(out.length, 10);
+});
+
+test("paged will not send the person's token to a next page on another host", async () => {
+  let calls = 0;
+  gh.setTransport(async () => {
+    calls += 1;
+    return { status: 200, headers: { link: '<https://evil.example/x?page=2>; rel="next"' }, body: "[1]" };
+  });
+  await assert.rejects(gh.userApi("t").paged("/x"), (e) => e instanceof gh.GithubError && e.permanent);
+  assert.equal(calls, 1);
+});
+
+test("an installationApi gets its token on demand and sends it", async () => {
+  const fake = app();
+  const api = gh.installationApi(7, 99);
+  const repo = await api.get("/repositories/99");
+  assert.equal(repo.full_name, "acme/docs");
+  assert.equal(fake.requests.length, 2);
+  assert.match(fake.requests[1].headers.Authorization, /^Bearer ghs_fake_7_/);
+  await api.get("/repositories/99");
+  assert.equal(fake.requests.filter((r) => r.method === "POST").length, 1);
+});
+
+async function failing(status, headers = {}) {
+  gh.setTransport(async () => ({ status, headers, body: JSON.stringify({ message: "nope" }) }));
+  try { await gh.userApi("t").get("/user"); } catch (e) { return e; }
+  throw new Error("expected a failure");
+}
+
+test("401, 404 and 422, and a 403 with no rate-limit headers, are permanent", async () => {
+  for (const status of [401, 404, 422, 403, 400]) {
+    const e = await failing(status);
+    assert.ok(e instanceof gh.GithubError, String(status));
+    assert.equal(e.status, status);
+    assert.equal(e.permanent, true, `${status} is permanent`);
+    assert.equal(e.retryAfter, undefined);
+  }
+});
+
+test("429, 5xx, and a 403 that is a rate limit are transient, with the wait GitHub names", async () => {
+  for (const status of [429, 500, 502, 503]) {
+    const e = await failing(status);
+    assert.equal(e.permanent, false, `${status} is transient`);
+  }
+  const a = await failing(403, { "retry-after": "30" });
+  assert.deepEqual([a.permanent, a.retryAfter], [false, 30]);
+  const reset = Math.floor(Date.now() / 1000) + 120;
+  const b = await failing(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) });
+  assert.equal(b.permanent, false);
+  assert.ok(b.retryAfter >= 118 && b.retryAfter <= 121, String(b.retryAfter));
+  const c = await failing(429, { "Retry-After": "5" });
+  assert.equal(c.retryAfter, 5);
+  const d = await failing(403, { "x-ratelimit-remaining": "42" });
+  assert.equal(d.permanent, true);
+});
+
+test("a network failure or timeout is transient with status 0, and says nothing of the request", async () => {
+  gh.setTransport(async () => { throw new Error("connect ECONNRESET with secret ghu_abc"); });
+  await assert.rejects(gh.userApi("ghu_abc").get("/user"), (e) => {
+    assert.ok(e instanceof gh.GithubError);
+    assert.deepEqual([e.status, e.permanent], [0, false]);
+    assert.doesNotMatch(e.message, /ghu_abc/);
+    return true;
+  });
+});
+
+test("failure injection by path comes back as the classified error", async () => {
+  const fake = app();
+  fake.state.fail["/repositories/99"] = 500;
+  const e = await gh.installationApi(7, 99).get("/repositories/99").catch((x) => x);
+  assert.equal(e.permanent, false);
+});
+
+test("the overrides are honoured under the emulator and ignored everywhere else", () => {
+  process.env.BIKESHED_GITHUB_API_BASE = "http://127.0.0.1:9/api/";
+  process.env.BIKESHED_GITHUB_WEB_BASE = "http://127.0.0.1:9/web";
+  assert.equal(gh.apiBase(), "https://api.github.com");
+  assert.equal(gh.webBase(), "https://github.com");
+  process.env.FUNCTIONS_EMULATOR = "false";
+  assert.equal(gh.apiBase(), "https://api.github.com");
+  process.env.FUNCTIONS_EMULATOR = "true";
+  assert.equal(gh.apiBase(), "http://127.0.0.1:9/api");
+  assert.equal(gh.webBase(), "http://127.0.0.1:9/web");
+  delete process.env.BIKESHED_GITHUB_API_BASE;
+  assert.equal(gh.apiBase(), "https://api.github.com");
+});
+
+async function withFetch(stub, run) {
+  const nativeFetch = globalThis.fetch;
+  const nativeTimeout = AbortSignal.timeout;
+  const seen = { calls: [], timeouts: [] };
+  AbortSignal.timeout = (ms) => { seen.timeouts.push(ms); return nativeTimeout.call(AbortSignal, ms); };
+  globalThis.fetch = async (url, init) => { seen.calls.push({ url, init }); return stub(url, init); };
+  try { return await run(seen); } finally { globalThis.fetch = nativeFetch; AbortSignal.timeout = nativeTimeout; }
+}
+
+test("the real transport times out after 10 s, refuses redirects, and sends the three GitHub headers", async () => {
+  await withFetch(() => new Response("{}", { status: 200 }), async (seen) => {
+    await gh.userApi("tok").get("/user");
+    const { url, init } = seen.calls[0];
+    assert.equal(url, "https://api.github.com/user");
+    assert.equal(init.redirect, "error");
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.deepEqual(seen.timeouts, [10_000]);
+    assert.equal(init.headers["User-Agent"], "bikeshed");
+    assert.equal(init.headers.Accept, "application/vnd.github+json");
+    assert.equal(init.headers["X-GitHub-Api-Version"], "2022-11-28");
+    assert.equal(init.headers.Authorization, "Bearer tok");
+  });
+});
+
+test("the code exchange has the same limits, and asks for JSON", async () => {
+  await withFetch(() => new Response('{"access_token":"ghu_x"}', { status: 200 }), async (seen) => {
+    assert.equal(await gh.exchangeCode("c"), "ghu_x");
+    const { init } = seen.calls[0];
+    assert.equal(init.redirect, "error");
+    assert.deepEqual(seen.timeouts, [10_000]);
+    assert.equal(init.headers["User-Agent"], "bikeshed");
+    assert.equal(init.headers.Accept, "application/json");
+  });
+});
+
+test("the real transport refuses a response over 5 MB, by its length or by the bytes it reads", async () => {
+  const big = "x".repeat(5 * 1024 * 1024 + 1);
+  await withFetch(() => new Response("[]", { status: 200, headers: { "content-length": String(big.length) } }), async () => {
+    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && /too large/.test(e.message));
+  });
+  // No length declared: the bytes themselves are counted.
+  await withFetch(() => new Response(new ReadableStream({ start(c) { c.enqueue(Buffer.from(big)); c.close(); } }), { status: 200 }), async () => {
+    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && /too large/.test(e.message));
+  });
+  await withFetch(() => new Response(JSON.stringify({ ok: true }), { status: 200 }), async () => {
+    assert.deepEqual(await gh.userApi("t").get("/x"), { ok: true });
+  });
+});
+
+test("a fetch that throws (a redirect, a timeout) is a transient GithubError", async () => {
+  await withFetch(() => { throw new TypeError("fetch failed"); }, async () => {
+    await assert.rejects(gh.userApi("t").get("/x"), (e) => e instanceof gh.GithubError && e.status === 0 && !e.permanent);
+  });
+});

@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0
+// The GitHub client: the App's own token, the person's, and every request between, through a transport tests replace (SPEC §27).
+
+import { sign as cryptoSign } from "node:crypto";
+import { GITHUB_APP_PRIVATE_KEY, GITHUB_CLIENT_SECRET, githubAppId, githubClientId } from "../../config";
+
+/** One request, as the client makes it. Headers are sent as given. */
+export type Transport = (req: {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+}) => Promise<{ status: number; headers: Record<string, string>; body: string }>;
+
+const DEFAULT_API = "https://api.github.com";
+const DEFAULT_WEB = "https://github.com";
+const TIMEOUT_MS = 10_000;
+const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_PAGES = 10;
+const REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+/** The overrides exist for the emulator and for nowhere else: a deployment must never be pointed away from GitHub by its environment. */
+function emulated(): boolean {
+  return process.env.FUNCTIONS_EMULATOR === "true";
+}
+
+function base(name: string, fallback: string): string {
+  if (emulated()) {
+    const v = (process.env[name] ?? "").trim().replace(/\/+$/, "");
+    if (v) return v;
+  }
+  return fallback;
+}
+
+/** Where the REST API lives. */
+export function apiBase(): string {
+  return base("BIKESHED_GITHUB_API_BASE", DEFAULT_API);
+}
+
+/** Where the web side (the OAuth code exchange) lives. */
+export function webBase(): string {
+  return base("BIKESHED_GITHUB_WEB_BASE", DEFAULT_WEB);
+}
+
+/** A failed GitHub request. `permanent` says whether asking again, unchanged, could ever help. It never carries a token, a key or a code. */
+export class GithubError extends Error {
+  status: number;
+  permanent: boolean;
+  retryAfter?: number;
+  constructor(message: string, status: number, permanent: boolean, retryAfter?: number) {
+    super(message);
+    this.name = "GithubError";
+    this.status = status;
+    this.permanent = permanent;
+    if (retryAfter !== undefined) this.retryAfter = retryAfter;
+  }
+}
+
+async function readCapped(res: Response): Promise<string> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BYTES) {
+    try { await res.body?.cancel(); } catch { /* nothing to release */ }
+    throw new GithubError("GitHub's response is too large", res.status, true);
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BYTES) {
+      try { await reader.cancel(); } catch { /* nothing to release */ }
+      throw new GithubError("GitHub's response is too large", res.status, true);
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+const fetchTransport: Transport = async ({ method, url, headers, body }) => {
+  const res = await fetch(url, {
+    method,
+    headers,
+    body,
+    redirect: "error",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const text = await readCapped(res);
+  const out: Record<string, string> = {};
+  res.headers.forEach((value, key) => { out[key.toLowerCase()] = value; });
+  return { status: res.status, headers: out, body: text };
+};
+
+let transport: Transport = fetchTransport;
+const tokenCache = new Map<string, { token: string; refreshAt: number }>();
+
+/** For tests: stand in for the network, and put it back. Either way the installation-token cache is emptied, so no test sees another's token. */
+export function setTransport(next: Transport | null): void {
+  transport = next ?? fetchTransport;
+  tokenCache.clear();
+}
+
+function lower(h: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(h || {})) out[k.toLowerCase()] = v;
+  return out;
+}
+
+function classify(status: number, headers: Record<string, string>, body: string): GithubError {
+  const retry = Number(headers["retry-after"]);
+  let retryAfter: number | undefined = Number.isFinite(retry) && headers["retry-after"] !== undefined ? retry : undefined;
+  const limited = headers["x-ratelimit-remaining"] === "0";
+  if (retryAfter === undefined && limited) {
+    const reset = Number(headers["x-ratelimit-reset"]);
+    if (Number.isFinite(reset)) retryAfter = Math.max(0, Math.ceil(reset - Date.now() / 1000));
+  }
+  let detail = "";
+  try {
+    const m = JSON.parse(body)?.message;
+    if (typeof m === "string") detail = `: ${m.slice(0, 200)}`;
+  } catch { /* not JSON */ }
+  const message = `GitHub answered ${status}${detail}`;
+  if (status === 429 || status >= 500) return new GithubError(message, status, false, retryAfter);
+  if (status === 403 && (limited || headers["retry-after"] !== undefined)) return new GithubError(message, status, false, retryAfter);
+  return new GithubError(message, status, true, retryAfter);
+}
+
+function apiHeaders(authorization: string, extra: Record<string, string> = {}): Record<string, string> {
+  return { "User-Agent": "bikeshed", Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: authorization, ...extra };
+}
+
+async function send(req: { method: string; url: string; headers: Record<string, string>; body?: string }) {
+  let res;
+  try {
+    res = await transport(req);
+  } catch (e) {
+    if (e instanceof GithubError) throw e;
+    // A timeout, a refused or reset connection, a redirect we refuse: none says the request was wrong.
+    throw new GithubError("GitHub could not be reached", 0, false);
+  }
+  const headers = lower(res.headers);
+  if (res.status >= 400) throw classify(res.status, headers, res.body);
+  return { status: res.status, headers, body: res.body };
+}
+
+function b64url(input: Buffer | string): string {
+  return Buffer.from(input).toString("base64url");
+}
+
+/** The App's own short-lived credential: RS256 over the App id, valid from a minute ago (clock skew) for nine minutes. */
+export function appJwt(appId: string, pem: string, nowSec: number): string {
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64url(JSON.stringify({ iat: nowSec - 60, exp: nowSec + 540, iss: appId }));
+  const data = `${head}.${claims}`;
+  const sig = cryptoSign("RSA-SHA256", Buffer.from(data), pem);
+  return `${data}.${b64url(sig)}`;
+}
+
+function secret(s: { value(): string }): string {
+  try {
+    return (s.value() || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** A token for one installation, restricted to one repository and the four permissions sync uses. Cached in memory until five minutes before it expires. */
+export async function installationToken(installationId: number, repoId: number): Promise<string> {
+  const key = `${installationId}:${repoId}`;
+  const hit = tokenCache.get(key);
+  if (hit && hit.refreshAt > Date.now()) return hit.token;
+  const pem = secret(GITHUB_APP_PRIVATE_KEY);
+  if (!pem) throw new GithubError("The GitHub App's private key is not configured", 0, true);
+  const jwt = appJwt(githubAppId(), pem, Math.floor(Date.now() / 1000));
+  const res = await send({
+    method: "POST",
+    url: `${apiBase()}/app/installations/${installationId}/access_tokens`,
+    headers: apiHeaders(`Bearer ${jwt}`, { "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      repository_ids: [repoId],
+      permissions: { contents: "write", pull_requests: "write", statuses: "write", metadata: "read" },
+    }),
+  });
+  let parsed: { token?: unknown; expires_at?: unknown } = {};
+  try { parsed = JSON.parse(res.body); } catch { /* handled below */ }
+  const expires = typeof parsed.expires_at === "string" ? Date.parse(parsed.expires_at) : NaN;
+  if (typeof parsed.token !== "string" || !parsed.token || !Number.isFinite(expires)) {
+    throw new GithubError("GitHub gave no installation token", res.status, false);
+  }
+  tokenCache.set(key, { token: parsed.token, refreshAt: expires - REFRESH_MARGIN_MS });
+  return parsed.token;
+}
+
+/** Trade the code GitHub put in the browser's address for the person's token. No `redirect_uri` is sent: GitHub uses the App's registered callback. */
+export async function exchangeCode(code: string): Promise<string> {
+  const form = new URLSearchParams({
+    client_id: githubClientId(),
+    client_secret: secret(GITHUB_CLIENT_SECRET),
+    code,
+  });
+  const res = await send({
+    method: "POST",
+    url: `${webBase()}/login/oauth/access_token`,
+    headers: { "User-Agent": "bikeshed", Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
+  let parsed: { access_token?: unknown; error?: unknown } = {};
+  try { parsed = JSON.parse(res.body); } catch { /* handled below */ }
+  // GitHub answers 200 to a bad or used code, with the failure in the body.
+  if (typeof parsed.error === "string") throw new GithubError(`GitHub refused the code: ${parsed.error.slice(0, 100)}`, res.status, true);
+  if (typeof parsed.access_token !== "string" || !parsed.access_token) throw new GithubError("GitHub gave no token", res.status, true);
+  return parsed.access_token;
+}
+
+export interface GithubApi {
+  get(path: string): Promise<any>;
+  paged(path: string, key?: string): Promise<any[]>;
+}
+
+function nextLink(link: string | undefined): string | null {
+  if (!link) return null;
+  for (const part of link.split(",")) {
+    const m = /<([^>]+)>\s*;\s*rel="next"/.exec(part);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function api(authorization: () => Promise<string>): GithubApi {
+  async function fetchUrl(url: string) {
+    const res = await send({ method: "GET", url, headers: apiHeaders(await authorization()) });
+    let parsed: unknown = null;
+    if (res.body) {
+      try { parsed = JSON.parse(res.body); } catch { throw new GithubError("GitHub's answer was not JSON", res.status, false); }
+    }
+    return { parsed, headers: res.headers };
+  }
+  return {
+    async get(path) {
+      return (await fetchUrl(`${apiBase()}${path}`)).parsed;
+    },
+    async paged(path, key) {
+      const out: any[] = [];
+      let url: string | null = `${apiBase()}${path}`;
+      for (let page = 0; url && page < MAX_PAGES; page++) {
+        const { parsed, headers } = await fetchUrl(url);
+        const items = key ? (parsed as any)?.[key] : parsed;
+        if (Array.isArray(items)) out.push(...items);
+        const next = nextLink(headers["link"]);
+        // The person's token goes only where GitHub's API lives.
+        if (next && !next.startsWith(`${apiBase()}/`)) throw new GithubError("GitHub's next page is elsewhere", 0, true);
+        url = next;
+      }
+      return out;
+    },
+  };
+}
+
+/** Requests as the person, with the token their sign-in gave. */
+export function userApi(token: string): GithubApi {
+  return api(async () => `Bearer ${token}`);
+}
+
+/** Requests as the App, restricted to one repository of one installation. */
+export function installationApi(installationId: number, repoId: number): GithubApi {
+  return api(async () => `Bearer ${await installationToken(installationId, repoId)}`);
+}
