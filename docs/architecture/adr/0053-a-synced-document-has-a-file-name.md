@@ -26,7 +26,7 @@ A document inside a synced tree has one **file name**, the same in Bikeshed and 
 
 The rest of ADR 0048 stands: the docId is the key, an address resolves through the registry, and a change of address redirects nothing. What this adds to its account of what an address affects is a limit: an address change touches links, the registry and what is copied or sent out, and never a file name, a path in a repository or a commit. A rename of the file does not touch the address either.
 
-What exists after the first stage is the contract and none of its machinery: no record holds a `fileName` yet, and the marker that says a document is inside a synced tree (SPEC §27) is the only thing that does.
+Today this is the contract and none of its machinery: no record holds a file name yet. The only part of the sync machinery that exists is the marker that says an item is inside a synced tree (SPEC §27).
 
 ## Consequences
 

@@ -387,7 +387,7 @@ A saved cursor, `users/{uid}/cursors/{tokenId}~{docId}`, is `{ cursor, docId, to
 
 **`verifications/{uid}`** is `{ hash, email, expiresAt, attempts, sentAt, reservationId, attemptIds? }`: the one code an account has asked for to prove an address (§14). It is server-only, its own account included, because `hash` is `sha256(uid:code)` and a six-digit code's hash is the code to whoever reads it. It was kept on `users/{uid}` as `verification` until 0.29.1, where its account could read it; that field is no longer read, stays unwritable by clients, and is cleared when a verification completes or an account moves.
 
-**`sync`** is `{ root, conn, isRoot? }` on a folder or a document that lies inside a tree synced with GitHub, and is absent on everything else (§27). It is derived and written only by the server, as `members` is: no client writes a document or folder record. Later stages add status fields beside `root` and `conn`; none is written yet. The four collections above are server-only too, and the rules refuse every client read and write of them, however deep.
+**`sync`** is `{ root, conn, isRoot? }` on a folder or a document that lies inside a tree synced with GitHub, and is absent on everything else (§27). It is derived and written only by the server, as `members` is: no client writes a document or folder record. Later work adds status fields beside `root` and `conn`; none is written yet. The four collections above are server-only too, and the rules refuse every client read and write of them, however deep.
 
 **`linkGrants/{uid}`** is `{ uid, token, grantedAt }`: this account presented an unlisted document's key, and `token` is the one it presented. It counts only while that is still `linkToken`, so rotating the link revokes every grant without touching one. Written only by `POST /unlock`; no client reads or writes it (§17).
 
@@ -2362,7 +2362,7 @@ All four collections are server-only: the rules refuse every client read and wri
 
 ### The marker
 
-`sync: { root, conn, isRoot? }` on a folder's or a document's own record says it lies inside a tree mapped to a repository: `root` is the mapped folder's id, `conn` is the connection's. Only the mapped folder carries `isRoot: true`, and `root` is then its own id. Every other item copies `root` and `conn` from its parent and never the parent's status fields; an item outside every tree has no `sync` field at all. Later stages add status fields (`state`, `at`, `reason`, `pr`, `path`) beside `root` and `conn`; none is written yet.
+`sync: { root, conn, isRoot? }` on a folder's or a document's own record says it lies inside a tree mapped to a repository: `root` is the mapped folder's id, `conn` is the connection's. Only the mapped folder carries `isRoot: true`, and `root` is then its own id. Every other item copies `root` and `conn` from its parent and never the parent's status fields; an item outside every tree has no `sync` field at all. Later work adds status fields (`state`, `at`, `reason`, `pr`, `path`) beside `root` and `conn`; none is written yet.
 
 It is derived where membership is derived (§13), from the parent record that transaction already reads, so no path pays a read for it:
 
