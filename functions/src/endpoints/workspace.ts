@@ -8,7 +8,7 @@ import { checkSessionRequest, openSession, readStaged, type StagedFile, type Sta
 import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
-import { getAccess, setAccess as changeAccess, organizeFolder } from "../lib/management";
+import { getAccess, setAccess as changeAccess, organizeFolder, refuseSyncedName } from "../lib/management";
 import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import {
   canEdit,
@@ -758,6 +758,15 @@ export const createFolder = onRequest(PLAIN, async (req, res) => {
   if (!parent.ok) {
     res.status(parent.status).json({ error: parent.error });
     return;
+  }
+  // Only inside a synced tree, whose marker the parent read already carries (SPEC §27).
+  if (parent.marker && parent.id) {
+    try {
+      await refuseSyncedName(db(), name, parent.id);
+    } catch (error) {
+      managementFailure(error, res);
+      return;
+    }
   }
 
   res.status(200).json(await createFolderRecord(db(), caller, name, parent, space ?? "document"));

@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: Apache-2.0
+// A synced document's file name, seeded once, and folder names that work on every computer inside a synced tree (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { Timestamp } = require("firebase-admin/firestore");
+const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
+const { countOps } = require("./opcount.js");
+const { emptyGrants } = require("../lib/lib/access.js");
+const { computeMembership } = require("../lib/lib/folders.js");
+const presence = require("../lib/lib/presence.js");
+const notify = require("../lib/email/notify.js");
+const { toolByName } = require("../lib/mcp/tools.js");
+const { organize, createFolder } = require("../lib/index.js");
+const { seedFileName, isPortableName, portabilityProblem, directoryForm } = require("../lib/lib/github/names.js");
+
+const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations };
+beforeEach(() => {
+  presence.syncPresenceAccess = async () => {};
+  notify.sendInvitations = async () => {};
+});
+afterEach(() => {
+  presence.syncPresenceAccess = saved.presence;
+  notify.sendInvitations = saved.mail;
+});
+
+// --- Seeding (N3) -----------------------------------------------------------
+
+const none = () => new Set();
+
+test("a document's file name is seeded from its title, as the table says", () => {
+  const rows = [
+    ["Q3 Roadmap", "q3-roadmap.md"],
+    ["Отчёт за год", "отчёт-за-год.md"],
+    ["README", "README.md"],
+    ["readme.md", "README.md"],
+    ["?!", "untitled.md"],
+    // A reserved stem takes a suffix with nothing in its way.
+    ["CON", "con-2.md"],
+  ];
+  for (const [title, seeded] of rows) assert.equal(seedFileName(title, "document", "markdown", none()), seeded, title);
+});
+
+test("seeding keeps letters and numbers of every script, lower-cased, and turns every other run into one hyphen", () => {
+  const rows = [
+    ["  --Hello, World!--  ", "hello-world.md"],
+    ["Q3: Plan / Budget (draft)", "q3-plan-budget-draft.md"],
+    ["🚀 Launch", "launch.md"],
+    ["東京 2026", "東京-2026.md"],
+    ["Ünïcödé Straße", "ünïcödé-straße.md"],
+    // A mark is part of its letter: Devanagari vowel signs and a decomposed accent stay.
+    ["हिन्दी", "हिन्दी.md"],
+    ["Café", "café.md"],
+    ["", "untitled.md"],
+    ["...", "untitled.md"],
+  ];
+  for (const [title, seeded] of rows) assert.equal(seedFileName(title, "document", "markdown", none()), seeded, JSON.stringify(title));
+});
+
+test("the extension follows the format, and templates and designs have none", () => {
+  assert.equal(seedFileName("Q3 Roadmap", "document", "html", none()), "q3-roadmap.html");
+  assert.equal(seedFileName("Q3 Roadmap", "template", "markdown", none()), "q3-roadmap");
+  assert.equal(seedFileName("Q3 Roadmap", "template", "html", none()), "q3-roadmap");
+  assert.equal(seedFileName("Brand Kit", "design", "markdown", none()), "brand-kit");
+  // README.md is a Markdown document's alone: an HTML page or a template called README is named like any other.
+  assert.equal(seedFileName("README", "document", "html", none()), "readme.html");
+  assert.equal(seedFileName("README", "template", "markdown", none()), "readme");
+  assert.equal(seedFileName("readme.md", "design", "markdown", none()), "readme-md");
+  assert.equal(seedFileName("CON", "template", "markdown", none()), "con-2");
+});
+
+test("a collision takes -2, -3 and so on, ignoring case, against names, directory forms and subfolders", () => {
+  // A subfolder named notes: notes.md could become the directory notes/ beside it, so it yields.
+  assert.equal(seedFileName("Notes", "document", "markdown", new Set(["notes"])), "notes-2.md");
+  assert.equal(seedFileName("Notes", "document", "markdown", new Set(["notes", "notes-2.md"])), "notes-3.md");
+  assert.equal(seedFileName("Notes", "document", "markdown", new Set(["notes.md"])), "notes-2.md");
+  // Another format's page has the same directory form.
+  assert.equal(seedFileName("Notes", "document", "markdown", new Set(["notes.html"])), "notes-2.md");
+  assert.equal(seedFileName("Notes", "template", "markdown", new Set(["notes.md"])), "notes-2");
+  // The caller lower-cases what it holds; seeding compares in one case all the same.
+  assert.equal(seedFileName("Notes", "document", "markdown", new Set(["NOTES"])), "notes-2.md");
+  assert.equal(seedFileName("README", "document", "markdown", new Set(["readme.md"])), "README-2.md");
+  assert.equal(seedFileName("CON", "document", "markdown", new Set(["con-2.md"])), "con-3.md");
+  // Nothing in the way: no suffix.
+  assert.equal(seedFileName("Notes", "document", "markdown", new Set(["notes-2.md", "other"])), "notes.md");
+});
+
+test("a long title is cut to a 100-character stem, and to 200 bytes, so the name always fits", () => {
+  assert.equal(seedFileName("a".repeat(300), "document", "markdown", none()), `${"a".repeat(100)}.md`);
+  const words = seedFileName("word ".repeat(60), "document", "markdown", none());
+  assert.equal(words, `${"word-".repeat(19)}word.md`, "cut at 100, with no hyphen left at the end");
+  assert.equal(seedFileName("a".repeat(300), "document", "markdown", new Set([`${"a".repeat(100)}.md`])), `${"a".repeat(100)}-2.md`);
+  // Three bytes a character: 66 of them is 198 bytes, a 67th would pass 200.
+  assert.equal(seedFileName("漢".repeat(150), "document", "html", none()), `${"漢".repeat(66)}.html`);
+  // Four bytes a character, and never half of one.
+  const astral = seedFileName("𝐀".repeat(150), "template", "markdown", none());
+  assert.equal(astral, "𝐀".repeat(50));
+});
+
+test("every seeded name is portable", () => {
+  const titles = ["Q3 Roadmap", "Отчёт за год", "README", "readme.md", "?!", "CON", "nul.txt", "com1", "LPT9 notes", ". hidden", "trailing.", "a\u0000b", "漢".repeat(150), "𝐀".repeat(150), "x".repeat(300), "<a>|\"b\"*c:d?\\e/f"];
+  for (const title of titles) {
+    for (const [kind, format] of [["document", "markdown"], ["document", "html"], ["template", "markdown"], ["design", "markdown"]]) {
+      const name = seedFileName(title, kind, format, new Set(["con-2.md", "con-2"]));
+      assert.equal(portabilityProblem(name), null, `${JSON.stringify(title)} as ${kind}: ${name}`);
+    }
+  }
+});
+
+test("a file name's directory form is it without a page extension", () => {
+  const rows = [
+    ["notes.md", "notes"], ["Notes.MD", "Notes"], ["page.html", "page"], ["page.HTM", "page"], ["long.markdown", "long"],
+    ["README.md", "README"], ["a.tar.md", "a.tar"], ["q3-roadmap", "q3-roadmap"], ["my.template", "my.template"], [".md", ".md"],
+  ];
+  for (const [name, dir] of rows) assert.equal(directoryForm(name), dir, name);
+});
+
+// --- Portability (N6) -------------------------------------------------------
+
+test("each character Windows or a path forbids makes a name not portable, and says which", () => {
+  for (const c of ["/", "\\", ":", "*", "?", '"', "<", ">", "|"]) {
+    assert.equal(portabilityProblem(`Q1${c}Q2`), `A name can't contain “${c}”.`, c);
+    assert.equal(isPortableName(`Q1${c}Q2`), false, c);
+  }
+});
+
+test("control characters, a leading dot, a trailing dot or space, an empty name and the reserved stems are not portable", () => {
+  const CONTROL = "A name can't contain control characters, such as a tab or a line break.";
+  const rows = [
+    ["a\u0000b", CONTROL], ["a\tb", CONTROL], ["a\nb", CONTROL], ["\u001f", CONTROL], ["a\u007f", CONTROL],
+    [".github", "A name can't start with “.”."], [".", "A name can't start with “.”."], ["..", "A name can't start with “.”."],
+    ["notes.", "A name can't end with “.”."], ["notes ", "A name can't end with a space."],
+    ["", "A name can't be empty."],
+  ];
+  for (const stem of ["CON", "con", "Prn", "AUX", "nul", "COM1", "com9", "LPT1", "lpt9"]) {
+    rows.push([stem, `A name can't be “${stem}”, with or without an extension, because Windows keeps it for itself.`]);
+  }
+  rows.push(["Con.md", "A name can't be “Con”, with or without an extension, because Windows keeps it for itself."]);
+  rows.push(["nul.tar.gz", "A name can't be “nul”, with or without an extension, because Windows keeps it for itself."]);
+  // Windows drops spaces before the extension, so `con .md` is CON too.
+  rows.push(["con .md", "A name can't be “con”, with or without an extension, because Windows keeps it for itself."]);
+  for (const [name, problem] of rows) {
+    assert.equal(portabilityProblem(name), problem, JSON.stringify(name));
+    assert.equal(isPortableName(name), false, JSON.stringify(name));
+  }
+});
+
+test("a name over 255 bytes of UTF-8 is not portable, whatever its length in characters", () => {
+  const LONG = "A name can't be longer than 255 bytes, which some scripts reach in under 100 characters.";
+  assert.equal(portabilityProblem("a".repeat(255)), null);
+  assert.equal(portabilityProblem("a".repeat(256)), LONG);
+  assert.equal(portabilityProblem("ж".repeat(127)), null, "254 bytes");
+  assert.equal(portabilityProblem("ж".repeat(128)), LONG, "256 bytes");
+  assert.equal(portabilityProblem("漢".repeat(86)), LONG, "258 bytes in 86 characters");
+});
+
+test("ordinary names are portable, near misses of the reserved stems included", () => {
+  for (const name of ["Q3 Roadmap", "Отчёт за год", "notes.md", "README.md", "my.folder", "-x", "a b", "COM0", "COM10", "LPT", "console", "CONS.md", "com1x", "nul-2.md", "Con-2"]) {
+    assert.equal(portabilityProblem(name), null, name);
+    assert.equal(isPortableName(name), true, name);
+  }
+});
+
+// --- Folder names inside a synced tree (N5, N6) -----------------------------
+
+const owner = { uid: "u-owner", email: "owner@example.com", email_verified: true };
+const at = Timestamp.fromMillis(1);
+const own = (extra = {}) => ({ ownerUid: owner.uid, ownerEmail: owner.email, ...emptyGrants(), ...computeMembership(owner.email, emptyGrants(), null, new Map()), ...extra });
+const folder = (id, name, parentId = null, ancestors = [], extra = {}) => own({ folderId: id, name, slug: id, parentId, ancestors, depth: ancestors.length, reach: {}, ...extra });
+const inHb = { sync: { root: "hb", conn: "c1" } };
+
+/**
+ * Handbook is synced: Notes, Reports (holding A:B, which came from GitHub
+ * and is kept as it came) and, in the Trash, Old. Notes holds reports. Plain,
+ * Loose (holding Q1:Q2) and Clean (holding Sub) are in no tree.
+ */
+const SEED = {
+  "folders/hb": folder("hb", "Handbook", null, [], { sync: { root: "hb", conn: "c1", isRoot: true, state: "connected" } }),
+  "folders/notes": folder("notes", "Notes", "hb", ["hb"], inHb),
+  "folders/notes-reports": folder("notes-reports", "reports", "notes", ["hb", "notes"], inHb),
+  "folders/reports": folder("reports", "Reports", "hb", ["hb"], inHb),
+  "folders/kept": folder("kept", "A:B", "reports", ["hb", "reports"], inHb),
+  "folders/binned": folder("binned", "Old", "hb", ["hb"], { ...inHb, trashed: { at, by: owner.uid } }),
+  "folders/plain": folder("plain", "Plain"),
+  "folders/plain-notes": folder("plain-notes", "Notes", "plain", ["plain"]),
+  "folders/loose": folder("loose", "Loose"),
+  "folders/loose-bad": folder("loose-bad", "Q1:Q2", "loose", ["loose"]),
+  "folders/clean": folder("clean", "Clean"),
+  "folders/clean-sub": folder("clean-sub", "Sub", "clean", ["clean"]),
+};
+
+const UNPORTABLE = (problem) => `${problem} Names inside a folder synced with GitHub have to work on every computer.`;
+const CLASH = (other) => `There's already a folder named “${other}” there. Names inside a folder synced with GitHub must differ by more than capital letters.`;
+
+function world(seed = SEED) {
+  const { db, store } = fakeFirestore(seed);
+  const ops = countOps(db);
+  const run = (fn) => withFakeAdmin({ db: ops.db, sessions: { s: owner } }, fn);
+  const post = (handler, body) => run(() => invoke(handler, { headers: { cookie: "__session=s" }, body }));
+  const ctx = { db: ops.db, caller: { uid: owner.uid, emailLower: owner.email }, actor: { uid: owner.uid, email: owner.email, channel: "mcp" } };
+  const tool = async (name, args) => {
+    try { return { ok: await run(() => toolByName(name).run(ctx, args)) }; } catch (e) { return { error: e.message, status: e.status }; }
+  };
+  const snapshot = () => JSON.stringify([...store.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
+  return { store, ops, post, tool, snapshot, names: () => [...store.values()].map((d) => d.name).filter(Boolean).sort() };
+}
+const answer = (r) => ({ status: r.status, body: r.body });
+
+test("creating a folder inside a synced tree with a name that won't work everywhere is refused with 409 and the words, and nothing is written", async () => {
+  const rows = [
+    ["Q1:Q2", "A name can't contain “:”."],
+    ["notes.", "A name can't end with “.”."],
+    [".drafts", "A name can't start with “.”."],
+    ["CON", "A name can't be “CON”, with or without an extension, because Windows keeps it for itself."],
+    ["a\tb", "A name can't contain control characters, such as a tab or a line break."],
+    ["漢".repeat(86), "A name can't be longer than 255 bytes, which some scripts reach in under 100 characters."],
+  ];
+  for (const parentId of ["hb", "notes"]) {
+    for (const [name, problem] of rows) {
+      const w = world();
+      const before = w.snapshot();
+      assert.deepEqual(answer(await w.post(createFolder, { name, parentId })), { status: 409, body: { error: UNPORTABLE(problem) } }, `${parentId}: ${name}`);
+      assert.equal(w.snapshot(), before, `${parentId}: ${name}: nothing written`);
+    }
+  }
+});
+
+test("creating a folder beside one of the same name, in any case, is refused inside a synced tree; one in the Trash is not in the way", async () => {
+  for (const [name, parentId, other] of [["notes", "hb", "Notes"], ["NOTES", "hb", "Notes"], ["Notes", "hb", "Notes"], ["Reports", "notes", "reports"]]) {
+    const w = world();
+    const before = w.snapshot();
+    assert.deepEqual(answer(await w.post(createFolder, { name, parentId })), { status: 409, body: { error: CLASH(other) } }, name);
+    assert.equal(w.snapshot(), before);
+  }
+  const w = world();
+  const old = await w.post(createFolder, { name: "old", parentId: "hb" });
+  assert.equal(old.status, 200, JSON.stringify(old.body));
+  const fine = await w.post(createFolder, { name: "Guides", parentId: "hb" });
+  assert.equal(fine.status, 200, JSON.stringify(fine.body));
+  assert.deepEqual(w.store.get(`folders/${fine.body.folderId}`).sync, { root: "hb", conn: "c1" }, "it is part of the tree");
+});
+
+test("an agent creating a folder inside a synced tree is refused in the same words", async () => {
+  const w = world();
+  assert.deepEqual(await w.tool("create_folder", { name: "Q1:Q2", parent: "hb" }), { error: UNPORTABLE("A name can't contain “:”."), status: 409 });
+  assert.deepEqual(await w.tool("create_folder", { name: "notes", parent: "hb" }), { error: CLASH("Notes"), status: 409 });
+  assert.ok((await w.tool("create_folder", { name: "Q1:Q2", parent: "plain" })).ok, "outside a tree it is made");
+});
+
+test("renaming a folder inside a synced tree to a name that won't work, or one a folder beside it has, is refused; a change of case alone is not", async () => {
+  const rows = [
+    ["reports", "Q1:Q2", UNPORTABLE("A name can't contain “:”.")],
+    ["reports", "notes ", null], // trimmed to "notes": the clash below
+    ["reports", "notes", CLASH("Notes")],
+    ["notes", "REPORTS", CLASH("Reports")],
+    ["notes-reports", "COM1.md", UNPORTABLE("A name can't be “COM1”, with or without an extension, because Windows keeps it for itself.")],
+  ];
+  for (const [id, name, error] of rows) {
+    if (error === null) continue;
+    const w = world();
+    const before = w.snapshot();
+    assert.deepEqual(answer(await w.post(organize, { kind: "folder", id, op: "rename", name })), { status: 409, body: { error } }, `${id} → ${name}`);
+    assert.equal(w.snapshot(), before, `${id} → ${name}: nothing written`);
+  }
+  const trimmed = world();
+  assert.deepEqual(answer(await trimmed.post(organize, { kind: "folder", id: "reports", op: "rename", name: "notes " })), { status: 409, body: { error: CLASH("Notes") } });
+
+  const w = world();
+  assert.equal((await w.post(organize, { kind: "folder", id: "reports", op: "rename", name: "REPORTS" })).status, 200, "its own name in another case");
+  assert.equal(w.store.get("folders/reports").name, "REPORTS");
+  assert.equal((await w.post(organize, { kind: "folder", id: "reports", op: "rename", name: "Old" })).status, 200, "a folder in the Trash is not in the way");
+  // The mapped folder's own name is not a name in the repository: its path is the mapping's.
+  assert.equal((await w.post(organize, { kind: "folder", id: "hb", op: "rename", name: "Hand:book" })).status, 200);
+  assert.equal(w.store.get("folders/hb").name, "Hand:book");
+  // Nor when it sits in a folder no tree holds, beside a folder of the name it takes.
+  const nested = world({
+    ...SEED,
+    "folders/team": folder("team", "Team"),
+    "folders/team-notes": folder("team-notes", "Notes", "team", ["team"]),
+    "folders/hb": folder("hb", "Handbook", "team", ["team"], { sync: { root: "hb", conn: "c1", isRoot: true, state: "connected" } }),
+  });
+  assert.equal((await nested.post(organize, { kind: "folder", id: "hb", op: "rename", name: "Hand:book" })).status, 200);
+  assert.equal((await nested.post(organize, { kind: "folder", id: "hb", op: "rename", name: "notes" })).status, 200);
+  assert.equal(nested.store.get("folders/hb").name, "notes");
+});
+
+test("an agent renaming a folder inside a synced tree is refused in the same words", async () => {
+  const w = world();
+  assert.deepEqual(await w.tool("rename_folder", { id: "reports", name: "Q1:Q2" }), { error: UNPORTABLE("A name can't contain “:”."), status: 409 });
+  assert.deepEqual(await w.tool("rename_folder", { id: "reports", name: "notes" }), { error: CLASH("Notes"), status: 409 });
+});
+
+test("moving a folder into a synced tree is refused for its own name, a name beside it, or a name anywhere inside it", async () => {
+  const rows = [
+    ["loose-bad", "hb", { error: UNPORTABLE("A name can't contain “:”.") }],
+    ["plain-notes", "hb", { error: CLASH("Notes") }],
+    ["loose", "hb", {
+      error: "Some folder names won't work on every computer that clones the repository. Rename these first: Loose/Q1:Q2.",
+      names: ["Loose/Q1:Q2"],
+    }],
+    // Within its own tree, the folder beside it still counts.
+    ["reports", "notes", { error: CLASH("reports") }],
+  ];
+  for (const [id, target, body] of rows) {
+    const w = world();
+    const before = w.snapshot();
+    assert.deepEqual(answer(await w.post(organize, { kind: "folder", id, op: "move", targetFolderId: target })), { status: 409, body }, `${id} → ${target}`);
+    assert.equal(w.snapshot(), before, `${id} → ${target}: nothing written`);
+  }
+  const w = world();
+  assert.deepEqual(await w.tool("move_folder", { id: "loose-bad", parent: "hb" }), { error: UNPORTABLE("A name can't contain “:”."), status: 409 });
+  const clean = await w.post(organize, { kind: "folder", id: "clean", op: "move", targetFolderId: "hb" });
+  assert.equal(clean.status, 200, JSON.stringify(clean.body));
+  assert.equal(w.store.get("folders/clean").parentId, "hb");
+});
+
+test("a folder already in the tree moves within it, names that came from GitHub and all", async () => {
+  // A:B came from GitHub and is kept as it came (N6): moving it, or the folder holding it, types no name.
+  const w = world();
+  const kept = await w.post(organize, { kind: "folder", id: "kept", op: "move", targetFolderId: "hb" });
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  assert.equal(w.store.get("folders/kept").parentId, "hb");
+  const v = world();
+  const holder = await v.post(organize, { kind: "folder", id: "reports", op: "move", targetFolderId: "plain" });
+  assert.equal(holder.status, 200, "out of the tree, nothing is asked");
+  const back = await v.post(organize, { kind: "folder", id: "reports", op: "move", targetFolderId: "hb" });
+  assert.equal(back.status, 409, "coming back in from outside, A:B is a name it brings");
+  const u = world();
+  const within = await u.post(organize, { kind: "folder", id: "notes-reports", op: "move", targetFolderId: "kept" });
+  assert.equal(within.status, 200, JSON.stringify(within.body));
+  // Reports still holds A:B, and moves within its tree all the same.
+  const t = world();
+  assert.equal((await t.post(organize, { kind: "folder", id: "notes-reports", op: "rename", name: "Archive" })).status, 200);
+  const holding = await t.post(organize, { kind: "folder", id: "reports", op: "move", targetFolderId: "notes" });
+  assert.equal(holding.status, 200, JSON.stringify(holding.body));
+  assert.equal(t.store.get("folders/reports").parentId, "notes");
+});
+
+/**
+ * Outside every synced tree, names that would be refused inside one are taken,
+ * and each path costs what it cost at 75c5fc9d, before these checks (O2, O3).
+ * The world is the O3 test's shape: a, holding a1 and a2, and b.
+ */
+test("outside every synced tree the same names are taken, at exactly the cost they had before", async () => {
+  const plain = {
+    "folders/a": folder("a", "a"), "folders/a1": folder("a1", "a1", "a", ["a"]), "folders/a2": folder("a2", "a2", "a", ["a"]), "folders/b": folder("b", "b"),
+  };
+  const rows = [
+    ["rename a folder at the root to Q1:Q2", (w) => w.post(organize, { kind: "folder", id: "a", op: "rename", name: "Q1:Q2" }), { reads: 3, writes: 1, transactions: 0, batches: 0 }],
+    ["rename a1 to A2, beside a2", (w) => w.post(organize, { kind: "folder", id: "a1", op: "rename", name: "A2" }), { reads: 5, writes: 1, transactions: 0, batches: 0 }],
+    ["create A1 beside a1", (w) => w.post(createFolder, { name: "A1", parentId: "a" }), { reads: 1, writes: 1, transactions: 0, batches: 0 }],
+    ["create CON in a", (w) => w.post(createFolder, { name: "CON", parentId: "a" }), { reads: 1, writes: 1, transactions: 0, batches: 0 }],
+    ["create Q1:Q2 at the root", (w) => w.post(createFolder, { name: "Q1:Q2" }), { reads: 0, writes: 1, transactions: 0, batches: 0 }],
+    ["move a1 into b", (w) => w.post(organize, { kind: "folder", id: "a1", op: "move", targetFolderId: "b" }), { reads: 11, writes: 2, transactions: 1, batches: 0 }],
+    ["an agent creates A1 beside a1", (w) => w.tool("create_folder", { name: "A1", parent: "a" }), { reads: 1, writes: 1, transactions: 0, batches: 0 }],
+    ["an agent renames a1 to A2", (w) => w.tool("rename_folder", { id: "a1", name: "A2" }), { reads: 5, writes: 1, transactions: 0, batches: 0 }],
+  ];
+  for (const [label, act, cost] of rows) {
+    const w = world(plain);
+    const r = await act(w);
+    assert.ok(r.status === 200 || r.ok, `${label}: ${JSON.stringify(r.body ?? r.error)}`);
+    assert.deepEqual(w.ops.counts(), cost, label);
+  }
+  // A folder already holding a name that won't work moves between unsynced folders too.
+  const w = world();
+  assert.equal((await w.post(organize, { kind: "folder", id: "loose", op: "move", targetFolderId: "clean" })).status, 200);
+  assert.equal((await w.post(createFolder, { name: "notes", parentId: "plain" })).status, 200);
+  assert.equal((await w.post(organize, { kind: "folder", id: "clean-sub", op: "rename", name: "Q1:Q2" })).status, 200);
+});

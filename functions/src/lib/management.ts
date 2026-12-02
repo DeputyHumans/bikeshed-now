@@ -18,7 +18,8 @@ import { linkProofFor } from "./linkgrant";
 import { safeSegment } from "./http";
 import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
-import { isMappingRoot } from "./github/marker";
+import { isMappingRoot, markerOf } from "./github/marker";
+import { folderNameProblems, nameKey, portabilityProblem, renameFirst, type NamedFolder } from "./github/names";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
 export type ResourceKind = "document" | "folder";
@@ -300,6 +301,44 @@ async function refuseNestedMapping(db: Firestore, id: string, data: DocumentData
   if (held) throw new ManagementError(409, `${folderName(data)} holds ${folderName(held.data() ?? {})}, which ${NESTED_MAPPING}`);
 }
 
+const PORTABLE = "Names inside a folder synced with GitHub have to work on every computer.";
+const UNLIKE = "Names inside a folder synced with GitHub must differ by more than capital letters.";
+
+/**
+ * A folder's name inside a synced tree (SPEC §27): one somebody typed must
+ * work on every computer, and none may be any other folder's in `parentId`,
+ * ignoring case, since the two would be one directory in a clone on macOS or
+ * Windows. A folder in the Trash is not in the way. A folder moving within
+ * its own tree types no name, so only the second is asked of it: a name that
+ * came from GitHub is kept as it came. Asked only when `parentId` carries a
+ * marker, so a folder outside every tree reads nothing more (O3).
+ */
+export async function refuseSyncedName(db: Firestore, name: string, parentId: string, { self, typed = true }: { self?: string; typed?: boolean } = {}): Promise<void> {
+  const problem = typed ? portabilityProblem(name) : null;
+  if (problem) throw new ManagementError(409, `${problem} ${PORTABLE}`);
+  const key = nameKey(name);
+  const beside = await db.collection("folders").where("parentId", "==", parentId).get();
+  const other = beside.docs.map((d) => ({ id: d.id, data: d.data() })).find(
+    (f) => f.id !== self && !isTrashed(f.data) && typeof f.data.name === "string" && nameKey(f.data.name) === key,
+  );
+  if (other) throw new ManagementError(409, `There's already a folder named “${other.data.name}” there. ${UNLIKE}`);
+}
+
+/** The folders beneath `id` that are not in the Trash, as `folderNameProblems` takes them: one query, on `ancestors`. */
+export async function foldersBeneath(db: Firestore, id: string): Promise<NamedFolder[]> {
+  const held = await db.collection("folders").where("ancestors", "array-contains", id).get();
+  return held.docs
+    .filter((d) => !isTrashed(d.data()))
+    .map((d) => ({ id: d.id, name: String(d.data().name ?? ""), parentId: typeof d.data().parentId === "string" ? d.data().parentId : null }));
+}
+
+/** Refuse a tree holding names that won't work in a synced one, listing up to ten by their paths, which `names` carries too (SPEC §27). */
+export function refuseNameProblems(problems: string[]): void {
+  if (problems.length === 0) return;
+  const { error, names } = renameFirst(problems);
+  throw new ManagementError(409, error, { names });
+}
+
 export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}) {
   const { ref, data, maintainer } = await load(ctx, "folder", id, false);
   if (!maintainer && !canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
@@ -313,6 +352,9 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
   if (op === "rename") {
     const name = typeof args.name === "string" ? args.name.trim() : "";
     if (!name || name.length > 120) bad("folder name is required (up to 120 characters)");
+    // Its own marker, read already, says it is inside a synced tree, so a rename outside every tree reads
+    // nothing more. A mapped folder's own name is no name in the repository: its path is the mapping's (SPEC §27).
+    if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id });
     await ref.set({ name, slug: slugify(name), updatedAt: stamp() }, { merge: true });
   } else {
     // A folder moves within its own space: its kind was set at its space's root (§26).
@@ -320,7 +362,14 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     if (!target.ok) throw new ManagementError(target.status, target.error);
     if (target.id && await wouldCycle(ctx.db, id, target.id)) bad("cannot move a folder into itself or a descendant");
     // Asked only of a synced destination, so a move between unsynced folders reads nothing more (SPEC §27).
-    if (target.marker) await refuseNestedMapping(ctx.db, id, data);
+    if (target.marker && target.id) {
+      await refuseNestedMapping(ctx.db, id, data);
+      // A folder coming in from outside the tree brings its names, which must work there; one moving within it brings none.
+      const entering = markerOf(data)?.root !== target.marker.root;
+      const name = String(data.name ?? "");
+      await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: entering });
+      if (entering) refuseNameProblems(folderNameProblems({ id, name }, await foldersBeneath(ctx.db, id)));
+    }
     await ref.set({ parentId: target.id, updatedAt: stamp() }, { merge: true });
     await recomputeSubtree(ctx.db, id);
   }

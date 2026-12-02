@@ -368,6 +368,50 @@ test("ownership, the Trash, built-ins, the link and the repository: each refused
   assert.deepEqual(w.gh.requests.filter((q) => !q.path.includes("/branches/nope") && !q.path.includes("/access_tokens")), []);
 });
 
+const binnedBy = { trashed: { at, by: "u-ana" } };
+/** Handbook holding Reports (holding Q1:Q2), Notes and notes, and in the Trash NOTES (holding Old:), which are not in the way. */
+const BAD_NAMES = {
+  "folders/hb-reports": folder("hb-reports", "Reports", under("handbook", ["handbook"])),
+  "folders/hb-q": folder("hb-q", "Q1:Q2", under("hb-reports", ["handbook", "hb-reports"])),
+  "folders/hb-notes": folder("hb-notes", "Notes", under("handbook", ["handbook"])),
+  "folders/hb-notes2": folder("hb-notes2", "notes", under("handbook", ["handbook"])),
+  "folders/hb-old": folder("hb-old", "NOTES", { ...under("handbook", ["handbook"]), ...binnedBy }),
+  "folders/hb-old-bad": folder("hb-old-bad", "Old:", { ...under("hb-old", ["handbook", "hb-old"]), ...binnedBy }),
+};
+const RENAME_FIRST = "Some folder names won't work on every computer that clones the repository. Rename these first: ";
+
+test("a folder name in a tree that won't work in a clone, or that a folder beside it shares in any case, refuses connecting, each listed by its path, before GitHub is asked", async () => {
+  const w = world({ seed: BAD_NAMES });
+  const before = w.snapshot();
+  const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+  assert.deepEqual(answer(r), {
+    status: 409,
+    body: {
+      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes, Handbook/Reports/Q1:Q2.`,
+      names: ["Handbook/Notes and Handbook/notes", "Handbook/Reports/Q1:Q2"],
+    },
+  });
+  assert.equal(w.snapshot(), before, "nothing written");
+  assert.deepEqual(w.gh.requests, [], "GitHub is not asked");
+  // Before the repository is: an unverified one is not what it says.
+  const unverified = world({ seed: BAD_NAMES });
+  assert.match((await unverified.op({ ...connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "x" }]), repoId: 999 })).body.error, /^Some folder names/);
+
+  // Renamed, it connects; the mapped folder's own name is the mapping's path, never judged.
+  const fixed = world({ seed: { ...BAD_NAMES, "folders/hb-q": folder("hb-q", "Q1-Q2", under("hb-reports", ["handbook", "hb-reports"])), "folders/hb-notes2": folder("hb-notes2", "Notes 2", under("handbook", ["handbook"])), "folders/handbook": folder("handbook", "Hand:book") } });
+  const ok = await fixed.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+});
+
+test("connecting lists at most ten names, every mapping's, and counts the rest", async () => {
+  const seed = { "folders/hb-q": folder("hb-q", "A|B", under("handbook", ["handbook"])) };
+  for (let i = 1; i <= 12; i++) seed[`folders/g${i}`] = folder(`g${i}`, `Q${String(i).padStart(2, "0")}:`, under("guides", ["guides"]));
+  const w = world({ seed });
+  const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "a1" }, { folderId: "guides", path: "a2" }]));
+  const names = ["Handbook/A|B", ...Array.from({ length: 9 }, (_, i) => `Guides/Q${String(i + 1).padStart(2, "0")}:`)];
+  assert.deepEqual(answer(r), { status: 409, body: { error: `${RENAME_FIRST}${names.join(", ")}, and 3 more.`, names } });
+});
+
 test("the App no longer reaching the repository is told apart from a missing branch", async () => {
   for (const status of [403, 404, 422]) {
     const w = world({ github: { ...GITHUB(), fail: { "/app/installations/7/access_tokens": status } } });

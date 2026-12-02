@@ -27,12 +27,13 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { githubAppSlug, githubClientId } from "../../config";
 import { canManageFolder, canReadFolder, openedReach, type FolderAclData } from "../acl";
 import { kindOf } from "../folders";
-import { folderName, load, ManagementError, mappingRootBeneath, refuseTrashed, type ManagementContext } from "../management";
+import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, refuseNameProblems, refuseTrashed, type ManagementContext } from "../management";
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
 import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
 import { connectionId, pathId } from "./ids";
 import { kick } from "./kicks";
 import { isMappingRoot, markerOf } from "./marker";
+import { folderNameProblems } from "./names";
 
 /** How long a flow has, from start to connect. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
@@ -456,7 +457,10 @@ function refuseOverlap(paths: string[], claimed: string[], repo: string, branch:
  * said otherwise:
  *
  * 1. every folder is the caller's (404 or 403, bare, as `load` answers);
- * 2. none is in the Trash or built in;
+ * 2. none is in the Trash or built in, and every folder beneath each has a
+ *    name that works on every computer and no folder beside it shares in
+ *    any case, its own name aside, which is the mapping's path; up to ten
+ *    are listed, by their paths, in `names` too;
  * 3. the repository is one the caller's live link verified (a link that is
  *    not theirs, expired or spent is 404);
  * 4. the branch exists;
@@ -469,13 +473,15 @@ function refuseOverlap(paths: string[], claimed: string[], repo: string, branch:
  * GitHub is read before the transaction, which reads only Firestore: the
  * link, the connection, every claim it has, each folder, the folders above
  * them, any mapping of theirs and any mapping root beneath them. On what it
- * read it checks 1 and 2 again and decides 7 to 9, which only it does, so the
- * order above is the order of the answers. It increments `claimsVersion`,
- * which every connect of this connection writes, so two of them never commit
- * on one view of its claims. A connect of a folder beneath another reads the
- * folder above, which a connect of that folder writes; the other way round,
- * the query for roots beneath is what a concurrent connect changes. A refusal
- * writes nothing.
+ * read it checks 1 and 2 again, all but the names, and decides 7 to 9, which
+ * only it does, so the order above is the order of the answers. The names
+ * are read once per tree, before GitHub is asked, and never in the
+ * transaction: a tree can be thousands of folders. It increments
+ * `claimsVersion`, which every connect of this connection writes, so two of
+ * them never commit on one view of its claims. A connect of a folder beneath
+ * another reads the folder above, which a connect of that folder writes; the
+ * other way round, the query for roots beneath is what a concurrent connect
+ * changes. A refusal writes nothing.
  *
  * Connecting is not an edit: a folder's `updatedAt` is left alone. The root
  * marker carries the mapping's state; marking what lies beneath is the
@@ -486,6 +492,11 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
   const loaded = [];
   for (const m of want.mappings) loaded.push(await load(ctx, "folder", m.folderId, true));
   for (const f of loaded) await refuseUnconnectable(ctx.db, f.id, f.data);
+  const problems = new Set<string>();
+  for (const f of loaded) {
+    for (const p of folderNameProblems({ id: f.id, name: String(f.data.name ?? "") }, await foldersBeneath(ctx.db, f.id))) problems.add(p);
+  }
+  refuseNameProblems([...problems]);
   const verified = await verifiedFor(ctx.db, ctx.caller.uid, want.state);
   if (!verified) throw gone();
   const repo = verified.repos.find((r) => r.id === want.repoId);
