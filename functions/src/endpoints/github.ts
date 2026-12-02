@@ -11,7 +11,7 @@ import { GITHUB_WEBHOOK_SECRET } from "../config";
 import { jsonBody, noStore, rejectMethod } from "../lib/http";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
-import { finishCallback, returnAddress, startConnect, verifiedFor } from "../lib/github/connect";
+import { connectFolders, finishCallback, returnAddress, startConnect, verifiedFor } from "../lib/github/connect";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
 import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
@@ -138,6 +138,8 @@ async function ops(req: Request, res: Response): Promise<void> {
       const verified = await verifiedFor(ctx.db, caller.uid, body.state);
       if (verified) res.status(200).json({ login: verified.login, repos: verified.repos });
       else res.status(404).end();
+    } else if (body.op === "connect") {
+      res.status(200).json(await connectFolders(ctx, body));
     } else {
       res.status(400).json({ error: "unknown op" });
     }

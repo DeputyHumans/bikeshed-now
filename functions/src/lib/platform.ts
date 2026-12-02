@@ -38,21 +38,42 @@ function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
+/** The folder at the root of a folder's space: the first of its stored ancestors, or the folder itself. */
+export function spaceRootId(folderId: string, data: object | null | undefined): string {
+  return strings((data as { ancestors?: unknown } | null | undefined)?.ancestors)[0] ?? folderId;
+}
+
+/**
+ * What `platformRootOf` decides, on records already read: a folder's own and,
+ * when it is not its space's root, that root's (`root`, absent when there is
+ * none). For a transaction, which must decide on what it read.
+ */
+export function platformRootAmong(
+  folderId: string,
+  data: object,
+  root: object | null | undefined,
+  { trashedToo = false } = {},
+): string | null {
+  const rootId = spaceRootId(folderId, data);
+  const record = rootId === folderId ? data : root;
+  return record && isPlatformRoot(record) && (trashedToo || !isTrashed(record as { trashed?: unknown })) ? rootId : null;
+}
+
 /**
  * The platform root a folder is in, itself included, or null. One or two
  * reads. A root in the Trash is no root, for everything but the Trash itself
  * (`trashedToo`): what is in it can still be restored or deleted forever by
  * those who keep it (§4).
  */
-export async function platformRootOf(db: Db, folderId: string | null | undefined, { trashedToo = false } = {}): Promise<string | null> {
+export async function platformRootOf(db: Db, folderId: string | null | undefined, opts: { trashedToo?: boolean } = {}): Promise<string | null> {
   if (typeof folderId !== "string" || !folderId) return null;
   const folders = db.collection("folders");
   const own = await folders.doc(folderId).get();
   if (!own.exists) return null;
   const data = own.data() ?? {};
-  const rootId = strings(data.ancestors)[0] ?? folderId;
-  const root = rootId === folderId ? own : await folders.doc(rootId).get();
-  return root.exists && isPlatformRoot(root.data()) && (trashedToo || !isTrashed(root.data())) ? rootId : null;
+  const rootId = spaceRootId(folderId, data);
+  const root = rootId === folderId ? null : await folders.doc(rootId).get();
+  return platformRootAmong(folderId, data, root?.exists ? root.data() : null, opts);
 }
 
 /**

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Connecting a folder to GitHub, up to the choice: the link a flow starts, the way back from GitHub, and the repositories the person proved they can push to (SPEC §27).
+// Connecting folders to GitHub: the link a flow starts, the way back from GitHub, the repositories the person proved they can push to, and the mappings (SPEC §27).
 
 /**
  * A flow is one `githubLinks/{state}` record, `{ uid, folderId, createdAt,
@@ -14,15 +14,25 @@
  * the person is used to list what they can push to, then dropped.
  *
  * TTL deletion is lazy, so an expired link is refused here, not left to it.
+ *
+ * `connect` spends the link on folders the person owns, each paired with a
+ * path on one branch of one repository they proved they can push to. GitHub is
+ * read first, the branch and then its whole tree once; then one transaction
+ * decides on what it reads and writes everything, or nothing.
  */
 
 import { randomBytes } from "node:crypto";
-import type { DocumentData, Firestore } from "firebase-admin/firestore";
+import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { githubAppSlug, githubClientId } from "../../config";
-import { load, ManagementError, refuseTrashed, type ManagementContext } from "../management";
-import { platformRootOf } from "../platform";
-import { exchangeCode, GithubError, userApi, webBase } from "./client";
+import { canManageFolder, canReadFolder, openedReach, type FolderAclData } from "../acl";
+import { kindOf } from "../folders";
+import { folderName, load, ManagementError, mappingRootBeneath, refuseTrashed, type ManagementContext } from "../management";
+import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
+import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
+import { connectionId, pathId } from "./ids";
+import { kick } from "./kicks";
+import { isMappingRoot, markerOf } from "./marker";
 
 /** How long a flow has, from start to connect. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
@@ -48,6 +58,18 @@ export interface Verified {
 const links = (db: Firestore) => db.collection("githubLinks");
 /** Anything a flow cannot go on with: someone else's, expired, spent or never there. */
 const gone = () => new ManagementError(404, "no connection in progress here");
+const BUILT_IN = "A built-in folder can't be connected to GitHub.";
+
+/** What a failure says in the log: GitHub's status, or the error's name, never its message, which could carry what was sent. */
+function cause(error: unknown): string {
+  return error instanceof GithubError ? `GitHub answered ${error.status}${error.permanent ? "" : " (transient)"}` : (error as Error)?.name ?? "error";
+}
+
+/** Neither in the Trash nor built in: what a folder must be to start a flow, and to be connected. */
+async function refuseUnconnectable(db: Firestore, id: string, data: DocumentData): Promise<void> {
+  refuseTrashed("folder", data);
+  if ((await platformRootOf(db, id, { trashedToo: true })) !== null) throw new ManagementError(409, BUILT_IN);
+}
 
 const isState = (v: unknown): v is string => typeof v === "string" && STATE.test(v);
 /** A query parameter given once, as a string; repeated or absent is null. */
@@ -75,10 +97,7 @@ function mine(link: DocumentData | undefined, uid: string, nowMs: number): link 
  */
 export async function startConnect(ctx: ManagementContext, folderId: unknown, install: boolean): Promise<{ url: string }> {
   const { id, data } = await load(ctx, "folder", typeof folderId === "string" ? folderId : "", true);
-  refuseTrashed("folder", data);
-  if ((await platformRootOf(ctx.db, id, { trashedToo: true })) !== null) {
-    throw new ManagementError(409, "A built-in folder can't be connected to GitHub.");
-  }
+  await refuseUnconnectable(ctx.db, id, data);
   const state = randomBytes(32).toString("base64url");
   const nowMs = Date.now();
   await links(ctx.db).doc(state).create({
@@ -172,8 +191,7 @@ export async function finishCallback(ctx: ManagementContext, state: unknown, cod
   try {
     verified = await pushable(await exchangeCode(code));
   } catch (error) {
-    const why = error instanceof GithubError ? `GitHub answered ${error.status}${error.permanent ? "" : " (transient)"}` : (error as Error)?.name ?? "error";
-    console.warn(`[github] finish failed: ${why}`);
+    console.warn(`[github] finish failed: ${cause(error)}`);
     throw new ManagementError(502, "GitHub didn't confirm your account. Start again from the folder.");
   }
   await ref.update({ verified });
@@ -191,4 +209,338 @@ export function verifiedOf(link: DocumentData | undefined, uid: string, nowMs = 
 export async function verifiedFor(db: Firestore, uid: string, state: unknown, nowMs = Date.now()): Promise<Verified | null> {
   if (!isState(state)) return null;
   return verifiedOf((await links(db).doc(state).get()).data(), uid, nowMs);
+}
+
+// --- Connecting the folders -------------------------------------------------
+
+/** At most this many folders in one connect: one transaction writes three records for each. */
+const MAX_MAPPINGS = 20;
+const MAX_PATH = 1024;
+/** Git refuses a control character in a branch name, and the record ids depend on that (ids.ts). */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+/** A page Bikeshed would import: Markdown or HTML, in any case. */
+const PAGE = /\.(md|markdown|html?)$/i;
+const NOT_PUSHABLE = "That repository isn't one you can push to with Bikeshed's GitHub App. If you've just installed the App on it, start again from the folder.";
+const GITHUB_DIR = "Bikeshed can't sync .github: it holds the repository's settings for GitHub.";
+
+export interface Connected {
+  repo: string;
+  branch: string;
+  mappings: { folderId: string; path: string; state: "marking" }[];
+}
+
+interface Asked {
+  state: unknown;
+  repoId: number;
+  branch: string;
+  mappings: { folderId: string; path: string }[];
+}
+
+/** The request's shape, before anything is read: what is wrong with it is a 400. */
+function asked(body: Record<string, unknown>): Asked {
+  const { repoId, branch, mappings } = body;
+  if (typeof repoId !== "number" || !Number.isSafeInteger(repoId) || repoId <= 0) throw new ManagementError(400, "repoId is required");
+  if (typeof branch !== "string" || branch === "" || branch.length > 255 || CONTROL.test(branch)) throw new ManagementError(400, "branch is required");
+  const shaped = (m: unknown): m is { folderId?: unknown; path: string } =>
+    !!m && typeof m === "object" && !Array.isArray(m) && typeof (m as { path?: unknown }).path === "string" && (m as { path: string }).path.length <= MAX_PATH;
+  if (!Array.isArray(mappings) || mappings.length === 0 || mappings.length > MAX_MAPPINGS || !mappings.every(shaped)) {
+    throw new ManagementError(400, `mappings must list 1 to ${MAX_MAPPINGS} folders, each with a folderId and a path`);
+  }
+  return {
+    state: body.state,
+    repoId,
+    branch,
+    mappings: mappings.map((m) => ({ folderId: typeof m.folderId === "string" ? m.folderId : "", path: m.path })),
+  };
+}
+
+/**
+ * A mapping's repository path, normalised: no leading or trailing `/`, and
+ * `""` for the root. Every segment must be a name: none empty, `.` or `..`,
+ * and no backslash or control character anywhere. `.github` at the root is
+ * GitHub's own and never synced.
+ */
+function repoPathOf(raw: string): string {
+  const path = raw.replace(/^\/+|\/+$/g, "");
+  const segments = path === "" ? [] : path.split("/");
+  if (/[\\\u0000-\u001f\u007f]/.test(path) || segments.some((s) => s === "" || s === "." || s === "..")) {
+    throw new ManagementError(409, `"${raw}" isn't a folder path in a repository: use folder names separated by /, without "." or "..".`);
+  }
+  if (segments[0]?.toLowerCase() === ".github") throw new ManagementError(409, GITHUB_DIR);
+  return path;
+}
+
+/** Is repository path `p` at or beneath `root`, by whole segments: the root `""` holds everything, and `docs` holds `docs/a` but not `docs-private`. */
+export function within(p: string, root: string): boolean {
+  return root === "" || p === root || p.startsWith(`${root}/`);
+}
+const overlaps = (a: string, b: string) => within(a, b) || within(b, a);
+
+/** A repository path as a sentence names it, the root by the repository's name. */
+const named = (path: string, repo: string, start = false) => (path !== "" ? path : `${start ? "The" : "the"} root of ${repo}`);
+
+/** GitHub could not be asked, or answered nothing usable: logged by cause, answered in plain words. */
+function unanswered(error: unknown): ManagementError {
+  console.warn(`[github] connect failed: ${cause(error)}`);
+  return new ManagementError(502, "GitHub didn't answer. Try again in a moment.");
+}
+
+/** `/repos/{owner}/{repo}`, each part encoded, for the repository a link verified. */
+function repoRoute(fullName: string): string {
+  const at = fullName.indexOf("/");
+  if (at <= 0 || at === fullName.length - 1) throw unanswered(new GithubError("GitHub's answer was not what was asked for", 0, true));
+  return `/repos/${encodeURIComponent(fullName.slice(0, at))}/${encodeURIComponent(fullName.slice(at + 1))}`;
+}
+
+/**
+ * The tree a branch holds, read as the App. The installation's token is asked
+ * for first, so the App no longer reaching the repository is told apart from
+ * a branch that is not there: through `installationApi` both are a 404.
+ */
+async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
+  const route = repoRoute(repo.fullName);
+  try {
+    await installationToken(repo.installationId, repo.id);
+  } catch (error) {
+    if (error instanceof GithubError && error.permanent) {
+      throw new ManagementError(409, `Bikeshed's GitHub App can't reach ${repo.fullName} any more. Start again from the folder.`);
+    }
+    throw unanswered(error);
+  }
+  let found: { commit?: { commit?: { tree?: { sha?: unknown } } } } | null;
+  try {
+    found = await installationApi(repo.installationId, repo.id).get(`${route}/branches/${encodeURIComponent(branch)}`);
+  } catch (error) {
+    if (error instanceof GithubError && error.status === 404) throw new ManagementError(409, `There's no branch ${branch} in ${repo.fullName}.`);
+    throw unanswered(error);
+  }
+  const sha = found?.commit?.commit?.tree?.sha;
+  if (typeof sha !== "string" || sha === "") throw unanswered(new GithubError("GitHub's answer was not what was asked for", 0, true));
+  return sha;
+}
+
+/**
+ * Connecting in this stage needs each path to hold no pages yet: no `.md`,
+ * `.markdown`, `.html` or `.htm` file at any depth beneath it. Anything else,
+ * a LICENSE or an image, is left alone. The branch's whole tree is read once,
+ * whatever the number of paths, and a tree GitHub truncates is too large.
+ */
+async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, paths: string[]): Promise<void> {
+  let listed: { tree?: unknown; truncated?: unknown } | null;
+  try {
+    listed = await installationApi(repo.installationId, repo.id).get(`${repoRoute(repo.fullName)}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
+  } catch (error) {
+    throw unanswered(error);
+  }
+  if (!Array.isArray(listed?.tree)) throw unanswered(new GithubError("GitHub's answer was not what was asked for", 0, true));
+  if (listed.truncated === true) throw new ManagementError(409, `${repo.fullName} on ${branch} is too large to connect: GitHub won't list all of its files at once.`);
+  const pages = (listed.tree as { path?: unknown; type?: unknown }[])
+    .filter((e) => e?.type === "blob" && typeof e.path === "string" && PAGE.test(e.path))
+    .map((e) => e.path as string);
+  for (const path of paths) {
+    if (pages.some((p) => within(p, path))) {
+      throw new ManagementError(409, `${named(path, repo.fullName, true)} on ${branch} already has pages. Connecting to a folder that has pages comes with importing.`);
+    }
+  }
+}
+
+/** Anyone at all can read it now: a public entry in its reach, its own or a folder's above it, that has not ended. An unlisted one needs its link. */
+function publicNow(data: DocumentData, nowMs: number): boolean {
+  return openedReach(data as FolderAclData, null, nowMs).some((e) => e.visibility === "public");
+}
+
+const ancestorsOf = (data: DocumentData): string[] => (Array.isArray(data.ancestors) ? data.ancestors.filter((a): a is string => typeof a === "string") : []);
+
+interface Mapped {
+  id: string;
+  path: string;
+  data: DocumentData;
+}
+
+/**
+ * Mappings never nest (SPEC §27). Neither the folder nor any folder above it
+ * carries a marker, nothing beneath it is a mapping root, and within one
+ * request no folder is listed twice or holds another. A folder above is named
+ * only when the caller can read it; anything beneath, its owner can.
+ */
+function refuseNested(
+  ctx: ManagementContext,
+  mapped: Mapped[],
+  records: Map<string, DocumentData | undefined>,
+  beneath: Map<string, DocumentSnapshot | null>,
+): void {
+  for (const f of mapped) {
+    const name = folderName(f.data);
+    if (isMappingRoot(f.id, f.data)) throw new ManagementError(409, `${name} is already synced with GitHub.`);
+    const marker = markerOf(f.data) ?? ancestorsOf(f.data).map((id) => markerOf(records.get(id))).find((m) => m !== null) ?? null;
+    if (marker) {
+      const root = records.get(marker.root);
+      const shown = root && canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower) ? folderName(root) : "a folder";
+      throw new ManagementError(409, `${name} is inside ${shown}, which is synced with GitHub.`);
+    }
+    const held = beneath.get(f.id);
+    if (held) throw new ManagementError(409, `${name} holds ${folderName(held.data() ?? {})}, which is synced with GitHub on its own.`);
+  }
+  const seen = new Set<string>();
+  for (const f of mapped) {
+    if (seen.has(f.id)) throw new ManagementError(409, `${folderName(f.data)} is in the list twice.`);
+    seen.add(f.id);
+  }
+  for (const outer of mapped) {
+    for (const inner of mapped) {
+      if (ancestorsOf(inner.data).includes(outer.id)) {
+        throw new ManagementError(409, `${folderName(outer.data)} holds ${folderName(inner.data)}: connect one of them, not both.`);
+      }
+    }
+  }
+}
+
+/** No two mappings of one connection share a repository path or hold one another's: within the request, then against every claim the connection has. */
+function refuseOverlap(paths: string[], claimed: string[], repo: string, branch: string): void {
+  for (let i = 0; i < paths.length; i++) {
+    for (let j = i + 1; j < paths.length; j++) {
+      if (overlaps(paths[i], paths[j])) {
+        throw new ManagementError(409, `${named(paths[i], repo, true)} and ${named(paths[j], repo)} overlap: each mapping needs a folder of its own in the repository.`);
+      }
+    }
+  }
+  for (const path of paths) {
+    const other = claimed.find((c) => overlaps(path, c));
+    if (other !== undefined) throw new ManagementError(409, `${named(path, repo, true)} on ${branch} overlaps ${named(other, repo)}, which is already connected.`);
+  }
+}
+
+/**
+ * `connect`: map each folder to a path on `branch` of a repository the link
+ * verified, refusing in this order, each with a 409 in plain words unless
+ * said otherwise:
+ *
+ * 1. every folder is the caller's (404 or 403, bare, as `load` answers);
+ * 2. none is in the Trash or built in;
+ * 3. the repository is one the caller's live link verified (a link that is
+ *    not theirs, expired or spent is 404);
+ * 4. the branch exists;
+ * 5. each path is a folder path, never `.github`;
+ * 6. no path holds pages yet;
+ * 7. a public or internal repository has every folder public now;
+ * 8. no mapping nests on Bikeshed's side;
+ * 9. no two paths overlap on the repository's.
+ *
+ * GitHub is read before the transaction, which reads only Firestore: the
+ * link, the connection, every claim it has, each folder, the folders above
+ * them, any mapping of theirs and any mapping root beneath them. On what it
+ * read it checks 1 and 2 again and decides 7 to 9, which only it does, so the
+ * order above is the order of the answers. It increments `claimsVersion`,
+ * which every connect of this connection writes, so two of them never commit
+ * on one view of its claims. A connect of a folder beneath another reads the
+ * folder above, which a connect of that folder writes; the other way round,
+ * the query for roots beneath is what a concurrent connect changes. A refusal
+ * writes nothing.
+ *
+ * Connecting is not an edit: a folder's `updatedAt` is left alone. The root
+ * marker carries the mapping's state; marking what lies beneath is the
+ * reconciler's, which the kick after the transaction asks for.
+ */
+export async function connectFolders(ctx: ManagementContext, body: Record<string, unknown>): Promise<Connected> {
+  const want = asked(body);
+  const loaded = [];
+  for (const m of want.mappings) loaded.push(await load(ctx, "folder", m.folderId, true));
+  for (const f of loaded) await refuseUnconnectable(ctx.db, f.id, f.data);
+  const verified = await verifiedFor(ctx.db, ctx.caller.uid, want.state);
+  if (!verified) throw gone();
+  const repo = verified.repos.find((r) => r.id === want.repoId);
+  if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
+  const treeSha = await branchTree(repo, want.branch);
+  const paths = want.mappings.map((m) => repoPathOf(m.path));
+  await refusePages(repo, want.branch, treeSha, paths);
+
+  const state = want.state as string;
+  const { db } = ctx;
+  const { branch } = want;
+  const conn = connectionId(repo.id, branch);
+  const connRef = db.collection("githubConnections").doc(conn);
+  const linkRef = links(db).doc(state);
+  const folders = db.collection("folders");
+  const ids = loaded.map((f) => f.id);
+
+  const done = await db.runTransaction(async (tx) => {
+    const proof = verifiedOf((await tx.get(linkRef)).data(), ctx.caller.uid, Date.now());
+    const chosen = proof?.repos.find((r) => r.id === repo.id);
+    if (!proof || !chosen) throw gone();
+    const had = await tx.get(connRef);
+    const claimed = (await tx.get(db.collection("githubPaths").where("conn", "==", conn))).docs
+      .map((d) => d.data().path)
+      .filter((p): p is string => typeof p === "string");
+    const mapped: Mapped[] = [];
+    for (const [i, id] of ids.entries()) {
+      const snap = await tx.get(folders.doc(id));
+      if (!snap.exists) throw new ManagementError(404, `no folder with id "${id}"`);
+      mapped.push({ id, path: paths[i], data: snap.data() ?? {} });
+    }
+    const records = new Map<string, DocumentData | undefined>(mapped.map((f) => [f.id, f.data]));
+    for (const id of new Set(mapped.flatMap((f) => ancestorsOf(f.data)))) {
+      if (!records.has(id)) records.set(id, (await tx.get(folders.doc(id))).data());
+    }
+    const existing = new Map<string, DocumentData | undefined>();
+    for (const id of new Set(ids)) existing.set(id, (await tx.get(connRef.collection("mappings").doc(id))).data());
+    const beneath = new Map<string, DocumentSnapshot | null>();
+    for (const id of new Set(ids)) beneath.set(id, await mappingRootBeneath(db, id, tx));
+
+    for (const f of mapped) {
+      if (!canManageFolder(f.data as FolderAclData, ctx.caller.emailLower)) throw new ManagementError(403, "only the owner can manage this folder");
+      refuseTrashed("folder", f.data);
+      if (platformRootAmong(f.id, f.data, records.get(spaceRootId(f.id, f.data)), { trashedToo: true }) !== null) throw new ManagementError(409, BUILT_IN);
+    }
+    if (chosen.visibility !== "private") {
+      const nowMs = Date.now();
+      for (const f of mapped) {
+        if (!publicNow(f.data, nowMs)) {
+          const name = folderName(f.data);
+          throw new ManagementError(409, `${chosen.fullName} is ${chosen.visibility} on GitHub, and ${name} isn't public here. Make ${name} public first, or choose a private repository.`);
+        }
+      }
+    }
+    refuseNested(ctx, mapped, records, beneath);
+    for (const f of mapped) {
+      const old = existing.get(f.id);
+      if (old) {
+        const name = folderName(f.data);
+        throw new ManagementError(409, old.state === "removing" ? `${name} is still being disconnected from GitHub. Try again in a minute.` : `${name} is already synced with GitHub.`);
+      }
+    }
+    refuseOverlap(paths, claimed, chosen.fullName, branch);
+
+    const fields = {
+      repoId: chosen.id, repoFullName: chosen.fullName, private: chosen.private, visibility: chosen.visibility, branch, installationId: chosen.installationId,
+    };
+    if (!had.exists) {
+      tx.create(connRef, { ...fields, state: "active", createdAt: FieldValue.serverTimestamp(), claimsVersion: 1 });
+    } else {
+      // Every connect writes this record, so two never commit on one view of its claims.
+      const was = had.data() ?? {};
+      const patch: Record<string, unknown> = { claimsVersion: FieldValue.increment(1) };
+      for (const [k, v] of Object.entries(fields)) if (was[k] !== v) patch[k] = v;
+      // A pause is the reconciler's to clear, with its reason.
+      if (was.state !== "active" && was.state !== "paused") patch.state = "active";
+      tx.update(connRef, patch);
+    }
+    for (const f of mapped) {
+      tx.create(db.collection("githubPaths").doc(pathId(chosen.id, branch, f.path)), { conn, repoId: chosen.id, branch, path: f.path, folderId: f.id });
+      tx.create(connRef.collection("mappings").doc(f.id), {
+        ownerUid: ctx.caller.uid, ownerEmail: ctx.caller.emailLower, githubUserId: proof.githubUserId, githubLogin: proof.login,
+        path: f.path, space: kindOf(f.data), state: "marking", createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(folders.doc(f.id), { sync: { root: f.id, conn, isRoot: true, state: "marking", repo: chosen.fullName, branch, path: f.path } });
+    }
+    tx.delete(linkRef);
+    return { repo: chosen.fullName, branch, mappings: mapped.map((f) => ({ folderId: f.id, path: f.path, state: "marking" as const })) };
+  });
+
+  try {
+    await kick(db, state, { conn, source: "connect", ref: String(repo.id), type: "connect", at: Timestamp.now() });
+  } catch (error) {
+    // Each root's marker is a folder write, which kicks the connection too, so the connect stands.
+    console.warn(`[github] connect: the kick failed: ${cause(error)}`);
+  }
+  return done;
 }

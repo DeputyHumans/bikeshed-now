@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared owner access, visibility and folder management for HTTP and MCP (SPEC §13, §17, §19).
 
-import type { Firestore, DocumentData, DocumentReference, DocumentSnapshot } from "firebase-admin/firestore";
+import type { Firestore, DocumentData, DocumentReference, DocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "crypto";
 import type { Principal } from "./auth";
@@ -272,7 +272,20 @@ export async function setFolderVisibility(ctx: ManagementContext, id: string, pa
 }
 
 const NESTED_MAPPING = "is synced with GitHub on its own, so it can't go inside another synced folder.";
-const folderName = (data: DocumentData) => (typeof data.name === "string" && data.name ? data.name : "This folder");
+/** A folder's name as a refusal says it. */
+export const folderName = (data: DocumentData) => (typeof data.name === "string" && data.name ? data.name : "This folder");
+
+/**
+ * A mapping root anywhere beneath folder `id`, or null: one query, on the
+ * `ancestors` and `sync.isRoot` index. Read through `tx` when a transaction
+ * decides on it, so that connecting a folder conflicts with a connect that
+ * makes a root beneath it (SPEC §27).
+ */
+export async function mappingRootBeneath(db: Firestore, id: string, tx?: Transaction): Promise<DocumentSnapshot | null> {
+  const query = db.collection("folders").where("ancestors", "array-contains", id).where("sync.isRoot", "==", true).limit(1);
+  const held = tx ? await tx.get(query) : await query.get();
+  return held.empty ? null : held.docs[0];
+}
 
 /**
  * Mappings never nest (SPEC §27): a folder synced on its own, or one holding
@@ -283,8 +296,8 @@ const folderName = (data: DocumentData) => (typeof data.name === "string" && dat
  */
 async function refuseNestedMapping(db: Firestore, id: string, data: DocumentData): Promise<void> {
   if (isMappingRoot(id, data)) throw new ManagementError(409, `${folderName(data)} ${NESTED_MAPPING}`);
-  const held = await db.collection("folders").where("ancestors", "array-contains", id).where("sync.isRoot", "==", true).limit(1).get();
-  if (!held.empty) throw new ManagementError(409, `${folderName(data)} holds ${folderName(held.docs[0].data())}, which ${NESTED_MAPPING}`);
+  const held = await mappingRootBeneath(db, id);
+  if (held) throw new ManagementError(409, `${folderName(data)} holds ${folderName(held.data() ?? {})}, which ${NESTED_MAPPING}`);
 }
 
 export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}) {

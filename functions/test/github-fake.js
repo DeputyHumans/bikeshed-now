@@ -8,7 +8,7 @@
 //   codes:         { [code]: userToken }                         what /login/oauth/access_token accepts
 //   installations: [{ id, account }]                             what /user/installations lists
 //   repos:         { [installationId]: [{ id, full_name, private, visibility, default_branch, permissions }] }
-//   branches:      { [repoId]: { [branch]: sha } }
+//   branches:      { [repoId]: { [branch]: sha | { sha, tree } } }   a branch's commit, and the tree it holds (the commit's own sha when only that is given)
 //   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served
 // Branches and trees are served at /repos/{owner}/{repo}/... (owner and repo found through a repo's full_name) and at /repositories/{id}/...
 //   tokenLife:     ms an installation token lives (default one hour)
@@ -116,8 +116,10 @@ function fakeGithub(options = {}) {
     }
     if (repoId && (m = /^branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
-      const sha = state.branches[repoId]?.[name];
-      return sha ? json(200, { name, commit: { sha } }) : json(404, { message: "Branch not found" });
+      const b = state.branches[repoId]?.[name];
+      const sha = typeof b === "string" ? b : b?.sha;
+      const tree = typeof b === "string" ? b : b?.tree;
+      return sha ? json(200, { name, commit: { sha, commit: { tree: { sha: tree } } } }) : json(404, { message: "Branch not found" });
     }
     if (repoId && (m = /^git\/trees\/([^/]+)$/.exec(rest))) {
       const t = state.trees[`${repoId}:${m[1]}`];

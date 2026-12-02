@@ -312,12 +312,16 @@ test("a fetch that throws (a redirect, a timeout) is a transient GithubError", a
 
 test("the fake serves branches and trees where GitHub does, and a tree is nested only when asked", async () => {
   const fake = app({
-    branches: { 99: { main: "sha1" } },
+    branches: { 99: { main: "sha1", next: { sha: "c2", tree: "t2" } } },
     trees: { "99:sha1": { truncated: true, tree: [{ path: "a", type: "tree" }, { path: "a/b", type: "tree" }, { path: "a/b/notes.md", type: "blob" }, { path: "top.md", type: "blob" }] } },
   });
   const api = gh.installationApi(7, 99);
   assert.equal((await api.get("/repos/acme/docs/branches/main")).commit.sha, "sha1");
   assert.equal((await api.get("/repositories/99/branches/main")).commit.sha, "sha1");
+  // A branch names its commit, and the commit its tree, as GitHub's answer does.
+  assert.equal((await api.get("/repos/acme/docs/branches/main")).commit.commit.tree.sha, "sha1");
+  const next = await api.get("/repos/acme/docs/branches/next");
+  assert.deepEqual([next.commit.sha, next.commit.commit.tree.sha], ["c2", "t2"]);
   await assert.rejects(api.get("/repos/acme/docs/branches/nope"), (e) => e.status === 404);
   const deep = await api.get("/repos/acme/docs/git/trees/sha1?recursive=1");
   assert.deepEqual(deep.tree.map((e) => e.path), ["a", "a/b", "a/b/notes.md", "top.md"]);
