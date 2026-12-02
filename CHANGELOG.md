@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **A Markdown file's front matter is read, not rendered.** A YAML or TOML block at the head of a document no longer shows up as a rule and a paragraph; its `title` names the document. A `#` inside a code block is no longer taken for the title. The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version.
+
 ## 0.49.0 — 2026-12-01
 
 ### Added

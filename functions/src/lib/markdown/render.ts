@@ -2,6 +2,7 @@
 // Markdown source to a self-contained HTML bundle entry (SPEC §11).
 
 import MarkdownIt from "markdown-it";
+import { frontMatterTitle, splitFrontMatter } from "./frontmatter";
 import { Slugger } from "./slug";
 import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from "./theme";
 
@@ -34,7 +35,7 @@ import { MARKDOWN_DESIGN_THEME_CSS, MARKDOWN_THEME_CSS, MARKDOWN_THEME_ID } from
  * Bumped whenever the rendered bytes can change. Recorded on every version so a
  * later "why did the hash move" has an answer.
  */
-export const RENDERER_VERSION = "markdown-it@14.3.3+bikeshed-1";
+export const RENDERER_VERSION = "markdown-it@14.3.3+bikeshed-2";
 
 /** Ids the renderer emits itself, reserved so a heading cannot collide with one. */
 const RESERVED_IDS = ["preamble"];
@@ -202,12 +203,21 @@ export function renderMarkdownFragment(source: string, opts: { idPrefix?: string
   return inert.render(source, { idPrefix: opts.idPrefix ?? "" });
 }
 
-/** The document title: the first level-1 heading, else a fallback. */
+/**
+ * The document title: the front matter's `title`, else the first level-1 heading
+ * (read from the parsed tokens, so a `#` in a code fence is never taken), else a fallback.
+ */
 export function titleFromMarkdown(source: string, fallback: string): string {
-  const m = /^\s{0,3}#\s+(.+?)\s*#*\s*$/m.exec(source);
-  if (m) return m[1].trim().slice(0, 200);
-  const setext = /^\s{0,3}(\S.*)\n\s{0,3}=+\s*$/m.exec(source);
-  if (setext) return setext[1].trim().slice(0, 200);
+  const { prefix, body } = splitFrontMatter(source);
+  const fm = frontMatterTitle(prefix);
+  if (fm) return fm.slice(0, 200);
+  const tokens = md().parse(body, {});
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type === "heading_open" && tokens[i].tag === "h1") {
+      const text = (tokens[i + 1]?.content ?? "").trim();
+      if (text) return text.slice(0, 200);
+    }
+  }
   return fallback;
 }
 
@@ -233,7 +243,7 @@ export function renderMarkdown(
    */
   opts: { title?: string; designHref?: string } = {},
 ): RenderedMarkdown {
-  const body = md().render(source);
+  const body = md().render(splitFrontMatter(source).body);
   const title = opts.title?.trim() || titleFromMarkdown(source, "Document");
   const theme = opts.designHref
     ? `<link rel="stylesheet" href="${escapeAttr(opts.designHref)}">\n<style id="${MARKDOWN_THEME_ID}">\n${MARKDOWN_DESIGN_THEME_CSS}\n</style>`
