@@ -245,12 +245,21 @@ function withFrontMatter(prefix: string, body: string, eol: string): string {
   return prefix !== "" && body !== "" && !/[\r\n]$/.test(prefix) ? prefix + eol + body : prefix + body;
 }
 
-/** Today's whole-file save, under the base's front matter and in its line ending: what a splice that cannot be trusted falls back to. */
+/**
+ * Today's whole-file save of `whole` (the serializer's Markdown), under the
+ * base's front matter and in its line ending: the serializer writes LF, and a
+ * CRLF file must not come back mixed. markdown-it reads every line break
+ * alike, so this changes no meaning.
+ */
+function wholeFile(prefix: string, body: string, whole: string): string {
+  const eol = lineEnding(prefix, body);
+  return withFrontMatter(prefix, eol === "\n" ? whole : whole.replace(/\r?\n/g, eol), eol);
+}
+
+/** What a splice that cannot be trusted falls back to, and what a throwing one is replaced by. */
 export function wholeFileSave(base: string, editedHtml: string): string {
   const { prefix, body } = splitFrontMatter(base);
-  const eol = lineEnding(prefix, body);
-  const whole = htmlToMarkdown(editedHtml);
-  return withFrontMatter(prefix, eol === "\n" ? whole : whole.replace(/\r?\n/g, eol), eol);
+  return wholeFile(prefix, body, htmlToMarkdown(editedHtml));
 }
 
 /**
@@ -263,13 +272,7 @@ export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
   const { prefix, body } = splitFrontMatter(base);
   const eol = lineEnding(prefix, body);
   const file = (text: string): string => withFrontMatter(prefix, text, eol);
-  // The whole-file save, in the base's line ending: the serializer writes LF,
-  // and a CRLF file must not come back mixed. markdown-it reads every line
-  // break alike, so this changes no meaning.
-  const fallback: SpliceResult = {
-    markdown: file(eol === "\n" ? whole : whole.replace(/\r?\n/g, eol)),
-    spliced: false,
-  };
+  const fallback: SpliceResult = { markdown: wholeFile(prefix, body, whole), spliced: false };
   // Either side over the limit: a splice costs several times the whole-file
   // save, and the edit, not only the base, can be large.
   if (body.length > SPLICE_MAX_CHARS || whole.length > SPLICE_MAX_CHARS) return fallback;

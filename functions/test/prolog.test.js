@@ -56,3 +56,20 @@ test("a base with no real close and one in its body text keeps only trailing whi
   const b = "<html><body>say </html> now</body>\n";
   assert.equal(keepProlog(b, "<html><body>b</body></html>"), "<html><body>b</body></html>\n");
 });
+
+test("a trailing tail is found in linear time", { timeout: 5000 }, () => {
+  const probes = [
+    ["<html><body>a</body></html>" + " ".repeat(100_000) + "x", "<html><body>b</body></html>"],
+    ["<html><body>a</body></html>\n" + "<!-- </html> -->".repeat(6000) + "x", "<html><body>b</body></html>"],
+    ["<html><body>a</body></html>" + "<!-- </html> -->".repeat(6000) + "\n", null],
+    ["<html><body>a</body></html>" + "</html><!--".repeat(6000), "<html><body>b</body></html>"],
+  ];
+  for (const [b, tail] of probes) {
+    const t = process.hrtime.bigint();
+    const out = keepProlog(b, "<html><body>b</body></html>");
+    const ms = Number(process.hrtime.bigint() - t) / 1e6;
+    assert.ok(ms < 100, `took ${ms} ms`);
+    if (tail === null) assert.equal(out, "<html><body>b</body></html>" + b.slice("<html><body>a</body></html>".length));
+    else assert.equal(out, tail);
+  }
+});
