@@ -400,7 +400,11 @@ export const githubFolderWrites = onDocumentWritten(
 /**
  * One pass of the reconciler for each kick (lib/github/reconcile.ts), which
  * holds the connection's lease, so one branch has one pass at a time and a
- * kick that finds it held leaves `dirty` for the holder to loop on.
+ * kick that finds it held leaves `dirty` for the holder to loop on. The lease
+ * is held under the event's id, which a retry keeps: a pass that died without
+ * letting go, at the timeout or out of memory, is retried, and the retry takes
+ * back its own lease instead of finding it held and waiting ten minutes for a
+ * kick that may never come.
  *
  * `retry: true`: a transient failure, GitHub's or Firestore's, is thrown, and
  * the retried pass carries on, since every step writes only what changes; a
@@ -417,6 +421,6 @@ export const githubReconcile = onDocumentCreated(
   async (event) => {
     const k = event.data?.data() as { conn?: unknown; source?: unknown; ref?: unknown; type?: unknown } | undefined;
     if (!k || typeof k.conn !== "string") return;
-    await runPass(db(), k.conn, { kick: { source: k.source, ref: k.ref, type: k.type } });
+    await runPass(db(), k.conn, { kick: { source: k.source, ref: k.ref, type: k.type }, holder: event.id });
   },
 );

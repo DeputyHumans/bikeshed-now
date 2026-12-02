@@ -3,11 +3,11 @@
 
 /**
  * Every op names a folder, and is about the mapping that folder lies in. Its
- * status is for anyone who can read the folder and the mapping's root, which
- * alone names the repository: a reader of a folder deeper in the tree who
- * cannot read the root learns no more than its opaque marker says. The rest
- * is for the mapping's owner, the person who connected it: 403 to another
- * reader, 404 to anyone who cannot read it, both bare (lib/management.ts).
+ * status is for anyone who can read that folder, wherever it lies in the
+ * tree: a reader of a synced item is told where it syncs. The marker itself
+ * stays opaque; it is this answer that names the repository. The rest is for
+ * the mapping's owner, the person who connected it: 403 to another reader,
+ * 404 to anyone who cannot read it, both bare (lib/management.ts).
  *
  * Each change is a transaction on the mapping that writes its root folder's
  * status with it (`settleMapping`), and each but pause kicks the reconciler,
@@ -17,7 +17,6 @@
 import { randomBytes } from "node:crypto";
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { canReadFolder, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
 import { kick } from "./kicks";
 import { markerOf } from "./marker";
@@ -36,13 +35,13 @@ interface Found {
   mapping: DocumentData;
 }
 
-/** The mapping `folderId` lies in, for a caller who can read the folder and the mapping's root. */
+/** The mapping `folderId` lies in, for a caller who can read that folder. */
 async function mappingOf(ctx: ManagementContext, folderId: unknown): Promise<Found> {
   const { id, data } = await load(ctx, "folder", typeof folderId === "string" ? folderId : "", false);
   const marker = markerOf(data);
   if (!marker) throw notSynced();
   const root = marker.root === id ? data : (await ctx.db.collection("folders").doc(marker.root).get()).data();
-  if (!root || !canReadFolder(root as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw notSynced();
+  if (!root) throw notSynced();
   const conn = await connectionRef(ctx.db, marker.conn).get();
   const mapping = await mappingRef(ctx.db, marker.conn, marker.root).get();
   if (!conn.exists || !mapping.exists) throw notSynced();

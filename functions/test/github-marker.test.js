@@ -466,18 +466,35 @@ test("a walk with a deadline stops after a folder, and its cursor carries on to 
   assert.equal(snapshot(w.store), snapshot(whole.store));
 });
 
-test("a queue over 500 folders is not kept: the next chunk starts again from the root", async () => {
-  const { setTreeMarkers, MAX_CURSOR } = markerLib();
-  assert.equal(MAX_CURSOR, 500);
+test("a cursor over its byte limit is not kept: the next chunk starts again from the root", async () => {
+  const { setTreeMarkers, MAX_CURSOR_BYTES } = markerLib();
+  assert.equal(MAX_CURSOR_BYTES, 900_000);
   const wide = {};
-  for (let i = 0; i <= MAX_CURSOR; i++) wide[`folders/w${i}`] = folder(`w${i}`, `W${i}`, "Q", ["Q"]);
+  for (let i = 0; i < 10; i++) wide[`folders/w${i}`] = folder(`w${i}`, `W${i}`, "Q", ["Q"]);
+  const w = world(wide);
+  const exactly = JSON.stringify(Array.from({ length: 10 }, (_, i) => `w${i}`)).length;
+  const first = await setTreeMarkers(w.db, "Q", C9, { deadline: 0, maxCursorBytes: exactly - 1 });
+  assert.deepEqual(first, { folders: 1, documents: 0, done: false }, "one byte over: no cursor");
+  // Without one it walks from the root again, which it finds marked already, and moves on.
+  const again = await setTreeMarkers(w.db, "Q", C9, { deadline: 0, cursor: first.cursor, maxCursorBytes: exactly - 1 });
+  assert.deepEqual(again, { folders: 0, documents: 0, done: false });
+  const fits = await setTreeMarkers(w.db, "Q", C9, { deadline: 0, maxCursorBytes: exactly });
+  assert.equal(JSON.parse(fits.cursor).length, 10, "at the limit it is kept");
+  assert.deepEqual(await setTreeMarkers(w.db, "Q", C9), { folders: 10, documents: 0, done: true });
+});
+
+test("a queue of 2,000 folders is kept whole, and the next chunk carries on from it", async () => {
+  const { setTreeMarkers } = markerLib();
+  const wide = {};
+  for (let i = 0; i < 2000; i++) wide[`folders/w${i}`] = folder(`w${i}`, `W${i}`, "Q", ["Q"]);
   const w = world(wide);
   const first = await setTreeMarkers(w.db, "Q", C9, { deadline: 0 });
-  assert.deepEqual(first, { folders: 1, documents: 0, done: false }, "501 pending: no cursor");
-  // Without one it walks from the root again, which it finds marked already, and moves on.
-  const again = await setTreeMarkers(w.db, "Q", C9, { deadline: 0, cursor: first.cursor });
-  assert.deepEqual(again, { folders: 0, documents: 0, done: false });
-  assert.deepEqual(await setTreeMarkers(w.db, "Q", C9), { folders: 501, documents: 0, done: true });
+  assert.equal(first.done, false);
+  assert.equal(typeof first.cursor, "string", "a 2,000-id queue is stored");
+  assert.equal(JSON.parse(first.cursor).length, 2000);
+  const next = await setTreeMarkers(w.db, "Q", C9, { deadline: 0, cursor: first.cursor });
+  assert.deepEqual([next.folders, next.done, JSON.parse(next.cursor).length], [1, false, 1999], "it went on from the cursor, not the root");
+  assert.deepEqual(w.mark("folders/w0"), { root: "Q", conn: C9 });
 });
 
 test("a folder its cursor names that has left the tree is neither settled nor walked", async () => {

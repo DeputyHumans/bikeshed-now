@@ -727,8 +727,11 @@ test("status answers a reader of the tree, and lists only the caller's own mappi
   }, "a reader sees the mapping, and no list");
   const bens = await w.op({ op: "status", folderId: "ben-notes" }, "ben-id");
   assert.deepEqual(bens.body.mappings, [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "connected" }], "never another owner's mapping");
-  // Cat reads Guides but not the folder it is synced through, which alone names the repository.
-  assert.deepEqual(answer(await w.op({ op: "status", folderId: "guides" }, "cat-id")), { status: 404, body: undefined });
+  // Cat reads Guides alone, not Handbook above it: a reader of a synced folder is told where it syncs, and given no list.
+  assert.deepEqual(answer(await w.op({ op: "status", folderId: "guides" }, "cat-id")), {
+    status: 200,
+    body: { repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "connected" },
+  });
   assert.deepEqual(answer(await w.op({ op: "status", folderId: "handbook" }, "cat-id")), { status: 404, body: undefined });
   assert.deepEqual(answer(await w.op({ op: "status", folderId: "plain" })), { status: 404, body: undefined });
   // A connection's pause is what everyone is told.
@@ -749,6 +752,36 @@ test("githubReconcile runs a pass for the kick that made it", async () => {
   markedTree(w, "handbook");
   finished(w, "handbook");
 });
+
+test("a retry of the same event takes back the lease its crashed attempt left held; another event still finds it held", async () => {
+  const w = world({ conn: { lease: { holder: "e1", until: Timestamp.fromMillis(Date.now() + 5 * 60_000) } } });
+  await kicks.kick(w.db, "connect-state", { conn: C, source: "connect", ref: "101", type: "connect", at: Timestamp.now() });
+  const [path] = w.kickPaths();
+  const deliver = (id) => w.run(() => http.githubReconcile.run({ id, params: { id: path.split("/")[1] }, data: { data: () => w.store.get(path) } }));
+  await deliver("e2");
+  assert.equal(w.conn().dirty, true, "another event leaves dirty");
+  unmarkedBeneath(w, "handbook");
+  await deliver("e1");
+  markedTree(w, "handbook");
+  finished(w, "handbook");
+  assert.equal(w.conn().lease, undefined);
+  assert.equal(w.conn().dirty, undefined);
+});
+
+for (const [label, gone] of [
+  ["deleted forever", (w) => w.store.set("folders/handbook", { purgedAt: at, purgePending: true })],
+  ["missing", (w) => w.store.delete("folders/handbook")],
+]) {
+  test(`a mapping its owner paused, whose folder is ${label}, is removed with its claim and the connection`, async () => {
+    const w = world({ states: { handbook: "paused" } });
+    w.mapping("handbook").reason = "by-owner";
+    gone(w);
+    await w.pass();
+    assert.equal(w.mapping("handbook"), undefined);
+    assert.equal(w.claim("docs"), undefined);
+    assert.equal(w.conn(), undefined);
+  });
+}
 
 test("with no private key, a pass says GitHub is not configured and changes nothing", async () => {
   const w = world();

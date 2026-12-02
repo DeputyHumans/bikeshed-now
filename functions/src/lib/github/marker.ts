@@ -89,6 +89,8 @@ export interface WalkOptions {
   /** Where an earlier chunk of the same walk stopped: its pending folder queue, as a JSON array of ids. */
   cursor?: string;
   now?: () => number;
+  /** The largest cursor kept, in bytes of its JSON; `MAX_CURSOR_BYTES` unless a test makes it smaller. */
+  maxCursorBytes?: number;
 }
 
 /** Records written, whether the walk reached its end, and where to carry on when it did not. */
@@ -99,8 +101,13 @@ export interface WalkResult {
   cursor?: string;
 }
 
-/** The most folder ids a cursor holds. A longer queue is not kept, and the next chunk walks again from the root. */
-export const MAX_CURSOR = 500;
+/**
+ * The largest cursor kept, in bytes of its JSON: room for tens of thousands of
+ * folder ids within a mapping record's 1 MiB, with the record's other fields
+ * beside it. A longer queue is not kept, and the next chunk walks again from
+ * the root, which a queue that long would rarely need.
+ */
+export const MAX_CURSOR_BYTES = 900_000;
 
 const isId = (v: unknown): v is string => filled(v) && !v.includes("/");
 
@@ -109,7 +116,7 @@ function queueOf(cursor: string | undefined, rootId: string): string[] {
   if (typeof cursor !== "string") return [rootId];
   try {
     const parsed: unknown = JSON.parse(cursor);
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.length <= MAX_CURSOR && parsed.every(isId)) return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isId)) return parsed;
   } catch {
     /* not a cursor: start from the root */
   }
@@ -157,7 +164,7 @@ async function settle(
  *
  * With a `deadline`, it starts no folder once the time has come, after at
  * least one, so every chunk makes progress; it then answers `done: false` and
- * the pending queue as `cursor`, unless that holds more than `MAX_CURSOR` ids,
+ * the pending queue as `cursor`, unless its JSON is over `MAX_CURSOR_BYTES`,
  * when the next chunk starts again from the root. Settling writes only what
  * changes, so walking a part again costs reads and writes nothing. A folder
  * the queue names that has since left the tree is not settled, nor anything
@@ -172,7 +179,9 @@ async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch 
   let started = 0;
   while (queue.length > 0) {
     if (opts.deadline !== undefined && started > 0 && now() >= opts.deadline) {
-      return { ...count, done: false, ...(queue.length <= MAX_CURSOR ? { cursor: JSON.stringify(queue) } : {}) };
+      const cursor = JSON.stringify(queue);
+      const fits = Buffer.byteLength(cursor, "utf8") <= (opts.maxCursorBytes ?? MAX_CURSOR_BYTES);
+      return { ...count, done: false, ...(fits ? { cursor } : {}) };
     }
     const folderId = queue.shift() as string;
     if (visited.has(folderId)) continue;

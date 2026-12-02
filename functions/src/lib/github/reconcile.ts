@@ -317,6 +317,8 @@ interface Pass {
   db: Firestore;
   connId: string;
   holder: string;
+  /** This attempt's own id: a retry keeps its holder, so a continuation it writes needs this to be a kick of its own. */
+  run: string;
   now: () => number;
   deadline: number;
   leaseMs: number;
@@ -440,9 +442,11 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   for (const id of await mappingIds(db, connId)) {
     let decide: ((m: DocumentData) => Record<string, unknown> | null) | undefined;
     const current = (await mappingRef(db, connId, id).get()).data();
-    if (current && !connPaused && current.state !== "removing" && !(current.state === "paused" && current.reason === "by-owner")) {
+    if (current && !connPaused && current.state !== "removing") {
       const folder = (await db.collection("folders").doc(id).get()).data();
-      decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
+      // A folder gone for good takes its mapping with it, paused by its owner or not, or its claim and the connection would stay for ever.
+      if (!folder || isPurged(folder)) decide = forObstacle("gone");
+      else if (!(current.state === "paused" && current.reason === "by-owner")) decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
     }
     const mapping = await settleMapping(db, connId, id, decide);
     if (mapping) settled.push([id, mapping]);
@@ -461,7 +465,12 @@ const untilOf = (lease: unknown): number => {
   return typeof until?.toMillis === "function" ? until.toMillis() : 0;
 };
 
-/** Take the lease, or, while another pass holds it, leave `dirty` for that pass to loop on. Taking it clears `dirty`: this pass is that loop. */
+/**
+ * Take the lease when it is free, expired, or already this holder's, which is
+ * a retry of the same event taking back what a crash left; while another pass
+ * holds it, leave `dirty` for that pass to loop on. Taking it clears `dirty`:
+ * this pass is that loop.
+ */
 async function takeLease(p: Pass): Promise<"taken" | "busy" | "gone"> {
   const ref = connectionRef(p.db, p.connId);
   return p.db.runTransaction(async (tx) => {
@@ -507,7 +516,7 @@ async function handOver(p: Pass, loops: number): Promise<void> {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
     const data = snap.data() ?? {};
-    const next = kickRecord(p.db, `continue:${p.holder}:${loops}`, {
+    const next = kickRecord(p.db, `continue:${p.holder}:${p.run}:${loops}`, {
       conn: p.connId, source: "continue", ref: String(data.repoId ?? ""), type: "continue", at: Timestamp.now(),
     });
     tx.create(next.ref, next.data);
@@ -548,6 +557,7 @@ export interface PassDeps {
   /** How long after it starts a pass stops starting work; 480 s unless a test says otherwise. */
   deadlineMs?: number;
   leaseMs?: number;
+  /** Who holds the lease: the trigger gives the event's id, so its retry takes back what a crash left held. Random otherwise. */
   holder?: string;
 }
 
@@ -580,6 +590,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     db,
     connId,
     holder: deps.holder ?? randomBytes(12).toString("hex"),
+    run: randomBytes(8).toString("hex"),
     now,
     deadline: started + (deps.deadlineMs ?? BUDGET_MS),
     leaseMs: deps.leaseMs ?? LEASE_MS,
