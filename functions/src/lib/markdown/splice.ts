@@ -245,6 +245,14 @@ function withFrontMatter(prefix: string, body: string, eol: string): string {
   return prefix !== "" && body !== "" && !/[\r\n]$/.test(prefix) ? prefix + eol + body : prefix + body;
 }
 
+/** Today's whole-file save, under the base's front matter and in its line ending: what a splice that cannot be trusted falls back to. */
+export function wholeFileSave(base: string, editedHtml: string): string {
+  const { prefix, body } = splitFrontMatter(base);
+  const eol = lineEnding(prefix, body);
+  const whole = htmlToMarkdown(editedHtml);
+  return withFrontMatter(prefix, eol === "\n" ? whole : whole.replace(/\r?\n/g, eol), eol);
+}
+
 /**
  * The Markdown a save of `editedHtml` writes over `base`: the base's own lines
  * for every block the edit left alone, and the serializer's for the rest. The

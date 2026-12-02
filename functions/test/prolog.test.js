@@ -41,3 +41,18 @@ test("odd input never throws", () => {
     assert.equal(typeof keepProlog(b, e), "string");
   }
 });
+
+test("a </html> inside a trailing comment is not the tail's start", () => {
+  const b = "<html><body>a</body></html>\n<!-- </html> -->\n";
+  assert.equal(keepProlog(b, "<html><body>b</body></html>"), "<html><body>b</body></html>\n<!-- </html> -->\n");
+});
+
+test("a </html> in a trailing script falls back to the trailing whitespace", () => {
+  const b = "<html><body>a</body></html>\n<script>x = '</html>'</script>\n";
+  assert.equal(keepProlog(b, "<html><body>b</body></html>"), "<html><body>b</body></html>\n");
+});
+
+test("a base with no real close and one in its body text keeps only trailing whitespace", () => {
+  const b = "<html><body>say </html> now</body>\n";
+  assert.equal(keepProlog(b, "<html><body>b</body></html>"), "<html><body>b</body></html>\n");
+});

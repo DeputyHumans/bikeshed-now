@@ -138,6 +138,7 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
   // rendering stored beside it (SPEC §11).
   const content = await draftContent({
     version,
+    docId,
     html,
     title: data.title,
     ...markdownDesign(docId, version),

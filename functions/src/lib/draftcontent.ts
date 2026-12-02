@@ -4,7 +4,8 @@
 import type { DraftContent, VersionMeta } from "./draft";
 import { renderMarkdown } from "./markdown/render";
 import { htmlToMarkdown } from "./markdown/serialize";
-import { spliceMarkdown } from "./markdown/splice";
+import { logger } from "firebase-functions/v2";
+import { spliceMarkdown, wholeFileSave } from "./markdown/splice";
 import { keepProlog } from "./prolog";
 
 /**
@@ -19,18 +20,32 @@ export async function draftContent(args: {
   title?: string;
   designHref?: string;
   read: (rel: string) => Promise<string | null>;
+  /** For the log line only; never content. */
+  docId?: string;
+  /** Injected by tests; the real splice otherwise. */
+  splice?: typeof spliceMarkdown;
 }): Promise<DraftContent> {
   const { version, html } = args;
   const base = async (rel: string): Promise<string | null> => {
     try {
       return await args.read(rel);
     } catch {
+      logger.warn("draft save could not read its base", { docId: args.docId, versionId: version.versionId });
       return null;
     }
   };
   if (version.format === "markdown") {
     const source = await base(version.sourceEntry ?? "index.md");
-    const markdown = source === null ? htmlToMarkdown(html) : spliceMarkdown(source, html).markdown;
+    let markdown: string;
+    if (source === null) markdown = htmlToMarkdown(html);
+    else {
+      try {
+        markdown = (args.splice ?? spliceMarkdown)(source, html).markdown;
+      } catch {
+        logger.warn("draft save could not splice into its base", { docId: args.docId, versionId: version.versionId });
+        markdown = wholeFileSave(source, html);
+      }
+    }
     return { markdown, html: renderMarkdown(markdown, { title: args.title, designHref: args.designHref }).html };
   }
   const source = await base(version.entry);

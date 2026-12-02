@@ -50,3 +50,10 @@ test("an HTML save with no base, or a throwing read, is stored as posted", async
   assert.deepEqual(await draftContent({ version: htmlVersion, html, read: async () => null }), { html });
   assert.deepEqual(await draftContent({ version: htmlVersion, html, read: async () => { throw new Error("x"); } }), { html });
 });
+
+test("a splice that throws falls back to the whole-file save under the base's front matter", async () => {
+  const html = renderMarkdown(MD, { title: "Plan" }).html;
+  const out = await draftContent({ version: mdVersion, html, title: "Plan", read: async () => MD, splice: () => { throw new Error("boom"); } });
+  assert.equal(out.markdown, "---\ntitle: Plan\n---\n" + htmlToMarkdown(html));
+  assert.equal(out.html, renderMarkdown(out.markdown, { title: "Plan" }).html);
+});

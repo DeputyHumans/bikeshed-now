@@ -22,8 +22,18 @@ export function keepProlog(base: string, edited: string): string {
     if (start < 0) return edited;
     const close = edited.toLowerCase().lastIndexOf("</html>");
     const end = close < start ? edited.length : close + "</html>".length;
-    const baseClose = base.toLowerCase().lastIndexOf("</html>");
-    const tail = baseClose >= 0 ? base.slice(baseClose + "</html>".length) : (/\s*$/.exec(base)?.[0] ?? "");
+    // The tail is what follows the last "</html>" that is followed by only
+    // whitespace and whole comments; a "</html>" inside a comment or a script
+    // is not a close. With none, the base's trailing whitespace.
+    const lower = base.toLowerCase();
+    let tail = /\s*$/.exec(base)?.[0] ?? "";
+    for (let at = lower.lastIndexOf("</html>"); at >= 0; at = at === 0 ? -1 : lower.lastIndexOf("</html>", at - 1)) {
+      const after = base.slice(at + "</html>".length);
+      if (/^(?:\s|<!--[\s\S]*?-->)*$/.test(after)) {
+        tail = after;
+        break;
+      }
+    }
     return prolog + edited.slice(start, end) + tail;
   } catch {
     return edited;
