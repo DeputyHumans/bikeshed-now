@@ -122,7 +122,9 @@ export function register({ origin, name, org, store, convertCode = convert, time
     let manifest;
     let self;
     let timer;
+    let settled = false;
     const stop = (settle, value) => {
+      settled = true;
       clearTimeout(timer);
       server.close();
       server.closeIdleConnections();
@@ -145,12 +147,14 @@ export function register({ origin, name, org, store, convertCode = convert, time
         }
         try {
           const app = await convertCode(code);
+          // The timeout may have fired while GitHub was still answering; it promised nothing was stored.
+          if (settled) { res.writeHead(503, { "content-type": "text/plain" }); res.end("This run had already stopped; nothing was stored."); return; }
           store(app);
           res.writeHead(200, { "content-type": "text/plain" }); res.end("The App is registered. You can close this tab.");
           stop(resolve, { id: app.id, clientId: app.client_id, slug: app.slug });
         } catch (error) {
           res.writeHead(500, { "content-type": "text/plain" }); res.end("Registration failed; see the terminal.");
-          stop(reject, error);
+          if (!settled) stop(reject, error);
         }
       } else { res.writeHead(404); res.end(); }
     });
