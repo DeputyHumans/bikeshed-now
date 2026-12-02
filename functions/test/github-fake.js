@@ -10,6 +10,10 @@
 //   repos:         { [installationId]: [{ id, full_name, private, visibility, default_branch, permissions, archived }] }
 //   branches:      { [repoId]: { [branch]: sha | { sha, tree } } }   a branch's commit, and the tree it holds (the commit's own sha when only that is given)
 //   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served
+//   blobs:         { [`${repoId}:${sha}`]: base64 }       what POST git/blobs stored
+//   commits:       { [`${repoId}:${sha}`]: { message, tree, parents, authorSent, committerSent } }   what POST git/commits stored; seed the head's own to give it a message
+//   history:       { [repoId]: { [branch]: [message, ...] } }   subjects below the last known commit, newest first, for GET commits
+//   protected:     { [repoId]: { [branch]: message } }    PATCH git/refs/heads/{branch} answers 422 with that message and the head stays
 //   tokenLife:     ms an installation token lives (default one hour)
 //   fail:          { [pathPrefix]: status | { status, headers, body } | () => response }   checked by prefix, first match wins
 //   perPage:       when set, lists are served that many at a time with a Link header; otherwise as GitHub does, `per_page` at a
@@ -19,7 +23,19 @@
 // `/repos/{owner}/{repo}/installation` answers only the App's own JWT (401 to anything else): the installation in `installations`
 // whose `repos` hold that repository, or 404.
 // `requests` holds { method, url, path, headers, body, json } for every call, in order.
+// The Git Data API writes, served at the same two kinds of address:
+//   POST  git/blobs   {content, encoding: utf-8|base64}                       -> 201 {sha}, named by git's formula
+//   POST  git/trees   {base_tree?, tree: [{path, mode, type, sha?|content?}]}  -> 201 {sha}; `sha: null` deletes and a missing path is 422, so is both sha and content
+//   POST  git/commits {message, tree, parents, author?, committer?}            -> 201 {sha}
+//   PATCH git/refs/heads/{branch} {sha, force}                                 -> 200, or 422 when the commit's first parent is not the head (force off) or the branch is protected
+//   GET   commits?sha=&per_page=                                               -> [{sha, commit: {message}}], newest first
+// A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree's entries are flat paths of blobs.
 // A request the fake does not know answers 404.
+
+const crypto = require("node:crypto");
+
+// Git's name for a blob, written out here and not imported, so the fake and the code under test cannot be wrong together.
+const blobSha = (bytes) => crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
 function fakeGithub(options = {}) {
   const state = {
@@ -29,6 +45,10 @@ function fakeGithub(options = {}) {
     repos: {},
     branches: {},
     trees: {},
+    blobs: {},
+    commits: {},
+    history: {},
+    protected: {},
     tokenLife: 60 * 60 * 1000,
     fail: {},
     perPage: 0,
@@ -85,7 +105,8 @@ function fakeGithub(options = {}) {
       minted += 1;
       return json(201, { token: `ghs_fake_${m[1]}_${minted}`, expires_at: new Date(Date.now() + state.tokenLife).toISOString(), permissions: parsed?.permissions, repository_selection: "selected" });
     }
-    if (req.method !== "GET") return json(404, { message: "Not Found" });
+    const gitWrite = (req.method === "POST" || req.method === "PATCH") && /^\/(repos\/[^/]+\/[^/]+|repositories\/\d+)\//.test(url.pathname);
+    if (req.method !== "GET" && !gitWrite) return json(404, { message: "Not Found" });
 
     if (url.pathname === "/user") {
       const u = state.users[bearer];
@@ -133,6 +154,8 @@ function fakeGithub(options = {}) {
       repoId = String(found.id);
       rest = m[3];
     }
+    if (repoId && gitWrite) return gitData(req.method, repoId, rest, parsed);
+    if (req.method !== "GET") return json(404, { message: "Not Found" });
     if (repoId && (m = /^branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
       const b = state.branches[repoId]?.[name];
@@ -146,6 +169,97 @@ function fakeGithub(options = {}) {
       const recursive = url.searchParams.get("recursive") === "1";
       const tree = recursive ? t.tree : t.tree.filter((e) => !e.path.includes("/"));
       return json(200, { sha: m[1], tree, truncated: recursive && Boolean(t.truncated) });
+    }
+    if (repoId && rest === "commits") return commitList(repoId, url);
+    return json(404, { message: "Not Found" });
+  }
+
+  const headOf = (repoId, name) => {
+    const b = state.branches[repoId]?.[name];
+    return typeof b === "string" ? { sha: b, tree: b } : b;
+  };
+  const invalid = (message) => json(422, { message });
+
+  function commitList(repoId, url) {
+    const name = url.searchParams.get("sha");
+    const head = headOf(repoId, name);
+    if (!head) return json(404, { message: "Not Found" });
+    const asked = Number(url.searchParams.get("per_page"));
+    const size = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 100) : 30;
+    const out = [];
+    for (let sha = head.sha, seen = new Set(); sha && !seen.has(sha); ) {
+      seen.add(sha);
+      const c = state.commits[`${repoId}:${sha}`];
+      if (!c) break;
+      out.push({ sha, commit: { message: c.message } });
+      sha = c.parents[0];
+    }
+    for (const message of state.history[repoId]?.[name] || []) out.push({ sha: null, commit: { message } });
+    return json(200, out.slice(0, size));
+  }
+
+  function gitData(method, repoId, rest, body) {
+    let m;
+    const b = body && typeof body === "object" ? body : {};
+    if (method === "POST" && rest === "git/blobs") {
+      if (typeof b.content !== "string") return invalid("content is required");
+      if (b.encoding !== undefined && b.encoding !== "utf-8" && b.encoding !== "base64") return invalid("encoding is not supported");
+      const bytes = b.encoding === "base64" ? Buffer.from(b.content, "base64") : Buffer.from(b.content, "utf8");
+      const sha = blobSha(bytes);
+      state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
+      return json(201, { sha });
+    }
+    if (method === "POST" && rest === "git/trees") {
+      if (!Array.isArray(b.tree)) return invalid("tree is required");
+      const entries = new Map();
+      if (b.base_tree !== undefined) {
+        const base = state.trees[`${repoId}:${b.base_tree}`];
+        if (!base) return invalid("base_tree does not exist");
+        for (const e of base.tree) entries.set(e.path, { mode: "100644", type: "blob", ...e });
+      }
+      const known = new Set(Object.keys(state.blobs).filter((k) => k.startsWith(`${repoId}:`)).map((k) => k.slice(repoId.length + 1)));
+      for (const t of Object.values(state.trees)) for (const e of t.tree) known.add(e.sha);
+      for (const e of b.tree) {
+        if (!e || typeof e.path !== "string" || !e.path || e.path.startsWith("/") || e.path.endsWith("/")) return invalid("tree path is invalid");
+        if (e.content !== undefined && "sha" in e) return invalid("use either sha or content, not both");
+        if ("sha" in e && e.sha === null) {
+          if (!entries.delete(e.path)) return invalid(`${e.path} does not exist and cannot be deleted`);
+          continue;
+        }
+        let sha = e.sha;
+        if (e.content !== undefined) {
+          if (typeof e.content !== "string") return invalid("content must be a string");
+          const bytes = Buffer.from(e.content, "utf8");
+          sha = blobSha(bytes);
+          state.blobs[`${repoId}:${sha}`] = bytes.toString("base64");
+        } else if (typeof sha !== "string" || !known.has(sha)) return invalid(`${e.path} names a sha that does not exist`);
+        entries.set(e.path, { path: e.path, mode: e.mode || "100644", type: e.type || "blob", sha });
+      }
+      const tree = [...entries.values()].map(({ path, mode, type, sha }) => ({ path, mode, type, sha })).sort((x, y) => (x.path < y.path ? -1 : 1));
+      const sha = crypto.createHash("sha1").update(`tree\n${tree.map((e) => `${e.mode} ${e.path} ${e.sha}`).join("\n")}`).digest("hex");
+      state.trees[`${repoId}:${sha}`] = { tree };
+      return json(201, { sha, tree });
+    }
+    if (method === "POST" && rest === "git/commits") {
+      if (typeof b.message !== "string" || !Array.isArray(b.parents) || !state.trees[`${repoId}:${b.tree}`]) return invalid("a commit needs a message, a tree and parents");
+      const parents = b.parents;
+      const all = Object.keys(state.commits).filter((k) => k.startsWith(`${repoId}:`)).map((k) => k.slice(repoId.length + 1));
+      for (const br of Object.keys(state.branches[repoId] || {})) all.push(headOf(repoId, br).sha);
+      if (!parents.every((p) => all.includes(p))) return invalid("a parent does not exist");
+      const sha = crypto.createHash("sha1").update(`commit\n${b.tree}\n${parents.join(",")}\n${b.message}`).digest("hex");
+      state.commits[`${repoId}:${sha}`] = { message: b.message, tree: b.tree, parents, authorSent: "author" in b, committerSent: "committer" in b };
+      return json(201, { sha, tree: { sha: b.tree }, parents: parents.map((p) => ({ sha: p })), message: b.message });
+    }
+    if (method === "PATCH" && (m = /^git\/refs\/heads\/(.+)$/.exec(rest))) {
+      const name = decodeURIComponent(m[1]);
+      const head = headOf(repoId, name);
+      if (!head) return json(404, { message: "Not Found" });
+      const c = state.commits[`${repoId}:${b.sha}`];
+      if (!c) return invalid("sha is not a commit");
+      if (state.protected?.[repoId]?.[name] !== undefined) return invalid(state.protected[repoId][name]);
+      if (!b.force && !c.parents.includes(head.sha)) return invalid("Update is not a fast forward");
+      state.branches[repoId][name] = { sha: b.sha, tree: c.tree };
+      return json(200, { ref: `refs/heads/${name}`, object: { sha: b.sha, type: "commit" } });
     }
     return json(404, { message: "Not Found" });
   }

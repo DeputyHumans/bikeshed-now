@@ -420,3 +420,72 @@ test("the fake serves branches and trees where GitHub does, and a tree is nested
   assert.deepEqual(flat.tree.map((e) => e.path), ["a", "top.md"]);
   assert.equal(flat.truncated, false);
 });
+
+test("post and patch send a JSON body under the same limits as get", async () => {
+  await withFetch(() => new Response('{"sha":"abc"}', { status: 201 }), async (seen) => {
+    const api = gh.userApi("tok");
+    assert.deepEqual(await api.post("/repos/acme/docs/git/blobs", { content: "hi", encoding: "utf-8" }), { sha: "abc" });
+    assert.deepEqual(await api.patch("/repos/acme/docs/git/refs/heads/main", { sha: "d", force: false }), { sha: "abc" });
+    const [a, b] = seen.calls;
+    assert.equal(a.init.method, "POST");
+    assert.equal(b.init.method, "PATCH");
+    assert.equal(a.url, "https://api.github.com/repos/acme/docs/git/blobs");
+    assert.deepEqual(JSON.parse(a.init.body), { content: "hi", encoding: "utf-8" });
+    assert.deepEqual(JSON.parse(b.init.body), { sha: "d", force: false });
+    for (const c of [a, b]) {
+      assert.equal(c.init.headers["Content-Type"], "application/json");
+      assert.equal(c.init.headers["User-Agent"], "bikeshed");
+      assert.equal(c.init.headers.Authorization, "Bearer tok");
+      assert.equal(c.init.redirect, "error");
+    }
+    assert.deepEqual(seen.timeouts, [10_000, 10_000]);
+  });
+  // A GET carries no body and no content type.
+  await withFetch(() => new Response("{}", { status: 200 }), async (seen) => {
+    await gh.userApi("tok").get("/user");
+    assert.equal(seen.calls[0].init.body, undefined);
+    assert.equal(seen.calls[0].init.headers["Content-Type"], undefined);
+  });
+});
+
+test("post and patch refuse a path that does not start with a slash, and send nothing", async () => {
+  const fake = app();
+  const api = gh.installationApi(7, 99);
+  for (const method of ["post", "patch"]) {
+    await assert.rejects(api[method]("@elsewhere.example/x", {}), (e) => e instanceof gh.GithubError && e.permanent);
+    await assert.rejects(api[method]("https://elsewhere.example/x", {}), (e) => e instanceof gh.GithubError && e.permanent);
+  }
+  assert.equal(fake.requests.length, 0);
+});
+
+test("post and patch answer 422 and 409 as lasting, 5xx and a rate limit as transient, with the wait named", async () => {
+  const api = gh.userApi("t");
+  for (const method of ["post", "patch"]) {
+    for (const status of [422, 409, 404]) {
+      gh.setTransport(async () => ({ status, headers: {}, body: JSON.stringify({ message: "Update is not a fast forward" }) }));
+      const e = await api[method]("/x", {}).catch((x) => x);
+      assert.ok(e instanceof gh.GithubError);
+      assert.deepEqual([e.status, e.permanent, e.retryAfter], [status, true, undefined], `${method} ${status}`);
+    }
+    gh.setTransport(async () => ({ status: 502, headers: {}, body: "" }));
+    assert.equal((await api[method]("/x", {}).catch((x) => x)).permanent, false);
+    gh.setTransport(async () => ({ status: 403, headers: { "retry-after": "60" }, body: "{}" }));
+    const a = await api[method]("/x", {}).catch((x) => x);
+    assert.deepEqual([a.permanent, a.retryAfter], [false, 60]);
+    const reset = Math.floor(Date.now() / 1000) + 90;
+    gh.setTransport(async () => ({ status: 429, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) }, body: "{}" }));
+    const b = await api[method]("/x", {}).catch((x) => x);
+    assert.equal(b.permanent, false);
+    assert.ok(b.retryAfter >= 88 && b.retryAfter <= 91, String(b.retryAfter));
+  }
+});
+
+test("an error from a write never carries the body that was sent or the token", async () => {
+  gh.setTransport(async () => { throw new Error("reset while sending SECRET-FILE-CONTENT with ghs_tok"); });
+  const e = await gh.userApi("ghs_tok").post("/x", { content: "SECRET-FILE-CONTENT" }).catch((x) => x);
+  assert.ok(e instanceof gh.GithubError);
+  assert.doesNotMatch(e.message, /SECRET|ghs_tok/);
+  gh.setTransport(async () => ({ status: 422, headers: {}, body: JSON.stringify({ message: "Validation Failed" }) }));
+  const f = await gh.userApi("ghs_tok").post("/x", { content: "SECRET-FILE-CONTENT" }).catch((x) => x);
+  assert.doesNotMatch(f.message, /SECRET|ghs_tok/);
+});

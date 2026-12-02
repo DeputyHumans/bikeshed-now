@@ -264,6 +264,9 @@ export interface Paged {
 
 export interface GithubApi {
   get(path: string): Promise<any>;
+  /** A JSON body goes up, and the answer's JSON comes back. A body is never logged: it may hold a file. */
+  post(path: string, body: unknown): Promise<any>;
+  patch(path: string, body: unknown): Promise<any>;
   paged(path: string, key?: string): Promise<Paged>;
 }
 
@@ -288,8 +291,10 @@ function onApi(path: string): string {
 }
 
 function api(authorization: () => Promise<string>): GithubApi {
-  async function fetchUrl(url: string) {
-    const res = await send({ method: "GET", url, headers: apiHeaders(await authorization()) });
+  async function fetchUrl(url: string, method = "GET", body?: unknown) {
+    const res = await send(body === undefined
+      ? { method, url, headers: apiHeaders(await authorization()) }
+      : { method, url, headers: apiHeaders(await authorization(), { "Content-Type": "application/json" }), body: JSON.stringify(body) });
     let parsed: unknown = null;
     if (res.body) {
       try { parsed = JSON.parse(res.body); } catch { throw new GithubError("GitHub's answer was not JSON", res.status, false); }
@@ -299,6 +304,12 @@ function api(authorization: () => Promise<string>): GithubApi {
   return {
     async get(path) {
       return (await fetchUrl(onApi(path))).parsed;
+    },
+    async post(path, body) {
+      return (await fetchUrl(onApi(path), "POST", body ?? {})).parsed;
+    },
+    async patch(path, body) {
+      return (await fetchUrl(onApi(path), "PATCH", body ?? {})).parsed;
     },
     /**
      * Every page, following GitHub's `Link: rel="next"`, up to ten. The caller
