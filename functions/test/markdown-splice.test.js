@@ -212,13 +212,36 @@ test("a definition beside an insertion stays a definition", () => {
   });
 });
 
-test("too many blocks to align falls back", () => {
-  // 5,001 blocks on each side is past 25,000,000 pairs.
-  const paras = Array.from({ length: 5001 }, (_, i) => `p${i}`);
-  const base = "---\ntitle: x\n---\n" + paras.join("\n\n") + "\n";
-  const html = edit(renderMarkdown(base).html, "<p>p2500</p>", "<p>p2500 edited</p>");
-  const r = spliceMarkdown(base, html);
-  assert.deepEqual(r, { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false });
+// 5,001 blocks on each side: 25,010,001 pairs, past the cap if all of them had to be aligned.
+const LONG = "---\ntitle: x\n---\n" + Array.from({ length: 5001 }, (_, i) => `p${i}`).join("\n\n") + "\n";
+
+test("a long document with a one-word edit still splices", () => {
+  // The identical blocks before and after the edit are matched first; only the
+  // one differing block is left to align, far under the cap.
+  const html = edit(renderMarkdown(LONG).html, "<p>p2500</p>", "<p>p2500 edited</p>");
+  assert.deepEqual(spliceMarkdown(LONG, html), {
+    markdown: LONG.replace("\n\np2500\n\n", "\n\np2500 edited\n\n"),
+    spliced: true,
+  });
+});
+
+test("too many differing blocks to align falls back", () => {
+  // Editing the first and the last block leaves every block between them to align.
+  let html = edit(renderMarkdown(LONG).html, "<p>p0</p>", "<p>p0 edited</p>");
+  html = edit(html, "<p>p5000</p>", "<p>p5000 edited</p>");
+  assert.deepEqual(spliceMarkdown(LONG, html), { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false });
+});
+
+test("deleting the last block keeps the definitions at the foot of the file", () => {
+  const src = HAND();
+  const footnote = /<p>\[\^1\]: The source, as a footnote definition\.<\/p>\n/;
+  const html = renderMarkdown(src).html;
+  assert.match(html, footnote);
+  const r = spliceMarkdown(src, html.replace(footnote, ""));
+  assert.equal(r.spliced, true);
+  assert.equal(r.markdown, src.replace("[^1]: The source, as a footnote definition.\n\n", ""));
+  assert.match(r.markdown, /\[project page\]\[ref\]/);
+  assert.match(r.markdown, /^\[ref\]: https:\/\/example\.org\/project$/m);
 });
 
 test("a splice means what today's save means", () => {

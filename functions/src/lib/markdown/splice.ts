@@ -33,7 +33,7 @@ import { htmlToMarkdown } from "./serialize";
 /** Above this many characters of body, the save is the whole-file save. */
 export const SPLICE_MAX_CHARS = 1_000_000;
 
-/** Above this many pairs of blocks, aligning the two sides costs more than a save should. */
+/** Above this many pairs of blocks between the identical head and tail, aligning them costs more than a save should. */
 const MAX_BLOCK_PAIRS = 25_000_000;
 
 /** markdown-it's own line break, so a line here is a line its token maps count. */
@@ -109,10 +109,11 @@ function keysOf(side: Side): string[] {
 
 /**
  * The index pairs `[base, edited]` of a longest common subsequence of the keys,
- * in order. The common head and tail are matched first, which leaves an
- * ordinary edit nothing between them to align.
+ * in order. The identical head and tail are matched first, so an ordinary edit
+ * leaves little between them to align, and only that middle is held to
+ * MAX_BLOCK_PAIRS: `null` when it has more pairs than that.
  */
-function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[number, number]> {
+function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[number, number]> | null {
   const ids = new Map<string, number>();
   const idOf = (key: string): number => {
     let id = ids.get(key);
@@ -134,14 +135,16 @@ function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[num
     endB--;
   }
 
-  const pairs: Array<[number, number]> = [];
-  for (let i = 0; i < head; i++) pairs.push([i, i]);
   const n = endA - head;
   const m = endB - head;
+  if (n * m > MAX_BLOCK_PAIRS) return null;
+
+  const pairs: Array<[number, number]> = [];
+  for (let i = 0; i < head; i++) pairs.push([i, i]);
   if (n > 0 && m > 0) {
     // length[i * w + j] is the LCS length of a[head + i ..] and b[head + j ..].
-    // At most MAX_BLOCK_PAIRS pairs means the shorter side has at most 5,000
-    // blocks, so 16 bits hold every length.
+    // At most MAX_BLOCK_PAIRS pairs means the shorter side of the middle has at
+    // most 5,000 blocks, so 16 bits hold every length.
     const w = m + 1;
     const length = new Uint16Array((n + 1) * w);
     for (let i = n - 1; i >= 0; i--) {
@@ -177,8 +180,9 @@ function commonSubsequence(baseKeys: string[], editedKeys: string[]): Array<[num
  * base's exact lines, any other as the whole-file save's. Between two base
  * blocks that were neighbours and both stay, the base's gap, verbatim (blank
  * lines and reference definitions); anywhere else, one blank line. The base's
- * leading gap always stays; its trailing gap stays, at the end, if its last
- * block does.
+ * leading gap always stays. Its trailing gap stays, at the end, if its last
+ * block does, or if it holds a definition: definitions written at the foot of
+ * a file serve the blocks above, not the one they follow.
  */
 function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): string[] {
   const blocks = base.blocks;
@@ -209,10 +213,22 @@ function assemble(base: Side, edited: Side, pairs: Array<[number, number]>): str
   }
 
   const last = blocks.length - 1;
-  if (last >= 0 && pairs.length > 0 && pairs[pairs.length - 1][0] === last) {
+  if (last >= 0) {
     const tail = blocks[last][1];
-    if (previous !== last && tail < base.lines.length && !isBlank(base.lines[tail])) out.push("");
-    emit(base.lines, tail, base.lines.length);
+    const lastKept = pairs.length > 0 && pairs[pairs.length - 1][0] === last;
+    // A gap's only non-blank lines are reference definitions.
+    const holdsDefinition = base.lines.slice(tail).some((line) => !isBlank(line));
+    if (lastKept || holdsDefinition) {
+      // Not straight after the block it followed: a definition must not continue a paragraph.
+      if (
+        previous !== last &&
+        out.length > 0 &&
+        !isBlank(out[out.length - 1]) &&
+        tail < base.lines.length &&
+        !isBlank(base.lines[tail])
+      ) out.push("");
+      emit(base.lines, tail, base.lines.length);
+    }
   }
   return out;
 }
@@ -251,9 +267,9 @@ export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
   const baseSide = sideOf(body);
   const editedSide = sideOf(whole);
   if (!baseSide || !editedSide) return fallback;
-  if (baseSide.blocks.length * editedSide.blocks.length > MAX_BLOCK_PAIRS) return fallback;
 
   const pairs = commonSubsequence(keysOf(baseSide), keysOf(editedSide));
+  if (!pairs) return fallback;
   const out = assemble(baseSide, editedSide, pairs);
   const finalNewline = body === "" || /[\r\n]$/.test(body);
   const spliced = out.join(eol) + (finalNewline && out.length > 0 ? eol : "");
