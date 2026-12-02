@@ -144,6 +144,8 @@ test("every committed patch set applies independently to staged HEAD with its de
   const controls = new Set(listControlSets());
   const dir = scratch();
   let applied = 0;
+  // Every set is tried, and every one that does not apply is named: a set that fails must not hide the sets after it.
+  const failed = [];
   try {
     // Extract and stage immutable HEAD once. Each set still receives new files:
     // git apply only reads paths declared by its diffs, not the rest of the repo.
@@ -156,24 +158,27 @@ test("every committed patch set applies independently to staged HEAD with its de
     installStorageShimPreload(base);
     for (const set of sets) {
       if (listPatchSet(set).length === 0) continue;
-      const overlays = [];
-      const stack = controls.has(set) ? readControl(set).stack : [];
-      for (let i = 0; i < stack.length; i++) if (stack[i] === "--patches") overlays.push(stack[++i]);
-      const sequence = [...overlays, set];
-      const paths = new Set(sequence.flatMap(name => listPatchSet(name).flatMap(file =>
-        [...readFileSync(file, "utf8").matchAll(/^(?:---|\+\+\+) [ab]\/([^\t\n]+)/gm)].map(match => match[1].split("\t")[0]))));
       const tree = join(dir, "case");
-      mkdirSync(tree);
       try {
+        const overlays = [];
+        const stack = controls.has(set) ? readControl(set).stack : [];
+        for (let i = 0; i < stack.length; i++) if (stack[i] === "--patches") overlays.push(stack[++i]);
+        const sequence = [...overlays, set];
+        const paths = new Set(sequence.flatMap(name => listPatchSet(name).flatMap(file =>
+          [...readFileSync(file, "utf8").matchAll(/^(?:---|\+\+\+) [ab]\/([^\t\n]+)/gm)].map(match => match[1].split("\t")[0]))));
+        mkdirSync(tree);
         for (const path of paths) {
           if (!existsSync(join(base, path))) continue;
           mkdirSync(dirname(join(tree, path)), { recursive: true });
           copyFileSync(join(base, path), join(tree, path));
         }
         for (const name of sequence) applied += applyPatchSet(tree, name).applied.length;
+      } catch (err) {
+        failed.push(`${set}: ${err.message}`);
       } finally { rmSync(tree, { recursive: true, force: true }); }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(failed.length, 0, `${failed.length} patch set(s) do not apply to HEAD:\n${failed.join("\n")}`);
   assert.ok(applied >= listControlSets().length, `${applied} patch(es) applied`);
 });
 

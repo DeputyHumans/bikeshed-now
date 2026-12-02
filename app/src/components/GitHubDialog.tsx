@@ -146,7 +146,7 @@ export function pausedWords(reason: string | undefined, repo: string, name: stri
   return why ? `Paused. ${why}` : "Paused.";
 }
 
-/** A mapping's state as a row shows it: the marker's, or `disconnected` once a removal has finished and the mapping is gone. */
+/** A mapping's state as a row shows it: the marker's, or `disconnected` once its root's marker no longer names the connection. */
 type Shown = SyncState | "disconnected";
 
 const STATE_WORDS: Record<Shown, string> = {
@@ -710,14 +710,16 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
 
   /**
    * Each root's live state over the server's answer, which the reconciler
-   * moves on from. A removal ends with the mapping and its root's marker gone,
-   * so a folder the server last said was being removed, whose marker no
-   * longer names this connection, is disconnected: there is no answer left to
-   * fall back on, and nothing left to do.
+   * moves on from. A mapping's root carries its marker for as long as the
+   * mapping lasts, and a removal ends with both gone, so a folder whose live
+   * marker no longer names this connection is disconnected, whatever the
+   * server last said: removed from another tab or by another manager, or
+   * connected again elsewhere, there is nothing left to do here. A folder the
+   * person's list doesn't hold has only the server's answer to go on.
    */
   const now = (line: MappingLine): { state: Shown; reason?: string } => {
     const live = line.folderId === folder.folderId ? folder : folders.find((f) => f.folderId === line.folderId);
-    if (line.state === "removing" && live && syncRootOf(live)?.conn !== conn) return { state: "disconnected" };
+    if (live && syncRootOf(live)?.conn !== conn) return { state: "disconnected" };
     return liveState(live) ?? line;
   };
 

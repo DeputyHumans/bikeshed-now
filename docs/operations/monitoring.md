@@ -64,7 +64,7 @@ Four functions belong to GitHub sync ([ADR 0054](../architecture/adr/0054-a-fold
 | `[github] not configured` | `githubReconcile` | a kick arrived while the reconciler has no private key or App id; nothing was changed |
 | `[github] reconcile: the lease was not released: <name>` | `githubReconcile` | a pass that failed could not let its lease go; the lease ends by itself ten minutes after it was taken |
 
-A `<cause>` is GitHub's status, or an error's name, never its message. Against a local stack, an empty `POST`, a `ping` sent with no signature, and the e2e spec's `push` with its body changed after signing logged these, in the emulator's log:
+A `<cause>` is GitHub's status, an error's name, or GitHub's refusal word, never its message. Against a local stack, an empty `POST`, a `ping` sent with no signature, and the e2e spec's `push` with its body changed after signing logged these, in the emulator's log:
 
 ```
 [github] webhook ? refused: no body

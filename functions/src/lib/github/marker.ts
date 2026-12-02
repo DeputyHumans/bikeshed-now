@@ -16,8 +16,8 @@
  * writes carry no `sync` key and cost exactly what they cost before (O3).
  */
 
-import type { DocumentData, DocumentReference, Firestore } from "firebase-admin/firestore";
-import { FieldValue } from "firebase-admin/firestore";
+import type { DocumentData, DocumentReference, Firestore, Query } from "firebase-admin/firestore";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
 
 export type SyncMarker = { root: string; conn: string; isRoot?: true };
 
@@ -39,6 +39,17 @@ export function markerOf(data: unknown): SyncMarker | null {
 export function isMappingRoot(selfId: string, data: unknown): boolean {
   const marker = markerOf(data);
   return marker?.isRoot === true && marker.root === selfId;
+}
+
+/**
+ * Is this record the root of another mapping than `rootId`'s: `isRoot`, with a
+ * `root` that is not `rootId`. Mappings never nest, but whatever reads or
+ * writes a tree stops at such a folder all the same, so a tree nested by any
+ * path stays its own mapping's alone.
+ */
+export function isOtherRoot(rootId: string, data: unknown): boolean {
+  const marker = markerOf(data);
+  return marker?.isRoot === true && marker.root !== rootId;
 }
 
 /**
@@ -84,9 +95,14 @@ function changes(data: DocumentData, patch: Record<string, unknown>): boolean {
 
 /** What a walk is asked: where to stop, where it stopped last, and the clock it stops by. */
 export interface WalkOptions {
-  /** Stop starting folders at this time (ms), once at least one is done; absent, walk to the end. */
+  /** Stop starting folders and documents at this time (ms), once at least one is begun; absent, walk to the end. */
   deadline?: number;
-  /** Where an earlier chunk of the same walk stopped: its pending folder queue, as a JSON array of ids. */
+  /**
+   * Where an earlier chunk of the same walk stopped: its pending folder queue,
+   * as a JSON array of ids, headed by `{ folder, after? }` when it stopped
+   * among that folder's documents, `after` the last of them it settled in id
+   * order, or absent for none.
+   */
   cursor?: string;
   now?: () => number;
   /** The largest cursor kept, in bytes of its JSON; `MAX_CURSOR_BYTES` unless a test makes it smaller. */
@@ -111,12 +127,22 @@ export const MAX_CURSOR_BYTES = 900_000;
 
 const isId = (v: unknown): v is string => filled(v) && !v.includes("/");
 
+/** A folder still to walk: its id, or, where a chunk stopped among its documents, the folder and the last of them it settled. */
+type Pending = string | { folder: string; after?: string };
+
+/** A folder a chunk stopped inside: settled already, its documents carrying on after `after`, or from the first. */
+const isInside = (v: unknown): v is { folder: string; after?: string } => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  return isId(o.folder) && (o.after === undefined || isId(o.after)) && Object.keys(o).every((k) => k === "folder" || k === "after");
+};
+
 /** The queue a cursor names, or the root alone for none, or one that is not ours to read. */
-function queueOf(cursor: string | undefined, rootId: string): string[] {
+function queueOf(cursor: string | undefined, rootId: string): Pending[] {
   if (typeof cursor !== "string") return [rootId];
   try {
     const parsed: unknown = JSON.parse(cursor);
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(isId)) return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((v, i) => isId(v) || (i === 0 && isInside(v)))) return parsed as Pending[];
   } catch {
     /* not a cursor: start from the root */
   }
@@ -160,41 +186,59 @@ async function settle(
 /**
  * Settle the root with `root`, then every folder and document beneath it,
  * with `item` or else from its parent, parents before children, as
- * `recomputeSubtree` walks (lib/folders.ts). Counts the records written.
+ * `recomputeSubtree` walks (lib/folders.ts), each folder's documents in id
+ * order. Counts the records written.
  *
- * With a `deadline`, it starts no folder once the time has come, after at
- * least one, so every chunk makes progress; it then answers `done: false` and
- * the pending queue as `cursor`, unless its JSON is over `MAX_CURSOR_BYTES`,
- * when the next chunk starts again from the root. Settling writes only what
- * changes, so walking a part again costs reads and writes nothing. A folder
- * the queue names that has since left the tree is not settled, nor anything
- * beneath it: a walk touches only what lies inside its tree.
+ * With a `deadline`, it starts no folder and no document once the time has
+ * come, after at least one, so every chunk makes progress however many
+ * documents one folder holds; it then answers `done: false` and the pending
+ * queue as `cursor`, headed by the folder it stopped inside, if it did, and
+ * the last document it settled there. A cursor whose JSON is over
+ * `MAX_CURSOR_BYTES` is not kept, and the next chunk starts again from the
+ * root. Settling writes only what changes, so walking a part again costs
+ * reads and writes nothing.
+ *
+ * A walk touches only what lies inside its tree: a folder the queue names
+ * that has since left the tree is not settled, nor anything beneath it, and
+ * a folder that is another mapping's root is neither settled nor walked into.
  */
 async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch | undefined, opts: WalkOptions = {}): Promise<WalkResult> {
   const now = opts.now ?? Date.now;
   const count = { folders: 0, documents: 0 };
   const queue = queueOf(opts.cursor, rootId);
   const visited = new Set<string>();
-  const inTree = (data: DocumentData) => Array.isArray(data.ancestors) && data.ancestors.includes(rootId);
+  const beyond = (data: DocumentData) => isOtherRoot(rootId, data);
+  const inTree = (data: DocumentData) => Array.isArray(data.ancestors) && data.ancestors.includes(rootId) && !beyond(data);
+  // Records begun in this chunk: a folder carried on inside was begun by the chunk before.
   let started = 0;
+  const due = () => opts.deadline !== undefined && started > 0 && now() >= opts.deadline;
+  const stop = (pending: Pending[]): WalkResult => {
+    const cursor = JSON.stringify(pending);
+    const fits = Buffer.byteLength(cursor, "utf8") <= (opts.maxCursorBytes ?? MAX_CURSOR_BYTES);
+    return { ...count, done: false, ...(fits ? { cursor } : {}) };
+  };
   while (queue.length > 0) {
-    if (opts.deadline !== undefined && started > 0 && now() >= opts.deadline) {
-      const cursor = JSON.stringify(queue);
-      const fits = Buffer.byteLength(cursor, "utf8") <= (opts.maxCursorBytes ?? MAX_CURSOR_BYTES);
-      return { ...count, done: false, ...(fits ? { cursor } : {}) };
-    }
-    const folderId = queue.shift() as string;
+    if (due()) return stop(queue);
+    const head = queue.shift() as Pending;
+    const { folder: folderId, after } = typeof head === "string" ? { folder: head, after: undefined } : head;
     if (visited.has(folderId)) continue;
     visited.add(folderId);
-    started += 1;
+    if (typeof head === "string") started += 1;
     const isRoot = folderId === rootId;
     const wrote = await settle(db, db.collection("folders").doc(folderId), "parentId", isRoot ? root : item, isRoot ? undefined : inTree);
     if (wrote === null) continue;
     if (wrote) count.folders += 1;
-    const docs = await db.collection("docs").where("folderId", "==", folderId).get();
-    for (const d of docs.docs) if (await settle(db, d.ref, "folderId", item)) count.documents += 1;
+    let docs: Query = db.collection("docs").where("folderId", "==", folderId).orderBy(FieldPath.documentId());
+    if (after !== undefined) docs = docs.startAfter(after);
+    let last = after;
+    for (const d of (await docs.get()).docs) {
+      if (due()) return stop([{ folder: folderId, ...(last !== undefined ? { after: last } : {}) }, ...queue]);
+      started += 1;
+      if (await settle(db, d.ref, "folderId", item)) count.documents += 1;
+      last = d.id;
+    }
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
-    for (const child of children.docs) queue.push(child.id);
+    for (const child of children.docs) if (!beyond(child.data())) queue.push(child.id);
   }
   return { ...count, done: true };
 }

@@ -111,11 +111,16 @@ const actions = (u) => u.page.getByRole("button", { name: "Folder actions", exac
 
 /**
  * Open the folder's page, and wait for the page's GET /github to have been
- * answered: the menu is final only then. Answers what GET /github tells the
- * account, asked again over its session; the page's own answer, read as it
- * arrived, must be the same whenever the browser kept its body.
+ * answered: the menu is final only then. The page before is left for
+ * about:blank first, and the capture starts only once that navigation has
+ * settled, so the GET /github it reads is the folder page's own: never one
+ * the old page sent as it went, which the navigation could cut off. Answers
+ * what GET /github tells the account, asked again over its session; the
+ * page's own answer, read as it arrived, must be the same whenever the
+ * browser kept its body.
  */
 async function openFolder(u, s, folderId) {
+  await u.page.goto("about:blank", { timeout: UI_MS });
   const gets = u.capture({ paths: ["/github"], method: "GET" });
   try {
     await u.goto(`/folder/${encodeURIComponent(folderId)}`, { timeout: UI_MS });

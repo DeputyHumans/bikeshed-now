@@ -25,7 +25,7 @@
 
 import * as admin from "firebase-admin";
 import type { DocumentData, DocumentReference, Firestore } from "firebase-admin/firestore";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
 import { randomBytes } from "node:crypto";
 import { GITHUB_APP_PRIVATE_KEY, githubAppId, githubSync } from "../../config";
 import { isAllowedEmail } from "../../generated/policy";
@@ -35,11 +35,11 @@ import { appApi, forgetInstallationToken, GithubError, installationApi, installa
 import { publicNow, visibilityOf } from "./connect";
 import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
-import { kickRecord } from "./kicks";
+import { connectionRef, handOver, LEASE_MS, loopOrRelease, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
 
-/** How long a pass holds its connection. */
-export const LEASE_MS = 10 * 60 * 1000;
+export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
+
 /** When a pass stops starting work: the trigger has 540 s, and the last chunk must finish inside it. */
 export const BUDGET_MS = 480 * 1000;
 /** A tree is walked again until a walk changes nothing, but no more than this many times in all. */
@@ -55,7 +55,6 @@ const DELETE = FieldValue.delete();
 const CONN_ID = /^[0-9a-f]{64}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
 
-export const connectionRef = (db: Firestore, connId: string): DocumentReference => db.collection("githubConnections").doc(connId);
 export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>
   connectionRef(db, connId).collection("mappings").doc(folderId);
 
@@ -385,15 +384,9 @@ const walkOf = (v: unknown): Walk | null => {
   return w && Number.isSafeInteger(w.round) && (w.round as number) >= 1 && typeof w.changed === "boolean" ? { round: w.round as number, changed: w.changed } : null;
 };
 
-interface Pass {
-  db: Firestore;
-  connId: string;
-  holder: string;
-  /** This attempt's own id, in the lease beside the holder: a retry keeps its holder, so only this tells two attempts apart, and names each one's continuation. */
-  run: string;
-  now: () => number;
+/** One attempt of a pass: the lease it holds (lib/github/lease.ts), and its own clock and progress. */
+interface Pass extends LeasePass {
   deadline: number;
-  leaseMs: number;
   /** Whether this pass has walked at all: each pass walks at least one folder, so a chunk always makes progress. */
   worked: boolean;
 }
@@ -531,104 +524,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   return "done";
 }
 
-// --- The lease and the pass ------------------------------------------------------
-
-/** Is this lease this attempt's own: the same holder and the same run. */
-const ours = (p: Pass, lease: unknown): boolean => {
-  const l = lease as { holder?: unknown; run?: unknown } | null | undefined;
-  return !!l && l.holder === p.holder && l.run === p.run;
-};
-const leaseOf = (p: Pass) => ({ holder: p.holder, run: p.run, until: Timestamp.fromMillis(p.now() + p.leaseMs) });
-
-/**
- * Another attempt for the same event holds the lease: a second delivery of the
- * event, or an instance that timed out still running beside its retry. Thrown,
- * so the platform delivers again with backoff, and the retry takes the lease
- * once it is let go or has expired; the lease outlasts the trigger's timeout,
- * so a killed instance can never hold it longer.
- */
-export class LeaseHeldElsewhere extends Error {
-  constructor() {
-    super("another attempt for this event holds the connection's lease");
-    this.name = "LeaseHeldElsewhere";
-  }
-}
-
-const untilOf = (lease: unknown): number => {
-  const until = (lease as { until?: { toMillis?: () => number } } | null | undefined)?.until;
-  return typeof until?.toMillis === "function" ? until.toMillis() : 0;
-};
-
-/**
- * The lease is `{ holder, run, until }`: the holder is the event's id, the run
- * this attempt's own. Free or expired, it is taken, and taking it clears
- * `dirty`: this pass is the loop a kick asked for. Live and this run's, it is
- * held already. Live and the same holder's in another run, it is another
- * attempt for this event, still running: `LeaseHeldElsewhere` is thrown, for a
- * retry. Live and another holder's, `dirty` is left for that pass to loop on.
- */
-async function takeLease(p: Pass): Promise<"taken" | "busy" | "gone"> {
-  const ref = connectionRef(p.db, p.connId);
-  return p.db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return "gone";
-    const data = snap.data() ?? {};
-    const lease = data.lease as { holder?: unknown; run?: unknown } | undefined;
-    if (lease && untilOf(lease) > p.now() && !ours(p, lease)) {
-      if (lease.holder === p.holder) throw new LeaseHeldElsewhere();
-      if (data.dirty !== true) tx.update(ref, { dirty: true });
-      return "busy";
-    }
-    tx.update(ref, { lease: leaseOf(p), dirty: DELETE });
-    return "taken";
-  });
-}
-
-/**
- * After a loop: when a kick came meanwhile, keep the lease, for longer, and
- * loop again; otherwise let it go. Both in one transaction, so a kick either
- * sees the lease and sets `dirty` before this reads it, or finds it gone and
- * runs a pass of its own.
- */
-async function loopOrRelease(p: Pass): Promise<"again" | "released"> {
-  const ref = connectionRef(p.db, p.connId);
-  return p.db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return "released";
-    const data = snap.data() ?? {};
-    if (!ours(p, data.lease)) return "released";
-    if (data.dirty) {
-      tx.update(ref, { dirty: DELETE, lease: leaseOf(p) });
-      return "again";
-    }
-    tx.update(ref, { lease: DELETE });
-    return "released";
-  });
-}
-
-/** Out of time: a continuation kick, unique to this pass, and the lease let go, in one transaction, so the next pass never finds it held. */
-async function handOver(p: Pass, loops: number): Promise<void> {
-  const ref = connectionRef(p.db, p.connId);
-  await p.db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return;
-    const data = snap.data() ?? {};
-    const next = kickRecord(p.db, `continue:${p.holder}:${p.run}:${loops}`, {
-      conn: p.connId, source: "continue", ref: String(data.repoId ?? ""), type: "continue", at: Timestamp.now(),
-    });
-    tx.create(next.ref, next.data);
-    if (ours(p, data.lease)) tx.update(ref, { lease: DELETE });
-  });
-}
-
-/** Let the lease go if this pass still holds it: after a failure, so the retry need not wait ten minutes. */
-async function release(p: Pass): Promise<void> {
-  const ref = connectionRef(p.db, p.connId);
-  await p.db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (snap.exists && ours(p, snap.data()?.lease)) tx.update(ref, { lease: DELETE });
-  });
-}
+// --- The pass ----------------------------------------------------------------------
 
 /**
  * The connection is gone: a kick for an item still carrying its marker clears

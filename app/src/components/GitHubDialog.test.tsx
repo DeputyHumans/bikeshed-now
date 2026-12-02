@@ -350,7 +350,8 @@ describe("managing a connection", () => {
 
   async function manage(status: unknown = STATUS, origin: FolderMeta = ORIGIN) {
     replies.status = () => json(status);
-    const view = mount({ kind: "open" }, origin, [origin, POLICIES]);
+    // Policies is a root of the same connection, as its marker says while its mapping lasts.
+    const view = mount({ kind: "open" }, origin, [origin, root(POLICIES, "paused", "by-owner")]);
     await screen.findByText("acme/handbook · main · docs/handbook ⇄ Handbook");
     return view;
   }
@@ -475,6 +476,28 @@ describe("managing a connection", () => {
     act(() => rerender([ORIGIN, { ...going, sync: { ...going.sync, conn: "c2", state: "marking" as const } }], ORIGIN));
     expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
     // The other folder is as it was.
+    expect(rowButton("Handbook", "Pause")).toBeTruthy();
+  });
+
+  it("says a folder is disconnected once its root no longer names this connection, whatever the server last said", async () => {
+    const policies = root(POLICIES, "connected");
+    const others = { folderId: "elsewhere", name: "Elsewhere", path: "docs/elsewhere", state: "connected" };
+    replies.status = () =>
+      json({ ...STATUS, mappings: [STATUS.mappings[0], { folderId: "policies", name: "Policies", path: "docs/policies", state: "connected" }, others] });
+    const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, policies]);
+    await screen.findByText("acme/handbook · main · docs/policies ⇄ Policies");
+    const row = (name: string) => screen.getByText(new RegExp(`⇄ ${name}$`)).closest("li") as HTMLElement;
+    expect(within(row("Policies")).getByText("Connected")).toBeTruthy();
+    // Removed from another tab: the reconciler cleared its marker, and the answer this view holds still says connected.
+    act(() => rerender([ORIGIN, POLICIES], ORIGIN));
+    expect(within(row("Policies")).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(row("Policies")).queryAllByRole("button")).toEqual([]);
+    // Connected again to another branch: its marker names another connection, paused or not.
+    act(() => rerender([ORIGIN, { ...policies, sync: { ...policies.sync, conn: "c2", state: "paused" as const, reason: "by-owner" } }], ORIGIN));
+    expect(within(row("Policies")).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(row("Policies")).queryAllByRole("button")).toEqual([]);
+    // A folder the person's list doesn't hold has only the server's answer to go on.
+    expect(within(row("Elsewhere")).getByText("Connected")).toBeTruthy();
     expect(rowButton("Handbook", "Pause")).toBeTruthy();
   });
 
