@@ -1,9 +1,9 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -459,7 +459,7 @@
-     title: strParam(req, "title") || compiled.title,
+@@ -476,7 +476,7 @@
      folderId: target.id,
      parentMembership: target.membership,
+     parentMarker: target.marker,
 -    marking: strParam(req, "marking") ? jsonParam(req, "marking") : undefined,
 +    marking: jsonParam(req, "marking"),
      ...(wantedId ? { docId: wantedId } : {}),

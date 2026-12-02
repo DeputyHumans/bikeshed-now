@@ -1,10 +1,10 @@
 --- a/functions/src/lib/management.ts
 +++ b/functions/src/lib/management.ts
-@@ -18,2 +18,3 @@
- import { publicOrigin } from "../config";
+@@ -21,2 +21,3 @@
+ import { isMappingRoot } from "./github/marker";
 +import { e2eAccessGate } from "./e2eAccessGate";
  
-@@ -152,2 +153,3 @@
+@@ -223,2 +224,3 @@
    const m = membershipOf(data);
 +  await e2eAccessGate("visibility-before-mirror", id);
    await syncPresenceAccess(id, m.members, m.editorMembers, opensEditingToAnyAccount(data as DocAclData));
@@ -14,7 +14,7 @@
  
 +import { e2eAccessGate } from "../lib/e2eAccessGate";
  import { onRequest } from "firebase-functions/v2/https";
-@@ -341,2 +342,3 @@
+@@ -355,2 +356,3 @@
    const ref = db().collection("teams").doc(teamId);
 +  await e2eAccessGate("team-members-after-read", teamId);
    const receipt = freshReceiptId();
