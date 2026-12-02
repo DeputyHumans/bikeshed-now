@@ -22,8 +22,9 @@ function keysOf(value, into = new Set()) {
  * collections and queries, inside transactions and batches, and by `getAll`.
  * Hand `db` to the code under test and to `withFakeAdmin`.
  *
- * A `get`, a query `get`, a count query and a `getAll` are one read each (a
- * `getAll` is one round trip however many documents it names). A transaction
+ * Reads are counted as Firestore bills them: a document `get` is one, a
+ * `getAll` of N refs is N, a query (or `tx.get` of one) is one per document
+ * it returns and at least one, and a count query is one. A transaction
  * is one however many times its callback is retried, and the reads and writes
  * inside it count when they are made. A batch counts at `commit`, its writes
  * as they are queued.
@@ -42,7 +43,7 @@ function countOps(db) {
     log = [];
   };
   reset();
-  const read = (what) => { c.reads += 1; log.push(`read ${what}`); };
+  const read = (what, n = 1) => { c.reads += n; log.push(`read ${what}${n === 1 ? "" : ` x${n}`}`); };
   const wrote = (op, path, data) => {
     c.writes += 1;
     paths.push(path);
@@ -78,7 +79,7 @@ function countOps(db) {
     const chain = (name) => (...a) => wrapQuery(q[name](...a));
     return over(q, {
       where: chain("where"), limit: chain("limit"), orderBy: chain("orderBy"), startAfter: chain("startAfter"),
-      get: async () => { read(`${q.path ?? "query"}?`); return wrapSnaps(await q.get()); },
+      get: async () => { const r = await q.get(); read(`${q.path ?? "query"}?`, Math.max(1, r.docs.length)); return wrapSnaps(r); },
       count: () => over(q.count(), { get: () => { read(`${q.path ?? "query"}?count`); return q.count().get(); } }),
       ...(isCollection ? {
         doc: (id) => wrapDoc(q.doc(id)),
@@ -87,7 +88,11 @@ function countOps(db) {
     });
   }
   const wrapTx = (tx) => over(tx, {
-    get: async (target) => { read(`${target.path ?? "query"}${target.set ? "" : "?"}`); const r = await tx.get(target); return r.ref ? wrapSnap(r) : wrapSnaps(r); },
+    get: async (target) => {
+      const r = await tx.get(target);
+      read(`${target.path ?? "query"}${target.set ? "" : "?"}`, r.docs ? Math.max(1, r.docs.length) : 1);
+      return r.ref ? wrapSnap(r) : wrapSnaps(r);
+    },
     ...writers(tx, (a) => a[0].path),
   });
 
@@ -95,7 +100,7 @@ function countOps(db) {
     db: over(db, {
       collection: (name) => wrapQuery(db.collection(name), true),
       doc: (path) => wrapDoc(db.doc(path)),
-      getAll: async (...refs) => { read(`getAll ${refs.map((r) => r.path).join(",")}`); return (await db.getAll(...refs)).map(wrapSnap); },
+      getAll: async (...refs) => { read(`getAll ${refs.map((r) => r.path).join(",")}`, refs.length); return (await db.getAll(...refs)).map(wrapSnap); },
       runTransaction: (fn, opts) => { c.transactions += 1; return db.runTransaction((tx) => fn(wrapTx(tx)), opts); },
       batch: () => {
         const b = db.batch();

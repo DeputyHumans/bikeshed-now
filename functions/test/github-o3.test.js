@@ -7,23 +7,22 @@ const admin = require("firebase-admin");
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const { countOps } = require("./opcount.js");
 const { emptyGrants } = require("../lib/lib/access.js");
-const { computeMembership, membershipOf } = require("../lib/lib/folders.js");
-const { publishNewDocument } = require("../lib/lib/publish.js");
+const { computeMembership } = require("../lib/lib/folders.js");
 const { writeDraft, commitDraft } = require("../lib/lib/draft.js");
 const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
-const { organize, createFolder } = require("../lib/index.js");
+const { organize, createFolder, createDoc } = require("../lib/index.js");
 
 // What each request path made at 0f868a44, the last commit before any sync code.
 // These are measurements, not derivations: a change here is a change in what
 // an unconnected deployment pays, and has to be argued for.
 const EXPECTED = {
-  "publish a new document into a folder": { reads: 5, writes: 3, transactions: 1, batches: 1 },
+  "publish a new document into a folder": { reads: 11, writes: 3, transactions: 1, batches: 1 },
   "save a draft, then commit it": { reads: 10, writes: 5, transactions: 2, batches: 0 },
-  "move a document into a folder": { reads: 7, writes: 5, transactions: 2, batches: 0 },
+  "move a document into a folder": { reads: 8, writes: 5, transactions: 2, batches: 0 },
   "move a folder holding a folder and two documents": { reads: 25, writes: 7, transactions: 6, batches: 0 },
-  "rename a document": { reads: 3, writes: 5, transactions: 2, batches: 0 },
-  "trash a document, then restore it": { reads: 13, writes: 10, transactions: 4, batches: 0 },
+  "rename a document": { reads: 4, writes: 5, transactions: 2, batches: 0 },
+  "trash a document, then restore it": { reads: 15, writes: 10, transactions: 4, batches: 0 },
   "create a folder": { reads: 1, writes: 1, transactions: 0, batches: 0 },
 };
 
@@ -103,13 +102,16 @@ async function withStorage(fn) {
 }
 
 test("publish a new document into a folder", async () => {
-  await withStorage(() => scenario("publish a new document into a folder", SEED, async ({ db }) => {
-    const result = await publishNewDocument({
-      db, actor: { ...owner, channel: "web" }, ownerUid: owner.uid, ownerEmail: owner.email, title: "Fresh", folderId: "b",
-      parentMembership: membershipOf(SEED["folders/b"]),
-      compiled: { entry: "index.html", format: "html", files: [{ rel: "index.html", data: Buffer.from("<p>hello</p>") }] },
+  await withStorage(() => scenario("publish a new document into a folder", SEED, async ({ store }) => {
+    // The real request path: POST /publish with the body as bytes, as the CLI sends it.
+    const body = Buffer.from("<!DOCTYPE html><html><head><title>Fresh</title></head><body><p>hello</p></body></html>");
+    const response = await invoke(createDoc, {
+      headers: { cookie: "__session=s", "content-type": "application/octet-stream" },
+      query: { filename: "index.html", folderId: "b", title: "Fresh" },
+      rawBody: body, body,
     });
-    assert.equal(result.docId, "fresh");
+    assert.equal(response.status, 200);
+    assert.equal(store.get(`docs/${response.body.docId}`).folderId, "b");
   }));
 });
 
@@ -159,13 +161,15 @@ test("the counter sees every kind of operation, and a sync key at any depth", as
   const ref = ops.db.doc("docs/a");
   await ref.get();
   await ops.db.collection("docs").where("n", "==", 1).get();
-  await ops.db.getAll(ref, ops.db.doc("docs/b"));
+  await ops.db.collection("docs").where("n", "==", 99).get();
+  await ops.db.collection("docs").get();
+  await ops.db.getAll(ref, ops.db.doc("docs/b"), ops.db.doc("docs/missing"));
   await ops.db.runTransaction(async (tx) => { const s = await tx.get(ref); tx.update(ref, { "x.sync": 1 }); tx.set(ops.db.doc("docs/c"), { deep: [{ sync: null }] }); return s; });
   const batch = ops.db.batch();
   batch.delete(ops.db.doc("docs/b"));
   await batch.commit();
   await ops.db.collection("docs").add({ plain: true });
-  assert.deepEqual(ops.counts(), { reads: 4, writes: 4, transactions: 1, batches: 1 });
+  assert.deepEqual(ops.counts(), { reads: 9, writes: 4, transactions: 1, batches: 1 });
   assert.ok(ops.writtenKeys().includes("sync"));
   assert.deepEqual(ops.writtenPaths().slice(0, 3), ["docs/a", "docs/c", "docs/b"]);
   assert.equal(store.has("docs/b"), false);
