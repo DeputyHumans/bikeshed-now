@@ -52,7 +52,7 @@ test("a round trip: build a tree on the head, commit, move the ref, and read it 
   const h = await head();
   assert.equal(h.sha, c.sha);
   const listing = await api.get(`${R}/git/trees/${h.commit.tree.sha}?recursive=1`);
-  const byPath = Object.fromEntries(listing.tree.map((e) => [e.path, e.sha]));
+  const byPath = Object.fromEntries(listing.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
   assert.deepEqual(byPath, {
     "a.md": gitBlobSha(Buffer.from("new a\n")),
     "c/d.md": gitBlobSha(Buffer.from("d\n")),
@@ -140,4 +140,57 @@ test("the writes are served by repository id as well as by name", async () => {
   const blob = await api.post("/repositories/99/git/blobs", { content: "q", encoding: "utf-8" });
   assert.equal(blob.sha, gitBlobSha(Buffer.from("q")));
   assert.equal(crypto.createHash("sha1").update("blob 1\0q").digest("hex"), blob.sha);
+});
+
+test("listings include a tree entry for every directory, and a directory goes with its last file", async () => {
+  const dirs = async (recursive) => {
+    const h = await head();
+    const l = await api.get(`${R}/git/trees/${h.commit.tree.sha}${recursive ? "?recursive=1" : ""}`);
+    return l.tree.filter((e) => e.type === "tree").map((e) => [e.path, e.mode]);
+  };
+  // Seeded: dir/b.md.
+  assert.deepEqual(await dirs(true), [["dir", "040000"]]);
+  const a = await commit([entry({ path: "c/d.md", content: "d\n" }), entry({ path: "c/e/f.md", content: "f\n" })]);
+  await api.patch(`${R}/git/refs/heads/main`, { sha: a.c.sha, force: false });
+  assert.deepEqual(await dirs(true), [["c", "040000"], ["c/e", "040000"], ["dir", "040000"]]);
+  assert.deepEqual(await dirs(false), [["c", "040000"], ["dir", "040000"]]);
+  const flat = await api.get(`${R}/git/trees/${(await head()).commit.tree.sha}`);
+  assert.deepEqual(flat.tree.map((e) => e.path), ["a.md", "c", "dir"]);
+  const b = await commit([entry({ path: "c/d.md", sha: null }), entry({ path: "c/e/f.md", sha: null })]);
+  await api.patch(`${R}/git/refs/heads/main`, { sha: b.c.sha, force: false });
+  assert.deepEqual(await dirs(true), [["dir", "040000"]]);
+  assert.deepEqual(await dirs(false), [["dir", "040000"]]);
+  // A tree built on a listing that holds directories does not carry them as files.
+  const c2 = await commit([entry({ path: "g.md", content: "g" })]);
+  await api.patch(`${R}/git/refs/heads/main`, { sha: c2.c.sha, force: false });
+  assert.deepEqual(await dirs(true), [["dir", "040000"]]);
+});
+
+test("a commit several ahead of the head is a fast-forward, and one off a side branch is not", async () => {
+  const one = await commit([entry({ path: "a.md", content: "1" })], "one");
+  const t2 = await api.post(`${R}/git/trees`, { base_tree: one.t.sha, tree: [entry({ path: "a.md", content: "2" })] });
+  const two = await api.post(`${R}/git/commits`, { message: "two", tree: t2.sha, parents: [one.c.sha] });
+  const t3 = await api.post(`${R}/git/trees`, { base_tree: t2.sha, tree: [entry({ path: "a.md", content: "3" })] });
+  const three = await api.post(`${R}/git/commits`, { message: "three", tree: t3.sha, parents: [two.sha] });
+  await api.patch(`${R}/git/refs/heads/main`, { sha: three.sha, force: false });
+  assert.equal((await head()).sha, three.sha);
+  assert.deepEqual((await api.get(`${R}/commits?sha=main&per_page=10`)).map((x) => x.commit.message), ["three", "two", "one", "initial"]);
+  // A commit built on the old head, now behind, is not.
+  const stale = await api.patch(`${R}/git/refs/heads/main`, { sha: one.c.sha, force: false }).catch((x) => x);
+  assert.equal(stale.status, 422);
+});
+
+test("a tree may name only blobs its own repository holds", async () => {
+  const other = fakeGithub({
+    installations: [{ id: 7, account: { login: "acme" } }],
+    repos: { 7: [{ id: 99, full_name: "acme/docs" }, { id: 100, full_name: "acme/other" }] },
+    branches: { 99: { main: { sha: "c0", tree: "t0" } } },
+    trees: { "99:t0": { tree: [] }, "100:t1": { tree: [{ path: "x.md", type: "blob", sha: "a".repeat(40) }] } },
+    commits: { "99:c0": { message: "i", tree: "t0", parents: [] } },
+  });
+  gh.setTransport(other.transport);
+  const e = await api.post(`${R}/git/trees`, { base_tree: "t0", tree: [entry({ path: "y.md", sha: "a".repeat(40) })] }).catch((x) => x);
+  assert.equal(e.status, 422);
+  const ok = await api.post("/repos/acme/other/git/trees", { base_tree: "t1", tree: [entry({ path: "y.md", sha: "a".repeat(40) })] });
+  assert.ok(ok.sha);
 });

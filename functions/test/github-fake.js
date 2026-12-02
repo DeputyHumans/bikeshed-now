@@ -27,15 +27,32 @@
 //   POST  git/blobs   {content, encoding: utf-8|base64}                       -> 201 {sha}, named by git's formula
 //   POST  git/trees   {base_tree?, tree: [{path, mode, type, sha?|content?}]}  -> 201 {sha}; `sha: null` deletes and a missing path is 422, so is both sha and content
 //   POST  git/commits {message, tree, parents, author?, committer?}            -> 201 {sha}
-//   PATCH git/refs/heads/{branch} {sha, force}                                 -> 200, or 422 when the commit's first parent is not the head (force off) or the branch is protected
+//   PATCH git/refs/heads/{branch} {sha, force}                                 -> 200, or 422 when the commit does not descend from the head (force off) or the branch is protected
 //   GET   commits?sha=&per_page=                                               -> [{sha, commit: {message}}], newest first
-// A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree's entries are flat paths of blobs.
+// A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
+// Tree and commit shas are not real git hashes; only `blobSha` is.
 // A request the fake does not know answers 404.
 
 const crypto = require("node:crypto");
 
 // Git's name for a blob, written out here and not imported, so the fake and the code under test cannot be wrong together.
 const blobSha = (bytes) => crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
+// A listing's entries with a directory entry for every ancestor of a path that has none, as GitHub's has. A directory's sha stands for what is under it.
+function withDirs(entries) {
+  const have = new Set(entries.map((e) => e.path));
+  const dirs = new Map();
+  for (const e of entries) {
+    if (e.type === "tree") continue;
+    const parts = e.path.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const d = parts.slice(0, i).join("/");
+      if (!have.has(d)) dirs.set(d, [...(dirs.get(d) || []), `${e.path} ${e.sha}`]);
+    }
+  }
+  const made = [...dirs.entries()].map(([path, under]) => ({ path, mode: "040000", type: "tree", sha: crypto.createHash("sha1").update(`dir\n${under.join("\n")}`).digest("hex") }));
+  return [...entries, ...made].sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+}
 
 function fakeGithub(options = {}) {
   const state = {
@@ -167,7 +184,8 @@ function fakeGithub(options = {}) {
       const t = state.trees[`${repoId}:${m[1]}`];
       if (!t) return json(404, { message: "Not Found" });
       const recursive = url.searchParams.get("recursive") === "1";
-      const tree = recursive ? t.tree : t.tree.filter((e) => !e.path.includes("/"));
+      const all = withDirs(t.tree);
+      const tree = recursive ? all : all.filter((e) => !e.path.includes("/"));
       return json(200, { sha: m[1], tree, truncated: recursive && Boolean(t.truncated) });
     }
     if (repoId && rest === "commits") return commitList(repoId, url);
@@ -179,6 +197,20 @@ function fakeGithub(options = {}) {
     return typeof b === "string" ? { sha: b, tree: b } : b;
   };
   const invalid = (message) => json(422, { message });
+
+  // Is `head` the commit, or one of its ancestors? Only a commit that is can move a branch off `head` without force.
+  function descends(repoId, sha, head) {
+    const seen = new Set();
+    const todo = [sha];
+    while (todo.length) {
+      const cur = todo.pop();
+      if (cur === head) return true;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      todo.push(...(state.commits[`${repoId}:${cur}`]?.parents || []));
+    }
+    return false;
+  }
 
   function commitList(repoId, url) {
     const name = url.searchParams.get("sha");
@@ -215,10 +247,10 @@ function fakeGithub(options = {}) {
       if (b.base_tree !== undefined) {
         const base = state.trees[`${repoId}:${b.base_tree}`];
         if (!base) return invalid("base_tree does not exist");
-        for (const e of base.tree) entries.set(e.path, { mode: "100644", type: "blob", ...e });
+        for (const e of base.tree) if (e.type !== "tree") entries.set(e.path, { mode: "100644", type: "blob", ...e });
       }
       const known = new Set(Object.keys(state.blobs).filter((k) => k.startsWith(`${repoId}:`)).map((k) => k.slice(repoId.length + 1)));
-      for (const t of Object.values(state.trees)) for (const e of t.tree) known.add(e.sha);
+      for (const [k, t] of Object.entries(state.trees)) if (k.startsWith(`${repoId}:`)) for (const e of t.tree) known.add(e.sha);
       for (const e of b.tree) {
         if (!e || typeof e.path !== "string" || !e.path || e.path.startsWith("/") || e.path.endsWith("/")) return invalid("tree path is invalid");
         if (e.content !== undefined && "sha" in e) return invalid("use either sha or content, not both");
@@ -257,7 +289,7 @@ function fakeGithub(options = {}) {
       const c = state.commits[`${repoId}:${b.sha}`];
       if (!c) return invalid("sha is not a commit");
       if (state.protected?.[repoId]?.[name] !== undefined) return invalid(state.protected[repoId][name]);
-      if (!b.force && !c.parents.includes(head.sha)) return invalid("Update is not a fast forward");
+      if (!b.force && !descends(repoId, b.sha, head.sha)) return invalid("Update is not a fast forward");
       state.branches[repoId][name] = { sha: b.sha, tree: c.tree };
       return json(200, { ref: `refs/heads/${name}`, object: { sha: b.sha, type: "commit" } });
     }

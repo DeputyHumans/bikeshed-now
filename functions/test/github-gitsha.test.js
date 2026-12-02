@@ -40,3 +40,11 @@ test("isUtf8Text does not decode a view's neighbours", () => {
   const whole = Buffer.from([0xff, 0x61, 0x62, 0xff]);
   assert.equal(isUtf8Text(whole.subarray(1, 3)), true);
 });
+
+test("isUtf8Text: a byte order mark makes a file bytes, since a string would drop it and the SHA would never match", () => {
+  assert.equal(isUtf8Text(Uint8Array.from([0xef, 0xbb, 0xbf, 0x68, 0x69])), false);
+  assert.equal(isUtf8Text(Uint8Array.from([0xef, 0xbb, 0xbf])), false);
+  // The same characters elsewhere in the file are ordinary text.
+  assert.equal(isUtf8Text(Uint8Array.from([0x68, 0xef, 0xbb, 0xbf])), true);
+  assert.equal(isUtf8Text(Uint8Array.from([0xef, 0xbb])), false);
+});

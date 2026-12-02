@@ -16,11 +16,14 @@ export function gitBlobSha(bytes: Uint8Array): string {
 const strict = new TextDecoder("utf-8", { fatal: true });
 
 /**
- * Text, as sync means it: valid UTF-8 with no NUL byte. A NUL is what git
- * itself reads as binary, so a file with one goes up as a blob and is never
- * sent inline, even when it would decode.
+ * Text, as sync means it: valid UTF-8 with no NUL byte and no byte order mark.
+ * A NUL is what git itself reads as binary, so a file with one goes up as a
+ * blob and is never sent inline, even when it would decode. A BOM would be
+ * dropped on the way through a string, so the file's SHA could never match
+ * the head's and every pass would send it again; as bytes it stays exact.
  */
 export function isUtf8Text(bytes: Uint8Array): boolean {
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return false;
   if (bytes.indexOf(0) !== -1) return false;
   try {
     strict.decode(bytes);
