@@ -153,11 +153,17 @@ test("the local page stops by itself when no answer arrives in time, and says so
 
 test("a conversion that outlasts the timeout is never stored, because the run already said nothing was", async () => {
   const stored = [];
+  let convertCalled = false;
+  let converted;
+  const conversion = new Promise((resolve) => { converted = resolve; });
   let listening;
   const ready = new Promise((resolve) => { listening = resolve; });
   const done = register({
-    origin, name: "Bikeshed demo", timeoutMs: 50,
-    convertCode: () => new Promise((resolve) => setTimeout(() => resolve({ id: 7, client_id: "Iv1.example", slug: "example-app", pem: "k", webhook_secret: "w", client_secret: "c" }), 100)),
+    origin, name: "Bikeshed demo", timeoutMs: 200,
+    convertCode: () => new Promise((resolve) => {
+      convertCalled = true;
+      setTimeout(() => { resolve({ id: 7, client_id: "Iv1.example", slug: "example-app", pem: "k", webhook_secret: "w", client_secret: "c" }); converted(); }, 400);
+    }),
     store: (app) => { stored.push(app); },
     onListening: (url) => listening(Number(new URL(url).port)),
   });
@@ -167,7 +173,8 @@ test("a conversion that outlasts the timeout is never stored, because the run al
   const state = /\?state=([^"&]+)"/.exec(page.body)[1];
   const finishing = ask(port, `/done?state=${state}&code=c1`, self).catch(() => null);
   await assert.rejects(done, /nothing was stored/);
+  assert.ok(convertCalled, "the conversion was in flight when the timeout fired");
+  await conversion;
   await finishing;
-  await new Promise((resolve) => setTimeout(resolve, 150));
   assert.deepEqual(stored, [], "nothing was stored after the timeout");
 });
