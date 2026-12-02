@@ -704,7 +704,7 @@ functions/src/
   lib/{versions,latest,publish,draft,causal,storage,blobs,writeAuthority,review,fork,rename,suggestions,accept,apply,quote,threads}.ts
 
   lib/accountmove.ts
-  lib/{prolog,draftcontent}.ts
+  lib/{prolog,draftcontent,sizedcache}.ts
   lib/{credentials,instructions,agentsRule,conventions,templates,catalogue,recent-designs,platform,describe,brief}.ts
   lib/markdown/{reading,source,budget,worker,stored,render,frontmatter,serialize,splice,slug,theme}.ts
   lib/design/{load,types,vocabulary,fonts,fetches,rules,voice,effects,graphics,specimen,facets,compile,preview,preview-scenes,previews,sourcefile,bundle,apply,restyle}.ts
@@ -738,7 +738,8 @@ functions/src/
 - `lib/head.ts` — what a document's own `<head>` and first words say about it (§17 "Link previews"): an `indexOf`-driven scanner over the entry's first 256 KiB, linear on adversarial input, with no HTML parser (the only one in `functions/` is the DOM inside turndown, which builds a whole tree).
 - `lib/markdown/reading.ts` — the Markdown reading an agent gets of an HTML document, and the front matter that says it is one (§19 "Reading a document", ADR 0030): a linear strip of scripts, stylesheets, comments and `data:` values, then turndown with rules of its own that keep no HTML and escape nothing.
 - `lib/markdown/source.ts` — a Markdown document's own Markdown as `/d/<id>.md` answers it, the front matter on top, and `opensWithOwnFrontMatter`, which `update_document` refuses (§19 "Reading a document", ADR 0042). Apart from `reading.ts` because that file names every kept reading (ADR 0033).
-- `lib/draftcontent.ts` and `lib/prolog.ts` — what a draft save stores (§11): a Markdown page laid over its base version's source by `spliceMarkdown`, an HTML page's own prolog and tail put back around the editor's `<html>` element, and today's save when the base cannot be read.
+- `lib/draftcontent.ts` and `lib/prolog.ts` — what a draft save stores (§11): a Markdown page laid over its base version's source by `spliceMarkdown`, an HTML page's own prolog and tail put back around the editor's `<html>` element, and today's save when the base cannot be read, with one warning naming why for every save that did not keep its base.
+- `lib/sizedcache.ts` — what a draft save keeps of the base versions it has read (§11): a cache bounded by the characters it holds, the least recently used going first, and never an entry over its own limit.
 - `lib/markdown/budget.ts` — a reading made within a time and memory budget (§19 "Reading a document", ADR 0034): each attempt in a fresh worker with a deadline and a 512 MiB heap, on a ladder of 8M, 2M and 250K characters within 20, 12 and 8 s, every outcome a reading, and `oneAtATime`, which lets one conversion run per instance.
 - `lib/markdown/worker.ts` — the worker one reading is made in (ADR 0034): it strips the page, says how long it is and what was left out before parsing anything, then converts at the limit it was given.
 - `lib/markdown/stored.ts` — a version's reading, made once for its bytes and kept beside the version under `docs/{docId}/readings/{versionId}/` (§19 "Reading a document", ADR 0033): named by the version's `contentHash`, what names its bytes in Storage (its prefix, or the document's stored files), the entry, the origin, the key and a fingerprint of the rules, read only after the gate, written create-only and never at the cost of the request.

@@ -39,11 +39,17 @@ const MAX_BLOCK_PAIRS = 25_000_000;
 /** markdown-it's own line break, so a line here is a line its token maps count. */
 const LINE_BREAK = /\r\n?|\n/;
 
-export interface SpliceResult {
-  markdown: string;
-  /** False when the result is the whole-file save: the check refused the splice, or the base was too large to align. */
-  spliced: boolean;
-}
+/**
+ * Why a save is the whole-file save: a side over SPLICE_MAX_CHARS, a splice
+ * the check refused (or blocks the splice does not try to align), or too many
+ * differing blocks to align.
+ */
+export type SpliceFallback = "fallback-oversize" | "fallback-refused" | "fallback-block-pairs";
+
+export type SpliceResult =
+  | { markdown: string; spliced: true }
+  /** The whole-file save, and why. */
+  | { markdown: string; spliced: false; reason: SpliceFallback };
 
 /** One side of the comparison: its lines, and the top-level blocks among them. */
 interface Side {
@@ -272,10 +278,10 @@ export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
   const { prefix, body } = splitFrontMatter(base);
   const eol = lineEnding(prefix, body);
   const file = (text: string): string => withFrontMatter(prefix, text, eol);
-  const fallback: SpliceResult = { markdown: wholeFile(prefix, body, whole), spliced: false };
+  const fallback = (reason: SpliceFallback): SpliceResult => ({ markdown: wholeFile(prefix, body, whole), spliced: false, reason });
   // Either side over the limit: a splice costs several times the whole-file
   // save, and the edit, not only the base, can be large.
-  if (body.length > SPLICE_MAX_CHARS || whole.length > SPLICE_MAX_CHARS) return fallback;
+  if (body.length > SPLICE_MAX_CHARS || whole.length > SPLICE_MAX_CHARS) return fallback("fallback-oversize");
 
   // What a file means, read back as the product reads it. The title only fills
   // <title>, which the serializer drops; naming one spares a second parse.
@@ -285,13 +291,13 @@ export function spliceMarkdown(base: string, editedHtml: string): SpliceResult {
 
   const baseSide = sideOf(body);
   const editedSide = sideOf(whole);
-  if (!baseSide || !editedSide) return fallback;
+  if (!baseSide || !editedSide) return fallback("fallback-refused");
 
   const pairs = commonSubsequence(keysOf(baseSide), keysOf(editedSide));
-  if (!pairs) return fallback;
+  if (!pairs) return fallback("fallback-block-pairs");
   const out = assemble(baseSide, editedSide, pairs);
   const finalNewline = body === "" || /[\r\n]$/.test(body);
   const spliced = out.join(eol) + (finalNewline && out.length > 0 ? eol : "");
-  if (canon(spliced) !== target) return fallback;
+  if (canon(spliced) !== target) return fallback("fallback-refused");
   return { markdown: file(spliced), spliced: true };
 }

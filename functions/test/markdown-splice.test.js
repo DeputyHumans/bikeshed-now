@@ -169,6 +169,7 @@ test("a failed check or an oversize base falls back with the front matter kept",
   const big = "---\ntitle: x\n---\n" + "para\n\n".repeat(200_001);
   const r = spliceMarkdown(big, renderMarkdown("# changed\n").html);
   assert.equal(r.spliced, false);
+  assert.equal(r.reason, "fallback-oversize");
   assert.ok(r.markdown.startsWith("---\ntitle: x\n---\n"));
   assert.equal(r.markdown, "---\ntitle: x\n---\n# changed\n");
 
@@ -176,7 +177,7 @@ test("a failed check or an oversize base falls back with the front matter kept",
   const base = "---\ntitle: x\n---\n- item\n\nPara\n\n    code\n";
   const html = renderMarkdown(base).html.replace("<p>Para</p>\n", "");
   const refused = spliceMarkdown(base, html);
-  assert.deepEqual(refused, { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false });
+  assert.deepEqual(refused, { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false, reason: "fallback-refused" });
 });
 
 test("a fallback keeps a crlf file crlf", () => {
@@ -189,6 +190,7 @@ test("a fallback keeps a crlf file crlf", () => {
   assert.deepEqual(refused, {
     markdown: "---\r\ntitle: x\r\n---\r\n- item\r\n\r\n```\r\ncode\r\n```\r\n",
     spliced: false,
+    reason: "fallback-refused",
   });
   noLoneLf(refused.markdown);
   assert.equal(meaning(refused.markdown), meaning("---\ntitle: x\n---\n" + htmlToMarkdown(html)));
@@ -196,7 +198,7 @@ test("a fallback keeps a crlf file crlf", () => {
   // The base is over the limit.
   const big = "---\r\ntitle: x\r\n---\r\n" + "para\r\n\r\n".repeat(125_001);
   const oversize = spliceMarkdown(big, renderMarkdown("# changed\n\nText.\n").html);
-  assert.deepEqual(oversize, { markdown: "---\r\ntitle: x\r\n---\r\n# changed\r\n\r\nText.\r\n", spliced: false });
+  assert.deepEqual(oversize, { markdown: "---\r\ntitle: x\r\n---\r\n# changed\r\n\r\nText.\r\n", spliced: false, reason: "fallback-oversize" });
   noLoneLf(oversize.markdown);
 });
 
@@ -208,7 +210,7 @@ test("an edit over the limit falls back with the front matter kept", () => {
   const html = edit(renderMarkdown(base).html, "<p>Short.</p>", `<p>Short.</p>\n<p>${words}</p>`);
   const whole = htmlToMarkdown(html);
   assert.ok(whole.length > SPLICE_MAX_CHARS);
-  assert.deepEqual(spliceMarkdown(base, html), { markdown: "---\ntitle: x\n---\n" + whole, spliced: false });
+  assert.deepEqual(spliceMarkdown(base, html), { markdown: "---\ntitle: x\n---\n" + whole, spliced: false, reason: "fallback-oversize" });
 });
 
 test("a splice that would change the meaning is refused", () => {
@@ -220,7 +222,7 @@ test("a splice that would change the meaning is refused", () => {
   const whole = htmlToMarkdown(html);
   assert.equal(whole, "- item\n\n```\ncode\n```\n");
   const r = spliceMarkdown(base, html);
-  assert.deepEqual(r, { markdown: whole, spliced: false });
+  assert.deepEqual(r, { markdown: whole, spliced: false, reason: "fallback-refused" });
   assert.equal(meaning(r.markdown), meaning(whole));
 });
 
@@ -261,7 +263,7 @@ test("too many differing blocks to align falls back", () => {
   // Editing the first and the last block leaves every block between them to align.
   let html = edit(renderMarkdown(LONG).html, "<p>p0</p>", "<p>p0 edited</p>");
   html = edit(html, "<p>p5000</p>", "<p>p5000 edited</p>");
-  assert.deepEqual(spliceMarkdown(LONG, html), { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false });
+  assert.deepEqual(spliceMarkdown(LONG, html), { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false, reason: "fallback-block-pairs" });
 });
 
 test("deleting the last block keeps the definitions at the foot of the file", () => {

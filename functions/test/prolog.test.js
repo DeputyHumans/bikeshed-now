@@ -181,3 +181,36 @@ test("a trailing tail is found in linear time", { timeout: 5000 }, () => {
     else assert.equal(out, tail);
   }
 });
+
+/** A page's two ends as a save reads them when it is larger than both together. */
+const endsOf = (page, bytes) => ({ head: page.slice(0, bytes), tail: page.slice(-bytes), whole: false });
+
+test("a page read as its two ends keeps its prolog and tail as a whole read does", () => {
+  const filler = `<p>${"word ".repeat(40_000)}</p>\n`;
+  const page = PAGE.replace("<p>a</p>\n", `<p>a</p>\n${filler}`).replace("</html>\n", "</html>\n<!-- end -->\n");
+  const edited = post(page, reword);
+  const out = keepProlog(endsOf(page, 65_536), edited);
+  assert.equal(out, keepProlog(page, edited));
+  assert.ok(out.startsWith("<!doctype html>\n<!-- SPDX-License-Identifier: CC-BY-4.0 -->\n<html"));
+  assert.ok(out.endsWith("</html>\n<!-- end -->\n"));
+  assert.equal(dom(out).html, dom(edited).html);
+});
+
+test("a prolog that does not end within the head leaves the edit alone", () => {
+  const page = `<!-- ${"licence text ".repeat(10_000)}-->\n<html><body><p>a</p></body></html>\n`;
+  const edited = post(page, reword);
+  assert.notEqual(keepProlog(page, edited), edited, "read whole, the prolog is kept");
+  assert.equal(keepProlog(endsOf(page, 65_536), edited), edited);
+});
+
+test("a real </html> that is not within the tail leaves the edit alone", () => {
+  const page = `<html><body><p>a</p></body></html>\n<!-- ${"notes ".repeat(20_000)}-->\n`;
+  const edited = post(page, reword);
+  assert.notEqual(keepProlog(page, edited), edited, "read whole, the tail is kept");
+  // The tail's window starts inside the comment, so no close in it is clean.
+  assert.equal(keepProlog(endsOf(page, 65_536), edited), edited);
+  // Where a whole read falls back to the trailing whitespace, two ends do not guess.
+  const scripted = `<html><body><p>a</p></body></html>\n<script>x = '</html>'</script>\n`;
+  const ends = { head: scripted, tail: scripted.slice(10), whole: false };
+  assert.equal(keepProlog(ends, post(scripted, reword)), post(scripted, reword));
+});

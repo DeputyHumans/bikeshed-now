@@ -143,16 +143,32 @@ function withTail(core: string, tail: string): string {
   return core + comments;
 }
 
-export function keepProlog(base: string, edited: string): string {
+/** A page's two ends: its first and last bytes as text, or, when `whole`, the whole page as both. */
+export interface PageEnds {
+  head: string;
+  tail: string;
+  whole: boolean;
+}
+
+/**
+ * The edit with the base's prolog and tail around its `<html>` element. The
+ * base may be the page, or only its two ends (readVersionEnds): then the
+ * prolog must lie within the head and the real `</html>` within the tail, and
+ * the edit is returned as it came when either does not.
+ */
+export function keepProlog(base: string | PageEnds, edited: string): string {
   try {
-    const prolog = PROLOG.exec(base)?.[0] ?? "";
-    if (!/^<html(?=[\s>/])/i.test(base.slice(prolog.length))) return edited;
+    const { head, tail, whole } = typeof base === "string" ? { head: base, tail: base, whole: true } : base;
+    const prolog = PROLOG.exec(head)?.[0] ?? "";
+    if (!/^<html(?=[\s>/])/i.test(head.slice(prolog.length))) return edited;
+    const after = afterClose(tail) ?? (whole ? trailingSpace(tail) : null);
+    if (after === null) return edited;
     const start = edited.search(HTML_START);
     if (start < 0) return edited;
     const editedCloses = closes(edited);
     const close = editedCloses.length > 0 ? editedCloses[editedCloses.length - 1]! : -1;
     const end = close < start ? edited.length : close + CLOSE.length;
-    return prolog + withTail(edited.slice(start, end), afterClose(base) ?? trailingSpace(base));
+    return prolog + withTail(edited.slice(start, end), after);
   } catch {
     return edited;
   }

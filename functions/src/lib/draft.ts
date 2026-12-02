@@ -7,7 +7,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { causalOrder, readStoredCausalStamp, storedCausalStamp, type CausalStamp } from "./causal";
 import { clearEditLog, syncPresenceAccess } from "./presence";
 import { FieldValue } from "firebase-admin/firestore";
-import { isStoredLayout, newBundlePrefix, versionObjectKey, versionStoragePrefix, type StoredVersionFields } from "./storage";
+import { isStoredLayout, newBundlePrefix, storedFiles, versionObjectKey, versionStoragePrefix, type StoredVersionFields } from "./storage";
+import { SizedCache } from "./sizedcache";
+import type { PageEnds } from "./prolog";
 import { DESIGN_STYLESHEET, designHref } from "./markdown/theme";
 import { describePage } from "./describe";
 import { HEAD_SCAN_BYTES } from "./head";
@@ -395,25 +397,84 @@ export async function writeDraft(args: {
   return { ...draft, draftRevision: draftRevision({ currentVersion: baseVersion, draft }), liveEpoch: savedEpoch };
 }
 
-const VERSION_TEXT_CACHE_MAX = 32;
-const versionTexts = new Map<string, string | null>();
+/** At most this many characters of base text are kept, summed over a function instance. */
+export const VERSION_TEXT_CACHE_CHARS = 8_000_000;
+/** A text longer than this is read for its save and not kept. */
+export const VERSION_TEXT_MAX_CHARS = 1_000_000;
+const versionTexts = new SizedCache<string | PageEnds>(VERSION_TEXT_CACHE_CHARS, VERSION_TEXT_MAX_CHARS);
+
+/** For tests: forget every base text read so far. */
+export function clearVersionTexts(): void {
+  versionTexts.clear();
+}
+
+const isNotFound = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 404;
 
 /**
- * One file of a stored version, as text, or null when it has none. A version
- * is immutable, so what was read once is never stale: kept, at most 32, the
- * oldest to go.
+ * One file of a stored version, as text, or null when it has none: the record
+ * names no such file, or Storage has no such object. Any other failure to read
+ * it is thrown, so a save can tell a base that is gone from one it could not
+ * read. A version is immutable, so what was read once is never stale: kept,
+ * within VERSION_TEXT_CACHE_CHARS, the least recently used to go first.
  */
 export async function readVersionText(docId: DocId, version: VersionMeta, rel: string): Promise<string | null> {
   const key = versionKey(docId, version, rel);
   if (key === null) return null;
   const cacheKey = `${docId}@${version.versionId}/${rel}`;
-  if (versionTexts.has(cacheKey)) return versionTexts.get(cacheKey) ?? null;
-  const text = await readFirst([key]);
-  if (text !== null) {
-    versionTexts.set(cacheKey, text);
-    if (versionTexts.size > VERSION_TEXT_CACHE_MAX) versionTexts.delete(versionTexts.keys().next().value as string);
+  const hit = versionTexts.get(cacheKey);
+  if (typeof hit === "string") return hit;
+  let bytes: Buffer;
+  try {
+    [bytes] = await bucket().file(key).download();
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
   }
+  const text = bytes.toString("utf8");
+  versionTexts.set(cacheKey, text, text.length);
   return text;
+}
+
+/** How much of each end of an HTML page a save reads: its prolog and its tail are in these. */
+export const PAGE_END_BYTES = 65_536;
+
+/**
+ * The two ends of a stored version's HTML page, for what keepProlog puts back:
+ * its first and last PAGE_END_BYTES, or the whole page when it is no longer
+ * than both together. An entry may be 25 MB, and a save needs only the lines
+ * around <html>. Null and thrown as readVersionText's are; kept beside them.
+ */
+export async function readVersionEnds(docId: DocId, version: VersionMeta, rel: string): Promise<PageEnds | null> {
+  const key = versionKey(docId, version, rel);
+  if (key === null) return null;
+  const cacheKey = `${docId}@${version.versionId}/${rel}#ends`;
+  const hit = versionTexts.get(cacheKey);
+  if (hit !== undefined && typeof hit !== "string") return hit;
+  const file = bucket().file(key);
+  let ends: PageEnds;
+  try {
+    // A stored version's record says how large each file is; an older one is asked.
+    const listed = version.record && isStoredLayout(version.record)
+      ? storedFiles(docId, version.record).find((f) => f.rel === rel)?.size
+      : undefined;
+    const size = listed ?? Number((await file.getMetadata())[0].size);
+    if (!Number.isSafeInteger(size) || size <= 2 * PAGE_END_BYTES) {
+      const [bytes] = await file.download();
+      const text = bytes.toString("utf8");
+      ends = { head: text, tail: text, whole: true };
+    } else {
+      const [[head], [tail]] = await Promise.all([
+        file.download({ start: 0, end: PAGE_END_BYTES - 1, validation: false }),
+        file.download({ start: size - PAGE_END_BYTES, end: size - 1, validation: false }),
+      ]);
+      ends = { head: head.toString("utf8"), tail: tail.toString("utf8"), whole: false };
+    }
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+  versionTexts.set(cacheKey, ends, ends.whole ? ends.head.length : ends.head.length + ends.tail.length);
+  return ends;
 }
 
 /** The first of these objects that exists, as text, or null. */

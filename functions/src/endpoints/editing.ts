@@ -14,6 +14,7 @@ import {
   draftRevision,
   loadVersionMeta,
   markdownDesign,
+  readVersionEnds,
   readVersionText,
   versionKey,
   writeDraft,
@@ -143,6 +144,7 @@ export const saveDraft = onRequest(PLAIN, async (req, res) => {
     title: data.title,
     ...markdownDesign(docId, version),
     read: (rel) => readVersionText(docId, version, rel),
+    readEnds: (rel) => readVersionEnds(docId, version, rel),
   });
   let draft;
   try {
