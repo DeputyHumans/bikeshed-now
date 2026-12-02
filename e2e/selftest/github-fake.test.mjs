@@ -111,6 +111,9 @@ test("writeFunctionsEnv with github: the six values, a second superadmin, and th
   assert.equal(statSync(join(tree, "functions", ".secret.local")).mode & 0o777, 0o600);
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_API_BASE: "https://api.github.com" } } }), /127\.0\.0\.1/, "never a base off the stack");
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_WEB_BASE: "http://127.0.0.1:5050" } } }), /outside the e2e range|deny list/, "never a default port");
+  assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_API_BASE: `http://127.0.0.1:${ports.hosting}` } } }), new RegExp(`fake GitHub's port ${ports.githubFake}, got ${ports.hosting}`), "another stack port is not the fake's");
+  assert.throws(() => writeFunctionsEnv(tree, PORTS, { github: APP }), /outside the e2e range/, "a block with no githubFake role has no fake to point at");
+  assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, BIKESHED_GITHUB_SYNC: "everyone" } } }), /BIKESHED_GITHUB_SYNC on a stack is superadmins, got "everyone"/, "never a wider flag");
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, env: { ...APP.env, EXTRA: "x" } } }), /exactly/);
   assert.throws(() => writeFunctionsEnv(tree, ports, { github: { ...APP, secrets: { ...APP.secrets, GITHUB_CLIENT_SECRET: " " } } }), /holds a value/, "a blank secret is not written: it would read as not configured");
 });

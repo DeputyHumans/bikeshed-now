@@ -224,16 +224,23 @@ export function secretLine(key, value) {
 const GITHUB_ENV_KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_GITHUB_APP_ID", "BIKESHED_GITHUB_CLIENT_ID", "BIKESHED_GITHUB_APP_SLUG", "BIKESHED_GITHUB_API_BASE", "BIKESHED_GITHUB_WEB_BASE"];
 const GITHUB_SECRET_KEYS = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"];
 
-/** Check `github` ({env, secrets}) as writeFunctionsEnv writes it: every key, both bases at a stack port, every secret set. */
-function githubLines(github) {
+/**
+ * Check `github` ({env, secrets}) as writeFunctionsEnv writes it: every key,
+ * the flag `superadmins`, both bases at the fake's own port `fakePort` (the
+ * block role `githubFake`), every secret set.
+ */
+function githubLines(github, fakePort) {
   const env = github?.env ?? {};
   const secrets = github?.secrets ?? {};
+  assertStackPort(fakePort);
   if (JSON.stringify(Object.keys(env).sort()) !== JSON.stringify([...GITHUB_ENV_KEYS].sort())) throw new Error(`github env must be exactly ${GITHUB_ENV_KEYS.join(", ")}`);
   if (JSON.stringify(Object.keys(secrets).sort()) !== JSON.stringify([...GITHUB_SECRET_KEYS].sort())) throw new Error(`github secrets must be exactly ${GITHUB_SECRET_KEYS.join(", ")}`);
+  if (env.BIKESHED_GITHUB_SYNC !== "superadmins") throw new Error(`BIKESHED_GITHUB_SYNC on a stack is superadmins, got ${JSON.stringify(env.BIKESHED_GITHUB_SYNC)}`);
   for (const k of ["BIKESHED_GITHUB_API_BASE", "BIKESHED_GITHUB_WEB_BASE"]) {
     const m = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(String(env[k]));
     if (!m) throw new Error(`${k} must be http://127.0.0.1:<port>, got ${JSON.stringify(env[k])}`);
     assertStackPort(Number(m[1]));
+    if (Number(m[1]) !== fakePort) throw new Error(`${k} must be the fake GitHub's port ${fakePort}, got ${m[1]}`);
   }
   return {
     env: GITHUB_ENV_KEYS.map((k) => envLine(k, String(env[k]))).join(""),
@@ -256,7 +263,8 @@ function githubLines(github) {
  * closed.
  *
  * `github` (a `--github-fake` stack only: lib/github-fake.mjs
- * githubFakeConfig's {env, secrets}) adds the six BIKESHED_GITHUB_* values to
+ * githubFakeConfig's {env, secrets}, both bases at `ports.githubFake` and the
+ * flag `superadmins`, or a throw) adds the six BIKESHED_GITHUB_* values to
  * .env.local, a second superadmin (E2E_SECOND_SUPERADMIN) to
  * BIKESHED_SUPERADMINS, and the App's three secrets to .secret.local, each
  * double-quoted with its newlines escaped, which firebase-tools' parser undoes.
@@ -276,7 +284,7 @@ export function writeFunctionsEnv(treeDir, ports, { mailFrom = MAIL_FROM, apiKey
     // The one account that may trust a document for everyone (ADR 0021); with
     // the fake GitHub, a second, so two accounts may both use sync (A43).
     envLine("BIKESHED_SUPERADMINS", github ? `${E2E_SUPERADMIN},${E2E_SECOND_SUPERADMIN}` : E2E_SUPERADMIN);
-  const gh = github ? githubLines(github) : null;
+  const gh = github ? githubLines(github, ports.githubFake) : null;
   let gate = null;
   if (gateUrl != null) {
     const m = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(String(gateUrl));

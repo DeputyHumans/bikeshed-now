@@ -29,9 +29,13 @@
  * the removal, because removing the last mapping deletes the connection, and
  * a push to a branch with no connection makes no kick by design.
  *
- * Negative control: e2e/patches/controls-a43-finish-any-account makes
- * `finish` take any account's ID token for a live, unclaimed flow; A43.3 then
- * fails on its first oracle, B's finish answered 200.
+ * Negative controls (e2e/patches/controls-a43-*, each on a --github-fake
+ * stack): `finish-any-account` makes `finish` take any account's ID token for
+ * a live, unclaimed flow, and A43.3 fails on its first oracle, B's finish
+ * answered 200; `kick-redelivered` keys each webhook kick by its delivery and
+ * a random suffix, and A43.1 fails on "still exactly one webhook kick";
+ * `flag-leak` lets every signed-in account through githubAllowed while the
+ * flag is not off, and A43.2 fails on being told sync is on.
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -274,7 +278,8 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     ops.stop();
     const cleared = await eventually(async () => {
       const [d, f, c, claims] = await Promise.all([readDoc(target, `docs/${doc.docId}`), readDoc(target, `folders/${F.folderId}`), readDoc(target, `githubConnections/${conn}`), queryCollection(target, "githubPaths", [["conn", "==", conn]])]);
-      return d?.sync === undefined && f?.sync === undefined && c === null && claims.length === 0 ? { doc: d?.sync ?? null, folder: f?.sync ?? null } : false;
+      // Both still there: Disconnect deletes nothing on either side, it only takes the markers away.
+      return d !== null && f !== null && d.sync === undefined && f.sync === undefined && c === null && claims.length === 0 ? { doc: d.sync ?? null, folder: f.sync ?? null } : false;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "the reconciler clears both markers, the claim and the connection" });
     assert.deepEqual(cleared, { doc: null, folder: null });
 
@@ -285,9 +290,12 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     const tokens = stats.requests.filter((r) => r.as === "app" && r.status === 201);
     assert.ok(tokens.length >= 1, "the App asked for an installation token");
     for (const r of tokens) assert.deepEqual([r.repositoryIds, r.permissions], [[handbook.id], PERMISSIONS], "one repository, the four permissions");
-    const api = stats.requests.filter((r) => r.as === "user" || r.as === "installation" || r.as === "app");
-    assert.deepEqual([...new Set(api.map((r) => r.ua))], ["bikeshed"], "every request to GitHub's API says User-Agent: bikeshed");
-    assert.ok(api.some((r) => r.path === `/repos/acme/handbook/git/trees/${def.installations[0].repositories[0].branches.main.tree}?recursive=1`), "the branch's whole tree was read once, recursively");
+    // Every request the functions made: the API as the person and as the App, and the code exchange (the browser's own sign-in is Chrome's).
+    const api = stats.requests.filter((r) => r.as === "user" || r.as === "installation" || r.as === "app" || (r.as === "web" && r.method === "POST"));
+    assert.ok(api.some((r) => r.as === "web" && r.path === "/login/oauth/access_token"), "the code exchange is among them");
+    assert.deepEqual([...new Set(api.map((r) => r.ua))], ["bikeshed"], "every request the functions sent GitHub says User-Agent: bikeshed");
+    const trees = api.filter((r) => r.path === `/repos/acme/handbook/git/trees/${def.installations[0].repositories[0].branches.main.tree}?recursive=1`);
+    assert.equal(trees.length, 1, "the one connect read the branch's whole tree once, recursively");
     const reached = readEgress(target, { since: egress }).filter((r) => /github/i.test(String(r.host ?? "")));
     assert.deepEqual(reached, [], "nothing tried to reach a real GitHub host");
   } finally {
