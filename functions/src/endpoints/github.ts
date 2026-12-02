@@ -63,24 +63,25 @@ async function webhook(req: Request, res: Response): Promise<void> {
   }
   const repoId = payload?.repository?.id;
   const installationId = payload?.installation?.id;
-  const conns: string[] = [];
+  const conns: { id: string; repoId: unknown }[] = [];
   if (event === "push") {
     const ref = typeof payload.ref === "string" ? payload.ref : "";
     const branch = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
     if (branch !== "" && (typeof repoId === "number" || typeof repoId === "string")) {
       const id = connectionId(repoId, branch);
-      if ((await db().collection("githubConnections").doc(id).get()).exists) conns.push(id);
+      const one = await db().collection("githubConnections").doc(id).get();
+      if (one.exists) conns.push({ id, repoId: one.data()?.repoId ?? repoId });
     }
   } else {
     const [field, value] = event === "repository" ? (["repoId", repoId] as const) : (["installationId", installationId] as const);
     if (typeof value === "number" || typeof value === "string") {
       const found = await db().collection("githubConnections").where(field, "==", value).get();
-      conns.push(...found.docs.map((d) => d.id));
+      conns.push(...found.docs.map((d) => ({ id: d.id, repoId: d.data().repoId })));
     }
   }
   const at = Timestamp.now();
-  for (const conn of conns) {
-    await kick(db(), delivery, { conn, source: "webhook", ref: String(repoId ?? ""), type: event, at });
+  for (const c of conns) {
+    await kick(db(), delivery, { conn: c.id, source: "webhook", ref: String(c.repoId ?? ""), type: event, at });
   }
   res.status(202).end();
 }

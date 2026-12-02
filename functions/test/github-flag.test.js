@@ -32,7 +32,7 @@ afterEach(() => {
 const flag = (v) => { if (v === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = v; };
 const call = (method, who) =>
   withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
-    invoke(http.github, { method, headers: who ? { cookie: `__session=${who}` } : {} }));
+    invoke(http.github, { method, path: "/github", headers: who ? { cookie: `__session=${who}` } : {} }));
 
 test("the flag is trimmed and lower-cased, and anything unknown is off", () => {
   const read = (v) => { flag(v); return config.githubSync(); };
@@ -90,6 +90,13 @@ test("a caller the flag allows is told sync is available only once the App's thr
   assert.deepEqual((await call("GET", "admin")).body, { available: true });
   // Only a caller the flag allows learns it: anyone else reads false either way.
   assert.equal(githubAllowed("member@example.com"), false);
+});
+
+test("the bare root path answers as /github does", async () => {
+  flag("superadmins");
+  const r = await withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
+    invoke(http.github, { method: "GET", path: "/", headers: { cookie: "__session=admin" } }));
+  assert.deepEqual(r.body, { available: true });
 });
 
 test("GET /github under superadmins: only a superadmin may", async () => {

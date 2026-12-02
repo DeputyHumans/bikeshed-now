@@ -76,9 +76,10 @@ test("installation, installation_repositories and repository events kick every m
   const w = world();
   assert.equal((await w.send("installation", { action: "deleted", installation: { id: 7 } }, { delivery: "i1" })).status, 202);
   assert.deepEqual(w.kicks().map(([, k]) => k.conn).sort(), [CONN, connectionId(101, "dev")].sort());
-  assert.ok(w.kicks().every(([, k]) => k.type === "installation" && k.source === "webhook"));
+  assert.ok(w.kicks().every(([, k]) => k.type === "installation" && k.source === "webhook" && k.ref === "101"));
   await w.send("installation_repositories", { action: "removed", installation: { id: 8 } }, { delivery: "i2" });
   assert.equal(w.kicks().length, 3);
+  assert.equal(w.kicks().filter(([, k]) => k.type === "installation_repositories" && k.ref === "202").length, 1);
   await w.send("repository", { action: "renamed", repository: { id: 101 } }, { delivery: "r1" });
   assert.equal(w.kicks().length, 5);
   assert.equal(w.kicks().filter(([, k]) => k.type === "repository" && k.ref === "101").length, 2);
@@ -117,7 +118,7 @@ test("a bad or missing signature is 401 and writes no kick", async () => {
 test("a body over 2 MB is refused before it is hashed", async () => {
   const w = world();
   const raw = Buffer.alloc(2 * 1024 * 1024 + 1, 0x20);
-  assert.equal((await w.send("push", {}, { raw })).status, 413);
+  assert.equal((await w.send("push", {}, { raw, headers: { "x-hub-signature-256": "sha256=00" } })).status, 413);
   assert.equal(w.kicks().length, 0);
 });
 
