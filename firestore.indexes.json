@@ -73,5 +73,8 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "githubKicks", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "githubLinks", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
 }

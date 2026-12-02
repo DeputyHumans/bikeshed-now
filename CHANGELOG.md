@@ -30,6 +30,7 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 ### Deploying
 
 - **`saveDraft` now runs with 1 GiB of memory**, up from the 256 MiB default, so a Markdown save near a million characters can splice. It is not kept warm, so the memory is paid per request. After the deploy, check its log for memory-limit kills while someone edits a large Markdown document.
+- **The rules and indexes carry GitHub sync's groundwork.** The rules refuse every client `githubConnections` (with its mappings and items), `githubPaths`, `githubKicks` and `githubLinks`. The `firestore:indexes` step turns on TTL deletion on `expireAt` in `githubKicks` and `githubLinks`, keeps that field out of every index, and builds a `folders` index on `ancestors` and `sync.isRoot`. Nothing holds any of these yet, so nothing is deleted and the index builds empty.
 
 ## 0.49.0 — 2026-12-01
 

@@ -1144,6 +1144,56 @@ describe("firestore rules", () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "bindings/public-doc")));
   });
 
+  // GitHub sync's own records (SPEC §27): which repository and paths a folder
+  // syncs with, who mapped it, the state of each item, the claims that keep
+  // mappings apart and the short-lived kicks and connect states. Only the
+  // server reads or writes any of them; the catch-all refuses them too, and
+  // each block says why.
+  for (const [what, path] of [
+    ["a GitHub connection", "githubConnections/123~main"],
+    ["a connection's mapping", "githubConnections/123~main/mappings/f1"],
+    ["a connection's record of a synced item", "githubConnections/123~main/items/d~public-doc"],
+    ["a claim on a repository path", "githubPaths/123~main~docs"],
+    ["a kick waiting for the reconciler", "githubKicks/e1~123~main"],
+    ["a connect flow's state", "githubLinks/state-1"],
+  ]) {
+    it(`no client reads, lists or writes ${what}, not even the owner of the folder it names`, async () => {
+      const list = path.split("/").slice(0, -1).join("/");
+      await seed(env, (db) => setDoc(doc(db, path), { folderId: "f1", ownerUid: OWNER.uid, uid: OWNER.uid, members: [OWNER.email, VIEWER.email], expireAt: new Date(Date.now() + 86_400_000) }));
+      for (const who of [OWNER, VIEWER, STRANGER, GRANTED]) {
+        const db = verified(env, who).firestore();
+        await assertFails(getDoc(doc(db, path)));
+        await assertFails(getDocs(collection(db, list)));
+        await assertFails(getDocs(query(collection(db, list), where("ownerUid", "==", who.uid))));
+        await assertFails(setDoc(doc(db, path), { folderId: "elsewhere" }));
+        await assertFails(setDoc(doc(db, `${list}/a-new-one`), { folderId: "f1", ownerUid: who.uid }));
+        await assertFails(deleteDoc(doc(db, path)));
+      }
+      await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+    });
+  }
+
+  it("a member reads that a folder or a document syncs with GitHub, and no client can write the marker", async () => {
+    // Filing is sharing (SPEC §13): whoever can read a synced item is told that
+    // it syncs. Only the server writes `sync`, so nobody can forge it (SPEC §27).
+    const marker = { root: "synced", conn: "123~main", isRoot: true };
+    await seed(env, async (db) => {
+      await setDoc(doc(db, "folders/synced"), { folderId: "synced", ownerUid: OWNER.uid, ownerEmail: OWNER.email, members: [OWNER.email, VIEWER.email], editorMembers: [OWNER.email], sync: marker });
+      await setDoc(doc(db, "docs/synced-doc"), { docId: "synced-doc", ownerUid: OWNER.uid, ownerEmail: OWNER.email, members: [OWNER.email, VIEWER.email], editorMembers: [OWNER.email], folderId: "synced", sync: { root: "synced", conn: "123~main" } });
+    });
+    const viewer = verified(env, VIEWER).firestore();
+    assert.deepEqual((await assertSucceeds(getDoc(doc(viewer, "folders/synced")))).data().sync, marker);
+    assert.deepEqual((await assertSucceeds(getDoc(doc(viewer, "docs/synced-doc")))).data().sync, { root: "synced", conn: "123~main" });
+    for (const who of [OWNER, VIEWER, STRANGER]) {
+      const db = verified(env, who).firestore();
+      await assertFails(updateDoc(doc(db, "folders/synced"), { sync: deleteField() }));
+      await assertFails(updateDoc(doc(db, "folders/f1"), { sync: { root: "f1", conn: "123~main", isRoot: true } }));
+      await assertFails(updateDoc(doc(db, "docs/synced-doc"), { "sync.root": "elsewhere" }));
+      await assertFails(updateDoc(doc(db, "docs/private-doc"), { sync: { root: "synced", conn: "123~main" } }));
+    }
+    await assertFails(getDoc(doc(verified(env, STRANGER).firestore(), "folders/synced")));
+  });
+
   for (const operation of ["annotation create", "comment create"]) {
     it(`a template's copy not published yet takes no ${operation}, even its owner's, until its first publish`, async () => {
       // Its version 0 goes when it is published, and feedback on it with it (SPEC §26).
