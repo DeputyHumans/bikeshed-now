@@ -296,10 +296,10 @@ function main() {
   /**
    * The GitHub App's three secrets, for the same reason as the email one.
    *
-   * No function binds them yet, but every functions deploy checks each secret
-   * the code declares with `defineSecret`, bound or not, and a deploy without
-   * a terminal fails on one that does not exist; only the emulator skips the
-   * check. So they must exist before the first deploy that declares them, and
+   * `github` binds all three and `githubReconcile` the private key, and every
+   * functions deploy checks each secret the code declares with `defineSecret`,
+   * bound or not; a deploy without a terminal fails on one that does not
+   * exist, and only the emulator skips the check. So they must exist before the first deploy that declares them, and
    * this runs before step 7's deploy. Each holds a single space until
    * `github-app.mjs` registers the App and writes the real values as new
    * versions; the sync flag, not the secret, decides whether any of it is used.

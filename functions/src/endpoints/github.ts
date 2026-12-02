@@ -27,12 +27,12 @@ const header = (req: Request, name: string): string | undefined => {
 };
 
 /**
- * One signed delivery. Answers 404 while sync is not configured, before the
- * body is read; 401 for a signature that does not match the raw bytes; 200 for
- * `ping`; and 202 for the rest. A `push` to a connected branch, and an
- * installation or repository change, each leave one kick per connection,
- * keyed by the delivery GUID so a redelivery adds none. Nothing of the payload
- * is stored or logged.
+ * One signed delivery. Answers 404 while sync is not configured, before
+ * anything else is looked at; 401 for a signature that does not match the
+ * raw bytes; 200 for `ping`; and 202 for the rest. A `push` to a connected
+ * branch, and an installation or repository change, each leave one kick per
+ * connection, keyed by the delivery GUID so a redelivery adds none. Nothing
+ * of the payload is stored or logged.
  */
 async function webhook(req: Request, res: Response): Promise<void> {
   if (rejectMethod(req, res, ["POST"])) return;

@@ -159,11 +159,12 @@ export function githubSync(): "off" | "superadmins" | "everyone" {
 }
 
 /*
- * The GitHub App's three secrets. Declared here and bound to no function yet,
- * yet every functions deploy checks that each one exists and has a version,
- * as for any declared secret; only the emulator skips the check. `setup.mjs`
- * creates each holding a single space, so never delete one while it is
- * declared here.
+ * The GitHub App's three secrets. `github` binds all three and
+ * `githubReconcile` the private key alone (endpoints/runtime.ts,
+ * endpoints/triggers.ts). Every functions deploy checks that each one exists
+ * and has a version, bound or not, as for any declared secret; only the
+ * emulator skips the check. `setup.mjs` creates each holding a single space,
+ * which reads as no value, so never delete one while it is declared here.
  */
 /** The GitHub App's private key, for signing the app's own token. */
 export const GITHUB_APP_PRIVATE_KEY = defineSecret("GITHUB_APP_PRIVATE_KEY");

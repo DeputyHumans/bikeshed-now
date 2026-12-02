@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Whether GitHub sync is on for one caller, from the deployment's flag and its registered App (SPEC §27).
+// Whether GitHub sync is on for one caller, and whether this deployment is configured for it: the flag, the registered App and its secrets (SPEC §27).
 
 import {
   GITHUB_APP_PRIVATE_KEY,
