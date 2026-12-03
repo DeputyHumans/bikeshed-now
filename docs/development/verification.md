@@ -319,7 +319,7 @@ Nothing here may reach the real GitHub, so this has three parts. The first needs
 curl -s -H "authorization: Bearer $TOKEN" http://127.0.0.1:5050/github
 ```
 
-1. The superadmin's token answers `{"available":true}`, and any other account's, and a request with no credential, `{"available":false}`. Every answer carries `Cache-Control: private, no-store`.
+1. The superadmin's token answers `{"available":true}`, and any other account's, and a request with no credential, `{"available":false}`, each with `"web":"https://github.com"` beside it, GitHub's address, whoever asks. Every answer carries `Cache-Control: private, no-store`.
 2. Set `everyone` and restart: the second account now gets `true`, and still the unauthenticated request does not. Set `off`, or misspell the value, and nobody does.
 3. `POST` with either token, from `curl`, answers 403 `{"error":"This request has to come from Bikeshed's own page."}`, because `curl` sends neither `Sec-Fetch-Site` nor `Origin`. Add `-H 'sec-fetch-site: same-origin'`, as a browser does on Bikeshed's own page, and it answers 401 `{"error":"Sign in to continue."}`: an op takes only the account's ID token, as the consent page's decisions do, never a personal access token or the session cookie.
 4. Set `superadmins` again, take any one of the three App values out, or empty one of the secrets, and restart: the superadmin's token now answers `{"available":false}` too, because the deployment cannot connect.
@@ -360,6 +360,26 @@ Its one case, **A44.1**, drives one folder as the stack's superadmin through the
 7. The branch refuses updates and a new version goes up: the connection pauses `protected`, the head stays, and the folder's **GitHub…** dialog says so. The branch takes updates again, Sync now, and the pause clears and the commit lands.
 
 Every request the functions made said `User-Agent: bikeshed`, and none tried to reach the real GitHub. Three negative controls plant the bugs those oracles exist for, each on a `--github-fake` stack (`e2e/patches/controls-a44-*`): a plan that ignores what GitHub holds at a recorded path fails step 6, a layout that names a document by its address fails step 3, and an `AGENTS.md` never read for a credential fails step 2.
+
+**What people see, against the same fake.** `a45-github-surfaces` reads every screen a synced folder shows, as its owner and as a second account that reads it, on a stack built the same way, beside `a44` and `a43`:
+
+```bash
+npm run test:e2e -- stack up --tree HEAD --github-fake
+npm run test:e2e -- run --attach <runId> --suite functional --spec a45 --spec a44 --spec a43
+```
+
+Its one case, **A45.1**, waits as A44.1 does before each read of a record:
+
+1. A folder kept in a folder of its own holds three Markdown documents, one of them with an `AGENTS.md` holding a token-shaped string made at run time and planted through the Admin SDK, and a subfolder holding a fourth. It is shared with the second account as a viewer, and connected to a private repository on the fake. The first pass sends three, and refuses the fourth `credential`.
+2. GitHub changes one document's file through the fake's control port, and Bikeshed publishes a new version of it, so it is held `changed-on-github`. The records hold what the screens read: two documents synced at `v1`, the held one at `v1` naming its file, the refused one naming its `AGENTS.md` and holding no version, and the root `private`, with 2 needing attention. In the folder's parent, the root's card says GitHub, then "2 need attention". Inside the folder, the synced card and the subfolder wear no chip, the held one Waiting and the refused one Refused, each with its fact. In Recent, the synced document says GitHub.
+3. The owner opens the held document: Waiting in the toolbar, and a banner that gives the fact, then the fix, then Open on GitHub ↗, which goes to the file at the fake's address, the one `GET /github` gave.
+4. The reader opens it: the chip and its fact, and no banner.
+5. A new version of the synced document goes up while the reader has it open: the chip reads GitHub, then Syncing, then GitHub again, drawn only after the fake had the commit holding that version.
+6. Share on the synced document has the GitHub row: the repository, and who reads it there, in the private words.
+7. Move, with a folder outside the tree chosen, says the document leaves GitHub and its history stays there; Cancel moves nothing.
+8. The subfolder goes to the Trash from its card. Its document leaves GitHub, and its `sync` holds only `root` and `conn` (M-7). The Trash says, on the subfolder's row and on its document's, that each left GitHub with it.
+
+Four negative controls plant the bugs those checks exist for, each on a `--github-fake` stack (`e2e/patches/controls-a45-*`): chips that ignore a quiet list fail step 2, a banner for every reader fails step 4, a chip that says GitHub whatever version GitHub holds fails step 5, and a server that again writes only the documents its walk listed fails step 8. What a45 does not read: the chips at a phone's width, where the label is hidden and only the accessible name says it, the banner in WebKit, the Share row in dark mode, and the Paused, Connecting and Disconnecting chips.
 
 What the fake cannot show: GitHub's own pages and their wording, the App's registered addresses, a real delivery and its retries, and that Hosting forwards only `__session` to a function, which is why no cookie carries the flow. Nor can it show what only GitHub decides about a commit: the Verified badge, the routes by repository id, a branch protection's own answer, the time a large write takes, its rate limits and how long a large first export runs. Each is checked on a real deployment after the release, in the operator's runbook ("Keeping folders in step with GitHub", step 9).
 
@@ -402,6 +422,7 @@ Specs are under `e2e/specs/`; the `A` cases are `functional/`, the `C` cases `co
 | 22 | a28-phone-layout | A28.0–A28.19 | fourteen sizes, every surface: no sideways scroll, overlap, clipped control, squeezed icon, cut word or target under 44 px, and no text field under 16 px on touch; two rows of bars, gone on the way down and back on the way up; a comment started signed out on its passage after signing in; a deck and the folder drawer out of the way | what WebKit alone decides: momentum, the keyboard, selection handles |
 | 23 | a43-github-connect (`--github-fake` stack) | A43.1–A43.3 | connecting through the real dialog and the fake GitHub's sign-in, the way back's code kept out of the folder page's request, a public repository refused for a folder that isn't public, the markers the reconciler writes and Disconnect clears; one kick per signed push, none for a redelivery, a tampered body or another branch; GitHub asked once, with no `redirect_uri` and one repository's token; no Connect to GitHub… for an account sync is off for; a flow another account cannot finish | GitHub's own pages and the App's settings, a real delivery, and Hosting's cookie handling, on a real deployment after the release |
 | 24 | a44-github-outbound (`--github-fake` stack) | A44.1 | one commit with no author or committer for a connected folder, its files' bytes under names seeded from titles; nothing of a document whose `AGENTS.md` holds a credential, refused `credential`; nothing moved by a new title and address; one commit each for a version and a move; a page GitHub changed held `changed-on-github` and its file left as GitHub has it; a refused push pausing `protected` with the head unmoved, and Sync now landing it once the branch takes updates | the Verified badge, the routes by repository id, a real protection's answer, large writes, rate limits and a large first export's time, on a real deployment after the release |
+| 25 | a45-github-surfaces (`--github-fake` stack) | A45.1 | a synced folder's chips wherever it is listed: the root's card counting what needs attention, only what isn't on GitHub marked inside it, GitHub in Recent; the fact then the fix told to the owner, with a link to the file at the fake's address, and the fact alone to a reader; Syncing until GitHub has the version; Share's GitHub row and Move's hint; a document trashed with its subfolder keeping its marker and no status, and the Trash saying it left GitHub | the chips at a phone's width, the banner in WebKit and the Share row in dark mode, in a real browser on a kept stack; the Paused, Connecting and Disconnecting chips |
 
 **What stays by hand, and why.**
 
