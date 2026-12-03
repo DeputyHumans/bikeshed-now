@@ -6,7 +6,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "crypto";
 import type { Principal } from "./auth";
 import type { Actor } from "./actor";
-import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
+import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, isPurged, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
 import { applyAccessDelta, grantsOf, invalidPrincipals, normalizePrincipal, parseAccessDelta, parseExpiry, teamIdOf, type Role } from "./access";
 import { filedIn, inheritedGrants, inheritedReach, folderAudience } from "./audience";
 import { kindOf, membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
@@ -19,7 +19,7 @@ import { safeSegment } from "./http";
 import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
 import { isMappingRoot, markerOf } from "./github/marker";
-import { folderNameProblems, nameKey, portabilityProblem, renameFirst, type NamedFolder } from "./github/names";
+import { directoryForm, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
 export type ResourceKind = "document" | "folder";
@@ -302,12 +302,52 @@ async function refuseNestedMapping(db: Firestore, id: string, data: DocumentData
 }
 
 const PORTABLE = "Names inside a folder synced with GitHub have to work on every computer.";
-const UNLIKE = "Names inside a folder synced with GitHub must differ by more than capital letters.";
+const UNLIKE: Record<string, string> = {
+  "folder folder": "Names inside a folder synced with GitHub must differ by more than capital letters.",
+  "folder document": "Inside a folder synced with GitHub, a folder can't take a document's name, with or without its extension, in any letter case.",
+  "document folder": "Inside a folder synced with GitHub, a document can't take a folder's name, with or without its extension, in any letter case.",
+  "document document": "Inside a folder synced with GitHub, two documents can't share a name, with or without their extensions, in any letter case.",
+};
+
+/** Something in a folder that already has a name: a folder by its name, a document by its file name. */
+interface Namesake { kind: "folder" | "document"; name: string }
+
+/** A file name's keys: it and its directory form, compared in one case. */
+const fileKeys = (fileName: string) => new Set([nameKey(fileName), nameKey(directoryForm(fileName))]);
+
+/**
+ * What in `parentId` already holds one of `keys` (SPEC §27, N5): a folder
+ * whose name is one, else a document whose file name or its directory form
+ * is one, since a document becomes a directory once it holds more than its
+ * page. Neither in the Trash, and not `self`. A document with no file name
+ * yet holds none: seeding steers clear of what is there. Folders first, so a
+ * clash with one reads no documents.
+ */
+async function namesakeIn(db: Firestore, parentId: string, keys: Set<string>, self: { folder?: string; document?: string }): Promise<Namesake | null> {
+  const folders = await db.collection("folders").where("parentId", "==", parentId).get();
+  for (const d of folders.docs) {
+    const f = d.data();
+    if (d.id !== self.folder && !isTrashed(f) && typeof f.name === "string" && keys.has(nameKey(f.name))) return { kind: "folder", name: f.name };
+  }
+  const docs = await db.collection("docs").where("folderId", "==", parentId).get();
+  for (const d of docs.docs) {
+    const x = d.data();
+    if (d.id === self.document || isTrashed(x) || isPurged(x) || typeof x.fileName !== "string" || x.fileName === "") continue;
+    if ([...fileKeys(x.fileName)].some((k) => keys.has(k))) return { kind: "document", name: x.fileName };
+  }
+  return null;
+}
+
+const already = (other: Namesake) => `there's already a ${other.kind} named “${shownName(other.name)}” there`;
+/** A namesake refusal, naming the other item. */
+const clash = (kind: Namesake["kind"], other: Namesake) =>
+  new ManagementError(409, `There's already a ${other.kind} named “${shownName(other.name)}” there. ${UNLIKE[`${kind} ${other.kind}`]}`);
 
 /**
  * A folder's name inside a synced tree (SPEC §27): one somebody typed must
- * work on every computer, and none may be any other folder's in `parentId`,
- * ignoring case, since the two would be one directory in a clone on macOS or
+ * work on every computer, and nothing else in `parentId` may have it in any
+ * case, a folder by its name or a document by its file name with or without
+ * its extension, since the two would be one entry in a clone on macOS or
  * Windows. A folder in the Trash is not in the way. A folder moving within
  * its own tree types no name, so only the second is asked of it: a name that
  * came from GitHub is kept as it came. Asked only when `parentId` carries a
@@ -316,12 +356,19 @@ const UNLIKE = "Names inside a folder synced with GitHub must differ by more tha
 export async function refuseSyncedName(db: Firestore, name: string, parentId: string, { self, typed = true }: { self?: string; typed?: boolean } = {}): Promise<void> {
   const problem = typed ? portabilityProblem(name) : null;
   if (problem) throw new ManagementError(409, `${problem} ${PORTABLE}`);
-  const key = nameKey(name);
-  const beside = await db.collection("folders").where("parentId", "==", parentId).get();
-  const other = beside.docs.map((d) => ({ id: d.id, data: d.data() })).find(
-    (f) => f.id !== self && !isTrashed(f.data) && typeof f.data.name === "string" && nameKey(f.data.name) === key,
-  );
-  if (other) throw new ManagementError(409, `There's already a folder named “${other.data.name}” there. ${UNLIKE}`);
+  const other = await namesakeIn(db, parentId, new Set([nameKey(name)]), { folder: self });
+  if (other) throw clash("folder", other);
+}
+
+/**
+ * A document with a file name moving into a synced folder (SPEC §27, N5):
+ * nothing there may hold its name or its directory form, in any case. Asked
+ * only when the folder carries a marker and the document has a file name, so
+ * a document outside every tree, or one never sent, reads nothing more (O3).
+ */
+export async function refuseDocumentNamesake(db: Firestore, fileName: string, folderId: string, self: string): Promise<void> {
+  const other = await namesakeIn(db, folderId, fileKeys(fileName), { document: self });
+  if (other) throw clash("document", other);
 }
 
 /** The folders beneath `id` that are not in the Trash, as `folderNameProblems` takes them: one query, on `ancestors`. */
@@ -332,11 +379,27 @@ export async function foldersBeneath(db: Firestore, id: string): Promise<NamedFo
     .map((d) => ({ id: d.id, name: String(d.data().name ?? ""), parentId: typeof d.data().parentId === "string" ? d.data().parentId : null }));
 }
 
-/** Refuse a tree holding names that won't work in a synced one, listing up to ten by their paths, which `names` carries too (SPEC §27). */
-export function refuseNameProblems(problems: string[]): void {
+/** Refuse a tree holding names that won't work in a synced one, listing up to ten, which `names` carries too, raw (SPEC §27). */
+export function refuseNameProblems(problems: NameProblem[]): void {
   if (problems.length === 0) return;
   const { error, names } = renameFirst(problems);
   throw new ManagementError(409, error, { names });
+}
+
+/**
+ * A folder coming into a synced tree from outside it brings every name in
+ * it: its own, which must work on every computer and be free in `parentId`,
+ * and every folder's beneath it. Each problem is listed in one refusal, the
+ * folder's own first, by its name.
+ */
+async function refuseIncoming(db: Firestore, id: string, name: string, parentId: string): Promise<void> {
+  const problems: NameProblem[] = [];
+  const why = whyNotPortable(name);
+  if (why !== null) problems.push({ entry: name, why });
+  const other = await namesakeIn(db, parentId, new Set([nameKey(name)]), { folder: id });
+  if (other) problems.push({ entry: name, why: already(other) });
+  problems.push(...folderNameProblems({ id, name }, await foldersBeneath(db, id)));
+  refuseNameProblems(problems);
 }
 
 export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}) {
@@ -365,10 +428,9 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     if (target.marker && target.id) {
       await refuseNestedMapping(ctx.db, id, data);
       // A folder coming in from outside the tree brings its names, which must work there; one moving within it brings none.
-      const entering = markerOf(data)?.root !== target.marker.root;
       const name = String(data.name ?? "");
-      await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: entering });
-      if (entering) refuseNameProblems(folderNameProblems({ id, name }, await foldersBeneath(ctx.db, id)));
+      if (markerOf(data)?.root !== target.marker.root) await refuseIncoming(ctx.db, id, name, target.id);
+      else await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: false });
     }
     await ref.set({ parentId: target.id, updatedAt: stamp() }, { merge: true });
     await recomputeSubtree(ctx.db, id);

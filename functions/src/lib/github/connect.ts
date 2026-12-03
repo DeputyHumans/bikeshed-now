@@ -33,7 +33,7 @@ import { exchangeCode, GithubError, installationApi, installationToken, userApi,
 import { connectionId, pathId } from "./ids";
 import { kick } from "./kicks";
 import { isMappingRoot, markerOf } from "./marker";
-import { folderNameProblems } from "./names";
+import { folderNameProblems, type NameProblem } from "./names";
 
 /** How long a flow has, from start to connect. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
@@ -492,11 +492,12 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
   const loaded = [];
   for (const m of want.mappings) loaded.push(await load(ctx, "folder", m.folderId, true));
   for (const f of loaded) await refuseUnconnectable(ctx.db, f.id, f.data);
-  const problems = new Set<string>();
+  // A folder listed twice is refused below; its problems are listed once.
+  const problems = new Map<string, NameProblem>();
   for (const f of loaded) {
-    for (const p of folderNameProblems({ id: f.id, name: String(f.data.name ?? "") }, await foldersBeneath(ctx.db, f.id))) problems.add(p);
+    for (const p of folderNameProblems({ id: f.id, name: String(f.data.name ?? "") }, await foldersBeneath(ctx.db, f.id))) problems.set(`${p.entry}\n${p.why}`, p);
   }
-  refuseNameProblems([...problems]);
+  refuseNameProblems([...problems.values()]);
   const verified = await verifiedFor(ctx.db, ctx.caller.uid, want.state);
   if (!verified) throw gone();
   const repo = verified.repos.find((r) => r.id === want.repoId);

@@ -8,7 +8,7 @@ import { checkSessionRequest, openSession, readStaged, type StagedFile, type Sta
 import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
-import { getAccess, setAccess as changeAccess, organizeFolder, refuseSyncedName } from "../lib/management";
+import { getAccess, setAccess as changeAccess, organizeFolder, refuseDocumentNamesake, refuseSyncedName } from "../lib/management";
 import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import {
   canEdit,
@@ -932,6 +932,16 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     if (!target.ok) {
       res.status(target.status).json({ error: target.error });
       return;
+    }
+    // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
+    const fileName = (data as { fileName?: unknown }).fileName;
+    if (target.marker && target.id && typeof fileName === "string" && fileName !== "") {
+      try {
+        await refuseDocumentNamesake(db(), fileName, target.id, ref.id);
+      } catch (error) {
+        managementFailure(error, res);
+        return;
+      }
     }
     const was = (data as { folderId?: unknown }).folderId;
     const fromFolder = typeof was === "string" ? was : null;

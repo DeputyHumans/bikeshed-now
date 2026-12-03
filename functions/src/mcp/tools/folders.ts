@@ -16,7 +16,7 @@ import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { eventActor } from "../../lib/events";
 import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
-import { refuseSyncedName } from "../../lib/management";
+import { refuseDocumentNamesake, refuseSyncedName } from "../../lib/management";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { changeAddress, isAddressRefusal, TAKEN, type AddressState, type ClaimBucket } from "../../lib/address";
@@ -235,6 +235,10 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
 
       const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, kindOf(data));
       if (!target.ok) throw new Error(target.error);
+      // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
+      if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {
+        await refuseDocumentNamesake(ctx.db, data.fileName, target.id, ref.id);
+      }
 
       // persistDocMembership, not a bare field write: a document's effective
       // membership is its own grants unioned with its folder's, so moving it

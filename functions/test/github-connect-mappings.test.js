@@ -387,7 +387,7 @@ test("a folder name in a tree that won't work in a clone, or that a folder besid
   assert.deepEqual(answer(r), {
     status: 409,
     body: {
-      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes, Handbook/Reports/Q1:Q2.`,
+      error: `${RENAME_FIRST}Handbook/Notes and Handbook/notes — the same name, ignoring capital letters; Handbook/Reports/Q1:Q2 — can't contain “:”.`,
       names: ["Handbook/Notes and Handbook/notes", "Handbook/Reports/Q1:Q2"],
     },
   });
@@ -409,7 +409,24 @@ test("connecting lists at most ten names, every mapping's, and counts the rest",
   const w = world({ seed });
   const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "a1" }, { folderId: "guides", path: "a2" }]));
   const names = ["Handbook/A|B", ...Array.from({ length: 9 }, (_, i) => `Guides/Q${String(i + 1).padStart(2, "0")}:`)];
-  assert.deepEqual(answer(r), { status: 409, body: { error: `${RENAME_FIRST}${names.join(", ")}, and 3 more.`, names } });
+  const words = ["Handbook/A|B — can't contain “|”", ...names.slice(1).map((n) => `${n} — can't contain “:”`)];
+  assert.deepEqual(answer(r), { status: 409, body: { error: `${RENAME_FIRST}${words.join("; ")}; and 3 more.`, names } });
+});
+
+test("connecting's words show a control character and say why a trailing space or dot won't do, and its names stay raw", async () => {
+  const w = world({ seed: {
+    "folders/hb-tab": folder("hb-tab", "Tab\there", under("handbook", ["handbook"])),
+    "folders/hb-space": folder("hb-space", "Notes ", under("handbook", ["handbook"])),
+    "folders/hb-dot": folder("hb-dot", "Draft.", under("handbook", ["handbook"])),
+  } });
+  const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
+  assert.deepEqual(answer(r), {
+    status: 409,
+    body: {
+      error: `${RENAME_FIRST}Handbook/Draft. — can't end with “.”; Handbook/Notes  — can't end with a space; Handbook/Tab\\u{9}here — can't contain control characters, such as a tab or a line break.`,
+      names: ["Handbook/Draft.", "Handbook/Notes ", "Handbook/Tab\there"],
+    },
+  });
 });
 
 test("the App no longer reaching the repository is told apart from a missing branch", async () => {
