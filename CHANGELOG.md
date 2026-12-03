@@ -51,6 +51,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
   - The renderer version moves to `bikeshed-2`, so a Markdown document's next save mints a new version. Versions already stored are not re-rendered.
   - A non-breaking space left after a last break is nothing, so it no longer stores a trailing backslash, and a repeated oversize save of one version logs its warning once in ten minutes. The Markdown reference now says an indented block or a reference link is normalised when the file is rewritten whole or when you edit that block.
 
+### Fixed
+
+- **A banner's button keeps its words on a touch screen.** Beside a long sentence a banner's button shrank to the 44 px floor a touch screen gives every target, so a long label spilled out of it over the sentence. A banner's button now keeps its width, and on a phone the sentence takes the banner's width and the button goes beneath it when both do not fit.
+
 ### Deploying
 
 - **The three GitHub secrets must exist before this release deploys,** on every deployment, including one that will never use GitHub sync. The release declares `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_CLIENT_SECRET`, and every functions deploy checks each declared secret, bound to a function or not, so CI's deploy fails on a missing one. Create them first with the three `gcloud secrets create` lines in `docs/operations/overview.md` ("Create the secrets' placeholders"), which deploy nothing, or with `setup.mjs`; with continuous deployment on, before the push.
