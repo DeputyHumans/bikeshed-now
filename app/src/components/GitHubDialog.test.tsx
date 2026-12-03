@@ -271,7 +271,7 @@ describe("connecting", () => {
   it("connects exactly what was chosen, and only on the button", async () => {
     await toConfirm();
     expect(screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook")).toBeTruthy();
-    expect(ops()).toEqual(["finish"]);
+    await waitFor(() => expect(ops()).toEqual(["finish", "branch"]));
     fireEvent.click(button("Connect"));
     fireEvent.click(button("Connect"));
     await heading(/^Connecting/);
@@ -297,6 +297,45 @@ describe("connecting", () => {
     expect(alert.className).toContain("banner-error");
     expect(alert.textContent).toBe("docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing.");
     expect(button("Back")).toBeTruthy();
+  });
+
+  it("asks about the branch's rules when Confirm opens, and warns when there are some, still letting it connect", async () => {
+    replies.branch = () => json({ rules: true });
+    await toConfirm();
+    const warning = await screen.findByText("main has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.");
+    expect(warning.className).toContain("banner-warn");
+    expect(posted.filter((p) => p.op === "branch")).toEqual([{ op: "branch", state: STATE, repoId: 1, branch: "main" }]);
+    expect(button("Connect").disabled).toBe(false);
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+  });
+
+  it("says nothing of rules when there are none, or when GitHub could not be asked", async () => {
+    replies.branch = () => json({ rules: false });
+    await toConfirm();
+    await waitFor(() => expect(ops()).toContain("branch"));
+    expect(screen.queryByText(/protection rules/)).toBeNull();
+    cleanup();
+    posted = [];
+    replies.branch = () => json({ error: "GitHub didn't answer. Try again in a moment." }, 502);
+    await toConfirm();
+    await waitFor(() => expect(ops()).toContain("branch"));
+    expect(screen.queryByText(/protection rules/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lists the names a refusal holds out, as a list under its sentence in the error banner", async () => {
+    replies.connect = () => json({ error: "These names won't work in a synced folder. Rename them first.", names: ["Handbook/a:b.md", "Handbook/CON"] }, 409);
+    await toConfirm();
+    fireEvent.click(button("Connect"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.className).toContain("banner-error");
+    expect(within(alert).getByText("These names won't work in a synced folder. Rename them first.")).toBeTruthy();
+    expect(within(alert).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Handbook/a:b.md", "Handbook/CON"]);
+    // A new try clears them.
+    replies.connect = () => json({ error: "Another." }, 409);
+    fireEvent.click(button("Connect"));
+    await waitFor(() => expect(within(screen.getByRole("alert")).queryAllByRole("listitem")).toHaveLength(0));
   });
 
   it("follows the folder's live state to the end", async () => {
@@ -352,7 +391,7 @@ describe("managing a connection", () => {
     replies.status = () => json(status);
     // Policies is a root of the same connection, as its marker says while its mapping lasts.
     const view = mount({ kind: "open" }, origin, [origin, root(POLICIES, "paused", "by-owner")]);
-    await screen.findByText("acme/handbook · main · docs/handbook ⇄ Handbook");
+    await screen.findByText(/^acme\/handbook · .+ ⇄ Handbook$/);
     return view;
   }
 
@@ -442,6 +481,33 @@ describe("managing a connection", () => {
     expect(pausedWords("tree-too-large", "acme/handbook", "Handbook")).toBe(
       "Paused. The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files, then choose Sync now.",
     );
+  });
+
+  it("says a protected branch's refusal with the real branch, and offers Sync now beside it", async () => {
+    await manage(
+      { ...STATUS, branch: "release/1.0", state: "paused", reason: "protected", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "protected" }] },
+      root(HANDBOOK, "paused", "protected"),
+    );
+    const words = screen.getByText("Paused. GitHub refused Bikeshed's push to release/1.0. Let Bikeshed's App bypass the branch's rules, or connect another branch.");
+    const row = words.closest("li") as HTMLElement;
+    expect(within(row).getByRole("button", { name: "Sync now" })).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(pausedWords("protected", "acme/handbook", "Handbook", true, "main")).toBe(
+      "Paused. GitHub refused Bikeshed's push to main. Let Bikeshed's App bypass the branch's rules, or connect another branch.",
+    );
+  });
+
+  it("links each mapping to its folder on the branch on GitHub, in a new tab", async () => {
+    await manage({ ...STATUS, branch: "release/1.0", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/hand book", state: "connected" }, { folderId: "policies", name: "Policies", path: "", state: "connected" }] });
+    const links = screen.getAllByRole("link") as HTMLAnchorElement[];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://github.com/acme/handbook/tree/release/1.0/docs/hand%20book",
+      "https://github.com/acme/handbook/tree/release/1.0",
+    ]);
+    for (const a of links) {
+      expect(a.getAttribute("target")).toBe("_blank");
+      expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+    }
   });
 
   it("follows a root's live state over what the server said", async () => {

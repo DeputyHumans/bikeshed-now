@@ -10,6 +10,7 @@ vi.mock("./firebase", () => ({ auth, db: {}, rtdb: null }));
 
 import { postWithIdToken } from "./api";
 import {
+  branchRules,
   connect,
   connectionStatus,
   disconnect,
@@ -19,6 +20,7 @@ import {
   githubAvailability,
   goToGitHub,
   insideSyncedTree,
+  onGitHubUrl,
   pauseMapping,
   removeMapping,
   resumeMapping,
@@ -137,6 +139,22 @@ describe("each op", () => {
       { op: "syncNow", folderId: "plans" },
       { op: "disconnect", folderId: "plans" },
     ]);
+  });
+
+  it("asks about a branch's rules with the ID token, and carries the names a refusal lists", async () => {
+    answer = () => json({ rules: true });
+    expect(await branchRules({ state: "STATE", repoId: 7, branch: "release/1.0" })).toEqual({ rules: true });
+    expect(sent[sent.length - 1]).toMatchObject({ url: "/github", authorization: "Bearer id-token-u1", credentials: "omit", body: { op: "branch", state: "STATE", repoId: 7, branch: "release/1.0" } });
+    answer = () => json({ error: "These names won't work.", names: ["a:b", "CON"] }, 409);
+    await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs" }] })).rejects.toMatchObject({ status: 409, names: ["a:b", "CON"] });
+    answer = () => json({ error: "No." }, 409);
+    await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs" }] })).rejects.toSatisfy((e: { names?: unknown }) => e.names === undefined);
+  });
+
+  it("links a path on a branch, each segment encoded and the branch's slashes kept", () => {
+    expect(onGitHubUrl("acme/handbook", "main", "docs/plans")).toBe("https://github.com/acme/handbook/tree/main/docs/plans");
+    expect(onGitHubUrl("acme/handbook", "release/1.0", "")).toBe("https://github.com/acme/handbook/tree/release/1.0");
+    expect(onGitHubUrl("acme/handbook", "a b/c#d", "x y/é?")).toBe("https://github.com/acme/handbook/tree/a%20b/c%23d/x%20y/%C3%A9%3F");
   });
 
   it("asks nothing while nobody is signed in, and says to sign in again", async () => {

@@ -24,12 +24,17 @@ export class ConflictError extends Error {
 }
 
 export class ApiError extends Error {
+  /** What a refusal lists beside its sentence, when the server lists any: the names it will not take (SPEC §27). */
+  readonly names?: string[];
+
   constructor(
     message: string,
     readonly status: number,
+    names?: string[],
   ) {
     super(message);
     this.name = "ApiError";
+    if (names && names.length > 0) this.names = names;
   }
 }
 
@@ -115,14 +120,16 @@ export async function postWithIdToken<T>(
   if (res.ok) return (await res.json()) as T;
   if (res.status === 401) throw new ApiError(SIGN_IN_AGAIN, 401);
   let message = "";
+  let names: string[] | undefined;
   try {
-    const error = ((await res.json()) as { error?: unknown }).error;
-    if (typeof error === "string") message = error;
+    const body = (await res.json()) as { error?: unknown; names?: unknown };
+    if (typeof body.error === "string") message = body.error;
+    if (Array.isArray(body.names) && body.names.every((n) => typeof n === "string")) names = body.names as string[];
   } catch {
     /* keep the fallback below */
   }
   const bare = res.status === 403 ? opts.forbidden : res.status === 404 ? opts.notFound : undefined;
-  throw new ApiError(message || bare || `That didn't work (${res.status}).`, res.status);
+  throw new ApiError(message || bare || `That didn't work (${res.status}).`, res.status, names);
 }
 
 /** The JSON of a success, or the error a person can act on. */

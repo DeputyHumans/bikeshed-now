@@ -4,11 +4,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import {
+  branchRules,
   connect,
   connectionStatus,
   disconnect,
   finishConnect,
   goToGitHub,
+  onGitHubUrl,
   pauseMapping,
   removeMapping,
   resumeMapping,
@@ -22,6 +24,7 @@ import {
   type MappingLine,
   type Verified,
 } from "../github";
+import { ApiError } from "../api";
 import { readership } from "../templates";
 import type { FolderMeta, SyncMarker, SyncState } from "../types";
 import { liveReach } from "../visibility";
@@ -114,7 +117,7 @@ const mappingLine = (repo: string, branch: string, path: string, name: string) =
  * choose it once the cause is put right (functions/src/lib/github/mappings.ts
  * `why`).
  */
-function pauseWhy(reason: string | undefined, repo: string, name: string, act = true): string | null {
+function pauseWhy(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string | null {
   const then = act ? ", then choose Sync now" : "";
   switch (reason) {
     case "by-owner":
@@ -128,6 +131,9 @@ function pauseWhy(reason: string | undefined, repo: string, name: string, act = 
       return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back${then}; if it's gone for good, remove this folder's sync.`;
     case "archived":
       return `${repo} is archived on GitHub. Unarchive it${then}.`;
+    case "protected":
+      // Sync now sits beside it, as for every pause the system makes, and says only what to put right: Bikeshed tries again by itself.
+      return `GitHub refused Bikeshed's push to ${branch || "the branch"}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
     case "write-refused":
       return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
     case "tree-too-large":
@@ -144,9 +150,9 @@ function pauseWhy(reason: string | undefined, repo: string, name: string, act = 
 }
 
 /** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
-export function pausedWords(reason: string | undefined, repo: string, name: string, act = true): string {
+export function pausedWords(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
   if (reason === "by-owner") return "Paused. Resume it to carry on.";
-  const why = pauseWhy(reason, repo, name, act);
+  const why = pauseWhy(reason, repo, name, act, branch);
   return why ? `Paused. ${why}` : "Paused.";
 }
 
@@ -161,8 +167,8 @@ const STATE_WORDS: Record<Shown, string> = {
   disconnected: "Disconnected. It no longer syncs with GitHub.",
 };
 
-function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true): string {
-  return state === "paused" ? pausedWords(reason, repo, name, act) : (STATE_WORDS[state] ?? state);
+function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
+  return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
 }
 
 /** Who can read a repository on GitHub, by its visibility. */
@@ -178,10 +184,20 @@ function liveState(folder: FolderMeta | undefined): { state: SyncState; reason?:
   return marker?.state ? { state: marker.state, ...(marker.reason ? { reason: marker.reason } : {}) } : null;
 }
 
-function ErrorBanner({ children }: { children: ReactNode }) {
+/** The names a refusal lists beside its sentence, when the server lists any. */
+const namesOf = (e: unknown): string[] => (e instanceof ApiError && e.names ? e.names : []);
+
+function ErrorBanner({ children, names = [] }: { children: ReactNode; names?: string[] }) {
   return (
     <div className="banner banner-error" role="alert">
-      {children}
+      {names.length > 0 ? <p>{children}</p> : children}
+      {names.length > 0 ? (
+        <ul>
+          {names.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -210,6 +226,10 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   const [adding] = useState(() => syncRootOf(folder));
   const [step, setStep] = useState<Step>(start.kind === "finish" || start.kind === "carryOn" ? "checking" : "intro");
   const [error, setError] = useState<string | null>(start.kind === "failed" ? RETURN_FAILED : null);
+  // What a refusal lists beside its sentence: the names a synced tree would not take.
+  const [errorNames, setErrorNames] = useState<string[]>([]);
+  // Whether GitHub holds the chosen branch to rules, asked when Confirm opens; unknown stays quiet.
+  const [rules, setRules] = useState<boolean | null>(null);
   const [proof, setProof] = useState<(Verified & { state: string }) | null>(null);
   const [draft, setDraft] = useState<Draft>(() =>
     start.kind === "carryOn"
@@ -254,6 +274,27 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
   const repo = proof?.repos.find((r) => r.id === draft.repoId) ?? null;
   const title = `Connect “${folder.name}” to GitHub`;
 
+  const confirming = step === "confirm" && proof !== null && repo !== null;
+  const confirmedBranch = draft.branch.trim();
+  useEffect(() => {
+    if (!confirming || !proof || !repo) return;
+    let live = true;
+    setRules(null);
+    branchRules({ state: proof.state, repoId: repo.id, branch: confirmedBranch }).then(
+      (answer) => {
+        if (live) setRules(answer.rules === true);
+      },
+      () => {
+        // A warning, never a gate: the connect itself refuses what it must.
+        if (live) setRules(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // Asked for the branch Confirm shows, once for each time it opens.
+  }, [confirming, proof?.state, repo?.id, confirmedBranch]);
+
   const go = async (install: boolean) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -275,6 +316,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     inFlight.current = true;
     setBusy("connect");
     setError(null);
+    setErrorNames([]);
     try {
       const answer = await connect({
         state: proof.state,
@@ -286,6 +328,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       setStep("progress");
     } catch (e) {
       setError(messageOf(e));
+      setErrorNames(namesOf(e));
     } finally {
       inFlight.current = false;
       setBusy(null);
@@ -344,7 +387,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       line = `${names} ${are(rows.length)} connected to ${made.repo} on ${made.branch}.`;
     } else if (paused.length === 1) {
       // What to fix, without Sync now: that button is in GitHub…, where the folder is managed.
-      const why = pauseWhy(paused[0].reason, made.repo, paused[0].name, false);
+      const why = pauseWhy(paused[0].reason, made.repo, paused[0].name, false, made.branch);
       headline = "Paused";
       line = why ? `${paused[0].name} is paused: ${why}` : `${paused[0].name} is paused.`;
     } else if (paused.length > 1) {
@@ -465,7 +508,12 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
           </>
         }
       >
-        {error ? <ErrorBanner>{error}</ErrorBanner> : null}
+        {error ? <ErrorBanner names={errorNames}>{error}</ErrorBanner> : null}
+        {rules ? (
+          <div className="banner banner-warn" role="status">
+            {`${branch} has protection rules. Bikeshed's App must be allowed to push to it, or the first push will be refused.`}
+          </div>
+        ) : null}
         <h3>Ready to connect</h3>
         <ul className="member-list">
           {draft.rows.map((r) => (
@@ -746,7 +794,7 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
       <>
         <h3>{`${status.repoFullName} · ${status.branch}`}</h3>
         <p>{`${folder.name} syncs with ${pathWords(status.path)} on ${status.branch} of ${status.repoFullName}.`}</p>
-        <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name, false)}</p>
+        <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name, false, status.branch)}</p>
         <p className="field-hint">Only the folder's owner can change how it syncs.</p>
       </>
     );
@@ -770,7 +818,13 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
                   <span className="share-name" id={described}>
                     {mappingLine(repo, status.branch, line.path, line.name)}
                   </span>
-                  <span className="share-sub">{stateWords(state, reason, repo, line.name)}</span>
+                  <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
+                  <span className="share-sub">
+                    {"On GitHub: "}
+                    <a href={onGitHubUrl(repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
+                      {pathWords(line.path)}
+                    </a>
+                  </span>
                 </span>
                 <span className="member-actions">
                   {mine ? (

@@ -352,6 +352,50 @@ async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
   return sha;
 }
 
+/** A branch name as a path, each segment encoded, so a `/` in it stays one. */
+const branchPath = (branch: string): string => branch.split("/").map(encodeURIComponent).join("/");
+
+/**
+ * Whether GitHub would hold a push to this branch to rules: `branch` asked
+ * before connecting, so Confirm can warn. Either the rules that apply to the
+ * branch (a ruleset's or a protection's, the first list non-empty) or the
+ * branch's own `protected` flag says so. Both are metadata reads as the App;
+ * a branch that is not there has neither, and connecting says so itself.
+ * Nothing is written, and GitHub's words are never read, only whether
+ * anything came back.
+ */
+export async function branchRules(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ rules: boolean }> {
+  const { repoId, branch } = body;
+  if (typeof repoId !== "number" || !Number.isSafeInteger(repoId) || repoId <= 0) throw new ManagementError(400, "repoId is required");
+  if (typeof branch !== "string" || branch === "" || branch.length > 255 || CONTROL.test(branch)) throw new ManagementError(400, "branch is required");
+  const verified = await verifiedFor(ctx.db, ctx.caller.uid, body.state);
+  if (!verified) throw gone();
+  const repo = verified.repos.find((r) => r.id === repoId);
+  if (!repo) throw new ManagementError(409, NOT_PUSHABLE);
+  const route = repoRoute(repo.fullName);
+  try {
+    await installationToken(repo.installationId, repo.id);
+  } catch (error) {
+    if (error instanceof GithubError && error.permanent && error.status !== 401) {
+      throw new ManagementError(409, `Bikeshed's GitHub App can't reach ${repo.fullName} any more. Start again from the folder.`);
+    }
+    throw unanswered(error);
+  }
+  const api = installationApi(repo.installationId, repo.id);
+  const read = async (path: string): Promise<unknown> => {
+    try {
+      return await api.get(path);
+    } catch (error) {
+      if (error instanceof GithubError && error.status === 404) return null;
+      throw unanswered(error);
+    }
+  };
+  const ruled = await read(`${route}/rules/branches/${branchPath(branch)}`);
+  if (Array.isArray(ruled) && ruled.length > 0) return { rules: true };
+  const found = await read(`${route}/branches/${branchPath(branch)}`);
+  return { rules: (found as { protected?: unknown } | null)?.protected === true };
+}
+
 /**
  * Connecting in this stage needs each path to be a folder, or nothing yet, and
  * to hold no pages: no `.md`, `.markdown`, `.html` or `.htm` file at any depth

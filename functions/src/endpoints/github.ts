@@ -11,7 +11,7 @@ import { GITHUB_WEBHOOK_SECRET } from "../config";
 import { jsonBody, noStore, rejectMethod } from "../lib/http";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
-import { connectFolders, finishCallback, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
+import { branchRules, connectFolders, finishCallback, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
 import { disconnect, manageMapping, mappingStatus } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
@@ -183,6 +183,8 @@ async function ops(req: Request, res: Response): Promise<void> {
       else res.status(404).end();
     } else if (body.op === "connect") {
       res.status(200).json(await connectFolders(ctx, body));
+    } else if (body.op === "branch") {
+      res.status(200).json(await branchRules(ctx, body));
     } else if (body.op === "status") {
       res.status(200).json(await mappingStatus(ctx, body.folderId));
     } else if (body.op === "pause" || body.op === "resume" || body.op === "remove" || body.op === "syncNow") {

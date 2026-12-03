@@ -371,7 +371,7 @@ test("every op is refused without an ID token, with a personal access token or t
   const before = w.snapshot();
   const sign = { status: 401, body: { error: "Sign in to continue." } };
   const site = { status: 403, body: { error: "This request has to come from Bikeshed's own page." } };
-  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, ...MANAGING]) {
+  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, { op: "branch", state, repoId: 101, branch: "main" }, ...MANAGING]) {
     assert.deepEqual(answer(await w.op(body, { as: null })), sign, `${body.op}: no token`);
     assert.deepEqual(answer(await w.op(body, { as: pat.bearer })), sign, `${body.op}: a personal access token`);
     assert.deepEqual(answer(await w.op(body, { as: null, headers: { cookie: "__session=ana-session" } })), sign, `${body.op}: the session alone`);
@@ -389,7 +389,7 @@ test("a caller sync is not on for gets a bare 404 for every op, and nothing is w
   const state = await start(w);
   const before = w.snapshot();
   process.env.BIKESHED_GITHUB_SYNC = "superadmins";
-  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, ...MANAGING, { op: "nope" }]) {
+  for (const body of [{ op: "start", folderId: "handbook" }, { op: "finish", state, code: CODE }, { op: "verified", state }, { op: "branch", state, repoId: 101, branch: "main" }, ...MANAGING, { op: "nope" }]) {
     assert.deepEqual(answer(await w.op(body)), { status: 404, body: undefined }, body.op);
   }
   process.env.BIKESHED_GITHUB_SYNC = "everyone";

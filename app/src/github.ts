@@ -172,6 +172,21 @@ export function connect(choice: { state: string; repoId: number; branch: string;
   return op({ op: "connect", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
 }
 
+/** Whether GitHub holds pushes to this branch to rules, asked before connecting so Confirm can say so (functions/src/lib/github/connect.ts `branchRules`). */
+export function branchRules(choice: { state: string; repoId: number; branch: string }): Promise<{ rules: boolean }> {
+  return op({ op: "branch", state: choice.state, repoId: choice.repoId, branch: choice.branch }, FLOW);
+}
+
+/**
+ * Where a mapping is on GitHub's website, a link to its path on the branch:
+ * each segment encoded, the branch's too, so a `/` in either stays one.
+ * GitHub's own site, where the server's `webBase` is only a test's stand-in.
+ */
+export function onGitHubUrl(repoFullName: string, branch: string, path: string): string {
+  const parts = (s: string) => s.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
+  return `https://github.com/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
+}
+
 export function connectionStatus(folderId: string): Promise<ConnectionStatus> {
   return op({ op: "status", folderId }, MANAGING);
 }

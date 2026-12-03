@@ -14,6 +14,8 @@
 //   commits:       { [`${repoId}:${sha}`]: { message, tree, parents, authorSent, committerSent } }   what POST git/commits stored; seed the head's own to give it a message
 //   history:       { [repoId]: { [branch]: [message, ...] } }   subjects below the last known commit, newest first, for GET commits
 //   protected:     { [repoId]: { [branch]: message } }    PATCH git/refs/heads/{branch} answers 422 with that message and the head stays
+//   ruled:         { [repoId]: { [branch]: [rule, ...] } }   what GET rules/branches/{branch} lists; a branch with none answers []
+//   guarded:       { [repoId]: { [branch]: true } }       the `protected` flag GET branches/{branch} shows
 //   tokenLife:     ms an installation token lives (default one hour)
 //   fail:          { [pathPrefix]: status | { status, headers, body } | () => response }   checked by prefix, first match wins
 //   perPage:       when set, lists are served that many at a time with a Link header; otherwise as GitHub does, `per_page` at a
@@ -66,6 +68,8 @@ function fakeGithub(options = {}) {
     commits: {},
     history: {},
     protected: {},
+    ruled: {},
+    guarded: {},
     tokenLife: 60 * 60 * 1000,
     fail: {},
     perPage: 0,
@@ -173,12 +177,16 @@ function fakeGithub(options = {}) {
     }
     if (repoId && gitWrite) return gitData(req.method, repoId, rest, parsed);
     if (req.method !== "GET") return json(404, { message: "Not Found" });
+    if (repoId && (m = /^rules\/branches\/(.+)$/.exec(rest))) {
+      const name = decodeURIComponent(m[1]);
+      return state.branches[repoId]?.[name] ? json(200, state.ruled[repoId]?.[name] ?? []) : json(404, { message: "Branch not found" });
+    }
     if (repoId && (m = /^branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
       const b = state.branches[repoId]?.[name];
       const sha = typeof b === "string" ? b : b?.sha;
       const tree = typeof b === "string" ? b : b?.tree;
-      return sha ? json(200, { name, commit: { sha, commit: { tree: { sha: tree } } } }) : json(404, { message: "Branch not found" });
+      return sha ? json(200, { name, protected: state.guarded[repoId]?.[name] === true, commit: { sha, commit: { tree: { sha: tree } } } }) : json(404, { message: "Branch not found" });
     }
     if (repoId && (m = /^git\/trees\/([^/]+)$/.exec(rest))) {
       const t = state.trees[`${repoId}:${m[1]}`];
