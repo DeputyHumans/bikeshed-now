@@ -14,8 +14,9 @@
  *   1. A folder holding a Markdown document, an HTML page with an image, an
  *      empty subfolder, and a document whose AGENTS.md holds a token-shaped
  *      string made at run time (planted through the Admin SDK beside its
- *      published version, as a version made before publishing refused one
- *      would hold it), is connected to `handbook` on main.
+ *      published version, its content hash worked out again, as a version
+ *      made before publishing refused one would hold it), is connected to
+ *      `handbook` on main.
  *   2. Connected: the branch has exactly one new commit, sent no author and
  *      no committer, changing exactly the Markdown file and the page's two
  *      files, with their bytes, under names seeded from the titles; the
@@ -56,6 +57,7 @@ import { browserSession } from "../../lib/session.mjs";
 import { createFolder, publish, publishZip, updateUpload } from "../../lib/seed.mjs";
 import { adminFor, closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
 import { eventually, settleStill } from "../../lib/assert.mjs";
+import { hashModule } from "../../lib/bytes.mjs";
 import { egressMark, readEgress } from "../../lib/egress.mjs";
 import { commitsSince, connectionIdOf, gitBlobSha, githubFake, githubScenario, historyFile, scenarioRepo } from "../../lib/github-fake.mjs";
 
@@ -228,7 +230,8 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     const keys = await publishZip(s.http, { "index.md": `# ${keysTitle}\n\nHow we ship.\n`, "AGENTS.md": "Read the runbook first.\n" }, { title: keysTitle, folderId: F.folderId, name: "a44-keys", ownerEmail: SA.email, timeoutMs: 150 * SECOND });
     precondition(keys.versionId === "v1", `publish the document with an AGENTS.md: ${keys.status} ${JSON.stringify(keys.json)}`);
     // Shaped like a GitHub token, made here and now, so nothing token-shaped is ever committed. Publishing refuses one (SPEC §26), so it
-    // goes in beside the version, as one made before that refusal holds it: its own stored file, named by its digest in the record.
+    // goes in beside the version, as one made before that refusal holds it: its own stored file, named by its digest in the record, and
+    // the record's content hash, size and count worked out again over the new file list with the tree's own hash (SPEC §9.1).
     const token = ["gh", "p_", randomBytes(18).toString("hex")].join("");
     const secret = Buffer.from(`Deploy with ${token}\n`, "utf8");
     {
@@ -236,13 +239,15 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
       const ref = db.doc(`docs/${keys.docId}/versions/v1`);
       const v = (await ref.get()).data();
       const at = Array.isArray(v?.files) ? v.files.indexOf("AGENTS.md") : -1;
-      precondition(v?.layout === "blobs" && at >= 0, `the version stores its files once per document and lists AGENTS.md: ${JSON.stringify(v?.files)}`);
+      precondition(v?.layout === "blobs" && v?.hashVersion === 2 && at >= 0, `the version stores its files once per document, hashes its file list, and lists AGENTS.md: ${JSON.stringify([v?.layout, v?.hashVersion, v?.files])}`);
       await bucket.file(`docs/${keys.docId}/blobs/${sha256(secret)}`).save(secret, { resumable: false });
       const hashes = [...v.hashes];
       const sizes = [...v.sizes];
       hashes[at] = sha256(secret);
       sizes[at] = secret.length;
-      await ref.update({ hashes, sizes });
+      const { hashBundleListing } = await hashModule(target);
+      const { contentHash, fileCount, bytes } = hashBundleListing(v.files.map((rel, i) => ({ rel, size: sizes[i], sha256: hashes[i] })));
+      await ref.update({ hashes, sizes, contentHash, fileCount, bytes });
     }
 
     ctx.step("connect it to acme/field-manual, handbook, on main, through the fake GitHub's round trip");

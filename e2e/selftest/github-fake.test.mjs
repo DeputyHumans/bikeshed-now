@@ -296,7 +296,7 @@ test("gitBlobSha is git's name for a blob, and withDirs lists a directory for ev
   assert.deepEqual(listed.map((e) => [e.path, e.type, e.mode]), [["a", "tree", "040000"], ["a/b", "tree", "040000"], ["a/b/c.md", "blob", "100644"], ["z.md", "blob", "100644"]]);
 });
 
-test("the Git Data API as the unit fake serves it: blobs by git's name, a tree on base_tree with text inline and deletes, a commit that records an author or committer sent, and a branch that moves only forward", async (t) => {
+test("the Git Data API as the unit fake serves it: blobs by git's name, a tree on base_tree with text inline and deletes, a commit that records an author and a committer sent, each on its own, and a branch that moves only forward", async (t) => {
   const { control, sid, repo, call, head, byId, byName } = await asApp(t);
 
   const branch = (await call("GET", `${byId}/branches/main`)).json;
@@ -348,22 +348,25 @@ test("the Git Data API as the unit fake serves it: blobs by git's name, a tree o
   const tree2 = await call("POST", `${byId}/git/trees`, { base_tree: made.json.sha, tree: [{ path: "docs/new.md", mode: "100644", type: "blob", content: "hello again\n" }] });
   const c2 = await call("POST", `${byId}/git/commits`, { message: "With an author", tree: tree2.json.sha, parents: [c1.json.sha], author: { name: "A", email: "a@example.com" } });
   assert.equal((await call("PATCH", `${byId}/git/refs/heads/main`, { sha: c2.json.sha, force: false })).status, 200);
+  const c3 = await call("POST", `${byId}/git/commits`, { message: "With a committer", tree: tree2.json.sha, parents: [c2.json.sha], committer: { name: "C", email: "c@example.com" } });
+  assert.equal((await call("PATCH", `${byId}/git/refs/heads/main`, { sha: c3.json.sha, force: false })).status, 200);
   const listedCommits = (await call("GET", `${byId}/commits?sha=main&per_page=2`)).json;
-  assert.deepEqual(listedCommits.map((c) => c.commit.message), ["With an author", "Update docs"], "newest first, per_page at a time");
+  assert.deepEqual(listedCommits.map((c) => c.commit.message), ["With a committer", "With an author"], "newest first, per_page at a time");
 
   const { json: hist } = await control("GET", `/scenarios/${sid}/repos/${repo.id}/history?branch=main`);
-  assert.equal(hist.head, c2.json.sha);
-  assert.deepEqual(hist.commits.map((c) => [c.message, c.by, c.authorSent, c.committerSent]), [["With an author", "app", true, false], ["Update docs", "app", false, false], [ROOT_MESSAGE, "scenario", true, true]], "each commit says whether it was sent an author or a committer");
-  assert.deepEqual(hist.commits[1].changed, { "docs/new.md": HELLO.sha, "docs/old.md": null, "img/a.png": BINARY.sha }, "what a commit changed against its first parent, a deletion as null");
-  assert.equal(hist.commits[2].changed, null, "a root commit changed nothing it can be compared with");
+  assert.equal(hist.head, c3.json.sha);
+  assert.deepEqual(hist.commits.map((c) => [c.message, c.by, c.authorSent, c.committerSent]), [["With a committer", "app", false, true], ["With an author", "app", true, false], ["Update docs", "app", false, false], [ROOT_MESSAGE, "scenario", true, true]], "each commit says whether it was sent an author or a committer, each on its own");
+  assert.deepEqual(hist.commits[0].changed, {}, "a commit of the same tree changes nothing");
+  assert.deepEqual(hist.commits[2].changed, { "docs/new.md": HELLO.sha, "docs/old.md": null, "img/a.png": BINARY.sha }, "what a commit changed against its first parent, a deletion as null");
+  assert.equal(hist.commits[3].changed, null, "a root commit changed nothing it can be compared with");
   assert.deepEqual(historyFile(hist, "img/a.png"), BINARY.bytes, "every blob's bytes, posted or inline");
   assert.equal(historyFile(hist, "docs/new.md", { at: c1.json.sha }).toString("utf8"), "hello\n");
   assert.equal(historyFile(hist, "README.md"), null, "a scenario's own files have no bytes");
-  assert.deepEqual(commitsSince(hist, head.sha).map((c) => c.sha), [c2.json.sha, c1.json.sha]);
+  assert.deepEqual(commitsSince(hist, head.sha).map((c) => c.sha), [c3.json.sha, c2.json.sha, c1.json.sha]);
 
   const { json: stats } = await control("GET", `/scenarios/${sid}`);
   const patches = stats.requests.filter((r) => r.method === "PATCH").map((r) => r.status);
-  assert.deepEqual(patches, [422, 422, 200, 200], "every ref update is in the log with its answer");
+  assert.deepEqual(patches, [422, 422, 200, 200, 200], "every ref update is in the log with its answer");
   assert.ok(!JSON.stringify(stats.requests).includes("hello"), "no body is logged");
 });
 

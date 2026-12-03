@@ -259,6 +259,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
       return typeof d?.state === "string" ? { state: d.state, reason: d.reason ?? null, path: d.path ?? null } : false;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "the document's status once the pass has sent it" });
     assert.deepEqual(sent, { state: "synced", reason: null, path: `docs/handbook/welcome-${tag}.html` }, "sent, at the file name its title seeded");
+    assert.deepEqual(Object.keys((await readDoc(target, `docs/${doc.docId}`))?.sync ?? {}).sort(), ["at", "conn", "path", "root", "state"], "an inside item's sync holds its marker and its status, and nothing of the root's (no repo, branch or isRoot)");
     const root = await readDoc(target, `folders/${F.folderId}`);
     assert.deepEqual(root?.sync, { root: F.folderId, conn, isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs/handbook" }, "the folder carries the root's status");
     const record = await readDoc(target, `githubConnections/${conn}`);

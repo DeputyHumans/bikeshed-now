@@ -9,6 +9,6 @@
     "--github-fake"
   ],
   "expect": {
-    "message": "never overwritten"
+    "message": "is never overwritten: its file keeps the pushed bytes"
   }
 }

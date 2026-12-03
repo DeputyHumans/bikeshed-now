@@ -129,8 +129,8 @@ export const TOKEN_LIFE_MS = 60 * 60 * 1000;
 /** Rows kept per scenario, and of stray requests. */
 export const REQUESTS_KEPT = 500;
 const BODY_MAX = 256 * 1024;
-/** A Git Data write or a push carries files: a blob is base64, so a 25 MB file is a third larger. */
-export const GIT_BODY_MAX = 64 * 1024 * 1024;
+/** A Git Data write or a push carries files as base64, a third larger: the product sends a file of up to 100 MB, about 134 MB of body. */
+export const GIT_BODY_MAX = 140 * 1024 * 1024;
 /** The most commits a history answers, and a commits listing pages through. */
 export const HISTORY_MAX = 500;
 /** The message of the root commit each branch head a scenario names is. */
@@ -797,7 +797,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
           try {
             body = JSON.parse((await readBody(req, GIT_BODY_MAX)) || "{}");
           } catch (err) {
-            if (err?.code === "E2E_GITHUB_FAKE") return reply(413, { message: "the e2e fake takes bodies up to 64 MiB" });
+            if (err?.code === "E2E_GITHUB_FAKE") return reply(413, { message: "the e2e fake takes bodies up to 140 MiB" });
             return reply(400, { message: "Problems parsing JSON" });
           }
           const [status, out] = gitWrite(r, method, rest, body && typeof body === "object" ? body : {});
