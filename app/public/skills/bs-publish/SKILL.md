@@ -44,7 +44,9 @@ Two exceptions, each with something you can check:
 2. **Where it is filed, and who can read it there**, from the result's `filedIn` and `access`, never from memory: "Filed at the root. Only you can read it." or "Filed in `Engineering/Reviews`. Seven people can read it: ana@, bo@, cy@ and the Platform team." When `access` says `alsoReadableBy`, say that too. When further sharing is authorized, use the `bs-share` skill.
 3. **Nothing else.** No second copy elsewhere, no pasted document.
 
-Then say you will watch it for comments, and do, if your harness can wait. Keep the `cursor` the publish returned: it is where watching starts. The `bs-comment` skill, "After you hand back the address", has the loop.
+Then watch it. After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. Watching is `get_changes` from the cursor you hold, or `bikeshed changes` with `--since` and `--wait` from a shell, run again with the cursor it prints whenever it times out; it is not `--watch`, which republishes a file on every save. Where nothing can wake you, as in a chat app, say "When you've commented, tell me to check", and never say you are watching when you are not.
+
+Keep the `cursor` the publish returned: it is where watching starts. The `bs-comment` skill, "After you hand back the address", has the loop.
 
 ### Instead of
 
@@ -188,13 +190,15 @@ Over MCP the same two are `publish_document` and `update_document`, and they ret
 - **Only `files`**, through `update_document`, replaces each file at its path or adds it. Everything else, the page included, is kept. Changing a document's files takes being one of its editors, not open editing.
 - **Several files, or one that is not a page**, through `bikeshed update <id> <files…>` (0.24.0 or later), each replace the file of the same name, wherever it is, or are added; a path such as `img/chart.png` names exactly one, and `site/img/chart.png`, from the folder above, still replaces `img/chart.png`. A name two files share is refused with both paths.
 - **One `.md` or `.html` file**, through `bikeshed update` or `update_document` with `content`, replaces the entry. Every file beside it is kept, so you can revise a bundle's text from `get_document`'s source and its images and stylesheets stay where they were. For an HTML document that means `get_document` with `as: "source"`: by default it hands you a Markdown reading made for agents, which opens with front matter saying so, and `update_document` refuses a reading sent back as the page. Revise the whole source: `get_document` returns 200,000 characters at a time and sets `truncated` when there is more, which you read with `offset` set to `nextOffset` and the same `version`, and an update made from a cut source publishes a version missing everything after the cut. `bikeshed get <id> --source > index.html` writes it whole.
-- **A folder or a `.zip`**, through `bikeshed update`, replaces the whole bundle. A file it leaves out is gone from the new version. This takes somebody the document is shared with as an editor, not open editing.
+- **A folder or a `.zip`**, through `bikeshed update`, replaces every other file: one it leaves out is gone from the new version. It keeps the document's `AGENTS.md` and its `_design/` when it holds none of them. This takes somebody the document is shared with as an editor, not open editing.
 
 ```bash
-bikeshed update platform-review ./deck/                # every file, from the folder
+bikeshed update platform-review ./deck/                # every file from the folder; AGENTS.md and _design/ kept
 bikeshed update platform-review index.html             # the entry; the rest is kept
 bikeshed update platform-review img/chart.png          # that one file; the rest is kept
 ```
+
+Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. A folder or a `.zip` replaces every other file, but keeps the document's `AGENTS.md` and its design when it holds none of them. The design is the `_design/` folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, because only a restyle changes it. No update removes an `AGENTS.md`; send a new one to change it.
 
 An update cannot switch a document between Markdown and HTML. Publish a new document for that.
 
@@ -289,7 +293,7 @@ An element marked `data-artboard="<width>x<height>"`, in CSS pixels (an `x` or a
 
 ## What happens next
 
-Share with additional readers when authorized, using `bs-share`. Then watch for what comes back, and answer it: the `bs-comment` skill.
+Share with additional readers when authorized, using `bs-share`. Then watch it, and every document you update, and answer each comment as it arrives: the `bs-comment` skill.
 
 ### Previous versions and write guards
 

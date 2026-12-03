@@ -1,6 +1,6 @@
 ---
 name: bs-comment
-description: Use when a Bikeshed document has just been published, to watch it for comments and answer them, and when reading review comments on one and revising it, or raising a point on a passage of one — each comment arrives with the exact passage it is anchored to, so you can rewrite that passage and reply in the thread without fetching and diffing the whole document, and a new comment is anchored the same way. Includes discovering previous versions, reading their archived content and feedback, and guarding writes against a newer published version.
+description: Use when a Bikeshed document has just been published or updated, to watch it for comments and answer each as it arrives, and when reading review comments on one and revising it, or raising a point on a passage of one — each comment arrives with the exact passage it is anchored to, so you can rewrite that passage and reply in the thread without fetching and diffing the whole document, and a new comment is anchored the same way. Includes discovering previous versions, reading their archived content and feedback, and guarding writes against a newer published version.
 ---
 
 # Reading feedback on Bikeshed
@@ -93,7 +93,9 @@ A pending suggestion — anyone's — holds back every new version, so `update_d
 
 ## After you hand back the address
 
-Watching is the default, not a question. Say: "Comment on it there; I'll keep checking until you tell me to stop, or until an hour passes with nothing new." Then do it, if your harness can run a command in the background or on a schedule. In a chat app nothing wakes you up, so say instead: "When you've commented, tell me to check." Never say you are watching when you are not.
+After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. Watching is `get_changes` from the cursor you hold, or `bikeshed changes` with `--since` and `--wait` from a shell, run again with the cursor it prints whenever it times out; it is not `--watch`, which republishes a file on every save. Where nothing can wake you, as in a chat app, say "When you've commented, tell me to check", and never say you are watching when you are not.
+
+So say it when you hand the address back: "Comment on it there; I'll answer as your comments arrive, until you tell me to stop." Then do it, with a command in the background or on a schedule, if your harness can run one.
 
 Over MCP, `get_changes` answers "what happened since I last looked" in one call:
 
@@ -114,9 +116,9 @@ From a shell it is one command. `bikeshed publish --json` prints the `cursor`, a
 bikeshed changes storage-migration --since <cursor> --wait
 ```
 
-`--wait` keeps checking until something happens, then prints it and exits 0. A harness that wakes you when a background command ends, as Claude Code does, watches with that one command. On timeout (`--timeout`, an hour by default) it exits 3 and still prints the cursor. Every run ends with `next: --since …`: pass that next time, and nothing else.
+`--wait` keeps checking until something happens, then prints it and exits 0. A harness that wakes you when a background command ends, as Claude Code does, watches with that one command. On timeout (`--timeout`, an hour by default) it exits 3 and still prints the cursor: run it again with that cursor. Every run ends with `next: --since …`: pass that next time, and nothing else.
 
-Stop when the person says so, after an hour with nothing new from anyone else, or when the document reads as absent.
+Stop only when the person says so, when your session ends, or when the document reads as absent. Watch every document you published or updated, each with its own cursor.
 
 ### Each time something is new
 
@@ -133,6 +135,7 @@ Stop when the person says so, after an hour with nothing new from anyone else, o
    - Over MCP, pass `update_document` the `baseVersion` you revised from. If a person published since, the update is refused and names the version that is current: read that, and start again from step 2. Nothing is overwritten.
    - From a shell, `bikeshed update <id> <file> --base <version>` does the same, for a `.zip` too, and from `bikeshed-now` 0.24.0 for a folder or the changed files alone.
    - The result's `threadsLeftBehind` counts the open threads that stay on the version you replaced. Mention them; they cannot be answered any more.
+   - Then go on watching, with the cursor you hold: your own update is left out of what `get_changes` returns.
 7. **Tell the person:**
    - which threads you answered, each with its link (`url` in `get_comments`, `threadUrl` from a reply);
    - what you decided, and why;

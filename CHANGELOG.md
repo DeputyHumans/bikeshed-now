@@ -14,6 +14,15 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 - **A folder or a zip no longer drops a document's AGENTS.md.** A new version uploaded as a folder or a zip, from the browser or with `bikeshed update <id> <folder>`, kept the document's design but quietly removed its instructions for agents when the folder had none, so an agent following its own copy of the page lost the rules everyone else had written. It now keeps the AGENTS.md as it keeps the design, for documents, templates and design systems alike; a folder that brings its own still replaces it. No update removes an AGENTS.md any more: send a new one to change it.
 - **The new-version dialog no longer says the design goes.** Choosing a folder listed the document's `_design/` files among the files the next version would no longer have, though the server keeps them. It leaves them out now, and the AGENTS.md with them.
+- **Agents are told what an update keeps.** Nothing an agent read said how a design reaches a document or what survives an update, so agents planned to send `_design/` back with every folder, which pins their copy of the design over any later restyle. The agent guide (`/llms.txt`), the skills, `update_document`, a design's brief and the developer guide now say it in the same words: every update keeps what you don't send, a folder keeps the AGENTS.md and the design it doesn't hold, and `_design/` is Bikeshed's, changed only by a restyle and never sent. The spec and the developer guide had said a folder replaces every file, which was not true of the design.
+
+### Changed
+
+- **Agents watch every document they publish or update, until told to stop.** They used to watch only after publishing, and gave up after an hour with nothing new. Now an agent watches each document it publishes or updates without asking, answers every comment a person leaves as soon as it arrives, and stops only when its person says so, its session ends or the document can no longer be read. From a shell it runs `bikeshed changes --wait` again each time it times out. The connection's instructions say so too, because for an agent connected from a chat app they may be all it reads; to make room they say less about revising, which `update_document` says itself. Watching is also told apart from `--watch`, which republishes a file on every save.
+
+### Deploying
+
+- **Republish the user and developer guides after the push:** `bikeshed update docs` and `docs-developers`. Then choose Sync for the marketplace in claude.ai, so the skills there say it too.
 
 ## 0.49.0 — 2026-12-01
 

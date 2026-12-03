@@ -3,7 +3,7 @@
   "skills": [
     {
       "name": "bs-comment",
-      "description": "Use when a Bikeshed document has just been published, to watch it for comments and answer them, and when reading review comments on one and revising it, or raising a point on a passage of one — each comment arrives with the exact passage it is anchored to, so you can rewrite that passage and reply in the thread without fetching and diffing the whole document, and a new comment is anchored the same way. Includes discovering previous versions, reading their archived content and feedback, and guarding writes against a newer published version.",
+      "description": "Use when a Bikeshed document has just been published or updated, to watch it for comments and answer each as it arrives, and when reading review comments on one and revising it, or raising a point on a passage of one — each comment arrives with the exact passage it is anchored to, so you can rewrite that passage and reply in the thread without fetching and diffing the whole document, and a new comment is anchored the same way. Includes discovering previous versions, reading their archived content and feedback, and guarding writes against a newer published version.",
       "path": "skills/bs-comment/SKILL.md",
       "archive": "skills/bs-comment.zip"
     },

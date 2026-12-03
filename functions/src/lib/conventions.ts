@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, a portable design system or template, and a template's placeholders (SPEC §6, §25, §26).
+// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, a portable design system or template, a template's placeholders, what an update keeps and watching for comments (SPEC §6, §19, §24, §25, §26).
 
 /**
  * How a page carries its pictures, stylesheets, scripts and fonts. Each one
@@ -71,3 +71,37 @@ export const PLACEHOLDER_CONVENTION =
 /** The same in one sentence: publish_document's kind. */
 export const PLACEHOLDER_CONVENTION_SHORT =
   "Write placeholders in square brackets, such as [client] or [date], never in angle brackets, which Markdown and HTML read as tags.";
+
+/**
+ * What an update keeps (SPEC §24, §25, §26). An agent that cannot tell sends
+ * _design/ back with every folder, which pins whatever copy it holds over a
+ * later restyle. Stated in full by the agent guide (and so /llms.txt), the
+ * bs-publish skill and the developer guide; in short by update_document and a
+ * design's brief.
+ */
+export const UPDATE_CONVENTION =
+  "Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. " +
+  "A folder or a .zip replaces every other file, but keeps the document's AGENTS.md and its design when it holds none of them. " +
+  "The design is the _design/ folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, because only a restyle changes it. " +
+  "No update removes an AGENTS.md; send a new one to change it.";
+
+/** The same in one sentence: update_document and a design's brief. */
+export const UPDATE_CONVENTION_SHORT =
+  "Every update keeps the files you do not send, the document's AGENTS.md and its _design/ files included; never send _design/, which only a restyle changes.";
+
+/**
+ * Watching what you published or updated, and answering at once (SPEC §19).
+ * Not the CLI's --watch, which republishes a file on every save. Stated
+ * in full by the agent guide (and so /llms.txt), the bs-publish and bs-comment
+ * skills and the developer guide; in short by the MCP instructions and the
+ * tools that publish and update.
+ */
+export const WATCH_CONVENTION =
+  "After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. " +
+  "Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. " +
+  "Watching is get_changes from the cursor you hold, or bikeshed changes with --since and --wait from a shell, run again with the cursor it prints whenever it times out; it is not --watch, which republishes a file on every save. " +
+  'Where nothing can wake you, as in a chat app, say "When you\'ve commented, tell me to check", and never say you are watching when you are not.';
+
+/** The same in one sentence: the MCP instructions, publish_document and update_document. */
+export const WATCH_CONVENTION_SHORT =
+  "After you publish or update a document, watch it with get_changes until your person says stop, and answer each comment a person leaves as it arrives.";

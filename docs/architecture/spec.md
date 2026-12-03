@@ -1547,7 +1547,7 @@ Everything cacheable is the same for every caller, so it is public for five minu
 
 ### Watching a document: `get_changes`
 
-An agent that publishes a document watches it for what people say. `get_changes` reads the document's change log (§4, ADR 0016) after a cursor.
+An agent that publishes or updates a document watches it for what people say, without being asked, and answers each comment a person leaves as it arrives, until its person tells it to stop, its session ends or the document can no longer be read. Every agent-facing text says so in the same words (`WATCH_CONVENTION` in `lib/conventions.ts`, its short form in the connection's instructions and in `publish_document` and `update_document`). `get_changes` reads the document's change log (§4, ADR 0016) after a cursor.
 
 **`since` is required.** A poll that starts from an unknown point returns nothing, and nothing reads as nothing happened. So the server never picks the starting point. It is one of:
 - a cursor from an earlier result: the events after it;

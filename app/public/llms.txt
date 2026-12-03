@@ -40,7 +40,7 @@ Offer the last two only if this deployment's address is exactly `https://bikeshe
 
 **3. Get connected.** If you can already call `publish_document`, you are. If not, a person connects you, by signing in. That is deliberate: nothing an agent can do on its own produces a credential. Below.
 
-**4. Publish something, and hand back the address.** The worked loop is further down. What you give back is the `url` in the result — `https://<deployment>/d/<id>` — every time, with where you filed it and who can read it there, because a new document is private until somebody shares it, and filing it in a folder shares it with that folder's people. Open the link too, when the person can see the browser it would open in. Then watch it for comments.
+**4. Publish something, and hand back the address.** The worked loop is further down. What you give back is the `url` in the result — `https://<deployment>/d/<id>` — every time, with where you filed it and who can read it there, because a new document is private until somebody shares it, and filing it in a folder shares it with that folder's people. Open the link too, when the person can see the browser it would open in. Then watch it for comments, without asking, as you will every document you update.
 
 ## What this is for
 
@@ -93,6 +93,8 @@ What every account starts with is in the **Built in** folders: templates by job 
 **Speaker notes.** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 **A design changes nothing already made.** A document keeps its look until it is restyled: `update_document` with `design` alone (`bikeshed restyle <id> <design>`), a new version with only its design changed, which waits until the review's threads are resolved. `set_folder_design` (`bikeshed folder-design <folder> <design>`) dresses everything published into a folder from then on, its subfolders too; offer to restyle what is already there.
+
+**How a design reaches a document.** Bikeshed copies the design's compiled files into the document, at `_design/`: `_design/design.css`, its fonts and its graphics. A Markdown page links the stylesheet by itself; an HTML page wears a design only when it links `_design/design.css` and styles itself through the design's custom properties (`bs-design`). Every update keeps those files, and only a restyle changes them, so you never write, edit or send anything under `_design/`, and you need not have it to publish: a folder you send without it keeps the document's design ("What every update keeps", under "What you can publish").
 
 **Making templates and design systems** is `bs-design`'s job: a design system from a repository, a page or a website, and a template from a document, as it is or made general. Its design rules (`/skills/bs-design/references/design-rules.md`) are what every built-in design is held to: read them before making or reviewing one, and before building a page that has no template and no design.
 
@@ -318,7 +320,7 @@ bikeshed update storage-migration proposal.md
 
 **Hand it back, and open it where it will be seen.** Give the `url` with the folder it is in and who can read it there, from the result's `filedIn` and `access` rather than from memory. On the person's own machine, with them present, open it too: `bikeshed open <link>`, or your harness's browser tool. In a cloud container, over SSH, in CI or on a schedule, never open it: nobody would see that browser. In a chat app, give it as a clickable link.
 
-**Then watch it.** Say you will check for comments until they tell you to stop, or until an hour passes with nothing new, and do, if your harness can run something in the background or on a schedule. If nothing will wake you up, say "When you've commented, tell me to check" instead.
+**Then watch it.** After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. Watching is `get_changes` from the cursor you hold, or `bikeshed changes` with `--since` and `--wait` from a shell, run again with the cursor it prints whenever it times out; it is not `--watch`, which republishes a file on every save. Where nothing can wake you, as in a chat app, say "When you've commented, tell me to check", and never say you are watching when you are not.
 - **Hold the cursor** the publish returned, or `get_document`'s for a document you did not publish. Each check is `get_changes` with that cursor, and you replace it with the one `get_changes` returns, never with another result's. If you lose it, `since: "last"`.
 - **Answer the threads in `needsReply`,** then publish once, passing `update_document` the `baseVersion` you revised, so you never overwrite what a person saved in the app.
 - **From a shell,** `bikeshed changes <id> --since <cursor> --wait` keeps checking until something happens, and prints the cursor for next time. `bikeshed update <id> <file> --base <version>` refuses a stale base.
@@ -439,9 +441,11 @@ Anything else is refused. A version may be 500 MB and 2,000 files, each path at 
 - **Only `files`**, through `update_document`, replaces each file at its path or adds it, and keeps everything else, the page included. Changing a document's files takes being one of its editors, not open editing.
 - **Several files, or one that is not a page**, through `bikeshed update <id> <files…>` (0.24.0 or later), each replace the file of the same name, wherever it is, or are added; a path such as `img/chart.png` names exactly one, and `site/img/chart.png`, from the folder above, still replaces `img/chart.png`. A name two files share is refused with both paths. The output says where each file went, and marks each one that was added.
 - **One `.md` or `.html` file**, through `bikeshed update` or `update_document` with `content`, replaces the entry. Every file beside it is kept, so you can revise a bundle's text and its images and stylesheets stay where they were.
-- **A folder or a `.zip`**, through `bikeshed update`, replaces the whole bundle. A file it leaves out is gone from the new version. This takes somebody the document is shared with as an editor, not open editing.
+- **A folder or a `.zip`**, through `bikeshed update`, replaces every other file: one it leaves out is gone from the new version. It keeps the document's `AGENTS.md` and its `_design/` when it holds none of them. This takes somebody the document is shared with as an editor, not open editing.
 
 Each answer counts the files `changed`, `unchanged` and `removed` against the version it replaced.
+
+**What every update keeps.** Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. A folder or a `.zip` replaces every other file, but keeps the document's `AGENTS.md` and its design when it holds none of them. The design is the `_design/` folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, because only a restyle changes it. No update removes an `AGENTS.md`; send a new one to change it.
 
 An update cannot switch a document between Markdown and HTML. Publish a new document for that.
 

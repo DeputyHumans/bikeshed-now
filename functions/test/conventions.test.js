@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every text an agent reads states how a page carries its files, how speaker notes are written, that a design system or template is portable and how a template writes its placeholders, word for word (SPEC §6, §25, §26).
+// Every text an agent reads states how a page carries its files, how speaker notes are written, that a design system or template is portable, how a template writes its placeholders, what an update keeps and that an agent watches what it publishes, word for word (SPEC §6, §19, §24, §25, §26).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,9 +7,10 @@ const { readFileSync, readdirSync, existsSync, statSync } = require("node:fs");
 const { join, relative } = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR } = require("../lib/lib/conventions.js");
+const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR, UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION, WATCH_CONVENTION_SHORT } = require("../lib/lib/conventions.js");
 const { designBrief } = require("../lib/lib/brief.js");
 const { TOOLS } = require("../lib/mcp/tools.js");
+const { INSTRUCTIONS } = require("../lib/mcp/server.js");
 
 const ROOT = join(__dirname, "..", "..");
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -172,4 +173,33 @@ test("no built-in's Markdown writes a placeholder in angle brackets", () => {
     }
   }
   assert.deepEqual(found, []);
+});
+
+const UPDATE_IN = ["docs/agents/agent-guide.md", "app/public/llms.txt", "claude-plugin/skills/bs-publish/SKILL.md", "app/public/skills/bs-publish/SKILL.md"];
+const WATCH_IN = [...UPDATE_IN, "claude-plugin/skills/bs-comment/SKILL.md", "app/public/skills/bs-comment/SKILL.md"];
+
+test("every text an agent publishes by says what an update keeps, word for word, and update_document and a design's brief say it in one sentence", () => {
+  assert.equal(UPDATE_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  for (const rel of UPDATE_IN) assert.ok(says(read(rel), UPDATE_CONVENTION), `${rel} does not say what an update keeps`);
+  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(UPDATE_CONVENTION)), "the developer guide");
+  assert.ok(TOOLS.find((t) => t.name === "update_document").description.includes(UPDATE_CONVENTION_SHORT), "update_document's description");
+  assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(UPDATE_CONVENTION_SHORT), "a design's brief");
+  // Negative control: a skill about sharing has no business saying it.
+  assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), UPDATE_CONVENTION), false);
+});
+
+test("every text an agent publishes or answers comments by says to watch what it publishes or updates, word for word, and the connection and the tools that publish say it in one sentence", () => {
+  assert.equal(WATCH_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [WATCH_CONVENTION, WATCH_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  assert.doesNotMatch(WATCH_CONVENTION, /an hour/, "watching stops when the person says so or the session ends, never on a timer");
+  for (const rel of WATCH_IN) assert.ok(says(read(rel), WATCH_CONVENTION), `${rel} does not say to watch`);
+  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(WATCH_CONVENTION)), "the developer guide");
+  assert.ok(INSTRUCTIONS.includes(WATCH_CONVENTION_SHORT), "the instructions a connection gives, which may be all an agent reads");
+  for (const name of ["publish_document", "update_document"]) {
+    assert.ok(TOOLS.find((t) => t.name === name).description.includes(WATCH_CONVENTION_SHORT), `${name}'s description`);
+  }
+  // Negative controls: a skill about sharing, and a tool that publishes nothing.
+  assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), WATCH_CONVENTION), false);
+  assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(WATCH_CONVENTION_SHORT), false);
 });
