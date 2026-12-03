@@ -3,7 +3,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { planOutbound, ATTENTION_CAP } = require("../lib/lib/github/outbound.js");
+const { planOutbound, commitGroups, ATTENTION_CAP } = require("../lib/lib/github/outbound.js");
 
 // Git SHAs, one letter each, so a row reads as which content is where.
 const A = "a".repeat(40);
@@ -16,8 +16,9 @@ const layout = (paths) => ({ paths: Object.entries(paths).map(([repoPath, gitSha
 const live = (docId, path, paths, extra = {}) => ({ docId, root: "R", state: "live", path, version: "v2", layout: layout(paths), ...extra });
 const gone = (docId, extra = {}) => ({ docId, root: "R", state: "gone", ...extra });
 const rec = (paths, version = "v1") => ({ paths, version });
-const add = (repoPath, gitSha, from) => (from ? { repoPath, gitSha, from } : { repoPath, gitSha });
-const del = (repoPath) => ({ repoPath, gitSha: null });
+/** An expected write: `owners` are the items it serves, d1 unless a row says otherwise. */
+const add = (repoPath, gitSha, from, owners = ["d1"]) => (from ? { repoPath, gitSha, from, owners } : { repoPath, gitSha, owners });
+const del = (repoPath, owners = ["d1"]) => ({ repoPath, gitSha: null, owners });
 
 /** Checks a row's writes exactly, and each named item's fields that the row states. */
 function check(row) {
@@ -32,15 +33,22 @@ function check(row) {
   return plan;
 }
 
-/** The repository after the plan's writes, and the records after its items: what the next pass starts from. */
-function applied(input, plan) {
+/**
+ * The repository after the plan's writes, and the records after its items:
+ * what the next pass starts from. Given `only`, just that group's writes and
+ * records land, as one commit of several would leave them.
+ */
+function applied(input, plan, only) {
+  const lands = (ids) => !only || ids.every((id) => only.has(id));
   const github = { ...input.github };
   for (const w of plan.writes) {
+    if (!lands(w.owners)) continue;
     if (w.gitSha === null) delete github[w.repoPath];
     else github[w.repoPath] = w.gitSha;
   }
   const records = { ...input.records };
   for (const [docId, item] of Object.entries(plan.items)) {
+    if (!lands([docId])) continue;
     if (Object.keys(item.paths).length === 0 && item.version === null) delete records[docId];
     else records[docId] = { paths: item.paths, version: item.version };
   }
@@ -180,6 +188,42 @@ const rules = [
     writes: [add("docs/plan/index.md", A)],
     items: { d1: { state: "synced", paths: { "docs/plan/index.md": A, "docs/plan/a.png": B } } },
   },
+  {
+    name: "GitHub made the change Bikeshed made to one file, so that file is agreed and the rest goes",
+    input: {
+      items: [live("d1", "docs/plan", { "docs/plan/index.md": C, "docs/plan/a.png": D })],
+      records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": B }) },
+      github: { "docs/plan/index.md": C, "docs/plan/a.png": B },
+    },
+    writes: [add("docs/plan/a.png", D)],
+    items: { d1: { state: "synced", paths: { "docs/plan/index.md": C, "docs/plan/a.png": D } } },
+  },
+  {
+    name: "a held item's detail names only the files GitHub holds otherwise than Bikeshed",
+    input: {
+      items: [live("d1", "docs/plan", { "docs/plan/index.md": C, "docs/plan/a.png": D })],
+      records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": B }) },
+      github: { "docs/plan/index.md": C, "docs/plan/a.png": X },
+    },
+    writes: [],
+    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/plan/a.png"] } },
+  },
+  {
+    name: "gone from Bikeshed, and GitHub already deleted part of it: the rest is deleted",
+    input: { items: [gone("d1")], records: { d1: rec({ "docs/plan/index.md": A, "docs/plan/a.png": B }) }, github: { "docs/plan/index.md": A } },
+    writes: [del("docs/plan/index.md")],
+    items: { d1: { state: "synced", paths: {}, version: null } },
+  },
+  {
+    name: "a held directory item that moved reports where its record is, not where it would go",
+    input: {
+      items: [live("d1", "docs/b/deck", { "docs/b/deck/index.html": B })],
+      records: { d1: rec({ "docs/a/deck/index.html": A }) },
+      github: { "docs/a/deck/index.html": C },
+    },
+    writes: [],
+    items: { d1: { state: "held", reason: "changed-on-github", path: "docs/a/deck", paths: { "docs/a/deck/index.html": A } } },
+  },
 ];
 
 // ── Refused, partial and clashing names ─────────────────────────────────
@@ -213,7 +257,7 @@ const reasons = [
       github: { "docs/plan.md": A },
     },
     writes: [],
-    items: { d1: { state: "refused", reason: "folder-name", detail: ["docs/a:b"], paths: { "docs/plan.md": A } } },
+    items: { d1: { state: "refused", reason: "folder-name", detail: ["docs/a:b"], path: "docs/plan.md", paths: { "docs/plan.md": A } } },
   },
   {
     name: "a file over 100 MB is left out and the rest is written: partial too-large",
@@ -304,7 +348,7 @@ const reasons = [
       records: { d2: rec({ "docs/plan.md": A }) },
       github: { "docs/plan.md": A },
     },
-    writes: [add("docs/old.md", A), add("docs/plan.md", B)],
+    writes: [add("docs/old.md", A, undefined, ["d2"]), add("docs/plan.md", B, undefined, ["d1", "d2"])],
     items: { d1: { state: "synced", paths: { "docs/plan.md": B } }, d2: { state: "synced", paths: { "docs/old.md": A } } },
   },
   {
@@ -314,24 +358,162 @@ const reasons = [
       records: { d2: rec({ "docs/plan.md": A }) },
       github: { "docs/plan.md": A },
     },
-    writes: [add("docs/old.md", A)],
+    writes: [add("docs/old.md", A, undefined, ["d2"])],
     items: { d1: { state: "synced", paths: { "docs/plan.md": A } }, d2: { state: "synced", paths: { "docs/old.md": A } } },
   },
   {
-    name: "two records already clashing in case: the one that keeps its record holds, and the plan ends",
+    name: "two records already clashing in case, one refused for a credential: the other is not refused for the clash",
     input: {
       items: [live("d1", "docs/Plan.md", { "docs/Plan.md": A }), live("d2", "docs/plan.md", { "docs/plan.md": X }, { refuse: { reason: "credential" } })],
       records: { d1: rec({ "docs/Plan.md": A }), d2: rec({ "docs/plan.md": B }) },
       github: { "docs/Plan.md": A, "docs/plan.md": B },
     },
     writes: [],
-    items: { d2: { state: "refused", reason: "credential" }, d1: { state: "refused", reason: "name-clash", detail: ["d2"], paths: { "docs/Plan.md": A } } },
+    items: { d2: { state: "refused", reason: "credential" }, d1: { state: "synced", paths: { "docs/Plan.md": A } } },
   },
   {
     name: "a record whose document wasn't gathered keeps its paths: nothing deletes or overwrites them",
     input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": B })], records: { d7: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
     writes: [],
     items: { d1: { state: "refused", reason: "name-clash", detail: ["d7"] } },
+  },
+  {
+    name: "a live item with no file it can send, sent before, is refused name and keeps everything on GitHub",
+    input: {
+      items: [live("d1", "docs/p", {})],
+      records: { d1: rec({ "docs/p/index.md": A, "docs/p/a.png": B }) },
+      github: { "docs/p/index.md": A, "docs/p/a.png": B },
+    },
+    writes: [],
+    items: { d1: { state: "refused", reason: "name", path: "docs/p", paths: { "docs/p/index.md": A, "docs/p/a.png": B }, version: "v1" } },
+  },
+  {
+    name: "a partial item with no file it can send is refused name too, naming what it left out",
+    input: {
+      items: [live("d1", "docs/p", {}, { partial: { reason: "name", files: ["docs/p/a:b.md"] } })],
+      records: { d1: rec({ "docs/p/index.md": A }) },
+      github: { "docs/p/index.md": A },
+    },
+    writes: [],
+    items: { d1: { state: "refused", reason: "name", detail: ["docs/p/a:b.md"], paths: { "docs/p/index.md": A } } },
+  },
+  {
+    name: "two live documents whose records already clash in case are both left as they are",
+    input: {
+      items: [live("d1", "docs/Plan.md", { "docs/Plan.md": A }), live("d2", "docs/plan.md", { "docs/plan.md": B })],
+      records: { d1: rec({ "docs/Plan.md": A }), d2: rec({ "docs/plan.md": B }) },
+      github: { "docs/Plan.md": A, "docs/plan.md": B },
+    },
+    writes: [],
+    items: { d1: { state: "synced" }, d2: { state: "synced" } },
+  },
+  {
+    name: "a newcomer that clashes with a record and with another newcomer is refused by the record, and the other goes (O1)",
+    input: {
+      items: [live("d1", "docs/d1", { "docs/d1/p.md": A, "docs/d1/q.md": A }), live("d2", "docs/d1/P.md", { "docs/d1/P.md": B })],
+      records: { d3: rec({ "docs/d1/Q.md": C }) },
+      github: { "docs/d1/Q.md": C },
+    },
+    writes: [add("docs/d1/P.md", B, undefined, ["d2"])],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d3"] }, d2: { state: "synced" } },
+  },
+  {
+    name: "the same, spelled so the record's clash sorts first (O2)",
+    input: {
+      items: [live("d1", "docs/d1", { "docs/d1/a.md": A, "docs/d1/z.md": A }), live("d2", "docs/d1/Z.md", { "docs/d1/Z.md": B })],
+      records: { d3: rec({ "docs/d1/A.md": C }) },
+      github: { "docs/d1/A.md": C },
+    },
+    writes: [add("docs/d1/Z.md", B, undefined, ["d2"])],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d3"] }, d2: { state: "synced" } },
+  },
+  {
+    name: "a winner held taken-on-github keeps its claim, so the newcomer it beat stays refused (O3)",
+    input: { items: [live("d1", "docs", { "docs/p.md": A, "docs/q.md": A }), live("d2", "docs/P.md", { "docs/P.md": B })], records: {}, github: { "docs/q.md": C } },
+    writes: [],
+    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/q.md"] }, d2: { state: "refused", reason: "name-clash", detail: ["d1"] } },
+  },
+  {
+    name: "a newcomer that wants the place a document is leaving, and beats it to where it goes, is the one refused",
+    input: {
+      items: [live("d2", "docs/y.md", { "docs/y.md": B }), live("d1", "docs", { "docs/X.md": A, "docs/Y.md": A })],
+      records: { d2: rec({ "docs/x.md": B }) },
+      github: { "docs/x.md": B },
+    },
+    writes: [del("docs/x.md", ["d2"]), add("docs/y.md", B, "docs/x.md", ["d2"])],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"] }, d2: { state: "synced", paths: { "docs/y.md": B } } },
+  },
+  {
+    name: "a document respelling its own path onto another's exact path is refused, and never overwrites it",
+    input: {
+      items: [live("d1", "docs/a.md", { "docs/a.md": C }), live("d2", "docs/a.md", { "docs/a.md": B })],
+      records: { d1: rec({ "docs/A.md": A }), d2: rec({ "docs/a.md": B }) },
+      github: { "docs/A.md": A, "docs/a.md": B },
+    },
+    writes: [],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"], path: "docs/A.md", paths: { "docs/A.md": A } }, d2: { state: "synced" } },
+  },
+  {
+    name: "claims waiting on each other's losers are settled by the lowest id, and each refusal names a holder",
+    input: {
+      items: [
+        live("d1", "docs", { "docs/X.md": A, "docs/V.md": A }),
+        live("d2", "docs", { "docs/Y.md": B, "docs/U.md": B }),
+        live("d3", "docs/y.md", { "docs/y.md": C }),
+        live("d4", "docs/v.md", { "docs/v.md": D }),
+      ],
+      records: { d3: rec({ "docs/x.md": C }), d4: rec({ "docs/u.md": D }) },
+      github: { "docs/x.md": C, "docs/u.md": D },
+    },
+    writes: [add("docs/V.md", A), add("docs/X.md", A), del("docs/x.md", ["d3"]), add("docs/y.md", C, "docs/x.md", ["d3"])],
+    items: {
+      d1: { state: "synced" },
+      d2: { state: "refused", reason: "name-clash", detail: ["d4"] },
+      d3: { state: "synced" },
+      d4: { state: "refused", reason: "name-clash", detail: ["d1"] },
+    },
+  },
+  {
+    name: "a refusal whose winner ends refused itself names another holder, or is lifted",
+    input: {
+      items: [
+        live("d1", "", { "S.md": A, "r.md": A }),
+        live("d2", "", { "t.md": B, "R.md": A }),
+        live("d3", "t.md", { "t.md": B }),
+        live("d4", "T.md", { "T.md": B }),
+        live("d8", "R.md", { "R.md": A }),
+      ],
+      records: { d1: rec({ "p.md": A }), d4: rec({ "s.md": A }) },
+      github: { "p.md": A, "s.md": A },
+    },
+    writes: [add("R.md", A, undefined, ["d8"]), add("t.md", B, undefined, ["d3"])],
+    items: {
+      d1: { state: "refused", reason: "name-clash", detail: ["d4"] },
+      d2: { state: "refused", reason: "name-clash", detail: ["d3"] },
+      d3: { state: "synced" },
+      d4: { state: "refused", reason: "name-clash", detail: ["d3"] },
+      d8: { state: "synced" },
+    },
+  },
+  {
+    name: "respelling one's own file where a held record needs a directory is refused, so the tree never holds both",
+    input: {
+      items: [live("d2", "docs/a", { "docs/a/x.md": A }), live("d3", "docs/a", { "docs/a": B })],
+      records: { d2: rec({ "docs/a/x.md": A }), d3: rec({ "docs/A": B }) },
+      github: { "docs/a/x.md": C, "docs/A": B },
+    },
+    writes: [],
+    items: { d2: { state: "held", reason: "changed-on-github" }, d3: { state: "refused", reason: "name-clash", detail: ["d2"], path: "docs/A" } },
+  },
+  {
+    name: "wanting the place a document leaves and beating it to where it goes names that document, not another wanting the same place",
+    input: {
+      items: [live("d1", "r", { r: B }), live("d2", "", { s: B, p: A }), live("d3", "", { T: B, s: B }), live("d4", "T", { T: A })],
+      records: { d4: rec({ s: A }) },
+      github: { s: A },
+    },
+    writes: [add("T", A, undefined, ["d4"]), add("p", A, undefined, ["d2"]), add("r", B), add("s", B, undefined, ["d2", "d4"])],
+    items: { d1: { state: "synced" }, d2: { state: "synced" }, d3: { state: "refused", reason: "name-clash", detail: ["d4"] }, d4: { state: "synced" } },
   },
 ];
 
@@ -373,11 +555,11 @@ const moves = [
       github: { "docs/old/plan.md": A, "docs/old/deck/index.html": B, "docs/old/deck/app.css": C, "docs/old/notes.txt": D },
     },
     writes: [
-      add("docs/new/deck/app.css", C, "docs/old/deck/app.css"),
-      add("docs/new/deck/index.html", B, "docs/old/deck/index.html"),
+      add("docs/new/deck/app.css", C, "docs/old/deck/app.css", ["d2"]),
+      add("docs/new/deck/index.html", B, "docs/old/deck/index.html", ["d2"]),
       add("docs/new/plan.md", A, "docs/old/plan.md"),
-      del("docs/old/deck/app.css"),
-      del("docs/old/deck/index.html"),
+      del("docs/old/deck/app.css", ["d2"]),
+      del("docs/old/deck/index.html", ["d2"]),
       del("docs/old/plan.md"),
     ],
     items: { d1: { state: "synced", path: "docs/new/plan.md" }, d2: { state: "synced", path: "docs/new/deck" } },
@@ -399,6 +581,16 @@ const moves = [
     items: { d1: { state: "synced", path: "docs/b/deck" } },
   },
   {
+    name: "a file renamed inside a directory document is a move",
+    input: {
+      items: [live("d1", "docs/deck", { "docs/deck/index.html": A, "docs/deck/brand.png": X })],
+      records: { d1: rec({ "docs/deck/index.html": A, "docs/deck/logo.png": X }) },
+      github: { "docs/deck/index.html": A, "docs/deck/logo.png": X },
+    },
+    writes: [add("docs/deck/brand.png", X, "docs/deck/logo.png"), del("docs/deck/logo.png")],
+    items: { d1: { state: "synced" } },
+  },
+  {
     name: "a page moved and edited in one pass is still one move",
     input: { items: [live("d1", "docs/b/plan.md", { "docs/b/plan.md": B })], records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/a/plan.md": A } },
     writes: [del("docs/a/plan.md"), add("docs/b/plan.md", B, "docs/a/plan.md")],
@@ -418,7 +610,37 @@ const moves = [
     name: "a move whose new place GitHub filled meanwhile is held, and the old path is kept",
     input: { items: [live("d1", "docs/b/plan.md", { "docs/b/plan.md": A })], records: { d1: rec({ "docs/a/plan.md": A }) }, github: { "docs/a/plan.md": A, "docs/b/plan.md": C } },
     writes: [],
-    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/b/plan.md"], paths: { "docs/a/plan.md": A } } },
+    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/b/plan.md"], path: "docs/a/plan.md", paths: { "docs/a/plan.md": A } } },
+  },
+  {
+    name: "a partial item that moves deletes its old paths, the left-out file's included",
+    input: {
+      items: [live("d1", "new/talk", { "new/talk/index.md": A }, { partial: { reason: "too-large", files: ["new/talk/film.mp4"] } })],
+      records: { d1: rec({ "old/talk/index.md": A, "old/talk/film.mp4": B }) },
+      github: { "old/talk/index.md": A, "old/talk/film.mp4": B },
+    },
+    writes: [add("new/talk/index.md", A, "old/talk/index.md"), del("old/talk/film.mp4"), del("old/talk/index.md")],
+    items: { d1: { state: "partial", reason: "too-large", paths: { "new/talk/index.md": A } } },
+  },
+  {
+    name: "a left-out file the new layout clashes with in case is deleted, so the clone holds one name",
+    input: {
+      items: [live("d1", "docs/talk", { "docs/talk/index.md": A, "docs/talk/img/A.png": C }, { partial: { reason: "name", files: ["docs/talk/img/a.png"] } })],
+      records: { d1: rec({ "docs/talk/index.md": A, "docs/talk/img/a.png": B }) },
+      github: { "docs/talk/index.md": A, "docs/talk/img/a.png": B },
+    },
+    writes: [add("docs/talk/img/A.png", C), del("docs/talk/img/a.png")],
+    items: { d1: { state: "partial", reason: "name", paths: { "docs/talk/index.md": A, "docs/talk/img/A.png": C } } },
+  },
+  {
+    name: "a left-out file where the new layout needs a directory is deleted",
+    input: {
+      items: [live("d1", "docs/b", { "docs/b/z.md": A }, { partial: { reason: "too-large", files: ["docs/b"] } })],
+      records: { d1: rec({ "docs/b": B }) },
+      github: { "docs/b": B },
+    },
+    writes: [del("docs/b"), add("docs/b/z.md", A, "docs/b")],
+    items: { d1: { state: "partial", reason: "too-large", paths: { "docs/b/z.md": A } } },
   },
 ];
 
@@ -436,7 +658,7 @@ const passes = [
       records: { d1: rec({ "docs/plan.md": A }), d2: rec({ "docs/notes.md": C }) },
       github: { "docs/plan.md": X, "docs/notes.md": C },
     },
-    writes: [add("docs/new.md", X), add("docs/notes.md", D)],
+    writes: [add("docs/new.md", X, undefined, ["d3"]), add("docs/notes.md", D, undefined, ["d2"])],
     items: {
       d1: { state: "held", reason: "changed-on-github", paths: { "docs/plan.md": A } },
       d2: { state: "synced", paths: { "docs/notes.md": D } },
@@ -454,7 +676,7 @@ const passes = [
       records: {},
       github: {},
     },
-    writes: [add("docs/plan.md", D), add("docs/talk/index.md", C)],
+    writes: [add("docs/plan.md", D, undefined, ["d3"]), add("docs/talk/index.md", C, undefined, ["d2"])],
     items: {
       d1: { state: "refused", reason: "credential", detail: ["an AWS key"], paths: {} },
       d2: { state: "partial", reason: "too-large", detail: ["docs/talk/film.mp4"], paths: { "docs/talk/index.md": C } },
@@ -536,6 +758,290 @@ test("a repository path that is also the name of an object's own property is jus
     github: JSON.parse("{}"),
   };
   const plan = planOutbound(input);
-  assert.deepEqual(plan.writes, [add("__proto__", A), add("constructor", A)]);
+  assert.deepEqual(plan.writes, [add("__proto__", A), add("constructor", A, undefined, ["d2"])]);
   assert.deepEqual(Object.entries(plan.items.d1.paths), [["__proto__", A]]);
+});
+
+// ── Commits that carry whole groups ─────────────────────────────────────
+
+/** Lands each group alone, planning again after each: what is left is the other groups' writes, and nobody's state moved. */
+function checkGroups(input) {
+  const plan = planOutbound(input);
+  const groups = commitGroups(plan);
+  const ids = groups.flat();
+  assert.deepEqual([...ids].sort(), [...new Set([...Object.keys(plan.items), ...plan.writes.flatMap((w) => w.owners)])].sort(), "every item in one group");
+  const standing = (p) => Object.fromEntries(Object.entries(p.items).map(([id, it]) => [id, [it.state, it.reason]]));
+  for (const group of groups) {
+    const only = new Set(group);
+    const next = planOutbound(applied(input, plan, only));
+    assert.deepEqual(next.writes, plan.writes.filter((w) => !w.owners.every((o) => only.has(o))), `only the other groups' writes remain after ${group}`);
+    assert.deepEqual(standing(next), standing(plan), `no state moved after ${group}`);
+  }
+  let state = input;
+  let current = plan;
+  for (const group of groups) {
+    state = applied(state, current, new Set(group));
+    current = planOutbound(state);
+  }
+  assert.deepEqual(current.writes, [], "every group landed, one commit each, writes nothing more");
+}
+
+for (const [group, table] of Object.entries(groups)) {
+  for (const row of table) test(`groups: ${group}: ${row.name}`, () => checkGroups(row.input));
+}
+
+test("commitGroups keeps a giver and a taker together, and a file going where a directory was with the one leaving it", () => {
+  const handOver = planOutbound(reasons.find((r) => r.name.startsWith("a path one document gives up")).input);
+  assert.deepEqual(commitGroups(handOver), [["d1", "d2"]]);
+  const fileToDirectory = planOutbound({
+    items: [live("d2", "docs/plan.md", { "docs/plan.md": A }), live("d1", "docs/plan", { "docs/plan/index.md": B, "docs/plan/x.png": C })],
+    records: { d2: rec({ "docs/plan": A }) },
+    github: { "docs/plan": A },
+  });
+  assert.equal(fileToDirectory.writes.length, 4);
+  assert.deepEqual(commitGroups(fileToDirectory), [["d1", "d2"]]);
+  const caseMove = planOutbound({
+    items: [live("d2", "docs/b.md", { "docs/b.md": A }), live("d1", "docs/A.md", { "docs/A.md": B })],
+    records: { d2: rec({ "docs/a.md": A }) },
+    github: { "docs/a.md": A },
+  });
+  assert.deepEqual(caseMove.writes.map((w) => [w.repoPath, w.gitSha === null]), [["docs/A.md", false], ["docs/a.md", true], ["docs/b.md", false]]);
+  assert.deepEqual(commitGroups(caseMove), [["d1", "d2"]]);
+  const oldFiles = {};
+  const newFiles = {};
+  for (let f = 0; f < 4; f++) [oldFiles[`docs/deck/f${f}.png`], newFiles[`docs/deck/f${f}.png`]] = [A, B];
+  const fourFiles = planOutbound({ items: [live("d1", "docs/deck", newFiles)], records: { d1: rec(oldFiles) }, github: { ...oldFiles } });
+  assert.equal(fourFiles.writes.length, 4);
+  assert.deepEqual(commitGroups(fourFiles), [["d1"]], "one item's writes are never split");
+  const independent = planOutbound(passes[0].input);
+  assert.deepEqual(commitGroups(independent), [["d1"], ["d2"], ["d3"]], "a held item writing nothing is a group of its own");
+});
+
+// ── Properties over generated plans ─────────────────────────────────────
+
+/** A seeded generator of small, tangled inputs: case pairs, files where directories are, orphans, refusals, partials, empty layouts. */
+function generated(seed, count) {
+  let s = seed;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const UNIVERSE = ["a", "A", "a/x", "a/X", "A/x", "a/x/y", "b", "b/y", "B/y", "b/z", "c", "c/q", "d/e/f", "D/e/f", "d/e"];
+  const SHAS = [A, B, C];
+  const key = (p) => p.split("/").map((x) => x.toLowerCase()).join("/");
+  const validTree = (paths) => paths.every((p) => !paths.some((q) => q !== p && q.startsWith(p + "/")));
+  const validLayout = (paths) => {
+    const keys = paths.map(key);
+    return new Set(keys).size === keys.length && keys.every((k) => !keys.some((j) => j !== k && j.startsWith(k + "/")));
+  };
+  const someTree = (n, valid) => {
+    for (let t = 0; t < 50; t++) {
+      const set = [...new Set(Array.from({ length: n }, () => pick(UNIVERSE)))];
+      if (valid(set)) return set;
+    }
+    return [];
+  };
+  const cases = [];
+  while (cases.length < count) {
+    const docs = ["d1", "d2", "d3", "d4"].slice(0, 2 + Math.floor(rnd() * 3));
+    const records = {};
+    const github = {};
+    for (const p of someTree(1 + Math.floor(rnd() * 6), validTree)) {
+      const owner = pick([...docs, "none", "none"]);
+      const sha = pick(SHAS);
+      if (owner !== "none") (records[owner] ??= { paths: {}, version: "v1" }).paths[p] = sha;
+      const m = rnd();
+      if (m >= 0.15) github[p] = m < 0.3 ? pick(SHAS) : sha;
+    }
+    if (rnd() < 0.3) {
+      const next = { ...github, [pick(UNIVERSE)]: pick(SHAS) };
+      if (validTree(Object.keys(next))) Object.assign(github, next);
+    }
+    const items = [];
+    for (const docId of docs) {
+      if ((rnd() < 0.15 && records[docId]) || (!records[docId] && rnd() < 0.3)) continue;
+      const state = rnd() < 0.2 ? "gone" : "live";
+      const item = { docId, root: pick(["R1", "R2"]), state, version: "v2" };
+      if (state === "live") {
+        const own = records[docId] ? Object.keys(records[docId].paths) : [];
+        let paths = rnd() < 0.4 && own.length ? own.filter(() => rnd() < 0.8) : someTree(1 + Math.floor(rnd() * 3), validLayout);
+        if (!validLayout(paths)) paths = [];
+        if (rnd() < 0.05) paths = [];
+        item.layout = { paths: paths.map((p) => ({ repoPath: p, gitSha: rnd() < 0.5 && records[docId]?.paths[p] ? records[docId].paths[p] : pick(SHAS) })) };
+        if (rnd() < 0.1) item.refuse = { reason: "credential" };
+        else if (rnd() < 0.15 && paths.length > 1) {
+          const big = pick(paths);
+          item.layout.paths = item.layout.paths.filter((f) => f.repoPath !== big);
+          item.partial = { reason: "too-large", files: [big] };
+        } else if (rnd() < 0.15 && own.some((p) => !paths.includes(p))) {
+          item.partial = { reason: "too-large", files: [pick(own.filter((p) => !paths.includes(p)))] };
+        }
+      } else if (rnd() < 0.1) item.refuse = { reason: "credential" };
+      items.push(item);
+    }
+    cases.push({ items, records, github });
+  }
+  return cases;
+}
+
+/** Denser still: up to eight documents fighting over ten names in two cases, which reaches the last resorts of settling. */
+function dense(seed, count) {
+  let s = seed;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const NAMES = ["p", "P", "q", "Q", "r", "R", "s", "S", "t", "T"];
+  const cases = [];
+  while (cases.length < count) {
+    const docs = Array.from({ length: 4 + Math.floor(rnd() * 5) }, (_, i) => `d${i + 1}`);
+    const records = {};
+    const github = {};
+    const items = [];
+    for (const docId of docs) {
+      const p = pick(NAMES);
+      if (rnd() < 0.5 && !Object.keys(github).some((g) => g.toLowerCase() === p.toLowerCase())) {
+        records[docId] = { paths: { [p]: A }, version: "v1" };
+        github[p] = A;
+      }
+      const want = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(NAMES)))].filter((n, i, all) => all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i);
+      items.push({ docId, root: "R", state: rnd() < 0.1 ? "gone" : "live", version: "v2", layout: { paths: want.map((n) => ({ repoPath: n, gitSha: pick([A, B]) })) } });
+    }
+    cases.push({ items: items.map((it) => (it.state === "gone" ? { docId: it.docId, root: it.root, state: "gone" } : it)), records, github });
+  }
+  return cases;
+}
+
+const CASES = [...generated(20261202, 1500), ...dense(20261203, 1500)];
+const keyOf = (p) => p.split("/").map((x) => x.normalize("NFC").toLowerCase()).join("/");
+const clash = (a, b) => keyOf(a) === keyOf(b) || keyOf(a).startsWith(keyOf(b) + "/") || keyOf(b).startsWith(keyOf(a) + "/");
+
+/** Where an item goes, as the plan reads its input: what it sends and the recorded files it leaves out. */
+function targetOf(input, docId) {
+  const item = input.items.find((it) => it.docId === docId);
+  const recorded = input.records[docId]?.paths ?? {};
+  const sends = item?.state === "live" ? item.layout.paths.map((f) => f.repoPath) : [];
+  return [...sends, ...(item?.partial?.files ?? []).filter((p) => p in recorded && !sends.some((q) => clash(p, q)))];
+}
+
+/** Every name-clash refusal names an item that holds, at the end, a path clashing with where the refused one would go. */
+function checkNamed(input, plan) {
+  const holds = (docId, p) => Object.prototype.hasOwnProperty.call(input.records[docId]?.paths ?? {}, p);
+  for (const [docId, it] of Object.entries(plan.items)) {
+    if (it.reason !== "name-clash") continue;
+    const winner = it.detail[0];
+    const final = plan.items[winner];
+    const holding = final ? Object.keys(final.paths) : Object.keys(input.records[winner].paths);
+    if (final?.state === "held") holding.push(...targetOf(input, winner));
+    const found = targetOf(input, docId).some((t) => holding.some((h) => clash(t, h) && !(t !== h && holds(docId, t) && holds(winner, h))));
+    assert.ok(found, `${docId} names ${winner}, which holds nothing it clashes with`);
+  }
+}
+
+/** A plan's substance, with every path renamed by `map`; the pairing of moves between files nobody can tell apart follows path order, so it is left out. */
+function substance(plan, map = (p) => p) {
+  const byPath = (a, b) => (a.repoPath < b.repoPath ? -1 : a.repoPath > b.repoPath ? 1 : 0);
+  // A clash names a document, and a refusal from the input carries its own words: neither is a path.
+  const names = (it) => (["name-clash", "credential", "folder-name"].includes(it.reason) ? it.detail : it.detail?.map(map).sort());
+  return {
+    writes: plan.writes.map((w) => ({ repoPath: map(w.repoPath), gitSha: w.gitSha, owners: w.owners })).sort(byPath),
+    items: Object.fromEntries(
+      Object.entries(plan.items)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([id, it]) => [id, { state: it.state, reason: it.reason, detail: names(it), path: map(it.path), paths: Object.entries(it.paths).map(([p, sha]) => [map(p), sha]).sort(), version: it.version }]),
+    ),
+    attention: plan.attention.map((a) => ({ ...a, path: map(a.path) })).sort((a, b) => (a.docId < b.docId ? -1 : 1)),
+    orphans: plan.orphans,
+  };
+}
+
+/** Respells every path: each letter becomes another, case kept, so names that clash still clash and every sort order changes. */
+const respell = (p) => p.replace(/[a-z]/gi, (c) => {
+  const swapped = String.fromCharCode(219 - c.toLowerCase().charCodeAt(0));
+  return c === c.toLowerCase() ? swapped : swapped.toUpperCase();
+});
+function respelled(input) {
+  const paths = (o) => Object.fromEntries(Object.entries(o).map(([p, sha]) => [respell(p), sha]));
+  return {
+    items: input.items.map((it) => ({
+      ...it,
+      ...(it.path !== undefined ? { path: respell(it.path) } : {}),
+      ...(it.layout ? { layout: { paths: it.layout.paths.map((f) => ({ ...f, repoPath: respell(f.repoPath) })) } } : {}),
+      ...(it.partial ? { partial: { ...it.partial, files: it.partial.files.map(respell) } } : {}),
+    })),
+    records: Object.fromEntries(Object.entries(input.records).map(([id, r]) => [id, { ...r, paths: paths(r.paths) }])),
+    github: paths(input.github),
+  };
+}
+
+const shuffled = (list, seed) => {
+  const out = [...list];
+  let s = seed;
+  for (let i = out.length - 1; i > 0; i--) {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    const j = s % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+const allInputs = () => [...Object.values(groups).flatMap((table) => table.map((row) => row.input)), ...CASES];
+
+test("(a) the plan is the same however its paths are spelled, and whatever order its input lists them in", () => {
+  allInputs().forEach((input, n) => {
+    const plan = planOutbound(input);
+    assert.deepEqual(substance(planOutbound(respelled(input))), substance(plan, respell), `respelled case ${n}`);
+    const reordered = {
+      items: shuffled(input.items, n + 1),
+      records: Object.fromEntries(shuffled(Object.entries(input.records), n + 2)),
+      github: Object.fromEntries(shuffled(Object.entries(input.github), n + 3)),
+    };
+    assert.deepEqual(substance(planOutbound(reordered)), substance(plan), `reordered case ${n}`);
+  });
+});
+
+test("(b) every name-clash refusal names an item holding a clashing path in the final plan", () => {
+  for (const input of allInputs()) checkNamed(input, planOutbound(input));
+});
+
+test("generated plans converge, also landed one group at a time", () => {
+  for (const input of CASES) {
+    const plan = planOutbound(input);
+    const second = planOutbound(applied(input, plan));
+    assert.deepEqual(second.writes, [], "the second plan writes nothing");
+    for (const [docId, it] of Object.entries(plan.items)) {
+      assert.deepEqual([second.items[docId].state, second.items[docId].reason, second.items[docId].paths], [it.state, it.reason, it.paths], `${docId} stands as it did`);
+    }
+    checkGroups(input);
+  }
+});
+
+test("generated plans never overwrite or delete what no agreeing record names, and never add a name that clashes", () => {
+  for (const input of CASES) {
+    const plan = planOutbound(input);
+    const after = applied(input, plan).github;
+    const agreeing = (p, sha) => Object.values(input.records).some((r) => Object.prototype.hasOwnProperty.call(r.paths, p) && r.paths[p] === sha);
+    for (const w of plan.writes) {
+      const there = input.github[w.repoPath];
+      if (there !== undefined) assert.ok(agreeing(w.repoPath, there), `${w.repoPath} replaced without a record that agrees with GitHub`);
+      if (w.gitSha === null) assert.ok(there !== undefined, `${w.repoPath} deleted though absent`);
+      if (w.gitSha !== null && there === undefined) {
+        const respelling = w.owners.some((o) => Object.keys(input.records[o]?.paths ?? {}).some((r) => keyOf(r) === keyOf(w.repoPath)));
+        for (const q of Object.keys(after)) {
+          if (q === w.repoPath || !clash(q, w.repoPath)) continue;
+          assert.ok(respelling && q in input.github, `${w.repoPath} added beside ${q}`);
+        }
+      }
+    }
+    const paths = Object.keys(after);
+    for (const p of paths) assert.ok(!paths.some((q) => q !== p && q.startsWith(p + "/")), `${p} is a file and a directory`);
+  }
+});
+
+test("orphans lists the records no item names, which the plan leaves alone", () => {
+  const plan = planOutbound(reasons.find((r) => r.name.startsWith("a record whose document wasn't gathered")).input);
+  assert.deepEqual(plan.orphans, ["d7"]);
+  assert.equal(plan.items.d7, undefined);
+  assert.deepEqual(planOutbound(rules[0].input).orphans, []);
 });
