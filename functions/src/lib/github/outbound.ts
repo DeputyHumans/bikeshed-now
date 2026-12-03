@@ -17,12 +17,13 @@ import { nameKey } from "./names";
  *   `changed-on-github`, and nothing of it is written, not even the files
  *   GitHub left alone. It waits for importing. A file GitHub changed to just
  *   what Bikeshed now holds, or deleted where Bikeshed did too, is agreed.
- * - **A file nobody's record names is in the way** (at a path it would add or
- *   overwrite, in any letter case, or as a file where it needs a directory or
- *   the other way round): held `taken-on-github`. One already holding what it
- *   would write is adopted.
+ * - **A file nobody's record names is in the way** of a path that isn't its
+ *   own (one it would add or take over, in any letter case, or as a file where
+ *   it needs a directory or the other way round): held `taken-on-github`. An
+ *   unowned file already holding what it would write is adopted.
  * - **Otherwise** it writes what differs, and deletes the recorded files it
- *   gave up, never a file its record doesn't name.
+ *   gave up, never a file its record doesn't name nor one another record
+ *   that stays still names.
  *
  * A refused item writes and deletes nothing, and so does a held one: what
  * their records name stays theirs on GitHub, untouched. A live item with no
@@ -117,6 +118,20 @@ export interface Plan {
   attention: Attention[];
   /** Records no item names, which the plan leaves as they are. */
   orphans: string[];
+  /**
+   * Pairs of items whose old or new paths clash, in any letter case or as a
+   * file where the other needs a directory: whatever settles one can turn on
+   * the other, so they go to GitHub together. Enough pairs to join each such
+   * set, not every pair.
+   */
+  links: [string, string][];
+  /** Settling ran out of rounds: every item still in a clash was refused, and the plan is safe but not the settled one. A bug to log. */
+  unsettled: boolean;
+}
+
+export interface PlanOptions {
+  /** How many rounds settling may take before it gives up; by default four per item and four more. */
+  maxRounds?: number;
 }
 
 /** How many items a mapping's attention list holds. */
@@ -201,7 +216,7 @@ class ClashIndex<T extends { key: string }> {
   }
 }
 
-export function planOutbound(input: PlanInput): Plan {
+export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan {
   const github = mapOf(input.github);
   const records = new Map(Object.entries(input.records ?? {}));
   const entries = new Map<string, Entry>();
@@ -253,19 +268,16 @@ export function planOutbound(input: PlanInput): Plan {
     }
     const taken = new Set<string>();
     for (const [p, sha] of e.wanted) {
-      const there = github.get(p);
-      if (there === sha) continue;
-      // Overwriting a recorded file is a hand-over or an update of its own, which `settle` and the check above cover.
-      if (there !== undefined) {
-        if (!owned.has(p)) taken.add(p);
-      } else {
-        for (const u of unowned.against(keyOf(p))) taken.add(u.path);
-      }
+      // Its own file updated in place adds no name, and an identical file nobody owns is adopted as it stands. Any other
+      // path, new or handed over even with the same bytes, meets every unowned file in its way, as it will once its giver
+      // has deleted it.
+      if (e.recorded.has(p) || (github.get(p) === sha && !owned.has(p))) continue;
+      for (const u of unowned.against(keyOf(p))) taken.add(u.path);
     }
     if (taken.size > 0) held.set(docId, { state: "held", reason: "taken-on-github", detail: [...taken].sort(byString) });
   }
 
-  const lost = settle(order, get, refused, held);
+  const { lost, unsettled } = settle(order, get, refused, held, options.maxRounds ?? 4 * (order.length + 1));
 
   /** An item that goes: named, and neither refused nor held. */
   const writer = (docId: string) => get(docId).item !== undefined && !refused.has(docId) && !lost.has(docId) && !held.has(docId);
@@ -273,6 +285,9 @@ export function planOutbound(input: PlanInput): Plan {
   // Who ends at each path among the items that write: a path one gives up and another takes is handed over, never deleted.
   const holders = new Map<string, string>();
   for (const docId of order) if (writer(docId)) for (const p of get(docId).target.keys()) holders.set(p, docId);
+  // A path another record still names, of an item that stays, is never deleted: two stale records can name one path.
+  const stays = new Set<string>();
+  for (const docId of order) if (!writer(docId)) for (const p of get(docId).recorded.keys()) stays.add(p);
   const givers = new Map<string, string[]>();
   for (const docId of order) {
     if (!writer(docId)) continue;
@@ -297,7 +312,7 @@ export function planOutbound(input: PlanInput): Plan {
       owning(p, sha, [docId, ...(givers.get(p) ?? [])]);
     }
     for (const p of e.recorded.keys()) {
-      if (e.target.has(p) || holders.has(p) || !github.has(p)) continue;
+      if (e.target.has(p) || holders.has(p) || stays.has(p) || !github.has(p)) continue;
       removed.push(p);
       owning(p, null, [docId]);
     }
@@ -338,7 +353,36 @@ export function planOutbound(input: PlanInput): Plan {
     attention.push(...list.slice(0, ATTENTION_CAP));
   }
 
-  return { writes: [...planned.values()].sort((a, b) => byString(a.repoPath, b.repoPath)), items, attention, orphans };
+  // Items whose old or new paths clash travel together, whatever was decided about them.
+  const touched = new ClashIndex<{ key: string; docId: string }>();
+  for (const docId of order) {
+    const e = get(docId);
+    if (!e.item) continue;
+    const layout = e.item.state === "live" ? e.item.layout!.paths.map((f) => f.repoPath) : [];
+    for (const p of new Set([...e.recorded.keys(), ...layout])) touched.add({ key: keyOf(p), docId });
+  }
+  const leader = new Map<string, string>();
+  const lead = (d: string): string => {
+    const up = leader.get(d) ?? d;
+    if (up === d) return d;
+    const top = lead(up);
+    leader.set(d, top);
+    return top;
+  };
+  for (const docId of order) {
+    const e = get(docId);
+    if (!e.item) continue;
+    const layout = e.item.state === "live" ? e.item.layout!.paths.map((f) => f.repoPath) : [];
+    for (const p of new Set([...e.recorded.keys(), ...layout])) {
+      for (const other of touched.against(keyOf(p))) {
+        const [a, b] = [lead(docId), lead(other.docId)].sort(byString);
+        if (a !== b) leader.set(b, a);
+      }
+    }
+  }
+  const links: [string, string][] = order.filter((d) => get(d).item && lead(d) !== d).map((d) => [lead(d), d]);
+
+  return { writes: [...planned.values()].sort((a, b) => byString(a.repoPath, b.repoPath)), items, attention, orphans, links, unsettled };
 }
 
 /**
@@ -367,12 +411,21 @@ export function planOutbound(input: PlanInput): Plan {
  *
  * Each round refuses only what holds whatever comes after, so the result
  * never depends on the order paths sort in. When nothing sure is left, the
- * lowest id keeps its clashes, and a last check lifts any refusal whose
- * named item holds nothing it clashes with at the end, or names another
- * that does, and settles again. A plan that does not settle within its
- * bound is a bug, and stops the pass rather than spin it to its deadline.
+ * lowest id keeps its clashes. A last check names, for every refusal, the
+ * lowest id that holds a clashing path at the end, so a second pass names
+ * the same one, and lifts a refusal nobody answers for, and settles again.
+ *
+ * Settling that runs out of rounds is a bug, but must not stop the pass,
+ * which would be retried for ever: every item still in a clash is refused,
+ * so whatever is written clashes with nothing, and the plan says so.
  */
-function settle(order: string[], get: (docId: string) => Entry, refused: Map<string, Standing>, held: Map<string, Standing>): Map<string, string> {
+function settle(
+  order: string[],
+  get: (docId: string) => Entry,
+  refused: Map<string, Standing>,
+  held: Map<string, Standing>,
+  maxRounds: number,
+): { lost: Map<string, string>; unsettled: boolean } {
   const lost = new Map<string, string>();
   const claimer = (d: string) => get(d).item !== undefined && !refused.has(d) && !lost.has(d);
   const contender = (d: string) => claimer(d) && !held.has(d);
@@ -398,9 +451,43 @@ function settle(order: string[], get: (docId: string) => Entry, refused: Map<str
     return index;
   };
 
-  const bound = 4 * (order.length + 1);
+  /** The items that hold, at the end, a path clashing with where `loser` would go. */
+  const answering = (loser: string, final: ClashIndex<Hold>) => {
+    const by = new Set<string>();
+    for (const p of get(loser).target.keys()) {
+      const mine: Hold = { docId: loser, path: p, key: keyOf(p), tag: "claim" };
+      for (const other of final.against(mine.key)) if (other.docId !== loser && !already(mine, other)) by.add(other.docId);
+    }
+    return by;
+  };
+
+  /** Out of rounds: refuse every item still in a clash, with a record that stays or another's claim, until none is. */
+  const force = () => {
+    for (let clashing = true; clashing; ) {
+      const index = indexOf(false);
+      const found = new Map<string, string>();
+      for (const docId of order) {
+        if (!claimer(docId)) continue;
+        const against = new Set<string>();
+        for (const p of get(docId).target.keys()) {
+          const mine: Hold = { docId, path: p, key: keyOf(p), tag: "claim" };
+          for (const other of index.against(mine.key)) if (other.docId !== docId && !already(mine, other)) against.add(other.docId);
+        }
+        if (against.size > 0) found.set(docId, minOf(against)!);
+      }
+      for (const [loser, other] of found) lost.set(loser, other);
+      clashing = found.size > 0;
+    }
+    const final = indexOf(false);
+    for (const loser of [...lost.keys()]) {
+      const lowest = minOf(answering(loser, final));
+      if (lowest !== undefined) lost.set(loser, lowest);
+    }
+    return { lost, unsettled: true };
+  };
+
   for (let round = 0; ; round++) {
-    if (round > bound) throw new Error("the outbound plan did not settle");
+    if (round >= maxRounds) return force();
     const index = indexOf(true);
     const firmBy = new Map<string, Set<string>>();
     const recordBy = new Map<string, Set<string>>();
@@ -438,8 +525,20 @@ function settle(order: string[], get: (docId: string) => Entry, refused: Map<str
     // A record that stays, then a record that holds the path: both hold whatever comes after.
     if (refuse(named(firmBy, (_, ids) => minOf(ids)))) continue;
     if (refuse(named(recordBy, (_, ids) => minOf(ids)))) continue;
-    // Beating an item to somewhere while wanting the place it is leaving: the one that leaves keeps both.
-    if (refuse(named(idBeats, (d, ids) => minOf([...ids].filter((c) => risk.get(d)?.has(c)))))) continue;
+    // Beating an item to somewhere while wanting the place it is leaving, or a place that can only free up once
+    // it has left: the one that leaves keeps both.
+    const leaving = (d: string) => {
+      const seen = new Set<string>();
+      const todo = [...(risk.get(d) ?? [])];
+      while (todo.length > 0) {
+        const c = todo.pop()!;
+        if (seen.has(c)) continue;
+        seen.add(c);
+        todo.push(...(risk.get(c) ?? []));
+      }
+      return seen;
+    };
+    if (refuse(named(idBeats, (d, ids) => minOf([...ids].filter((c) => leaving(d).has(c)))))) continue;
     // Items sure to write: beaten by nobody, and every record that could stay in their way is an item sure to write too.
     const sure = new Set(order.filter((d) => contender(d) && !idBy.has(d)));
     for (let shrunk = true; shrunk; ) {
@@ -459,24 +558,18 @@ function settle(order: string[], get: (docId: string) => Entry, refused: Map<str
       refuse(new Map([...idBeats.get(first)!].filter(claimer).map((loser) => [loser, first])));
       continue;
     }
-    // Every refusal names an item holding something it clashes with at the end, or it is lifted and settled again.
+    // Every refusal names the lowest id holding something it clashes with at the end, or it is lifted and settled again.
     const final = indexOf(false);
     let lifted = false;
-    for (const [loser, winner] of [...lost]) {
-      const by = new Set<string>();
-      for (const p of get(loser).target.keys()) {
-        const mine: Hold = { docId: loser, path: p, key: keyOf(p), tag: "claim" };
-        for (const other of final.against(mine.key)) if (other.docId !== loser && !already(mine, other)) by.add(other.docId);
-      }
-      if (by.has(winner)) continue;
-      const other = minOf(by);
-      if (other !== undefined) lost.set(loser, other);
+    for (const loser of [...lost.keys()]) {
+      const lowest = minOf(answering(loser, final));
+      if (lowest !== undefined) lost.set(loser, lowest);
       else {
         lost.delete(loser);
         lifted = true;
       }
     }
-    if (!lifted) return lost;
+    if (!lifted) return { lost, unsettled: false };
   }
 }
 
@@ -549,10 +642,11 @@ function pairMoves(e: Entry, added: string[], removed: string[], writes: Map<str
 
 /**
  * The items that must go to GitHub in one commit: an item's writes are never
- * split, and items whose writes touch one path, or clashing paths (a giver
- * and a taker, a file going where a directory was), travel together, so no
- * commit leaves GitHub where no plan would put it. A commit carries whole
- * groups; a group whose items write nothing needs no commit at all.
+ * split, and items whose old or new paths clash travel together (a giver and
+ * a taker, a file going where a directory was, a clash settled through
+ * another's record), so no commit leaves GitHub, or any item's state, where
+ * no plan would put it. A commit carries whole groups; a group whose items
+ * write nothing needs no commit at all.
  */
 export function commitGroups(plan: Plan): string[][] {
   const parent = new Map<string, string>();
@@ -574,6 +668,10 @@ export function commitGroups(plan: Plan): string[][] {
     index.add({ key: keyOf(w.repoPath), owner: w.owners[0] });
   }
   for (const w of plan.writes) for (const other of index.against(keyOf(w.repoPath))) union(w.owners[0], other.owner);
+  for (const [a, b] of plan.links) {
+    for (const d of [a, b]) if (!parent.has(d)) parent.set(d, d);
+    union(a, b);
+  }
   const groups = new Map<string, string[]>();
   for (const docId of [...parent.keys()].sort(byString)) push(groups, find(docId), docId);
   return [...groups.values()].sort((a, b) => byString(a[0], b[0]));

@@ -224,6 +224,36 @@ const rules = [
     writes: [],
     items: { d1: { state: "held", reason: "changed-on-github", path: "docs/a/deck", paths: { "docs/a/deck/index.html": A } } },
   },
+  {
+    name: "a path handed over beside a file Bikeshed doesn't own in another case holds the taker, as it will once the giver has gone",
+    input: {
+      items: [gone("d2"), live("d1", "docs/A", { "docs/A/x.md": B })],
+      records: { d2: rec({ "docs/A/x.md": A }) },
+      github: { "docs/A/x.md": A, "docs/a": C },
+    },
+    writes: [del("docs/A/x.md", ["d2"])],
+    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/a"] }, d2: { state: "synced", paths: {} } },
+  },
+  {
+    name: "the same with identical bytes: the taker is held, not adopting a path its giver is about to delete",
+    input: {
+      items: [gone("d2"), live("d1", "docs/b.md", { "docs/b.md": A })],
+      records: { d2: rec({ "docs/b.md": A }) },
+      github: { "docs/b.md": A, "docs/B.md": C },
+    },
+    writes: [del("docs/b.md", ["d2"])],
+    items: { d1: { state: "held", reason: "taken-on-github", detail: ["docs/B.md"] }, d2: { state: "synced", paths: {} } },
+  },
+  {
+    name: "a path two stale records name is never deleted while one of them stays",
+    input: {
+      items: [gone("d1"), live("d2", "docs/p.md", { "docs/p.md": X }, { refuse: { reason: "credential" } })],
+      records: { d1: rec({ "docs/p.md": A }), d2: rec({ "docs/p.md": A }) },
+      github: { "docs/p.md": A },
+    },
+    writes: [],
+    items: { d1: { state: "synced", paths: {}, version: null }, d2: { state: "refused", reason: "credential", paths: { "docs/p.md": A } } },
+  },
 ];
 
 // ── Refused, partial and clashing names ─────────────────────────────────
@@ -408,14 +438,14 @@ const reasons = [
     items: { d1: { state: "synced" }, d2: { state: "synced" } },
   },
   {
-    name: "a newcomer that clashes with a record and with another newcomer is refused by the record, and the other goes (O1)",
+    name: "a newcomer that clashes with a record and with another newcomer is refused by the record, and the other goes (O1); the refusal names the lowest holder",
     input: {
       items: [live("d1", "docs/d1", { "docs/d1/p.md": A, "docs/d1/q.md": A }), live("d2", "docs/d1/P.md", { "docs/d1/P.md": B })],
       records: { d3: rec({ "docs/d1/Q.md": C }) },
       github: { "docs/d1/Q.md": C },
     },
     writes: [add("docs/d1/P.md", B, undefined, ["d2"])],
-    items: { d1: { state: "refused", reason: "name-clash", detail: ["d3"] }, d2: { state: "synced" } },
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"] }, d2: { state: "synced" } },
   },
   {
     name: "the same, spelled so the record's clash sorts first (O2)",
@@ -425,7 +455,7 @@ const reasons = [
       github: { "docs/d1/A.md": C },
     },
     writes: [add("docs/d1/Z.md", B, undefined, ["d2"])],
-    items: { d1: { state: "refused", reason: "name-clash", detail: ["d3"] }, d2: { state: "synced" } },
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"] }, d2: { state: "synced" } },
   },
   {
     name: "a winner held taken-on-github keeps its claim, so the newcomer it beat stays refused (O3)",
@@ -468,7 +498,7 @@ const reasons = [
     writes: [add("docs/V.md", A), add("docs/X.md", A), del("docs/x.md", ["d3"]), add("docs/y.md", C, "docs/x.md", ["d3"])],
     items: {
       d1: { state: "synced" },
-      d2: { state: "refused", reason: "name-clash", detail: ["d4"] },
+      d2: { state: "refused", reason: "name-clash", detail: ["d3"] },
       d3: { state: "synced" },
       d4: { state: "refused", reason: "name-clash", detail: ["d1"] },
     },
@@ -506,14 +536,44 @@ const reasons = [
     items: { d2: { state: "held", reason: "changed-on-github" }, d3: { state: "refused", reason: "name-clash", detail: ["d2"], path: "docs/A" } },
   },
   {
-    name: "wanting the place a document leaves and beating it to where it goes names that document, not another wanting the same place",
+    name: "wanting the place a document leaves and beating it to where it goes is refused, naming the lowest document that ends holding a clashing path",
     input: {
       items: [live("d1", "r", { r: B }), live("d2", "", { s: B, p: A }), live("d3", "", { T: B, s: B }), live("d4", "T", { T: A })],
       records: { d4: rec({ s: A }) },
       github: { s: A },
     },
     writes: [add("T", A, undefined, ["d4"]), add("p", A, undefined, ["d2"]), add("r", B), add("s", B, undefined, ["d2", "d4"])],
-    items: { d1: { state: "synced" }, d2: { state: "synced" }, d3: { state: "refused", reason: "name-clash", detail: ["d4"] }, d4: { state: "synced" } },
+    items: { d1: { state: "synced" }, d2: { state: "synced" }, d3: { state: "refused", reason: "name-clash", detail: ["d2"] }, d4: { state: "synced" } },
+  },
+  {
+    name: "a chain of documents each moving into the place the next leaves refuses only the newcomer, the same way every pass",
+    input: {
+      items: [live("d1", "R", { R: B }), live("d2", "r", { r: A }), live("d3", "T", { T: B })],
+      records: { d2: rec({ t: A }), d3: rec({ r: A }) },
+      github: { t: A, r: A },
+    },
+    writes: [add("T", B, undefined, ["d3"]), del("t", ["d2"])],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"] }, d2: { state: "synced", paths: { r: A } }, d3: { state: "synced", paths: { T: B } } },
+  },
+  {
+    name: "the same chain with a fourth document beside it settles the same way every pass",
+    input: {
+      items: [live("d1", "", { R: B, P: A }), live("d2", "r", { r: A }), live("d3", "T", { T: B }), live("d4", "", { s: A, p: B, Q: B })],
+      records: { d2: rec({ t: A }), d3: rec({ r: A }) },
+      github: { t: A, r: A },
+    },
+    writes: [add("Q", B, undefined, ["d4"]), add("T", B, undefined, ["d3"]), add("p", B, undefined, ["d4"]), add("s", A, undefined, ["d4"]), del("t", ["d2"])],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d2"] }, d2: { state: "synced" }, d3: { state: "synced" }, d4: { state: "synced" } },
+  },
+  {
+    name: "a clash settled through another's record puts all three in one commit group (g1)",
+    input: {
+      items: [live("d1", "", { "A/x": B, "D/e/f": A }), live("d2", "b/z", { "b/z": B }), live("d3", "", { "b/y": B, "d/e/f": B })],
+      records: { d2: rec({ "A/x": A }), d3: rec({ "b/z": B }) },
+      github: { "A/x": A, "b/z": B },
+    },
+    writes: [del("A/x", ["d2"]), add("b/y", B, undefined, ["d3"]), add("d/e/f", B, undefined, ["d3"])],
+    items: { d1: { state: "refused", reason: "name-clash", detail: ["d3"] }, d2: { state: "synced", paths: { "b/z": B } }, d3: { state: "synced" } },
   },
 ];
 
@@ -701,9 +761,9 @@ for (const [group, table] of Object.entries(groups)) {
       assert.deepEqual(second.writes, [], "the second plan writes nothing");
       for (const [docId, item] of Object.entries(first.items)) {
         assert.deepEqual(
-          { state: second.items[docId].state, reason: second.items[docId].reason, paths: second.items[docId].paths },
-          { state: item.state, reason: item.reason, paths: item.paths },
-          `${docId} stands as it did`,
+          { state: second.items[docId].state, reason: second.items[docId].reason, detail: second.items[docId].detail, paths: second.items[docId].paths },
+          { state: item.state, reason: item.reason, detail: item.detail, paths: item.paths },
+          `${docId} stands as it did, naming the same`,
         );
       }
     });
@@ -813,19 +873,28 @@ test("commitGroups keeps a giver and a taker together, and a file going where a 
   const fourFiles = planOutbound({ items: [live("d1", "docs/deck", newFiles)], records: { d1: rec(oldFiles) }, github: { ...oldFiles } });
   assert.equal(fourFiles.writes.length, 4);
   assert.deepEqual(commitGroups(fourFiles), [["d1"]], "one item's writes are never split");
+  const throughRecord = planOutbound(reasons.find((r) => r.name.endsWith("(g1)")).input);
+  assert.deepEqual(commitGroups(throughRecord), [["d1", "d2", "d3"]], "joined by what they touch, though only two of them write one path");
   const independent = planOutbound(passes[0].input);
   assert.deepEqual(commitGroups(independent), [["d1"], ["d2"], ["d3"]], "a held item writing nothing is a group of its own");
 });
 
 // ── Properties over generated plans ─────────────────────────────────────
 
+/** A 32-bit generator (mulberry32): integer arithmetic throughout, so every seed has its own long sequence. */
+function prng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /** A seeded generator of small, tangled inputs: case pairs, files where directories are, orphans, refusals, partials, empty layouts. */
 function generated(seed, count) {
-  let s = seed;
-  const rnd = () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    return s / 0x7fffffff;
-  };
+  const rnd = prng(seed);
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   const UNIVERSE = ["a", "A", "a/x", "a/X", "A/x", "a/x/y", "b", "b/y", "B/y", "b/z", "c", "c/q", "d/e/f", "D/e/f", "d/e"];
   const SHAS = [A, B, C];
@@ -887,11 +956,7 @@ function generated(seed, count) {
 
 /** Denser still: up to eight documents fighting over ten names in two cases, which reaches the last resorts of settling. */
 function dense(seed, count) {
-  let s = seed;
-  const rnd = () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    return s / 0x7fffffff;
-  };
+  const rnd = prng(seed);
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   const NAMES = ["p", "P", "q", "Q", "r", "R", "s", "S", "t", "T"];
   const cases = [];
@@ -914,7 +979,16 @@ function dense(seed, count) {
   return cases;
 }
 
-const CASES = [...generated(20261202, 1500), ...dense(20261203, 1500)];
+const GENERATED = generated(20261202, 1500);
+const DENSE = dense(20261203, 1500);
+const CASES = [...GENERATED, ...DENSE];
+
+test("the generators make distinct inputs, at least 95 in 100, so a property never runs over a few cases many times", () => {
+  for (const [name, cases] of [["generated", GENERATED], ["dense", DENSE]]) {
+    const distinct = new Set(cases.map((c) => JSON.stringify(c))).size;
+    assert.ok(distinct >= 0.95 * cases.length, `${name}: ${distinct} distinct of ${cases.length}`);
+  }
+});
 const keyOf = (p) => p.split("/").map((x) => x.normalize("NFC").toLowerCase()).join("/");
 const clash = (a, b) => keyOf(a) === keyOf(b) || keyOf(a).startsWith(keyOf(b) + "/") || keyOf(b).startsWith(keyOf(a) + "/");
 
@@ -978,10 +1052,9 @@ function respelled(input) {
 
 const shuffled = (list, seed) => {
   const out = [...list];
-  let s = seed;
+  const rnd = prng(seed);
   for (let i = out.length - 1; i > 0; i--) {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    const j = s % (i + 1);
+    const j = Math.floor(rnd() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
@@ -1011,7 +1084,8 @@ test("generated plans converge, also landed one group at a time", () => {
     const second = planOutbound(applied(input, plan));
     assert.deepEqual(second.writes, [], "the second plan writes nothing");
     for (const [docId, it] of Object.entries(plan.items)) {
-      assert.deepEqual([second.items[docId].state, second.items[docId].reason, second.items[docId].paths], [it.state, it.reason, it.paths], `${docId} stands as it did`);
+      const again = second.items[docId];
+      assert.deepEqual([again.state, again.reason, again.detail, again.paths], [it.state, it.reason, it.detail, it.paths], `${docId} stands as it did, naming the same`);
     }
     checkGroups(input);
   }
@@ -1044,4 +1118,38 @@ test("orphans lists the records no item names, which the plan leaves alone", () 
   assert.deepEqual(plan.orphans, ["d7"]);
   assert.equal(plan.items.d7, undefined);
   assert.deepEqual(planOutbound(rules[0].input).orphans, []);
+});
+
+// ── Settling that runs out of rounds ────────────────────────────────────
+
+test("settling cut short refuses every item still in a clash, writes nothing that clashes, and says it did not settle", () => {
+  const cycle = reasons.find((r) => r.name.startsWith("claims waiting on each other's losers")).input;
+  const cut = planOutbound(cycle, { maxRounds: 1 });
+  assert.equal(cut.unsettled, true);
+  assert.deepEqual(cut.writes, []);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(cut.items).map(([id, it]) => [id, [it.state, it.reason, it.detail]])),
+    { d1: ["refused", "name-clash", ["d3"]], d2: ["refused", "name-clash", ["d4"]], d3: ["refused", "name-clash", ["d2"]], d4: ["refused", "name-clash", ["d1"]] },
+  );
+  assert.equal(planOutbound(cycle).unsettled, false, "with its rounds it settles");
+  for (const input of allInputs()) {
+    const plan = planOutbound(input, { maxRounds: 1 });
+    const fixed = new Set([...Object.entries(plan.items).filter(([, it]) => it.state === "held" || it.state === "refused").map(([id]) => id), ...plan.orphans]);
+    for (const w of plan.writes) {
+      const there = input.github[w.repoPath];
+      if (there !== undefined) assert.ok(w.owners.some((o) => input.records[o]?.paths[w.repoPath] === there), `${w.repoPath} replaced without an owner's agreeing record`);
+      for (const [id, r] of Object.entries(input.records)) if (fixed.has(id)) assert.ok(!Object.prototype.hasOwnProperty.call(r.paths, w.repoPath), `${w.repoPath} touches ${id}, which stays`);
+    }
+    const after = applied(input, plan).github;
+    const paths = Object.keys(after);
+    for (const p of paths) assert.ok(!paths.some((q) => q !== p && q.startsWith(p + "/")), `${p} is a file and a directory`);
+    const writing = Object.entries(plan.items).filter(([, it]) => it.state === "synced" || it.state === "partial");
+    for (const [a, ia] of writing) {
+      for (const [b, ib] of writing) {
+        if (a >= b) continue;
+        for (const p of Object.keys(ia.paths)) for (const q of Object.keys(ib.paths)) assert.ok(!clash(p, q) || (p in (input.records[a]?.paths ?? {}) && q in (input.records[b]?.paths ?? {}) && p !== q), `${a} and ${b} both write where ${p} and ${q} clash`);
+      }
+    }
+    commitGroups(plan);
+  }
 });
