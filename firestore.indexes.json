@@ -76,6 +76,7 @@
   "fieldOverrides": [
     { "collectionGroup": "githubKicks", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "githubLinks", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "blobs", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "blobs", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "hashes", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
   ]
 }

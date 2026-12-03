@@ -285,7 +285,7 @@ test("a first export of five documents in two folders is one commit by the App, 
   assert.equal(rec.version, "v1");
   assert.equal(rec.commit, made.sha);
   assert.equal(rec.at.toMillis(), T0);
-  assert.deepEqual(rec.gitOf, { [sha256("# Welcome\n\nHello.\n")]: gitSha("# Welcome\n\nHello.\n") });
+  assert.deepEqual(rec.gitOf, { [sha256("# Welcome\n\nHello.\n")]: { gitSha: gitSha("# Welcome\n\nHello.\n"), text: true } }, "the page alone: its rendering is never sent");
   assert.equal(w.items().length, 5);
   assert.equal(w.conn().headSha, made.sha);
   assert.equal(w.conn().pending, undefined);
@@ -799,7 +799,7 @@ test("a version stored under its own prefix is hashed by downloading it once, an
   await w.pass();
   assert.equal(w.files()["docs/old.html"], "<p>Old</p>\n");
   assert.deepEqual(w.bucket.downloads, ["docs/old/v1/index.html"], "read once, for its SHA and its bytes");
-  assert.deepEqual(w.item("old").gitOf, { "docs/old/v1/index.html": gitSha("<p>Old</p>\n") });
+  assert.deepEqual(w.item("old").gitOf, { "docs/old/v1/index.html": { gitSha: gitSha("<p>Old</p>\n"), text: true } }, "its SHA, and that it is text");
   w.bucket.downloads.length = 0;
   w.clock += MIN;
   await w.pass();
@@ -1539,6 +1539,7 @@ test("a tree GitHub refuses with 422 for naming remembered blobs forgets them al
   w.clock += MIN;
   const lines = await logs(() => w.drain());
   assert.equal(w.conn().state, "active", "not a refusal");
+  assert.equal(w.conn().blobsForgottenAt.toMillis(), w.clock, "when they were forgotten is noted");
   assert.equal(seen.length, 4, "each sent once more");
   assert.equal(stateOf(w, "film")[0], "synced");
   assert.equal(w.commits().length, 2);
@@ -1654,4 +1655,213 @@ test("a group that adds no blobs rides along behind a lone group larger than the
   assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
   assert.equal(w.commits().length, 2, "one commit carries both");
   assert.equal(w.files()["docs/plan-b.md"], "# Plan B\n");
+});
+
+// --- Review round 4: a tree refused for good forgets remembered blobs once, not for ever; kept SHAs read only for what changed ---------
+
+/** GitHub refusing every tree with 422 for good, and taking 1 MB/s on each blob by the size its record claims. Counts each file's uploads, and the trees. */
+function refusingTrees(w, size) {
+  const sim = { uploads: new Map(), trees: 0 };
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/blobs")) {
+        const tag = /@([^@]+)@/.exec(Buffer.from(JSON.parse(req.body).content, "base64").toString("latin1"))?.[1];
+        sim.uploads.set(tag, (sim.uploads.get(tag) ?? 0) + 1);
+        w.clock += Math.ceil(b64length(size) / 1000);
+        return undefined;
+      }
+      if (req.method === "POST" && path.endsWith("/git/trees")) {
+        sim.trees += 1;
+        return { status: 422, headers: {}, body: JSON.stringify({ message: "tree.path contains a malformed path component" }) };
+      }
+      return undefined;
+    },
+  });
+  return sim;
+}
+
+const forgettings = (lines) => lines.warn.filter((l) => l === `[github] outbound: remembered blobs forgotten, ${C}`).length;
+const DAY = 24 * 60 * MIN;
+
+test("a tree GitHub keeps refusing with 422 while it names remembered blobs forgets them once, then pauses write-refused within three passes; a day on, blobs sent since are not forgotten again", async () => {
+  const w = world();
+  w.publish("film", "hb", claimed("film", [0, 1, 2, 3].map((i) => [`f${i}.bin`, 99 * MiB])));
+  const sim = refusingTrees(w, 99 * MiB);
+  let passes;
+  const first = await logs(async () => {
+    passes = await passesUntil(w, () => w.conn().state === "paused", 6);
+  });
+  assert.ok(passes <= 3, `paused after ${passes} passes`);
+  assert.equal(w.conn().reason, "write-refused");
+  assert.equal(forgettings(first), 1, "forgotten once");
+  assert.deepEqual([...sim.uploads.values()], [2, 2, 2, 2], "each file sent, then sent once more after the forgetting");
+  assert.equal(typeof w.conn().blobsForgottenAt?.toMillis, "function", "when they were forgotten is noted");
+
+  // Sync now within the day: refused again at once, with nothing forgotten or sent.
+  const trees = sim.trees;
+  w.clock += MIN;
+  const again = await logs(() => w.kick("op", "101", "syncNow"));
+  assert.equal(sim.trees, trees + 1);
+  assert.deepEqual([...sim.uploads.values()], [2, 2, 2, 2], "nothing sent again");
+  assert.equal(forgettings(again), 0);
+  assert.equal(w.conn().reason, "write-refused");
+
+  // A day on, the remembered blobs have aged out and go up again; GitHub refusing the tree that names them is not another
+  // forgetting, since every one was remembered after the last.
+  w.clock += DAY + MIN;
+  const tried = w.conn().triedAt.toMillis();
+  const later = await logs(async () => {
+    passes = await passesUntil(w, () => w.conn().triedAt.toMillis() > tried, 6);
+  });
+  assert.ok(passes <= 2, `refused again after ${passes} passes`);
+  assert.equal(forgettings(later), 0, "blobs remembered since the last forgetting are not forgotten");
+  assert.deepEqual([...sim.uploads.values()], [3, 3, 3, 3]);
+  assert.equal(w.conn().reason, "write-refused");
+});
+
+test("a picture whose tree GitHub keeps refusing with 422 is forgotten and sent again on the first Sync now only", async () => {
+  const w = world();
+  picture(w);
+  let trees = 0;
+  let blobs = 0;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/blobs")) blobs += 1;
+      if (req.method === "POST" && path.endsWith("/git/trees")) {
+        trees += 1;
+        return { status: 422, headers: {}, body: "{}" };
+      }
+      return undefined;
+    },
+  });
+  const rows = [];
+  const lines = await logs(async () => {
+    await w.pass();
+    rows.push([trees, blobs, w.conn().reason]);
+    for (let i = 0; i < 3; i++) {
+      w.clock += MIN;
+      await w.kick("op", "101", "syncNow");
+      rows.push([trees, blobs, w.conn().reason]);
+    }
+  });
+  // Uploaded fresh, a refusal; remembered, forgotten once and uploaded again, a refusal; then a refusal each time, with nothing sent.
+  assert.deepEqual(rows, [[1, 1, "write-refused"], [3, 2, "write-refused"], [4, 2, "write-refused"], [5, 2, "write-refused"]]);
+  assert.equal(forgettings(lines), 1);
+});
+
+test("a push that lands and ends the pause clears when blobs were last forgotten, so a blob GitHub loses later is sent again once, and lands", async () => {
+  const w = world();
+  picture(w);
+  let refusing = true;
+  w.tap({ before: (req, path) => (refusing && req.method === "POST" && path.endsWith("/git/trees") ? { status: 422, headers: {}, body: "{}" } : undefined) });
+  await logs(async () => {
+    await w.pass();
+    w.clock += MIN;
+    await w.kick("op", "101", "syncNow");
+  });
+  assert.equal(w.conn().reason, "write-refused");
+  assert.equal(typeof w.conn().blobsForgottenAt?.toMillis, "function");
+  refusing = false;
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().blobsForgottenAt, undefined, "cleared with the pause");
+  assert.equal(stateOf(w, "pics")[0], "synced");
+
+  // Minutes later, a film whose blobs outlast a pass, and GitHub loses them before the tree names them.
+  w.publish("film", "hb", claimed("film", [0, 1, 2, 3].map((i) => [`f${i}.bin`, 99 * MiB])));
+  slowGithub(w, () => 99 * MiB);
+  w.clock += MIN;
+  assert.equal((await w.pass()).outcome, "continued");
+  for (const key of Object.keys(w.gh.state.blobs)) if (Buffer.from(w.gh.state.blobs[key], "base64").includes("@film/")) delete w.gh.state.blobs[key];
+  setTransport(w.gh.transport);
+  const seen = [];
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) seen.push(path); } });
+  w.clock += MIN;
+  const lines = await logs(() => w.drain());
+  assert.equal(forgettings(lines), 1);
+  assert.equal(seen.length, 4, "each sent once more");
+  assert.equal(w.conn().state, "active");
+  assert.equal(stateOf(w, "film")[0], "synced");
+});
+
+test("a tree's 422 forgets remembered blobs only with no forgetting in the last day and some blob it named remembered before the last", () => {
+  const { forgetsRemembered } = require("../lib/lib/github/send.js");
+  const now = T0;
+  const H = 60 * MIN;
+  assert.equal(forgetsRemembered(null, [now - H], now), true, "never forgotten before");
+  assert.equal(forgetsRemembered(now - H, [now - 2 * H], now), false, "forgotten an hour ago");
+  assert.equal(forgetsRemembered(now - DAY + MIN, [now - DAY - H], now), false, "forgotten just under a day ago, whatever the blobs");
+  assert.equal(forgetsRemembered(now + H, [now - H], now), false, "a forgetting noted ahead of the clock counts as recent");
+  assert.equal(forgetsRemembered(now - DAY - H, [now - 2 * H, now - H], now), false, "every blob remembered since the last forgetting");
+  assert.equal(forgetsRemembered(now - DAY - H, [now - 2 * H, now - DAY - 2 * H], now), true, "one remembered before it, over a day ago");
+});
+
+test("remembered blobs are forgotten only under the lease, every one or those named", async () => {
+  const { forgetBlobs } = require("../lib/lib/github/send.js");
+  const lease = { holder: "h", run: "r", until: Timestamp.fromMillis(T0 + 10 * MIN) };
+  const shas = ["1", "2", "3"].map((c) => c.repeat(40));
+  const { db, store } = fakeFirestore({
+    [CONN]: { state: "active", lease: { ...lease, holder: "another" } },
+    ...Object.fromEntries(shas.map((s) => [`${CONN}/blobs/${s}`, { at, expireAt: at }])),
+  });
+  const p = { db, connId: C, holder: "h", run: "r", now: () => T0, leaseMs: 10 * MIN };
+  const left = () => [...store.keys()].filter((k) => k.startsWith(`${CONN}/blobs/`)).length;
+  await assert.rejects(forgetBlobs(p, [shas[0]]), (e) => e.name === "LeaseLost");
+  await assert.rejects(forgetBlobs(p), (e) => e.name === "LeaseLost");
+  assert.equal(left(), 3, "nothing forgotten without the lease");
+  store.get(CONN).lease = lease;
+  await forgetBlobs(p, [shas[0]]);
+  assert.equal(left(), 2);
+  await forgetBlobs(p);
+  assert.equal(left(), 0);
+});
+
+test("a lease lost as GitHub refuses the tree leaves the remembered blobs and the note of a forgetting alone, and the pass stops", async () => {
+  const w = world();
+  w.publish("film", "hb", claimed("film", [0, 1, 2, 3].map((i) => [`f${i}.bin`, 99 * MiB])));
+  slowGithub(w, () => 99 * MiB);
+  assert.equal((await w.pass()).outcome, "continued");
+  assert.equal(blobRecords(w).length, 4);
+  w.tap({
+    before: (req, path) => {
+      if (req.method !== "POST" || !path.endsWith("/git/trees")) return undefined;
+      w.conn().lease = { ...w.conn().lease, holder: "another", run: "another" };
+      return { status: 422, headers: {}, body: "{}" };
+    },
+  });
+  w.clock += MIN;
+  assert.equal((await w.pass()).outcome, "lost");
+  assert.equal(blobRecords(w).length, 4, "nothing forgotten without the lease");
+  assert.equal(w.conn().blobsForgottenAt, undefined);
+});
+
+test("a pass with nothing new over 500 Markdown documents of four files each reads no kept SHA: each comes from its item's record", async () => {
+  const { countOps } = require("./opcount.js");
+  const w = world();
+  for (let i = 0; i < 500; i++) {
+    const id = `d${String(i).padStart(3, "0")}`;
+    w.publish(id, "hb", { title: `Doc ${i}`, files: { "index.md": `# Doc ${i}\n`, "index.html": `<p>${i}</p>`, "a.txt": `a ${i}\n`, "b.txt": `b ${i}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  }
+  await w.pass();
+  assert.equal(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).length, 1500, "each page and its two files; the rendering stays home");
+  w.clock += MIN;
+  w.bucket.downloads.length = 0;
+  const ops = countOps(w.db);
+  const report = await w.run(() => reconcile().runPass(ops.db, C, { bucket: w.bucket, now: () => w.clock }));
+  assert.deepEqual(report, { outcome: "done", loops: 1 });
+  assert.deepEqual(ops.log().filter((l) => l.startsWith("read") && l.includes("hashes")), []);
+  assert.deepEqual(w.bucket.downloads, []);
+  assert.equal(w.commits().length, 6, "nothing sent");
+});
+
+test("each SHA kept for a file expires a week after it was worked out", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const kept = hashRecords(w).map((p) => w.store.get(p));
+  assert.equal(kept.length, 1);
+  assert.deepEqual(kept[0].gitSha, gitSha("# Plan\n"));
+  assert.equal(kept[0].text, true);
+  assert.equal(kept[0].expireAt.toMillis(), T0 + 7 * DAY);
 });

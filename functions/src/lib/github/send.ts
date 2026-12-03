@@ -7,8 +7,10 @@
  * 1. **Gather.** List each tree (lib/github/tree.ts), give a document going
  *    out for the first time its file name, and lay out each live document's
  *    current version (lib/github/layout.ts). A file's git SHA comes from the
- *    item's `gitOf` cache, or from its bytes. An AGENTS.md Bikeshed would
- *    send that GitHub has not agreed before is read for a credential.
+ *    item's `gitOf` cache, then from the SHAs kept for the connection, read
+ *    only for the files the layout sends that the cache doesn't name, then
+ *    from its bytes. An AGENTS.md Bikeshed would send that GitHub has not
+ *    agreed before is read for a credential.
  * 2. **Plan** against the branch's head and its whole tree, read once
  *    (lib/github/outbound.ts), and take whole groups up to 300 paths and
  *    20 MB of inline text into this loop's commit; the rest wait for the
@@ -32,11 +34,17 @@
  * nothing waiting to be sent clears the pause too.
  *
  * Every pass moves a commit forward, and the next keeps what it did: each git
- * SHA worked out is kept by the file's own key (`hashes`), and each blob
- * uploaded is remembered for a day (`blobs`) and named, never sent again, so
- * a commit lands once its last blob is up, however many passes that takes.
- * A tree GitHub refuses with 422 for naming remembered blobs means GitHub no
- * longer has one: they are all forgotten and sent again, with no pause.
+ * SHA worked out, and whether the file is text, is kept by the file's own key
+ * for a week (`hashes`) and in its item's record once it goes (`gitOf`), and
+ * each blob uploaded is remembered (`blobs`) and named in the tree rather
+ * than sent: it isn't sent again within 24 h, unless GitHub refuses the tree
+ * once with no recent reset. A tree GitHub refuses with 422 while it names
+ * remembered blobs may be GitHub no longer holding one, or anything else, and
+ * its answer doesn't say which. So it forgets every remembered blob, notes
+ * when (`blobsForgottenAt`) and sends them again, with no pause, unless the
+ * last forgetting was under a day ago or every blob the tree named was
+ * remembered since: then the connection pauses `write-refused`. The push that
+ * lands and ends that pause clears the note.
  * Reading what Bikeshed holds stops 300 s after the invocation's start,
  * keeping what it worked out; no blob starts after the pass's deadline; and
  * no write starts that could run past 520 s: the pass hands over each time,
@@ -62,7 +70,7 @@ import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
 import { publicNow, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { layoutOf } from "./layout";
+import { layoutOf, type LayoutOutput } from "./layout";
 import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
@@ -112,6 +120,10 @@ export const GATHER_STOP_MS = 300 * 1000;
 export const BLOB_MEMORY_MS = 24 * 60 * 60 * 1000;
 /** Computed git SHAs are written this many at a time, and whatever is left when reading stops. */
 const HASH_BATCH = 50;
+/** How long a git SHA worked out from a file's bytes is kept for a file no item's record names yet (a TTL policy on `expireAt`). */
+export const HASH_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
+/** After remembered blobs are forgotten for a tree GitHub refused, this long passes before another such refusal forgets them again. */
+export const FORGET_AGAIN_MS = 24 * 60 * 60 * 1000;
 
 /** How long a write of `bytes` may take: 10 s, and 1 s more per megabyte, at most 240 s. */
 export function writeTimeoutMs(bytes: number): number {
@@ -175,7 +187,18 @@ export interface Send {
 
 export type SendOutcome = "done" | "deadline" | "lost";
 
-/** What was last agreed for an item: `githubConnections/{conn}/items/{docId}`. */
+/** What a file's bytes are, kept for good: they never change under the key they are kept by. */
+interface Hashed {
+  gitSha: string;
+  text: boolean;
+}
+
+/**
+ * What was last agreed for an item: `githubConnections/{conn}/items/{docId}`.
+ * `gitOf` holds what its current version's files are, by SHA-256 or, for a
+ * version stored under its own prefix, by Storage key, so a pass reads
+ * nothing else for them.
+ */
 interface ItemRecord {
   root: string;
   path?: string;
@@ -183,7 +206,7 @@ interface ItemRecord {
   version: string | null;
   commit?: string;
   at?: unknown;
-  gitOf?: Record<string, string>;
+  gitOf?: Record<string, Hashed>;
 }
 
 /** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
@@ -201,7 +224,7 @@ interface Live {
   version: DocumentData;
   sources: Map<string, Source>;
   /** The cache its record gets: its current version's files only, so it never grows past them. */
-  gitOf: Record<string, string>;
+  gitOf: Record<string, Hashed>;
 }
 
 interface Gathered {
@@ -270,8 +293,14 @@ function recordOf(data: DocumentData | undefined): ItemRecord | null {
   if (!data || typeof data.root !== "string" || !data.paths || typeof data.paths !== "object" || Array.isArray(data.paths)) return null;
   const paths: Record<string, string> = {};
   for (const [k, v] of Object.entries(data.paths as Record<string, unknown>)) if (typeof v === "string") paths[k] = v;
-  const gitOf: Record<string, string> = {};
-  if (data.gitOf && typeof data.gitOf === "object") for (const [k, v] of Object.entries(data.gitOf as Record<string, unknown>)) if (typeof v === "string") gitOf[k] = v;
+  const gitOf: Record<string, Hashed> = {};
+  if (data.gitOf && typeof data.gitOf === "object") {
+    for (const [k, v] of Object.entries(data.gitOf as Record<string, unknown>)) {
+      const h = v as { gitSha?: unknown; text?: unknown } | null;
+      // Anything else, a bare SHA an earlier build wrote among them, is a miss: worked out again, and written in this shape.
+      if (h && typeof h.gitSha === "string" && GIT_SHA.test(h.gitSha) && typeof h.text === "boolean") gitOf[k] = { gitSha: h.gitSha, text: h.text };
+    }
+  }
   return {
     root: data.root,
     ...(typeof data.path === "string" ? { path: data.path } : {}),
@@ -287,6 +316,12 @@ const sameMap = (a: Record<string, string>, b: Record<string, string>) => {
   const x = Object.keys(a);
   return x.length === Object.keys(b).length && x.every((k) => Object.hasOwn(b, k) && b[k] === a[k]);
 };
+const sameGitOf = (a: Record<string, Hashed>, b: Record<string, Hashed>) => {
+  const x = Object.keys(a);
+  return x.length === Object.keys(b).length && x.every((k) => Object.hasOwn(b, k) && b[k].gitSha === a[k].gitSha && b[k].text === a[k].text);
+};
+/** What an item's record says a file is, by the key its cache keeps it under. */
+const cachedIn = (record: ItemRecord | undefined, key: string): Hashed | undefined => (record?.gitOf && Object.hasOwn(record.gitOf, key) ? record.gitOf[key] : undefined);
 
 /** A path's directory when several files, the file when one: where an item without a recorded path is. */
 function mainPath(paths: string[]): string {
@@ -322,29 +357,28 @@ class Reader {
 
 const missing = (error: unknown) => (error as { code?: unknown } | null)?.code === 404;
 
-/** What a file's bytes are, kept for good: they never change under the key they are kept by. */
-interface Hashed {
-  gitSha: string;
-  text: boolean;
-}
-
 /** A file's key among the hashes kept: its SHA-256, or for a file of an older version, a hash of its Storage key, which never changes either. */
 const hashKey = (f: VersionFile) => f.sha256 ?? `k-${createHash("sha256").update(f.key).digest("hex")}`;
+/** A file's key in its item's `gitOf`: its SHA-256, or for a file of an older version, its Storage key. */
+const cacheKeyOf = (f: VersionFile) => f.sha256 ?? f.key;
 
 /**
  * The git SHAs worked out from a file's bytes, kept at
  * `githubConnections/{conn}/hashes/{key}` as each is computed, a few at a
  * time, so a pass that stops reading part way leaves them for the next, and
- * no file is read twice for its SHA.
+ * no file is read twice for its SHA. Each expires a week after it was worked
+ * out (`expireAt`): by then its item's record holds it, or it is worked out
+ * again.
  */
 class Hashes {
   private known = new Map<string, Hashed>();
-  private unsaved = new Map<string, Hashed>();
+  private unsaved = new Map<string, Hashed & { expireAt: Timestamp }>();
   /** How many this pass has worked out from bytes. */
   computed = 0;
   constructor(
     private readonly db: Firestore,
     private readonly connId: string,
+    private readonly now: () => number,
   ) {}
   private ref(key: string) {
     return connectionRef(this.db, this.connId).collection("hashes").doc(key);
@@ -366,7 +400,7 @@ class Hashes {
   }
   async put(key: string, value: Hashed): Promise<void> {
     this.known.set(key, value);
-    this.unsaved.set(key, value);
+    this.unsaved.set(key, { ...value, expireAt: Timestamp.fromMillis(this.now() + HASH_MEMORY_MS) });
     this.computed += 1;
     if (this.unsaved.size >= HASH_BATCH) await this.flush();
   }
@@ -488,25 +522,38 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     for (const c of list) if (named.has(c.doc.id)) c.doc.data.fileName = named.get(c.doc.id);
   }
 
-  // Each version's files first, then every SHA already worked out, read at once, so only what is new is ever downloaded.
-  const toLay: { c: Candidate; fileName: string; files: VersionFile[] }[] = [];
+  // Each version's files and where they go first. A file's SHA comes from its item's record; only the files it would send that
+  // the record doesn't name are looked up among the SHAs kept, read at once, so only what is new is ever downloaded.
+  const toLay: { c: Candidate; fileName: string; files: VersionFile[]; layout: LayoutOutput }[] = [];
   for (const c of live) {
     if (s.hooks.past()) return "deadline";
     const fileName = c.doc.data.fileName;
     if (typeof fileName !== "string" || fileName === "") continue;
     try {
-      toLay.push({ c, fileName, files: await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) }) });
+      const files = await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) });
+      toLay.push({ c, fileName, files, layout: layoutFor(c, versions.get(c.doc.id)!, fileName, files) });
     } catch (error) {
       if (!(error instanceof Error && error.message.startsWith("invalid"))) throw error;
       console.warn(`[github] outbound: a version's files can't be read, ${c.doc.id}`);
     }
   }
-  await hashes.load(toLay.flatMap(({ files }) => files.filter((f) => f.size === undefined || f.size <= MAX_FILE_BYTES).map(hashKey)));
+  const unknown: string[] = [];
+  for (const { c, files, layout } of toLay) {
+    // Nothing of a document refused for its folder's name is read.
+    if (c.folderName !== undefined) continue;
+    const record = records.get(c.doc.id);
+    const byRel = new Map(files.map((f) => [f.rel, f]));
+    for (const { rel } of layout.paths) {
+      const f = byRel.get(rel)!;
+      if ((f.size === undefined || f.size <= MAX_FILE_BYTES) && !cachedIn(record, cacheKeyOf(f))) unknown.push(hashKey(f));
+    }
+  }
+  await hashes.load(unknown);
   const items: PlanItem[] = [];
   const gathered = new Map<string, Live>();
-  for (const { c, fileName, files } of toLay) {
+  for (const { c, fileName, files, layout } of toLay) {
     if (s.hooks.past()) return "deadline";
-    const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, records.get(c.doc.id), reader, hashes, s.p);
+    const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, layout, records.get(c.doc.id), reader, hashes, s.p);
     if (!built) continue;
     items.push(built.item);
     gathered.set(c.doc.id, built.live);
@@ -521,30 +568,42 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   return { items, records, live: gathered, listed, gone, roots };
 }
 
+/** Where a live document's current version's files go (lib/github/layout.ts). */
+function layoutFor(c: Candidate, version: DocumentData, fileName: string, files: VersionFile[]): LayoutOutput {
+  return layoutOf({
+    kind: kindOf(c.doc.data),
+    format: version.format === "markdown" ? "markdown" : "html",
+    fileName,
+    dir: c.doc.dir,
+    files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })),
+    entry: typeof version.entry === "string" ? version.entry : null,
+    sourceEntry: typeof version.sourceEntry === "string" ? version.sourceEntry : null,
+  });
+}
+
 /**
  * One live document as the plan takes it: its files by repository path with
  * their git SHAs, its main path, and why any of it stays home. A file over
  * 100 MB is never read, nor one of a document refused for its folder's name.
- * A SHA is read from those kept before any byte is downloaded, and one worked
- * out is kept at once. Past the reading's stop, once this pass has worked out
- * one, it hands over rather than read more. Null when a file its version
- * names is not in Storage.
+ * A SHA is read from its item's record, or from those kept, before any byte
+ * is downloaded, and one worked out is kept at once. Past the reading's stop,
+ * once this pass has worked out one, it hands over rather than read more.
+ * Null when a file its version names is not in Storage.
  */
 async function laidOut(
   c: Candidate,
   version: DocumentData,
   fileName: string,
   files: VersionFile[],
+  layout: LayoutOutput,
   record: ItemRecord | undefined,
   reader: Reader,
   hashes: Hashes,
   p: SendPass,
 ): Promise<{ item: PlanItem; live: Live } | null> {
-  const kind = kindOf(c.doc.data);
   const format = version.format === "markdown" ? "markdown" : "html";
   const entry = typeof version.entry === "string" ? version.entry : null;
   const sourceEntry = typeof version.sourceEntry === "string" ? version.sourceEntry : null;
-  const layout = layoutOf({ kind, format, fileName, dir: c.doc.dir, files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })), entry, sourceEntry });
   const stem = directoryForm(fileName);
   // As layout.ts names the page, so a file it leaves out is named where it would have gone.
   const page = sourceEntry ?? (format === "markdown" ? "index.md" : entry ?? "index.html");
@@ -553,7 +612,7 @@ async function laidOut(
   const path = layout.directory ? joinRepo(c.doc.dir, stem) : joinRepo(c.doc.dir, fileName);
   const byRel = new Map(files.map((f) => [f.rel, f]));
   const agreedAt = (repoPath: string, gitSha: string) => !!record && Object.hasOwn(record.paths, repoPath) && record.paths[repoPath] === gitSha;
-  const gitOf: Record<string, string> = {};
+  const gitOf: Record<string, Hashed> = {};
   const sources = new Map<string, Source>();
   const tooLarge: string[] = [];
   const planFiles: PlanFile[] = [];
@@ -570,9 +629,9 @@ async function laidOut(
         planFiles.push({ repoPath, gitSha: "" });
         continue;
       }
-      const cacheKey = f.sha256 ?? f.key;
+      const cacheKey = cacheKeyOf(f);
       const key = hashKey(f);
-      let hashed = hashes.get(key);
+      let hashed = cachedIn(record, cacheKey) ?? hashes.get(key);
       let size = f.size;
       if (!hashed) {
         // Past the reading's stop, with something kept already: the next pass carries on from here.
@@ -587,7 +646,7 @@ async function laidOut(
         await hashes.put(key, hashed);
       }
       const gitSha = hashed.gitSha;
-      gitOf[cacheKey] = gitSha;
+      gitOf[cacheKey] = { gitSha, text: hashed.text };
       // An AGENTS.md agreed at this very path was read when it went; any other is read now, whatever the cache says.
       if (!refuse && isAgentsFile(rel) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
         refuse = { reason: "credential", detail: repoPath };
@@ -814,7 +873,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
   const gitOf = g.live.get(docId)?.gitOf;
   if (planned.state === "held" || planned.state === "refused") {
     // What was agreed stays; only the cache moves, and only on a record there already is.
-    if (!old || !gitOf || sameMap(old.gitOf ?? {}, gitOf)) return undefined;
+    if (!old || !gitOf || sameGitOf(old.gitOf ?? {}, gitOf)) return undefined;
     return { ...old, gitOf };
   }
   if (Object.keys(planned.paths).length === 0) return old ? null : undefined;
@@ -828,13 +887,19 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     at: changed ? now : old!.at ?? now,
     gitOf: gitOf ?? old?.gitOf ?? {},
   };
-  if (!changed && sameMap(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
+  if (!changed && sameGitOf(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
   return next;
 }
 
 /** A connection patch that ends a pause sending made, when there is one. */
 const unpaused = (conn: DocumentData): Record<string, unknown> =>
   conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason) ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
+
+/** A landed push's connection patch: it ends a pause sending made, and the note of when remembered blobs were last forgotten goes with it. */
+const landed = (conn: DocumentData): Record<string, unknown> => {
+  const patch = unpaused(conn);
+  return Object.keys(patch).length > 0 && conn.blobsForgottenAt !== undefined ? { ...patch, blobsForgottenAt: DELETE } : patch;
+};
 
 /**
  * Write records, in transactions that each check the lease first, the last
@@ -940,7 +1005,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
     ...(had.pending !== undefined ? { pending: DELETE } : {}),
     ...(had.headSha !== commit ? { headSha: commit } : {}),
     ...(loop.deferred ? { dirty: true } : {}),
-    ...unpaused(had),
+    ...landed(had),
   }));
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
@@ -1001,9 +1066,9 @@ export async function clearSendPause(p: SendPass, conn: DocumentData, hooks: Pic
 
 const blobsOf = (p: SendPass) => connectionRef(p.db, p.connId).collection("blobs");
 
-/** Of `shas`, those uploaded for a commit not made yet, under a day ago: GitHub has them, so they are not sent again. */
-async function rememberedBlobs(p: SendPass, shas: string[]): Promise<Set<string>> {
-  const out = new Set<string>();
+/** Of `shas`, those uploaded for a commit not made yet, under a day ago, with when: GitHub has them, so they are not sent again. */
+async function rememberedBlobs(p: SendPass, shas: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
   const wanted = [...new Set(shas)];
   const now = p.now();
   for (let i = 0; i < wanted.length; i += 100) {
@@ -1011,7 +1076,7 @@ async function rememberedBlobs(p: SendPass, shas: string[]): Promise<Set<string>
     const snaps = await p.db.getAll(...chunk.map((sha) => blobsOf(p).doc(sha)));
     snaps.forEach((snap, j) => {
       const at = millisOf(snap.data()?.at);
-      if (snap.exists && at !== null && at <= now && now - at < BLOB_MEMORY_MS) out.add(chunk[j]);
+      if (snap.exists && at !== null && at <= now && now - at < BLOB_MEMORY_MS) out.set(chunk[j], at);
     });
   }
   return out;
@@ -1030,14 +1095,43 @@ async function rememberBlob(p: SendPass, sha: string): Promise<void> {
   if (!kept) throw new LeaseLost();
 }
 
-/** Forget remembered blobs: `shas`, once a commit holds them, or every one, when GitHub no longer has one. The rest expire on their own. */
-async function forgetBlobs(p: SendPass, shas?: Iterable<string>): Promise<void> {
+/**
+ * Forget remembered blobs, in transactions that each check the lease first:
+ * `shas`, once a commit holds them, or every one, when GitHub may no longer
+ * have one. The last transaction also changes the connection as `conn` says.
+ * The rest expire on their own. Throws `LeaseLost`, having forgotten nothing
+ * more, when this pass no longer holds the lease.
+ */
+export async function forgetBlobs(p: SendPass, shas?: Iterable<string>, conn: Record<string, unknown> = {}): Promise<void> {
+  const connRef = connectionRef(p.db, p.connId);
   const refs = shas ? [...new Set(shas)].map((sha) => blobsOf(p).doc(sha)) : (await blobsOf(p).get()).docs.map((d) => d.ref);
-  for (let i = 0; i < refs.length; i += RECORD_CHUNK) {
-    const batch = p.db.batch();
-    for (const r of refs.slice(i, i + RECORD_CHUNK)) batch.delete(r);
-    await batch.commit();
+  const chunks: (typeof refs)[] = [];
+  for (let i = 0; i < refs.length; i += RECORD_CHUNK) chunks.push(refs.slice(i, i + RECORD_CHUNK));
+  if (chunks.length === 0 && Object.keys(conn).length > 0) chunks.push([]);
+  for (let i = 0; i < chunks.length; i++) {
+    const last = i === chunks.length - 1;
+    const kept = await p.db.runTransaction(async (tx) => {
+      const snap = await tx.get(connRef);
+      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+      for (const r of chunks[i]) tx.delete(r);
+      if (last && Object.keys(conn).length > 0) tx.update(connRef, conn);
+      return true;
+    });
+    if (!kept) throw new LeaseLost();
   }
+}
+
+/**
+ * Whether a tree GitHub refused with 422, naming blobs remembered at
+ * `rememberedAt`, forgets every remembered blob to send them again. Not when
+ * the last forgetting (`lastMs`) was under a day ago, nor when every one of
+ * them was remembered since it: GitHub's answer doesn't say why it refused,
+ * and a refusal that outlasts sending them again is not about them.
+ */
+export function forgetsRemembered(lastMs: number | null, rememberedAt: Iterable<number>, nowMs: number): boolean {
+  if (lastMs === null) return true;
+  if (nowMs - lastMs < FORGET_AGAIN_MS) return false;
+  return [...rememberedAt].some((at) => at < lastMs);
 }
 
 /** The write-ahead record, written only while this pass holds the lease, which it extends. */
@@ -1128,9 +1222,9 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const modeOf = (path: string) => (github.get(path)?.mode === "100755" ? "100755" : "100644");
     const entries: Record<string, unknown>[] = [];
     let inline = 0;
-    // A blob an earlier pass uploaded for this commit is on GitHub already: it is named, never sent again.
+    // A blob an earlier pass uploaded for this commit is taken to be on GitHub still: it is named rather than sent.
     const remembered = await rememberedBlobs(p, loop.writes.filter((w) => w.gitSha !== null && !onHead.has(w.gitSha)).map((w) => w.gitSha as string));
-    const usedRemembered = new Set<string>();
+    const usedRemembered = new Map<string, number>();
     const uploaded = new Set<string>();
     for (const w of loop.writes) {
       const at = { path: w.repoPath, mode: modeOf(w.repoPath), type: "blob" };
@@ -1139,7 +1233,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
         continue;
       }
       if (remembered.has(w.gitSha)) {
-        usedRemembered.add(w.gitSha);
+        usedRemembered.set(w.gitSha, remembered.get(w.gitSha)!);
         entries.push({ ...at, sha: w.gitSha });
         continue;
       }
@@ -1169,10 +1263,12 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     try {
       tree = await write(p, api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
     } catch (error) {
-      // A 422 for a tree that names remembered blobs is GitHub not having one any more: forget them all and send again, no pause.
+      // A 422 for a tree that names remembered blobs may be GitHub not having one any more: forget them all and send them again,
+      // with no pause, unless they were forgotten under a day ago or all remembered since. Then it is a refusal, and pauses.
       if (!(error instanceof Paused && error.status === 422 && usedRemembered.size > 0)) throw error;
-      await forgetBlobs(p);
-      if (!(await patchConnection(p, { dirty: true }))) throw new LeaseLost();
+      const last = millisOf((await connectionRef(p.db, p.connId).get()).data()?.blobsForgottenAt);
+      if (!forgetsRemembered(last, usedRemembered.values(), p.now())) throw error;
+      await forgetBlobs(p, undefined, { blobsForgottenAt: Timestamp.fromMillis(p.now()), dirty: true });
       console.warn(`[github] outbound: remembered blobs forgotten, ${p.connId}`);
       return "done";
     }
@@ -1217,7 +1313,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     p.worked = true;
     if (!(await settleLoop(s, g, plan, loop, commit))) throw new LeaseLost();
     // On the branch now: what was remembered for this commit is no longer needed.
-    await forgetBlobs(p, [...usedRemembered, ...uploaded]);
+    await forgetBlobs(p, [...usedRemembered.keys(), ...uploaded]);
     return "done";
   }
 }
@@ -1230,7 +1326,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
 export async function sendOutbound(s: Send): Promise<SendOutcome> {
   if (s.mappings.length === 0) return "done";
   const reader = new Reader(s.bucket);
-  const hashes = new Hashes(s.p.db, s.p.connId);
+  const hashes = new Hashes(s.p.db, s.p.connId, () => s.p.now());
   try {
     let g: Awaited<ReturnType<typeof gather>>;
     try {
@@ -1341,7 +1437,7 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   const done = await writeRecords(p, changes, (had) => ({
     ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
     headSha: pending.commit,
-    ...unpaused(had),
+    ...landed(had),
   }));
   if (!done.ours) return "lost";
   if (done.cleared) await hooks.refreshRoots();
