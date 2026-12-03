@@ -4,12 +4,13 @@
 import { sign as cryptoSign } from "node:crypto";
 import { GITHUB_APP_PRIVATE_KEY, GITHUB_CLIENT_SECRET, githubAppId, githubClientId } from "../../config";
 
-/** One request, as the client makes it. Headers are sent as given. */
+/** One request, as the client makes it. Headers are sent as given; `timeoutMs`, when a write names one, replaces the 10 s. */
 export type Transport = (req: {
   method: string;
   url: string;
   headers: Record<string, string>;
   body?: string;
+  timeoutMs?: number;
 }) => Promise<{ status: number; headers: Record<string, string>; body: string }>;
 
 const DEFAULT_API = "https://api.github.com";
@@ -91,13 +92,13 @@ async function readCapped(res: Response): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-const fetchTransport: Transport = async ({ method, url, headers, body }) => {
+const fetchTransport: Transport = async ({ method, url, headers, body, timeoutMs }) => {
   const res = await fetch(url, {
     method,
     headers,
     body,
     redirect: "error",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs ?? TIMEOUT_MS),
   });
   const text = await readCapped(res);
   const out: Record<string, string> = {};
@@ -153,7 +154,7 @@ function refusedRedirect(e: unknown): boolean {
   return e instanceof TypeError && (e as { cause?: unknown }).cause instanceof Error && ((e as { cause: Error }).cause.message === "unexpected redirect");
 }
 
-async function send(req: { method: string; url: string; headers: Record<string, string>; body?: string }) {
+async function send(req: { method: string; url: string; headers: Record<string, string>; body?: string; timeoutMs?: number }) {
   let res;
   try {
     res = await transport(req);
@@ -262,11 +263,16 @@ export interface Paged {
   incomplete: boolean;
 }
 
+/** How long a write may take: a large body needs longer than the 10 s a read gets. */
+export interface WriteOptions {
+  timeoutMs?: number;
+}
+
 export interface GithubApi {
   get(path: string): Promise<any>;
   /** A JSON body goes up, and the answer's JSON comes back. A body is never logged: it may hold a file. */
-  post(path: string, body: unknown): Promise<any>;
-  patch(path: string, body: unknown): Promise<any>;
+  post(path: string, body: unknown, options?: WriteOptions): Promise<any>;
+  patch(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   paged(path: string, key?: string): Promise<Paged>;
 }
 
@@ -290,11 +296,17 @@ function onApi(path: string): string {
   return `${apiBase()}${path}`;
 }
 
+/** A write's own timeout, when it names a usable one. */
+const timeoutOf = (options?: WriteOptions): { timeoutMs?: number } => {
+  const ms = options?.timeoutMs;
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? { timeoutMs: ms } : {};
+};
+
 function api(authorization: () => Promise<string>): GithubApi {
-  async function fetchUrl(url: string, method = "GET", body?: unknown) {
+  async function fetchUrl(url: string, method = "GET", body?: unknown, options?: WriteOptions) {
     const res = await send(body === undefined
       ? { method, url, headers: apiHeaders(await authorization()) }
-      : { method, url, headers: apiHeaders(await authorization(), { "Content-Type": "application/json" }), body: JSON.stringify(body) });
+      : { method, url, headers: apiHeaders(await authorization(), { "Content-Type": "application/json" }), body: JSON.stringify(body), ...timeoutOf(options) });
     let parsed: unknown = null;
     if (res.body) {
       try { parsed = JSON.parse(res.body); } catch { throw new GithubError("GitHub's answer was not JSON", res.status, false); }
@@ -305,11 +317,11 @@ function api(authorization: () => Promise<string>): GithubApi {
     async get(path) {
       return (await fetchUrl(onApi(path))).parsed;
     },
-    async post(path, body) {
-      return (await fetchUrl(onApi(path), "POST", body ?? {})).parsed;
+    async post(path, body, options) {
+      return (await fetchUrl(onApi(path), "POST", body ?? {}, options)).parsed;
     },
-    async patch(path, body) {
-      return (await fetchUrl(onApi(path), "PATCH", body ?? {})).parsed;
+    async patch(path, body, options) {
+      return (await fetchUrl(onApi(path), "PATCH", body ?? {}, options)).parsed;
     },
     /**
      * Every page, following GitHub's `Link: rel="next"`, up to ten. The caller

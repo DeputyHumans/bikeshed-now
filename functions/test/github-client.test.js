@@ -448,6 +448,19 @@ test("post and patch send a JSON body under the same limits as get", async () =>
   });
 });
 
+test("a write may name a longer timeout, which the real transport uses; a read, or a timeout that is no number of milliseconds, keeps 10 s", async () => {
+  await withFetch(() => new Response('{"sha":"abc"}', { status: 201 }), async (seen) => {
+    const api = gh.userApi("tok");
+    await api.post("/repos/acme/docs/git/blobs", { content: "x", encoding: "utf-8" }, { timeoutMs: 143_000 });
+    await api.patch("/repos/acme/docs/git/refs/heads/main", { sha: "d", force: false }, { timeoutMs: 11_000 });
+    await api.post("/repos/acme/docs/git/trees", { tree: [] }, { timeoutMs: 0 });
+    await api.post("/repos/acme/docs/git/trees", { tree: [] }, { timeoutMs: Number.NaN });
+    await api.post("/repos/acme/docs/git/trees", { tree: [] });
+    await api.get("/user");
+    assert.deepEqual(seen.timeouts, [143_000, 11_000, 10_000, 10_000, 10_000, 10_000]);
+  });
+});
+
 test("post and patch refuse a path that does not start with a slash, and send nothing", async () => {
   const fake = app();
   const api = gh.installationApi(7, 99);

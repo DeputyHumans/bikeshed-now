@@ -425,7 +425,7 @@ describe("managing a connection", () => {
   });
 
   it("says what to fix, then Sync now, for every pause the system makes, and Resume only for the person's own", () => {
-    for (const reason of ["flag-off", "app-removed", "repo-gone", "archived", "visibility", "trashed", "owner"]) {
+    for (const reason of ["flag-off", "app-removed", "repo-gone", "archived", "write-refused", "visibility", "trashed", "owner"]) {
       const words = pausedWords(reason, "acme/handbook", "Handbook");
       expect(words, reason).toMatch(/^Paused\. .+, then choose Sync now[.;]/);
       expect(words, reason).not.toMatch(/by itself/);
@@ -436,6 +436,11 @@ describe("managing a connection", () => {
     expect(pausedWords("app-removed", "acme/handbook", "Handbook")).toBe(
       "Paused. Bikeshed's GitHub App can't reach acme/handbook any more. Install the App on acme/handbook again, then choose Sync now.",
     );
+    expect(pausedWords("write-refused", "acme/handbook", "Handbook")).toBe(
+      "Paused. GitHub refused Bikeshed's write to acme/handbook. Check that Bikeshed's App can still write to it, then choose Sync now.",
+    );
+    // A branch too large to read is tried again each hour, and on Sync now; there is nothing to put right in Bikeshed first.
+    expect(pausedWords("tree-too-large", "acme/handbook", "Handbook")).toBe("Paused. The branch holds more files than Bikeshed can read at once.");
   });
 
   it("follows a root's live state over what the server said", async () => {

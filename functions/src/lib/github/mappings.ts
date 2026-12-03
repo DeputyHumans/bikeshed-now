@@ -89,6 +89,10 @@ function why(reason: unknown, conn: DocumentData, name: string): string {
       return `${repo} is archived on GitHub. Unarchive it, then choose Sync now.`;
     case "protected":
       return `GitHub refused Bikeshed's push to ${typeof conn.branch === "string" ? conn.branch : "the branch"}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
+    case "write-refused":
+      return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it, then choose Sync now.`;
+    case "tree-too-large":
+      return "The branch holds more files than Bikeshed can read at once.";
     case "visibility":
       return `${repo} is ${conn.visibility === "internal" ? "internal" : "public"} on GitHub, and ${name} isn't public here. Make ${name} public, or the repository private, then choose Sync now.`;
     case "trashed":

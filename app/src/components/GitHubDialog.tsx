@@ -128,6 +128,10 @@ function pauseWhy(reason: string | undefined, repo: string, name: string, act = 
       return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back${then}; if it's gone for good, remove this folder's sync.`;
     case "archived":
       return `${repo} is archived on GitHub. Unarchive it${then}.`;
+    case "write-refused":
+      return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
+    case "tree-too-large":
+      return "The branch holds more files than Bikeshed can read at once.";
     case "visibility":
       return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
     case "trashed":

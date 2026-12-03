@@ -23,11 +23,16 @@
  * The lease is checked before every write to GitHub, and a pass that lost it
  * stops. A branch update GitHub refuses is judged by the head, never by its
  * words: moved, the cycle starts again from the new head, three times a pass
- * at most; not moved, the connection pauses `protected`. A refusal of
- * anything else that no retry would change skips sending this cycle, with a
- * log line, and pauses nothing: no request of ours GitHub refuses for good is
- * retried by the trigger. Nothing is read or written outside a connected
- * tree (O3), and no token, file, address or commit body is ever logged.
+ * at most; not moved, the connection pauses `protected`. A blob, tree or
+ * commit GitHub refuses for good pauses it `write-refused`, judged by the
+ * status alone, and a branch whose tree can't be read whole pauses it
+ * `tree-too-large`. Each of the three is tried again by a later kick, or at
+ * once on Sync now (`SEND_PAUSES`), and clears when that works: no request of
+ * ours GitHub refuses for good is retried by the trigger. A write has 10 s,
+ * and a second more for each megabyte it sends. Anything else no retry would
+ * change, a branch GitHub doesn't have among them, skips sending this cycle
+ * with a log line. Nothing is read or written outside a connected tree (O3),
+ * and no token, file, address or commit body is ever logged.
  */
 
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
@@ -61,6 +66,26 @@ export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const PROTECTED_RETRY_MS = 10 * 60 * 1000;
 /** How often a pass may start again from a head that moved, in one pass. */
 export const MAX_RESTARTS = 3;
+/** How long a branch too large to read waits before any kick tries again; Sync now tries at once. */
+export const TREE_RETRY_MS = 60 * 60 * 1000;
+/**
+ * The connection's pauses sending makes, each with how long it waits before
+ * any kick tries again; Sync now tries at once. A reach of the repository
+ * never clears one: only sending, or reading the tree, again does.
+ */
+export const SEND_PAUSES: Readonly<Record<string, number>> = {
+  protected: PROTECTED_RETRY_MS,
+  "write-refused": PROTECTED_RETRY_MS,
+  "tree-too-large": TREE_RETRY_MS,
+};
+/** A write's time: 10 s for the request itself, and at most 240 s however much it sends, well inside a pass's 480 s. */
+const WRITE_BASE_MS = 10 * 1000;
+const WRITE_MAX_MS = 240 * 1000;
+
+/** How long a write of `bytes` may take: 10 s, and 1 s more per megabyte, at most 240 s. */
+export function writeTimeoutMs(bytes: number): number {
+  return Math.min(WRITE_MAX_MS, WRITE_BASE_MS + Math.ceil(Math.max(0, bytes) / 1_000_000) * 1000);
+}
 /** How long a reading of whether the branch writes conventional subjects is kept. */
 const CONVENTIONAL_MS = 24 * 60 * 60 * 1000;
 /** Writes per transaction: well inside what Firestore takes in one. */
@@ -157,6 +182,16 @@ class LeaseLost extends Error {
   constructor() {
     super("the lease was lost");
     this.name = "LeaseLost";
+  }
+}
+
+/** GitHub refused what this cycle sends, or can't show the branch whole: the connection pauses with `reason`. */
+class Paused extends Error {
+  readonly reason: "write-refused" | "tree-too-large";
+  constructor(reason: "write-refused" | "tree-too-large") {
+    super(`outbound paused: ${reason}`);
+    this.name = "Paused";
+    this.reason = reason;
   }
 }
 
@@ -395,7 +430,7 @@ async function laidOut(
   const placeOf = (rel: string) => placed.get(rel) ?? (!layout.directory && rel === page ? joinRepo(c.doc.dir, fileName) : joinRepo(c.doc.dir, stem, rel));
   const path = layout.directory ? joinRepo(c.doc.dir, stem) : joinRepo(c.doc.dir, fileName);
   const byRel = new Map(files.map((f) => [f.rel, f]));
-  const agreed = new Set(Object.values(record?.paths ?? {}));
+  const agreedAt = (repoPath: string, gitSha: string) => !!record && Object.hasOwn(record.paths, repoPath) && record.paths[repoPath] === gitSha;
   const cached = record?.gitOf ?? {};
   const gitOf: Record<string, string> = {};
   const sources = new Map<string, Source>();
@@ -427,8 +462,8 @@ async function laidOut(
         gitSha = gitBlobSha(bytes);
       }
       gitOf[cacheKey] = gitSha;
-      // Bytes GitHub already agreed to were read when they went; any others are read now, whatever the cache says.
-      if (!refuse && isAgentsFile(rel) && !agreed.has(gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
+      // An AGENTS.md agreed at this very path was read when it went; any other is read now, whatever the cache says.
+      if (!refuse && isAgentsFile(rel) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
         refuse = { reason: "credential", detail: repoPath };
       }
       planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });
@@ -479,19 +514,20 @@ async function readHead(api: GithubApi, repo: string, branch: string): Promise<{
  * Every entry of the head's tree that is not a directory, read once: a blob
  * of any mode, a link or a submodule all stand at their path, so nothing is
  * ever written over one. A tree GitHub truncates, or whose listing is over
- * the client's cap, can't be seen whole, so nothing is sent.
+ * the client's cap, can't be seen whole: nothing is sent, and the connection
+ * pauses `tree-too-large`.
  */
 async function readTree(api: GithubApi, repo: string, treeSha: string): Promise<Map<string, { sha: string; mode: string }>> {
   let listed: { tree?: unknown; truncated?: unknown } | null;
   try {
     listed = await api.get(`${repo}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
   } catch (error) {
-    if (error instanceof GithubError && error.tooLarge) throw new Skip("tree-too-large");
+    if (error instanceof GithubError && error.tooLarge) throw new Paused("tree-too-large");
     if (refused(error)) throw new Skip(`tree-${error.status}`);
     throw error;
   }
   if (!Array.isArray(listed?.tree)) throw new GithubError("GitHub listed no tree", 0, false);
-  if (listed.truncated === true) throw new Skip("tree-too-large");
+  if (listed.truncated === true) throw new Paused("tree-too-large");
   const out = new Map<string, { sha: string; mode: string }>();
   for (const e of listed.tree as { path?: unknown; type?: unknown; sha?: unknown; mode?: unknown }[]) {
     if (e && e.type !== "tree" && typeof e.path === "string" && typeof e.sha === "string") out.set(e.path, { sha: e.sha, mode: String(e.mode ?? "") });
@@ -499,23 +535,28 @@ async function readTree(api: GithubApi, repo: string, treeSha: string): Promise<
   return out;
 }
 
-/** Whether the branch writes conventional subjects, read from its last 30 and kept on the connection for a day. */
+/**
+ * Whether the branch writes conventional subjects, read from its last 30 and
+ * kept on the connection for a day, under the lease. A list GitHub refuses
+ * for good reads as not conventional, kept a day as well, so it is not asked
+ * on every commit.
+ */
 async function conventional(s: Send, api: GithubApi, repo: string, branch: string): Promise<boolean> {
   const now = s.p.now();
   const kept = s.conn.conventional as { prefix?: unknown; at?: unknown } | undefined;
   const keptAt = millisOf(kept?.at);
   if (typeof kept?.prefix === "boolean" && keptAt !== null && keptAt <= now && now - keptAt < CONVENTIONAL_MS) return kept.prefix;
-  let list: unknown;
+  let prefix: boolean;
   try {
-    list = await api.get(`${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`);
+    const list: unknown = await api.get(`${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`);
+    const subjects = (Array.isArray(list) ? list : []).slice(0, 30).map((c) => String((c as { commit?: { message?: unknown } })?.commit?.message ?? "").split("\n")[0]);
+    prefix = usesConventional(subjects);
   } catch (error) {
-    if (refused(error)) return false;
-    throw error;
+    if (!refused(error)) throw error;
+    prefix = false;
   }
-  const subjects = (Array.isArray(list) ? list : []).slice(0, 30).map((c) => String((c as { commit?: { message?: unknown } })?.commit?.message ?? "").split("\n")[0]);
-  const prefix = usesConventional(subjects);
   const reading = { prefix, at: Timestamp.fromMillis(now) };
-  await connectionRef(s.p.db, s.p.connId).update({ conventional: reading });
+  if (!(await patchConnection(s.p, { conventional: reading }))) throw new LeaseLost();
   s.conn.conventional = reading;
   return prefix;
 }
@@ -649,15 +690,15 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
   return next;
 }
 
-/** A connection patch that ends a `protected` pause, when there is one. */
-const unprotected = (conn: DocumentData): Record<string, unknown> =>
-  conn.state === "paused" && conn.reason === "protected" ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
+/** A connection patch that ends a pause sending made, when there is one. */
+const unpaused = (conn: DocumentData): Record<string, unknown> =>
+  conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason) ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
 
 /**
  * Write records, in transactions that each check the lease first, the last
  * also changing the connection as `conn` says. False when the lease was lost:
  * whoever holds it now settles the write-ahead record. Answers whether a
- * `protected` pause was ended.
+ * pause sending made was ended.
  */
 async function writeRecords(
   p: SendPass,
@@ -757,13 +798,30 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
     ...(had.pending !== undefined ? { pending: DELETE } : {}),
     ...(had.headSha !== commit ? { headSha: commit } : {}),
     ...(loop.deferred ? { dirty: true } : {}),
-    ...unprotected(had),
+    ...unpaused(had),
   }));
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   await writeAttention(s, plan.attention);
   return true;
+}
+
+/** Pause the connection for something sending met, while this pass holds the lease: the write-ahead record goes, since the branch did not move. */
+async function pauseConnection(s: Send, reason: "protected" | "write-refused" | "tree-too-large"): Promise<void> {
+  if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), pending: DELETE }))) throw new LeaseLost();
+  await s.hooks.refreshRoots();
+  console.warn(`[github] outbound ${reason === "tree-too-large" ? "paused" : "refused"}: ${s.p.connId} ${reason}`);
+}
+
+/** A write to GitHub with the time its body needs; one GitHub refuses for good, by its status alone, pauses the connection. */
+async function write(api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
+  try {
+    return await api.post(path, body, { timeoutMs: writeTimeoutMs(bytes) });
+  } catch (error) {
+    if (refused(error)) throw new Paused("write-refused");
+    throw error;
+  }
 }
 
 /** The write-ahead record, written only while this pass holds the lease, which it extends. */
@@ -832,9 +890,18 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const head = await readHead(api, repo, branch);
     if (!head) throw new Skip("no-branch");
     const github = await readTree(api, repo, head.tree);
+    if (conn.state === "paused" && conn.reason === "tree-too-large") {
+      // The tree was read whole this time, so the pause is over, whatever is sent.
+      if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
+      Object.assign(conn, { state: "active" });
+      delete conn.reason;
+      await s.hooks.refreshRoots();
+    }
     const plan = planOutbound({ items: g.items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
-    if (plan.orphans.length > 0) console.warn(`[github] outbound: ${plan.orphans.length} records name no document here, on ${p.connId}`);
+    // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.
+    const orphans = plan.orphans.filter((d) => g.roots.has(g.records.get(d)?.root ?? ""));
+    if (orphans.length > 0) console.warn(`[github] outbound: ${orphans.length} records name no document here, on ${p.connId}`);
     const loop = pack(plan, g);
     if (loop.writes.length === 0) {
       if (!(await settleLoop(s, g, plan, loop, head.sha))) throw new LeaseLost();
@@ -861,17 +928,19 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
         continue;
       }
       await guard(p);
-      const made = await api.post(`${repo}/git/blobs`, { content: bytes.toString("base64"), encoding: "base64" });
+      const content = bytes.toString("base64");
+      const made = await write(api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
       if (made?.sha !== w.gitSha) throw new Skip("blob-sha");
       onHead.add(w.gitSha);
       entries.push({ ...at, sha: w.gitSha });
     }
     await guard(p);
-    const tree = await api.post(`${repo}/git/trees`, { base_tree: head.tree, tree: entries });
+    const treeBody = { base_tree: head.tree, tree: entries };
+    const tree = await write(api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
     if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
     const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
     await guard(p);
-    const made = await api.post(`${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] });
+    const made = await write(api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, Buffer.byteLength(message) + 256);
     const commit = made?.sha;
     if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
 
@@ -890,7 +959,8 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     if (await visibilityBlocks(s, api, repo, roots)) return "done";
     await guard(p);
     try {
-      await api.patch(`${repo}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit, force: false });
+      // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
+      await api.patch(`${repo}/git/refs/heads/${branch.split("/").map(encodeURIComponent).join("/")}`, { sha: commit, force: false }, { timeoutMs: writeTimeoutMs(256) });
     } catch (error) {
       if (!refused(error)) throw error;
       // GitHub's words are undocumented: the head alone says what happened.
@@ -901,9 +971,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
           p.restarts += 1;
           continue;
         }
-        if (!(await patchConnection(p, { state: "paused", reason: "protected", triedAt: Timestamp.fromMillis(p.now()), pending: DELETE }))) throw new LeaseLost();
-        await s.hooks.refreshRoots();
-        console.warn(`[github] outbound refused: ${p.connId} protected`);
+        await pauseConnection(s, "protected");
         return "done";
       }
     }
@@ -924,7 +992,10 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
   try {
     const g = await gather(s, reader);
     if (g === "deadline") return "deadline";
-    if (g === "skip") return "done";
+    if (g === "skip") {
+      console.warn(`[github] outbound skipped: ${s.p.connId} listing`);
+      return "done";
+    }
     if (g.items.length === 0) {
       // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied.
       await writeAttention(s, []);
@@ -933,6 +1004,15 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
     return await execute(s, g, reader);
   } catch (error) {
     if (error instanceof LeaseLost) return "lost";
+    if (error instanceof Paused) {
+      try {
+        await pauseConnection(s, error.reason);
+      } catch (lost) {
+        if (lost instanceof LeaseLost) return "lost";
+        throw lost;
+      }
+      return "done";
+    }
     if (error instanceof Skip) {
       console.warn(`[github] outbound skipped: ${s.p.connId} ${error.reason}`);
       return "done";
@@ -970,33 +1050,39 @@ function pendingOf(v: unknown): Pending | null {
  * never written, and they are written now; or it is not, and the record is
  * dropped, since nothing it names reached the branch, or GitHub has moved on
  * and the plan will see what is there. Left as it is while GitHub can't be
- * asked.
+ * asked. A record of a mapping removed meanwhile is not brought back: its
+ * removal forgot what it agreed. `lost` when this pass no longer holds the
+ * lease, and must stop.
  */
-export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots">): Promise<void> {
+export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots">): Promise<"done" | "lost"> {
   const pending = pendingOf(conn.pending);
   if (!pending) {
-    if (conn.pending !== undefined) await patchConnection(p, { pending: DELETE });
-    return;
+    if (conn.pending !== undefined && !(await patchConnection(p, { pending: DELETE }))) return "lost";
+    return "done";
   }
   let head: { sha: string } | null;
   try {
     head = await readHead(installationApi(Number(conn.installationId), Number(conn.repoId)), repoRoute(conn), String(conn.branch));
   } catch (error) {
-    if (error instanceof Skip) return;
+    if (error instanceof Skip) return "done";
     throw error;
   }
   if (head?.sha !== pending.commit) {
     const ref = connectionRef(p.db, p.connId);
-    await p.db.runTransaction(async (tx) => {
+    const kept = await p.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists && ours(p, snap.data()?.lease) && (snap.data()?.pending as { commit?: unknown } | undefined)?.commit === pending.commit) tx.update(ref, { pending: DELETE });
+      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+      if ((snap.data()?.pending as { commit?: unknown } | undefined)?.commit === pending.commit) tx.update(ref, { pending: DELETE });
+      return true;
     });
-    return;
+    return kept ? "done" : "lost";
   }
   const items = connectionRef(p.db, p.connId).collection("items");
+  const mapped = new Set((await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id));
   const now = Timestamp.fromMillis(p.now());
   const changes: [string, ItemRecord | null][] = [];
   for (const i of pending.items) {
+    if (!mapped.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
     changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {} }]);
   }
@@ -1004,9 +1090,11 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   const done = await writeRecords(p, changes, (had) => ({
     ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
     headSha: pending.commit,
-    ...unprotected(had),
+    ...unpaused(had),
   }));
+  if (!done.ours) return "lost";
   if (done.cleared) await hooks.refreshRoots();
+  return "done";
 }
 
 /**

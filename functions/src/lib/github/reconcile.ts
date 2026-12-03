@@ -22,8 +22,9 @@
  * A kick its own writes, an edit or a continuation made, under a minute after
  * a check found the connection active, does not ask GitHub about it again.
  * A write-ahead record a pass left is settled before anything else is done
- * with GitHub, and a `protected` pause tries again at most once in ten
- * minutes, and at once on Sync now.
+ * with GitHub. A pause sending made, `protected`, `write-refused` or
+ * `tree-too-large`, tries again at most once in its wait (lib/github/send.ts
+ * `SEND_PAUSES`), and at once on Sync now.
  *
  * Every state change is made in a transaction that reads what it changes, and
  * a mapping's root folder shows its state as the person sees it, a removal
@@ -45,7 +46,7 @@ import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
-import { forgetItems, PROTECTED_RETRY_MS, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
+import { forgetItems, SEND_PAUSES, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -54,7 +55,7 @@ export const BUDGET_MS = 480 * 1000;
 /** A tree is walked again until a walk changes nothing, but no more than this many times in all. */
 export const MAX_WALKS = 3;
 
-export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected";
+export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected" | "write-refused" | "tree-too-large";
 export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner";
 export type MappingState = "marking" | "connected" | "paused" | "removing";
 /** The reasons the reconciler gives a mapping, and so clears. `by-owner` is the owner's, and only Resume clears it. */
@@ -67,6 +68,8 @@ export const CHECK_FRESH_MS = 60 * 1000;
 /** The kicks a pass's own marker writes, a person's edit and a continuation make, which never bring news of GitHub. */
 const QUIET_KICKS: readonly string[] = ["doc", "folder", "continue"];
 const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
+/** Paused by something sending met: a push refused, a write refused, or a tree too large to read. */
+const sendPaused = (conn: DocumentData) => conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason);
 
 export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>
   connectionRef(db, connId).collection("mappings").doc(folderId);
@@ -283,15 +286,16 @@ async function reach(conn: DocumentData): Promise<Reach> {
 /**
  * The connection's state from what GitHub said: a pause with its reason, or
  * active and up to date with the installation, the repository's name and its
- * visibility, and when it was checked. A `protected` pause is not GitHub's
- * reach to clear: only a push that lands ends it (lib/github/send.ts).
+ * visibility, and when it was checked. A pause sending made is not GitHub's
+ * reach to clear: only sending, or reading the tree, again ends it
+ * (lib/github/send.ts).
  */
 function fromReach(reached: Reach, nowMs: number) {
   return (c: DocumentData): Record<string, unknown> | null => {
     const checked = { checkedAt: Timestamp.fromMillis(nowMs) };
     if ("reason" in reached) return { ...(pauseWith(reached.reason)(c) ?? {}), ...checked };
     const patch: Record<string, unknown> = { ...checked };
-    if (!(c.state === "paused" && c.reason === "protected")) {
+    if (!sendPaused(c)) {
       if (c.state !== "active") patch.state = "active";
       if (c.reason !== undefined) patch.reason = DELETE;
       if (c.triedAt !== undefined) patch.triedAt = DELETE;
@@ -535,15 +539,15 @@ function checkedRecently(p: Pass, conn: DocumentData): boolean {
   return QUIET_KICKS.includes(String(p.kick?.source)) && conn.state === "active" && typeof at === "number" && at <= now && now - at < CHECK_FRESH_MS;
 }
 
-/** May a `protected` connection try its push again: on Sync now, or ten minutes after it last did. */
+/** May a connection paused by sending try again: on Sync now, or once its pause's wait has passed since it last did. */
 function retryDue(p: Pass, conn: DocumentData): boolean {
   if (p.kick?.source === "op") return true;
   const tried = (conn.triedAt as { toMillis?: () => number } | undefined)?.toMillis?.();
-  return typeof tried !== "number" || p.now() - tried >= PROTECTED_RETRY_MS;
+  return typeof tried !== "number" || p.now() - tried >= SEND_PAUSES[String(conn.reason)];
 }
 
-/** Can GitHub be asked about the branch: the connection is active, or paused only because a push was refused. */
-const answering = (conn: DocumentData) => conn.state !== "paused" || conn.reason === "protected";
+/** Can GitHub be asked about the branch: the connection is active, or paused only by something sending met. */
+const answering = (conn: DocumentData) => conn.state !== "paused" || sendPaused(conn);
 
 /**
  * One loop of a pass, holding the lease: the flag, GitHub, a write-ahead
@@ -558,8 +562,8 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   const had = snap.data() ?? {};
   const conn = checkedRecently(p, had) ? had : await settleConnection(db, connId, fromReach(await reach(had), p.now()));
   if (!conn) return "gone";
-  if (conn.pending !== undefined && answering(conn)) await settlePending(p, conn, sendHooks(p));
-  const retrying = conn.state === "paused" && conn.reason === "protected" && retryDue(p, conn);
+  if (conn.pending !== undefined && answering(conn) && (await settlePending(p, conn, sendHooks(p))) === "lost") return "lost";
+  const retrying = sendPaused(conn) && retryDue(p, conn);
   const connPaused = conn.state === "paused" && !retrying;
   const users = new Map<string, Promise<UserRecord | null>>();
   const settled: [string, DocumentData][] = [];
