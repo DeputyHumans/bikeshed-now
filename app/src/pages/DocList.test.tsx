@@ -657,6 +657,37 @@ describe("the open folder's own actions", () => {
     expect(line?.textContent).toMatch(/Shared through Plans/);
   });
 
+  it("says who reads a document on GitHub in its Share, through the folder it is filed in, and names no repository when the root is out of sight", async () => {
+    const root = folderMeta({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "", visibility: "private" } });
+    const sub = folderMeta({ folderId: "plans", name: "Plans", parentId: "hb", ancestors: ["hb"], depth: 1, sync: { root: "hb", conn: "c1" } });
+    const share = async (folders: FolderMeta[]) => {
+      mountAt("/folder/plans");
+      act(() => listeners.folders?.(folders));
+      // No marker of its own: the folder it is filed in decides.
+      act(() => listeners.docs?.([docMeta({ docId: "filed", title: "Plan filed", folderId: "plans", ownerEmail: "me@example.com", ownerUid: "u-me" })]));
+      fireEvent.click(screen.getByRole("button", { name: "List" }));
+      const row = screen.getByText("Plan filed").closest('[role="row"]') as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Share…" }));
+      await screen.findByRole("dialog");
+      return document.querySelector("[data-github]")?.textContent;
+    };
+    expect(await share([root, sub])).toBe("acme/handbook on GitHubPrivate: only the people with access to it on GitHub can read it.");
+  });
+
+  it("falls back to GitHub alone in Share when the root is not in the person's list", async () => {
+    const sub = folderMeta({ folderId: "plans", name: "Plans", sync: { root: "hb", conn: "c1" } });
+    mountAt("/folder/plans");
+    act(() => listeners.folders?.([sub]));
+    act(() => listeners.docs?.([docMeta({ docId: "filed", title: "Plan filed", folderId: "plans", ownerEmail: "me@example.com", ownerUid: "u-me" })]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const row = screen.getByText("Plan filed").closest('[role="row"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share…" }));
+    await screen.findByRole("dialog");
+    expect(document.querySelector("[data-github]")?.textContent).toBe("GitHubWho can read it there is set on GitHub.");
+  });
+
   it("gives somebody else's folder no Share button, and says in the menu who can", () => {
     openFolder([folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] })]);
     expect(screen.queryByRole("button", { name: "Share" })).toBeNull();

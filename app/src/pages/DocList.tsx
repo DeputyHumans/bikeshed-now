@@ -738,7 +738,8 @@ export function DocList({
   const manages = (item: { ownerEmail: string }, folder: string | null | undefined) =>
     item.ownerEmail === emailLower || (keeps && isBuiltIn(folder));
 
-  const shareDoc = (doc: DocMeta) =>
+  const shareDoc = (doc: DocMeta) => {
+    const filedIn = doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined;
     setSharing({
       target: {
         kind: "doc",
@@ -754,12 +755,11 @@ export function DocList({
       },
       visibility: visibilityStateOf(doc),
       manages: manages(doc, doc.folderId),
-      filed: (() => {
-        const filedIn = doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined;
-        return readership(filedIn, emailLower ?? "", rootOf(filedIn?.sync, allFolders));
-      })(),
-      github: itemAudience(doc.sync, allFolders),
+      filed: readership(filedIn, emailLower ?? "", rootOf(filedIn?.sync, allFolders)),
+      // Its own marker, or its folder's: the first-publish notice says the same.
+      github: itemAudience(doc.sync ?? filedIn?.sync, allFolders),
     });
+  };
 
   const shareFolder = (folder: FolderMeta) =>
     setSharing({

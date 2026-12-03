@@ -211,6 +211,10 @@ describe("where an item is said to be read on GitHub", () => {
     expect(visibilityWarning(root({ visibility: "public" }))).toBe("acme/handbook is public on GitHub, so Handbook has to stay public. Any other choice pauses its sync.");
     expect(visibilityWarning(root({ visibility: "internal" }))).toBe("acme/handbook is internal on GitHub, so Handbook has to stay public. Any other choice pauses its sync.");
     expect(visibilityWarning(root({ visibility: "private" }))).toBeNull();
+    // A subfolder that carries the same facts is still not a root.
+    expect(visibilityWarning(f("sub", "Sub", marker({ root: "hb", isRoot: false, visibility: "public" })))).toBeNull();
+    expect(visibilityWarning(f("sub", "Sub", marker({ root: "sub", isRoot: false, visibility: "public" })))).toBeNull();
+    expect(visibilityWarning(f("sub", "Sub", marker({ root: "hb", isRoot: undefined, visibility: "public" })))).toBeNull();
     expect(visibilityWarning(inside)).toBeNull();
     expect(visibilityWarning(f("x", "Free"))).toBeNull();
   });
