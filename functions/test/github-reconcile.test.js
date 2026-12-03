@@ -157,8 +157,9 @@ function world({ maps = ["handbook"], seed = {}, conn = {}, states = {} } = {}) 
     mapping: (root) => store.get(`${CONN}/mappings/${root}`),
     claim: (path) => store.get(`githubPaths/${pathId(101, "main", path)}`),
     mark: (path) => (store.get(path) && Object.hasOwn(store.get(path), "sync") ? store.get(path).sync : "absent"),
-    /** Everything but the kicks, which a chunked run makes more of. */
-    state: () => JSON.stringify([...store.entries()].filter(([p]) => !p.startsWith("githubKicks/")).sort(([a], [b]) => (a < b ? -1 : 1))),
+    /** Everything but the kicks, which a chunked run makes more of, and the clock's reading when the connection was last checked. */
+    state: () =>
+      JSON.stringify([...store.entries()].filter(([p]) => !p.startsWith("githubKicks/")).map(([p, d]) => [p, p === CONN ? { ...d, checkedAt: undefined } : d]).sort(([a], [b]) => (a < b ? -1 : 1))),
     snapshot: () => JSON.stringify([...store.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
     repo: () => gh.state.repos[7][0],
     op: (body, as = "ana-id") =>

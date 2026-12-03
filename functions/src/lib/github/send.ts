@@ -1,0 +1,1025 @@
+// SPDX-License-Identifier: Apache-2.0
+// Sending a pass's changes to GitHub: what each synced document holds, one commit the App makes, the write-ahead record, and how each item stands afterwards (SPEC §27).
+
+/**
+ * Once per cycle, over every connected mapping of the connection at once:
+ *
+ * 1. **Gather.** List each tree (lib/github/tree.ts), give a document going
+ *    out for the first time its file name, and lay out each live document's
+ *    current version (lib/github/layout.ts). A file's git SHA comes from the
+ *    item's `gitOf` cache, or from its bytes. An AGENTS.md Bikeshed would
+ *    send that GitHub has not agreed before is read for a credential.
+ * 2. **Plan** against the branch's head and its whole tree, read once
+ *    (lib/github/outbound.ts), and take whole groups up to 300 paths and
+ *    20 MB of inline text into this loop's commit; the rest wait for the
+ *    next loop, which `dirty` asks for.
+ * 3. **Execute.** Blobs, then the tree on `base_tree` with text inline, then
+ *    the commit, with no author and no committer, so GitHub signs it as the
+ *    App. Then the write-ahead record `pending`, the repository's visibility
+ *    read live, the lease checked, and the branch fast-forwarded. Only then
+ *    are the item records written, then each document's status and each
+ *    mapping's attention list.
+ *
+ * The lease is checked before every write to GitHub, and a pass that lost it
+ * stops. A branch update GitHub refuses is judged by the head, never by its
+ * words: moved, the cycle starts again from the new head, three times a pass
+ * at most; not moved, the connection pauses `protected`. A refusal of
+ * anything else that no retry would change skips sending this cycle, with a
+ * log line, and pauses nothing: no request of ours GitHub refuses for good is
+ * retried by the trigger. Nothing is read or written outside a connected
+ * tree (O3), and no token, file, address or commit body is ever logged.
+ */
+
+import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { isPurged, isTrashed, isUnpublished } from "../acl";
+import { asDocId, docRef } from "../address";
+import { credentialIn, isAgentsFile } from "../credentials";
+import { kindOf } from "../folders";
+import { safeSegment } from "../http";
+import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
+import { GithubError, installationApi, type GithubApi } from "./client";
+import { publicNow, visibilityOf } from "./connect";
+import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { layoutOf } from "./layout";
+import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
+import { markerOf } from "./marker";
+import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
+import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
+import { commitGroups, planOutbound, type Attention, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite } from "./outbound";
+import { folderNameRefusals, listTree, type ListedDoc } from "./tree";
+
+/** The most paths one commit changes. */
+export const MAX_PATHS = 300;
+/** The most text one commit carries inline; past it, text goes as blobs. */
+export const MAX_INLINE_BYTES = 20 * 1024 * 1024;
+/** The largest file sent inline in the tree, when it is text. */
+export const INLINE_FILE_BYTES = 512 * 1024;
+/** GitHub refuses a file over this, so it is never sent. */
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+/** How long a `protected` pause waits before any kick tries again; Sync now tries at once. */
+export const PROTECTED_RETRY_MS = 10 * 60 * 1000;
+/** How often a pass may start again from a head that moved, in one pass. */
+export const MAX_RESTARTS = 3;
+/** How long a reading of whether the branch writes conventional subjects is kept. */
+const CONVENTIONAL_MS = 24 * 60 * 60 * 1000;
+/** Writes per transaction: well inside what Firestore takes in one. */
+const RECORD_CHUNK = 200;
+const STATUS_CHUNK = 100;
+/** Small files read while hashing are kept for the commit, up to this much in a pass. */
+const KEPT_BYTES = 64 * 1024 * 1024;
+
+const DELETE = FieldValue.delete();
+const GIT_SHA = /^[0-9a-f]{40}$/;
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Repository path parts joined with single slashes, as the layout joins them. */
+const joinRepo = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const millisOf = (v: unknown): number | null => {
+  const ms = (v as { toMillis?: () => number } | null | undefined)?.toMillis?.();
+  return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
+};
+
+/** What a pass needs of Storage: a version's listing, and a file's bytes. */
+export interface SendBucket extends ListingBucket {
+  file(name: string): { download(): Promise<[Buffer, ...unknown[]]> };
+}
+
+/** The attempt sending: its lease, its clock, and what it has done so far. */
+export interface SendPass extends LeaseRun {
+  db: Firestore;
+  connId: string;
+  /** Whether the pass has done a chunk of work, so its deadline counts. */
+  worked: boolean;
+  /** How often this pass has started again from a head that moved. */
+  restarts: number;
+}
+
+/** What sending asks of the reconciler, which owns mappings and roots. */
+export interface SendHooks {
+  settleMapping(folderId: string, decide: (mapping: DocumentData, conn: DocumentData) => Record<string, unknown> | null): Promise<unknown>;
+  refreshRoots(): Promise<void>;
+  /** Past the pass's deadline, once it has done some work. */
+  past(): boolean;
+}
+
+export interface Send {
+  p: SendPass;
+  conn: DocumentData;
+  /** Every connected mapping, by its root folder's id, in a stable order. */
+  mappings: [string, DocumentData][];
+  bucket: () => SendBucket;
+  hooks: SendHooks;
+}
+
+export type SendOutcome = "done" | "deadline" | "lost";
+
+/** What was last agreed for an item: `githubConnections/{conn}/items/{docId}`. */
+interface ItemRecord {
+  root: string;
+  path?: string;
+  paths: Record<string, string>;
+  version: string | null;
+  commit?: string;
+  at?: unknown;
+  gitOf?: Record<string, string>;
+}
+
+/** Where one file Bikeshed would send comes from. */
+interface Source {
+  key: string;
+  gitSha: string;
+  size?: number;
+}
+
+/** A live document as gathered. */
+interface Live {
+  docId: string;
+  root: string;
+  version: DocumentData;
+  sources: Map<string, Source>;
+  /** The cache its record gets: its current version's files only, so it never grows past them. */
+  gitOf: Record<string, string>;
+}
+
+interface Gathered {
+  items: PlanItem[];
+  records: Map<string, ItemRecord>;
+  live: Map<string, Live>;
+  /** Every document found in a connected tree, in the Trash or not: only these ever get a status. */
+  listed: Map<string, DocumentData>;
+  gone: Set<string>;
+  /** Each connected mapping's path, by its root. */
+  roots: Map<string, string>;
+}
+
+/** The pass lost its lease: it stops, and moves nothing. */
+class LeaseLost extends Error {
+  constructor() {
+    super("the lease was lost");
+    this.name = "LeaseLost";
+  }
+}
+
+/** Something no retry changes stops this cycle's sending, and only that: the reason is a word for the log. */
+class Skip extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(`outbound skipped: ${reason}`);
+    this.name = "Skip";
+    this.reason = reason;
+  }
+}
+
+const refused = (error: unknown): error is GithubError => error instanceof GithubError && error.permanent;
+
+async function guard(p: SendPass): Promise<void> {
+  if (!(await stillOurs(p.db, p.connId, p))) throw new LeaseLost();
+}
+
+function recordOf(data: DocumentData | undefined): ItemRecord | null {
+  if (!data || typeof data.root !== "string" || !data.paths || typeof data.paths !== "object" || Array.isArray(data.paths)) return null;
+  const paths: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data.paths as Record<string, unknown>)) if (typeof v === "string") paths[k] = v;
+  const gitOf: Record<string, string> = {};
+  if (data.gitOf && typeof data.gitOf === "object") for (const [k, v] of Object.entries(data.gitOf as Record<string, unknown>)) if (typeof v === "string") gitOf[k] = v;
+  return {
+    root: data.root,
+    ...(typeof data.path === "string" ? { path: data.path } : {}),
+    paths,
+    version: typeof data.version === "string" ? data.version : null,
+    ...(typeof data.commit === "string" ? { commit: data.commit } : {}),
+    ...(data.at !== undefined ? { at: data.at } : {}),
+    gitOf,
+  };
+}
+
+const sameMap = (a: Record<string, string>, b: Record<string, string>) => {
+  const x = Object.keys(a);
+  return x.length === Object.keys(b).length && x.every((k) => Object.hasOwn(b, k) && b[k] === a[k]);
+};
+
+/** A path's directory when several files, the file when one: where an item without a recorded path is. */
+function mainPath(paths: string[]): string {
+  if (paths.length === 0) return "";
+  if (paths.length === 1) return paths[0];
+  const split = paths.map((p) => p.split("/"));
+  const common: string[] = [];
+  for (let i = 0; split.every((s) => i < s.length - 1 && s[i] === split[0][i]); i++) common.push(split[0][i]);
+  return common.join("/");
+}
+
+/** Bytes from Storage, the small ones kept for the commit that may follow. */
+class Reader {
+  private kept = new Map<string, Buffer>();
+  private size = 0;
+  private opened: SendBucket | null = null;
+  constructor(private readonly open: () => SendBucket) {}
+  bucket(): SendBucket {
+    return (this.opened ??= this.open());
+  }
+  async bytes(key: string): Promise<Buffer> {
+    const hit = this.kept.get(key);
+    if (hit) return hit;
+    const [data] = await this.bucket().file(key).download();
+    const bytes = Buffer.from(data);
+    if (bytes.length <= INLINE_FILE_BYTES && this.size + bytes.length <= KEPT_BYTES) {
+      this.kept.set(key, bytes);
+      this.size += bytes.length;
+    }
+    return bytes;
+  }
+}
+
+const missing = (error: unknown) => (error as { code?: unknown } | null)?.code === 404;
+
+// --- Gathering ------------------------------------------------------------------------
+
+/**
+ * Give each document here that has no file name its name, once, in its
+ * folder's transaction: what its folder's other documents and subfolders are
+ * called is read with it, so two seeded at once never collide, and a
+ * document yields to a folder (lib/github/names.ts). A name already there is
+ * kept. Never moves `updatedAt`: a name is not an edit.
+ */
+async function seedFolder(db: Firestore, folderId: string, wanted: { id: string; format: SeedFormat }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < wanted.length; i += RECORD_CHUNK) {
+    const chunk = wanted.slice(i, i + RECORD_CHUNK).sort((a, b) => byString(a.id, b.id));
+    const named = await db.runTransaction(async (tx) => {
+      const folders = await tx.get(db.collection("folders").where("parentId", "==", folderId));
+      const docs = await tx.get(db.collection("docs").where("folderId", "==", folderId));
+      const taken = new Set<string>();
+      for (const f of folders.docs) {
+        const d = f.data();
+        if (!isTrashed(d) && !isPurged(d) && typeof d.name === "string") taken.add(nameKey(d.name));
+      }
+      const byId = new Map(docs.docs.map((d) => [d.id, d]));
+      for (const d of docs.docs) {
+        const x = d.data();
+        if (!isTrashed(x) && !isPurged(x) && typeof x.fileName === "string" && x.fileName !== "") taken.add(nameKey(x.fileName));
+      }
+      const made = new Map<string, string>();
+      for (const w of chunk) {
+        const snap = byId.get(w.id);
+        const x = snap?.data();
+        if (!snap || !x || isTrashed(x) || isPurged(x)) continue;
+        if (typeof x.fileName === "string" && x.fileName !== "") {
+          made.set(w.id, x.fileName);
+          continue;
+        }
+        const name = seedFileName(String(x.title ?? ""), kindOf(x), w.format, taken);
+        taken.add(nameKey(name));
+        tx.update(snap.ref, { fileName: name });
+        made.set(w.id, name);
+      }
+      return made;
+    });
+    for (const [k, v] of named) out.set(k, v);
+  }
+  return out;
+}
+
+interface Candidate {
+  doc: ListedDoc;
+  root: string;
+  versionId: string;
+  folderName?: string;
+}
+
+async function gather(s: Send, reader: Reader): Promise<Gathered | "deadline" | "skip"> {
+  const { p } = s;
+  const roots = new Map(s.mappings.map(([id, m]) => [id, typeof m.path === "string" ? m.path : ""]));
+  const listings = [];
+  for (const [root, path] of roots) {
+    const listing = await listTree(p.db, root, p.connId, path, s.hooks.past);
+    if (!listing.complete) return s.hooks.past() ? "deadline" : "skip";
+    listings.push({ root, listing });
+  }
+  const records = new Map<string, ItemRecord>();
+  for (const d of (await connectionRef(p.db, p.connId).collection("items").get()).docs) {
+    const r = recordOf(d.data());
+    if (r) records.set(d.id, r);
+  }
+
+  const listed = new Map<string, DocumentData>();
+  /** Documents accounted for in a connected tree: live, or kept as they are because they can't be read now. */
+  const seen = new Set<string>();
+  const candidates: Candidate[] = [];
+  for (const { root, listing } of listings) {
+    const refusals = folderNameRefusals(listing);
+    for (const d of listing.docs) {
+      listed.set(d.id, d.data);
+      // In the Trash, deleted for ever, or a template's copy never published: not here, so gone.
+      if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      seen.add(d.id);
+      const versionId = d.data.currentVersion;
+      if (typeof versionId !== "string" || !safeSegment(versionId)) continue;
+      candidates.push({ doc: d, root, versionId, ...(refusals.has(d.id) ? { folderName: refusals.get(d.id) } : {}) });
+    }
+  }
+  const versions = new Map<string, DocumentData>();
+  for (let i = 0; i < candidates.length; i += 100) {
+    const chunk = candidates.slice(i, i + 100);
+    const snaps = await p.db.getAll(...chunk.map((c) => docRef(p.db, asDocId(c.doc.id)).collection("versions").doc(c.versionId)));
+    snaps.forEach((snap, j) => {
+      const v = snap.data();
+      if (snap.exists && v && typeof v.entry === "string") versions.set(chunk[j].doc.id, v);
+    });
+  }
+  const live = candidates.filter((c) => versions.has(c.doc.id));
+  const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
+
+  const unnamed = new Map<string, Candidate[]>();
+  for (const c of live) {
+    if (typeof c.doc.data.fileName === "string" && c.doc.data.fileName !== "") continue;
+    unnamed.set(c.doc.folderId, [...(unnamed.get(c.doc.folderId) ?? []), c]);
+  }
+  for (const [folderId, list] of [...unnamed].sort(([a], [b]) => byString(a, b))) {
+    const named = await seedFolder(p.db, folderId, list.map((c) => ({ id: c.doc.id, format: formatOf(versions.get(c.doc.id)!) })));
+    for (const c of list) if (named.has(c.doc.id)) c.doc.data.fileName = named.get(c.doc.id);
+  }
+
+  const items: PlanItem[] = [];
+  const gathered = new Map<string, Live>();
+  for (const c of live) {
+    if (s.hooks.past()) return "deadline";
+    const fileName = c.doc.data.fileName;
+    if (typeof fileName !== "string" || fileName === "") continue;
+    const version = versions.get(c.doc.id)!;
+    let files: VersionFile[];
+    try {
+      files = await versionFiles(asDocId(c.doc.id), c.versionId, version, { getFiles: (q) => reader.bucket().getFiles(q) });
+    } catch (error) {
+      if (!(error instanceof Error && error.message.startsWith("invalid"))) throw error;
+      console.warn(`[github] outbound: a version's files can't be read, ${c.doc.id}`);
+      continue;
+    }
+    const built = await laidOut(c, version, fileName, files, records.get(c.doc.id), reader);
+    if (!built) continue;
+    items.push(built.item);
+    gathered.set(c.doc.id, built.live);
+  }
+
+  const gone = new Set<string>();
+  for (const [docId, rec] of records) {
+    if (seen.has(docId) || !roots.has(rec.root)) continue;
+    gone.add(docId);
+    items.push({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null });
+  }
+  return { items, records, live: gathered, listed, gone, roots };
+}
+
+/**
+ * One live document as the plan takes it: its files by repository path with
+ * their git SHAs, its main path, and why any of it stays home. A file over
+ * 100 MB is never read, nor one of a document refused for its folder's name.
+ * Null when a file its version names is not in Storage.
+ */
+async function laidOut(
+  c: Candidate,
+  version: DocumentData,
+  fileName: string,
+  files: VersionFile[],
+  record: ItemRecord | undefined,
+  reader: Reader,
+): Promise<{ item: PlanItem; live: Live } | null> {
+  const kind = kindOf(c.doc.data);
+  const format = version.format === "markdown" ? "markdown" : "html";
+  const entry = typeof version.entry === "string" ? version.entry : null;
+  const sourceEntry = typeof version.sourceEntry === "string" ? version.sourceEntry : null;
+  const layout = layoutOf({ kind, format, fileName, dir: c.doc.dir, files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })), entry, sourceEntry });
+  const stem = directoryForm(fileName);
+  // As layout.ts names the page, so a file it leaves out is named where it would have gone.
+  const page = sourceEntry ?? (format === "markdown" ? "index.md" : entry ?? "index.html");
+  const placed = new Map(layout.paths.map((x) => [x.rel, x.repoPath]));
+  const placeOf = (rel: string) => placed.get(rel) ?? (!layout.directory && rel === page ? joinRepo(c.doc.dir, fileName) : joinRepo(c.doc.dir, stem, rel));
+  const path = layout.directory ? joinRepo(c.doc.dir, stem) : joinRepo(c.doc.dir, fileName);
+  const byRel = new Map(files.map((f) => [f.rel, f]));
+  const agreed = new Set(Object.values(record?.paths ?? {}));
+  const cached = record?.gitOf ?? {};
+  const gitOf: Record<string, string> = {};
+  const sources = new Map<string, Source>();
+  const tooLarge: string[] = [];
+  const planFiles: PlanFile[] = [];
+  let refuse: PlanItem["refuse"] = c.folderName !== undefined ? { reason: "folder-name", detail: c.folderName } : undefined;
+  try {
+    for (const { repoPath, rel } of layout.paths) {
+      const f = byRel.get(rel)!;
+      if (f.size !== undefined && f.size > MAX_FILE_BYTES) {
+        tooLarge.push(repoPath);
+        continue;
+      }
+      if (refuse?.reason === "folder-name") {
+        // Nothing of it goes: its paths are listed only so a clash with them is seen.
+        planFiles.push({ repoPath, gitSha: "" });
+        continue;
+      }
+      const cacheKey = f.sha256 ?? f.key;
+      let gitSha = cached[cacheKey];
+      let size = f.size;
+      if (typeof gitSha !== "string" || !GIT_SHA.test(gitSha)) {
+        const bytes = await reader.bytes(f.key);
+        size = bytes.length;
+        if (size > MAX_FILE_BYTES) {
+          tooLarge.push(repoPath);
+          continue;
+        }
+        gitSha = gitBlobSha(bytes);
+      }
+      gitOf[cacheKey] = gitSha;
+      // Bytes GitHub already agreed to were read when they went; any others are read now, whatever the cache says.
+      if (!refuse && isAgentsFile(rel) && !agreed.has(gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
+        refuse = { reason: "credential", detail: repoPath };
+      }
+      planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });
+      sources.set(repoPath, { key: f.key, gitSha, ...(size !== undefined ? { size } : {}) });
+    }
+  } catch (error) {
+    if (!missing(error)) throw error;
+    console.warn(`[github] outbound: a version's file is missing from Storage, ${c.doc.id}`);
+    return null;
+  }
+  const named = layout.left.filter((l) => l.why === "name").map((l) => placeOf(l.rel));
+  const left = [...tooLarge, ...named].sort(byString);
+  const partial: PlanItem["partial"] = left.length > 0 ? { reason: tooLarge.length > 0 ? "too-large" : "name", files: left } : undefined;
+  const item: PlanItem = {
+    docId: c.doc.id,
+    root: c.root,
+    state: "live",
+    layout: { paths: planFiles },
+    path,
+    version: c.versionId,
+    ...(refuse ? { refuse } : {}),
+    ...(partial ? { partial } : {}),
+  };
+  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf } };
+}
+
+// --- GitHub's side ------------------------------------------------------------------------
+
+const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(String(conn.repoId))}`;
+
+/** The branch's head commit and its tree, or null when the branch is not there. */
+async function readHead(api: GithubApi, repo: string, branch: string): Promise<{ sha: string; tree: string } | null> {
+  let found: { commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } } | null;
+  try {
+    found = await api.get(`${repo}/branches/${encodeURIComponent(branch)}`);
+  } catch (error) {
+    if (error instanceof GithubError && error.status === 404) return null;
+    if (refused(error)) throw new Skip(`branch-${error.status}`);
+    throw error;
+  }
+  const sha = found?.commit?.sha;
+  const tree = found?.commit?.commit?.tree?.sha;
+  if (typeof sha !== "string" || typeof tree !== "string" || sha === "" || tree === "") throw new GithubError("GitHub named no head for the branch", 0, false);
+  return { sha, tree };
+}
+
+/**
+ * Every entry of the head's tree that is not a directory, read once: a blob
+ * of any mode, a link or a submodule all stand at their path, so nothing is
+ * ever written over one. A tree GitHub truncates, or whose listing is over
+ * the client's cap, can't be seen whole, so nothing is sent.
+ */
+async function readTree(api: GithubApi, repo: string, treeSha: string): Promise<Map<string, { sha: string; mode: string }>> {
+  let listed: { tree?: unknown; truncated?: unknown } | null;
+  try {
+    listed = await api.get(`${repo}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
+  } catch (error) {
+    if (error instanceof GithubError && error.tooLarge) throw new Skip("tree-too-large");
+    if (refused(error)) throw new Skip(`tree-${error.status}`);
+    throw error;
+  }
+  if (!Array.isArray(listed?.tree)) throw new GithubError("GitHub listed no tree", 0, false);
+  if (listed.truncated === true) throw new Skip("tree-too-large");
+  const out = new Map<string, { sha: string; mode: string }>();
+  for (const e of listed.tree as { path?: unknown; type?: unknown; sha?: unknown; mode?: unknown }[]) {
+    if (e && e.type !== "tree" && typeof e.path === "string" && typeof e.sha === "string") out.set(e.path, { sha: e.sha, mode: String(e.mode ?? "") });
+  }
+  return out;
+}
+
+/** Whether the branch writes conventional subjects, read from its last 30 and kept on the connection for a day. */
+async function conventional(s: Send, api: GithubApi, repo: string, branch: string): Promise<boolean> {
+  const now = s.p.now();
+  const kept = s.conn.conventional as { prefix?: unknown; at?: unknown } | undefined;
+  const keptAt = millisOf(kept?.at);
+  if (typeof kept?.prefix === "boolean" && keptAt !== null && keptAt <= now && now - keptAt < CONVENTIONAL_MS) return kept.prefix;
+  let list: unknown;
+  try {
+    list = await api.get(`${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`);
+  } catch (error) {
+    if (refused(error)) return false;
+    throw error;
+  }
+  const subjects = (Array.isArray(list) ? list : []).slice(0, 30).map((c) => String((c as { commit?: { message?: unknown } })?.commit?.message ?? "").split("\n")[0]);
+  const prefix = usesConventional(subjects);
+  const reading = { prefix, at: Timestamp.fromMillis(now) };
+  await connectionRef(s.p.db, s.p.connId).update({ conventional: reading });
+  s.conn.conventional = reading;
+  return prefix;
+}
+
+// --- One loop's commit -----------------------------------------------------------------------
+
+interface Loop {
+  writes: PlanWrite[];
+  /** Items whose records and status this loop settles: those in the commit, and those that need none. */
+  applied: Set<string>;
+  /** Items in the commit. */
+  committed: Set<string>;
+  /** Some group waits for the next loop. */
+  deferred: boolean;
+}
+
+/** The file an item would send at a path, from whichever of a write's owners holds it. */
+function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
+  for (const o of w.owners) {
+    const src = g.live.get(o)?.sources.get(w.repoPath);
+    if (src && src.gitSha === w.gitSha) return src;
+  }
+  return undefined;
+}
+
+/**
+ * This loop's commit: whole groups (`commitGroups`), in order, each taken
+ * while the commit stays within 300 paths and 20 MB of text that may go
+ * inline. The first group always goes, however large; whatever doesn't fit
+ * waits for the next loop. A group with no writes needs no commit, and is
+ * settled with this one.
+ */
+function pack(plan: Plan, g: Gathered): Loop {
+  const groups = commitGroups(plan);
+  const groupOf = new Map<string, number>();
+  groups.forEach((group, i) => group.forEach((d) => groupOf.set(d, i)));
+  const writesOf = new Map<number, PlanWrite[]>();
+  for (const w of plan.writes) {
+    const i = groupOf.get(w.owners[0])!;
+    writesOf.set(i, [...(writesOf.get(i) ?? []), w]);
+  }
+  const inlineOf = (w: PlanWrite) => {
+    const size = w.gitSha === null ? 0 : sourceOf(w, g)?.size ?? 0;
+    return size <= INLINE_FILE_BYTES ? size : 0;
+  };
+  const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
+  let inline = 0;
+  groups.forEach((group, i) => {
+    const writes = writesOf.get(i) ?? [];
+    if (writes.length > 0) {
+      const size = writes.reduce((n, w) => n + inlineOf(w), 0);
+      if (loop.writes.length > 0 && (loop.writes.length + writes.length > MAX_PATHS || inline + size > MAX_INLINE_BYTES)) {
+        loop.deferred = true;
+        return;
+      }
+      loop.writes.push(...writes);
+      inline += size;
+      for (const d of group) loop.committed.add(d);
+    }
+    for (const d of group) if (plan.items[d]) loop.applied.add(d);
+  });
+  loop.writes.sort((a, b) => byString(a.repoPath, b.repoPath));
+  return loop;
+}
+
+/** What each committed document's line says, and the subject's note and place. */
+async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Map<string, unknown>, prefix: boolean): Promise<string> {
+  const carried = [...new Set(loop.writes.flatMap((w) => w.owners))].filter((d) => plan.items[d]).sort(byString);
+  const lines: { docId: string; path: string; what: string; uid: string | null }[] = [];
+  let updated: string | null = null;
+  for (const docId of carried) {
+    const planned = plan.items[docId];
+    const old = g.records.get(docId);
+    const live = g.live.get(docId);
+    const hadPaths = old ? Object.keys(old.paths) : [];
+    const publisher = (live?.version.publishedBy as { uid?: unknown } | undefined)?.uid;
+    const byPublisher = typeof publisher === "string" && publisher !== "" ? publisher : null;
+    if (hadPaths.length === 0) {
+      lines.push({ docId, path: planned.path, what: "added", uid: byPublisher });
+    } else if (!live || Object.keys(planned.paths).length === 0) {
+      const trashedBy = (g.listed.get(docId)?.trashed as { by?: unknown } | undefined)?.by;
+      lines.push({ docId, path: planned.path, what: "removed", uid: typeof trashedBy === "string" && trashedBy !== "" ? trashedBy : null });
+    } else {
+      const was = old!.path ?? mainPath(hadPaths);
+      const newVersion = old!.version !== planned.version;
+      if (newVersion) updated = docId;
+      if (was !== planned.path) lines.push({ docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, uid: newVersion ? byPublisher : null });
+      else lines.push({ docId, path: planned.path, what: "updated", uid: byPublisher });
+    }
+  }
+  const names = new Map<string, string>();
+  for (const uid of new Set(lines.map((l) => l.uid).filter((u): u is string => u !== null))) {
+    const profile = await s.p.db.collection("profiles").doc(uid).get();
+    names.set(uid, displayName(profile.data()?.name));
+  }
+  const docs: DocLine[] = lines.map((l) => ({ path: l.path, what: l.what, by: l.uid ? names.get(l.uid) ?? SOMEONE : SOMEONE }));
+  const note = carried.length === 1 && updated !== null ? g.live.get(updated)?.version.note : undefined;
+  const roots = new Set(carried.map((d) => plan.items[d].root));
+  const only = roots.size === 1 ? g.roots.get([...roots][0]) ?? "" : "";
+  return commitMessage({
+    changes: changesOf(loop.writes, (path) => github.has(path)),
+    docs,
+    ...(typeof note === "string" && note.trim() !== "" ? { note } : {}),
+    where: only !== "" ? only : "the repository",
+    prefix,
+  });
+}
+
+/** An item's record after this loop, or null for none, or undefined when it stays as it is. */
+function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now: Timestamp): ItemRecord | null | undefined {
+  const planned = plan.items[docId];
+  const old = g.records.get(docId);
+  const gitOf = g.live.get(docId)?.gitOf;
+  if (planned.state === "held" || planned.state === "refused") {
+    // What was agreed stays; only the cache moves, and only on a record there already is.
+    if (!old || !gitOf || sameMap(old.gitOf ?? {}, gitOf)) return undefined;
+    return { ...old, gitOf };
+  }
+  if (Object.keys(planned.paths).length === 0) return old ? null : undefined;
+  const changed = !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths);
+  const next: ItemRecord = {
+    root: planned.root,
+    path: planned.path,
+    paths: planned.paths,
+    version: planned.version,
+    commit: changed ? commit : old!.commit ?? commit,
+    at: changed ? now : old!.at ?? now,
+    gitOf: gitOf ?? old?.gitOf ?? {},
+  };
+  if (!changed && sameMap(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
+  return next;
+}
+
+/** A connection patch that ends a `protected` pause, when there is one. */
+const unprotected = (conn: DocumentData): Record<string, unknown> =>
+  conn.state === "paused" && conn.reason === "protected" ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
+
+/**
+ * Write records, in transactions that each check the lease first, the last
+ * also changing the connection as `conn` says. False when the lease was lost:
+ * whoever holds it now settles the write-ahead record. Answers whether a
+ * `protected` pause was ended.
+ */
+async function writeRecords(
+  p: SendPass,
+  changes: [string, ItemRecord | null][],
+  conn: (had: DocumentData) => Record<string, unknown>,
+): Promise<{ ours: boolean; cleared: boolean }> {
+  const connRef = connectionRef(p.db, p.connId);
+  const items = connRef.collection("items");
+  const chunks: [string, ItemRecord | null][][] = [];
+  for (let i = 0; i < changes.length; i += RECORD_CHUNK) chunks.push(changes.slice(i, i + RECORD_CHUNK));
+  if (chunks.length === 0) chunks.push([]);
+  let cleared = false;
+  for (let i = 0; i < chunks.length; i++) {
+    const last = i === chunks.length - 1;
+    const kept = await p.db.runTransaction(async (tx) => {
+      const snap = await tx.get(connRef);
+      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+      for (const [docId, record] of chunks[i]) {
+        if (record === null) tx.delete(items.doc(docId));
+        else tx.set(items.doc(docId), record);
+      }
+      if (last) {
+        const had = snap.data() ?? {};
+        const patch = conn(had);
+        cleared = "triedAt" in patch;
+        if (Object.keys(patch).length > 0) tx.update(connRef, patch);
+      }
+      return true;
+    });
+    if (!kept) return { ours: false, cleared: false };
+  }
+  return { ours: true, cleared };
+}
+
+/**
+ * Each document's status, written where it changed, in transactions that
+ * each check the lease. Only a document found in a connected tree that
+ * still carries this connection's marker is written: one that left the
+ * tree, or went to another connection's, is not touched (O3). A document
+ * gone from the tree with nothing left on GitHub loses its status and keeps
+ * its marker. Never moves `updatedAt`.
+ */
+async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): Promise<boolean> {
+  const { p } = s;
+  const connRef = connectionRef(p.db, p.connId);
+  const now = Timestamp.fromMillis(p.now());
+  const targets = ids.filter((d) => plan.items[d] && g.listed.has(d)).sort(byString);
+  for (let i = 0; i < targets.length; i += STATUS_CHUNK) {
+    const chunk = targets.slice(i, i + STATUS_CHUNK);
+    const kept = await p.db.runTransaction(async (tx) => {
+      const c = await tx.get(connRef);
+      if (!c.exists || !ours(p, c.data()?.lease)) return false;
+      const snaps: DocumentSnapshot[] = [];
+      for (const id of chunk) snaps.push(await tx.get(docRef(p.db, asDocId(id))));
+      chunk.forEach((id, j) => {
+        const data = snaps[j].data();
+        const marker = markerOf(data);
+        if (!data || !marker || marker.conn !== p.connId) return;
+        const planned = plan.items[id];
+        const had = (data.sync ?? {}) as Record<string, unknown>;
+        if (g.gone.has(id) && planned.state === "synced") {
+          if (["state", "reason", "path", "at"].some((k) => k in had)) tx.set(snaps[j].ref, { sync: { state: DELETE, reason: DELETE, path: DELETE, at: DELETE } }, { merge: true });
+          return;
+        }
+        if (had.state === planned.state && had.reason === planned.reason && had.path === planned.path) return;
+        tx.set(snaps[j].ref, { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, at: now } }, { merge: true });
+      });
+      return true;
+    });
+    if (!kept) return false;
+  }
+  return true;
+}
+
+/** Each connected mapping's attention list, at most 50 items that aren't synced, written where it changed. */
+async function writeAttention(s: Send, attention: Attention[]): Promise<void> {
+  for (const [root] of s.mappings) {
+    const list = attention.filter((a) => a.root === root).map(({ docId, state, reason, path }) => ({ docId, state, reason, path }));
+    await s.hooks.settleMapping(root, (m, conn) => {
+      if (!ours(s.p, conn.lease)) return null;
+      const had = Array.isArray(m.attention) ? m.attention : [];
+      if (JSON.stringify(had) === JSON.stringify(list)) return null;
+      return { attention: list.length > 0 ? list : DELETE };
+    });
+  }
+}
+
+/** Settle this loop: the records, then statuses and attention, the connection told the head it agrees with. */
+async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+  const now = Timestamp.fromMillis(s.p.now());
+  const changes: [string, ItemRecord | null][] = [];
+  for (const docId of [...loop.applied].sort(byString)) {
+    const next = nextRecord(docId, plan, g, commit, now);
+    if (next !== undefined) changes.push([docId, next]);
+  }
+  const done = await writeRecords(s.p, changes, (had) => ({
+    ...(had.pending !== undefined ? { pending: DELETE } : {}),
+    ...(had.headSha !== commit ? { headSha: commit } : {}),
+    ...(loop.deferred ? { dirty: true } : {}),
+    ...unprotected(had),
+  }));
+  if (!done.ours) return false;
+  if (done.cleared) await s.hooks.refreshRoots();
+  if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
+  await writeAttention(s, plan.attention);
+  return true;
+}
+
+/** The write-ahead record, written only while this pass holds the lease, which it extends. */
+async function writePending(p: SendPass, pending: Record<string, unknown>): Promise<boolean> {
+  const ref = connectionRef(p.db, p.connId);
+  return p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    tx.update(ref, { pending, lease: leaseOf(p) });
+    return true;
+  });
+}
+
+/** Change the connection while this pass holds the lease. */
+async function patchConnection(p: SendPass, patch: Record<string, unknown>): Promise<boolean> {
+  const ref = connectionRef(p.db, p.connId);
+  return p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    tx.update(ref, patch);
+    return true;
+  });
+}
+
+/**
+ * The repository as it is now, read just before the branch would move: when
+ * it is public or internal, every mapping the commit carries something of
+ * must have a public folder. Each that doesn't pauses `visibility`, the
+ * branch stays, and the next loop sends the rest. Archived, nothing moves.
+ */
+async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Set<string>): Promise<boolean> {
+  const { p } = s;
+  let now: { archived?: unknown; visibility?: unknown; private?: unknown } | null;
+  try {
+    now = await api.get(repo);
+  } catch (error) {
+    if (refused(error)) throw new Skip(`repository-${error.status}`);
+    throw error;
+  }
+  if (now?.archived === true) throw new Skip("archived");
+  const visibility = visibilityOf(now ?? {});
+  if (visibility === "private") return false;
+  const blocked: string[] = [];
+  for (const root of [...roots].sort(byString)) {
+    const folder = (await p.db.collection("folders").doc(root).get()).data();
+    if (!folder || !publicNow(folder, p.now())) blocked.push(root);
+  }
+  if (blocked.length === 0) return false;
+  for (const root of blocked) {
+    await s.hooks.settleMapping(root, (m, conn) => (ours(p, conn.lease) && m.state === "connected" ? { state: "paused", reason: "visibility", cursor: DELETE, walk: DELETE } : null));
+  }
+  if (!(await patchConnection(p, { pending: DELETE, visibility, private: now?.private === true, dirty: true }))) throw new LeaseLost();
+  console.warn(`[github] outbound held: ${p.connId} visibility`);
+  return true;
+}
+
+/** Plan and send, from the head as it is, until a commit lands, nothing is left to send, or the head keeps moving. */
+async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcome> {
+  const { p, conn } = s;
+  const api = installationApi(Number(conn.installationId), Number(conn.repoId));
+  const repo = repoRoute(conn);
+  const branch = String(conn.branch);
+  const records: Record<string, PlanRecord> = {};
+  for (const [docId, r] of g.records) records[docId] = { paths: r.paths, version: r.version };
+  for (;;) {
+    const head = await readHead(api, repo, branch);
+    if (!head) throw new Skip("no-branch");
+    const github = await readTree(api, repo, head.tree);
+    const plan = planOutbound({ items: g.items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
+    if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
+    if (plan.orphans.length > 0) console.warn(`[github] outbound: ${plan.orphans.length} records name no document here, on ${p.connId}`);
+    const loop = pack(plan, g);
+    if (loop.writes.length === 0) {
+      if (!(await settleLoop(s, g, plan, loop, head.sha))) throw new LeaseLost();
+      return "done";
+    }
+
+    const onHead = new Set([...github.values()].map((e) => e.sha));
+    const modeOf = (path: string) => (github.get(path)?.mode === "100755" ? "100755" : "100644");
+    const entries: Record<string, unknown>[] = [];
+    let inline = 0;
+    for (const w of loop.writes) {
+      const at = { path: w.repoPath, mode: modeOf(w.repoPath), type: "blob" };
+      if (w.gitSha === null || onHead.has(w.gitSha)) {
+        entries.push({ ...at, sha: w.gitSha });
+        continue;
+      }
+      const src = sourceOf(w, g);
+      if (!src) throw new Skip("no-source");
+      const bytes = await reader.bytes(src.key);
+      if (gitBlobSha(bytes) !== w.gitSha) throw new Skip("bytes-changed");
+      if (bytes.length <= INLINE_FILE_BYTES && inline + bytes.length <= MAX_INLINE_BYTES && isUtf8Text(bytes)) {
+        inline += bytes.length;
+        entries.push({ ...at, content: bytes.toString("utf8") });
+        continue;
+      }
+      await guard(p);
+      const made = await api.post(`${repo}/git/blobs`, { content: bytes.toString("base64"), encoding: "base64" });
+      if (made?.sha !== w.gitSha) throw new Skip("blob-sha");
+      onHead.add(w.gitSha);
+      entries.push({ ...at, sha: w.gitSha });
+    }
+    await guard(p);
+    const tree = await api.post(`${repo}/git/trees`, { base_tree: head.tree, tree: entries });
+    if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
+    const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
+    await guard(p);
+    const made = await api.post(`${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] });
+    const commit = made?.sha;
+    if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
+
+    const now = Timestamp.fromMillis(p.now());
+    const pendingItems: Record<string, unknown>[] = [];
+    const removed: string[] = [];
+    for (const docId of [...loop.committed].sort(byString)) {
+      const planned = plan.items[docId];
+      // A held or refused item agrees nothing new, so the record names only what this commit changes.
+      const next = planned && planned.state !== "held" && planned.state !== "refused" ? nextRecord(docId, plan, g, commit, now) : undefined;
+      if (next === null) removed.push(docId);
+      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version });
+    }
+    if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
+    const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
+    if (await visibilityBlocks(s, api, repo, roots)) return "done";
+    await guard(p);
+    try {
+      await api.patch(`${repo}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit, force: false });
+    } catch (error) {
+      if (!refused(error)) throw error;
+      // GitHub's words are undocumented: the head alone says what happened.
+      const after = await readHead(api, repo, branch);
+      if (after?.sha !== commit) {
+        if (after?.sha !== head.sha) {
+          if (p.restarts >= MAX_RESTARTS) return "deadline";
+          p.restarts += 1;
+          continue;
+        }
+        if (!(await patchConnection(p, { state: "paused", reason: "protected", triedAt: Timestamp.fromMillis(p.now()), pending: DELETE }))) throw new LeaseLost();
+        await s.hooks.refreshRoots();
+        console.warn(`[github] outbound refused: ${p.connId} protected`);
+        return "done";
+      }
+    }
+    p.worked = true;
+    if (!(await settleLoop(s, g, plan, loop, commit))) throw new LeaseLost();
+    return "done";
+  }
+}
+
+/**
+ * Send what the connected mappings hold that GitHub does not, in one commit
+ * for this loop, and settle how each item stands. `deadline` hands the pass
+ * over, and `lost` says another attempt holds the lease.
+ */
+export async function sendOutbound(s: Send): Promise<SendOutcome> {
+  if (s.mappings.length === 0) return "done";
+  const reader = new Reader(s.bucket);
+  try {
+    const g = await gather(s, reader);
+    if (g === "deadline") return "deadline";
+    if (g === "skip") return "done";
+    if (g.items.length === 0) {
+      // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied.
+      await writeAttention(s, []);
+      return "done";
+    }
+    return await execute(s, g, reader);
+  } catch (error) {
+    if (error instanceof LeaseLost) return "lost";
+    if (error instanceof Skip) {
+      console.warn(`[github] outbound skipped: ${s.p.connId} ${error.reason}`);
+      return "done";
+    }
+    throw error;
+  }
+}
+
+// --- The write-ahead record, and a mapping removed ----------------------------------------------
+
+interface Pending {
+  commit: string;
+  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null }[];
+  removed: string[];
+}
+
+function pendingOf(v: unknown): Pending | null {
+  const x = v as { commit?: unknown; items?: unknown; removed?: unknown } | null | undefined;
+  if (!x || typeof x.commit !== "string" || x.commit === "" || !Array.isArray(x.items) || !Array.isArray(x.removed)) return null;
+  const items: Pending["items"] = [];
+  for (const raw of x.items) {
+    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown };
+    if (typeof i?.docId !== "string" || i.docId === "" || i.docId.includes("/") || typeof i.root !== "string" || !i.paths || typeof i.paths !== "object") return null;
+    const paths: Record<string, string> = {};
+    for (const [k, s] of Object.entries(i.paths as Record<string, unknown>)) if (typeof s === "string") paths[k] = s;
+    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null });
+  }
+  const removed = x.removed.filter((d): d is string => typeof d === "string" && d !== "" && !d.includes("/"));
+  return { commit: x.commit, items, removed };
+}
+
+/**
+ * At the start of a cycle, settle a write-ahead record a pass left: its
+ * commit is the branch's head, so the branch moved and the records were
+ * never written, and they are written now; or it is not, and the record is
+ * dropped, since nothing it names reached the branch, or GitHub has moved on
+ * and the plan will see what is there. Left as it is while GitHub can't be
+ * asked.
+ */
+export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots">): Promise<void> {
+  const pending = pendingOf(conn.pending);
+  if (!pending) {
+    if (conn.pending !== undefined) await patchConnection(p, { pending: DELETE });
+    return;
+  }
+  let head: { sha: string } | null;
+  try {
+    head = await readHead(installationApi(Number(conn.installationId), Number(conn.repoId)), repoRoute(conn), String(conn.branch));
+  } catch (error) {
+    if (error instanceof Skip) return;
+    throw error;
+  }
+  if (head?.sha !== pending.commit) {
+    const ref = connectionRef(p.db, p.connId);
+    await p.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists && ours(p, snap.data()?.lease) && (snap.data()?.pending as { commit?: unknown } | undefined)?.commit === pending.commit) tx.update(ref, { pending: DELETE });
+    });
+    return;
+  }
+  const items = connectionRef(p.db, p.connId).collection("items");
+  const now = Timestamp.fromMillis(p.now());
+  const changes: [string, ItemRecord | null][] = [];
+  for (const i of pending.items) {
+    const had = recordOf((await items.doc(i.docId).get()).data());
+    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {} }]);
+  }
+  for (const docId of pending.removed) changes.push([docId, null]);
+  const done = await writeRecords(p, changes, (had) => ({
+    ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
+    headSha: pending.commit,
+    ...unprotected(had),
+  }));
+  if (done.cleared) await hooks.refreshRoots();
+}
+
+/**
+ * A mapping removed: the records of what its items last agreed with GitHub
+ * go, and nothing is sent. What it sent stays on GitHub, and each document
+ * keeps its file name, unused (O5).
+ */
+export async function forgetItems(db: Firestore, connId: string, folderId: string): Promise<number> {
+  const got = await connectionRef(db, connId).collection("items").where("root", "==", folderId).get();
+  for (let i = 0; i < got.docs.length; i += RECORD_CHUNK) {
+    const batch = db.batch();
+    for (const d of got.docs.slice(i, i + RECORD_CHUNK)) batch.delete(d.ref);
+    await batch.commit();
+  }
+  return got.docs.length;
+}

@@ -14,8 +14,16 @@
  * repository, finding the installation again by the repository when the App
  * was installed anew; checks each mapping's folder and owner; pauses or
  * resumes what those say; and works through each mapping by its state,
- * marking or unmarking its tree in chunks. It stops starting work at 480
- * seconds, and a continuation kick carries on where it stopped.
+ * marking or unmarking its tree in chunks. Then it sends what the connected
+ * mappings hold to GitHub, in one commit for all of them (lib/github/send.ts).
+ * It stops starting work at 480 seconds, and a continuation kick carries on
+ * where it stopped.
+ *
+ * A kick its own writes, an edit or a continuation made, under a minute after
+ * a check found the connection active, does not ask GitHub about it again.
+ * A write-ahead record a pass left is settled before anything else is done
+ * with GitHub, and a `protected` pause tries again at most once in ten
+ * minutes, and at once on Sync now.
  *
  * Every state change is made in a transaction that reads what it changes, and
  * a mapping's root folder shows its state as the person sees it, a removal
@@ -25,9 +33,9 @@
 
 import * as admin from "firebase-admin";
 import type { DocumentData, DocumentReference, Firestore } from "firebase-admin/firestore";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "node:crypto";
-import { GITHUB_APP_PRIVATE_KEY, githubAppId, githubSync } from "../../config";
+import { bucketName, GITHUB_APP_PRIVATE_KEY, githubAppId, githubSync } from "../../config";
 import { isAllowedEmail } from "../../generated/policy";
 import { canManageFolder, isPurged, isTrashed, type FolderAclData } from "../acl";
 import { asDocId, docRef } from "../address";
@@ -37,6 +45,7 @@ import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
+import { forgetItems, PROTECTED_RETRY_MS, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -45,7 +54,7 @@ export const BUDGET_MS = 480 * 1000;
 /** A tree is walked again until a walk changes nothing, but no more than this many times in all. */
 export const MAX_WALKS = 3;
 
-export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived";
+export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected";
 export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner";
 export type MappingState = "marking" | "connected" | "paused" | "removing";
 /** The reasons the reconciler gives a mapping, and so clears. `by-owner` is the owner's, and only Resume clears it. */
@@ -53,6 +62,10 @@ const SYSTEM: readonly string[] = ["visibility", "trashed", "owner"];
 
 const DELETE = FieldValue.delete();
 const CONN_ID = /^[0-9a-f]{64}$/;
+/** A check of the connection this recent is not run again for a kick of the pass's own making. */
+export const CHECK_FRESH_MS = 60 * 1000;
+/** The kicks a pass's own marker writes, a person's edit and a continuation make, which never bring news of GitHub. */
+const QUIET_KICKS: readonly string[] = ["doc", "folder", "continue"];
 const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
 
 export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>
@@ -267,13 +280,22 @@ async function reach(conn: DocumentData): Promise<Reach> {
   }
 }
 
-/** The connection's state from what GitHub said: a pause with its reason, or active and up to date with the installation, the repository's name and its visibility. */
-function fromReach(reached: Reach) {
+/**
+ * The connection's state from what GitHub said: a pause with its reason, or
+ * active and up to date with the installation, the repository's name and its
+ * visibility, and when it was checked. A `protected` pause is not GitHub's
+ * reach to clear: only a push that lands ends it (lib/github/send.ts).
+ */
+function fromReach(reached: Reach, nowMs: number) {
   return (c: DocumentData): Record<string, unknown> | null => {
-    if ("reason" in reached) return pauseWith(reached.reason)(c);
-    const patch: Record<string, unknown> = {};
-    if (c.state !== "active") patch.state = "active";
-    if (c.reason !== undefined) patch.reason = DELETE;
+    const checked = { checkedAt: Timestamp.fromMillis(nowMs) };
+    if ("reason" in reached) return { ...(pauseWith(reached.reason)(c) ?? {}), ...checked };
+    const patch: Record<string, unknown> = { ...checked };
+    if (!(c.state === "paused" && c.reason === "protected")) {
+      if (c.state !== "active") patch.state = "active";
+      if (c.reason !== undefined) patch.reason = DELETE;
+      if (c.triedAt !== undefined) patch.triedAt = DELETE;
+    }
     if (Number(c.installationId) !== reached.installationId) patch.installationId = reached.installationId;
     const { fullName, visibility, private: isPrivate } = reached.repo;
     if (fullName !== undefined && c.repoFullName !== fullName) patch.repoFullName = fullName;
@@ -387,8 +409,14 @@ const walkOf = (v: unknown): Walk | null => {
 /** One attempt of a pass: the lease it holds (lib/github/lease.ts), and its own clock and progress. */
 interface Pass extends LeasePass {
   deadline: number;
-  /** Whether this pass has walked at all: each pass settles at least one record, so a chunk always makes progress. */
+  /** Whether this pass has walked or sent at all: each pass settles at least one record, so a chunk always makes progress. */
   worked: boolean;
+  /** How often this pass has started sending again from a head that moved. */
+  restarts: number;
+  /** The kick it runs for. */
+  kick?: PassDeps["kick"];
+  /** Storage, opened only when a version's files are read. */
+  bucket: () => SendBucket;
 }
 
 const past = (p: Pass) => p.worked && p.now() >= p.deadline;
@@ -465,6 +493,8 @@ async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused
     // Unmarking asks nothing of GitHub, so a connection paused for GitHub's sake can still be disconnected.
     const walked = await walkMapping(p, folderId, state, mapping, MAX_WALKS, (o) => clearTreeMarkers(db, folderId, connId, o));
     if (walked === "deadline") return "deadline";
+    // What its items last agreed with GitHub goes too; nothing is sent, and what was sent stays there (O5).
+    await forgetItems(db, connId, folderId);
     await finishRemoval(db, connId, folderId);
     return "done";
   }
@@ -489,19 +519,48 @@ async function work(p: Pass, folderId: string, mapping: DocumentData, connPaused
   return "done";
 }
 
+/** What sending asks of this module: the mappings and their roots are kept here. */
+function sendHooks(p: Pass): SendHooks {
+  return {
+    settleMapping: (folderId, decide) => settleMapping(p.db, p.connId, folderId, decide),
+    refreshRoots: () => refreshRoots(p.db, p.connId),
+    past: () => past(p),
+  };
+}
+
+/** Was the connection found active under a minute ago, and does this kick bring no news of GitHub. */
+function checkedRecently(p: Pass, conn: DocumentData): boolean {
+  const at = (conn.checkedAt as { toMillis?: () => number } | undefined)?.toMillis?.();
+  const now = p.now();
+  return QUIET_KICKS.includes(String(p.kick?.source)) && conn.state === "active" && typeof at === "number" && at <= now && now - at < CHECK_FRESH_MS;
+}
+
+/** May a `protected` connection try its push again: on Sync now, or ten minutes after it last did. */
+function retryDue(p: Pass, conn: DocumentData): boolean {
+  if (p.kick?.source === "op") return true;
+  const tried = (conn.triedAt as { toMillis?: () => number } | undefined)?.toMillis?.();
+  return typeof tried !== "number" || p.now() - tried >= PROTECTED_RETRY_MS;
+}
+
+/** Can GitHub be asked about the branch: the connection is active, or paused only because a push was refused. */
+const answering = (conn: DocumentData) => conn.state !== "paused" || conn.reason === "protected";
+
 /**
- * One loop of a pass, holding the lease: the flag, GitHub, each mapping's
- * folder and owner, then each mapping's work, in a stable order.
+ * One loop of a pass, holding the lease: the flag, GitHub, a write-ahead
+ * record left behind, each mapping's folder and owner, each mapping's work in
+ * a stable order, and then what the connected mappings send.
  */
-async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"> {
+async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone" | "lost"> {
   const { db, connId } = p;
   if (githubSync() === "off") return (await pauseForFlag(db, connId)) ? "flag-off" : "gone";
   const snap = await connectionRef(db, connId).get();
   if (!snap.exists) return "gone";
-  const reached = await reach(snap.data() ?? {});
-  const conn = await settleConnection(db, connId, fromReach(reached));
+  const had = snap.data() ?? {};
+  const conn = checkedRecently(p, had) ? had : await settleConnection(db, connId, fromReach(await reach(had), p.now()));
   if (!conn) return "gone";
-  const connPaused = conn.state === "paused";
+  if (conn.pending !== undefined && answering(conn)) await settlePending(p, conn, sendHooks(p));
+  const retrying = conn.state === "paused" && conn.reason === "protected" && retryDue(p, conn);
+  const connPaused = conn.state === "paused" && !retrying;
   const users = new Map<string, Promise<UserRecord | null>>();
   const settled: [string, DocumentData][] = [];
   for (const id of await mappingIds(db, connId)) {
@@ -521,7 +580,18 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
     if (past(p)) return "deadline";
     if ((await work(p, id, mapping, connPaused)) === "deadline") return "deadline";
   }
-  return "done";
+  if (connPaused) return "done";
+  if (past(p)) return "deadline";
+  // Every mapping connected now, one that finished marking in this loop included: one commit carries them all.
+  const connected: [string, DocumentData][] = [];
+  for (const id of await mappingIds(db, connId)) {
+    const m = (await mappingRef(db, connId, id).get()).data();
+    if (m?.state === "connected") connected.push([id, m]);
+  }
+  if (connected.length === 0) return "done";
+  const now = (await connectionRef(db, connId).get()).data();
+  if (!now) return "gone";
+  return sendOutbound({ p, conn: now, mappings: connected, bucket: p.bucket, hooks: sendHooks(p) });
 }
 
 // --- The pass ----------------------------------------------------------------------
@@ -552,9 +622,12 @@ export interface PassDeps {
   leaseMs?: number;
   /** Who holds the lease: the trigger gives the event's id, so a retry finds what an earlier attempt left. Random otherwise. */
   holder?: string;
+  /** Storage, for a test to stand in for; the deployment's bucket otherwise. */
+  bucket?: SendBucket;
 }
 
-export type PassOutcome = "not-configured" | "gone" | "flag-off" | "busy" | "done" | "continued";
+/** `lost`: another attempt took the lease mid-pass, and this one stopped without moving the branch. */
+export type PassOutcome = "not-configured" | "gone" | "flag-off" | "busy" | "done" | "continued" | "lost";
 
 /**
  * One pass over connection `connId` (see the top of this file). Answers what
@@ -579,6 +652,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
   }
   if (githubSync() === "off") return { outcome: (await pauseForFlag(db, connId)) ? "flag-off" : "gone", loops: 0 };
 
+  let opened: SendBucket | undefined = deps.bucket;
   const p: Pass = {
     db,
     connId,
@@ -588,6 +662,9 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     deadline: started + (deps.deadlineMs ?? BUDGET_MS),
     leaseMs: deps.leaseMs ?? LEASE_MS,
     worked: false,
+    restarts: 0,
+    ...(kick ? { kick } : {}),
+    bucket: () => (opened ??= admin.storage().bucket(bucketName()) as unknown as SendBucket),
   };
   const took = await takeLease(p);
   if (took !== "taken") return { outcome: took, loops: 0 };
@@ -596,7 +673,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     for (;;) {
       loops += 1;
       const ran = await cycle(p);
-      if (ran === "gone" || ran === "flag-off") return { outcome: ran, loops };
+      if (ran === "gone" || ran === "flag-off" || ran === "lost") return { outcome: ran, loops };
       if (ran !== "deadline" && (await loopOrRelease(p)) === "released") return { outcome: "done", loops };
       // Out of time, or asked again with none left: the next pass carries on.
       if (ran === "deadline" || p.now() >= p.deadline) {

@@ -1,0 +1,905 @@
+// SPDX-License-Identifier: Apache-2.0
+// Sending a pass's changes to GitHub: one commit made by the App, a write-ahead record, the lease and the repository's visibility checked before the branch moves, and each item's status (SPEC §27).
+
+const { test, beforeEach, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { createHash, generateKeyPairSync, randomBytes } = require("node:crypto");
+const { Timestamp } = require("firebase-admin/firestore");
+const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
+const { fakeGithub } = require("./github-fake.js");
+const { setTransport } = require("../lib/lib/github/client.js");
+const { connectionId, pathId } = require("../lib/lib/github/ids.js");
+const http = require("../lib/index.js");
+
+/** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
+const reconcile = () => require("../lib/lib/github/reconcile.js");
+
+const ENV = {
+  BIKESHED_GITHUB_SYNC: "everyone",
+  BIKESHED_GITHUB_APP_ID: "1",
+  BIKESHED_GITHUB_CLIENT_ID: "Iv1.client",
+  BIKESHED_GITHUB_APP_SLUG: "bikeshed-test",
+  GITHUB_WEBHOOK_SECRET: "hook",
+  GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } }).privateKey,
+  GITHUB_CLIENT_SECRET: "client-secret",
+};
+const KEYS = [...Object.keys(ENV), "FUNCTIONS_EMULATOR", "BIKESHED_SUPERADMINS"];
+const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+beforeEach(() => {
+  Object.assign(process.env, ENV);
+  delete process.env.FUNCTIONS_EMULATOR;
+  delete process.env.BIKESHED_SUPERADMINS;
+});
+afterEach(() => {
+  setTransport(null);
+  for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+});
+
+// Git's and Bikeshed's names for bytes, written out here so the code under test cannot be wrong with them.
+const gitSha = (b) => createHash("sha1").update(`blob ${Buffer.from(b).length}\0`).update(Buffer.from(b)).digest("hex");
+const sha256 = (b) => createHash("sha256").update(Buffer.from(b)).digest("hex");
+
+const C = connectionId(101, "main");
+const CONN = `githubConnections/${C}`;
+const T0 = 1_800_000_000_000;
+const MIN = 60_000;
+const at = Timestamp.fromMillis(1);
+const grants = { viewers: [], suggesters: [], editors: [], approvers: [] };
+const owned = (who) => ({
+  ownerUid: `u-${who}`, ownerEmail: `${who}@example.com`, ...grants,
+  members: [`${who}@example.com`], suggesterMembers: [`${who}@example.com`], editorMembers: [`${who}@example.com`], approverMembers: [`${who}@example.com`],
+});
+const folder = (id, name, parentId, ancestors, who = "ana", extra = {}) => ({
+  folderId: id, name, ...owned(who), parentId, ancestors, depth: ancestors.length, reach: [], createdAt: at, updatedAt: at, ...extra,
+});
+const ROOT = (root, path, state = "connected", extra = {}) => ({ root, conn: C, isRoot: true, state, repo: "ana-gh/notes", branch: "main", path, ...extra });
+const IN = (root) => ({ root, conn: C });
+const mapping = (who, path, state = "connected") => ({
+  ownerUid: `u-${who}`, ownerEmail: `${who}@example.com`, githubUserId: 4242, githubLogin: `${who}-gh`, path, space: "document", state, marked: true, createdAt: at,
+});
+const REPO = () => ({ id: 101, full_name: "ana-gh/notes", private: true, visibility: "private", default_branch: "main", archived: false, permissions: { push: true } });
+const ANA = { uid: "u-ana", email: "ana@example.com", email_verified: true };
+const account = (who) => ({ uid: `u-${who}`, email: `${who}@example.com`, emailVerified: true, disabled: false });
+
+const README = "# Notes\n";
+const BASE = "b".repeat(40);
+const TREE0 = "a".repeat(40);
+
+/** Storage as far as a version's files: a listing and a download, each download counted. */
+function fakeBucket() {
+  const objects = new Map();
+  const downloads = [];
+  return {
+    objects,
+    downloads,
+    file: (name) => ({
+      name,
+      async download() {
+        downloads.push(name);
+        if (!objects.has(name)) throw Object.assign(new Error("No such object"), { code: 404 });
+        return [Buffer.from(objects.get(name))];
+      },
+    }),
+    async getFiles({ prefix }) {
+      return [[...objects.keys()].filter((n) => n.startsWith(prefix)).sort().map((name) => ({ name, metadata: { size: String(objects.get(name).length) } }))];
+    },
+  };
+}
+
+/** The Markdown document's files a publish stores: its source and its rendering, which is never sent. */
+const md = (text) => ({ files: { "index.md": text, "index.html": `<p>${text}</p>` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+const html = (text) => ({ files: { "index.html": text }, format: "html", entry: "index.html" });
+
+function world({ maps = ["hb"], conn = {}, history = [] } = {}) {
+  const records = {
+    "folders/hb": folder("hb", "Handbook", null, [], "ana", { sync: ROOT("hb", "docs") }),
+    "folders/guides": folder("guides", "Guides", "hb", ["hb"], "ana", { sync: IN("hb") }),
+    [`${CONN}/mappings/hb`]: mapping("ana", "docs"),
+    [`githubPaths/${pathId(101, "main", "docs")}`]: { conn: C, repoId: 101, branch: "main", path: "docs", folderId: "hb" },
+    "folders/plain": folder("plain", "Plain", null, []),
+    "profiles/u-ana": { name: "Ana K", chosen: false },
+    "profiles/u-ben": { name: "Ben S", chosen: true },
+  };
+  if (maps.includes("ben")) {
+    records["folders/ben-notes"] = folder("ben-notes", "Ben's notes", null, [], "ben", { sync: ROOT("ben-notes", "ben") });
+    records[`${CONN}/mappings/ben-notes`] = mapping("ben", "ben");
+    records[`githubPaths/${pathId(101, "main", "ben")}`] = { conn: C, repoId: 101, branch: "main", path: "ben", folderId: "ben-notes" };
+  }
+  records[CONN] = {
+    repoId: 101, repoFullName: "ana-gh/notes", private: true, visibility: "private", branch: "main", installationId: 7,
+    state: "active", createdAt: at, claimsVersion: maps.length, ...conn,
+  };
+  const { db, store } = fakeFirestore(records);
+  const gh = fakeGithub({
+    installations: [{ id: 7, account: { login: "ana-gh" } }],
+    repos: { 7: [REPO()] },
+    branches: { 101: { main: { sha: BASE, tree: TREE0 } } },
+    trees: { [`101:${TREE0}`]: { tree: [{ path: "README.md", mode: "100644", type: "blob", sha: gitSha(README) }] } },
+    blobs: { [`101:${gitSha(README)}`]: Buffer.from(README).toString("base64") },
+    commits: { [`101:${BASE}`]: { message: "Initial commit", tree: TREE0, parents: [] } },
+    history: { 101: { main: history } },
+  });
+  setTransport(gh.transport);
+  const bucket = fakeBucket();
+  const users = { "u-ana": account("ana"), "u-ben": account("ben") };
+  const run = (fn) => withFakeAdmin({ db, idTokens: { "ana-id": ANA }, users }, fn);
+  const w = {
+    db, store, gh, bucket, users, run,
+    clock: T0,
+    pass: (deps = {}) => run(() => reconcile().runPass(db, C, { bucket, now: () => w.clock, ...deps })),
+    kick: (source = "doc", ref = "x", type = "version.published") => w.pass({ kick: { source, ref, type } }),
+    conn: () => store.get(CONN),
+    mapping: (root) => store.get(`${CONN}/mappings/${root}`),
+    item: (docId) => store.get(`${CONN}/items/${docId}`),
+    items: () => [...store.keys()].filter((p) => p.startsWith(`${CONN}/items/`)),
+    doc: (id) => store.get(`docs/${id}`),
+    head: () => gh.state.branches[101].main,
+    /** The files the branch holds now, path to text. */
+    files: (tree = w.head().tree) =>
+      Object.fromEntries(gh.state.trees[`101:${tree}`].tree.filter((e) => e.type !== "tree").map((e) => [e.path, Buffer.from(gh.state.blobs[`101:${e.sha}`], "base64").toString("utf8")])),
+    /** The branch's commits, newest first, down to the first. */
+    commits: () => {
+      const out = [];
+      for (let sha = w.head().sha; sha; ) {
+        const c = gh.state.commits[`101:${sha}`];
+        out.push({ sha, ...c });
+        sha = c.parents[0];
+      }
+      return out;
+    },
+    asked: (method, fragment) => gh.requests.filter((r) => r.method === method && r.path.includes(fragment)),
+    /**
+     * A version of `id`, published by `by` into `folderId`, as a publish stores it: each file once by its SHA-256, or, `legacy`,
+     * under the version's own prefix. `sizes` says what the record claims, for a file too large to hold here.
+     */
+    publish(id, folderId, { title = id, files, format, entry, sourceEntry, note, by = "ana", kind, sizes = {}, legacy = false }) {
+      const had = store.get(`docs/${id}`);
+      const n = had ? Number(String(had.currentVersion).slice(1)) + 1 : 1;
+      const versionId = `v${n}`;
+      const rels = Object.keys(files);
+      const bytes = rels.map((r) => Buffer.from(files[r]));
+      const version = {
+        versionId, entry, format, ...(sourceEntry ? { sourceEntry } : {}), ...(note ? { note } : {}),
+        publishedBy: { uid: `u-${by}`, channel: "web" }, publishedAt: at,
+      };
+      if (legacy) {
+        rels.forEach((r, i) => bucket.objects.set(`docs/${id}/${versionId}/${r}`, bytes[i]));
+      } else {
+        Object.assign(version, { layout: "blobs", files: rels, hashes: bytes.map(sha256), sizes: rels.map((r, i) => sizes[r] ?? bytes[i].length) });
+        bytes.forEach((b) => bucket.objects.set(`docs/${id}/blobs/${sha256(b)}`, b));
+      }
+      store.set(`docs/${id}/versions/${versionId}`, version);
+      const f = store.get(`folders/${folderId}`);
+      const root = f.sync?.isRoot ? folderId : f.sync?.root;
+      store.set(`docs/${id}`, {
+        ...(had ?? { docId: id, title, folderId, ...owned(by), visibility: "private", createdAt: at, updatedAt: at, ...(kind ? { kind } : {}), ...(root ? { sync: IN(root) } : {}) }),
+        currentVersion: versionId,
+      });
+    },
+    /** Someone pushes to the branch on GitHub: each path to new text, or null to delete it. */
+    push(changes, message = "Edit on GitHub") {
+      const h = w.head();
+      const entries = new Map(gh.state.trees[`101:${h.tree}`].tree.filter((e) => e.type !== "tree").map((e) => [e.path, e]));
+      for (const [p, text] of Object.entries(changes)) {
+        if (text === null) entries.delete(p);
+        else {
+          const s = gitSha(text);
+          gh.state.blobs[`101:${s}`] = Buffer.from(text).toString("base64");
+          entries.set(p, { path: p, mode: "100644", type: "blob", sha: s });
+        }
+      }
+      const tree = [...entries.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
+      const treeSha = createHash("sha1").update(`pushed ${JSON.stringify(tree)}`).digest("hex");
+      gh.state.trees[`101:${treeSha}`] = { tree };
+      const sha = createHash("sha1").update(`push ${h.sha} ${treeSha} ${message}`).digest("hex");
+      gh.state.commits[`101:${sha}`] = { message, tree: treeSha, parents: [h.sha] };
+      gh.state.branches[101].main = { sha, tree: treeSha };
+    },
+    /** Run `before` ahead of each request GitHub serves, and `after` once it has, either able to answer instead. */
+    tap({ before, after } = {}) {
+      setTransport(async (req) => {
+        const path = new URL(req.url).pathname;
+        const early = before ? await before(req, path) : undefined;
+        if (early) return early;
+        const res = await gh.transport(req);
+        const late = after ? await after(req, path, res) : undefined;
+        return late ?? res;
+      });
+    },
+    op: (body) =>
+      run(() => invoke(http.github, {
+        method: "POST", path: "/github", body,
+        headers: { "content-type": "application/json", "sec-fetch-site": "same-origin", authorization: "Bearer ana-id" },
+      })),
+    /** Every kick not yet run, oldest first, each through a pass of its own. */
+    async drain() {
+      const handled = w.handled ?? (w.handled = new Set());
+      for (let i = 0; i < 50; i++) {
+        const next = [...store.keys()].find((p) => p.startsWith("githubKicks/") && !handled.has(p));
+        if (!next) return;
+        handled.add(next);
+        const k = store.get(next);
+        await w.pass({ kick: k });
+      }
+      throw new Error("the kicks never settled");
+    },
+  };
+  return w;
+}
+
+/** Five documents in two folders, all Ana's. */
+function fiveDocs(w) {
+  w.publish("welcome", "hb", { title: "Welcome", ...md("# Welcome\n\nHello.\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...html("<!doctype html><title>Deploy</title>\n") });
+  w.publish("notes", "guides", { title: "Notes", ...md("# Notes on notes\n") });
+}
+
+const FIVE = {
+  "README.md": README,
+  "docs/Guides/deploy.html": "<!doctype html><title>Deploy</title>\n",
+  "docs/Guides/notes.md": "# Notes on notes\n",
+  "docs/Guides/setup.md": "# Setup\n",
+  "docs/plan.md": "# Plan\n",
+  "docs/welcome.md": "# Welcome\n\nHello.\n",
+};
+
+const stateOf = (w, id) => {
+  const s = w.doc(id).sync ?? {};
+  return [s.state, s.reason, s.path];
+};
+
+// --- The first export -------------------------------------------------------------
+
+test("a first export of five documents in two folders is one commit by the App, with exactly their paths and bytes, and its subject and body", async () => {
+  const w = world();
+  fiveDocs(w);
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
+  const commits = w.commits();
+  assert.equal(commits.length, 2, "one commit on top of the first");
+  const [made] = commits;
+  assert.deepEqual(made.parents, [BASE]);
+  assert.deepEqual(w.files(), FIVE);
+  assert.equal(made.message, [
+    "Update 5 files in docs",
+    "",
+    "- docs/Guides/deploy.html: added by Ana K",
+    "- docs/Guides/notes.md: added by Ana K",
+    "- docs/Guides/setup.md: added by Ana K",
+    "- docs/plan.md: added by Ana K",
+    "- docs/welcome.md: added by Ana K",
+  ].join("\n"));
+  assert.equal(made.authorSent, false, "no author: GitHub signs it as the App");
+  assert.equal(made.committerSent, false, "no committer");
+  const [sent] = w.asked("POST", "/git/commits");
+  assert.deepEqual(Object.keys(sent.json).sort(), ["message", "parents", "tree"]);
+  const [moved] = w.asked("PATCH", "/git/refs/heads/main");
+  assert.deepEqual(moved.json, { sha: made.sha, force: false });
+
+  // What was agreed, written after the branch moved.
+  const rec = w.item("welcome");
+  assert.equal(rec.root, "hb");
+  assert.equal(rec.path, "docs/welcome.md");
+  assert.deepEqual(rec.paths, { "docs/welcome.md": gitSha("# Welcome\n\nHello.\n") });
+  assert.equal(rec.version, "v1");
+  assert.equal(rec.commit, made.sha);
+  assert.equal(rec.at.toMillis(), T0);
+  assert.deepEqual(rec.gitOf, { [sha256("# Welcome\n\nHello.\n")]: gitSha("# Welcome\n\nHello.\n") });
+  assert.equal(w.items().length, 5);
+  assert.equal(w.conn().headSha, made.sha);
+  assert.equal(w.conn().pending, undefined);
+  // Each document's name, seeded once, and its status, neither moving updatedAt.
+  assert.deepEqual(["welcome", "plan", "setup", "deploy", "notes"].map((id) => w.doc(id).fileName), ["welcome.md", "plan.md", "setup.md", "deploy.html", "notes.md"]);
+  for (const id of ["welcome", "plan", "setup", "deploy", "notes"]) {
+    const s = w.doc(id).sync;
+    assert.equal(s.state, "synced", id);
+    assert.equal(s.reason, undefined, id);
+    assert.equal(s.at.toMillis(), T0, id);
+    assert.deepEqual([s.root, s.conn], ["hb", C], id);
+    assert.ok(w.doc(id).updatedAt.isEqual(at), `${id} reads as updated`);
+  }
+  assert.equal(w.doc("setup").sync.path, "docs/Guides/setup.md");
+  // Each file was read once: hashed, and its bytes kept for the commit.
+  assert.equal(w.bucket.downloads.length, 5);
+});
+
+test("a second pass with nothing new sends nothing and writes nothing, not even a status time", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  const before = JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort());
+  w.gh.requests.length = 0;
+  w.bucket.downloads.length = 0;
+  w.clock += 5 * MIN;
+  await w.pass();
+  assert.deepEqual(w.gh.requests.filter((r) => r.method !== "GET").map((r) => r.path), [], "no write to GitHub, and the token was kept");
+  assert.equal(w.commits().length, 2);
+  assert.equal(JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort()), before, "no record, status or name changed");
+  assert.equal(w.bucket.downloads.length, 0, "every git SHA came from the cache");
+});
+
+test("a document titled like a folder beside it yields its name, and folders keep theirs", async () => {
+  const w = world();
+  w.publish("g", "hb", { title: "Guides", ...md("# Guides, the document\n") });
+  w.publish("s", "guides", { title: "Setup", ...md("# Setup\n") });
+  await w.pass();
+  assert.equal(w.doc("g").fileName, "guides-2.md");
+  assert.equal(w.files()["docs/guides-2.md"], "# Guides, the document\n");
+  assert.equal(w.files()["docs/Guides/setup.md"], "# Setup\n");
+});
+
+test("a folder whose name won't work on every computer, raced past the checks, keeps everything beneath it at home, and the rest goes", async () => {
+  const w = world();
+  w.store.set("folders/q1", folder("q1", "Q1: plans", "hb", ["hb"], "ana", { sync: IN("hb") }));
+  w.publish("q", "q1", { title: "Q", ...md("# Q\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/plan.md"]);
+  assert.deepEqual(stateOf(w, "q"), ["refused", "folder-name", "docs/Q1: plans/q.md"]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "q", state: "refused", reason: "folder-name", path: "docs/Q1: plans/q.md" }]);
+  assert.equal(w.item("q"), undefined, "nothing agreed for it");
+});
+
+// --- Review Focus 1: a crash on either side of moving the branch ---------------------
+
+test("Review Focus 1: a crash after the commit but before the branch moves leaves no second commit when the pass is retried", async () => {
+  const w = world();
+  fiveDocs(w);
+  w.gh.state.fail["/repositories/101/git/refs/"] = 502;
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && !e.permanent);
+  assert.equal(w.head().sha, BASE, "the branch did not move");
+  assert.equal(typeof w.conn().pending?.commit, "string", "the write-ahead record names the commit");
+  assert.equal(w.items().length, 0, "nothing is agreed before the branch moves");
+  delete w.gh.state.fail["/repositories/101/git/refs/"];
+  w.clock += MIN;
+  await w.pass();
+  const commits = w.commits();
+  assert.equal(commits.length, 2, "exactly one commit on the branch");
+  assert.deepEqual(w.files(), FIVE);
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.items().length, 5);
+  for (const id of ["welcome", "plan", "setup", "deploy", "notes"]) assert.equal(w.doc(id).sync.state, "synced", id);
+});
+
+test("Review Focus 1: a crash after the branch moves but before the records are written is settled by the next cycle from the write-ahead record", async () => {
+  const w = world();
+  fiveDocs(w);
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        // The branch moved; the answer never arrived.
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && !e.permanent);
+  const moved = w.head().sha;
+  assert.notEqual(moved, BASE);
+  assert.equal(w.conn().pending.commit, moved);
+  assert.equal(w.items().length, 0);
+  // Before the next pass, a new version: only what the write-ahead record says lets it be sent rather than held.
+  w.publish("plan", "hb", md("# Plan, second\n"));
+  w.clock += MIN;
+  await w.pass();
+  const [next, first] = w.commits();
+  assert.equal(first.sha, moved, "the commit that landed is kept, and not made again");
+  assert.equal(next.message, "Update docs/plan.md\n\n- docs/plan.md: updated by Ana K");
+  assert.equal(w.files()["docs/plan.md"], "# Plan, second\n");
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.conn().headSha, next.sha);
+  assert.equal(w.items().length, 5);
+  assert.equal(w.item("welcome").commit, moved, "the records the crash left out name the commit that carried them");
+  assert.equal(w.item("plan").commit, next.sha);
+  assert.equal(w.item("plan").version, "v2");
+  for (const id of ["welcome", "plan", "setup", "deploy", "notes"]) assert.equal(w.doc(id).sync.state, "synced", id);
+});
+
+test("a crash after the branch moved, with nothing changed since, sends nothing more", async () => {
+  const w = world();
+  fiveDocs(w);
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  const moved = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, moved, "no second commit");
+  assert.equal(w.items().length, 5);
+  assert.equal(w.item("plan").commit, moved);
+});
+
+test("a write-ahead record whose commit never reached the branch is dropped, and nothing it names is agreed", async () => {
+  const w = world({ conn: { pending: { commit: "f".repeat(40), parent: BASE, items: [{ docId: "plan", root: "hb", path: "docs/plan.md", paths: { "docs/plan.md": "1".repeat(40) }, version: "v1" }], removed: [], at } } });
+  await w.pass();
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.item("plan"), undefined);
+});
+
+// --- Review Focus 2: GitHub changes during the pass ----------------------------------
+
+test("Review Focus 2: a push during the pass makes the branch update no fast-forward; the cycle starts again from the new head, holds the file GitHub changed, and sends the rest", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  w.publish("plan", "hb", md("# Plan, second\n"));
+  w.publish("welcome", "hb", md("# Welcome back\n"));
+  let pushed = false;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/commits") && !pushed) {
+        pushed = true;
+        w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+      }
+    },
+  });
+  w.clock += MIN;
+  await w.pass();
+  const files = w.files();
+  assert.equal(files["docs/plan.md"], "# Plan, edited on GitHub\n", "never overwritten");
+  assert.equal(files["docs/welcome.md"], "# Welcome back\n", "the rest went");
+  const [last, theirs] = w.commits();
+  assert.equal(theirs.message, "Edit on GitHub");
+  assert.deepEqual(last.parents, [theirs.sha], "on top of the push, a fast-forward");
+  assert.equal(last.message, "Update docs/welcome.md\n\n- docs/welcome.md: updated by Ana K");
+  assert.equal(w.asked("PATCH", "/git/refs/").length, 3, "the export, the refused one, and the one after the restart");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "changed-on-github", "docs/plan.md"]);
+  assert.equal(w.item("plan").version, "v1", "what was agreed stays");
+  assert.deepEqual(stateOf(w, "welcome"), ["synced", undefined, "docs/welcome.md"]);
+  assert.equal(w.item("welcome").version, "v2");
+  assert.equal(w.conn().state, "active", "a moved head is never a pause");
+});
+
+test("a refusal whose words say the branch is protected, while the head moved, starts again and lands: only the head decides", async () => {
+  const w = world();
+  fiveDocs(w);
+  let refused = false;
+  w.tap({
+    before: (req) => {
+      if (req.method === "PATCH" && !refused) {
+        refused = true;
+        w.push({ "LICENSE": "MIT\n" });
+        return { status: 422, headers: {}, body: JSON.stringify({ message: "Protected branch update failed" }) };
+      }
+    },
+  });
+  await w.pass();
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.deepEqual(w.files(), { ...FIVE, LICENSE: "MIT\n" });
+  assert.equal(w.items().length, 5);
+});
+
+test("after three heads that moved in one pass, the pass hands over to a continuation, which sends", async () => {
+  const w = world();
+  fiveDocs(w);
+  let refusals = 0;
+  w.tap({
+    before: (req) => {
+      if (req.method === "PATCH" && refusals < 4) {
+        refusals += 1;
+        w.push({ [`elsewhere/${refusals}.txt`]: "x\n" });
+        return { status: 422, headers: {}, body: JSON.stringify({ message: "Update is not a fast forward" }) };
+      }
+    },
+  });
+  assert.equal((await w.pass()).outcome, "continued");
+  assert.equal(refusals, 4, "the first try and three restarts");
+  assert.equal(w.items().length, 0);
+  await w.drain();
+  assert.equal(w.items().length, 5);
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n");
+});
+
+// --- Review Focus 4: a credential, and a file GitHub won't take ------------------------
+
+test("Review Focus 4: a document whose AGENTS.md holds a credential, and a 150 MB file, are never sent, and the rest of the commit goes", async () => {
+  const w = world();
+  // Shaped like a token, made here and now, so nothing token-shaped is ever committed.
+  const token = ["gh", "p_", randomBytes(18).toString("hex")].join("");
+  w.publish("keys", "hb", { title: "Keys", files: { "index.md": "# Keys\n", "index.html": "<p>Keys</p>", "AGENTS.md": `Deploy with ${token}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("film", "hb", { title: "Film", files: { "index.md": "# Film\n", "index.html": "<p>Film</p>", "video.mp4": "not really a film" }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: { "video.mp4": 150 * 1024 * 1024 } });
+  w.publish("plain", "hb", { title: "Plain", ...md("# Plain\n") });
+  await w.pass();
+  assert.deepEqual(w.files(), { "README.md": README, "docs/film/index.md": "# Film\n", "docs/plain.md": "# Plain\n" });
+  const [made] = w.commits();
+  assert.equal(made.message, "Update 2 files in docs\n\n- docs/film: added by Ana K\n- docs/plain.md: added by Ana K");
+  const tree = w.asked("POST", "/git/trees")[0].json.tree.map((e) => e.path);
+  assert.ok(!tree.some((p) => p.startsWith("docs/keys")), "nothing of the document with a credential is in the tree");
+  assert.ok(!tree.includes("docs/film/video.mp4"));
+  assert.ok(!JSON.stringify(w.gh.requests.map((r) => r.body ?? "")).includes(token), "the credential never left");
+  assert.ok(!w.bucket.downloads.some((k) => k === `docs/film/blobs/${sha256("not really a film")}`), "a file too large to send is never read");
+  assert.deepEqual(stateOf(w, "keys"), ["refused", "credential", "docs/keys"]);
+  assert.deepEqual(stateOf(w, "film"), ["partial", "too-large", "docs/film"]);
+  assert.deepEqual(stateOf(w, "plain"), ["synced", undefined, "docs/plain.md"]);
+  assert.deepEqual(w.mapping("hb").attention, [
+    { docId: "film", state: "partial", reason: "too-large", path: "docs/film" },
+    { docId: "keys", state: "refused", reason: "credential", path: "docs/keys" },
+  ]);
+  assert.equal(w.item("keys"), undefined);
+  assert.deepEqual(w.item("film").paths, { "docs/film/index.md": gitSha("# Film\n") });
+});
+
+// --- Review Focus 5: two mappings in one pass ----------------------------------------
+
+test("Review Focus 5: two mappings of one connection changing in one pass make one commit, each line naming its own person", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+  await w.pass();
+  const commits = w.commits();
+  assert.equal(commits.length, 2, "one commit");
+  assert.equal(commits[0].message, "Update 2 files in the repository\n\n- ben/ideas.md: added by Ben S\n- docs/plan.md: added by Ana K");
+  assert.deepEqual(w.files(), { "README.md": README, "ben/ideas.md": "# Ideas\n", "docs/plan.md": "# Plan\n" });
+  assert.equal(w.item("ideas").root, "ben-notes");
+  assert.equal(w.item("plan").root, "hb");
+});
+
+test("a person with no name chosen is someone in Bikeshed, and nobody's address is ever in a commit", async () => {
+  const w = world();
+  w.store.delete("profiles/u-ana");
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n"), note: "First cut" });
+  await w.pass();
+  const [made] = w.commits();
+  assert.equal(made.message, "Add docs/plan.md\n\n- docs/plan.md: added by someone in Bikeshed");
+  assert.ok(!JSON.stringify(w.gh.requests.map((r) => r.body ?? "")).includes("@example.com"));
+});
+
+test("an update of one document whose version has a note is committed under the note", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.publish("plan", "hb", { ...md("# Plan\n\nMore.\n"), note: "Add the second paragraph" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Add the second paragraph\n\n- docs/plan.md: updated by Ana K");
+});
+
+// --- The branch's protection --------------------------------------------------------
+
+test("a branch that refuses the push while its head stays pauses the connection protected, retries at most once in ten minutes, at once on Sync now, and clears when a push lands", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  // Words that would read as a moved head: only the head decides.
+  w.gh.state.protected = { 101: { main: "Update is not a fast forward" } };
+  w.publish("plan", "hb", md("# Plan, second\n"));
+  w.clock += MIN;
+  await w.kick();
+  const conn = w.conn();
+  assert.equal(conn.state, "paused");
+  assert.equal(conn.reason, "protected");
+  assert.equal(conn.triedAt.toMillis(), w.clock);
+  assert.equal(conn.pending, undefined, "the refused commit is forgotten");
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "protected" }), "the root says so");
+  assert.equal(w.item("plan").version, "v1", "nothing agreed");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"], "the status waits too");
+  const patches = () => w.asked("PATCH", "/git/refs/").length;
+  assert.equal(patches(), 2);
+  const resume = await w.op({ op: "resume", folderId: "hb" });
+  assert.equal(resume.status, 409, "Resume can't clear a pause GitHub's rules made");
+  assert.equal(resume.body.error, "GitHub refused Bikeshed's push to main. Let Bikeshed's App bypass the branch's rules, or connect another branch.");
+
+  w.clock += 5 * MIN;
+  await w.kick();
+  assert.equal(patches(), 2, "no retry within ten minutes");
+  w.clock += 6 * MIN;
+  await w.kick();
+  assert.equal(patches(), 3, "a kick after ten minutes retries");
+  assert.equal(w.conn().reason, "protected");
+  assert.equal(w.conn().triedAt.toMillis(), w.clock);
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(patches(), 4, "Sync now retries at once");
+
+  w.gh.state.protected = {};
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.conn().triedAt, undefined);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, second\n");
+  assert.equal(w.item("plan").version, "v2");
+  assert.equal(w.store.get("folders/hb").sync.state, "connected");
+  assert.equal(w.store.get("folders/hb").sync.reason, undefined);
+});
+
+// --- The lease and the repository's visibility, before the branch moves -------------
+
+test("the repository turning public during the pass moves no branch, and pauses the mapping whose folder isn't public", async () => {
+  const w = world();
+  fiveDocs(w);
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/commits")) Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+    },
+  });
+  await w.pass();
+  assert.equal(w.asked("PATCH", "/git/refs/").length, 0, "the branch was never asked to move");
+  assert.equal(w.head().sha, BASE);
+  assert.equal(w.mapping("hb").state, "paused");
+  assert.equal(w.mapping("hb").reason, "visibility");
+  assert.equal(w.store.get("folders/hb").sync.reason, "visibility");
+  assert.equal(w.conn().visibility, "public");
+  assert.equal(w.items().length, 0);
+  assert.equal(w.conn().pending, undefined);
+});
+
+test("a lease lost before the branch moves moves no branch, and the pass stops", async () => {
+  const w = world();
+  fiveDocs(w);
+  let reads = 0;
+  w.tap({
+    before: (req, path) => {
+      // The second read of the repository is the live check just before the branch would move.
+      if (req.method === "GET" && path === "/repositories/101" && ++reads === 2) {
+        w.store.get(CONN).lease = { holder: "someone-else", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) };
+      }
+    },
+  });
+  const report = await w.pass();
+  assert.equal(report.outcome, "lost");
+  assert.equal(reads, 2);
+  assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
+  assert.equal(w.head().sha, BASE);
+  assert.equal(w.items().length, 0);
+  assert.equal(w.conn().lease.holder, "someone-else", "the other pass keeps its lease");
+});
+
+test("a lease lost before anything is written to GitHub writes nothing there", async () => {
+  const w = world();
+  fiveDocs(w);
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && path.includes("/git/trees/")) w.store.get(CONN).lease = { holder: "someone-else", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) };
+    },
+  });
+  assert.equal((await w.pass()).outcome, "lost");
+  assert.equal(w.asked("POST", "/git/").length, 0);
+});
+
+// --- The commit's words ---------------------------------------------------------------
+
+test("a branch whose subjects are 60% conventional gets docs: in front, one at 50% doesn't, and the reading is kept a day", async () => {
+  // The first commit's subject is one of the thirty.
+  const sixty = world({ history: [...Array(18).fill("feat: a"), ...Array(11).fill("Update a")] });
+  sixty.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await sixty.pass();
+  assert.equal(sixty.commits()[0].message.split("\n")[0], "docs: Add docs/plan.md");
+  assert.equal(sixty.asked("GET", "/commits?").length, 1);
+  assert.deepEqual(sixty.asked("GET", "/commits?")[0].path, "/repositories/101/commits?sha=main&per_page=30");
+  assert.equal(sixty.conn().conventional.prefix, true);
+  sixty.publish("plan", "hb", md("# Plan, second\n"));
+  sixty.clock += 60 * MIN;
+  await sixty.pass();
+  assert.equal(sixty.commits()[0].message.split("\n")[0], "docs: Update docs/plan.md");
+  assert.equal(sixty.asked("GET", "/commits?").length, 1, "kept, not asked again within a day");
+  sixty.publish("plan", "hb", md("# Plan, third\n"));
+  sixty.clock += 24 * 60 * MIN;
+  await sixty.pass();
+  assert.equal(sixty.asked("GET", "/commits?").length, 2, "asked again after a day");
+
+  const fifty = world({ history: [...Array(15).fill("feat: a"), ...Array(14).fill("Update a")] });
+  fifty.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await fifty.pass();
+  assert.equal(fifty.commits()[0].message.split("\n")[0], "Add docs/plan.md");
+  assert.equal(fifty.conn().conventional.prefix, false);
+});
+
+// --- Inline text and blobs ------------------------------------------------------------
+
+test("text goes inline, a binary file and text over 512 KiB go as blobs, and a blob already on the branch is never uploaded again", async () => {
+  const w = world();
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]), randomBytes(64)]);
+  const csv = "a,b\n".repeat(150 * 1024); // 600 KiB of text
+  w.publish("pics", "hb", { title: "Pics", files: { "index.md": "# Pics\n", "index.html": "<p>Pics</p>", "logo.png": png, "data.csv": csv }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const blobs = w.asked("POST", "/git/blobs");
+  assert.equal(blobs.length, 2);
+  for (const b of blobs) assert.equal(b.json.encoding, "base64");
+  assert.deepEqual(blobs.map((b) => gitSha(Buffer.from(b.json.content, "base64"))).sort(), [gitSha(png), gitSha(csv)].sort());
+  const entries = Object.fromEntries(w.asked("POST", "/git/trees")[0].json.tree.map((e) => [e.path, e]));
+  assert.deepEqual(entries["docs/pics/index.md"], { path: "docs/pics/index.md", mode: "100644", type: "blob", content: "# Pics\n" });
+  assert.deepEqual(entries["docs/pics/logo.png"], { path: "docs/pics/logo.png", mode: "100644", type: "blob", sha: gitSha(png) });
+  assert.deepEqual(entries["docs/pics/data.csv"], { path: "docs/pics/data.csv", mode: "100644", type: "blob", sha: gitSha(csv) });
+  assert.equal(w.asked("POST", "/git/trees")[0].json.base_tree, TREE0);
+
+  w.publish("copy", "hb", { title: "Copy", files: { "index.md": "# Copy\n", "index.html": "<p>Copy</p>", "logo.png": png }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.asked("POST", "/git/blobs").length, 2, "the logo was already on the branch");
+  const again = Object.fromEntries(w.asked("POST", "/git/trees")[1].json.tree.map((e) => [e.path, e]));
+  assert.deepEqual(again["docs/copy/logo.png"], { path: "docs/copy/logo.png", mode: "100644", type: "blob", sha: gitSha(png) });
+  assert.equal(Buffer.from(w.gh.state.blobs[`101:${gitSha(png)}`], "base64").equals(png), true);
+});
+
+test("an update keeps a file's executable bit as GitHub has it", async () => {
+  const w = world();
+  w.publish("run", "hb", { title: "Run", files: { "index.md": "# Run\n", "index.html": "<p>Run</p>", "go.sh": "echo 1\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  // Someone made it executable on GitHub, the same bytes.
+  const tree = w.gh.state.trees[`101:${w.head().tree}`].tree;
+  tree.find((e) => e.path === "docs/run/go.sh").mode = "100755";
+  w.publish("run", "hb", { files: { "index.md": "# Run\n", "index.html": "<p>Run</p>", "go.sh": "echo 2\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.clock += MIN;
+  await w.pass();
+  const entry = w.asked("POST", "/git/trees")[1].json.tree.find((e) => e.path === "docs/run/go.sh");
+  assert.equal(entry.mode, "100755");
+});
+
+// --- The per-commit cap -------------------------------------------------------------------
+
+test("four hundred changed paths go as two commits, over two loops of one pass", async () => {
+  const w = world();
+  for (let i = 0; i < 400; i++) w.publish(`n${String(i).padStart(3, "0")}`, "hb", { title: `Note ${i}`, ...md(`# Note ${i}\n`) });
+  const report = await w.pass();
+  assert.deepEqual(report, { outcome: "done", loops: 2 });
+  const commits = w.commits();
+  assert.equal(commits.length, 3);
+  assert.equal(commits[1].message.split("\n")[0], "Update 300 files in docs");
+  assert.equal(commits[0].message.split("\n")[0], "Update 100 files in docs");
+  assert.equal(w.asked("POST", "/git/trees")[0].json.tree.length, 300);
+  assert.equal(w.asked("POST", "/git/trees")[1].json.tree.length, 100);
+  assert.equal(w.items().length, 400);
+  assert.equal(Object.keys(w.files()).length, 401);
+  assert.equal(w.conn().dirty, undefined);
+});
+
+test("a document's files never straddle two commits: a group that doesn't fit waits whole for the next loop", async () => {
+  const w = world();
+  for (let i = 0; i < 299; i++) w.publish(`a${String(i).padStart(3, "0")}`, "hb", { title: `A ${i}`, ...md(`# A ${i}\n`) });
+  w.publish("zdir", "hb", { title: "Zed", files: { "index.md": "# Zed\n", "index.html": "<p>Zed</p>", "one.txt": "1\n", "two.txt": "2\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  const [first, second] = w.asked("POST", "/git/trees").map((r) => r.json.tree.map((e) => e.path));
+  assert.equal(first.length, 299);
+  assert.ok(!first.some((p) => p.startsWith("docs/zed/")), "nothing of the directory in the first commit");
+  assert.deepEqual(second.sort(), ["docs/zed/index.md", "docs/zed/one.txt", "docs/zed/two.txt"]);
+  assert.equal(w.items().length, 300);
+});
+
+test("a file in a version whose name won't work on every computer stays home, named by its repository path, and the rest goes", async () => {
+  const w = world();
+  w.publish("odd", "hb", { title: "Odd", files: { "index.md": "# Odd\n", "index.html": "<p>Odd</p>", "ok.txt": "fine\n", "a:b.txt": "colon\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/odd/index.md", "docs/odd/ok.txt"]);
+  assert.deepEqual(stateOf(w, "odd"), ["partial", "name", "docs/odd"]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "odd", state: "partial", reason: "name", path: "docs/odd" }]);
+});
+
+test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const d = w.doc("plan");
+  d.folderId = "ben-notes";
+  d.sync = { ...d.sync, root: "ben-notes" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Move docs/plan.md to ben/plan.md\n\n- ben/plan.md: moved from docs/plan.md by someone in Bikeshed");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "ben/plan.md"]);
+  assert.equal(w.item("plan").root, "ben-notes");
+  assert.equal(w.item("plan").path, "ben/plan.md");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "ben/plan.md"]);
+});
+
+// --- Versions stored before stored files ---------------------------------------------------
+
+test("a version stored under its own prefix is hashed by downloading it once, and served from the cache after", async () => {
+  const w = world();
+  w.publish("old", "hb", { title: "Old", ...html("<p>Old</p>\n"), legacy: true });
+  await w.pass();
+  assert.equal(w.files()["docs/old.html"], "<p>Old</p>\n");
+  assert.deepEqual(w.bucket.downloads, ["docs/old/v1/index.html"], "read once, for its SHA and its bytes");
+  assert.deepEqual(w.item("old").gitOf, { "docs/old/v1/index.html": gitSha("<p>Old</p>\n") });
+  w.bucket.downloads.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.bucket.downloads, [], "served from the cache");
+});
+
+// --- Leaving a tree, and disconnecting --------------------------------------------------
+
+test("a document moved out of the tree is removed from GitHub in a commit, and the document itself is not touched", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  const d = w.doc("plan");
+  delete d.sync;
+  d.folderId = "plain";
+  const before = JSON.stringify(w.doc("plan"));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Remove docs/plan.md\n\n- docs/plan.md: removed by someone in Bikeshed");
+  assert.equal(w.files()["docs/plan.md"], undefined);
+  assert.equal(w.item("plan"), undefined);
+  assert.equal(JSON.stringify(w.doc("plan")), before, "nothing outside a connected tree is written");
+});
+
+test("a document put in the Trash is removed, by the person who trashed it, and its status says nothing is synced", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  w.doc("plan").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Remove docs/plan.md\n\n- docs/plan.md: removed by Ana K");
+  const s = w.doc("plan").sync;
+  assert.deepEqual(s, IN("hb"), "the marker stays, with no status");
+});
+
+test("disconnecting deletes the mapping's item records and sends nothing; the files stay on GitHub and the names on the documents", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  const head = w.head().sha;
+  assert.equal((await w.op({ op: "disconnect", folderId: "hb" })).status, 200);
+  await w.drain();
+  assert.deepEqual(w.items(), []);
+  assert.equal(w.head().sha, head, "no commit");
+  assert.deepEqual(w.files(), FIVE);
+  assert.equal(w.doc("plan").fileName, "plan.md");
+  assert.equal(Object.hasOwn(w.doc("plan"), "sync"), false);
+  assert.equal(w.conn(), undefined, "the connection went with its last mapping");
+});
+
+// --- What the log says ----------------------------------------------------------------------
+
+test("a plan that could not settle says so in one error line and is sent all the same, and records naming no document here are counted", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  // A document whose version names a file Storage doesn't hold can't be read this pass: its record is left as it is.
+  w.publish("lost", "hb", { title: "Lost", ...md("# Lost\n") });
+  w.store.set(`${CONN}/items/lost`, { root: "hb", path: "docs/lost.md", paths: { "docs/lost.md": gitSha("# Lost\n") }, version: "v1", commit: BASE, at });
+  w.bucket.objects.delete(`docs/lost/blobs/${sha256("# Lost\n")}`);
+  const outbound = require("../lib/lib/github/outbound.js");
+  const real = outbound.planOutbound;
+  outbound.planOutbound = (...args) => ({ ...real(...args), unsettled: true });
+  const logged = { warn: [], error: [] };
+  const saved = { warn: console.warn, error: console.error };
+  console.warn = (...a) => logged.warn.push(a.join(" "));
+  console.error = (...a) => logged.error.push(a.join(" "));
+  try {
+    await w.pass();
+  } finally {
+    outbound.planOutbound = real;
+    Object.assign(console, saved);
+  }
+  assert.deepEqual(logged.error, [`[github] outbound unsettled: ${C}`]);
+  assert.ok(logged.warn.includes(`[github] outbound: 1 records name no document here, on ${C}`), logged.warn.join("\n"));
+  assert.ok(logged.warn.includes("[github] outbound: a version's file is missing from Storage, lost"), logged.warn.join("\n"));
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n", "sent all the same");
+  assert.equal(w.item("lost").version, "v1", "the record it can't read is left alone");
+  assert.equal(w.files()["docs/lost.md"], undefined, "and nothing of it is deleted or written");
+  for (const line of [...logged.warn, ...logged.error]) assert.ok(!/@|# Plan|ghs_/.test(line), line);
+});
+
+// --- Checks a pass ran seconds ago ---------------------------------------------------------
+
+test("a kick a pass's own writes or an edit made skips the repository check run under a minute ago; GitHub's own kick and Sync now never do", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const checks = () => w.gh.requests.filter((r) => r.method === "GET" && r.path === "/repositories/101").length;
+  const had = checks();
+  w.clock += 30_000;
+  await w.kick("doc", "plan", "version.published");
+  assert.equal(checks(), had, "a document's kick under a minute later");
+  await w.kick("folder", "hb", "folder.write");
+  assert.equal(checks(), had, "a folder's kick under a minute later");
+  await w.kick("webhook", "101", "push");
+  assert.equal(checks(), had + 1, "a push is GitHub's own news");
+  await w.kick("op", "101", "syncNow");
+  assert.equal(checks(), had + 2, "Sync now");
+  w.clock += 61_000;
+  await w.kick("doc", "plan", "version.published");
+  assert.equal(checks(), had + 3, "over a minute later");
+});
