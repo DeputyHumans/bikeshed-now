@@ -582,7 +582,7 @@ test("a branch that refuses the push while its head stays pauses the connection 
   assert.equal(conn.reason, "protected");
   assert.equal(conn.triedAt.toMillis(), w.clock);
   assert.equal(conn.pending, undefined, "the refused commit is forgotten");
-  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "protected" }), "the root says so");
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "protected", visibility: "private" }), "the root says so");
   assert.equal(w.item("plan").version, "v1", "nothing agreed");
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"], "the status waits too");
   const patches = () => w.asked("PATCH", "/git/refs/").length;
@@ -948,7 +948,7 @@ for (const route of ["/git/blobs", "/git/trees", "/git/commits"]) {
     assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
     assert.equal(w.head().sha, BASE);
     assert.equal(w.items().length, 0);
-    assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "write-refused" }));
+    assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "write-refused", visibility: "private" }));
     assert.ok(lines.warn.includes(`[github] outbound refused: ${C} write-refused`), lines.warn.join("\n"));
   });
 }
@@ -1033,7 +1033,7 @@ test("a tree GitHub truncates pauses the connection tree-too-large, retried hour
   assert.equal(w.conn().reason, "tree-too-large");
   assert.ok(lines.warn.includes(`[github] outbound paused: ${C} tree-too-large`), lines.warn.join("\n"));
   assert.equal(w.asked("POST", "/git/").length, 0, "nothing sent from a tree seen in part");
-  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "tree-too-large" }));
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "tree-too-large", visibility: "private" }));
   const resume = await w.op({ op: "resume", folderId: "hb" });
   assert.equal(resume.body.error, "The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files, then choose Sync now.");
   const reads = () => w.asked("GET", "/git/trees/").length;
@@ -2207,4 +2207,172 @@ test("a document whose paths weigh over 768 KiB is refused paths-too-long: nothi
   assert.deepEqual({ path, paths, version, commit }, { path: was.path, paths: was.paths, version: was.version, commit: was.commit }, "its old record stays");
   assert.ok(Object.keys(w.files()).every((p) => !p.includes("aaaaa")), "nothing of it was written");
   assert.equal(w.doc("plan").sync.state, "synced");
+});
+
+// --- What the records say for the screens (stage 3c) -----------------------------------------
+
+test("publishing a second version after the first synced makes the next pass write sync.version, with the state unchanged", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  assert.equal(w.doc("plan").sync.version, "v1");
+  w.publish("plan", "hb", md("# Plan, again\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  assert.equal(w.doc("plan").sync.version, "v2");
+});
+
+test("a partial too-large document names the file in sync.detail, and one refused name-clash writes no detail", async () => {
+  const w = world();
+  w.publish("film", "hb", { title: "Film", files: { "index.md": "# Film\n", "index.html": "<p>Film</p>", "video.mp4": "x" }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: { "video.mp4": 150 * 1024 * 1024 } });
+  w.publish("one", "hb", { title: "One", ...md("# One\n") });
+  w.publish("two", "hb", { title: "Two", ...md("# Two\n") });
+  w.doc("one").fileName = "same.md";
+  w.doc("two").fileName = "same.md";
+  await w.pass();
+  assert.deepEqual(w.doc("film").sync.detail, ["docs/film/video.mp4"]);
+  const clashed = ["one", "two"].filter((d) => w.doc(d).sync.reason === "name-clash");
+  assert.equal(clashed.length, 1, "one of the two lost the name");
+  assert.equal(Object.hasOwn(w.doc(clashed[0]).sync, "detail"), false, "the detail of a name-clash is another document's id, and is never written");
+  assert.equal(Object.hasOwn(w.doc("film").sync, "reason"), true);
+});
+
+test("a detail holds at most five entries of at most 300 characters, and is cleared with the status", async () => {
+  const w = world();
+  const long = "é".repeat(400);
+  const files = { "index.md": "# Odd\n", "index.html": "<p>Odd</p>" };
+  const sizes = {};
+  for (let i = 0; i < 7; i++) {
+    files[`big${i}.bin`] = "x";
+    sizes[`big${i}.bin`] = 150 * 1024 * 1024;
+  }
+  w.publish("odd", "hb", { title: "Odd", files, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes });
+  w.publish("long", "hb", { title: long.slice(0, 10), files: { "index.md": "# L\n", "index.html": "<p>L</p>", [`${long}.bin`]: "x" }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: { [`${long}.bin`]: 150 * 1024 * 1024 } });
+  await w.pass();
+  assert.equal(w.doc("odd").sync.detail.length, 5);
+  assert.ok(w.doc("long").sync.detail.every((d) => [...d].length <= 300));
+  assert.equal([...w.doc("long").sync.detail[0]].length, 300);
+  w.doc("odd").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("odd").sync, IN("hb"), "state, reason, path, detail, version and at all went");
+});
+
+test("M-7: a document in a subfolder that went to the Trash loses its status, and one that has gone to another connection is left alone", async () => {
+  const w = world();
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  assert.equal(w.doc("setup").sync.state, "synced");
+  assert.equal(w.files()["docs/Guides/setup.md"], "# Setup\n");
+  w.store.get("folders/guides").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/setup.md"], undefined, "the file is gone from the repository");
+  assert.deepEqual(w.doc("setup").sync, IN("hb"), "and so is its status, the marker staying");
+  assert.equal(w.doc("plan").sync.state, "synced");
+
+  // The same, for a document whose marker is another connection's by the time the pass clears: it is not touched.
+  const x = world();
+  x.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  await x.pass();
+  x.store.get("folders/guides").trashed = { at, by: "u-ana", batch: "b1" };
+  const elsewhere = { root: "other", conn: "other-conn", state: "synced", path: "kept", version: "v1", at };
+  x.doc("setup").sync = elsewhere;
+  x.clock += MIN;
+  await x.pass();
+  assert.deepEqual(x.doc("setup").sync, elsewhere);
+});
+
+/** Sixty documents beneath a folder whose name GitHub can't use, so each is refused. */
+function refusedSixty(w) {
+  w.store.set("folders/q1", folder("q1", "Q1: plans", "hb", ["hb"], "ana", { sync: IN("hb") }));
+  for (let i = 0; i < 60; i++) w.publish(`d${String(i).padStart(2, "0")}`, "q1", { title: `D${i}`, ...md(`# D${i}\n`) });
+}
+
+test("Review Focus 5: sixty refused documents in one subfolder roll up to 60 on the mapping and its root, whose attention list holds 50", async () => {
+  const w = world();
+  refusedSixty(w);
+  await w.pass();
+  assert.equal(w.mapping("hb").attention.length, 50);
+  assert.deepEqual(w.mapping("hb").rollup, { count: 60, folders: { q1: 60 } });
+  assert.deepEqual(w.store.get("folders/hb").sync.attention, { count: 60, folders: { q1: 60 } });
+  assert.equal(w.store.get("folders/hb").sync.visibility, "private", "the repository's visibility follows its connection");
+});
+
+test("nested folders count up the chain to, and not including, the root; a document in the root counts only in the total", async () => {
+  const w = world();
+  w.store.set("folders/a", folder("a", "A: x", "hb", ["hb"], "ana", { sync: IN("hb") }));
+  w.store.set("folders/b", folder("b", "b", "a", ["hb", "a"], "ana", { sync: IN("hb") }));
+  w.publish("one", "a", { title: "One", ...md("# One\n") });
+  w.publish("two", "b", { title: "Two", ...md("# Two\n") });
+  w.publish("three", "b", { title: "Three", ...md("# Three\n") });
+  w.publish("fine", "hb", { title: "Fine", ...md("# Fine\n") });
+  await w.pass();
+  assert.deepEqual(w.mapping("hb").rollup, { count: 3, folders: { a: 3, b: 2 } });
+});
+
+test("a rollup keeps 500 folders, the highest counts first and then by id", () => {
+  const { rollupOf } = require("../lib/lib/github/outbound.js");
+  const items = {};
+  const parents = new Map();
+  for (let i = 0; i < 600; i++) {
+    const f = `f${String(i).padStart(3, "0")}`;
+    parents.set(f, "root");
+    items[`d${i}`] = { root: "root", folder: f, state: "refused", reason: "credential", path: `p${i}`, paths: {}, version: null };
+  }
+  // Ten more in the last folder, so it must come first.
+  for (let i = 0; i < 10; i++) items[`x${i}`] = { root: "root", folder: "f599", state: "held", reason: "changed-on-github", path: `x${i}`, paths: {}, version: null };
+  items.ok = { root: "root", folder: "f000", state: "synced", path: "ok", paths: {}, version: "v1" };
+  const r = rollupOf(items, parents).get("root");
+  assert.equal(r.count, 610, "the total counts every document, kept folders or not");
+  const keys = Object.keys(r.folders);
+  assert.equal(keys.length, 500);
+  assert.deepEqual(keys.slice(0, 2), ["f599", "f000"]);
+  assert.equal(r.folders.f599, 11);
+  assert.equal(r.folders.f498, 1);
+  assert.equal(r.folders.f499, undefined, "ties are cut by id");
+});
+
+test("once everything is fixed, the rollup and the root's attention are absent", async () => {
+  const w = world();
+  refusedSixty(w);
+  await w.pass();
+  assert.ok(w.store.get("folders/hb").sync.attention);
+  w.store.get("folders/q1").name = "Q1";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(Object.hasOwn(w.mapping("hb"), "rollup"), false);
+  assert.equal(Object.hasOwn(w.mapping("hb"), "attention"), false);
+  assert.equal(Object.hasOwn(w.store.get("folders/hb").sync, "attention"), false);
+});
+
+test("a rollup that shrinks drops the folders it no longer names, and a root whose rollup is unchanged is not written again", async () => {
+  const w = world();
+  w.store.set("folders/a", folder("a", "A: x", "hb", ["hb"], "ana", { sync: IN("hb") }));
+  w.store.set("folders/z", folder("z", "Z: x", "hb", ["hb"], "ana", { sync: IN("hb") }));
+  w.publish("one", "a", { title: "One", ...md("# One\n") });
+  w.publish("two", "z", { title: "Two", ...md("# Two\n") });
+  await w.pass();
+  assert.deepEqual(w.store.get("folders/hb").sync.attention, { count: 2, folders: { a: 1, z: 1 } });
+  w.store.get("folders/z").name = "Z";
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.store.get("folders/hb").sync.attention, { count: 1, folders: { a: 1 } }, "z is not left behind by the merge");
+  const { countOps } = require("./opcount.js");
+  const ops = countOps(w.db);
+  w.clock += MIN;
+  await w.run(() => reconcile().runPass(ops.db, C, { bucket: w.bucket, now: () => w.clock, sleep: async () => {} }));
+  assert.equal(ops.writtenPaths().includes("folders/hb"), false, ops.log().join("\n"));
+  assert.equal(ops.writtenPaths().includes(`${CONN}/mappings/hb`), false, ops.log().join("\n"));
+});
+
+test("a root's visibility follows its connection", async () => {
+  const w = world();
+  await w.pass();
+  assert.equal(w.store.get("folders/hb").sync.visibility, "private");
+  w.store.get(CONN).visibility = "internal";
+  await w.run(() => reconcile().settleMapping(w.db, C, "hb"));
+  assert.equal(w.store.get("folders/hb").sync.visibility, "internal");
 });

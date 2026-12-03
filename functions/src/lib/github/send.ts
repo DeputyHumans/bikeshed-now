@@ -80,7 +80,7 @@ import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease"
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
-import { commitGroups, planOutbound, type Attention, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite } from "./outbound";
+import { commitGroups, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { folderNameRefusals, listTree, type ListedDoc } from "./tree";
 
 /** The most paths one commit changes. */
@@ -273,6 +273,8 @@ interface Gathered {
   gone: Set<string>;
   /** Each connected mapping's path, by its root. */
   roots: Map<string, string>;
+  /** Each folder beneath a connected root, by its parent, for the rollup. */
+  parents: Map<string, string>;
 }
 
 /** The pass lost its lease: it stops, and moves nothing. */
@@ -532,6 +534,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   }
 
   const listed = new Map<string, DocumentData>();
+  const parents = new Map<string, string>();
+  for (const { listing } of listings) for (const f of listing.folders) if (f.parentId !== null) parents.set(f.id, f.parentId);
   /** Documents accounted for in a connected tree: live, or kept as they are because they can't be read now. */
   const seen = new Set<string>();
   const candidates: Candidate[] = [];
@@ -612,7 +616,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     gone.add(docId);
     items.push({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null });
   }
-  return { items, records, live: gathered, listed, gone, roots };
+  return { items, records, live: gathered, listed, gone, roots, parents };
 }
 
 /** Where a live document's current version's files go (lib/github/layout.ts). */
@@ -715,6 +719,7 @@ async function laidOut(
   const item: PlanItem = {
     docId: c.doc.id,
     root: c.root,
+    folder: c.doc.folderId,
     state: "live",
     layout: { paths: planFiles },
     path,
@@ -1048,15 +1053,42 @@ async function writeRecords(
   return { ours: true, cleared };
 }
 
+/** The reasons whose detail names something a person can act on; a name-clash's is another document's id, which is never written. */
+const DETAILED: readonly string[] = ["changed-on-github", "taken-on-github", "credential", "too-large", "name", "folder-name", "paths-too-long"];
+/** How many entries a status's detail holds, and how long each is. */
+const DETAIL_ENTRIES = 5;
+const DETAIL_LENGTH = 300;
+
+/** What a planned item's status says in `detail`: its paths or names, cut to what a banner can show; none for a reason that names no file. */
+function detailOf(planned: PlannedItem): string[] {
+  if (planned.reason === undefined || !DETAILED.includes(planned.reason) || !planned.detail) return [];
+  return planned.detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
+}
+
+/** Deep equality of plain JSON, whatever order a map's keys come back in. */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && sameJson(x[k], y[k]));
+}
+
+/** Every field of a document's status. */
+const STATUS_FIELDS = ["state", "reason", "path", "detail", "version", "at"];
+
 /**
  * Each document's status, written where it changed, in transactions that
- * each check the lease. Only a document found in a connected tree that
- * still carries this connection's marker is written: one that left the
- * tree, or went to another connection's, is not touched (O3). A document
- * gone from the tree with nothing left on GitHub loses its status and keeps
- * its marker. Never moves `updatedAt`. A document whose record, as the tree's
- * listing read it moments ago, needs nothing is not read again: should it
- * have changed since, the next pass sees it.
+ * each check the lease. Only a document found in a connected tree or one
+ * that was and is gone from it, that still carries this connection's marker,
+ * is written: one that went to another connection's is not touched (O3). A
+ * document gone from the tree with nothing left on GitHub loses its status
+ * and keeps its marker; one the walk did not list at all, a subfolder's
+ * trashed with it for instance, is read by id under the lease to the same
+ * end (M-7), and never gets a status. Never moves `updatedAt`. A document
+ * whose record, as the tree's listing read it moments ago, needs nothing is
+ * not read again: should it have changed since, the next pass sees it.
  */
 async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): Promise<boolean> {
   const { p } = s;
@@ -1068,10 +1100,14 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
     if (!data || !marker || marker.conn !== p.connId) return null;
     const planned = plan.items[id];
     const had = (data.sync ?? {}) as Record<string, unknown>;
-    if (g.gone.has(id) && planned.state === "synced") return ["state", "reason", "path", "at"].some((k) => k in had) ? "clear" : null;
-    return had.state === planned.state && had.reason === planned.reason && had.path === planned.path ? null : "set";
+    const clears = STATUS_FIELDS.some((k) => k in had) ? "clear" : null;
+    // Not in the tree any more, as far as the walk could say: whatever it planned, nothing of it is on GitHub to speak of.
+    if (!g.listed.has(id)) return clears;
+    if (g.gone.has(id) && planned.state === "synced") return clears;
+    const detail = detailOf(planned);
+    return had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
   };
-  const targets = ids.filter((d) => plan.items[d] && g.listed.has(d) && needs(d, g.listed.get(d)) !== null).sort(byString);
+  const targets = ids.filter((d) => plan.items[d] && (g.listed.has(d) ? needs(d, g.listed.get(d)) !== null : g.gone.has(d))).sort(byString);
   for (let i = 0; i < targets.length; i += STATUS_CHUNK) {
     const chunk = targets.slice(i, i + STATUS_CHUNK);
     const kept = await p.db.runTransaction(async (tx) => {
@@ -1081,10 +1117,15 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
       for (const id of chunk) snaps.push(await tx.get(docRef(p.db, asDocId(id))));
       chunk.forEach((id, j) => {
         const need = needs(id, snaps[j].data());
-        if (need === "clear") tx.set(snaps[j].ref, { sync: { state: DELETE, reason: DELETE, path: DELETE, at: DELETE } }, { merge: true });
+        if (need === "clear") tx.set(snaps[j].ref, { sync: Object.fromEntries(STATUS_FIELDS.map((k) => [k, DELETE])) }, { merge: true });
         else if (need === "set") {
           const planned = plan.items[id];
-          tx.set(snaps[j].ref, { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, at: now } }, { merge: true });
+          const detail = detailOf(planned);
+          tx.set(
+            snaps[j].ref,
+            { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, detail: detail.length > 0 ? detail : DELETE, version: planned.version ?? DELETE, at: now } },
+            { merge: true },
+          );
         }
       });
       return true;
@@ -1094,15 +1135,18 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
   return true;
 }
 
-/** Each mapping this loop sent for, its attention list, at most 50 items that aren't synced, written where it changed: one paused while gathering keeps its own. */
-async function writeAttention(s: Send, attention: Attention[], roots: Iterable<string>): Promise<void> {
+/** Each mapping this loop sent for, its attention list, at most 50 items that aren't synced, and the exact rollup beside it, written where they changed: one paused while gathering keeps its own. */
+async function writeAttention(s: Send, attention: Attention[], rollups: ReadonlyMap<string, Rollup>, roots: Iterable<string>): Promise<void> {
   for (const root of roots) {
     const list = attention.filter((a) => a.root === root).map(({ docId, state, reason, path }) => ({ docId, state, reason, path }));
+    const rollup = rollups.get(root);
     await s.hooks.settleMapping(root, (m, conn) => {
       if (!ours(s.p, conn.lease)) return null;
       const had = Array.isArray(m.attention) ? m.attention : [];
-      if (JSON.stringify(had) === JSON.stringify(list)) return null;
-      return { attention: list.length > 0 ? list : DELETE };
+      const patch: Record<string, unknown> = {};
+      if (!sameJson(had, list)) patch.attention = list.length > 0 ? list : DELETE;
+      if (!sameJson(m.rollup, rollup)) patch.rollup = rollup ?? DELETE;
+      return Object.keys(patch).length > 0 ? patch : null;
     });
   }
 }
@@ -1124,7 +1168,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
-  await writeAttention(s, plan.attention, g.roots.keys());
+  await writeAttention(s, plan.attention, rollupOf(plan.items, g.parents), g.roots.keys());
   return true;
 }
 
@@ -1482,7 +1526,7 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
       // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
       // and a pause sending made has nothing left waiting behind it.
       if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
-      await writeAttention(s, [], g.roots.keys());
+      await writeAttention(s, [], new Map(), g.roots.keys());
       return "done";
     }
     return await execute(s, g, reader);

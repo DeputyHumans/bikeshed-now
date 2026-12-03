@@ -242,6 +242,14 @@ test("a write that changes only updatedAt, or a status field, on a marked folder
   quiet(w);
 });
 
+test("a root whose attention, visibility or rollup changes, and nothing else, makes no kick", async () => {
+  const w = world();
+  const root = { ...C1, isRoot: true, state: "connected", repo: "ana/notes", branch: "main", path: "docs" };
+  await w.folderWrite("f1", { name: "One", sync: root }, { name: "One", sync: { ...root, visibility: "private", attention: { count: 2, folders: { a: 2 } } } });
+  await w.folderWrite("f1", { name: "One", sync: { ...root, attention: { count: 2, folders: { a: 2 } } } }, { name: "One", sync: root });
+  quiet(w);
+});
+
 test("a marked folder that changes owner kicks, so a pass checks who owns it now, with no read", async () => {
   const w = world();
   const root = { ...C1, isRoot: true };

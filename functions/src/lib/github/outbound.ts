@@ -53,6 +53,8 @@ export interface PlanItem {
   docId: string;
   /** The mapping's root folder the item is in, for its attention list. */
   root: string;
+  /** The folder holding the document, for its mapping's rollup; a gone item's is unknown. */
+  folder?: string;
   /** `gone` when it is no longer in a synced tree: trashed, deleted, or moved out. */
   state: "live" | "gone";
   /** A live item's files, by repository path, without any it leaves out. */
@@ -94,6 +96,7 @@ export interface PlanWrite {
 /** How an item stands once its writes land, and what its record becomes: no paths and no version is no record. */
 export interface PlannedItem {
   root: string;
+  folder?: string;
   state: ItemState;
   reason?: Reason;
   /** What the reason names: the files changed, taken or left out, the other document, or the refusal's own detail. */
@@ -136,6 +139,43 @@ export interface PlanOptions {
 
 /** How many items a mapping's attention list holds. */
 export const ATTENTION_CAP = 50;
+
+/** How many folders a mapping's rollup names. */
+export const ROLLUP_FOLDERS_CAP = 500;
+
+const folderOf = (item: PlanItem): { folder?: string } => (item.folder !== undefined ? { folder: item.folder } : {});
+
+/** How many documents need attention: in all, and in each folder beneath the root, its subfolders' counted in it. */
+export interface Rollup {
+  count: number;
+  folders: Record<string, number>;
+}
+
+/**
+ * Each root's rollup, from every planned item that isn't synced, never the capped attention list. A folder's count covers its
+ * subtree, so an item adds one to its folder and to each ancestor up to, but not including, the root; `parents` names each
+ * folder's parent. `folders` keeps the `ROLLUP_FOLDERS_CAP` highest counts, then the lowest ids. A root with nothing to say has no entry.
+ */
+export function rollupOf(items: Record<string, PlannedItem>, parents: ReadonlyMap<string, string>): Map<string, Rollup> {
+  const counts = new Map<string, { count: number; folders: Map<string, number> }>();
+  for (const it of Object.values(items)) {
+    if (it.state === "synced") continue;
+    let at = counts.get(it.root);
+    if (!at) counts.set(it.root, (at = { count: 0, folders: new Map() }));
+    at.count += 1;
+    const seen = new Set<string>();
+    for (let f = it.folder; f !== undefined && f !== it.root && !seen.has(f); f = parents.get(f)) {
+      seen.add(f);
+      at.folders.set(f, (at.folders.get(f) ?? 0) + 1);
+    }
+  }
+  const out = new Map<string, Rollup>();
+  for (const [root, at] of counts) {
+    const kept = [...at.folders].sort((a, b) => b[1] - a[1] || byString(a[0], b[0])).slice(0, ROLLUP_FOLDERS_CAP);
+    out.set(root, { count: at.count, folders: Object.fromEntries(kept) });
+  }
+  return out;
+}
 
 type Paths = Map<string, string>;
 
@@ -441,14 +481,14 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     if (stands) {
       const detail = stands.detail.length > 0 ? { detail: stands.detail } : {};
       const path = recordedPath(e, item.path) ?? going;
-      items[docId] = { root: item.root, path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null };
+      items[docId] = { root: item.root, ...folderOf(item), path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null };
     } else if (item.state === "gone") {
       items[docId] = { root: item.root, path: going, state: "synced", paths: {}, version: null };
     } else if (item.partial) {
       const detail = [...item.partial.files].sort(byString);
-      items[docId] = { root: item.root, path: going, state: "partial", reason: item.partial.reason, detail, paths: objectOf(e.target), version: item.version ?? null };
+      items[docId] = { root: item.root, ...folderOf(item), path: going, state: "partial", reason: item.partial.reason, detail, paths: objectOf(e.target), version: item.version ?? null };
     } else {
-      items[docId] = { root: item.root, path: going, state: "synced", paths: objectOf(e.target), version: item.version ?? null };
+      items[docId] = { root: item.root, ...folderOf(item), path: going, state: "synced", paths: objectOf(e.target), version: item.version ?? null };
     }
   }
 

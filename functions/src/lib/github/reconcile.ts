@@ -49,7 +49,7 @@ import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
-import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, SEND_PAUSES, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
+import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -108,6 +108,19 @@ function rootStatus(folderId: string, folder: DocumentData | undefined, connId: 
   for (const [k, v] of Object.entries(want)) if (had[k] !== v) patch[k] = v;
   if (reason !== undefined && had.reason !== reason) patch.reason = reason;
   if (reason === undefined && had.reason !== undefined) patch.reason = DELETE;
+  // Written beside the state for the screens: who can read the repository, and how many documents of the tree need attention.
+  if (typeof conn.visibility === "string" && !sameJson(had.visibility, conn.visibility)) patch.visibility = conn.visibility;
+  if (typeof conn.visibility !== "string" && had.visibility !== undefined) patch.visibility = DELETE;
+  const rollup = mapping.rollup as { count?: unknown; folders?: unknown } | undefined;
+  if (typeof rollup?.count === "number" && rollup.count > 0) {
+    const folders = (rollup.folders && typeof rollup.folders === "object" ? rollup.folders : {}) as Record<string, number>;
+    const want = { count: rollup.count, folders };
+    if (!sameJson(had.attention, want)) {
+      // A merge keeps whatever it isn't told of, so a folder no longer named is deleted by name.
+      const old = (had.attention as { folders?: Record<string, unknown> } | undefined)?.folders ?? {};
+      patch.attention = { count: want.count, folders: { ...Object.fromEntries(Object.keys(old).filter((k) => !(k in folders)).map((k) => [k, DELETE])), ...folders } };
+    }
+  } else if (had.attention !== undefined) patch.attention = DELETE;
   return Object.keys(patch).length > 0 ? { sync: patch } : null;
 }
 

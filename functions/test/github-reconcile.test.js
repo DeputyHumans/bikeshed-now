@@ -52,7 +52,7 @@ const folder = (id, name, extra = {}, who = "ana") => ({
 const under = (parent, ancestors) => ({ parentId: parent, ancestors, depth: ancestors.length });
 const doc = (id, folderId, who = "ana") => ({ docId: id, title: id, folderId, ...owned(who), visibility: "private", currentVersion: "v1", createdAt: at, updatedAt: at });
 const PUBLIC = (id) => ({ folderId: id, visibility: "public", expiresAt: null });
-const ROOT = (root, path, state = "marking", conn = C, extra = {}) => ({ root, conn, isRoot: true, state, repo: "ana-gh/notes", branch: "main", path, ...extra });
+const ROOT = (root, path, state = "marking", conn = C, extra = {}) => ({ root, conn, isRoot: true, state, repo: "ana-gh/notes", branch: "main", path, visibility: "private", ...extra });
 const IN = (root, conn = C) => ({ root, conn });
 
 /** Each mapping a world may hold: its owner, its path and the tree beneath it, unmarked but for its root. */
@@ -593,9 +593,10 @@ test("the repository turning public pauses only the mappings whose folder is not
   assert.equal(w.mapping("handbook").state, "paused");
   assert.equal(w.mapping("handbook").reason, "visibility");
   assert.equal(w.mark("folders/handbook").reason, "visibility");
+  assert.equal(w.mark("folders/handbook").visibility, "public", "the root shows what the repository became");
   unmarkedBeneath(w, "handbook");
   finished(w, "site");
-  markedTree(w, "site");
+  markedTree(w, "site", "connected", { visibility: "public" });
   // The folder made public, they are compatible again.
   w.store.get("folders/handbook").reach = [PUBLIC("handbook")];
   await w.pass();
