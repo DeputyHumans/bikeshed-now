@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: Apache-2.0
+// The manage view lists where each folder syncs, its state in words and what needs attention, and makes only the changes it is asked to (SPEC §27).
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { auth } = vi.hoisted(() => ({
+  auth: { currentUser: { getIdToken: async () => "id-token-u1" } as null | { getIdToken: () => Promise<string> } },
+}));
+vi.mock("../firebase", () => ({ auth, db: {}, rtdb: null }));
+vi.mock("../github", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../github")>()),
+  goToGitHub: vi.fn(),
+}));
+
+import { goToGitHub } from "../github";
+import type { FolderMeta } from "../types";
+import { GitHubDialog } from "./GitHubDialog";
+import { pausedWords } from "../workspace/sync";
+
+const ME = "me@example.com";
+const folder = (over: Partial<FolderMeta>): FolderMeta =>
+  ({ parentId: null, ancestors: [], depth: 0, ownerEmail: ME, members: [ME], viewers: [], editors: [], editorMembers: [ME], ...over }) as FolderMeta;
+
+const HANDBOOK = folder({ folderId: "handbook", name: "Handbook", slug: "handbook", members: [ME, "dana@example.com"] });
+const POLICIES = folder({ folderId: "policies", name: "Policies", slug: "policies" });
+const THEIRS = folder({ folderId: "theirs", name: "Theirs", ownerEmail: "dana@example.com", members: ["dana@example.com", ME] });
+const INSIDE = folder({ folderId: "inside", name: "Inside a synced one", sync: { root: "elsewhere", conn: "c9" } });
+const BUILT_IN = folder({ folderId: "built", name: "Built in" });
+const FOLDERS = [HANDBOOK, POLICIES, THEIRS, INSIDE, BUILT_IN];
+
+/** The root of a connection, as the reconciler leaves its marker. */
+const root = (f: FolderMeta, state = "connected", reason?: string): FolderMeta => ({
+  ...f,
+  sync: { root: f.folderId, conn: "c1", isRoot: true, state: state as "connected", repo: "acme/handbook", branch: "main", path: `docs/${f.slug}`, ...(reason ? { reason } : {}) },
+});
+
+let posted: Array<Record<string, unknown>> = [];
+let replies: Record<string, () => Response | Promise<Response>> = {};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+beforeEach(() => {
+  posted = [];
+  auth.currentUser = { getIdToken: async () => "id-token-u1" };
+  replies = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      posted.push(body);
+      const reply = replies[String(body.op)];
+      return reply ? reply() : json({ state: "connected" });
+    }),
+  );
+  vi.mocked(goToGitHub).mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+interface Mounted {
+  onClose: ReturnType<typeof vi.fn>;
+  rerender: (folders: FolderMeta[], origin?: FolderMeta) => void;
+}
+
+function mount(start: { kind: "open" }, origin: FolderMeta = HANDBOOK, folders: FolderMeta[] = FOLDERS): Mounted {
+  const onShare = vi.fn();
+  const onClose = vi.fn();
+  const ui = (o: FolderMeta, fs: FolderMeta[]) => (
+    <GitHubDialog folder={o} folders={fs} me={ME} builtIn={new Set(["built"])} start={start} onShare={onShare} onClose={onClose} />
+  );
+  const view = render(ui(origin, folders));
+  return { onClose, rerender: (fs, o = origin) => view.rerender(ui(o, fs)) };
+}
+
+/** A button on one folder's row of the manage view. */
+const rowButton = (folderName: string, name: string) => {
+  const row = screen.getByText(new RegExp(`⇄ ${folderName}$`)).closest("li") as HTMLElement;
+  return within(row).getByRole("button", { name }) as HTMLButtonElement;
+};
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const ops = () => posted.map((p) => p.op);
+
+describe("managing a connection", () => {
+  const ORIGIN = root(HANDBOOK);
+  const STATUS = {
+    repoFullName: "acme/handbook",
+    branch: "main",
+    path: "docs/handbook",
+    state: "connected",
+    owner: true,
+    mappings: [
+      { folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "connected" },
+      { folderId: "policies", name: "Policies", path: "docs/policies", state: "paused", reason: "by-owner" },
+    ],
+  };
+
+  async function manage(status: unknown = STATUS, origin: FolderMeta = ORIGIN) {
+    replies.status = () => json(status);
+    // Policies is a root of the same connection, as its marker says while its mapping lasts.
+    const view = mount({ kind: "open" }, origin, [origin, root(POLICIES, "paused", "by-owner")]);
+    await screen.findByText(/^acme\/handbook · .+ ⇄ Handbook$/);
+    return view;
+  }
+
+  it("lists each of the person's folders on the connection, with its state in words", async () => {
+    await manage();
+    expect(screen.getByRole("dialog", { name: "“Handbook” on GitHub" })).toBeTruthy();
+    expect(posted).toEqual([{ op: "status", folderId: "handbook" }]);
+    expect(screen.getByText("acme/handbook · main · docs/policies ⇄ Policies")).toBeTruthy();
+    expect(screen.getByText("Connected")).toBeTruthy();
+    expect(screen.getByText("Paused. Resume it to carry on.")).toBeTruthy();
+    // A pause of the person's own is undone by Resume, and only by it.
+    expect(rowButton("Policies", "Resume")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Sync now" })).toHaveLength(1);
+  });
+
+  it("pauses, resumes and syncs now, each with its own op on its own folder", async () => {
+    await manage();
+    expect(rowButton("Handbook", "Pause").getAttribute("aria-describedby")).toBeTruthy();
+    fireEvent.click(rowButton("Handbook", "Pause"));
+    await waitFor(() => expect(ops()).toEqual(["status", "pause", "status"]));
+    fireEvent.click(rowButton("Policies", "Resume"));
+    await waitFor(() => expect(ops()).toContain("resume"));
+    await waitFor(() => expect(rowButton("Handbook", "Sync now").disabled).toBe(false));
+    fireEvent.click(rowButton("Handbook", "Sync now"));
+    await waitFor(() => expect(ops()).toContain("syncNow"));
+    expect(posted.filter((p) => p.op !== "status")).toEqual([
+      { op: "pause", folderId: "handbook" },
+      { op: "resume", folderId: "policies" },
+      { op: "syncNow", folderId: "handbook" },
+    ]);
+  });
+
+  it("asks before removing, saying nothing is deleted on either side", async () => {
+    await manage();
+    fireEvent.click(rowButton("Policies", "Remove…"));
+    expect(ops()).toEqual(["status"]);
+    const ask = screen.getByRole("group", { name: "Stop syncing Policies?" });
+    expect(ask.textContent).toContain("Nothing is deleted on either side");
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep syncing" }));
+    expect(screen.queryByRole("group", { name: "Stop syncing Policies?" })).toBeNull();
+    fireEvent.click(rowButton("Policies", "Remove…"));
+    fireEvent.click(within(screen.getByRole("group", { name: "Stop syncing Policies?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(ops()).toContain("remove"));
+    expect(posted.find((p) => p.op === "remove")).toEqual({ op: "remove", folderId: "policies" });
+  });
+
+  it("asks before disconnecting, saying nothing is deleted on either side", async () => {
+    await manage();
+    fireEvent.click(button("Disconnect…"));
+    const ask = screen.getByRole("group", { name: "Disconnect from acme/handbook?" });
+    expect(ask.textContent).toContain("Nothing is deleted on either side");
+    expect(ops()).toEqual(["status"]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(ops()).toContain("disconnect"));
+    expect(posted.find((p) => p.op === "disconnect")).toEqual({ op: "disconnect", folderId: "handbook" });
+  });
+
+  it("offers Sync now beside a pause the system made, after saying what to fix, and no Resume, which would only refuse", async () => {
+    await manage(
+      { ...STATUS, state: "paused", reason: "archived", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "archived" }] },
+      root(HANDBOOK, "paused", "archived"),
+    );
+    const words = screen.getByText("Paused. acme/handbook is archived on GitHub. Unarchive it, then choose Sync now.");
+    const row = words.closest("li") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Pause" })).toBeNull();
+    fireEvent.click(rowButton("Handbook", "Sync now"));
+    await waitFor(() => expect(ops()).toEqual(["status", "syncNow", "status"]));
+    expect(posted[1]).toEqual({ op: "syncNow", folderId: "handbook" });
+  });
+
+  it("renders every pause line from sync.ts, for each reason the system gives", async () => {
+    for (const reason of ["by-owner", "flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "visibility", "trashed", "owner", "unknown"]) {
+      cleanup();
+      await manage(
+        { ...STATUS, state: "paused", reason, mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason }] },
+        root(HANDBOOK, "paused", reason),
+      );
+      expect(screen.getByText(pausedWords(reason, "acme/handbook", "Handbook", true, "main")), reason).toBeTruthy();
+    }
+  });
+
+  it("says a 409's reason in the app's words, naming the row that was acted on, not the folder the dialog opened on", async () => {
+    await manage(
+      {
+        ...STATUS,
+        mappings: [
+          { folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "connected" },
+          { folderId: "policies", name: "Policies", path: "docs/policies", state: "paused", reason: "by-owner" },
+        ],
+      },
+      root(HANDBOOK, "connected"),
+    );
+    replies.resume = () => json({ error: "Something neutral.", reason: "trashed" }, 409);
+    fireEvent.click(rowButton("Policies", "Resume"));
+    const text = (await screen.findByRole("alert")).textContent;
+    expect(text).toBe(pausedWords("trashed", "acme/handbook", "Policies", true, "main"));
+    expect(text).toContain("Policies is in the Trash");
+    expect(text).not.toContain("Handbook");
+  });
+
+  it("says what to fix, then Sync now, for every pause the system makes, and Resume only for the person's own", () => {
+    for (const reason of ["flag-off", "app-removed", "repo-gone", "archived", "write-refused", "tree-too-large", "visibility", "trashed", "owner"]) {
+      const words = pausedWords(reason, "acme/handbook", "Handbook");
+      expect(words, reason).toMatch(/^Paused\. .+, then choose Sync now[.;]/);
+      expect(words, reason).not.toMatch(/by itself/);
+      expect(pausedWords(reason, "acme/handbook", "Handbook", false), reason).not.toMatch(/Sync now/);
+    }
+    // Neutral: its owner and the person who connected it may be two people, and either may have paused it.
+    expect(pausedWords("by-owner", "acme/handbook", "Handbook")).toBe("Paused. Resume it to carry on.");
+    expect(pausedWords("app-removed", "acme/handbook", "Handbook")).toBe(
+      "Paused. Bikeshed's GitHub App can't reach acme/handbook any more. Install the App on acme/handbook again, then choose Sync now.",
+    );
+    expect(pausedWords("write-refused", "acme/handbook", "Handbook")).toBe(
+      "Paused. GitHub refused Bikeshed's write to acme/handbook. Check that Bikeshed's App can still write to it, then choose Sync now.",
+    );
+    expect(pausedWords("tree-too-large", "acme/handbook", "Handbook")).toBe(
+      "Paused. The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files, then choose Sync now.",
+    );
+  });
+
+  it("says a protected branch's refusal with the real branch, and offers Sync now beside it", async () => {
+    await manage(
+      { ...STATUS, branch: "release/1.0", state: "paused", reason: "protected", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "protected" }] },
+      root(HANDBOOK, "paused", "protected"),
+    );
+    const words = screen.getByText("Paused. GitHub refused Bikeshed's push to release/1.0. Let Bikeshed's App bypass the branch's rules, or connect another branch.");
+    const row = words.closest("li") as HTMLElement;
+    expect(within(row).getByRole("button", { name: "Sync now" })).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(pausedWords("protected", "acme/handbook", "Handbook", true, "main")).toBe(
+      "Paused. GitHub refused Bikeshed's push to main. Let Bikeshed's App bypass the branch's rules, or connect another branch.",
+    );
+  });
+
+  it("links each mapping to its folder on the branch on GitHub, in a new tab", async () => {
+    await manage({ ...STATUS, branch: "release/1.0", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/hand book", state: "connected" }, { folderId: "policies", name: "Policies", path: "", state: "connected" }] });
+    const links = screen.getAllByRole("link") as HTMLAnchorElement[];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://github.com/acme/handbook/tree/release/1.0/docs/hand%20book",
+      "https://github.com/acme/handbook/tree/release/1.0",
+    ]);
+    for (const a of links) {
+      expect(a.getAttribute("target")).toBe("_blank");
+      expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+  });
+
+  it("follows a root's live state over what the server said", async () => {
+    const marking = root(HANDBOOK, "marking");
+    const { rerender } = await manage({ ...STATUS, state: "marking", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "marking" }] }, marking);
+    expect(screen.getByText("Connecting")).toBeTruthy();
+    act(() => rerender([ORIGIN, POLICIES], ORIGIN));
+    expect(screen.getByText("Connected")).toBeTruthy();
+  });
+
+  it("offers Sync now at Connecting too, so a pass that stalled can be started again", async () => {
+    const marking = root(HANDBOOK, "marking");
+    await manage({ ...STATUS, state: "marking", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "marking" }] }, marking);
+    expect(screen.getByText("Connecting")).toBeTruthy();
+    fireEvent.click(rowButton("Handbook", "Sync now"));
+    await waitFor(() => expect(ops()).toEqual(["status", "syncNow", "status"]));
+    expect(posted[1]).toEqual({ op: "syncNow", folderId: "handbook" });
+  });
+
+  it("says a folder is disconnected once its removal has finished, and offers nothing more for it", async () => {
+    const going = { ...POLICIES, sync: { root: "policies", conn: "c1", isRoot: true, state: "removing" as const, repo: "acme/handbook", branch: "main", path: "docs/policies" } };
+    const status = {
+      ...STATUS,
+      mappings: [STATUS.mappings[0], { folderId: "policies", name: "Policies", path: "docs/policies", state: "removing" }],
+    };
+    replies.status = () => json(status);
+    const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, going]);
+    await screen.findByText("acme/handbook · main · docs/policies ⇄ Policies");
+    const row = () => screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    expect(within(row()).getByText("Disconnecting")).toBeTruthy();
+    expect(within(row()).queryAllByRole("button")).toEqual([]);
+    // The reconciler has cleared its marker and deleted the mapping: the server's last answer is all that is left.
+    act(() => rerender([ORIGIN, POLICIES], ORIGIN));
+    expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(row()).queryByText("Disconnecting")).toBeNull();
+    expect(within(row()).queryAllByRole("button")).toEqual([]);
+    // Connected again elsewhere meanwhile: its marker names another connection, and this one is still done.
+    act(() => rerender([ORIGIN, { ...going, sync: { ...going.sync, conn: "c2", state: "marking" as const } }], ORIGIN));
+    expect(within(row()).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    // The other folder is as it was.
+    expect(rowButton("Handbook", "Pause")).toBeTruthy();
+  });
+
+  it("says a folder is disconnected once its root no longer names this connection, whatever the server last said", async () => {
+    const policies = root(POLICIES, "connected");
+    const others = { folderId: "elsewhere", name: "Elsewhere", path: "docs/elsewhere", state: "connected" };
+    replies.status = () =>
+      json({ ...STATUS, mappings: [STATUS.mappings[0], { folderId: "policies", name: "Policies", path: "docs/policies", state: "connected" }, others] });
+    const { rerender } = mount({ kind: "open" }, ORIGIN, [ORIGIN, policies]);
+    await screen.findByText("acme/handbook · main · docs/policies ⇄ Policies");
+    const row = (name: string) => screen.getByText(new RegExp(`⇄ ${name}$`)).closest("li") as HTMLElement;
+    expect(within(row("Policies")).getByText("Connected")).toBeTruthy();
+    // Removed from another tab: the reconciler cleared its marker, and the answer this view holds still says connected.
+    act(() => rerender([ORIGIN, POLICIES], ORIGIN));
+    expect(within(row("Policies")).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(row("Policies")).queryAllByRole("button")).toEqual([]);
+    // Connected again to another branch: its marker names another connection, paused or not.
+    act(() => rerender([ORIGIN, { ...policies, sync: { ...policies.sync, root: "policies", conn: "c2", state: "paused" as const, reason: "by-owner" } }], ORIGIN));
+    expect(within(row("Policies")).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(row("Policies")).queryAllByRole("button")).toEqual([]);
+    // A folder the person's list doesn't hold has only the server's answer to go on.
+    expect(within(row("Elsewhere")).getByText("Connected")).toBeTruthy();
+    expect(rowButton("Handbook", "Pause")).toBeTruthy();
+  });
+
+  it("adds a folder by starting again from this one", async () => {
+    await manage();
+    fireEvent.click(button("Add a folder"));
+    await waitFor(() => expect(goToGitHub).toHaveBeenCalled());
+    expect(posted.at(-1)).toEqual({ op: "start", folderId: "handbook" });
+  });
+
+  it("shows someone who can't manage it the root's live state, not the answer it opened with", async () => {
+    replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "marking" });
+    const marking = root(HANDBOOK, "marking");
+    const { rerender } = mount({ kind: "open" }, marking, [marking]);
+    expect(await screen.findByText("Connecting")).toBeTruthy();
+    act(() => rerender([ORIGIN], ORIGIN));
+    expect(screen.getByText("Connected")).toBeTruthy();
+    expect(screen.queryByText("Connecting")).toBeNull();
+  });
+
+  it("tells someone who can't manage it where it syncs, and offers nothing to change", async () => {
+    // A folder's owner always can: this is a list gone stale, the folder given away while the dialog opened.
+    replies.status = () => json({ repoFullName: "acme/handbook", branch: "main", path: "docs/handbook", state: "paused", reason: "trashed" });
+    const trashed = root(HANDBOOK, "paused", "trashed");
+    mount({ kind: "open" }, trashed, [trashed]);
+    expect(await screen.findByText(/Handbook syncs with docs\/handbook on main of acme\/handbook\./)).toBeTruthy();
+    expect(screen.getByText("Paused. Handbook is in the Trash. Restore it.")).toBeTruthy();
+    expect(screen.getByText(/Only the folder's owner can change how it syncs\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pause|Resume|Sync now|Remove|Disconnect/ })).toBeNull();
+  });
+
+  it("manages a folder its owner didn't connect, as the server says she may", async () => {
+    await manage({ ...STATUS, state: "paused", reason: "owner", mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason: "owner" }] }, root(HANDBOOK, "paused", "owner"));
+    expect(screen.getByText(/^Paused\. Handbook syncs as the account that connected it/)).toBeTruthy();
+    expect(rowButton("Handbook", "Sync now")).toBeTruthy();
+    expect(rowButton("Handbook", "Remove…")).toBeTruthy();
+  });
+});
