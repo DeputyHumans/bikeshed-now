@@ -575,6 +575,26 @@ const reasons = [
     writes: [del("A/x", ["d2"]), add("b/y", B, undefined, ["d3"]), add("d/e/f", B, undefined, ["d3"])],
     items: { d1: { state: "refused", reason: "name-clash", detail: ["d3"] }, d2: { state: "synced", paths: { "b/z": B } }, d3: { state: "synced" } },
   },
+  {
+    name: "a document whose id is empty, wanting the place another is leaving, is settled like any other",
+    input: {
+      items: [live("d2", "docs/y.md", { "docs/y.md": B }), live("", "docs/X.md", { "docs/X.md": A })],
+      records: { d2: rec({ "docs/x.md": B }) },
+      github: { "docs/x.md": B },
+    },
+    writes: [add("docs/X.md", A, undefined, [""]), del("docs/x.md", ["d2"]), add("docs/y.md", B, "docs/x.md", ["d2"])],
+    items: { "": { state: "synced", paths: { "docs/X.md": A } }, d2: { state: "synced", paths: { "docs/y.md": B } } },
+  },
+  {
+    name: "a document whose id is empty is settled like any other, chains of given-up records included",
+    input: {
+      items: [live("", "docs/y.md", { "docs/y.md": B }), live("d1", "docs/X.md", { "docs/X.md": A })],
+      records: { "": rec({ "docs/x.md": B }) },
+      github: { "docs/x.md": B },
+    },
+    writes: [add("docs/X.md", A), del("docs/x.md", [""]), add("docs/y.md", B, "docs/x.md", [""])],
+    items: { "": { state: "synced", paths: { "docs/y.md": B } }, d1: { state: "synced", paths: { "docs/X.md": A } } },
+  },
 ];
 
 // ── Names and places (Review Focus 3) ───────────────────────────────────

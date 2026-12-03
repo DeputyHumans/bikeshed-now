@@ -195,7 +195,10 @@ function minOf(ids: Iterable<string>): string | undefined {
 }
 
 /**
- * Where each node can get to along one edge or more. The graph is cut once
+ * Where each node can get to along one edge or more. A node reaches itself
+ * only when it shares a strongly connected part with another: a lone node
+ * with an edge to itself would not, but `risk`, the graph this is for, never
+ * holds one, since an item is never at risk from itself. The graph is cut once
  * into its strongly connected parts (Tarjan's algorithm, without recursion,
  * so a long chain cannot overflow the stack), and each part's reach is
  * worked out once, when first asked for, and shared by every node in it: a
@@ -238,12 +241,13 @@ function reachability(edges: Map<string, Set<string>>): (node: string) => Readon
       }
       if (low.get(v) === index.get(v)) {
         const members: string[] = [];
-        for (let w = ""; w !== v; ) {
+        let w: string;
+        do {
           w = stack.pop()!;
           onStack.delete(w);
           partOf.set(w, parts.length);
           members.push(w);
-        }
+        } while (w !== v);
         parts.push(members);
       }
     }
@@ -267,7 +271,8 @@ function reachability(edges: Map<string, Set<string>>): (node: string) => Readon
         todo.push(...missing);
         continue;
       }
-      // A part of more than one node reaches itself; past it, every part it leads to and all they reach.
+      // A part of more than one node reaches itself (a lone node doesn't, and `risk` has no edge from a node to
+      // itself); past it, every part it leads to and all they reach.
       const set = new Set<string>(parts[part].length > 1 ? parts[part] : []);
       for (const t of after[part]) {
         for (const m of parts[t]) set.add(m);
