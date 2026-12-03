@@ -2,7 +2,7 @@
 // Where a synced item's files go in a repository, and which of its files are never sent (SPEC §27).
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
-import { directoryForm } from "./names";
+import { directoryForm, isPortableName, nameKey } from "./names";
 
 /**
  * A document is one file in its folder, until it holds more than its page or
@@ -30,8 +30,8 @@ export interface LayoutInput {
   sourceEntry: string | null | undefined;
 }
 
-/** Why a version's file is not sent: its rendering, something generated, or something every folder leaves out. */
-export type LeftReason = "rendered" | "generated" | "left-out";
+/** Why a version's file is not sent: its rendering, something generated, something every folder leaves out, or a name that would break a clone. */
+export type LeftReason = "rendered" | "generated" | "left-out" | "name";
 
 export interface LayoutOutput {
   paths: { repoPath: string; rel: string }[];
@@ -42,7 +42,10 @@ export interface LayoutOutput {
 /** What a design's build writes itself (SPEC §25): never authored, so never sent. */
 const DESIGN_WRITTEN = (rel: string) => rel === "index.html" || rel.startsWith("_design/") || rel.startsWith("exports/");
 
-const join = (...parts: string[]) => parts.filter((p) => p !== "").join("/");
+/** Joins path parts with single slashes, so an empty part, a trailing slash or a doubled one never makes `//` or a leading `/`. */
+const join = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+
+const portablePath = (rel: string) => rel.split("/").every(isPortableName);
 
 export function layoutOf(input: LayoutInput): LayoutOutput {
   const { kind, format, fileName, dir, entry, sourceEntry } = input;
@@ -57,13 +60,42 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
     else if (rel !== page && rel === entry && (sourceEntry != null || format === "markdown")) left.push({ rel, why: "rendered" });
     else kept.push(file);
   }
+  // A clone has to hold every path: the page first, which is never given up for another file,
+  // then the rest in order. One whose segment is not portable, or whose name only differs in
+  // case or composition from one already taken, or sits where a directory or file of that name is, is left.
+  const pageFile = kept.find((file) => file.rel === page);
+  if (pageFile && !portablePath(pageFile.rel)) {
+    for (const file of kept) left.push({ rel: file.rel, why: "name" });
+    return { paths: [], directory: false, left };
+  }
+  const files: LayoutFile[] = [];
+  const taken = new Set<string>();
+  const dirs = new Set<string>();
+  const place = (file: LayoutFile): boolean => {
+    const parts = file.rel.split("/").map(nameKey);
+    const prefixes = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
+    const key = parts.join("/");
+    if (taken.has(key) || dirs.has(key) || prefixes.some((p) => taken.has(p))) return false;
+    taken.add(key);
+    for (const p of prefixes) dirs.add(p);
+    return true;
+  };
+  const ordered = pageFile ? [pageFile, ...kept.filter((file) => file !== pageFile)] : kept;
+  const placed = new Set<LayoutFile>();
+  for (const file of ordered) {
+    if (portablePath(file.rel) && place(file)) placed.add(file);
+  }
+  for (const file of kept) {
+    if (placed.has(file)) files.push(file);
+    else left.push({ rel: file.rel, why: "name" });
+  }
   const directory =
     kind !== "document" ||
-    kept.length > 1 ||
-    kept.some((file) => file.rel === "AGENTS.md") ||
-    (kept.length === 1 && kept[0].rel !== page);
+    files.length > 1 ||
+    files.some((file) => file.rel === "AGENTS.md") ||
+    (files.length === 1 && files[0].rel !== page);
   const paths = directory
-    ? kept.map((file) => ({ repoPath: join(dir, directoryForm(fileName), file.rel), rel: file.rel }))
-    : kept.map((file) => ({ repoPath: join(dir, fileName), rel: file.rel }));
+    ? files.map((file) => ({ repoPath: join(dir, directoryForm(fileName), file.rel), rel: file.rel }))
+    : files.map((file) => ({ repoPath: join(dir, fileName), rel: file.rel }));
   return { paths, directory, left };
 }
