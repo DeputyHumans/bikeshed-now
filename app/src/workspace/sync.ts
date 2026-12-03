@@ -253,11 +253,11 @@ function mappingChip(root: FolderMeta | null): ChipWords | null {
 /**
  * The chip a document wears, or none. In order: no marker, an unpublished
  * copy, or a document in the Trash, put there itself or with its folder,
- * none, since its files are leaving GitHub and the Trash says so; the
- * mapping's own state; held, refused or partial; in the viewer, a version
- * that has not reached GitHub reads Syncing; and only then GitHub, which
- * needs the state synced and this very version, so a list never says GitHub
- * for what may not be there.
+ * none, since whether its files leave GitHub depends on its mapping, which
+ * its row in the Trash says (`trashWords`); the mapping's own state; held,
+ * refused or partial; in the viewer, a version that has not reached GitHub
+ * reads Syncing; and only then GitHub, which needs the state synced and this
+ * very version, so a list never says GitHub for what may not be there.
  */
 export function docChip(
   doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished" | "trashed">,
@@ -277,6 +277,39 @@ export function docChip(
   }
   if (current && !opts.quiet) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };
   return null;
+}
+
+/** A mapped root's row in the Trash: its mapping pauses, and a paused mapping's files stay on GitHub. */
+const TRASHED_ROOT = "Its sync with GitHub is paused while it's in the Trash.";
+
+/**
+ * What the Trash says about GitHub on an item's row, or null for one with no
+ * marker. Only a pass of a connected mapping takes anything off GitHub, so
+ * "Removed" is said only where the item's root is known, isn't in the Trash
+ * and is connected. Under a root in the Trash or one not syncing its files
+ * stay; under a root the person's list doesn't hold, the line says what
+ * Bikeshed does, never what it did. A document whose status shows it never
+ * reached GitHub says so; one held there stays, as Bikeshed never overwrites
+ * a change made on GitHub; and Restore is said to send back only what a
+ * refusal won't keep home again. A mapped root's own row says only that its
+ * sync is paused.
+ */
+export function trashWords(
+  item: Pick<FolderMeta, "folderId" | "sync"> | Pick<DocMeta, "docId" | "sync">,
+  folders: readonly FolderMeta[],
+): string | null {
+  const sync = item.sync;
+  if (!sync?.conn) return null;
+  if (!("docId" in item) && rootMarker(item)) return TRASHED_ROOT;
+  const status = "docId" in item ? item.sync : undefined;
+  if (status?.state && !status.version) return "It was never on GitHub.";
+  if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
+  const back = status?.state !== "refused";
+  const root = rootOf(sync, folders);
+  if (!root) return back ? "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back." : "If its sync with GitHub is running, Bikeshed takes it off GitHub.";
+  if (isTrashed(root)) return `It stays on GitHub while ${root.name} is in the Trash.`;
+  if (rootMarker(root)?.state !== "connected") return `It stays on GitHub while ${root.name} isn't syncing.`;
+  return back ? "Removed from GitHub with it. Restore sends it back." : "Removed from GitHub with it.";
 }
 
 /** The documents a folder holds that are not on GitHub as they are here: the root's own count, a folder beneath it its own entry. */

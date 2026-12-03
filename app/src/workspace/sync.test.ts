@@ -13,6 +13,7 @@ import {
   pausedWords,
   rootOf,
   syncBanner,
+  trashWords,
   visibilityWarning,
 } from "./sync";
 import type { DocSync, FolderMeta, ItemReason, SyncMarker } from "../types";
@@ -211,6 +212,42 @@ describe("the banner, for the people who can fix it", () => {
     expect(syncBanner(held({ reason: "taken-on-github" }), root(), true)?.link).not.toBeNull();
     expect(syncBanner(held(), null, true)?.link).toBeNull();
     expect(syncBanner(held({ reason: "credential", detail: [".env"] }), root(), true)?.link).toBeNull();
+  });
+});
+
+describe("the Trash", () => {
+  const REMOVED = "Removed from GitHub with it. Restore sends it back.";
+  const inTrash = (r: FolderMeta) => ({ ...r, trashed: TRASHED }) as FolderMeta;
+  const sub = folder("sub", "Plans", { root: "hb", conn: "c1" });
+  const trashedDoc = (sync: DocSync | undefined) => ({ docId: "d", sync });
+  const rows: [string, Parameters<typeof trashWords>[0], FolderMeta[], string | null][] = [
+    ["a document, root connected", trashedDoc(item({ version: "v1" })), [root()], REMOVED],
+    ["a document whose status went once its files left, root connected", trashedDoc({ root: "hb", conn: "c1" }), [root()], REMOVED],
+    ["a document sent in part, root connected", trashedDoc(item({ state: "partial", reason: "too-large", version: "v1" })), [root()], REMOVED],
+    ["a subfolder, root connected", sub, [root()], REMOVED],
+    ["a document, root in the Trash", trashedDoc(item({ version: "v1" })), [inTrash(root({ state: "paused", reason: "trashed" }))], "It stays on GitHub while Handbook is in the Trash."],
+    ["a subfolder, root in the Trash", sub, [inTrash(root({ state: "paused", reason: "trashed" }))], "It stays on GitHub while Handbook is in the Trash."],
+    ["a document, root in the Trash before its marker says so", trashedDoc(item({ version: "v1" })), [inTrash(root())], "It stays on GitHub while Handbook is in the Trash."],
+    ["a document, root paused", trashedDoc(item({ version: "v1" })), [root({ state: "paused", reason: "by-owner" })], "It stays on GitHub while Handbook isn't syncing."],
+    ["a document, root connecting", trashedDoc(item({ version: "v1" })), [root({ state: "marking" })], "It stays on GitHub while Handbook isn't syncing."],
+    ["a document, root disconnecting", trashedDoc(item({ version: "v1" })), [root({ state: "removing" })], "It stays on GitHub while Handbook isn't syncing."],
+    ["a subfolder, root paused", sub, [root({ state: "paused", reason: "archived" })], "It stays on GitHub while Handbook isn't syncing."],
+    ["a document, its root listed with no marker left", trashedDoc(item({ version: "v1" })), [folder("hb", "Handbook")], "It stays on GitHub while Handbook isn't syncing."],
+    ["a document, root not in the list", trashedDoc(item({ version: "v1" })), [], "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."],
+    ["a subfolder, root not in the list", sub, [], "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."],
+    ["refused with an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [root()], "Removed from GitHub with it."],
+    ["refused with an earlier version on GitHub, root not in the list", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [], "If its sync with GitHub is running, Bikeshed takes it off GitHub."],
+    ["refused, never sent", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [root()], "It was never on GitHub."],
+    ["refused, never sent, root in the Trash", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [inTrash(root())], "It was never on GitHub."],
+    ["held, never sent", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined })), [root()], "It was never on GitHub."],
+    ["held, changed on GitHub", trashedDoc(item({ state: "held", reason: "changed-on-github", version: "v1" })), [root()], "Bikeshed never overwrites a change made on GitHub, so it stays there for now."],
+    ["a mapped root's own row", inTrash(root({ state: "paused", reason: "trashed" })), [], "Its sync with GitHub is paused while it's in the Trash."],
+    ["a mapped root's own row, before its marker says so", inTrash(root()), [], "Its sync with GitHub is paused while it's in the Trash."],
+    ["a document with no marker", trashedDoc(undefined), [root()], null],
+    ["a folder with no marker", folder("free", "Free"), [root()], null],
+  ];
+  it.each(rows)("%s", (_name, it_, folders, want) => {
+    expect(trashWords(it_, folders)).toBe(want);
   });
 });
 
