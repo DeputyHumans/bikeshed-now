@@ -68,7 +68,7 @@ import { kindOf } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
-import { publicNow, visibilityOf } from "./connect";
+import { branchPath, publicNow, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { layoutOf, type LayoutOutput } from "./layout";
 import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
@@ -683,7 +683,7 @@ const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(St
 async function readHead(api: GithubApi, repo: string, branch: string): Promise<{ sha: string; tree: string } | null> {
   let found: { commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } } | null;
   try {
-    found = await api.get(`${repo}/branches/${encodeURIComponent(branch)}`);
+    found = await api.get(`${repo}/branches/${branchPath(branch)}`);
   } catch (error) {
     if (error instanceof GithubError && error.status === 404) return null;
     if (refused(error)) throw new Skip(`branch-${error.status}`);
@@ -1298,7 +1298,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await guard(p);
     try {
       // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
-      await api.patch(`${repo}/git/refs/heads/${branch.split("/").map(encodeURIComponent).join("/")}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
+      await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
     } catch (error) {
       if (!refused(error)) throw error;
       // GitHub's words are undocumented: the head alone says what happened.

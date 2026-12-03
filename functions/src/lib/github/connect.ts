@@ -353,7 +353,7 @@ async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
 }
 
 /** A branch name as a path, each segment encoded, so a `/` in it stays one. */
-const branchPath = (branch: string): string => branch.split("/").map(encodeURIComponent).join("/");
+export const branchPath = (branch: string): string => branch.split("/").map(encodeURIComponent).join("/");
 
 /**
  * Whether GitHub would hold a push to this branch to rules: `branch` asked

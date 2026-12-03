@@ -482,7 +482,6 @@ The emulator and the e2e fake prove what Bikeshed sends and how it reads an answ
 
 - **The Verified badge.** A commit the App makes, with no author or committer of its own, shows on GitHub as made by the App and marked Verified.
 - **The routes by id.** Sending asks for everything by the repository's id, under `/repositories/{id}/`: `branches/{branch}`, `git/trees/{sha}?recursive=1`, `commits?sha=<branch>&per_page=30`, `POST git/blobs`, `POST git/trees`, `POST git/commits` and `PATCH git/refs/heads/{branch}`. The fake serves them all; GitHub must too.
-- **A branch with `/` in its name.** Sending moves it at `git/refs/heads/` with each segment encoded, and reads it at `branches/` with the whole name encoded, the slash as `%2F`, while connecting reads it with each segment encoded. Connect a branch such as `docs/sync` and see a commit land.
 - **A protected branch.** Whether GitHub refuses the update with 403 or 422; either pauses the connection `protected`, since only the head is read, and the check is that it does, and that letting the App bypass the rule, then **Sync now**, lands the commit.
 - **Large writes in time.** A tree of 20 MiB of inline text, and a blob near 100 MB, each land within the time the client gives it, at most 240 seconds.
 - **The expiry policies** for `blobs` and `hashes` read `ACTIVE` ([step 7](#7-what-the-automatic-deletions-remove)).

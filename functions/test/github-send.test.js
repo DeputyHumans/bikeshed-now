@@ -1176,10 +1176,11 @@ test("a lease lost while settling a write-ahead record stops the cycle there", a
   assert.ok(w.conn().pending);
 });
 
-test("a branch with a slash in its name is moved by a ref path that keeps the slash", async () => {
+test("a branch with a slash in its name is read and moved by paths that keep the slash", async () => {
   const w = world({ branch: "feature/x" });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   await w.pass();
+  assert.deepEqual(w.asked("GET", "/branches/").map((r) => r.path), ["/repositories/101/branches/feature/x"]);
   assert.deepEqual(w.asked("PATCH", "/git/refs/").map((r) => r.path), ["/repositories/101/git/refs/heads/feature/x"]);
   assert.equal(w.files()["docs/plan.md"], "# Plan\n");
 });
