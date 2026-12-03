@@ -16,6 +16,8 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 
 ### Changed
 
+- **Neo-brutal, Mild Panic and Sticker Book arrive without overshooting.** Their one entrance now eases out and stops, because a design with motion 1 makes no small performance of an arrival (D-91). Office Party keeps its single pop, which its motion 2 allows, and says why. Eight designs whose warm cream ground comes from a material their Purpose names, such as laid paper, ecru, butcher paper or a cut apple, now say so in their Decisions (D-83).
+- **The Portfolio template's cover headings are second level.** "Selected work", "About" and "Work with me" were third-level headings straight under the name, chosen for their look, so a screen reader found a missing level. They are second level now and look the same (D-94).
 - **An agent that changes someone's design system or template reports what it sees, and changes only what was asked.** After the change, it reads the item against the list of tells and names each one with its rule id, offering to fix it. A choice the person's brand makes, or that the design's Decisions gives a reason for, is named as theirs, not as a fault.
 
 ## 0.49.1 — 2026-12-03

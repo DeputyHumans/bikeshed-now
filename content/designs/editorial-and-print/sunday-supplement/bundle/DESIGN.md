@@ -349,6 +349,7 @@ Sunday Supplement writes like a good weekend food writer: unhurried, specific, a
 
 ## Decisions
 
+- Waives D-83: the warm white is the stock of a printed weekend supplement, the paper the Purpose props against the bread bin and splashes at the hob, so its warmth is the paper's; the blue-black ink and the accent keep their own hues.
 - The calling card is the drop cap, carried by `--initial-letter`, because the Purpose is a long weekend read and a drop cap is the oldest sign that one has begun. It is cut from the headline face, so the Gloock that sets a feature's headline also opens its first paragraph, in the primary ink blue. `--display-case` stays `none`, because a weekend magazine's headlines are in sentence case.
 - The drop cap is two lines deep, not three, because the paragraph under a document's title runs two lines on a desk in most documents (a launch plan, a decision record, a weekly letter, an announcement), and a cap three lines deep would leave a hole under the last of them; on a phone the same paragraph runs four lines or more, and a two-line cap still sits cleanly in it.
 - The Stance is quiet, so the page opens on warm paper with one big headline and the drop cap under it, which is the first second the Purpose asks for; ink blue lives in type and rules, and the one solid of colour is a cover's band, as in a magazine whose features are printed on uncoated stock and only its cover is a solid.

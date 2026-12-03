@@ -141,7 +141,7 @@ motion:
     timingFunction: cubic-bezier(0.3, 0, 0.2, 1)
   surface-enter:
     duration: 260ms
-    timingFunction: cubic-bezier(0.3, 1.5, 0.6, 1)
+    timingFunction: cubic-bezier(0.2, 0.9, 0.1, 1)
   surface-exit:
     duration: 120ms
     timingFunction: cubic-bezier(0.4, 0, 1, 1)
@@ -301,7 +301,7 @@ The **pattern** is a pinned scrap: a piece of hot-pink card about 130 by 65 px, 
 
 ## Motion & Micro-interaction
 
-A card arrives with `--motion-enter`: from 8 px up and left and transparent, it drops into place in 260 ms on an ease that overshoots once, the way a sticker is slapped down. Then everything is still (`--motion-ambient: none`).
+A card arrives with `--motion-enter`: from 8 px up and left and transparent, it drops into place in 260 ms on a hard ease-out that stops dead, the way a sticker is slapped down. Then everything is still (`--motion-ambient: none`).
 
 Interface feedback is quick: 80 ms for a state change, 260 ms for something opening, 120 ms for something closing. A pressed button can lose its sheet, as if pushed flat. Print is still, and a reader who asks for reduced motion sees no entrance at all.
 
@@ -359,7 +359,7 @@ Neo Brutal talks like a studio that is good at its job and enjoys it. `VOICE.md`
 - `--pattern`: a square-cut scrap of pink card taped into the top-right corner, because the Purpose is a studio's collage and the offset alone shows only a card's edge, while a cut piece shows the cutting; it reaches every cover, post and phone screen, and stays clear of words.
 - `--glow: none` and no `--ornament`: flat card has no light, and a title has its weight without a bar under it.
 - The three logo properties: the cut-card bang in lime over pink with black edges on the page, in white over pink on the lime band, and with light-ink edges on the dark page and the night cover; a bang is the studio's noise drawn in its own material, and at 16 px it is a cut shape, not an interface icon.
-- `--motion-enter`: one 260 ms drop with a single overshoot, because motion 1 allows an arrival and the slap of a sticker is this style's arrival; `--motion-ambient: none`.
+- `--motion-enter`: one 260 ms drop that stops dead, with no overshoot (D-91), because motion 1 allows an arrival and the slap of a sticker is this style's arrival; `--motion-ambient: none`.
 - The dark scheme makes the cover a deep magenta card in a lime frame, `#5a1040`, with the light ink, because by night a lime slab would be the brightest thing on a dim screen, while a second card stock keeps the collage; every other edge turns to the light ink so it still shows on the dark page.
 - Scale ratio 1.333 from a 17 px body, because tempo 3 needs big steps and the top display size reaches 54 px in five.
 - Waives D-41: the offsets are a solid sheet of pink card with a black edge, coloured and at full strength rather than a low-opacity neutral shade, because the second card stock is the calling card; they keep one light, three depths and no blur, and print drops them.

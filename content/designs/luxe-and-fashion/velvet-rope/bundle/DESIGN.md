@@ -322,6 +322,7 @@ Velvet Rope writes as a good maître d' speaks: warm, unhurried and exact about 
 ## Decisions
 
 - Ground: a candle-warm champagne card `#f3e4cf` by day and burgundy velvet `#240a0f` by night, because the Purpose is a supper club's room and the card on its tables: the card is cream stock in candlelight, never office white, and the light scheme stays a light card so a menu or a bill prints on paper without a slab of toner (D-18).
+- Waives D-83: the champagne card is cream stock by candlelight, the material the Purpose names, as the D-13 waiver says; burgundy and gold carry the colour.
 - Stance bold: the velvet covers and the mounts carry whole blocks of burgundy, and by night the page is velvet; the light scheme is a card for reading and printing.
 - Waives D-13: the champagne card is deeper and warmer than the paper range (lightness 0.925, chroma 0.032), because candlelight on cream stock is the material the Purpose names; the ink stays inside its range, at 13:1.
 - Waives D-14: covers and mounts are blocks of the burgundy by design, so the colour fills more than a tenth of a first screen; inside a document the burgundy is links, one action and the thin mount round a card.

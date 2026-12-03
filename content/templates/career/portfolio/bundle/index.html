@@ -67,6 +67,7 @@
   .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-on-surface-variant); }
   h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case, none); }
   h3 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-primary); }
+  .cover-body h2 { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); color: var(--color-primary); text-transform: none; }
 
   /* The index of the work, with the page each piece is on */
   .index { padding: 0; list-style: none; border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
@@ -78,7 +79,7 @@
   .cover-cols p + p { margin-top: var(--spacing-sm); }
   .contact { padding: 0; list-style: none; }
   .contact li + li { margin-top: var(--spacing-xs); }
-  section > h3 { margin-bottom: var(--spacing-xs); }
+  section > h3, .cover-body section > h2 { margin-bottom: var(--spacing-xs); }
 
   /* A case study */
   .case-head { margin-bottom: var(--spacing-md); }
@@ -171,7 +172,7 @@
   </header>
   <div class="cover-body">
     <section id="selected-work">
-      <h3>Selected work</h3>
+      <h2>Selected work</h2>
       <ol class="index">
         <li><span><b>Labels that lead with the harvest</b>Packaging for a family olive oil producer, 2025 to 2026</span><span class="page">2</span></li>
         <li><span><b>Signs a first-time visitor can follow</b>Wayfinding for a rebuilt city library branch, 2026</span><span class="page">3</span></li>
@@ -180,12 +181,12 @@
     </section>
     <div class="cover-cols">
       <section id="about">
-        <h3>About</h3>
+        <h2>About</h2>
         <p>Eleven years designing packaging and print, the last five in my own studio. I work alone or with a copywriter and a printer I trust, so the person you meet is the person who does the work.</p>
         <p>Clients are described here by what they do. I can name them, and put you in touch, where they agree.</p>
       </section>
       <section id="contact">
-        <h3>Work with me</h3>
+        <h2>Work with me</h2>
         <ul class="contact">
           <li>Taking on new work from February 2027</li>
           <li><a href="mailto:leonie@example.com">leonie@example.com</a></li>
