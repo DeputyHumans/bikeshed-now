@@ -61,7 +61,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 ## 3. Colour
 
-**D-12 · Do · Define colour by role, not by hue.** Ground, raised surface, ink, muted ink, line, accent, the ink that sits on the accent, and a state colour or two. Build the steps in a perceptual space (OKLCH) so equal steps look equal. *Why:* roles keep a design consistent, and a document written against roles survives a change of palette.
+**D-12 · Do · Define colour by role, not by hue.** Ground, raised surface, ink, muted ink, line, accent, the ink that sits on the accent, and a state colour or two. Build the steps in a perceptual space (OKLCH) so equal steps look equal. Words on a coloured ground take that ground's own ink (`on-primary`, `on-band`, `on-secondary`), never the muted grey made for the neutral ground. *Why:* roles keep a design consistent, and a document written against roles survives a change of palette; grey on colour looks dirty even where it passes contrast.
 
 **D-13 · Avoid · Pure black on pure white.** Tint the neutrals slightly toward the accent's hue. *Why:* the full-contrast pair glares on screens and makes a design look unconsidered. *Check:* a light ground at OKLCH lightness 0.94 to 0.99, its ink at 0.15 to 0.28, both with chroma 0.004 to 0.02. An immersed design's ground is exempt.
 
@@ -69,7 +69,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-15 · Avoid · Gradients between hues far apart.** Especially violet into blue, violet into pink, or teal into purple, the gradients generators reach for first. A gradient should be one hue's own range, or the look of a real material (sky, metal, paper, light through glass), and say which in Decisions. *Why:* it is the quickest route to Generic. *Check:* no two saturated stops (OKLCH chroma over 0.08) more than 60° of hue apart, and no violet stop (hue 275° to 320°) with another 25° or more away.
 
-**D-16 · Avoid · Glow.** Coloured, wide, soft shadows around cards, buttons or text. *Why:* glow reads as generated, muddies on paper and halves the contrast of nearby text. *Check:* no shadow with a blur over 12 px in a colour of OKLCH chroma over 0.08.
+**D-16 · Avoid · Glow.** Coloured, wide, soft shadows around cards, buttons or text, and the same light painted as a background: a soft disc or wash of colour behind a heading or a section, on a dark ground or a light one. *Why:* glow reads as generated, muddies on paper and halves the contrast of nearby text, and a spotlight says that something matters without saying what. *Check:* no shadow with a blur over 12 px in a colour of OKLCH chroma over 0.08.
 
 **D-17 · Do · Design the dark scheme; do not invert the light one.** Lift raised surfaces by lightness rather than by shadow, lower the accent's chroma by about a quarter, and keep the ink short of white. Design the band by night as well: the brand band that covers, title slides and mastheads are drawn on is its own colour pair, `band` and `on-band`, apart from `primary`. By night it stays the day's deep band with light ink unless the design sets another under `dark`. Never make a dark cover pale to suit an ink that has to be dark. *Why:* an inverted scheme vibrates, and its accents glare; and a cover that turns pale at night is the brightest thing in a dim room. *Check:* a dark ground at OKLCH lightness 0.14 to 0.24 (never pure black), its ink at 0.90 to 0.96; the dark first screen judged as a screen of its own.
 
@@ -77,21 +77,25 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-19 · Do · Give charts their own colours.** Four to six colours for categories that colour-blind readers and a greyscale printer still tell apart, each at least 3:1 against the ground, and a ramp from the accent for quantities. *Why:* with one accent, every chart in a report or a deck invents its own colours or paints everything the same.
 
+**D-83 · Avoid · A warm cream ground by reflex.** A faintly yellow or beige ground under an accent of another hue is the paper a design gets when nobody chose one. Tint the ground toward the accent (D-13), or take its warmth from a material the Purpose names, such as newsprint, manila card or unbleached stock, and say so in Decisions. *Why:* the same cream under every palette makes a catalogue Generic and a cool accent look faded. *Check:* a light ground with OKLCH chroma 0.01 or more and a hue from 50° to 110° sits within 60° of the primary's hue. An immersed design's ground is exempt.
+
+**D-84 · Avoid · Words filled with a gradient or a picture.** A heading or a figure painted through its letters (`background-clip: text`) rather than in one ink. Make the emphasis with size, weight and one colour. *Why:* every letter gets a different contrast, so one end of the word fades into its ground; forced-colours mode and many printers drop the fill altogether; and the effect is Loud. *Check:* no `background-clip: text` in a page's styles.
+
 ## 4. Type
 
 **D-20 · Do · At most three families, each with one job.** Text, display and, if the design needs it, mono; no more than three weights of any one family. The text face ships its regular, italic and bold, so emphasis in a note is never faked. *Why:* each extra family is a voice nobody asked for, and each extra style is a file every document downloads.
 
-**D-21 · Avoid · The faces everybody's interfaces already use, as the design's text face.** Our list: Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito and Nunito Sans, Raleway, Source Sans 3, Noto Sans, Arial, Helvetica, and the system font stack. *Why:* they are excellent for software and give a design no voice, so a document set in them reads Generic. Plain uses the system stack on purpose, so that nothing is downloaded, and says so.
+**D-21 · Avoid · The faces everybody's interfaces already use, as the design's text face.** Our list: Inter, Geist, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito and Nunito Sans, Raleway, Source Sans 3, Noto Sans, Arial, Helvetica, and the system font stack. *Why:* they are excellent for software and give a design no voice, so a document set in them reads Generic. Plain uses the system stack on purpose, so that nothing is downloaded, and says so.
 
-**D-22 · Avoid · Display faces that every launch page wore in the same season.** Our list: Playfair Display, Bebas Neue, Space Grotesk, Fraunces, Syne, Clash Display, Unbounded. *Why:* the face becomes the message, and the message is "made this year". A design may still choose one, for a reason its Purpose gives.
+**D-22 · Avoid · Display faces that every launch page wore in the same season.** Our list: Playfair Display, Bebas Neue, Space Grotesk, Fraunces, Syne, Clash Display, Unbounded. *Why:* the face becomes the message, and the message is "made this year". A design may still choose one, for a reason its Purpose gives. The same holds for a style: a large italic serif headline worn to look editorial is a costume unless the Purpose is editorial or literary.
 
-**D-23 · Do · Size and space text for reading.** On screen, body text 16 to 19 px, small text at least 12 px, leading 1.45 to 1.65, and lines of 50 to 75 characters on reading pages (tables may run wider). Bikeshed sets print type at about two thirds of the screen size, in points, so body prints at 10.5 to 12.5 pt and small text at no less than 7.5 pt. A design that declares **Contrast.** AAA sets body at 19 px or more, small text at 14 px or more, and leading of at least 1.5. *Why:* Illegible is the failure readers punish fastest.
+**D-23 · Do · Size and space text for reading.** On screen, body text 16 to 19 px, small text at least 12 px, leading 1.45 to 1.65, and lines of 50 to 75 characters on reading pages (tables may run wider). Bikeshed sets print type at about two thirds of the screen size, in points, so body prints at 10.5 to 12.5 pt and small text at no less than 7.5 pt. A design that declares **Contrast.** AAA sets body at 19 px or more, small text at 14 px or more, and leading of at least 1.5. Wrap for reading too: headings balance their lines (`text-wrap: balance`), so none ends on a stub, and paragraphs avoid a last line of one short word (`text-wrap: pretty`). *Why:* Illegible is the failure readers punish fastest.
 
 **D-24 · Do · Take sizes from a scale with a stated ratio.** Between 1.125 for a dense design and 1.5 for an airy one, stated in the Typography section. Every display, headline and title size sits within 1 px (or 3 per cent) of the body size times the ratio raised to a whole power. The largest display size is at most 64 px, so a one-page document still holds it. *Why:* ad hoc sizes are Inconsistent, and the order stops being readable at a glance.
 
 **D-25 · Do · Track type by its size.** Display sizes take −0.01 to −0.04 em and leading of 1.05 to 1.2 (tighter clips accented capitals); capitals and short labels take +0.04 to +0.12 em; running text 0 to +0.02 em, and anything above 0 says why. No tracking on scripts that join or have no capitals, such as Arabic or Chinese. *Why:* that is how type looks set by hand rather than by default.
 
-**D-26 · Avoid · Small uppercase labels over every heading.** A tracked-out line of capitals above each title is a generator habit. Use one where the structure needs a kicker (a section number, a category), not as decoration. *Why:* repeated, it is Template-shaped and Loud.
+**D-26 · Avoid · Small uppercase labels over every heading.** A tracked-out line of capitals above each title is a generator habit. Use one where the structure needs a kicker (a section number, a category), not as decoration. The same goes for a pill or badge above a headline, which looks like a button nobody can press, and for small numbers (01, 02, 03) over the sections of a page that is not a sequence. *Why:* repeated, it is Template-shaped and Loud.
 
 **D-27 · Avoid · Monospace for anything but code, data or a deliberate technical voice.** *Why:* mono labels on a bakery's invoice say "software", which the bakery is not.
 
@@ -101,6 +105,12 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-30 · Do · Ship fonts lean and licensed.** A licence that allows embedding and redistribution, with its text shipped beside the files; a modified font whose licence reserves its name is renamed. Subset to what the documents need while keeping the figure and small-capital features, woff2, `font-display: swap`, and a fallback stack close in width that covers scripts the subset leaves out. *Check:* at most 160 KB of fonts per design.
 
+**D-85 · Do · Make the order of type visible.** A heading differs from body text in at least two of three ways: size (1.2 times or more), weight (200 or more apart) and family. One family can carry a whole design; then size and weight do the work. *Why:* when headings differ from the text in one small way, a page cannot be scanned, which is Illegible at the scale of a page. *Check:* `headline-md` and `body-md` differ in two of the three.
+
+**D-86 · Avoid · Running text in capitals.** Capitals suit a label of a few words, a kicker, a table header or a display line, never a paragraph, a list item, a quote or a caption that runs past one line. Write the words in their own case and set capitals with `text-transform`, so a copied sentence and a screen reader keep them as words. *Why:* capitals take away the shapes readers recognise words by, so a passage in them reads slowly and sounds like shouting. *Check:* no style sets paragraphs, list items, quotes or table cells in capitals.
+
+**D-87 · Avoid · Justified text.** Running text sets flush at its start and ragged at its end. A printed column of 60 characters or more may justify, with `hyphens: auto` and the document's `lang` set. *Why:* a browser justifies by stretching the spaces, without the hyphenation and fine spacing a typesetter uses, so a narrow column opens gaps that run down the page in rivers, worst on a phone. *Check:* every `text-align: justify` sits inside print styles, beside `hyphens: auto`.
+
 ## 5. Space and layout
 
 **D-31 · Do · Space from the design's scale.** Every gap, padding and margin is a spacing token, a whole multiple of one, a hairline of 1 px, a percentage for a safe zone, or a physical length for a printed sheet. *Why:* raw lengths are where Inconsistent starts.
@@ -109,15 +119,19 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-33 · Do · Vary the rhythm.** Sections differ in height, density and arrangement, as the Temperament allows. *Why:* identical bands stacked down a page are the shape of a template, not of a message.
 
-**D-34 · Avoid · The layouts that read as templates.** A row of three identical feature cards with an icon each; a grid of mismatched tiles; a centred headline with two buttons above a strip of grey logos; a numbered three-step strip; three price columns with the middle one raised; a four-column footer of links. *Why:* each is Template-shaped. Use one only when the content really is three equal things, and say so.
+**D-34 · Avoid · The layouts that read as templates.** A row of three identical feature cards with an icon each; an icon in a tinted rounded square above every heading; a row of three or four large figures with small captions as the opening statement; a grid of mismatched tiles; a centred headline with two buttons above a strip of grey logos; a numbered three-step strip; three price columns with the middle one raised; a four-column footer of links. *Why:* each is Template-shaped. Use one only when the content really is three equal things, and say so.
 
-**D-35 · Avoid · A card inside a card.** The sheet, slide or artboard a document sits on does not count. Separate any one element in exactly one way: a border, a background or a shadow. *Why:* nested boxes are Loud and waste the page.
+**D-35 · Avoid · A card inside a card.** The sheet, slide or artboard a document sits on does not count. Separate any one element in exactly one way: a border, a background or a shadow. A coloured stripe down one edge of a box says "notice": keep it for a quote, a note set apart, or a state that also has a word (D-71). A thick coloured border on a rounded box fights its own corner; a hairline or a ground separates it better. *Why:* nested boxes are Loud and waste the page, and a stripe on an ordinary card makes it read as a warning.
 
 **D-36 · Do · Work on a grid you can state.** Columns, gutter and margins, written in the Layout section, and the same on every page of a document. Covers and section dividers may break it on purpose. *Why:* a stated grid is what makes forty rows look as intended as four.
 
 **D-37 · Do · Group by space before lines and boxes.** Proximity first; a line when proximity is not enough; a box last. *Why:* whitespace is structure, and every extra line adds noise.
 
-**D-38 · Do · One family of corner radii.** Two or three values that suit the type (sharp for a strict serif, soft for a round sans), used consistently, and no fully round ends on everything. *Why:* mixed corners are Inconsistent; pills everywhere are Generic.
+**D-38 · Do · One family of corner radii.** Two or three values that suit the type (sharp for a strict serif, soft for a round sans), used consistently, and no fully round ends on everything. A box's radius stays under a quarter of its shorter side, so a small card never becomes a blob; fully round is for pills, tags and avatars. *Why:* mixed corners are Inconsistent; pills and blobs everywhere are Generic, and a big curve squeezes what is inside. *Check:* every radius short of `full` is at most 32 px.
+
+**D-88 · Do · A heading belongs to what follows it.** The space above a heading is at least twice the space below it, so it reads as the start of its section, never as the end of the last. *Why:* readers group by proximity (D-37), and a heading halfway between two blocks belongs to neither. *Check:* on the design's page and in the Markdown reference worn in it, every heading has at least twice the space above it that it has below.
+
+**D-89 · Do · Keep words off the edges.** At 320 px wide, running text keeps at least 16 px from the edge of the window; in a row that scrolls sideways, the first and last card keep the page's margin; and words inside a box, a button or a tag keep padding of at least one spacing step at the sides and half their own size above and below. *Why:* words pressed against an edge look cut off, and a cramped button is hard to read and to hit. *Check:* the design's page at 390 × 844 and every template at 320 px show no words or cards touching an edge.
 
 ## 6. Effects and motion
 
@@ -133,6 +147,10 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-44 · Never · Content whose resting state is hidden.** Each animation ends at its element's own style (full opacity, no transform, no filter), and what shows with motion off, in print, in a cover or with scripts off is the whole content. *Why:* Bikeshed captures covers and prints without running anything. *Check:* every `@keyframes` either has no end frame or ends at opacity 1 with no transform and no filter.
 
+**D-90 · Avoid · A hard offset shadow.** A solid, unblurred copy of a box pushed down and to one side is a borrowed style, the badge of one recent fashion. Use it only as the calling card, with the Calling card paragraph naming the kind of property that carries it. *Why:* by reflex it is Generic, and beside the soft depth of D-41 it is Inconsistent. *Check:* no layer of a `--shadow-*` or `--glow` property has no blur and an offset of 4 px or more, unless the Calling card names that kind of property (`--shadow-…` or `--glow`).
+
+**D-91 · Avoid · Motion that overshoots.** Bounce, elastic or spring easing, where an element passes its mark and comes back. Ease out and stop (D-42). A playful design with motion 2 or 3 may let an entrance overshoot once, and says why. *Why:* it turns each arrival into a small performance, which a document is not, and it is Loud in motion. *Check:* no `cubic-bezier()` in a motion property has its second or fourth value outside 0 to 1.
+
 ## 7. Imagery and graphics
 
 **D-45 · Do · Logos in every form a document needs.** On the ground, on the primary colour, on the dark ground, and in one colour, as SVG; at least 24 px tall on screen and 0.25 in on paper, with clear space of a quarter of its height around it. A logo slot names the organisation to a screen reader (`role="img"` and an `aria-label`). A built-in design's sample logo is an abstract mark with no name, so it never contradicts a document's business; draw it from the subject's own material (its trade, its tools, its place), never from a shape another built-in already uses. *Why:* a logo that only works on white breaks the first dark cover, and two designs with one mark are one design. *Check:* no two built-ins' marks share a motif.
@@ -141,29 +159,33 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-47 · Do · One treatment for every image.** Natural, duotone, cut-out or illustrated: choose one, write it down, and keep it. *Why:* mixed treatments look assembled from stock.
 
-**D-48 · Avoid · Stock clichés.** Handshakes, people pointing at screens, laptops on beaches, abstract 3D blobs. *Why:* the reader skips them, and they make a real business look like a template.
+**D-48 · Avoid · Stock clichés.** Handshakes, people pointing at screens, laptops on beaches, abstract 3D blobs. The same goes for drawings that look unfinished: a mascot drawn crudely in hand-written SVG, a scene assembled from plain circles and rectangles, and a photograph cut with a jagged or blobby mask. Use a well-made drawing or photograph, a clean crop, or nothing. *Why:* the reader skips them, they make a real business look like a template, and a rough drawing makes a finished page look like a draft.
 
 **D-49 · Never · Emoji as icons or bullets in a design's components.** *Why:* they render differently on every system and print as boxes on some.
 
 **D-50 · Avoid · Drawn device or browser frames around screenshots.** Use them only when the artefact is a mock-up of a device. *Why:* a fake frame around a real screenshot is Misleading about where it came from.
 
-**D-51 · Do · Keep patterns and ornaments out from under text.** Behind headings, in margins, between sections; on paper, only lines survive. Draw a pattern so it can sit beside words: open or faint where it may meet them, and a tile large enough that one cover shows no repeat. *Why:* a pattern under body text is Illegible, and a repeat in plain view reads as wallpaper.
+**D-51 · Do · Keep patterns and ornaments out from under text.** Behind headings, in margins, between sections; on paper, only lines survive. Draw a pattern so it can sit beside words: open or faint where it may meet them, and a tile large enough that one cover shows no repeat. A faint grid of lines or a run of diagonal stripes laid over a ground only to fill it is the first pattern generators reach for: take a pattern from the subject's material (D-10), and a grid only where a reader measures against it. *Why:* a pattern under body text is Illegible, and a repeat in plain view reads as wallpaper.
+
+**D-92 · Avoid · A picture under a wash.** A photograph darkened or tinted until it is only texture behind words. If words need a calm ground, give them one beside or below the picture, or choose a picture with a quiet area for them. *Why:* a picture nobody can see still costs its bytes and its permission, and a heavy wash prints as a slab of toner. *Check:* no overlay on a picture is more than half opaque.
 
 ## 8. Words (VOICE.md and sample copy)
 
 **D-52 · Do · Show the voice, do not only name it.** VOICE.md gives each trait a sentence written in the voice and one that is off it. *Why:* "friendly but expert" means nothing until an agent sees the sentence.
 
-**D-53 · Avoid · Empty words in sample copy.** Our list: seamless, robust, cutting-edge, next-generation, world-class, best-in-class, revolutionary, game-changing, empower, unlock, supercharge, elevate, leverage (as a verb), synergy, solution (for a product). *Why:* they fill a sentence without saying anything, which is Generic in prose.
+**D-53 · Avoid · Empty words in sample copy.** Our list: seamless, robust, cutting-edge, next-generation, world-class, best-in-class, revolutionary, game-changing, empower, unlock, supercharge, elevate, leverage (as a verb), synergy, solution (for a product), enterprise-grade. So are dismissals that stand in for a reason, such as calling a practice "theatre": name what does not work, and why. *Why:* they fill a sentence without saying anything, which is Generic in prose.
 
 **D-54 · Avoid · Buttons and links that do not say what happens.** "Learn more", "Get started", "Click here", "Submit", "Discover". Name the action and the object: "Send the invoice", "See the March figures". *Why:* a reader should know what a click does before making it.
 
-**D-55 · Avoid · The tells of generated prose in sample copy.** Em dashes as the default joint (use a comma, a colon or a full stop), lists of exactly three by habit, "not just X, but Y", rhetorical questions as headings, a colon before every reveal, Title Case Headings. A person's own house style is real material and is kept. *Why:* readers recognise the pattern and stop trusting the content. Bikeshed's built-in sample copy has no em dashes at all.
+**D-55 · Avoid · The tells of generated prose in sample copy.** Em dashes as the default joint (use a comma, a colon or a full stop), lists of exactly three by habit, "not just X, but Y", clipped pairs that turn each point into a slogan ("Not a tool. A partner."), rhetorical questions as headings, a colon before every reveal, Title Case Headings. A person's own house style is real material and is kept. *Why:* readers recognise the pattern and stop trusting the content. Bikeshed's built-in sample copy has no em dashes at all.
 
 **D-56 · Never · Placeholders that announce themselves, or details that belong to someone.** No "John Doe", "Jane Doe", "Acme" or "Lorem ipsum" in finished sample content. Made-up people and businesses get believable names; their contact details come from ranges kept for fiction: `example.com` addresses, telephone numbers 555-0100 to 555-0199, and tax, company or bank numbers written as obvious patterns (`00-0000000`) or the published test numbers of a standard. *Why:* a template whose example looks fake teaches people to keep the fake, and a believable number may be a stranger's.
 
 **D-57 · Do · Sample content that could be real.** Operational figures (line items, totals, dates, durations) that add up and exist; lengths in proportion to real use; more entries than most people need, so editing means deleting. Claims about results, markets or customers go in brackets (D-73). Humour belongs to the voice and the names, never to the facts. *Why:* sample content is the first test of Brittle.
 
 **D-58 · Do · Keep what reads as human.** Plain verbs, concrete nouns, sentences of mixed length, the occasional very short one. *Why:* it is what distinguishes a voice from a style guide.
+
+**D-93 · Avoid · The same words twice in one box.** A card whose label, title and button repeat one word, or a heading whose first sentence says it again. Say it once, where it does the most. *Why:* repetition fills the space without adding anything, which is Generic in prose.
 
 ## 9. Documents, print, decks and artboards
 
@@ -177,7 +199,7 @@ Where a rule has a number, the number is the check. Where it has none, the check
 
 **D-63 · Do · Every Markdown element styled.** Headings one to six, paragraphs, lists and task lists, tables, quotes, inline code and code blocks, rules, footnotes and images, in light, dark and print. *Why:* an agent writes all of them, and the one left unstyled is the one that looks broken. *Check:* the Markdown reference document, worn in the design, has no element left at the browser's own style.
 
-**D-64 · Do · Test with awkward content.** A name three times the usual length, three times the rows, an empty section, a 12-digit total, a name in a non-Latin script, a paragraph in a right-to-left language, a 60-character address with no break in it, a long compound word, a portrait photograph in a landscape slot, and a missing image. *Why:* that is what real documents contain, and it is where Brittle shows.
+**D-64 · Do · Test with awkward content.** A name three times the usual length, three times the rows, an empty section, a 12-digit total, a name in a non-Latin script, a paragraph in a right-to-left language, a 60-character address with no break in it, a long compound word, a portrait photograph in a landscape slot, and a missing image. Then look for what broke: text that runs out of its box or under another element, a page that scrolls sideways, an image slot showing nothing or a broken icon. *Why:* that is what real documents contain, and it is where Brittle shows.
 
 **D-65 · Do · Write for every language.** Set `lang`; lay out with logical properties (start and end, not left and right) so a right-to-left document mirrors; keep a fallback that covers other scripts; and transform case only where the language allows it (German ß and Turkish i do not survive a blanket uppercase). *Why:* a design that works only in English is Shut out for everyone else.
 
@@ -209,6 +231,8 @@ Each of these is a Never. They are about access and honesty, and they hold in ev
 
 **D-77 · Never · Words baked into images.** Except a logo, text stays text: readable, searchable, translatable.
 
+**D-94 · Never · Heading levels that skip.** Each heading is at most one level below the heading before it: a second level under the first, a third under a second, never from a second straight to a fourth. Choose a level for its place in the outline, and its look from the type roles. *Why:* screen readers move through a page by heading level, so a skipped level is a missing floor. *Check:* in the page's markup no heading is more than one level below the heading before it.
+
 ## 11. Decisions
 
 **D-78 · Do · Give every major choice a reason.** The ground, the type pair, the accent, the calling card, each effect, each waiver and each rejected direction gets one item in Decisions. A waiver names the rule it waives: `Waives D-21: Plain downloads nothing, so it uses the reader's system face.` *Why:* a reason is what lets the next person keep the design coherent.
@@ -219,6 +243,28 @@ Each of these is a Never. They are about access and honesty, and they hold in ev
 
 **D-80 · Do · Have it scored before you hand it over, by someone who did not make it.** Render the design's page at 1440 × 900 and 390 × 844, light and dark, and a fixed set of documents worn in it: an invoice, a CV, a deck, an artboard and the Markdown reference, on screen and in print. A reviewer with fresh eyes scores six axes from 1 to 5: **Intent** (it serves its Purpose), **Flow** (the eye knows where to go, in what order), **Craft** (spacing, type and detail are finished), **Character** (unmistakably itself), **Economy** (nothing without a reason) and **Fit** (it holds on a long page, on paper, on a slide and with awkward content). The verdict, in this order: **rethink** if Intent or Character is 2 or less; **rework** if any other axis is 2 or less; **polish** if any axis is 3; **ready** only when every axis is 4 or more.
 
-**D-81 · Do · A handover list, every yes with its evidence.** Yes or no for: the blocks are written; checks are clean; contrast passes in both schemes; print is clean; the twin and blank-label checks pass; the awkward-content test passes; the hard limits hold. Each yes names where it was seen (a file and line, or a screenshot). *Why:* a yes without evidence is a guess.
+**D-81 · Do · A handover list, every yes with its evidence.** Yes or no for: the blocks are written; checks are clean; contrast passes in both schemes; print is clean; the twin and blank-label checks pass; the awkward-content test passes; the list of tells (D-95) is clear, or each tell left has its reason; the hard limits hold. Each yes names where it was seen (a file and line, or a screenshot). *Why:* a yes without evidence is a guess.
 
 **D-82 · Do · Say what is still a placeholder, and offer the next step.** The logo, the photographs, the figures: name each, and offer to replace it with the person's own.
+
+**D-95 · Do · Read the work for the tells before you hand it over, and after every change.** These are the patterns that make a page look generated, gathered from the rules above. Run down them on the renders of D-80. In a design or template you made, fix each one or give it a reason in Decisions. In one somebody else made or owns, report each tell you see with its rule id and offer the fix, and change only what you were asked to: their own brand and every choice their Decisions gives a reason for are theirs, so name those as choices, not as faults.
+
+| Look for | Rule |
+|---|---|
+| Violet into blue, or any gradient between far hues; glow, a halo or a spotlight behind content | D-15, D-16 |
+| Grey words on a coloured ground; cream under a cool accent; words filled with a gradient | D-12, D-83, D-84 |
+| A value the design does not hold: a colour, face, size, radius or gap that none of its tokens give | D-12, D-20, D-24, D-31, D-38 |
+| An interface face as the text face; a display face of the season; an italic serif headline by reflex | D-21, D-22 |
+| Small, pale or long-lined text; a heading ending on a stub; a paragraph ending on one word | D-23 |
+| A headline too big for its page; letters crushed together or spaced out | D-24, D-25 |
+| A label, a pill or a number over every heading | D-26 |
+| Headings that hardly differ from the text; capitals in running text; justified text | D-85, D-86, D-87 |
+| Identical cards, icon tiles over headings, a row of big figures, three steps, a strip of logos | D-34 |
+| A card in a card; a border and a shadow on one box; a stripe down one side; a thick border on a rounded box | D-35 |
+| Corners rounded into blobs; the same gap everywhere | D-38, D-33 |
+| A heading nearer the block above than its own; words or cards against an edge; cramped padding | D-88, D-89 |
+| Frosted glass; a hard offset shadow; motion that loops or overshoots; content hidden until it moves | D-40, D-90, D-43, D-91, D-44 |
+| Stock scenes, rough or shape-built drawings, jagged masks; a grid or stripes as filler; a picture under a wash | D-48, D-51, D-92 |
+| Text out of its box or under another element; an empty image slot | D-64 |
+| Empty words and dismissals; buttons that hide what they do; em dashes and clipped slogans; the same words twice | D-53, D-54, D-55, D-93 |
+| A skipped heading level; text that fails contrast | D-94, D-67 |

@@ -8,6 +8,16 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Added
+
+- **The design rules name what makes a page look generated.** Thirteen new rules (D-83 to D-95) and fourteen extended ones cover the patterns readers have learnt to spot in machine-made designs. For colour: a cream ground under a cool accent, words filled with a gradient, grey words on colour, and halos behind content. For type: headings that hardly differ from the text, running text in capitals, justified text, Geist as the text face, and stub lines. For layout: a stripe down one side of a card, icon tiles over headings, a row of big figures, blob corners, headings nearer the block above, and words against an edge. Then hard offset shadows, overshooting motion, rough or shape-built drawings, filler grids and stripes, pictures under a wash, repeated words, dismissals in place of a reason, and skipped heading levels. D-95 gathers all of them into one list an agent runs down before it hands a design over. Agents read the rules with the `bs-design` skill, at `/skills/bs-design/references/design-rules.md` and over `/mcp`. A person's own design is still never checked for taste.
+
+### Changed
+
+- **An agent that changes someone's design system or template reports what it sees, and changes only what was asked.** After the change, it reads the item against the list of tells and names each one with its rule id, offering to fix it. A choice the person's brand makes, or that the design's Decisions gives a reason for, is named as theirs, not as a fault.
+
 ## 0.49.1 — 2026-12-03
 
 ### Fixed

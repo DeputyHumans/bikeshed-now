@@ -1,6 +1,6 @@
 ---
 name: bs-design
-description: Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing one; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.
+description: Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing or reviewing one; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.
 ---
 
 # Design systems and templates on Bikeshed
@@ -26,11 +26,11 @@ Before you make, change or review a design system, or build a page with no templ
 1. Write the **Purpose** (the reader, two kinds of document, and what they should feel at first sight, in a sentence of your own), the **Temperament** (density, tempo and motion, 1 to 3), the **Stance** (quiet, marked, bold or immersed) and one **Calling card** before choosing anything, and open the Overview with them as labelled paragraphs (`**Purpose.** …`). Pickers match a search against the Purpose, and read the Stance as the design's energy.
 2. Sketch three directions far apart; keep one only if a neighbouring brief would not have produced it, and if it still reads as itself with the logo covered.
 3. Colour by role, built in OKLCH: tinted neutrals, one accent with a job, and no gradient between distant hues or glow without a reason.
-4. At most three type families and three weights; no face every interface already uses as the text face without a reason; body at least 16 px, lines of 50 to 75 characters.
+4. At most three type families and three weights; no face every interface already uses as the text face without a reason; body at least 16 px, lines of 50 to 75 characters, and headings that differ from the text in two ways.
 5. Space only from the scale, one focal point per screen, a varied rhythm, and none of the layouts that read as templates.
 6. Sample words that could be real: no empty words, no buttons that hide what they do, and no invented figures, praise or clients, only bracketed placeholders.
 7. Paper, slides and artboards are part of the design: sheets with margins, one idea per slide, a safe zone on every artboard.
-8. Score Intent, Flow, Craft, Character, Economy and Fit from a render before you hand it over, and give every major choice a reason in the design's Decisions, naming any rule you waive.
+8. Score Intent, Flow, Craft, Character, Economy and Fit from a render before you hand it over, run down the list of tells that make a page look generated (D-95), and give every major choice a reason in the design's Decisions, naming any rule you waive.
 
 ## 1. A design system from a source
 
@@ -48,7 +48,7 @@ The source is a repository, an HTML page or bundle, a Bikeshed document (`get_do
 
 ## 2. Change a design system
 
-Read its `AGENTS.md` and DESIGN.md (`get_document`), change what was asked, check the result's `checks`, and publish a new version with a `note` saying what changed ("Accent darkened for contrast"). Documents already wearing it keep their look; their owners are offered a restyle.
+Read its `AGENTS.md` and DESIGN.md (`get_document`), change what was asked, check the result's `checks`, and publish a new version with a `note` saying what changed ("Accent darkened for contrast"). Documents already wearing it keep their look; their owners are offered a restyle. Then read it against the list of tells (D-95) and tell your person what you saw, each with its rule id, offering to fix it. Change nothing you were not asked to: a choice their brand makes, or that its Decisions gives a reason for, is theirs, so name it as a choice, not as a fault.
 
 ## 3. A template from a document
 
@@ -75,8 +75,8 @@ Ask whose review it serves, the decision or moment it is for, its sections, its 
 
 ## 5. Improve a template from its comments
 
-Read the comments of the people using it (`get_comments`), change what they asked for, and publish a new version with a note. Documents already made from it do not change.
+Read the comments of the people using it (`get_comments`), change what they asked for, and publish a new version with a note. Documents already made from it do not change. Read it against the list of tells as well (D-95), and report what you saw with an offer to fix it, changing only what was asked.
 
 ## Every workflow ends the same way
 
-The link, what you checked and what you did not, and the one decision left for your person: who should be able to use it.
+The link, what you checked and what you did not, the tells you saw and left alone, and the one decision left for your person: who should be able to use it.
