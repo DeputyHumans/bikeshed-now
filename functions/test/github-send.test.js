@@ -1939,7 +1939,7 @@ test("a single-page Markdown document titled Agents lands as agents.md, so it is
   assert.equal(w.item("agentsdoc"), undefined);
 });
 
-test("a commit carries documents whose records hold at most 4,000 entries between them, so its write-ahead record stays well inside Firestore's 1 MiB", async () => {
+test("a commit carries documents whose records hold at most 4,000 entries and 512 KiB between them, so its write-ahead record stays well inside Firestore's 1 MiB", async () => {
   const w = world();
   const N = 41, F = 100;
   const deck = (i, rev) => {
@@ -1951,14 +1951,14 @@ test("a commit carries documents whose records hold at most 4,000 entries betwee
   for (let k = 0; k < 30 && (k === 0 || w.conn().dirty); k++) await w.pass();
   assert.equal(Object.keys(w.files()).length, 1 + N * F, "the first export landed");
   const exported = w.commits().length;
-  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries.
+  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries, whose paths of about 70 bytes weigh over 512 KiB long before 4,000.
   for (let i = 0; i < N; i++) w.publish(`deck${String(i).padStart(2, "0")}`, "guides", { ...deck(i, 2) });
   const pendings = [];
   w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
   for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
-  assert.equal(w.commits().length, exported + 2, "two commits, 40 decks then 1");
+  assert.equal(w.commits().length, exported + 2, "two commits, 24 decks then 17");
   const entries = pendings.map((p) => p.items.reduce((n, it) => n + Object.keys(it.paths).length, 0));
-  assert.deepEqual(entries, [4000, 100]);
+  assert.deepEqual(entries, [2400, 1700]);
   for (const p of pendings) assert.ok(storedBytes(p) < 1024 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes`);
   assert.equal(Object.values(w.files()).filter((t) => t.includes("rev 2")).length, N);
 });
@@ -2086,6 +2086,31 @@ test("a folder made less public after the cycle's check, while its repository is
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
 });
 
+test("the second GitHub asks for is waited out before the repository is read, so the read, the lease check and the commit follow one another, on the first loop and after a restart", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  w.publish("plan", "hb", md("# Plan, second\n"));
+  w.publish("welcome", "hb", md("# Welcome back\n"));
+  const log = [];
+  let pushed = false;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && /\/repositories\/101$/.test(path)) log.push("GET repo");
+      if (req.method === "POST" && /\/git\/(trees|commits)$/.test(path)) log.push(`POST ${path.split("/").pop()}`);
+      if (req.method === "POST" && path.endsWith("/git/commits") && !pushed) {
+        pushed = true;
+        w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+      }
+    },
+  });
+  w.clock += MIN;
+  await w.pass({ sleep: async (ms) => { log.push("sleep"); w.slept.push(ms); w.clock += ms; } });
+  const commits = log.flatMap((e, i) => (e === "POST commits" ? [i] : []));
+  assert.equal(commits.length, 2, "the first loop and the restart each made a commit");
+  for (const i of commits) assert.deepEqual(log.slice(i - 2, i + 1), ["sleep", "GET repo", "POST commits"], `the log: ${log.join(", ")}`);
+});
+
 test("a repository turning public before the commit is made makes no commit at all: GitHub could serve an unreferenced commit by its SHA", async () => {
   const w = world();
   fiveDocs(w);
@@ -2129,4 +2154,57 @@ test("a tree lists its deletions before anything it adds, whatever their paths",
   const entries = w.asked("POST", "/git/trees").at(-1).json.tree;
   assert.deepEqual(entries.map((e) => [e.path, e.sha === null]), [["docs/plan.md", true], ["docs/Guides/plan.md", false]]);
   assert.equal(w.files()["docs/Guides/plan.md"], "# Plan\n");
+});
+
+// --- Byte budgets of a record ------------------------------------------------------------
+
+/** A document of `n` small files, each ten folders of 240 bytes deep, so its record weighs about n * 2,580 bytes and a commit of it stays under the 300 paths. */
+function wide(id, n) {
+  const deep = Array.from({ length: 10 }, (_, i) => String(i).repeat(240)).join("/");
+  const files = { "index.html": "<p>x</p>" };
+  for (let i = 0; i < n; i++) files[`${deep}/f${String(i).padStart(3, "0")}.txt`] = `${id} ${i}\n`;
+  return { title: id, files, format: "html", entry: "index.html" };
+}
+
+test("two documents whose records weigh 300 KiB each go in two loops", async () => {
+  const w = world();
+  // 120 files weigh about 120 * 2,580 bytes: 302 KiB each, 604 KiB together, and 240 paths, under the 300 a commit holds.
+  w.publish("a-one", "hb", wide("a-one", 120));
+  w.publish("b-two", "hb", wide("b-two", 120));
+  const pendings = [];
+  w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
+  const before = w.commits().length;
+  for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
+  assert.equal(w.commits().length, before + 2, "two commits");
+  assert.deepEqual(pendings.map((p) => p.items.length), [1, 1]);
+});
+
+test("a document whose record weighs 700 KiB goes alone, in one commit", async () => {
+  const w = world();
+  w.publish("big", "hb", wide("big", 280));
+  w.publish("small", "hb", { title: "Small", ...md("# Small\n") });
+  for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
+  assert.equal(Object.keys(w.files()).filter((f) => f.startsWith("docs/big/")).length, 281, "all of it went");
+  assert.equal(w.commits().length, 3, "the first export, then the big one's commit, then the small one's: nothing else shares the big one's");
+});
+
+test("a document whose paths weigh over 768 KiB is refused paths-too-long: nothing of it is written, and its old record stays", async () => {
+  const w = world();
+  w.publish("deep", "hb", md("# Deep\n"));
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const was = structuredClone(w.item("deep"));
+  assert.ok(was);
+  // 2,000 files, each three folders of 120 bytes deep: 2,000 * (about 380 + 150) is over 768 KiB.
+  const deep = ["a", "b", "c"].map((c) => c.repeat(120)).join("/");
+  const files = {};
+  for (let i = 0; i < 2000; i++) files[`${deep}/f${String(i).padStart(4, "0")}.txt`] = `${i}\n`;
+  w.publish("deep", "hb", { files: { ...files, "index.html": "<p>x</p>" }, format: "html", entry: "index.html" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "deep").slice(0, 2), ["refused", "paths-too-long"]);
+  const { path, paths, version, commit } = w.item("deep");
+  assert.deepEqual({ path, paths, version, commit }, { path: was.path, paths: was.paths, version: was.version, commit: was.commit }, "its old record stays");
+  assert.ok(Object.keys(w.files()).every((p) => !p.includes("aaaaa")), "nothing of it was written");
+  assert.equal(w.doc("plan").sync.state, "synced");
 });

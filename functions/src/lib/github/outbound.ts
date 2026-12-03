@@ -37,7 +37,7 @@ import { nameKey } from "./names";
  */
 
 /** Why an item isn't synced. */
-export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "name-clash" | "too-large" | "name";
+export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name";
 
 export type ItemState = "synced" | "held" | "refused" | "partial";
 
@@ -61,7 +61,7 @@ export interface PlanItem {
   path?: string;
   version?: string | null;
   /** Nothing of it goes, and what it sent before stays on GitHub untouched. */
-  refuse?: { reason: "credential" | "folder-name"; detail?: string };
+  refuse?: { reason: "credential" | "folder-name" | "paths-too-long"; detail?: string };
   /** The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new files don't need the place. */
   partial?: { reason: "too-large" | "name"; files: string[] };
 }

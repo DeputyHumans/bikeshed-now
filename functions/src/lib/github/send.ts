@@ -146,6 +146,22 @@ const CONVENTIONAL_MS = 24 * 60 * 60 * 1000;
  * 2,000 files (§24).
  */
 export const MAX_COMMIT_RECORD_ENTRIES = 4000;
+/**
+ * What the documents a commit carries may weigh between them in the write-ahead
+ * record, by `recordBytes`: a path's entry holds the path itself, so long
+ * folder names weigh as much as many files. A group larger than this goes alone.
+ */
+export const MAX_COMMIT_RECORD_BYTES = 512 * 1024;
+/** A document whose own record would weigh more than this, by `recordBytes`, is refused `paths-too-long`: its old record stays. */
+export const MAX_ITEM_RECORD_BYTES = 768 * 1024;
+/** What an entry of a record weighs besides its path: the git SHA, and the field's own cost, estimated. */
+const RECORD_ENTRY_OVERHEAD = 150;
+/** The estimated weight of a record that names these repository paths: each path's UTF-8 bytes plus 150. */
+export const recordBytes = (paths: Iterable<string>): number => {
+  let n = 0;
+  for (const p of paths) n += Buffer.byteLength(p) + RECORD_ENTRY_OVERHEAD;
+  return n;
+};
 /** Writes per transaction: well inside what Firestore takes in one. */
 const RECORD_CHUNK = 200;
 /** What one transaction of records may weigh, by `storedBytes`: well inside Firestore's 10 MiB request. */
@@ -648,6 +664,8 @@ async function laidOut(
   const tooLarge: string[] = [];
   const planFiles: PlanFile[] = [];
   let refuse: PlanItem["refuse"] = c.folderName !== undefined ? { reason: "folder-name", detail: c.folderName } : undefined;
+  // One document's record is a whole path per file; past this it would not fit in the write-ahead record with anything else, nor in Firestore's megabyte.
+  if (!refuse && recordBytes(layout.paths.map((x) => x.repoPath)) > MAX_ITEM_RECORD_BYTES) refuse = { reason: "paths-too-long" };
   try {
     for (const { repoPath, rel } of layout.paths) {
       const f = byRel.get(rel)!;
@@ -655,7 +673,7 @@ async function laidOut(
         tooLarge.push(repoPath);
         continue;
       }
-      if (refuse?.reason === "folder-name") {
+      if (refuse?.reason === "folder-name" || refuse?.reason === "paths-too-long") {
         // Nothing of it goes: its paths are listed only so a clash with them is seen.
         planFiles.push({ repoPath, gitSha: "" });
         continue;
@@ -831,28 +849,31 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
     const size = src?.size ?? 0;
     return src?.text === true && size <= INLINE_FILE_BYTES ? { inline: size, blob: 0 } : { inline: 0, blob: size };
   };
-  /** The entries a document's record will hold once this commit lands, which the write-ahead record names: none for one held or refused, whose record stays. */
-  const entriesOf = (d: string): number => {
+  /** The paths a document's record will hold once this commit lands, which the write-ahead record names: none for one held or refused, whose record stays. */
+  const pathsOf = (d: string): string[] => {
     const planned = plan.items[d];
-    return planned && planned.state !== "held" && planned.state !== "refused" ? Object.keys(planned.paths).length : 0;
+    return planned && planned.state !== "held" && planned.state !== "refused" ? Object.keys(planned.paths) : [];
   };
   const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
   let inline = 0;
   let blobBytes = 0;
   let recordEntries = 0;
+  let recordWeight = 0;
   groups.forEach((group, i) => {
     const writes = writesOf.get(i) ?? [];
     if (writes.length > 0) {
       const sizes = writes.map(sent);
       const text = sizes.reduce((n, x) => n + x.inline, 0);
       const blob = sizes.reduce((n, x) => n + x.blob, 0);
-      const entries = group.reduce((n, d) => n + entriesOf(d), 0);
+      const groupPaths = group.flatMap(pathsOf);
+      const entries = groupPaths.length;
+      const weight = recordBytes(groupPaths);
       // A budget a group adds nothing to never keeps it out, even behind a lone group larger than the budget.
       const full =
         loop.writes.length + writes.length > MAX_PATHS ||
         (text > 0 && inline + text > MAX_INLINE_BYTES) ||
         (blob > 0 && blobBytes + blob > MAX_COMMIT_BLOB_BYTES) ||
-        (entries > 0 && recordEntries + entries > MAX_COMMIT_RECORD_ENTRIES);
+        (entries > 0 && (recordEntries + entries > MAX_COMMIT_RECORD_ENTRIES || recordWeight + weight > MAX_COMMIT_RECORD_BYTES));
       if (loop.writes.length > 0 && full) {
         loop.deferred = true;
         return;
@@ -861,6 +882,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
       inline += text;
       blobBytes += blob;
       recordEntries += entries;
+      recordWeight += weight;
       for (const d of group) loop.committed.add(d);
     }
     for (const d of group) if (plan.items[d]) loop.applied.add(d);
@@ -1116,17 +1138,25 @@ async function pauseConnection(s: Send, reason: "protected" | "write-refused" | 
 }
 
 /**
+ * Wait out what is left of the second after this pass's last content POST
+ * ended, the wait counting against the hard stop with the time a write of
+ * `bytes` needs: one that could not finish after it is never started.
+ */
+async function pace(p: SendPass, bytes: number): Promise<void> {
+  const wait = p.lastPostAt === undefined ? 0 : Math.max(0, p.lastPostAt + POST_SPACING_MS - p.now());
+  within(p, wait + writeTimeoutMs(bytes));
+  if (wait > 0) await p.sleep(wait);
+}
+
+/**
  * A write to GitHub with the time its body needs, started only when that
  * much is left before the hard stop, and at least a second after this pass's
  * last one ended: GitHub asks that requests making content be spaced so.
  * One GitHub refuses for good, by its status alone, pauses the connection.
  */
 async function write(p: SendPass, api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
-  const wait = p.lastPostAt === undefined ? 0 : Math.max(0, p.lastPostAt + POST_SPACING_MS - p.now());
+  await pace(p, bytes);
   const timeoutMs = writeTimeoutMs(bytes);
-  // The wait counts against the hard stop too: a write that could not finish after it is never started.
-  within(p, wait + timeoutMs);
-  if (wait > 0) await p.sleep(wait);
   try {
     return await api.post(path, body, { timeoutMs });
   } catch (error) {
@@ -1378,9 +1408,13 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
     // Read live before the commit is made, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
     // names, and its page shows its whole change, so none is ever made in a repository more people can read than its folders.
+    // The second GitHub asks for is waited out first: the read of the repository, the lease check and the commit then follow one another with nothing between.
+    const commitBytes = Buffer.byteLength(message) + 256;
+    await pace(p, commitBytes);
+    p.lastPostAt = undefined;
     if (await visibilityBlocks(s, api, repo, roots)) return "done";
     await guard(p);
-    const made = await write(p, api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, Buffer.byteLength(message) + 256);
+    const made = await write(p, api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, commitBytes);
     const commit = made?.sha;
     if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
 
