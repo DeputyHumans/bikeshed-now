@@ -4,6 +4,7 @@
 import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, SyncMarker, SyncState } from "../types";
 import type { GitHubRepo } from "../github";
 import type { IconName } from "../components/Icon";
+import { isTrashed } from "../trash";
 
 /**
  * Nothing else in the app spells a sync sentence. The server says a reason as
@@ -205,17 +206,18 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
 /**
  * What a banner says, or null: the fact then the fix, only to the people who
  * can act on it (an owner or an editor) and only for a document that is held,
- * refused or partly sent. A reader sees the chip and its fact, never this.
- * `link` is true where Open on GitHub ↗ belongs: the reason is a change made
- * there, and the repository, branch and path to open are known.
+ * refused or partly sent. A reader sees the chip and its fact, never this,
+ * and nobody sees it on a document in the Trash, whose row there says what
+ * happened. `link` is true where Open on GitHub ↗ belongs: the reason is a
+ * change made there, and the repository, branch and path to open are known.
  */
 export function syncBanner(
-  doc: Pick<DocMeta, "sync" | "unpublished">,
+  doc: Pick<DocMeta, "sync" | "unpublished" | "trashed">,
   root: FolderMeta | null,
   canFix: boolean,
 ): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null } | null {
   const sync = doc.sync;
-  if (!canFix || !sync || doc.unpublished) return null;
+  if (!canFix || !sync || doc.unpublished || isTrashed(doc)) return null;
   if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
   const words = itemWords(sync.reason, sync.state, sync);
   const marker = rootMarker(root);
@@ -249,19 +251,21 @@ function mappingChip(root: FolderMeta | null): ChipWords | null {
 }
 
 /**
- * The chip a document wears, or none. In order: no marker, or an unpublished
- * copy, none; the mapping's own state; held, refused or partial; in the
- * viewer, a version that has not reached GitHub reads Syncing; and only then
- * GitHub, which needs the state synced and this very version, so a list never
- * says GitHub for what may not be there.
+ * The chip a document wears, or none. In order: no marker, an unpublished
+ * copy, or a document in the Trash, put there itself or with its folder,
+ * none, since its files are leaving GitHub and the Trash says so; the
+ * mapping's own state; held, refused or partial; in the viewer, a version
+ * that has not reached GitHub reads Syncing; and only then GitHub, which
+ * needs the state synced and this very version, so a list never says GitHub
+ * for what may not be there.
  */
 export function docChip(
-  doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished">,
+  doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished" | "trashed">,
   root: FolderMeta | null,
   opts: { quiet: boolean; viewer: boolean },
 ): ChipWords | null {
   const sync = doc.sync;
-  if (!sync || doc.unpublished) return null;
+  if (!sync || doc.unpublished || isTrashed(doc)) return null;
   const mapping = mappingChip(root);
   if (mapping) return mapping;
   if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "clock" };

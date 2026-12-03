@@ -2587,7 +2587,7 @@ Every word the app says about where a synced item stands is in one module, `app/
 
 A document wears one chip, the first of these that applies:
 
-1. none, for a document with no marker, or a template's copy not yet published (§26);
+1. none, for a document with no marker, a template's copy not yet published (§26), or a document in the Trash, put there itself or with its folder, which marks it too (§4): its files are leaving GitHub, and its row in the Trash says so;
 2. its mapping's state, Paused, Connecting or Disconnecting, when the person's list holds its root;
 3. Waiting, Refused or Partly sent, by its own status;
 4. in the viewer, Syncing, for anything else that isn't synced at its current version;
@@ -2597,7 +2597,7 @@ So a list never says Syncing, and a document whose new version is on its way wea
 
 **Where.** A card or a row of each document and folder in the workspace, the open folder's header beside its name, and the viewer's toolbar beside the expiry chip, where on a phone it stays in the first row with only its mark showing. A list is **quiet** while the open folder is a mapping's root or inside one: everything there is on GitHub, so a chip on each item would say nothing, and only a document that isn't, a mapping's state and each folder's count are shown. Recent, Shared with me and a space's root hold items from anywhere and are never quiet, and neither is the open folder's own header.
 
-**The banner.** A document that is held, refused or partly sent, opened by its owner or an editor (`isDocEditor`), has a banner above it: its reason's fact, then what to do. For `changed-on-github` and `taken-on-github`, where its root's repository and branch and its `sync.path` are known, it adds Open on GitHub ↗, to `<web>/<owner>/<repository>/tree/<branch>/<path>` with each segment encoded; only then does the viewer ask `GET /github` for `web`. Anyone else who can read the document gets the chip and its fact, and no banner, since they cannot act on it. Who gets it is decided in one place, from the record and the account (`viewer/useSyncNotice.ts`), so no caller can widen it. A copy not yet published has none.
+**The banner.** A document that is held, refused or partly sent, opened by its owner or an editor (`isDocEditor`), has a banner above it: its reason's fact, then what to do. For `changed-on-github` and `taken-on-github`, where its root's repository and branch and its `sync.path` are known, it adds Open on GitHub ↗, to `<web>/<owner>/<repository>/tree/<branch>/<path>` with each segment encoded; only then does the viewer ask `GET /github` for `web`. Anyone else who can read the document gets the chip and its fact, and no banner, since they cannot act on it. Who gets it is decided in one place, from the record and the account (`viewer/useSyncNotice.ts`), so no caller can widen it. A copy not yet published has none, and neither has a document in the Trash.
 
 **What each reason says.** `{file}` is the first entry of `sync.detail`, or `sync.path`; `{files}` is every entry, or `sync.path`, as "a, b and c".
 

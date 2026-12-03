@@ -60,3 +60,23 @@ describe("a held document on the viewer", () => {
     expect(github.available).not.toHaveBeenCalled();
   });
 });
+
+describe("a document in the Trash on the viewer", () => {
+  const behind = { ...held, sync: { root: "hb", conn: "c1", state: "synced", path: "docs/plan.md", version: "v1" } } as unknown as DocMeta;
+
+  it("says nothing of GitHub to its owner, never Syncing, when it went to the Trash itself", () => {
+    const trashed = { ...behind, trashed: { at: null, by: "u1", batch: "b1" } } as unknown as DocMeta;
+    expect(renderHook(() => useSyncNotice(behind, [ROOT], "ana@example.com")).result.current.chip?.label).toBe("Syncing");
+    const { result } = renderHook(() => useSyncNotice(trashed, [ROOT], "ana@example.com"));
+    expect(result.current.chip).toBeNull();
+    expect(result.current.banner).toBeNull();
+  });
+
+  it("says nothing either when it went with its folder, held or not, and asks GitHub nothing", () => {
+    const withFolder = { ...held, trashed: { at: null, by: "u1", batch: "b1", with: { folderId: "sub", name: "Policies" } } } as unknown as DocMeta;
+    const { result } = renderHook(() => useSyncNotice(withFolder, [ROOT], "ana@example.com"));
+    expect(result.current.chip).toBeNull();
+    expect(result.current.banner).toBeNull();
+    expect(github.available).not.toHaveBeenCalled();
+  });
+});

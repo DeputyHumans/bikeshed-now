@@ -30,8 +30,11 @@ const marker = (extra: Partial<SyncMarker> = {}): SyncMarker => ({
 });
 const folder = (folderId: string, name: string, sync?: SyncMarker | undefined): FolderMeta => ({ folderId, name, sync }) as unknown as FolderMeta;
 const root = (extra: Partial<SyncMarker> = {}) => folder("hb", "Handbook", marker(extra));
-const doc = (sync: DocSync | undefined, extra: { currentVersion?: string; unpublished?: object | null } = {}) =>
+const doc = (sync: DocSync | undefined, extra: { currentVersion?: string; unpublished?: object | null; trashed?: object | null } = {}) =>
   ({ sync, currentVersion: "v2", unpublished: null, ...extra }) as Parameters<typeof docChip>[0];
+/** In the Trash: put there itself, or with the folder it was in, which marks it too (SPEC §4). */
+const TRASHED = { at: null, by: "u1", batch: "b1" };
+const TRASHED_WITH_FOLDER = { ...TRASHED, with: { folderId: "sub", name: "Policies" } };
 const item = (extra: Partial<DocSync> = {}): DocSync => ({ root: "hb", conn: "c1", state: "synced", version: "v2", ...extra });
 const loud = { quiet: false, viewer: false };
 
@@ -54,6 +57,12 @@ describe("the chip table", () => {
     ["unpublished", doc(item(), { unpublished: { template: "x" } }), root(), loud, null],
     ["unpublished, held", doc(item({ state: "held", reason: "changed-on-github" }), { unpublished: {} }), root(), loud, null],
     ["no marker", doc(undefined), root(), { quiet: false, viewer: true }, null],
+    ["in the Trash, version behind, in the viewer", doc(item({ version: "v1" }), { trashed: TRASHED }), root(), { quiet: false, viewer: true }, null],
+    ["in the Trash, marked and never sent, in the viewer", doc({ root: "hb", conn: "c1" }, { trashed: TRASHED }), root(), { quiet: false, viewer: true }, null],
+    ["in the Trash with its folder, synced and current, in a list", doc(item(), { trashed: TRASHED_WITH_FOLDER }), root(), loud, null],
+    ["in the Trash with its folder, held", doc(item({ state: "held", reason: "changed-on-github" }), { trashed: TRASHED_WITH_FOLDER }), root(), { quiet: false, viewer: true }, null],
+    ["in the Trash, under a paused mapping", doc(item(), { trashed: TRASHED }), root({ state: "paused", reason: "archived" }), loud, null],
+    ["restored, which writes null", doc(item({ version: "v1" }), { trashed: null }), root(), { quiet: false, viewer: true }, ["syncing", "Syncing", "sync", "This version is on its way to GitHub."]],
   ];
   it.each(rows)("%s", (_name, d, r, opts, want) => {
     const got = docChip(d, r, opts);
@@ -190,6 +199,11 @@ describe("the banner, for the people who can fix it", () => {
     expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: [".env"] })), root(), true)?.fix).toBe("Take it out and publish a new version.");
     expect(syncBanner(doc(item({ state: "partial", reason: "name", detail: ["a:b"] })), root(), true)?.fix).toBe("Rename them in a new version.");
     expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github" }), { unpublished: {} }), root(), true)).toBeNull();
+  });
+
+  it("is never shown for a document in the Trash, put there itself or with its folder", () => {
+    expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github", path: "docs/plan.md" }), { trashed: TRASHED }), root(), true)).toBeNull();
+    expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: [".env"] }), { trashed: TRASHED_WITH_FOLDER }), root(), true)).toBeNull();
   });
 
   it("links to GitHub only for a change made there, and only when the repository is known", () => {

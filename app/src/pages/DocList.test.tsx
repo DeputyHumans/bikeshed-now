@@ -1940,4 +1940,23 @@ describe("where each item stands with GitHub", () => {
     expect(inRow("Held one")).toBe("Waiting");
     expect(inRow("Handbook")).toBe("GitHub");
   });
+
+  it("puts no chip on a row of a document in the Trash, put there itself or with its folder", () => {
+    mount("everything");
+    const gone = { at: null, by: "u1", batch: "b1" };
+    act(() =>
+      listeners.docs?.([
+        { ...synced(), folderId: null },
+        { ...synced(), docId: "d-gone", title: "Trashed one", folderId: null, trashed: gone },
+        { ...held(), title: "Trashed with its folder", folderId: null, trashed: { ...gone, with: { folderId: "sub", name: "Policies" } } },
+      ] as DocMeta[]),
+    );
+    act(() => listeners.folders?.([handbook()]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const rows = Array.from(document.querySelectorAll('[role="row"]'));
+    const row = (title: string) => rows.find((r) => r.textContent?.includes(title));
+    expect(row("Synced one")?.querySelector(".sync-chip")?.getAttribute("aria-label")).toBe("GitHub");
+    expect(row("Trashed one")?.querySelector(".sync-chip")).toBeNull();
+    expect(row("Trashed with its folder")?.querySelector(".sync-chip")).toBeNull();
+  });
 });
