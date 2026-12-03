@@ -1820,7 +1820,7 @@ export function DocViewer({
           teams={teams}
           isOwner={isOwner}
           visibility={visibilityStateOf(doc.meta)}
-          filed={readership(filedIn, emailLower, filedRoot)}
+          filed={readership(filedIn, emailLower)}
           github={itemAudience(doc.meta.sync ?? filedIn?.sync, folders)}
           onClose={() => setDialog(null)}
           onChanged={() => {}}

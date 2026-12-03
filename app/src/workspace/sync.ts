@@ -81,9 +81,12 @@ export function pausedWords(reason: string | undefined, repo: string, name: stri
   return why ? `Paused. ${why}` : "Paused.";
 }
 
-
-
-/** Who can read a repository on GitHub, by its visibility, in the connect dialog. */
+/**
+ * Who can read a repository on GitHub, by its visibility, in the connect
+ * dialog. Its sentences name the repository, since a person is choosing one
+ * there; `WHO` below says the same of an item whose line already names it, so
+ * its words leave the repository out.
+ */
 export function onGitHub(repo: GitHubRepo): string {
   if (repo.visibility === "public") return `Public: ${repo.fullName}. Anyone can read it.`;
   if (repo.visibility === "internal") return `Internal: ${repo.fullName}. Everyone in its organisation on GitHub can read it.`;
@@ -112,8 +115,8 @@ export function audienceSentence(root: FolderMeta | null): string {
 }
 
 /** The audience an item with a marker has on GitHub, or undefined for one with none (O2). The root unknown to the caller reads as GitHub alone. */
-export function itemAudience(sync: { root: string } | undefined, folders: readonly FolderMeta[]): { line: string; who: string } | undefined {
-  if (!sync) return undefined;
+export function itemAudience(sync: { root: string; conn?: string } | undefined, folders: readonly FolderMeta[]): { line: string; who: string } | undefined {
+  if (!sync?.conn) return undefined;
   return gitHubAudience(rootOf(sync, folders)) ?? gitHubAudience(null) ?? undefined;
 }
 

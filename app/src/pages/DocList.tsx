@@ -755,7 +755,7 @@ export function DocList({
       },
       visibility: visibilityStateOf(doc),
       manages: manages(doc, doc.folderId),
-      filed: readership(filedIn, emailLower ?? "", rootOf(filedIn?.sync, allFolders)),
+      filed: readership(filedIn, emailLower ?? ""),
       // Its own marker, or its folder's: the first-publish notice says the same.
       github: itemAudience(doc.sync ?? filedIn?.sync, allFolders),
     });

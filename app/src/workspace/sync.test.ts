@@ -325,11 +325,14 @@ describe("where an item is said to be read on GitHub", () => {
 
   it("drops the repository, and throws nothing, when the root is not in the list", () => {
     expect(moveWords(f("free", "Free"), inside, [])).toEqual(["Moving it into Plans sends it to GitHub. Who can read it there is set on GitHub."]);
-    expect(itemAudience({ root: "hb" }, [])).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
+    expect(itemAudience({ root: "hb", conn: "c1" }, [])).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
     expect(itemAudience(undefined, folders)).toBeUndefined();
+    // A marker with no connection is no marker, as everywhere else.
+    expect(itemAudience({ root: "hb", conn: "" }, folders)).toBeUndefined();
+    expect(itemAudience({ root: "hb" }, folders)).toBeUndefined();
     // A root the list holds but whose marker names no repository yet reads the same way.
     const bare = [root({ repo: undefined })];
     expect(moveWords(f("free", "Free"), inside, bare)).toEqual(["Moving it into Plans sends it to GitHub. Who can read it there is set on GitHub."]);
-    expect(itemAudience({ root: "hb" }, bare)).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
+    expect(itemAudience({ root: "hb", conn: "c1" }, bare)).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
   });
 });

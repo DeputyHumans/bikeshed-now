@@ -255,31 +255,24 @@ describe("who reads it on GitHub as well", () => {
   const root = folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", visibility: "private" } });
   const inside = folder({ folderId: "plans", name: "Plans", sync: { root: "hb", conn: "c1" } });
 
-  it("carries the line, who and the sentence for a synced folder, with its words unchanged", () => {
-    const r = readership(inside, ME, root);
-    expect(r.github).toEqual({
-      line: "acme/handbook on GitHub",
-      who: "Private: only the people with access to it on GitHub can read it.",
-      sentence: "It also goes to acme/handbook on GitHub.",
-    });
-    const { github: _github, ...rest } = r;
-    expect(rest).toEqual(readership(folder({ folderId: "plans", name: "Plans" }), ME));
+  it("leaves a synced folder's readership as it is: Share says GitHub on its own row", () => {
+    expect(readership(inside, ME)).toEqual(readership(folder({ folderId: "plans", name: "Plans" }), ME));
+    expect(Object.keys(readership(inside, ME))).not.toContain("github");
   });
 
-  it("carries nothing for a folder with no marker, root or not", () => {
-    expect(readership(folder({ name: "Mine" }), ME, null).github).toBeUndefined();
-    expect(readership(folder({ name: "Mine" }), ME, root).github).toBeUndefined();
+  it("says nothing of GitHub for a folder with no marker, root or not", () => {
+    expect(firstPublishNotice(folder({ name: "Mine" }), ME, null).message).toBe("Published. Only you can read it.");
+    expect(firstPublishNotice(folder({ name: "Mine" }), ME, root).message).toBe("Published. Only you can read it.");
+    expect(putInWords(folder({ name: "Mine" }), ME, root)).toBe("Only you can read it until you publish it, and only you after.");
   });
 
   it("falls back to GitHub, without the repository, when the root is not in the list", () => {
-    const r = readership(inside, ME, null);
-    expect(r.github?.line).toBe("GitHub");
-    expect(r.github?.sentence).toBe("It also goes to GitHub.");
+    expect(firstPublishNotice(inside, ME, null).message).toBe("Published. Only you can read it. It also goes to GitHub.");
+    expect(firstPublishWords(inside, ME, null)).toBe("Publish: only you will be able to read it. It also goes to GitHub");
   });
 
   it("promises nothing while the folder's mapping is being disconnected", () => {
     const going = folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "removing", repo: "acme/handbook", visibility: "private" } });
-    expect(readership(inside, ME, going).github).toBeUndefined();
     expect(firstPublishNotice(inside, ME, going).message).toBe("Published. Only you can read it.");
     expect(firstPublishWords(inside, ME, going)).toBe("Publish: only you will be able to read it");
     expect(putInWords(inside, ME, going)).toBe("Only you can read it until you publish it, and only you after.");
