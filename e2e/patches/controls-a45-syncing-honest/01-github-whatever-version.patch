@@ -1,0 +1,11 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -267,7 +267,7 @@
+   if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "clock" };
+   if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
+   if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
+-  const current = sync.state === "synced" && sync.version === doc.currentVersion;
++  const current = sync.state === "synced";
+   if (opts.viewer && !current) {
+     return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
+   }
