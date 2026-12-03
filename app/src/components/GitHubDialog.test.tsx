@@ -498,7 +498,7 @@ describe("managing a connection", () => {
     expect(within(row("Policies")).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
     expect(within(row("Policies")).queryAllByRole("button")).toEqual([]);
     // Connected again to another branch: its marker names another connection, paused or not.
-    act(() => rerender([ORIGIN, { ...policies, sync: { ...policies.sync, conn: "c2", state: "paused" as const, reason: "by-owner" } }], ORIGIN));
+    act(() => rerender([ORIGIN, { ...policies, sync: { ...policies.sync, root: "policies", conn: "c2", state: "paused" as const, reason: "by-owner" } }], ORIGIN));
     expect(within(row("Policies")).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
     expect(within(row("Policies")).queryAllByRole("button")).toEqual([]);
     // A folder the person's list doesn't hold has only the server's answer to go on.
