@@ -28,10 +28,14 @@
  * status alone, and a branch whose tree can't be read whole pauses it
  * `tree-too-large`. Each of the three is tried again by a later kick, or at
  * once on Sync now (`SEND_PAUSES`), and clears when that works: no request of
- * ours GitHub refuses for good is retried by the trigger. A write has 10 s,
- * and a second more for each megabyte it sends. Anything else no retry would
- * change, a branch GitHub doesn't have among them, skips sending this cycle
- * with a log line. Nothing is read or written outside a connected tree (O3),
+ * ours GitHub refuses for good is retried by the trigger; a retry that finds
+ * nothing waiting to be sent clears the pause too. A write has 10 s and a
+ * second more for each megabyte it sends, and none starts that could run past
+ * 520 s from the invocation's start, nor a blob after the pass's deadline:
+ * the pass hands over instead. A commit carries at most 200 MiB of blobs,
+ * and one document at most 300 MiB, so whatever one commit needs can go up
+ * within one pass. Anything else no retry would change, a branch GitHub
+ * doesn't have among them, skips sending this cycle with a log line. Nothing is read or written outside a connected tree (O3),
  * and no token, file, address or commit body is ever logged.
  */
 
@@ -43,7 +47,7 @@ import { credentialIn, isAgentsFile } from "../credentials";
 import { kindOf } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
-import { GithubError, installationApi, type GithubApi } from "./client";
+import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
 import { publicNow, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { layoutOf } from "./layout";
@@ -78,9 +82,20 @@ export const SEND_PAUSES: Readonly<Record<string, number>> = {
   "write-refused": PROTECTED_RETRY_MS,
   "tree-too-large": TREE_RETRY_MS,
 };
-/** A write's time: 10 s for the request itself, and at most 240 s however much it sends, well inside a pass's 480 s. */
+/**
+ * One write's time: 10 s for the request itself, and at most 240 s however
+ * much it sends. A whole commit's writes are kept inside one pass by what it
+ * may carry (`MAX_COMMIT_BLOB_BYTES`, `MAX_DOCUMENT_BLOB_BYTES`) and by the
+ * hard stop, not by this cap.
+ */
 const WRITE_BASE_MS = 10 * 1000;
 const WRITE_MAX_MS = 240 * 1000;
+/** The most a commit sends as blobs; a group larger than this goes alone. */
+export const MAX_COMMIT_BLOB_BYTES = 200 * 1024 * 1024;
+/** The most one document sends as blobs; past it, its largest files stay home, `too-large`, so its commit fits one pass. */
+export const MAX_DOCUMENT_BLOB_BYTES = 300 * 1024 * 1024;
+/** No write starts that could run past this, from the invocation's start: the trigger stops the pass at 540 s. */
+export const HARD_STOP_MS = 520 * 1000;
 
 /** How long a write of `bytes` may take: 10 s, and 1 s more per megabyte, at most 240 s. */
 export function writeTimeoutMs(bytes: number): number {
@@ -117,6 +132,10 @@ export interface SendPass extends LeaseRun {
   worked: boolean;
   /** How often this pass has started again from a head that moved. */
   restarts: number;
+  /** When the pass stops starting work (ms): no blob starts after it. */
+  deadline: number;
+  /** When the invocation must be done with GitHub (ms): no write starts that could run past it. */
+  hardStop: number;
 }
 
 /** What sending asks of the reconciler, which owns mappings and roots. */
@@ -183,6 +202,20 @@ class LeaseLost extends Error {
     super("the lease was lost");
     this.name = "LeaseLost";
   }
+}
+
+/** The pass is out of time for the next write: it hands over, and a continuation sends. */
+class HandOver extends Error {
+  constructor() {
+    super("out of time for the next write");
+    this.name = "HandOver";
+  }
+}
+
+/** A write's time, when there is that much left before the hard stop; otherwise the pass hands over before starting it. */
+function within(p: SendPass, ms: number): number {
+  if (p.hardStop - p.now() < ms) throw new HandOver();
+  return ms;
 }
 
 /** GitHub refused what this cycle sends, or can't show the branch whole: the connection pauses with `reason`. */
@@ -437,10 +470,22 @@ async function laidOut(
   const tooLarge: string[] = [];
   const planFiles: PlanFile[] = [];
   let refuse: PlanItem["refuse"] = c.folderName !== undefined ? { reason: "folder-name", detail: c.folderName } : undefined;
+  // What goes as blobs is capped per document, largest files first left home, so one commit can carry the whole of it in one pass.
+  const blobs = layout.paths
+    .map(({ repoPath, rel }) => ({ repoPath, size: byRel.get(rel)!.size ?? 0 }))
+    .filter((x) => x.size > INLINE_FILE_BYTES && x.size <= MAX_FILE_BYTES)
+    .sort((a, b) => b.size - a.size || byString(a.repoPath, b.repoPath));
+  let blobTotal = blobs.reduce((n, x) => n + x.size, 0);
+  const overCap = new Set<string>();
+  for (const x of blobs) {
+    if (blobTotal <= MAX_DOCUMENT_BLOB_BYTES) break;
+    overCap.add(x.repoPath);
+    blobTotal -= x.size;
+  }
   try {
     for (const { repoPath, rel } of layout.paths) {
       const f = byRel.get(rel)!;
-      if (f.size !== undefined && f.size > MAX_FILE_BYTES) {
+      if ((f.size !== undefined && f.size > MAX_FILE_BYTES) || overCap.has(repoPath)) {
         tooLarge.push(repoPath);
         continue;
       }
@@ -454,7 +499,7 @@ async function laidOut(
       let size = f.size;
       if (typeof gitSha !== "string" || !GIT_SHA.test(gitSha)) {
         const bytes = await reader.bytes(f.key);
-        size = bytes.length;
+        size = f.size ?? bytes.length;
         if (size > MAX_FILE_BYTES) {
           tooLarge.push(repoPath);
           continue;
@@ -584,12 +629,13 @@ function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
 
 /**
  * This loop's commit: whole groups (`commitGroups`), in order, each taken
- * while the commit stays within 300 paths and 20 MB of text that may go
- * inline. The first group always goes, however large; whatever doesn't fit
- * waits for the next loop. A group with no writes needs no commit, and is
+ * while the commit stays within 300 paths, 20 MiB of text that may go inline
+ * and 200 MiB of blobs, a file the branch already has counting for nothing.
+ * The first group always goes, however large; whatever doesn't fit waits for
+ * the next loop. A group with no writes needs no commit, and is
  * settled with this one.
  */
-function pack(plan: Plan, g: Gathered): Loop {
+function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
   const groups = commitGroups(plan);
   const groupOf = new Map<string, number>();
   groups.forEach((group, i) => group.forEach((d) => groupOf.set(d, i)));
@@ -598,22 +644,25 @@ function pack(plan: Plan, g: Gathered): Loop {
     const i = groupOf.get(w.owners[0])!;
     writesOf.set(i, [...(writesOf.get(i) ?? []), w]);
   }
-  const inlineOf = (w: PlanWrite) => {
-    const size = w.gitSha === null ? 0 : sourceOf(w, g)?.size ?? 0;
-    return size <= INLINE_FILE_BYTES ? size : 0;
-  };
+  /** What a write sends: nothing for a delete or a file the branch has, else its bytes, inline when small. */
+  const sizeOf = (w: PlanWrite) => (w.gitSha === null || onHead.has(w.gitSha) ? 0 : sourceOf(w, g)?.size ?? 0);
   const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
   let inline = 0;
+  let blobBytes = 0;
   groups.forEach((group, i) => {
     const writes = writesOf.get(i) ?? [];
     if (writes.length > 0) {
-      const size = writes.reduce((n, w) => n + inlineOf(w), 0);
-      if (loop.writes.length > 0 && (loop.writes.length + writes.length > MAX_PATHS || inline + size > MAX_INLINE_BYTES)) {
+      const sizes = writes.map(sizeOf);
+      const text = sizes.reduce((n, x) => n + (x <= INLINE_FILE_BYTES ? x : 0), 0);
+      const blob = sizes.reduce((n, x) => n + (x > INLINE_FILE_BYTES ? x : 0), 0);
+      const full = loop.writes.length + writes.length > MAX_PATHS || inline + text > MAX_INLINE_BYTES || blobBytes + blob > MAX_COMMIT_BLOB_BYTES;
+      if (loop.writes.length > 0 && full) {
         loop.deferred = true;
         return;
       }
       loop.writes.push(...writes);
-      inline += size;
+      inline += text;
+      blobBytes += blob;
       for (const d of group) loop.committed.add(d);
     }
     for (const d of group) if (plan.items[d]) loop.applied.add(d);
@@ -810,18 +859,41 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
 /** Pause the connection for something sending met, while this pass holds the lease: the write-ahead record goes, since the branch did not move. */
 async function pauseConnection(s: Send, reason: "protected" | "write-refused" | "tree-too-large"): Promise<void> {
   if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), pending: DELETE }))) throw new LeaseLost();
+  // A token minted before the App's access changed would be refused again: the next try asks for a new one.
+  if (reason === "write-refused") forgetInstallationToken(Number(s.conn.installationId), Number(s.conn.repoId));
   await s.hooks.refreshRoots();
   console.warn(`[github] outbound ${reason === "tree-too-large" ? "paused" : "refused"}: ${s.p.connId} ${reason}`);
 }
 
-/** A write to GitHub with the time its body needs; one GitHub refuses for good, by its status alone, pauses the connection. */
-async function write(api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
+/**
+ * A write to GitHub with the time its body needs, started only when that
+ * much is left before the hard stop. One GitHub refuses for good, by its
+ * status alone, pauses the connection.
+ */
+async function write(p: SendPass, api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
+  const timeoutMs = within(p, writeTimeoutMs(bytes));
   try {
-    return await api.post(path, body, { timeoutMs: writeTimeoutMs(bytes) });
+    return await api.post(path, body, { timeoutMs });
   } catch (error) {
     if (refused(error)) throw new Paused("write-refused");
     throw error;
   }
+}
+
+/**
+ * End a pause sending made, when a retry finds nothing waiting to be sent:
+ * no connected mapping, or none with an item. The roots then show each
+ * mapping's own state. `lost` when this pass no longer holds the lease.
+ */
+export async function clearSendPause(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots">): Promise<"done" | "lost"> {
+  const patch = unpaused(conn);
+  if (Object.keys(patch).length === 0) return "done";
+  if (!(await patchConnection(p, patch))) return "lost";
+  Object.assign(conn, { state: "active" });
+  delete conn.reason;
+  delete conn.triedAt;
+  await hooks.refreshRoots();
+  return "done";
 }
 
 /** The write-ahead record, written only while this pass holds the lease, which it extends. */
@@ -902,13 +974,13 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.
     const orphans = plan.orphans.filter((d) => g.roots.has(g.records.get(d)?.root ?? ""));
     if (orphans.length > 0) console.warn(`[github] outbound: ${orphans.length} records name no document here, on ${p.connId}`);
-    const loop = pack(plan, g);
+    const onHead = new Set([...github.values()].map((e) => e.sha));
+    const loop = pack(plan, g, onHead);
     if (loop.writes.length === 0) {
       if (!(await settleLoop(s, g, plan, loop, head.sha))) throw new LeaseLost();
       return "done";
     }
 
-    const onHead = new Set([...github.values()].map((e) => e.sha));
     const modeOf = (path: string) => (github.get(path)?.mode === "100755" ? "100755" : "100644");
     const entries: Record<string, unknown>[] = [];
     let inline = 0;
@@ -927,20 +999,22 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
         entries.push({ ...at, content: bytes.toString("utf8") });
         continue;
       }
+      // A blob is the long part of a commit: none starts once the pass's deadline has come.
+      if (p.now() >= p.deadline) throw new HandOver();
       await guard(p);
       const content = bytes.toString("base64");
-      const made = await write(api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
+      const made = await write(p, api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
       if (made?.sha !== w.gitSha) throw new Skip("blob-sha");
       onHead.add(w.gitSha);
       entries.push({ ...at, sha: w.gitSha });
     }
     await guard(p);
     const treeBody = { base_tree: head.tree, tree: entries };
-    const tree = await write(api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
+    const tree = await write(p, api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
     if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
     const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
     await guard(p);
-    const made = await write(api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, Buffer.byteLength(message) + 256);
+    const made = await write(p, api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, Buffer.byteLength(message) + 256);
     const commit = made?.sha;
     if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
 
@@ -960,7 +1034,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await guard(p);
     try {
       // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
-      await api.patch(`${repo}/git/refs/heads/${branch.split("/").map(encodeURIComponent).join("/")}`, { sha: commit, force: false }, { timeoutMs: writeTimeoutMs(256) });
+      await api.patch(`${repo}/git/refs/heads/${branch.split("/").map(encodeURIComponent).join("/")}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
     } catch (error) {
       if (!refused(error)) throw error;
       // GitHub's words are undocumented: the head alone says what happened.
@@ -997,13 +1071,16 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
       return "done";
     }
     if (g.items.length === 0) {
-      // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied.
+      // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
+      // and a pause sending made has nothing left waiting behind it.
+      if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
       await writeAttention(s, []);
       return "done";
     }
     return await execute(s, g, reader);
   } catch (error) {
     if (error instanceof LeaseLost) return "lost";
+    if (error instanceof HandOver) return "deadline";
     if (error instanceof Paused) {
       try {
         await pauseConnection(s, error.reason);

@@ -1031,7 +1031,7 @@ test("a tree GitHub truncates pauses the connection tree-too-large, retried hour
   assert.equal(w.asked("POST", "/git/").length, 0, "nothing sent from a tree seen in part");
   assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "tree-too-large" }));
   const resume = await w.op({ op: "resume", folderId: "hb" });
-  assert.equal(resume.body.error, "The branch holds more files than Bikeshed can read at once.");
+  assert.equal(resume.body.error, "The branch holds more files than Bikeshed can read at once. Bikeshed tries again every hour; connecting a smaller folder of the repository avoids it.");
   const reads = () => w.asked("GET", "/git/trees/").length;
   assert.equal(reads(), 1);
   w.clock += 30 * MIN;
@@ -1232,4 +1232,194 @@ test("a crash between two chunks of records leaves the write-ahead record, and t
   assert.equal(w.items().length, 250);
   assert.ok(w.items().every((path) => w.store.get(path).commit === moved));
   assert.equal(w.conn().pending, undefined);
+});
+
+// --- Review round 2: a commit inside one pass, and a send pause with nothing behind it ---------------------
+
+const MiB = 1024 * 1024;
+
+/** A document of `n` binary files, each claimed by its record to weigh `size` bytes (`size + i`, so the largest is the last). */
+function bins(w, id, n, size) {
+  const files = { "index.md": `# ${id}\n`, "index.html": "<p>x</p>" };
+  const sizes = {};
+  for (let i = 0; i < n; i++) {
+    files[`f${i}.bin`] = Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`${id}-${i}`)]);
+    if (size !== undefined) sizes[`f${i}.bin`] = size + i;
+  }
+  w.publish(id, "hb", { title: id, files, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes });
+}
+
+test("slow blobs never start after the pass's deadline nor run past 520 s from its start: the pass hands over, and its continuation sends", async () => {
+  const w = world();
+  bins(w, "media", 5);
+  const T = w.clock;
+  const writes = [];
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) { writes.push({ at: w.clock - T, timeoutMs: req.timeoutMs }); w.clock += 150_000; } } });
+  assert.equal((await w.pass()).outcome, "continued");
+  assert.equal(writes.length, 4, "the fifth would start at 600 s");
+  for (const x of writes) {
+    assert.ok(x.at < 480_000, `a blob started at ${x.at} ms`);
+    assert.ok(x.at + x.timeoutMs <= 520_000, `a blob could run to ${x.at + x.timeoutMs} ms`);
+  }
+  assert.equal(w.asked("POST", "/git/trees").length, 0);
+  assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
+  assert.equal(w.conn().pending, undefined, "no write-ahead record for a commit never made");
+  setTransport(w.gh.transport);
+  await w.drain();
+  assert.equal(Object.keys(w.files()).filter((p) => p.startsWith("docs/media/")).length, 6);
+});
+
+test("a pass whose reading took up to its deadline starts no blob after it", async () => {
+  const w = world();
+  bins(w, "media", 2);
+  const T = w.clock;
+  const blobs = [];
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && path.includes("/branches/") && w.clock === T) w.clock = T + 479_000;
+      if (req.method === "POST" && path.endsWith("/git/blobs")) { blobs.push(w.clock - T); w.clock += 30_000; }
+    },
+  });
+  assert.equal((await w.pass()).outcome, "continued");
+  assert.deepEqual(blobs, [479_000], "the second, at 509 s, never starts");
+  assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
+});
+
+test("a document of three 99 MiB files goes up in one fresh pass, as one commit", async () => {
+  const w = world();
+  bins(w, "film", 3, 99 * MiB);
+  const T = w.clock;
+  // As long as the slowest upload each one is allowed.
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += 149_000; } });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 1 });
+  assert.equal(w.commits().length, 2, "one commit");
+  assert.equal(w.asked("POST", "/git/blobs").length, 3);
+  assert.ok(w.clock - T < 520_000);
+  assert.deepEqual(stateOf(w, "film"), ["synced", undefined, "docs/film"]);
+});
+
+test("a document with four 99 MiB files leaves its largest at home, too-large and named, so the rest lands in one pass", async () => {
+  const w = world();
+  bins(w, "film", 4, 99 * MiB);
+  const outbound = require("../lib/lib/github/outbound.js");
+  const real = outbound.planOutbound;
+  const inputs = [];
+  outbound.planOutbound = (input, ...rest) => (inputs.push(input), real(input, ...rest));
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += 149_000; } });
+  let report;
+  try {
+    report = await w.pass();
+  } finally {
+    outbound.planOutbound = real;
+  }
+  assert.deepEqual(report, { outcome: "done", loops: 1 });
+  assert.deepEqual(inputs[0].items.find((i) => i.docId === "film").partial, { reason: "too-large", files: ["docs/film/f3.bin"] });
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/film/")).sort(), ["docs/film/f0.bin", "docs/film/f1.bin", "docs/film/f2.bin", "docs/film/index.md"]);
+  assert.deepEqual(stateOf(w, "film"), ["partial", "too-large", "docs/film"]);
+});
+
+test("a commit carries at most 200 MiB of blobs: a second document's waits for the next loop", async () => {
+  const w = world();
+  bins(w, "a-film", 2, 99 * MiB);
+  bins(w, "b-film", 1, 99 * MiB);
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) w.clock += 149_000; } });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  const [second, first] = w.commits();
+  assert.equal(w.commits().length, 3);
+  assert.deepEqual(Object.keys(w.files(first.tree)).filter((p) => p.startsWith("docs/")).sort(), ["docs/a-film/f0.bin", "docs/a-film/f1.bin", "docs/a-film/index.md"]);
+  assert.ok(Object.keys(w.files(second.tree)).includes("docs/b-film/f0.bin"));
+});
+
+test("with too little time left before the hard stop for the commit, the pass hands over before making it, and writes no write-ahead record", async () => {
+  const w = world();
+  fiveDocs(w);
+  const T = w.clock;
+  w.tap({ after: (req, path) => { if (req.method === "POST" && path.endsWith("/git/trees")) w.clock = T + 515_000; } });
+  assert.equal((await w.pass()).outcome, "continued");
+  assert.equal(w.asked("POST", "/git/commits").length, 0);
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.head().sha, BASE);
+});
+
+test("with too little time left before the hard stop for the branch to move, it stays, and the continuation sends", async () => {
+  const w = world();
+  fiveDocs(w);
+  const T = w.clock;
+  let reads = 0;
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path === "/repositories/101" && ++reads === 2) w.clock = T + 512_000; } });
+  assert.equal((await w.pass()).outcome, "continued");
+  assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
+  assert.equal(w.head().sha, BASE);
+  assert.equal(typeof w.conn().pending?.commit, "string", "written, and dropped by the next cycle");
+  setTransport(w.gh.transport);
+  await w.drain();
+  assert.deepEqual(w.files(), FIVE);
+  assert.equal(w.commits().length, 2);
+  assert.equal(w.conn().pending, undefined);
+});
+
+test("a write-refused retry that finds the folder no longer sendable clears the pause, so the root shows the folder's own reason", async () => {
+  const w = world();
+  picture(w);
+  let refusing = true;
+  w.tap({ before: (req, path) => (refusing && req.method === "POST" && path.endsWith("/git/trees") ? { status: 403, headers: {}, body: "{}" } : undefined) });
+  await w.pass();
+  assert.equal(w.conn().reason, "write-refused");
+  // The App's access is back, and meanwhile the repository turned public while Handbook isn't.
+  refusing = false;
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.conn().triedAt, undefined);
+  assert.equal(w.mapping("hb").reason, "visibility");
+  assert.equal(w.store.get("folders/hb").sync.reason, "visibility", "the real cause shows");
+});
+
+test("a tree-too-large retry with nothing left to send clears the pause", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.gh.state.trees[`101:${TREE0}`].truncated = true;
+  await w.pass();
+  assert.equal(w.conn().reason, "tree-too-large");
+  w.doc("plan").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += 2 * 60 * MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.store.get("folders/hb").sync.state, "connected");
+});
+
+test("a send pause whose only mapping its owner paused clears on the retry, and the root shows the owner's pause", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.publish("plan", "hb", md("# Plan 2\n"));
+  w.gh.state.trees[`101:${w.head().tree}`].truncated = true;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().reason, "tree-too-large");
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.clock += 2 * 60 * MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.store.get("folders/hb").sync.reason, "by-owner");
+});
+
+test("a write-refused pause drops the cached installation token, so the retry after the App's access is back asks for a new one", async () => {
+  const w = world();
+  picture(w);
+  let refusing = true;
+  w.tap({ before: (req, path) => (refusing && req.method === "POST" && path.endsWith("/git/blobs") ? { status: 403, headers: {}, body: "{}" } : undefined) });
+  await w.pass();
+  const tokens = () => w.asked("POST", "/app/installations/7/access_tokens").length;
+  assert.equal(tokens(), 1);
+  refusing = false;
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(tokens(), 2, "a fresh token, not the cached one");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.files()["docs/pics/index.md"], "# pics\n");
 });

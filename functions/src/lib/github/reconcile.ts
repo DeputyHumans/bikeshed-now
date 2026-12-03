@@ -46,7 +46,7 @@ import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
-import { forgetItems, SEND_PAUSES, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
+import { clearSendPause, forgetItems, HARD_STOP_MS, SEND_PAUSES, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -417,6 +417,8 @@ interface Pass extends LeasePass {
   worked: boolean;
   /** How often this pass has started sending again from a head that moved. */
   restarts: number;
+  /** When the invocation must be done with GitHub: 520 s after it started, inside the trigger's 540. */
+  hardStop: number;
   /** The kick it runs for. */
   kick?: PassDeps["kick"];
   /** Storage, opened only when a version's files are read. */
@@ -592,7 +594,11 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
     const m = (await mappingRef(db, connId, id).get()).data();
     if (m?.state === "connected") connected.push([id, m]);
   }
-  if (connected.length === 0) return "done";
+  if (connected.length === 0) {
+    // A retry with no mapping left to send for: the pause sending made has nothing behind it, and each root shows its own state.
+    if (sendPaused(conn) && (await clearSendPause(p, conn, sendHooks(p))) === "lost") return "lost";
+    return "done";
+  }
   const now = (await connectionRef(db, connId).get()).data();
   if (!now) return "gone";
   return sendOutbound({ p, conn: now, mappings: connected, bucket: p.bucket, hooks: sendHooks(p) });
@@ -628,6 +634,8 @@ export interface PassDeps {
   holder?: string;
   /** Storage, for a test to stand in for; the deployment's bucket otherwise. */
   bucket?: SendBucket;
+  /** When the invocation started (ms), which its deadline and hard stop count from; the pass's own start otherwise. */
+  startedAt?: number;
 }
 
 /** `lost`: another attempt took the lease mid-pass, and this one stopped without moving the branch. */
@@ -642,7 +650,7 @@ export type PassOutcome = "not-configured" | "gone" | "flag-off" | "busy" | "don
  */
 export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}): Promise<{ outcome: PassOutcome; loops: number }> {
   const now = deps.now ?? Date.now;
-  const started = now();
+  const started = deps.startedAt ?? now();
   if (secretValue(GITHUB_APP_PRIVATE_KEY) === "" || githubAppId() === "") {
     console.warn("[github] not configured");
     return { outcome: "not-configured", loops: 0 };
@@ -667,6 +675,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     leaseMs: deps.leaseMs ?? LEASE_MS,
     worked: false,
     restarts: 0,
+    hardStop: started + HARD_STOP_MS,
     ...(kick ? { kick } : {}),
     bucket: () => (opened ??= admin.storage().bucket(bucketName()) as unknown as SendBucket),
   };

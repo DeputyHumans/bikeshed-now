@@ -439,8 +439,12 @@ describe("managing a connection", () => {
     expect(pausedWords("write-refused", "acme/handbook", "Handbook")).toBe(
       "Paused. GitHub refused Bikeshed's write to acme/handbook. Check that Bikeshed's App can still write to it, then choose Sync now.",
     );
-    // A branch too large to read is tried again each hour, and on Sync now; there is nothing to put right in Bikeshed first.
-    expect(pausedWords("tree-too-large", "acme/handbook", "Handbook")).toBe("Paused. The branch holds more files than Bikeshed can read at once.");
+    // A branch too large to read names its remedy too: a smaller folder of the repository.
+    for (const act of [true, false]) {
+      expect(pausedWords("tree-too-large", "acme/handbook", "Handbook", act)).toBe(
+        "Paused. The branch holds more files than Bikeshed can read at once. Bikeshed tries again every hour; connecting a smaller folder of the repository avoids it.",
+      );
+    }
   });
 
   it("follows a root's live state over what the server said", async () => {

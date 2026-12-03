@@ -92,7 +92,7 @@ function why(reason: unknown, conn: DocumentData, name: string): string {
     case "write-refused":
       return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it, then choose Sync now.`;
     case "tree-too-large":
-      return "The branch holds more files than Bikeshed can read at once.";
+      return "The branch holds more files than Bikeshed can read at once. Bikeshed tries again every hour; connecting a smaller folder of the repository avoids it.";
     case "visibility":
       return `${repo} is ${conn.visibility === "internal" ? "internal" : "public"} on GitHub, and ${name} isn't public here. Make ${name} public, or the repository private, then choose Sync now.`;
     case "trashed":

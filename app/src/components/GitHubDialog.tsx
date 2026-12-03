@@ -131,7 +131,7 @@ function pauseWhy(reason: string | undefined, repo: string, name: string, act = 
     case "write-refused":
       return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
     case "tree-too-large":
-      return "The branch holds more files than Bikeshed can read at once.";
+      return "The branch holds more files than Bikeshed can read at once. Bikeshed tries again every hour; connecting a smaller folder of the repository avoids it.";
     case "visibility":
       return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
     case "trashed":
