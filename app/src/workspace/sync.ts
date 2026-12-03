@@ -180,7 +180,9 @@ const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.
 export function itemWords(reason: ItemReason | undefined, state: ItemState | undefined, sync: Pick<DocSync, "path" | "detail">): { fact: string; fix: string } {
   const detail = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
   const file = detail[0] ?? sync.path ?? "";
-  const files = listed(detail.length > 0 ? detail : sync.path ? [sync.path] : []);
+  const named = detail.length > 0 ? detail : sync.path ? [sync.path] : [];
+  const files = listed(named);
+  const many = named.length > 1;
   switch (reason) {
     case "changed-on-github":
       return {
@@ -219,6 +221,15 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
           fix: "Rename them in a new version.",
         };
       }
+      if (!many) {
+        return {
+          fact:
+            state === "partial"
+              ? `GitHub can't take this file name, so it stays in Bikeshed: ${files}. The rest of the document is on GitHub.`
+              : `GitHub can't take this file name, so none of this document goes there: ${files}.`,
+          fix: "Rename it in a new version.",
+        };
+      }
       return {
         fact:
           state === "partial"
@@ -227,10 +238,15 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
         fix: "Rename them in a new version.",
       };
     case "too-large":
-      return {
-        fact: `${files || "A file"} ${detail.length > 1 ? "are" : "is"} over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.`,
-        fix: "Make it smaller in a new version, or leave it here.",
-      };
+      return many
+        ? {
+            fact: `${files} are over GitHub's 100 MB limit, so they stay in Bikeshed. The rest of the document is on GitHub.`,
+            fix: "Make them smaller in a new version, or leave them here.",
+          }
+        : {
+            fact: `${files || "A file"} is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.`,
+            fix: "Make it smaller in a new version, or leave it here.",
+          };
     case "paths-too-long":
       return {
         fact: "Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
@@ -278,6 +294,14 @@ export function syncBanner(
 
 const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` : "On GitHub.");
 
+/**
+ * A chip's fact: its reason's, except that a credential's names no file.
+ * Every member who can read the document sees its chip, so the chip never
+ * points at the file holding a secret; the banner and the manage view, for
+ * the people who can fix it, still say where it is.
+ */
+const chipFact = (sync: DocSync) => itemWords(sync.reason, sync.state, sync.reason === "credential" ? {} : sync).fact;
+
 /** A mapping's state as a chip, for the states that are not "connected". */
 function mappingChip(root: FolderMeta | null): ChipWords | null {
   const marker = rootMarker(root);
@@ -320,9 +344,9 @@ export function docChip(
   if (!sync || doc.unpublished || isTrashed(doc)) return null;
   const mapping = mappingChip(root);
   if (mapping) return mapping;
-  if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "clock" };
-  if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
-  if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
+  if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: chipFact(sync), icon: "clock" };
+  if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: chipFact(sync), icon: "alert" };
+  if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: chipFact(sync), icon: "alert" };
   const current = sync.state === "synced" && sync.version === doc.currentVersion;
   // A known root here is connected: mappingChip answered every other state above.
   if (opts.viewer && !current && rootMarker(root)) {

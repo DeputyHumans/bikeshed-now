@@ -51,7 +51,7 @@ describe("the chip table", () => {
     ["marked, not yet sent, in the viewer", doc({ root: "hb", conn: "c1" }), root(), { quiet: false, viewer: true }, ["syncing", "Syncing", "sync", "This version is on its way to GitHub."]],
     ["marked, not yet sent, in a list", doc({ root: "hb", conn: "c1" }), root(), loud, null],
     ["held", doc(item({ state: "held", reason: "changed-on-github", detail: ["docs/a.md"] })), root(), loud, ["waiting", "Waiting", "clock", itemWords("changed-on-github", "held", item({ detail: ["docs/a.md"] })).fact]],
-    ["refused", doc(item({ state: "refused", reason: "credential", detail: ["a.env"] })), root(), loud, ["refused", "Refused", "alert", "a.env looks like it holds a password or key, so none of this document goes to GitHub."]],
+    ["refused", doc(item({ state: "refused", reason: "credential", detail: ["a.env"] })), root(), loud, ["refused", "Refused", "alert", "A file looks like it holds a password or key, so none of this document goes to GitHub."]],
     ["partial", doc(item({ state: "partial", reason: "too-large", detail: ["a.mp4"] })), root(), loud, ["partial", "Partly sent", "alert", "a.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub."]],
     ["paused", doc(item()), root({ state: "paused", reason: "archived" }), loud, ["paused", "Paused", "pause", pausedWords("archived", "acme/handbook", "Handbook", false, "main")]],
     ["marking", doc(item()), root({ state: "marking" }), loud, ["connecting", "Connecting", "sync", "Bikeshed is connecting Handbook to acme/handbook."]],
@@ -97,8 +97,10 @@ describe("every reason", () => {
     ["name-clash", item({ state: "refused", path: "docs/plan.md" }), "Its name on GitHub, docs/plan.md, clashes with another item's in the same folder, so it isn't sent.", "Move one of them to another folder."],
     ["name", item({ state: "refused", detail: ["a:b", "c?d"] }), "GitHub can't take these file names, so none of this document goes there: a:b and c?d.", "Rename them in a new version."],
     ["name", item({ state: "partial", detail: ["a:b", "c?d"] }), "GitHub can't take these file names, so they stay in Bikeshed: a:b and c?d. The rest of the document is on GitHub.", "Rename them in a new version."],
+    ["name", item({ state: "refused", detail: ["a:b"] }), "GitHub can't take this file name, so none of this document goes there: a:b.", "Rename it in a new version."],
+    ["name", item({ state: "partial", detail: ["a:b"] }), "GitHub can't take this file name, so it stays in Bikeshed: a:b. The rest of the document is on GitHub.", "Rename it in a new version."],
     ["too-large", item({ state: "partial", detail: ["a.mp4"] }), "a.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.", "Make it smaller in a new version, or leave it here."],
-    ["too-large", item({ state: "partial", detail: ["a.mp4", "b.mov"] }), "a.mp4 and b.mov are over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.", "Make it smaller in a new version, or leave it here."],
+    ["too-large", item({ state: "partial", detail: ["a.mp4", "b.mov"] }), "a.mp4 and b.mov are over GitHub's 100 MB limit, so they stay in Bikeshed. The rest of the document is on GitHub.", "Make them smaller in a new version, or leave them here."],
     ["paths-too-long", item({ state: "refused" }), "Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.", "Shorten the names of the folders above it."],
   ];
   it.each(cases)("%s says its fact and its fix", (reason, sync, fact, fix) => {
@@ -115,15 +117,27 @@ describe("every reason", () => {
     expect(attentionFact({ state: "refused", reason: "folder-name" })).toBe("A folder above it has a name GitHub can't use, so none of this document goes there.");
     expect(attentionFact({ state: "partial", reason: "name", detail: [] })).toBe("GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub.");
     // Something other than a string in detail is left out, and an unknown state is no state.
-    expect(attentionFact({ state: "someday", reason: "name", detail: [7, "a:b", null] })).toBe("GitHub can't take these file names, so none of this document goes there: a:b.");
+    expect(attentionFact({ state: "someday", reason: "name", detail: [7, "a:b", null] })).toBe("GitHub can't take this file name, so none of this document goes there: a:b.");
     expect(attentionFact({ state: "held", reason: "something-new", detail: ["x"] })).toBe("It isn't on GitHub as it is here.");
   });
 
   it("a chip explains with the fact alone", () => {
-    const sync = item({ state: "refused", reason: "credential", detail: [".env"] });
+    const sync = item({ state: "held", reason: "changed-on-github", detail: ["docs/a.md"] });
     const got = docChip(doc(sync), root(), loud)!;
-    expect(got.explanation).toBe(itemWords("credential", "refused", sync).fact);
-    expect(got.explanation).not.toContain("Take it out");
+    expect(got.explanation).toBe(itemWords("changed-on-github", "held", sync).fact);
+    expect(got.explanation).not.toContain("Open it on GitHub");
+  });
+
+  it("a credential's chip, which every member sees, names no file; the banner for those who can fix it names the file", () => {
+    for (const sync of [item({ state: "refused", reason: "credential", detail: ["docs/keys/AGENTS.md"] }), item({ state: "refused", reason: "credential", path: "docs/keys" })]) {
+      const chip = docChip(doc(sync), root(), loud)!;
+      expect(chip.explanation).toBe("A file looks like it holds a password or key, so none of this document goes to GitHub.");
+      expect(chip.explanation).not.toContain("docs/keys");
+      expect(docChip(doc(sync), root(), { quiet: false, viewer: true })!.explanation).toBe(chip.explanation);
+    }
+    expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: ["docs/keys/AGENTS.md"] })), root(), true)?.fact).toBe(
+      "docs/keys/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub.",
+    );
   });
 });
 
@@ -212,7 +226,8 @@ describe("the banner, for the people who can fix it", () => {
     expect(syncBanner(doc(item({ state: "synced" })), root(), true)).toBeNull();
     expect(syncBanner(doc(undefined), root(), true)).toBeNull();
     expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: [".env"] })), root(), true)?.fix).toBe("Take it out and publish a new version.");
-    expect(syncBanner(doc(item({ state: "partial", reason: "name", detail: ["a:b"] })), root(), true)?.fix).toBe("Rename them in a new version.");
+    expect(syncBanner(doc(item({ state: "partial", reason: "name", detail: ["a:b"] })), root(), true)?.fix).toBe("Rename it in a new version.");
+    expect(syncBanner(doc(item({ state: "partial", reason: "name", detail: ["a:b", "c?d"] })), root(), true)?.fix).toBe("Rename them in a new version.");
     expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github" }), { unpublished: {} }), root(), true)).toBeNull();
   });
 
