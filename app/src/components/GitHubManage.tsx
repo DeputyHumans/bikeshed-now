@@ -20,7 +20,7 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { attentionFact, mappingLine, pathWords, pausedWords, stateWords, type Shown } from "../workspace/sync";
+import { attentionFact, mappingLine, pathWords, pausedWords, pauseWhy, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
@@ -123,10 +123,11 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
       setAsking(null);
       setReads((n) => n + 1);
     } catch (e) {
-      // A pause the system made comes with its code, which the app says in its own words.
+      // A pause the system made comes with its code, which the app says in its own words; a code it doesn't know keeps the server's sentence.
+      const repo = status?.repoFullName ?? "the repository";
       setError(
-        e instanceof ApiError && e.status === 409 && e.reason
-          ? pausedWords(e.reason, status?.repoFullName ?? "the repository", name, true, status?.branch)
+        e instanceof ApiError && e.status === 409 && e.reason && pauseWhy(e.reason, repo, name, true, status?.branch) !== null
+          ? pausedWords(e.reason, repo, name, true, status?.branch)
           : messageOf(e),
       );
     }

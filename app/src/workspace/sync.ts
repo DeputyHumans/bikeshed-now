@@ -23,6 +23,11 @@ function rootMarker(folder: Pick<FolderMeta, "folderId" | "sync"> | null | undef
   return sync && sync.isRoot === true && sync.conn && sync.root === folder.folderId ? sync : null;
 }
 
+/** A mapping being disconnected, by its root's marker: it sends nothing more, so no sentence may promise that it will. */
+export function disconnecting(root: FolderMeta | null | undefined): boolean {
+  return rootMarker(root)?.state === "removing";
+}
+
 /** The root folder an item's marker names, if the person's list holds it. A shared item may sit in a tree whose root they cannot see. */
 export function rootOf(marker: { root: string } | undefined, folders: readonly FolderMeta[]): FolderMeta | null {
   if (!marker) return null;
@@ -119,10 +124,15 @@ export function visibilityWarning(folder: Pick<FolderMeta, "folderId" | "name" |
   return `${marker.repo ?? "The repository"} is ${marker.visibility} on GitHub, so ${folder.name} has to stay public. Any other choice pauses its sync.`;
 }
 
-/** What moving an item from one folder to another does on GitHub, one sentence for each thing it does; none when neither folder is in a synced tree. */
+/**
+ * What moving an item from one folder to another does on GitHub, one sentence
+ * for each thing it does; none when neither folder is in a synced tree, or in
+ * one whose mapping is being disconnected, which sends nothing more.
+ */
 export function moveWords(from: FolderMeta | null | undefined, to: FolderMeta | null | undefined, folders: readonly FolderMeta[]): string[] {
-  const a = from?.sync?.conn ? from.sync : undefined;
-  const b = to?.sync?.conn ? to.sync : undefined;
+  const sending = (f: FolderMeta | null | undefined) => (f?.sync?.conn && !disconnecting(rootOf(f.sync, folders)) ? f.sync : undefined);
+  const a = sending(from);
+  const b = sending(to);
   if (a && b && a.root === b.root) return ["It moves on GitHub too."];
   const lines: string[] = [];
   if (a && from) {
@@ -295,9 +305,11 @@ function mappingChip(root: FolderMeta | null): ChipWords | null {
  * copy, or a document in the Trash, put there itself or with its folder,
  * none, since whether its files leave GitHub depends on its mapping, which
  * its row in the Trash says (`trashWords`); the mapping's own state; held,
- * refused or partial; in the viewer, a version that has not reached GitHub
- * reads Syncing; and only then GitHub, which needs the state synced and this
- * very version, so a list never says GitHub for what may not be there.
+ * refused or partial; in the viewer, where the root is known, a version that
+ * has not reached GitHub reads Syncing, since only a known root can show the
+ * mapping is syncing at all; and only then GitHub, which needs the state
+ * synced and this very version, so a list never says GitHub for what may not
+ * be there.
  */
 export function docChip(
   doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished" | "trashed">,
@@ -312,7 +324,8 @@ export function docChip(
   if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
   if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
   const current = sync.state === "synced" && sync.version === doc.currentVersion;
-  if (opts.viewer && !current) {
+  // A known root here is connected: mappingChip answered every other state above.
+  if (opts.viewer && !current && rootMarker(root)) {
     return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
   }
   if (current && !opts.quiet) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };

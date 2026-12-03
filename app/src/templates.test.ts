@@ -277,6 +277,14 @@ describe("who reads it on GitHub as well", () => {
     expect(r.github?.sentence).toBe("It also goes to GitHub.");
   });
 
+  it("promises nothing while the folder's mapping is being disconnected", () => {
+    const going = folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "removing", repo: "acme/handbook", visibility: "private" } });
+    expect(readership(inside, ME, going).github).toBeUndefined();
+    expect(firstPublishNotice(inside, ME, going).message).toBe("Published. Only you can read it.");
+    expect(firstPublishWords(inside, ME, going)).toBe("Publish: only you will be able to read it");
+    expect(putInWords(inside, ME, going)).toBe("Only you can read it until you publish it, and only you after.");
+  });
+
   it("adds the sentence to the first-publish notice, the button and Put in", () => {
     expect(firstPublishNotice(inside, ME, root).message).toBe("Published. Only you can read it. It also goes to acme/handbook on GitHub.");
     expect(firstPublishWords(inside, ME, root)).toBe("Publish: only you will be able to read it. It also goes to acme/handbook on GitHub");

@@ -65,6 +65,10 @@ describe("the chip table", () => {
     ["in the Trash with its folder, held", doc(item({ state: "held", reason: "changed-on-github" }), { trashed: TRASHED_WITH_FOLDER }), root(), { quiet: false, viewer: true }, null],
     ["in the Trash, under a paused mapping", doc(item(), { trashed: TRASHED }), root({ state: "paused", reason: "archived" }), loud, null],
     ["restored, which writes null", doc(item({ version: "v1" }), { trashed: null }), root(), { quiet: false, viewer: true }, ["syncing", "Syncing", "sync", "This version is on its way to GitHub."]],
+    // A root the person's list doesn't hold can't show whether its mapping is syncing, so nothing says a version is on its way.
+    ["version behind, in the viewer, root unknown", doc(item({ version: "v1" })), null, { quiet: false, viewer: true }, null],
+    ["marked, not yet sent, in the viewer, root unknown", doc({ root: "hb", conn: "c1" }), null, { quiet: false, viewer: true }, null],
+    ["synced and current, in the viewer, root unknown", doc(item()), null, { quiet: false, viewer: true }, ["github", "GitHub", "sync", "On GitHub."]],
   ];
   it.each(rows)("%s", (_name, d, r, opts, want) => {
     const got = docChip(d, r, opts);
@@ -291,6 +295,17 @@ describe("where an item is said to be read on GitHub", () => {
     ]);
     expect(moveWords(free, null, folders)).toEqual([]);
     expect(moveWords(null, f("free2", "Free2"), folders)).toEqual([]);
+  });
+
+  it("promises nothing of a tree whose mapping is being disconnected, into it, out of it or within it", () => {
+    const free = f("free", "Free");
+    const going = [root({ state: "removing" }), inside, other, otherRoot];
+    expect(moveWords(free, inside, going)).toEqual([]);
+    expect(moveWords(inside, free, going)).toEqual([]);
+    expect(moveWords(inside, root({ state: "removing" }), going)).toEqual([]);
+    expect(moveWords(inside, other, going)).toEqual(["Moving it into Notes sends it to acme/other on GitHub. Public: anyone can read it."]);
+    // Paused still sends once it resumes, so it still says so.
+    expect(moveWords(free, inside, [root({ state: "paused", reason: "by-owner" }), inside])).toEqual(["Moving it into Plans sends it to acme/handbook on GitHub. Private: only the people with access to it on GitHub can read it."]);
   });
 
   it("drops the repository, and throws nothing, when the root is not in the list", () => {

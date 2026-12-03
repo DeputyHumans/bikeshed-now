@@ -203,6 +203,16 @@ describe("managing a connection", () => {
     expect(text).not.toContain("Handbook");
   });
 
+  it("keeps the server's sentence for a 409 whose code the app doesn't know", async () => {
+    for (const reason of ["unknown", "a-code-from-tomorrow"]) {
+      await manage();
+      replies.resume = () => json({ error: "Policies is paused for a reason this page can't say.", reason }, 409);
+      fireEvent.click(rowButton("Policies", "Resume"));
+      expect((await screen.findByRole("alert")).textContent, reason).toBe("Policies is paused for a reason this page can't say.");
+      cleanup();
+    }
+  });
+
   it("says what to fix, then Sync now, for every pause the system makes, and Resume only for the person's own", () => {
     for (const reason of ["flag-off", "app-removed", "repo-gone", "archived", "write-refused", "tree-too-large", "visibility", "trashed", "owner"]) {
       const words = pausedWords(reason, "acme/handbook", "Handbook");

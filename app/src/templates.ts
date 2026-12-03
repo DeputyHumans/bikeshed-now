@@ -4,7 +4,7 @@
 import { get, post } from "./api";
 import { breadcrumbFor } from "./workspace/tree";
 import { liveReach } from "./visibility";
-import { audienceSentence, gitHubAudience } from "./workspace/sync";
+import { audienceSentence, disconnecting, gitHubAudience } from "./workspace/sync";
 import type { DocThumb, FolderMeta } from "./types";
 
 /**
@@ -271,7 +271,8 @@ const PRIVATE: Readership = { words: "only you", level: "private", label: "Priva
  */
 export function readership(folder: FolderMeta | null | undefined, me: string, root: FolderMeta | null = null): Readership {
   const base = readershipOf(folder, me);
-  if (!folder?.sync?.conn) return base;
+  // A mapping being disconnected sends nothing more, so it promises nothing.
+  if (!folder?.sync?.conn || disconnecting(root)) return base;
   // A marker whose root the caller cannot see still says GitHub, without the repository.
   const audience = gitHubAudience(root) ?? gitHubAudience(null);
   return audience ? { ...base, github: { ...audience, sentence: audienceSentence(root) } } : base;
