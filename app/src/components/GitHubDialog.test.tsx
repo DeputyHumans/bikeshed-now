@@ -314,12 +314,20 @@ describe("connecting", () => {
     replies.branch = () => json({ rules: false });
     await toConfirm();
     await waitFor(() => expect(ops()).toContain("branch"));
+    // Let the reply settle before judging what was never shown.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(screen.queryByText(/protection rules/)).toBeNull();
     cleanup();
     posted = [];
     replies.branch = () => json({ error: "GitHub didn't answer. Try again in a moment." }, 502);
     await toConfirm();
     await waitFor(() => expect(ops()).toContain("branch"));
+    // Let the reply settle before judging what was never shown.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(screen.queryByText(/protection rules/)).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });

@@ -262,11 +262,12 @@ test("a good connect writes the connection, a claim and a mapping for each folde
   assert.equal(w.attempts.n, 1);
 });
 
-test("a branch with a slash is asked for encoded, and keys the connection as named", async () => {
+test("a branch with a slash is asked for with its slash kept, as the rules op asks, and keys the connection as named", async () => {
   const w = world();
   const r = await w.op(connect(ANA_LINK, REPO.notes, "release/1.0", [{ folderId: "handbook", path: "docs/handbook" }]));
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.ok(w.gh.requests.some((q) => q.path === "/repos/ana-gh/notes/branches/release%2F1.0"));
+  const asked = w.gh.requests.filter((q) => q.path.includes("/branches/")).map((q) => q.path);
+  assert.deepEqual(asked, ["/repos/ana-gh/notes/branches/release/1.0"]);
   assert.equal(w.store.get(`githubConnections/${connectionId(101, "release/1.0")}`).branch, "release/1.0");
   assert.equal(w.store.get("folders/handbook").sync.branch, "release/1.0");
 });

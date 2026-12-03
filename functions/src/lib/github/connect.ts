@@ -342,7 +342,7 @@ async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
   }
   let found: { commit?: { commit?: { tree?: { sha?: unknown } } } } | null;
   try {
-    found = await installationApi(repo.installationId, repo.id).get(`${route}/branches/${encodeURIComponent(branch)}`);
+    found = await installationApi(repo.installationId, repo.id).get(`${route}/branches/${branchPath(branch)}`);
   } catch (error) {
     if (error instanceof GithubError && error.status === 404) throw new ManagementError(409, `There's no branch ${branch} in ${repo.fullName}.`);
     throw unanswered(error);
