@@ -325,16 +325,24 @@ export async function castFixed(target, { role, email, password }, o = {}) {
   const key = encodeURIComponent(target.webApiKey);
   const admin = { headers: { authorization: "Bearer owner" }, expect: 200 };
   let uid;
+  let current = false;
   try {
     const r = await http.postJson(`${target.authRestBase}/accounts:signUp?key=${key}`, { email, password, returnSecureToken: true }, { expect: 200 });
     uid = r.json?.localId;
   } catch (err) {
     if (!emailTaken(err)) throw err;
     const r = await http.postJson(`${target.authRestBase}/accounts:lookup?key=${key}`, { email: [email] }, admin);
-    uid = r.json?.users?.[0]?.localId;
+    const user = r.json?.users?.[0];
+    uid = user?.localId;
+    // Verified, and this password already signs it in: setting the password again would revoke every session the account
+    // holds, so another spec file signed in as the same fixed account (the superadmin) would be signed out mid-case.
+    if (uid && user.emailVerified === true) {
+      const tried = await http.postJson(`${target.authRestBase}/accounts:signInWithPassword?key=${key}`, { email, password, returnSecureToken: true });
+      current = tried.status === 200 && tried.json?.localId === uid;
+    }
   }
   if (!uid) throw new Error(`castFixed: no account for ${email}`);
-  await http.postJson(`${target.authRestBase}/accounts:update?key=${key}`, { localId: uid, password, emailVerified: true }, admin);
+  if (!current) await http.postJson(`${target.authRestBase}/accounts:update?key=${key}`, { localId: uid, password, emailVerified: true }, admin);
   const acct = Object.freeze({ role, email, password, uid });
   appendLedger(target, { kind: "account", role: acct.role, email, uid, tier: target.kind, via: "rest" });
   const record = optOutRecord(acct, o);
