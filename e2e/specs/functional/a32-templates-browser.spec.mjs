@@ -52,8 +52,9 @@
  *          (measured before that, 2026-11-29: "<div>Ask before …</div>" under
  *          "## Rules")
  *   A32.7  Send to your agent on a document the person can only read copies
- *          text that names the document's address, tells a reader's agent to
- *          read and comment, and ends with AGENTS_RULE word for word
+ *          text that opens with the order to watch that document, by its
+ *          address, tells a reader's agent to answer what is waiting first
+ *          and to reply and comment, and ends with AGENTS_RULE word for word
  *          (functions/src/lib/agentsRule.ts in the stack's tree); the toast
  *          says it was copied
  *
@@ -128,8 +129,10 @@ const READERS_SEE = "Readers and their agents see these.";
 const COPIED = "Copied: paste it to your agent";
 /** app/src/designs.ts SOURCE_LABEL["DESIGN.md"], drawn as the YAML block's ::before (wysiwyg/sourceLabel.ts). */
 const TOKENS_LABEL = "Tokens";
-/** app/src/agent/handoff.ts whatToDo, a reader's first line. */
-const READER_LINE = "You can read it and comment on it. Read it with get_document, and follow its AGENTS.md.";
+/** app/src/agent/handoff.ts answering, a reader's first line. */
+const READER_LINE = "You can read it and comment on it. Read it with get_document, which gives you a cursor, and follow its AGENTS.md.";
+/** app/src/agent/handoff.ts WAITING: what the open item's agent answers first, and then. */
+const WAITING_FIRST = "First answer the threads awaiting a reply, then what get_changes brings from that cursor";
 
 /**
  * AGENTS_RULE as the stack's own tree defines it, word for word: the string
@@ -854,7 +857,7 @@ scenario("A32.6 instructions for agents added in the source editor are a new ver
 
 // --- A32.7 ----------------------------------------------------------------------
 
-scenario("A32.7 Send to your agent on a document the person can only read copies its address, a reader's instructions and the AGENTS.md rule word for word, and says it was copied", {
+scenario("A32.7 Send to your agent on a document the person can only read copies the order to watch it first, its address, a reader's instructions and the AGENTS.md rule word for word, and says it was copied", {
   ...LOCAL,
   effects: ["email:POST /access"],
 }, async (ctx) => {
@@ -877,7 +880,7 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
   const toast = await r.waitForToast(COPIED, { since, timeout: 30 * SECOND });
   assert.equal(toast.text.trim(), COPIED, "the toast says it was copied");
 
-  ctx.step("what was copied: the address, a reader's instructions, and the rule, last and word for word");
+  ctx.step("what was copied: watching it first, by its address, a reader's instructions, and the rule, last and word for word");
   const copied = await r.page.evaluate(() => navigator.clipboard.readText());
   ctx.ev.json("copied", { text: copied });
   const paragraphs = copied.split("\n\n");
@@ -886,14 +889,16 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
       first: copied.split("\n")[0],
       address: copied.includes(`${target.origin}/d/${doc.docId}`),
       reader: copied.includes(READER_LINE),
+      waitingFirst: copied.includes(WAITING_FIRST),
       edits: /update_document|suggest_edit/.test(copied),
       endsWithRule: copied.endsWith(RULE),
       lastParagraph: paragraphs[paragraphs.length - 1] === RULE,
     },
     {
-      first: `This is a Bikeshed document, "${title}", at ${target.origin}/d/${doc.docId}`,
+      first: `Watch the Bikeshed document "${title}", at ${target.origin}/d/${doc.docId}, and answer each comment a person leaves as it arrives, until I tell you to stop.`,
       address: true,
       reader: true,
+      waitingFirst: true,
       edits: false,
       endsWithRule: true,
       lastParagraph: true,

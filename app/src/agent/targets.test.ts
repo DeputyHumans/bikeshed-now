@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Each agent's link, by hand, as its maker documents it; its limit; the link key kept out of web addresses; and the AGENTS.md rule in every link but Grok Bot's (SPEC §26, ADR 0050).
+// Each agent's link, by hand, as its maker documents it; its limit; the link key kept out of web addresses; the AGENTS.md rule in every link but Grok Bot's; and watching first in every one (SPEC §26, ADR 0050).
 
 import { describe, expect, it } from "vitest";
-import { agentHandoff, connectLines, designAwareHandoff, makeFromTemplateHandoff, templateFromHandoff, wearDesignHandoff } from "./handoff";
+import { WATCH_EVERY, agentHandoff, connectLines, designAwareHandoff, makeFromTemplateHandoff, templateFromHandoff, watchItem, wearDesignHandoff } from "./handoff";
 import { AGENTS_RULE } from "./rule";
 import { AGENT_APPS, appOf, isAgentChoice, leanPrompt, linkFor, type AgentApp, type AgentAppId } from "./targets";
 
@@ -98,34 +98,46 @@ describe("what a link refuses", () => {
   });
 });
 
-describe("the AGENTS.md rule (SPEC §26 \"The rule\")", () => {
+describe("the AGENTS.md rule (SPEC §26 \"The rule\") and watching first (\"What it says\")", () => {
   const worst = { id: "AbCdEfGhIjKlMnOpQrSt", address: "a".repeat(40), title: "T".repeat(200), version: "12", linkKey: "k".repeat(32) };
-  const handoffs: [string, string][] = [
-    ["an owner's document", agentHandoff({ origin: ORIGIN, item: { ...worst, kind: "document" }, role: "owner" })],
-    ["a suggester's document", agentHandoff({ origin: ORIGIN, item: { ...worst, kind: "document" }, role: "suggester" })],
-    ["a reader's document", agentHandoff({ origin: ORIGIN, item: { ...worst, kind: "document" }, role: "reader" })],
-    ["an owner's template", agentHandoff({ origin: ORIGIN, item: { ...worst, kind: "template" }, role: "owner" })],
-    ["an owner's design", agentHandoff({ origin: ORIGIN, item: { ...worst, kind: "design" }, role: "owner" })],
-    ["make it design-aware", designAwareHandoff({ origin: ORIGIN, item: { ...worst, kind: "document" } })],
-    ["a template from it", templateFromHandoff({ origin: ORIGIN, item: { ...worst, kind: "document" } })],
-    ["a document from a template", makeFromTemplateHandoff({ origin: ORIGIN, item: worst })],
-    ["dressed in a design", wearDesignHandoff({ origin: ORIGIN, item: worst })],
+  const typical = { id: "AbCdEfGhIjKlMnOpQrSt", address: "a".repeat(20), title: "T".repeat(60), version: "12" };
+  type Item = typeof worst | typeof typical;
+  /** Every hand-off Grok Bot's link holds even at the longest title, address and link key. */
+  const fitting = (item: Item): [string, string][] => [
+    ["an owner's document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, role: "owner" })],
+    ["a suggester's document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, role: "suggester" })],
+    ["a reader's document", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "document" }, role: "reader" })],
+    ["an owner's template, to use", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "template" }, role: "owner", use: true })],
+    ["a design, to use", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "design" }, role: "reader", use: true })],
+    ["make it design-aware", designAwareHandoff({ origin: ORIGIN, item: { ...item, kind: "document" } })],
+    ["a template from it", templateFromHandoff({ origin: ORIGIN, item: { ...item, kind: "document" } })],
+    ["a document from a template", makeFromTemplateHandoff({ origin: ORIGIN, item })],
+    ["dressed in a design", wearDesignHandoff({ origin: ORIGIN, item })],
   ];
+  /** The open template's or design system's, with two tasks: it passes 1,000 characters at the longest, by decision (ADR 0050). */
+  const twoTasks = (item: Item): [string, string][] => [
+    ["an owner's open template", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "template" }, role: "owner" })],
+    ["a reader's open template", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "template" }, role: "reader" })],
+    ["an owner's open design", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "design" }, role: "owner" })],
+    ["a suggester's open design", agentHandoff({ origin: ORIGIN, item: { ...item, kind: "design" }, role: "suggester" })],
+  ];
+  const handoffs = [...fitting(worst), ...twoTasks(worst)];
   const [guide, connector, shell] = connectLines(ORIGIN);
 
   it.each(handoffs)("goes word for word into every link but Grok Bot's: %s", (_, text) => {
     for (const a of AGENT_APPS) {
+      if (a.id === "grok-bot") continue;
       // Keyed or not, a web address refuses a keyed prompt; this is about the words.
       const made = linkFor(a, text, { origin: ORIGIN, keyed: false });
       if (!("url" in made)) throw new Error(`${a.id} refused: ${made.refused}`);
       const carried = promptIn(a.id, made.url);
-      if (a.id === "grok-bot") continue;
       expect(carried, a.id).toContain(AGENTS_RULE);
       expect(carried, a.id).toBe(text);
     }
   });
 
-  it.each(handoffs)("leaves Grok Bot's link the item, what to do and the guide, on one line, within its 1,000 characters at the longest: %s", (_, text) => {
+  /** What Grok Bot's link carries: the watching first, the item, what to do and the guide, on one line, and never the rule or the rest of connecting. */
+  const leanOf = (text: string): string => {
     const made = link("grok-bot", text);
     if (!("url" in made)) throw new Error(`grok-bot refused: ${made.refused}`);
     const carried = promptIn("grok-bot", made.url);
@@ -134,9 +146,32 @@ describe("the AGENTS.md rule (SPEC §26 \"The rule\")", () => {
     expect(carried).not.toContain(shell);
     expect(carried).not.toContain("To connect to Bikeshed:");
     expect(carried).toContain(guide);
-    expect(carried).toContain(`${ORIGIN}/d/${worst.address}`);
     expect(carried).not.toMatch(/\n/);
     expect(carried.length).toBeLessThanOrEqual(1_000);
+    return carried;
+  };
+
+  it.each(fitting(worst))("leaves Grok Bot's link the watching, the item, what to do and the guide, within its 1,000 characters at the longest: %s", (_, text) => {
+    const carried = leanOf(text);
+    expect(carried.startsWith(text.split("\n")[0])).toBe(true);
+    expect(carried).toContain(`${ORIGIN}/d/${worst.address}`);
+  });
+
+  it.each(twoTasks(typical))("leaves Grok Bot's link an open template's or design's two tasks at a usual length: %s", (_, text) => {
+    const carried = leanOf(text);
+    expect(carried.startsWith(watchItem(text.includes("Bikeshed template") ? "template" : "design", typical.title, `${ORIGIN}/d/${typical.address}`))).toBe(true);
+  });
+
+  it.each(twoTasks(worst))("copies an open template's or design's two tasks, and opens nothing, where they pass Grok Bot's 1,000 characters: %s", (_, text) => {
+    expect(link("grok-bot", text)).toEqual({ refused: "too-long" });
+  });
+
+  it("opens every lean prompt with watching, which is never cut", () => {
+    for (const [, text] of fitting(worst)) {
+      const first = text.split("\n")[0];
+      expect(first === WATCH_EVERY || first.startsWith("Watch the Bikeshed ")).toBe(true);
+      expect(leanPrompt(text, ORIGIN)).toContain(first);
+    }
   });
 
   it("is left out for Grok Bot alone, the one app whose link holds too little for it", () => {
