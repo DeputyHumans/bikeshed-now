@@ -4,6 +4,7 @@
 import { get, post } from "./api";
 import { breadcrumbFor } from "./workspace/tree";
 import { liveReach } from "./visibility";
+import { audienceSentence, gitHubAudience } from "./workspace/sync";
 import type { DocThumb, FolderMeta } from "./types";
 
 /**
@@ -256,6 +257,8 @@ export interface Readership {
   icon: "lock" | "team" | "eye" | "globe";
   /** The folder that widens it, when one does. */
   through?: string;
+  /** Who reads it on GitHub too, when the folder is in a synced tree: the line, who, and the sentence that follows the first-publish words. */
+  github?: { line: string; who: string; sentence: string };
 }
 
 const PRIVATE: Readership = { words: "only you", level: "private", label: "Private", icon: "lock" };
@@ -266,7 +269,15 @@ const PRIVATE: Readership = { words: "only you", level: "private", label: "Priva
  * shares it (SPEC §13, §17). One function, so the notice after a first publish
  * and the Share dialog it opens say the same thing.
  */
-export function readership(folder: FolderMeta | null | undefined, me: string): Readership {
+export function readership(folder: FolderMeta | null | undefined, me: string, root: FolderMeta | null = null): Readership {
+  const base = readershipOf(folder, me);
+  if (!folder?.sync?.conn) return base;
+  // A marker whose root the caller cannot see still says GitHub, without the repository.
+  const audience = gitHubAudience(root) ?? gitHubAudience(null);
+  return audience ? { ...base, github: { ...audience, sentence: audienceSentence(root) } } : base;
+}
+
+function readershipOf(folder: FolderMeta | null | undefined, me: string): Readership {
   if (!folder) return PRIVATE;
   const through = folder.name;
   const reach = liveReach(folder);
@@ -282,26 +293,35 @@ export function readership(folder: FolderMeta | null | undefined, me: string): R
 
 /** Who reads a document filed in `folder` once it is published, in the words that follow "will be able to read it". */
 export function audienceOf(folder: FolderMeta | null | undefined, me: string): string {
-  return readership(folder, me).words;
+  return readershipOf(folder, me).words;
 }
 
 /** The notice after a copy's first publish: who can read it, and its status as the way to Share. */
-export function firstPublishNotice(folder: FolderMeta | null | undefined, me: string): { message: string; label: string; icon: Readership["icon"] } {
-  const r = readership(folder, me);
-  return { message: `Published. ${r.words.charAt(0).toUpperCase()}${r.words.slice(1)} can read it.`, label: r.label, icon: r.icon };
+export function firstPublishNotice(
+  folder: FolderMeta | null | undefined,
+  me: string,
+  root: FolderMeta | null = null,
+): { message: string; label: string; icon: Readership["icon"] } {
+  const r = readership(folder, me, root);
+  const also = r.github ? ` ${r.github.sentence}` : "";
+  return { message: `Published. ${r.words.charAt(0).toUpperCase()}${r.words.slice(1)} can read it.${also}`, label: r.label, icon: r.icon };
 }
 
 /** What the first publish button says it will do. */
-export function firstPublishWords(folder: FolderMeta | null | undefined, me: string): string {
-  return `Publish: ${audienceOf(folder, me)} will be able to read it`;
+export function firstPublishWords(folder: FolderMeta | null | undefined, me: string, root: FolderMeta | null = null): string {
+  const also = readership(folder, me, root).github?.sentence;
+  return `Publish: ${audienceOf(folder, me)} will be able to read it${also ? `. ${also.replace(/\.$/, "")}` : ""}`;
 }
 
 /** The Use panel's line under "Put in". */
-export function putInWords(folder: FolderMeta | null | undefined, me: string): string {
+export function putInWords(folder: FolderMeta | null | undefined, me: string, root: FolderMeta | null = null): string {
   const who = audienceOf(folder, me);
-  return who === "only you"
-    ? "Only you can read it until you publish it, and only you after."
-    : `Only you can read it until you publish it. Then ${who} will be able to.`;
+  const also = readership(folder, me, root).github?.sentence;
+  const base =
+    who === "only you"
+      ? "Only you can read it until you publish it, and only you after."
+      : `Only you can read it until you publish it. Then ${who} will be able to.`;
+  return also ? `${base} ${also}` : base;
 }
 
 // --- The requests ---------------------------------------------------------------

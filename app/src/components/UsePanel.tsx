@@ -22,6 +22,7 @@ import {
 } from "../templates";
 import { contentBase } from "../viewer/frameMode";
 import { breadcrumbFor } from "../workspace/tree";
+import { rootOf } from "../workspace/sync";
 import { kindOf, SPACE } from "../workspace/spaces";
 import { AgentsInstructions, useAgentsFile } from "./AgentsPanel";
 import { DesignPicker } from "./DesignPicker";
@@ -317,7 +318,7 @@ export function UsePanel({
             }}
           />
         ) : null}
-        <span className="field-hint">{putInWords(folder, me)}</span>
+        <span className="field-hint">{putInWords(folder, me, rootOf(folder?.sync, folders))}</span>
       </div>
 
       {/* The template's own panel, as its page's menu opens it: one panel, never two copies of it. */}

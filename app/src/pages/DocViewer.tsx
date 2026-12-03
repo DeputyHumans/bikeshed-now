@@ -101,6 +101,7 @@ import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
 import { useFirstPublishNotice } from "../viewer/firstPublish";
+import { itemAudience, rootOf } from "../workspace/sync";
 import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { DesignDialog } from "../components/DesignDialog";
@@ -356,13 +357,14 @@ export function DocViewer({
 
   // Who reads a copy once it is published: its folder's readers, as filing anything there shares it.
   const filedIn = doc.meta?.folderId ? folders.find((f) => f.folderId === doc.meta?.folderId) : undefined;
-  const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower) : undefined;
+  const filedRoot = rootOf(filedIn?.sync, folders);
+  const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower, filedRoot) : undefined;
   // Where it stands with GitHub: a chip for every reader, with its fact. In the viewer a version
   // still on its way reads Syncing. Only the people who can fix it are told how (SPEC §27).
   const { chip: syncChip, banner: syncBannerShown } = useSyncNotice(doc.meta, trail.folders, emailLower);
   const openShare = useCallback(() => setDialog("share"), []);
   /** Said once it is out: who can read it, and its status, which opens Share. */
-  const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare);
+  const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare, filedRoot);
 
   // The member record, or the projection a public or link reader gets: either
   // says whether this is a fork, and neither says of what (SPEC §21).
@@ -1818,7 +1820,8 @@ export function DocViewer({
           teams={teams}
           isOwner={isOwner}
           visibility={visibilityStateOf(doc.meta)}
-          filed={readership(filedIn, emailLower)}
+          filed={readership(filedIn, emailLower, filedRoot)}
+          github={itemAudience(doc.meta.sync, folders)}
           onClose={() => setDialog(null)}
           onChanged={() => {}}
         />

@@ -53,7 +53,7 @@ import { MoreMenu } from "../components/MoreMenu";
 import { MoveDialog } from "../components/MoveDialog";
 import { ExpiryChip } from "../components/ExpiryChip";
 import { SyncChip } from "../components/SyncChip";
-import { docChip, folderChips, rootOf, type ChipWords } from "../workspace/sync";
+import { docChip, folderChips, itemAudience, rootOf, visibilityWarning, type ChipWords } from "../workspace/sync";
 import { SharePanel, type ShareTarget } from "../components/SharePanel";
 import {
   BuiltInChip,
@@ -412,6 +412,9 @@ export function DocList({
     manages: boolean;
     /** Who its folder lets read it, worded as the viewer's Share words it (SPEC §26). */
     filed?: Readership;
+    /** Who reads it on GitHub too, and for a synced root the warning on its visibility (SPEC §27). */
+    github?: { line: string; who: string };
+    syncWarning?: string;
   } | null>(null);
   const [moving, setMoving] = useState<{
     kind: "doc" | "folder";
@@ -751,7 +754,11 @@ export function DocList({
       },
       visibility: visibilityStateOf(doc),
       manages: manages(doc, doc.folderId),
-      filed: readership(doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined, emailLower ?? ""),
+      filed: (() => {
+        const filedIn = doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined;
+        return readership(filedIn, emailLower ?? "", rootOf(filedIn?.sync, allFolders));
+      })(),
+      github: itemAudience(doc.sync, allFolders),
     });
 
   const shareFolder = (folder: FolderMeta) =>
@@ -769,6 +776,8 @@ export function DocList({
       },
       visibility: folderVisibilityStateOf(folder),
       manages: manages(folder, folder.folderId),
+      github: itemAudience(folder.sync, allFolders),
+      syncWarning: visibilityWarning(folder) ?? undefined,
     });
 
   // A search reaches into every folder, so what it finds says where each is.
@@ -1433,6 +1442,8 @@ export function DocList({
           isOwner={sharing.manages}
           visibility={sharing.visibility}
           filed={sharing.filed}
+          github={sharing.github}
+          syncWarning={sharing.syncWarning}
           onClose={() => setSharing(null)}
           onChanged={() => {}}
         />

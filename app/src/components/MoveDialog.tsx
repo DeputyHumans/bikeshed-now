@@ -8,6 +8,7 @@ import { useToast } from "./Toast";
 import { moveItem, type OrganizeKind } from "../folders";
 import type { Kind } from "../workspace/spaces";
 import type { FolderMeta } from "../types";
+import { moveWords } from "../workspace/sync";
 
 export function MoveDialog({
   kind,
@@ -46,6 +47,12 @@ export function MoveDialog({
     }
   };
 
+  const onGitHub = target === currentFolderId ? [] : moveWords(
+    currentFolderId ? folders.find((f) => f.folderId === currentFolderId) : null,
+    target ? folders.find((f) => f.folderId === target) : null,
+    folders,
+  );
+
   return (
     <Modal
       title={`Move “${title}”`}
@@ -82,6 +89,11 @@ export function MoveDialog({
         Moving changes who can see this: a folder's readers can read everything
         inside it.
       </p>
+      {onGitHub.map((line) => (
+        <p key={line} className="field-hint" data-github-move="">
+          {line}
+        </p>
+      ))}
     </Modal>
   );
 }

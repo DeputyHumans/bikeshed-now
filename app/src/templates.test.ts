@@ -250,3 +250,37 @@ describe("the requests", () => {
     expect(body()).toEqual({ op: "create", docId: "q3-plan", asTemplate: true, folderId: "layouts" });
   });
 });
+
+describe("who reads it on GitHub as well", () => {
+  const root = folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", visibility: "private" } });
+  const inside = folder({ folderId: "plans", name: "Plans", sync: { root: "hb", conn: "c1" } });
+
+  it("carries the line, who and the sentence for a synced folder, with its words unchanged", () => {
+    const r = readership(inside, ME, root);
+    expect(r.github).toEqual({
+      line: "acme/handbook on GitHub",
+      who: "Private: only the people with access to it on GitHub can read it.",
+      sentence: "It also goes to acme/handbook on GitHub.",
+    });
+    const { github: _github, ...rest } = r;
+    expect(rest).toEqual(readership(folder({ folderId: "plans", name: "Plans" }), ME));
+  });
+
+  it("carries nothing for a folder with no marker, root or not", () => {
+    expect(readership(folder({ name: "Mine" }), ME, null).github).toBeUndefined();
+    expect(readership(folder({ name: "Mine" }), ME, root).github).toBeUndefined();
+  });
+
+  it("falls back to GitHub, without the repository, when the root is not in the list", () => {
+    const r = readership(inside, ME, null);
+    expect(r.github?.line).toBe("GitHub");
+    expect(r.github?.sentence).toBe("It also goes to GitHub.");
+  });
+
+  it("adds the sentence to the first-publish notice, the button and Put in", () => {
+    expect(firstPublishNotice(inside, ME, root).message).toBe("Published. Only you can read it. It also goes to acme/handbook on GitHub.");
+    expect(firstPublishWords(inside, ME, root)).toBe("Publish: only you will be able to read it. It also goes to acme/handbook on GitHub");
+    expect(putInWords(inside, ME, null)).toBe("Only you can read it until you publish it, and only you after. It also goes to GitHub.");
+    expect(firstPublishNotice(folder({ name: "Mine" }), ME).message).toBe("Published. Only you can read it.");
+  });
+});

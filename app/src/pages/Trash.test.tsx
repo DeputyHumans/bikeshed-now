@@ -125,6 +125,27 @@ describe("the Trash page", () => {
     expect(screen.getByRole("link", { name: "Acme" }).getAttribute("href")).toBe("/d/acme");
   });
 
+  it("says a synced item left GitHub with it, and a mapped root's sync is paused", () => {
+    mount();
+    deliver({
+      folders: [
+        { folderId: "hb", name: "Handbook", parentId: null, trashed: mark(5), sync: { root: "hb", conn: "c1", isRoot: true, repo: "acme/handbook" } } as unknown as FolderMeta,
+        { folderId: "sub", name: "Plans", parentId: null, trashed: mark(4), sync: { root: "hb", conn: "c1" } } as unknown as FolderMeta,
+      ],
+      docs: [
+        { docId: "memo", title: "Memo", trashed: mark(3), sync: { root: "hb", conn: "c1", state: "synced" } } as unknown as DocMeta,
+        { docId: "free", title: "Free", trashed: mark(2) } as unknown as DocMeta,
+      ],
+    });
+    const row = (title: string) => screen.getByText(title).closest("li")!.textContent!;
+    expect(row("Handbook")).toContain("Its sync with GitHub is paused while it's in the Trash.");
+    expect(row("Handbook")).not.toContain("Removed from GitHub");
+    expect(row("Plans")).toContain("Removed from GitHub with it. Restore sends it back.");
+    expect(row("Memo")).toContain("Removed from GitHub with it. Restore sends it back.");
+    expect(row("Memo")).not.toContain("paused");
+    expect(row("Free")).not.toContain("GitHub");
+  });
+
   it("restores the item a row names, with its kind", async () => {
     mount();
     deliver({ folders: [{ folderId: "q3", name: "Q3", trashed: mark(2) } as unknown as FolderMeta] });

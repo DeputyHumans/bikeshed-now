@@ -7,10 +7,13 @@ import {
   docChip,
   folderChips,
   gitHubAudience,
+  itemAudience,
   itemWords,
+  moveWords,
   pausedWords,
   rootOf,
   syncBanner,
+  visibilityWarning,
 } from "./sync";
 import type { DocSync, FolderMeta, ItemReason, SyncMarker } from "../types";
 
@@ -194,5 +197,44 @@ describe("the banner, for the people who can fix it", () => {
     expect(syncBanner(held({ reason: "taken-on-github" }), root(), true)?.link).not.toBeNull();
     expect(syncBanner(held(), null, true)?.link).toBeNull();
     expect(syncBanner(held({ reason: "credential", detail: [".env"] }), root(), true)?.link).toBeNull();
+  });
+});
+
+describe("where an item is said to be read on GitHub", () => {
+  const f = (id: string, name: string, sync?: SyncMarker) => folder(id, name, sync);
+  const inside = f("a", "Plans", { root: "hb", conn: "c1" });
+  const other = f("o", "Notes", { root: "ot", conn: "c2" });
+  const otherRoot = f("ot", "Other", marker({ root: "ot", conn: "c2", repo: "acme/other", visibility: "public" }));
+  const folders = [root(), inside, other, otherRoot];
+
+  it("warns on a public or internal root only", () => {
+    expect(visibilityWarning(root({ visibility: "public" }))).toBe("acme/handbook is public on GitHub, so Handbook has to stay public. Any other choice pauses its sync.");
+    expect(visibilityWarning(root({ visibility: "internal" }))).toBe("acme/handbook is internal on GitHub, so Handbook has to stay public. Any other choice pauses its sync.");
+    expect(visibilityWarning(root({ visibility: "private" }))).toBeNull();
+    expect(visibilityWarning(inside)).toBeNull();
+    expect(visibilityWarning(f("x", "Free"))).toBeNull();
+  });
+
+  it("says the move hints, live, for into, out of, within, and two trees", () => {
+    const free = f("free", "Free");
+    expect(moveWords(free, inside, folders)).toEqual(["Moving it into Plans sends it to acme/handbook on GitHub. Private: only the people with access to it on GitHub can read it."]);
+    expect(moveWords(inside, free, folders)).toEqual(["Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays."]);
+    expect(moveWords(inside, root(), folders)).toEqual(["It moves on GitHub too."]);
+    expect(moveWords(inside, other, folders)).toEqual([
+      "Moving it out of Plans removes it from acme/handbook on GitHub. Its history there stays.",
+      "Moving it into Notes sends it to acme/other on GitHub. Public: anyone can read it.",
+    ]);
+    expect(moveWords(free, null, folders)).toEqual([]);
+    expect(moveWords(null, f("free2", "Free2"), folders)).toEqual([]);
+  });
+
+  it("drops the repository, and throws nothing, when the root is not in the list", () => {
+    expect(moveWords(f("free", "Free"), inside, [])).toEqual(["Moving it into Plans sends it to GitHub. Who can read it there is set on GitHub."]);
+    expect(itemAudience({ root: "hb" }, [])).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
+    expect(itemAudience(undefined, folders)).toBeUndefined();
+    // A root the list holds but whose marker names no repository yet reads the same way.
+    const bare = [root({ repo: undefined })];
+    expect(moveWords(f("free", "Free"), inside, bare)).toEqual(["Moving it into Plans sends it to GitHub. Who can read it there is set on GitHub."]);
+    expect(itemAudience({ root: "hb" }, bare)).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
   });
 });

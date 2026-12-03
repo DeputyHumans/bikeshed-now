@@ -105,6 +105,37 @@ export function audienceSentence(root: FolderMeta | null): string {
   return repo ? `It also goes to ${repo} on GitHub.` : "It also goes to GitHub.";
 }
 
+/** The audience an item with a marker has on GitHub, or undefined for one with none (O2). The root unknown to the caller reads as GitHub alone. */
+export function itemAudience(sync: { root: string } | undefined, folders: readonly FolderMeta[]): { line: string; who: string } | undefined {
+  if (!sync) return undefined;
+  return gitHubAudience(rootOf(sync, folders)) ?? gitHubAudience(null) ?? undefined;
+}
+
+/** The warning on a synced root whose repository more people can read than the folder, or null for anything else. */
+export function visibilityWarning(folder: Pick<FolderMeta, "folderId" | "name" | "sync">): string | null {
+  const marker = rootMarker(folder);
+  if (!marker || (marker.visibility !== "public" && marker.visibility !== "internal")) return null;
+  return `${marker.repo ?? "The repository"} is ${marker.visibility} on GitHub, so ${folder.name} has to stay public. Any other choice pauses its sync.`;
+}
+
+/** What moving an item from one folder to another does on GitHub, one sentence for each thing it does; none when neither folder is in a synced tree. */
+export function moveWords(from: FolderMeta | null | undefined, to: FolderMeta | null | undefined, folders: readonly FolderMeta[]): string[] {
+  const a = from?.sync?.conn ? from.sync : undefined;
+  const b = to?.sync?.conn ? to.sync : undefined;
+  if (a && b && a.root === b.root) return ["It moves on GitHub too."];
+  const lines: string[] = [];
+  if (a && from) {
+    const repo = rootMarker(rootOf(a, folders))?.repo;
+    lines.push(`Moving it out of ${from.name} removes it from ${repo ? `${repo} on GitHub` : "GitHub"}. Its history there stays.`);
+  }
+  if (b && to) {
+    const root = rootOf(b, folders);
+    const repo = rootMarker(root)?.repo;
+    lines.push(`Moving it into ${to.name} sends it to ${repo ? `${repo} on GitHub` : "GitHub"}. ${(gitHubAudience(root) ?? gitHubAudience(null))!.who}`);
+  }
+  return lines;
+}
+
 /** What a chip says: its label, the sentence behind it, and its mark. */
 export interface ChipWords {
   kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention";

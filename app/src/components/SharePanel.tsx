@@ -195,6 +195,8 @@ export function SharePanel({
   isOwner,
   visibility,
   filed,
+  github,
+  syncWarning,
   onClose,
   onChanged,
 }: {
@@ -205,6 +207,10 @@ export function SharePanel({
   visibility?: VisibilityState;
   /** Who reads a document through the folder it is filed in (`readership`), as the notice after its first publish said. */
   filed?: Readership;
+  /** Who reads it on GitHub, for an item in a synced tree (SPEC §27). Absent for anything else. */
+  github?: { line: string; who: string };
+  /** For a synced root whose repository is wider than the folder: what that asks of its visibility. */
+  syncWarning?: string;
   onClose: () => void;
   onChanged: (next: RoleGrants) => void;
 }) {
@@ -409,6 +415,15 @@ export function SharePanel({
                 <span className="share-sub">Owner — cannot be removed</span>
               </span>
             </li>
+            {github ? (
+              <li className="share-row" data-github="">
+                <Icon name="sync" />
+                <span className="share-principal">
+                  <span className="share-name">{github.line}</span>
+                  <span className="share-sub">{github.who}</span>
+                </span>
+              </li>
+            ) : null}
             {principals.map(({ principal, role: current }) => (
               <PrincipalRow
                 key={principal}
@@ -438,6 +453,7 @@ export function SharePanel({
               current={visibility}
               inheritedReach={reach}
               filed={filed}
+              syncWarning={syncWarning}
               onChanged={(next) => setLevel(next.visibility)}
             />
           ) : null}

@@ -530,3 +530,35 @@ describe("access that comes through a folder", () => {
     expect(inheritedFolderAccess).not.toHaveBeenCalled();
   });
 });
+
+describe("who reads it on GitHub", () => {
+  const PRIVATE_REPO = { line: "acme/handbook on GitHub", who: "Private: only the people with access to it on GitHub can read it." };
+
+  test("a synced document shows a row after the owner, and an unsynced one shows none (O2)", () => {
+    const { unmount } = renderShare({ github: PRIVATE_REPO });
+    const rows = Array.from(document.querySelectorAll(".share-list > li"));
+    expect(rows[0].textContent).toContain("Owner");
+    expect(rows[1].textContent).toBe("acme/handbook on GitHubPrivate: only the people with access to it on GitHub can read it.");
+    unmount();
+    renderShare();
+    expect(document.querySelector("[data-github]")).toBeNull();
+    expect(document.querySelectorAll(".share-list > li")).toHaveLength(1);
+  });
+
+  test("a marker whose root is unknown says GitHub alone", () => {
+    renderShare({ github: { line: "GitHub", who: "Who can read it there is set on GitHub." } });
+    expect(screen.getByText("GitHub")).toBeTruthy();
+    expect(screen.getByText("Who can read it there is set on GitHub.")).toBeTruthy();
+  });
+
+  const FOLDER: ShareTarget = { ...DOC, kind: "folder", id: "hb", title: "Handbook" };
+  const warning = "acme/handbook is public on GitHub, so Handbook has to stay public. Any other choice pauses its sync.";
+
+  test("the visibility warning shows for the synced root a caller names, and nowhere else", () => {
+    const { unmount } = renderShare({ target: FOLDER, visibility: PRIVATE, syncWarning: warning });
+    expect(screen.getByText(warning)).toBeTruthy();
+    unmount();
+    renderShare({ target: FOLDER, visibility: PRIVATE });
+    expect(document.querySelector("[data-sync-warning]")).toBeNull();
+  });
+});
