@@ -12,16 +12,19 @@
  * before it reads what GitHub holds.
  *
  *   1. A folder holding a Markdown document, an HTML page with an image, an
- *      empty subfolder, and a document whose AGENTS.md holds a token-shaped
+ *      empty subfolder, a document whose AGENTS.md holds a token-shaped
  *      string made at run time (planted through the Admin SDK beside its
  *      published version, its content hash worked out again, as a version
- *      made before publishing refused one would hold it), is connected to
- *      `handbook` on main.
+ *      made before publishing refused one would hold it), and a Markdown
+ *      document titled exactly "Agents" whose page holds another, which
+ *      publishing takes, since its page is stored as `index.md`, is
+ *      connected to `handbook` on main.
  *   2. Connected: the branch has exactly one new commit, sent no author and
  *      no committer, changing exactly the Markdown file and the page's two
- *      files, with their bytes, under names seeded from the titles; the
- *      token never reached GitHub, and its document reads refused,
- *      `credential`.
+ *      files, with their bytes, under names seeded from the titles; neither
+ *      token reached GitHub, and both documents read refused, `credential`:
+ *      the one titled "Agents" would land as `agents.md`, which a clone on
+ *      macOS or Windows reads as `AGENTS.md`.
  *   3. The Markdown document's title and address change in the Rename
  *      dialog, and Sync now runs a pass: nothing on GitHub moves.
  *   4. A new version of it: one commit, that file only, the new bytes.
@@ -41,7 +44,9 @@
  * address, so step 3's Sync now moves the file and fails on "a title and
  * address change move nothing on GitHub"; `credential-sent` sends an
  * AGENTS.md without reading it for a credential, so step 2 fails on "the
- * credential never reached GitHub".
+ * credential never reached GitHub"; `agents-page` judges a file by its
+ * name in the version rather than where it lands, so the page titled
+ * "Agents" goes out and step 2 fails on "lands as agents.md".
  *
  * When the stack does not answer: the case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -205,7 +210,7 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
   const history = () => fake.history(sid, repo.id);
   try {
     // --- 1 ---
-    ctx.step("the superadmin's folder holds a Markdown document, an HTML page with an image, an empty subfolder, and a document whose AGENTS.md holds a credential");
+    ctx.step("the superadmin's folder holds a Markdown document, an HTML page with an image, an empty subfolder, a document whose AGENTS.md holds a credential, and a Markdown document titled Agents whose page holds one");
     const SA = await castSuperadmin(target, { notifications: false });
     const { u, s } = await person(ctx, SA, "superadmin");
     const F = await createFolder(s.http, { name, ownerEmail: SA.email, timeoutMs: 150 * SECOND });
@@ -249,6 +254,10 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
       const { contentHash, fileCount, bytes } = hashBundleListing(v.files.map((rel, i) => ({ rel, size: sizes[i], sha256: hashes[i] })));
       await ref.update({ hashes, sizes, contentHash, fileCount, bytes });
     }
+    // Titled exactly "Agents", so its file name is seeded as agents.md; its page is stored as index.md, so publishing takes the token.
+    const pageToken = ["gh", "p_", randomBytes(18).toString("hex")].join("");
+    const agents = await publish(s.http, { body: Buffer.from(`# Agents\n\nDeploy with ${pageToken}\n`, "utf8"), filename: "notes.md", title: "Agents", folderId: F.folderId, name: "a44-agents", ownerEmail: SA.email, timeoutMs: 150 * SECOND });
+    precondition(agents.versionId === "v1", `publish the Markdown document titled Agents: ${agents.status} ${JSON.stringify(agents.json)}`);
 
     ctx.step("connect it to acme/field-manual, handbook, on main, through the fake GitHub's round trip");
     await fake.signIn(u, sid);
@@ -278,9 +287,9 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
     // --- 2 ---
-    ctx.step("connected: one commit, with no author, holding exactly the Markdown file and the page's two files; the credential never left");
+    ctx.step("connected: one commit, with no author, holding exactly the Markdown file and the page's two files; neither credential left");
     await eventually(async () => (await history()).head !== root.sha, { timeout: RECONCILE_MS, interval: 1000, message: "the first commit lands on main" });
-    const docIds = [md.docId, html.docId, keys.docId];
+    const docIds = [md.docId, html.docId, keys.docId, agents.docId];
     let now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the first pass");
     let hist = now.hist;
     ctx.ev.json("history-2", { ...hist, blobs: Object.keys(hist.blobs) });
@@ -292,6 +301,10 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     const leaked = Object.values(hist.blobs).filter((b64) => Buffer.from(b64, "base64").includes(token));
     const keyPaths = hist.commits.flatMap((c) => Object.keys(c.files)).filter((p) => p === KEYS || p.startsWith(`${KEYS}/`));
     assert.deepEqual([leaked.length, [...new Set(keyPaths)]], [0, []], "the credential never reached GitHub: no blob holds it, and no commit holds anything of its document");
+    const AGENTS = "handbook/agents.md";
+    const pageLeaked = Object.values(hist.blobs).filter((b64) => Buffer.from(b64, "base64").includes(pageToken));
+    const agentsPaths = hist.commits.flatMap((c) => Object.keys(c.files)).filter((p) => p.toLowerCase() === AGENTS);
+    assert.deepEqual([pageLeaked.length, [...new Set(agentsPaths)]], [0, []], "a Markdown page titled Agents lands as agents.md, so it is read for a credential too: its token never reached GitHub, and no commit holds it");
     const first = commitsSince(hist, root.sha);
     assert.equal(first.length, 1, `exactly one commit on main since connecting: ${JSON.stringify(first.map((c) => c.message))}`);
     const [c1] = first;
@@ -301,13 +314,14 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     assert.deepEqual(Object.keys(c1.files).sort(), ["LICENSE", "README.md", MD_PATH, `${GUIDE}/img/logo.png`, `${GUIDE}/index.html`].sort(), "the branch's own files are left as they were");
     assert.equal(c1.message.split("\n")[0], severalSubject(3, "handbook"));
     assert.ok(!c1.message.includes("@"), `no address in the commit's words: ${c1.message}`);
-    const [mdRec, htmlRec, keysRec] = now.docs;
-    assert.deepEqual([mdRec?.fileName, htmlRec?.fileName, keysRec?.fileName], [mdFile, seeded(htmlTitle, ".html"), seeded(keysTitle, ".md")], "each document's file name was seeded from its title");
+    const [mdRec, htmlRec, keysRec, agentsRec] = now.docs;
+    assert.deepEqual([mdRec?.fileName, htmlRec?.fileName, keysRec?.fileName, agentsRec?.fileName], [mdFile, seeded(htmlTitle, ".html"), seeded(keysTitle, ".md"), "agents.md"], "each document's file name was seeded from its title");
     assert.deepEqual(docIds.map((_, i) => statusOf(now.docs[i])), [
       { state: "synced", reason: null, path: MD_PATH },
       { state: "synced", reason: null, path: GUIDE },
       { state: "refused", reason: "credential", path: KEYS },
-    ], "the two sent read synced; the one with a credential reads refused, credential");
+      { state: "refused", reason: "credential", path: AGENTS },
+    ], "the two sent read synced; the two with a credential read refused, credential");
 
     // --- 3 ---
     ctx.step("the Markdown document's title and address change in the Rename dialog, then Sync now: nothing on GitHub moves");
@@ -432,9 +446,10 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     await manage.getByText("Connected", { exact: true }).waitFor({ timeout: UI_MS });
     const mapping = await readDoc(target, `githubConnections/${conn}/mappings/${F.folderId}`);
     assert.deepEqual(mapping?.attention, [
+      { docId: agents.docId, state: "refused", reason: "credential", path: AGENTS },
       { docId: keys.docId, state: "refused", reason: "credential", path: KEYS },
       { docId: html.docId, state: "held", reason: "changed-on-github", path: GUIDE },
-    ], "the folder's attention list names the two documents that aren't synced");
+    ], "the folder's attention list names, in path order, the three documents that aren't synced");
 
     ctx.step("nothing tried to reach the real GitHub, and every request the functions made says User-Agent: bikeshed");
     const stats = await fake.stats(sid);

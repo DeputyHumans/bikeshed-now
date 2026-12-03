@@ -79,13 +79,28 @@ test("branch: rules that apply to the branch say true, and the second read is no
   assert.deepEqual(reads(w), ["/repos/ana-gh/notes/rules/branches/ruled"]);
 });
 
+test("branch: rules that can't refuse a fast-forward push of a Verified commit say false, even with the protected flag a ruleset sets; any other type, or one GitHub adds later, says true", async () => {
+  const harmless = ["non_fast_forward", "deletion", "creation", "required_linear_history", "required_signatures"];
+  for (const type of harmless) {
+    const w = world(GITHUB({ ruled: { 101: { ruled: [{ type }] } }, guarded: { 101: { ruled: true } } }));
+    assert.deepEqual((await w.post(ask({ branch: "ruled" }))).body, { rules: false }, type);
+  }
+  const all = world(GITHUB({ ruled: { 101: { ruled: harmless.map((type) => ({ type, ruleset_id: 9 })) } }, guarded: { 101: { ruled: true } } }));
+  assert.deepEqual((await all.post(ask({ branch: "ruled" }))).body, { rules: false }, "the five together");
+  assert.deepEqual(reads(all), ["/repos/ana-gh/notes/rules/branches/ruled"], "with rules there, the protected flag is not read");
+  for (const type of ["update", "pull_request", "required_status_checks", "merge_queue", "commit_message_pattern", "max_file_size", "something_new", undefined]) {
+    const w = world(GITHUB({ ruled: { 101: { ruled: [{ type: "deletion" }, { type }] } } }));
+    assert.deepEqual((await w.post(ask({ branch: "ruled" }))).body, { rules: true }, String(type));
+  }
+});
+
 test("branch: a protected flag alone says true", async () => {
   const w = world(GITHUB({ guarded: { 101: { shielded: true } } }));
   assert.deepEqual((await w.post(ask({ branch: "shielded" }))).body, { rules: true });
 });
 
 test("branch: a name with a slash keeps it, each segment encoded", async () => {
-  const w = world(GITHUB({ ruled: { 101: { "release/1.0": [{ type: "deletion" }] } } }));
+  const w = world(GITHUB({ ruled: { 101: { "release/1.0": [{ type: "pull_request" }] } } }));
   assert.deepEqual((await w.post(ask({ branch: "release/1.0" }))).body, { rules: true });
   assert.deepEqual(reads(w), ["/repos/ana-gh/notes/rules/branches/release/1.0"]);
   const odd = world(GITHUB({ branches: { 101: { "a b/c#d": "s9" } }, guarded: { 101: { "a b/c#d": true } } }));

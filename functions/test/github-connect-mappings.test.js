@@ -521,11 +521,13 @@ test("GitHub failing is a 502 that writes nothing and logs no state", async () =
   }
 });
 
-test("each path is normalised, and .github, empty names, dots and backslashes are refused", async () => {
+test("each path is normalised, and .github, a name starting with a dot, empty names, dots and backslashes are refused", async () => {
   const bad = (shown) => `"${shown}" isn't a folder path in a repository: use folder names separated by /, without "." or "..".`;
   const GH = "Bikeshed can't sync .github: it holds the repository's settings for GitHub.";
+  const dot = (segment) => `Bikeshed can't sync a folder whose name starts with a dot, such as ${segment}: sync never writes one.`;
   const cases = [
     [".github", GH], ["/.github/", GH], [".github/workflows", GH], [".GitHub", GH],
+    ["docs/.github", dot(".github")], [".vscode", dot(".vscode")], ["docs/.hidden/notes", dot(".hidden")], ["a/..b", dot("..b")],
     ["a/../b", bad("a/../b")], ["./a", bad("./a")], ["a/.", bad("a/.")], ["..", bad("..")],
     ["a//b", bad("a//b")], ["a\\b", bad("a\\b")], ["a/b\u0007", bad("a/b\u0007")],
   ];
@@ -536,11 +538,11 @@ test("each path is normalised, and .github, empty names, dots and backslashes ar
     assert.deepEqual(answer(r), { status: 409, body: { error } }, JSON.stringify(path));
     assert.equal(w.snapshot(), before);
   }
-  // .github is GitHub's only at the root.
+  // A dot inside a name, or at its end, is a name like any other.
   const w = world();
-  const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/.github" }]));
+  const r = await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/v1.2/hand.book" }]));
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(w.store.get("folders/handbook").sync.path, "docs/.github");
+  assert.equal(w.store.get("folders/handbook").sync.path, "docs/v1.2/hand.book");
 });
 
 test("a malformed request is a 400 before anything is read", async () => {

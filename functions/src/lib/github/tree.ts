@@ -39,6 +39,8 @@ export interface ListedDoc {
 
 export interface TreeListing {
   complete: boolean;
+  /** The root's own record failed `admit`: nothing beneath it was read, and nothing of it may be sent or planned. */
+  closed?: true;
   folders: ListedFolder[];
   /** Every document beneath, in the Trash or not, folder by folder, each folder's in id order. */
   docs: ListedDoc[];
@@ -55,13 +57,23 @@ const INCOMPLETE: TreeListing = { complete: false, folders: [], docs: [] };
  * Every folder and document in `rootId`'s tree on connection `connId`, whose
  * mapping is at `mappingPath`. Incomplete when the root is not this mapping's
  * root on this connection any more, or is gone or in the Trash, or when
- * `due` says the time is up.
+ * `due` says the time is up. `closed`, with nothing beneath read, when
+ * `admit` refuses the root's record as it is now, which is how sending holds
+ * back a folder that turned less public than its repository.
  */
-export async function listTree(db: Firestore, rootId: string, connId: string, mappingPath: string, due: () => boolean = () => false): Promise<TreeListing> {
+export async function listTree(
+  db: Firestore,
+  rootId: string,
+  connId: string,
+  mappingPath: string,
+  due: () => boolean = () => false,
+  admit: (root: DocumentData) => boolean = () => true,
+): Promise<TreeListing> {
   const rootSnap = await db.collection("folders").doc(rootId).get();
   const root = rootSnap.data();
   const marker = markerOf(root);
   if (!rootSnap.exists || !root || isTrashed(root) || isPurged(root) || marker?.isRoot !== true || marker.root !== rootId || marker.conn !== connId) return INCOMPLETE;
+  if (!admit(root)) return { complete: true, closed: true, folders: [], docs: [] };
   const first: ListedFolder = { id: rootId, parentId: null, name: String(root.name ?? ""), dir: mappingPath };
   const folders: ListedFolder[] = [first];
   const docs: ListedDoc[] = [];

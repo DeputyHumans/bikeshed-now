@@ -126,7 +126,9 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
   const w = {
     db, store, gh, bucket, users, run,
     clock: T0,
-    pass: (deps = {}) => run(() => reconcile().runPass(db, C, { bucket, now: () => w.clock, ...deps })),
+    /** Every wait a pass asked for between content POSTs, in ms; the clock doesn't move for them unless a test's own sleeper moves it. */
+    slept: [],
+    pass: (deps = {}) => run(() => reconcile().runPass(db, C, { bucket, now: () => w.clock, sleep: async (ms) => { w.slept.push(ms); }, ...deps })),
     kick: (source = "doc", ref = "x", type = "version.published") => w.pass({ kick: { source, ref, type } }),
     conn: () => store.get(CONN),
     mapping: (root) => store.get(`${CONN}/mappings/${root}`),
@@ -640,15 +642,16 @@ test("a lease lost before the branch moves moves no branch, and the pass stops",
   let reads = 0;
   w.tap({
     before: (req, path) => {
-      // The second read of the repository is the live check just before the branch would move.
-      if (req.method === "GET" && path === "/repositories/101" && ++reads === 2) {
+      // The third read of the repository is the live check just before the branch would move: the first is the cycle's, the second before the commit.
+      if (req.method === "GET" && path === "/repositories/101" && ++reads === 3) {
         w.store.get(CONN).lease = { holder: "someone-else", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) };
       }
     },
   });
   const report = await w.pass();
   assert.equal(report.outcome, "lost");
-  assert.equal(reads, 2);
+  assert.equal(reads, 3);
+  assert.equal(w.asked("POST", "/git/commits").length, 1, "the commit was made, and the branch never moved to it");
   assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
   assert.equal(w.head().sha, BASE);
   assert.equal(w.items().length, 0);
@@ -1328,7 +1331,8 @@ test("with too little time left before the hard stop for the branch to move, it 
   fiveDocs(w);
   const T = w.clock;
   let reads = 0;
-  w.tap({ before: (req, path) => { if (req.method === "GET" && path === "/repositories/101" && ++reads === 2) w.clock = T + 512_000; } });
+  // The repository is read at the cycle's start, before the commit is made, and before the branch moves: the third.
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path === "/repositories/101" && ++reads === 3) w.clock = T + 512_000; } });
   assert.equal((await w.pass()).outcome, "continued");
   assert.equal(w.asked("PATCH", "/git/refs/").length, 0);
   assert.equal(w.head().sha, BASE);
@@ -1893,7 +1897,7 @@ test("a pass with nothing new over 500 Markdown documents of four files each rea
   w.clock += MIN;
   w.bucket.downloads.length = 0;
   const ops = countOps(w.db);
-  const report = await w.run(() => reconcile().runPass(ops.db, C, { bucket: w.bucket, now: () => w.clock }));
+  const report = await w.run(() => reconcile().runPass(ops.db, C, { bucket: w.bucket, now: () => w.clock, sleep: async () => {} }));
   assert.deepEqual(report, { outcome: "done", loops: 1 });
   assert.deepEqual(ops.log().filter((l) => l.startsWith("read") && l.includes("hashes")), []);
   assert.deepEqual(w.bucket.downloads, []);
@@ -1909,4 +1913,220 @@ test("each SHA kept for a file expires a week after it was worked out", async ()
   assert.deepEqual(kept[0].gitSha, gitSha("# Plan\n"));
   assert.equal(kept[0].text, true);
   assert.equal(kept[0].expireAt.toMillis(), T0 + 7 * DAY);
+});
+
+// --- Final review fix wave: where a credential lands, what a commit's records weigh, GitHub's limits, and visibility ---------------
+
+const { storedBytes, recordChunks, RECORD_CHUNK_BYTES } = require("../lib/lib/github/send.js");
+const token = () => ["gh", "p_", randomBytes(18).toString("hex")].join("");
+const sentAnywhere = (w, secret) => JSON.stringify(w.gh.requests.map((r) => r.body ?? "")).includes(secret);
+
+test("a single-page Markdown document titled Agents lands as agents.md, so it is read for a credential; so is a CLAUDE.md or GEMINI.md, in any case, at any depth", async () => {
+  const w = world();
+  const [a, b, c] = [token(), token(), token()];
+  w.publish("agentsdoc", "hb", { title: "Agents", ...md(`# Agents\n\nDeploy with ${a}\n`) });
+  w.publish("claudedoc", "guides", { title: "CLAUDE", ...md(`# Claude\n\nDeploy with ${b}\n`) });
+  w.publish("gem", "hb", { title: "Gem", files: { "index.md": "# Gem\n", "index.html": "<p>Gem</p>", "notes/Gemini.md": `Deploy with ${c}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("plainagents", "guides", { title: "Agents", ...md("# Agents\n\nRead the runbook first.\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  assert.deepEqual(w.files(), { "README.md": README, "docs/Guides/agents.md": "# Agents\n\nRead the runbook first.\n", "docs/plan.md": "# Plan\n" });
+  for (const secret of [a, b, c]) assert.ok(!sentAnywhere(w, secret), "no credential left");
+  assert.deepEqual(stateOf(w, "agentsdoc"), ["refused", "credential", "docs/agents.md"]);
+  assert.deepEqual(stateOf(w, "claudedoc"), ["refused", "credential", "docs/Guides/claude.md"]);
+  assert.deepEqual(stateOf(w, "gem"), ["refused", "credential", "docs/gem"]);
+  assert.deepEqual(stateOf(w, "plainagents"), ["synced", undefined, "docs/Guides/agents.md"], "one with no credential goes");
+  assert.equal(w.item("agentsdoc"), undefined);
+});
+
+test("a commit carries documents whose records hold at most 4,000 entries between them, so its write-ahead record stays well inside Firestore's 1 MiB", async () => {
+  const w = world();
+  const N = 41, F = 100;
+  const deck = (i, rev) => {
+    const files = { "index.html": `<!doctype html><title>Deck ${i}</title><p>rev ${rev}</p>\n` };
+    for (let j = 0; j < F - 1; j++) files[`assets/slide-image-${String(j).padStart(2, "0")}.svg`] = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${i}-${j} --></svg>\n`;
+    return { files, format: "html", entry: "index.html" };
+  };
+  for (let i = 0; i < N; i++) w.publish(`deck${String(i).padStart(2, "0")}`, "guides", { title: `Quarterly review deck number ${i}`, ...deck(i, 1) });
+  for (let k = 0; k < 30 && (k === 0 || w.conn().dirty); k++) await w.pass();
+  assert.equal(Object.keys(w.files()).length, 1 + N * F, "the first export landed");
+  const exported = w.commits().length;
+  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries.
+  for (let i = 0; i < N; i++) w.publish(`deck${String(i).padStart(2, "0")}`, "guides", { ...deck(i, 2) });
+  const pendings = [];
+  w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
+  for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
+  assert.equal(w.commits().length, exported + 2, "two commits, 40 decks then 1");
+  const entries = pendings.map((p) => p.items.reduce((n, it) => n + Object.keys(it.paths).length, 0));
+  assert.deepEqual(entries, [4000, 100]);
+  for (const p of pendings) assert.ok(storedBytes(p) < 1024 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes`);
+  assert.equal(Object.values(w.files()).filter((t) => t.includes("rev 2")).length, N);
+});
+
+test("records are written in transactions of at most 200 that each weigh at most 4 MiB, in order, a heavier one alone", () => {
+  const big = (i, n) => {
+    const paths = {};
+    const gitOf = {};
+    for (let j = 0; j < n; j++) {
+      paths[`docs/deck-${i}/assets/slide-image-${String(j).padStart(4, "0")}.svg`] = "a".repeat(40);
+      gitOf[createHash("sha256").update(`${i}-${j}`).digest("hex")] = { gitSha: "b".repeat(40), text: true };
+    }
+    return { root: "hb", path: `docs/deck-${i}`, paths, version: "v1", commit: "c".repeat(40), at: Timestamp.fromMillis(1), gitOf };
+  };
+  const changes = Array.from({ length: 30 }, (_, i) => [`deck${i}`, big(i, 2000)]);
+  const one = storedBytes(changes[0][1]);
+  assert.ok(one > 300 * 1024 && one < 1024 * 1024, `a record of 2,000 files weighs ${one} bytes`);
+  const chunks = recordChunks(changes);
+  assert.ok(chunks.length > 1);
+  for (const chunk of chunks) assert.ok(chunk.reduce((n, [, r]) => n + storedBytes(r), 0) <= RECORD_CHUNK_BYTES, "each transaction stays within 4 MiB");
+  assert.deepEqual(chunks.flat().map(([id]) => id), changes.map(([id]) => id), "every record, once, in order");
+  const small = Array.from({ length: 450 }, (_, i) => [`n${i}`, null]);
+  assert.deepEqual(recordChunks(small).map((c) => c.length), [200, 200, 50], "and at most 200 at a time");
+  const huge = [["solo", { paths: { x: "y".repeat(5 * 1024 * 1024) } }], ["next", null]];
+  assert.deepEqual(recordChunks(huge).map((c) => c.map(([id]) => id)), [["solo"], ["next"]]);
+  assert.deepEqual(recordChunks([]), [[]], "a write with nothing to record still changes the connection");
+});
+
+test("GitHub's rate limit is kept on the connection as retryAt, at least a minute and at most an hour, and the pass is thrown for the platform to retry", async () => {
+  const after = async (status, headers) => {
+    const w = world();
+    fiveDocs(w);
+    w.tap({ before: (req, path) => (req.method === "POST" && path.endsWith("/git/trees") ? { status, headers, body: JSON.stringify({ message: "slow down" }) } : undefined) });
+    await assert.rejects(w.pass(), (e) => e.name === "GithubError" && e.permanent === false);
+    assert.equal(w.head().sha, BASE);
+    assert.equal(w.conn().lease, undefined, "the lease was let go for the retry");
+    return (w.conn().retryAt?.toMillis() ?? NaN) - w.clock;
+  };
+  assert.equal(await after(429, { "retry-after": "120" }), 120_000);
+  assert.equal(await after(429, {}), 60_000, "a 429 naming no wait waits a minute");
+  assert.equal(await after(403, { "retry-after": "5" }), 60_000, "never less than a minute");
+  const reset = await after(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.ceil(Date.now() / 1000) + 600) });
+  assert.ok(reset >= 599_000 && reset <= 601_000, `a primary limit waits for its reset: ${reset}`);
+  assert.equal(await after(429, { "retry-after": "86400" }), 60 * MIN, "never more than an hour");
+  const w = world();
+  fiveDocs(w);
+  // A 403 that says nothing of a limit is a refusal: it pauses, and keeps no wait.
+  w.tap({ before: (req, path) => (req.method === "POST" && path.endsWith("/git/trees") ? { status: 403, headers: {}, body: "{}" } : undefined) });
+  await w.pass();
+  assert.deepEqual([w.conn().state, w.conn().reason, w.conn().retryAt], ["paused", "write-refused", undefined]);
+});
+
+test("a pass while retryAt lies ahead asks GitHub nothing and is thrown; once it has passed, the pass sends", async () => {
+  const w = world();
+  fiveDocs(w);
+  w.store.get(CONN).retryAt = Timestamp.fromMillis(w.clock + 2 * MIN);
+  w.clock += MIN;
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && e.permanent === false && e.retryAfter === 60);
+  await assert.rejects(w.kick("op", "hb", "syncNow"), (e) => e.name === "GithubError", "Sync now waits too");
+  assert.equal(w.gh.requests.length, 0, "GitHub was asked nothing, not even for a token");
+  assert.equal(w.conn().lease, undefined);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.files(), FIVE);
+});
+
+test("blob, tree and commit POSTs start at least a second after the last one ended, the waits counting against the pass's clock", async () => {
+  const w = world();
+  w.publish("pics", "hb", { title: "Pics", files: { "index.md": "# Pics\n", "index.html": "<p>x</p>", "a.png": Buffer.from([0, 1, 2]), "b.png": Buffer.from([0, 1, 3]), "c.png": Buffer.from([0, 1, 4]) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  const posts = [];
+  w.tap({ before: (req, path) => { if (req.method === "POST" && /\/git\/(blobs|trees|commits)$/.test(path)) posts.push([path.split("/").pop(), w.clock]); } });
+  const start = w.clock;
+  await w.pass({ sleep: async (ms) => { w.slept.push(ms); w.clock += ms; } });
+  assert.deepEqual(posts.map(([what]) => what), ["blobs", "blobs", "blobs", "trees", "commits"]);
+  for (let i = 1; i < posts.length; i++) assert.ok(posts[i][1] - posts[i - 1][1] >= 1000, `POST ${i} came ${posts[i][1] - posts[i - 1][1]} ms after the last`);
+  assert.equal(posts[0][1], start, "the first waits for nothing");
+  assert.deepEqual(w.slept, [1000, 1000, 1000, 1000]);
+  assert.equal(w.files()["docs/pics/a.png"], "\u0000\u0001\u0002");
+});
+
+test("a folder made less public after the cycle's check, while its repository is public, pauses at gathering: nothing of it is read or sent, its files and records stay, and the other folder's change goes", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  for (const id of ["hb", "ben-notes"]) Object.assign(w.store.get(`folders/${id}`), { visibility: "public", reach: [{ folderId: id, visibility: "public", expiresAt: null }] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("keys", "hb", { title: "Keys", files: { "index.md": "# Keys\n", "index.html": "<p>Keys</p>", "AGENTS.md": `Deploy with ${token()}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("bens", "ben-notes", { title: "Bens", by: "ben", ...md("# Ben's\n") });
+  await w.pass();
+  assert.deepEqual(w.files(), { "README.md": README, "ben/bens.md": "# Ben's\n", "docs/plan.md": "# Plan\n" });
+  const attention = w.mapping("hb").attention;
+  assert.equal(attention.length, 1);
+  const record = JSON.stringify(w.item("plan"));
+  w.clock += MIN;
+  w.publish("plan", "hb", { ...md("# Plan, made private\n") });
+  w.publish("bens", "ben-notes", { by: "ben", ...md("# Ben's, second\n") });
+  // The cycle reads the folder for its own check, then gathering reads it again: it turns private between the two.
+  const realCollection = w.db.collection.bind(w.db);
+  const sentBefore = w.gh.requests.length;
+  let hbReads = 0;
+  const wrap = (target, handlers) => new Proxy(target, { get: (t, prop) => (Object.hasOwn(handlers, prop) ? handlers[prop] : typeof t[prop] === "function" ? t[prop].bind(t) : t[prop]) });
+  w.db.collection = (name) => {
+    const c = realCollection(name);
+    if (name !== "folders") return c;
+    return wrap(c, {
+      doc: (id) => {
+        const d = c.doc(id);
+        return id !== "hb" ? d : wrap(d, { get: async () => { if (++hbReads === 2) Object.assign(w.store.get("folders/hb"), { visibility: "private", reach: [] }); return d.get(); } });
+      },
+    });
+  };
+  await w.pass();
+  w.db.collection = realCollection;
+  assert.ok(hbReads >= 2);
+  const trees = w.gh.requests.slice(sentBefore).filter((r) => r.method === "POST" && r.path.endsWith("/git/trees"));
+  assert.equal(trees.length, 1);
+  assert.ok(!JSON.stringify(trees[0].json).includes("docs/"), "no tree named anything of the folder");
+  assert.ok(!w.bucket.downloads.includes(`docs/plan/blobs/${sha256("# Plan, made private\n")}`), "its new version was never read");
+  assert.deepEqual(w.files(), { "README.md": README, "ben/bens.md": "# Ben's, second\n", "docs/plan.md": "# Plan\n" }, "its file stays as it was, and the other folder's change landed");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.store.get("folders/hb").sync.reason], ["paused", "visibility", "visibility"]);
+  assert.equal(w.mapping("ben-notes").state, "connected");
+  assert.equal(JSON.stringify(w.item("plan")), record, "its record stays, owning its paths");
+  assert.deepEqual(w.mapping("hb").attention, attention, "and its attention list stays");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+});
+
+test("a repository turning public before the commit is made makes no commit at all: GitHub could serve an unreferenced commit by its SHA", async () => {
+  const w = world();
+  fiveDocs(w);
+  w.tap({ after: (req, path) => { if (req.method === "POST" && path.endsWith("/git/trees")) Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false }); } });
+  await w.pass();
+  assert.equal(w.asked("POST", "/git/trees").length, 1);
+  assert.equal(w.asked("POST", "/git/commits").length, 0, "no commit was made");
+  assert.equal(w.head().sha, BASE);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.conn().visibility, w.conn().pending], ["paused", "visibility", "public", undefined]);
+  assert.equal(w.items().length, 0);
+});
+
+test("a second pass with nothing new reads no document again to write its status: what the tree's listing read says it needs nothing", async () => {
+  const { countOps } = require("./opcount.js");
+  const w = world();
+  for (let i = 0; i < 30; i++) w.publish(`d${String(i).padStart(2, "0")}`, "hb", { title: `Doc ${i}`, ...md(`# Doc ${i}\n`) });
+  w.publish("keys", "hb", { title: "Keys", files: { "index.md": "# Keys\n", "index.html": "<p>Keys</p>", "AGENTS.md": `Deploy with ${token()}\n` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "keys"), ["refused", "credential", "docs/keys"]);
+  w.clock += MIN;
+  const ops = countOps(w.db);
+  await w.run(() => reconcile().runPass(ops.db, C, { bucket: w.bucket, now: () => w.clock, sleep: async () => {} }));
+  assert.deepEqual(ops.log().filter((l) => /^read docs\/[^/?]+$/.test(l)), []);
+  // A status that does need writing is still read where it is written.
+  w.store.get("docs/d07").sync.state = "held";
+  w.clock += MIN;
+  ops.reset();
+  await w.run(() => reconcile().runPass(ops.db, C, { bucket: w.bucket, now: () => w.clock, sleep: async () => {} }));
+  assert.deepEqual(ops.log().filter((l) => /^read docs\/[^/?]+$/.test(l)), ["read docs/d07"]);
+  assert.deepEqual(stateOf(w, "d07"), ["synced", undefined, "docs/doc-7.md"]);
+});
+
+test("a tree lists its deletions before anything it adds, whatever their paths", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  // From the root into Guides: the new path sorts before the old one.
+  w.store.get("docs/plan").folderId = "guides";
+  w.clock += MIN;
+  await w.pass();
+  const entries = w.asked("POST", "/git/trees").at(-1).json.tree;
+  assert.deepEqual(entries.map((e) => [e.path, e.sha === null]), [["docs/plan.md", true], ["docs/Guides/plan.md", false]]);
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan\n");
 });

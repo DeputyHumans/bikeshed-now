@@ -9,7 +9,10 @@
  *
  * In order: a kick for an item of a connection that no longer exists clears
  * that item's marker, which mops up an item made under a parent the removal
- * had not reached yet. The flag off pauses the connection and stops. Then,
+ * had not reached yet. The flag off pauses the connection and stops. A wait
+ * GitHub's rate limit asked for that has not run out (`retryAt`) throws
+ * before GitHub is asked anything, and one met during the pass is kept on
+ * the connection before the pass throws. Then,
  * holding the lease, it asks GitHub for an installation token and for the
  * repository, finding the installation again by the repository when the App
  * was installed anew; checks each mapping's folder and owner; pauses or
@@ -44,7 +47,7 @@ import { appApi, forgetInstallationToken, GithubError, installationApi, installa
 import { publicNow, visibilityOf } from "./connect";
 import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
-import { connectionRef, handOver, LEASE_MS, loopOrRelease, release, takeLease, type LeasePass } from "./lease";
+import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
 import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, SEND_PAUSES, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
 
@@ -425,6 +428,10 @@ interface Pass extends LeasePass {
   kick?: PassDeps["kick"];
   /** Storage, opened only when a version's files are read. */
   bucket: () => SendBucket;
+  /** Waits, so content POSTs to GitHub are spaced (lib/github/send.ts). */
+  sleep: (ms: number) => Promise<void>;
+  /** When the last of them ended. */
+  lastPostAt?: number;
 }
 
 const past = (p: Pass) => p.worked && p.now() >= p.deadline;
@@ -638,6 +645,37 @@ export interface PassDeps {
   bucket?: SendBucket;
   /** When the invocation started (ms), which its deadline and hard stop count from; the pass's own start otherwise. */
   startedAt?: number;
+  /** How a pass waits between content POSTs to GitHub, for a test to stand in for; a timer otherwise. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** How long GitHub's rate limit is waited out at the least, and at the most, whatever its answer says. */
+export const RETRY_MIN_MS = 60 * 1000;
+export const RETRY_MAX_MS = 60 * 60 * 1000;
+
+const millisOf = (v: unknown): number | null => {
+  const ms = (v as { toMillis?: () => number } | null | undefined)?.toMillis?.();
+  return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
+};
+
+/** An answer from GitHub that asks Bikeshed to wait: a 429, or a transient refusal that names how long, `retry-after` or its limit's reset. */
+const rateLimited = (error: unknown): error is GithubError => error instanceof GithubError && !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
+
+/**
+ * Keep the wait GitHub asked for on the connection, `retryAt`, while this
+ * pass holds the lease: at least a minute, at most an hour, so a nonsense
+ * header can't hold a connection for good.
+ */
+async function waitForGithub(p: Pass, error: GithubError): Promise<void> {
+  const ms = Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, (error.retryAfter ?? 0) * 1000));
+  const ref = connectionRef(p.db, p.connId);
+  const kept = await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    tx.update(ref, { retryAt: Timestamp.fromMillis(p.now() + ms) });
+    return true;
+  });
+  if (kept) console.warn(`[github] rate limited: ${p.connId} waits ${Math.round(ms / 1000)} s`);
 }
 
 /** `lost`: another attempt took the lease mid-pass, and this one stopped without moving the branch. */
@@ -661,10 +699,13 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
   const kick = deps.kick;
   if (kick && (kick.source === "doc" || kick.source === "folder") && isId(kick.ref)) {
     if ((await mopUp(db, connId, kick.source, kick.ref)) === "gone") return { outcome: "gone", loops: 0 };
-  } else if (!(await connectionRef(db, connId).get()).exists) {
-    return { outcome: "gone", loops: 0 };
   }
+  const before = (await connectionRef(db, connId).get()).data();
+  if (!before) return { outcome: "gone", loops: 0 };
   if (githubSync() === "off") return { outcome: (await pauseForFlag(db, connId)) ? "flag-off" : "gone", loops: 0 };
+  // GitHub asked for a wait that has not run out: thrown before anything asks it, so the platform's backoff waits instead.
+  const waitMs = (millisOf(before.retryAt) ?? 0) - now();
+  if (waitMs > 0) throw new GithubError(`GitHub asked Bikeshed to wait ${Math.ceil(waitMs / 1000)} s more`, 429, false, Math.ceil(waitMs / 1000));
 
   let opened: SendBucket | undefined = deps.bucket;
   const p: Pass = {
@@ -681,6 +722,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
     gatherStop: started + GATHER_STOP_MS,
     ...(kick ? { kick } : {}),
     bucket: () => (opened ??= admin.storage().bucket(bucketName()) as unknown as SendBucket),
+    sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
   };
   const took = await takeLease(p);
   if (took !== "taken") return { outcome: took, loops: 0 };
@@ -697,6 +739,10 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
         return { outcome: "continued", loops };
       }
     }
+  } catch (error) {
+    // GitHub's rate limit: the wait it asked for is kept, so no pass asks it anything until then, and the pass is retried.
+    if (rateLimited(error)) await waitForGithub(p, error).catch((e) => console.warn(`[github] reconcile: the wait was not kept: ${(e as Error)?.name ?? "error"}`));
+    throw error;
   } finally {
     await release(p).catch((error) => console.warn(`[github] reconcile: the lease was not released: ${(error as Error)?.name ?? "error"}`));
   }

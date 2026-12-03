@@ -249,6 +249,8 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 const PAGE = /\.(md|markdown|html?)$/i;
 const NOT_PUSHABLE = "That repository isn't one you can push to with Bikeshed's GitHub App. If you've just installed the App on it, start again from the folder.";
 const GITHUB_DIR = "Bikeshed can't sync .github: it holds the repository's settings for GitHub.";
+/** Sync never writes a path with a part that starts with a dot (SPEC §27 "Where its files go"), so a mapping can't be one. */
+const dotDir = (segment: string) => `Bikeshed can't sync a folder whose name starts with a dot, such as ${segment}: sync never writes one.`;
 
 export interface Connected {
   repo: string;
@@ -284,8 +286,9 @@ function asked(body: Record<string, unknown>): Asked {
 /**
  * A mapping's repository path, normalised: no leading or trailing `/`, and
  * `""` for the root. Every segment must be a name: none empty, `.` or `..`,
- * and no backslash or control character anywhere. `.github` at the root is
- * GitHub's own and never synced.
+ * and no backslash or control character anywhere. None may start with a dot,
+ * since sync never writes such a path; `.github` at the root, GitHub's own,
+ * says so in its own words.
  */
 function repoPathOf(raw: string): string {
   const path = raw.replace(/^\/+|\/+$/g, "");
@@ -294,6 +297,8 @@ function repoPathOf(raw: string): string {
     throw new ManagementError(409, `"${raw}" isn't a folder path in a repository: use folder names separated by /, without "." or "..".`);
   }
   if (segments[0]?.toLowerCase() === ".github") throw new ManagementError(409, GITHUB_DIR);
+  const dotted = segments.find((s) => s.startsWith("."));
+  if (dotted !== undefined) throw new ManagementError(409, dotDir(dotted));
   return path;
 }
 
@@ -356,13 +361,22 @@ async function branchTree(repo: VerifiedRepo, branch: string): Promise<string> {
 export const branchPath = (branch: string): string => branch.split("/").map(encodeURIComponent).join("/");
 
 /**
+ * Rule types that can never refuse a fast-forward push of a commit the App
+ * makes: it never forces, deletes or creates the branch, a fast-forward keeps
+ * history linear, and GitHub signs a commit made through its API as the App,
+ * so it is Verified. Any other type, one GitHub adds later included, may.
+ */
+const HARMLESS_RULES: ReadonlySet<string> = new Set(["non_fast_forward", "deletion", "creation", "required_linear_history", "required_signatures"]);
+
+/**
  * Whether GitHub would hold a push to this branch to rules: `branch` asked
- * before connecting, so Confirm can warn. Either the rules that apply to the
- * branch (a ruleset's or a protection's, the first list non-empty) or the
- * branch's own `protected` flag says so. Both are metadata reads as the App;
- * a branch that is not there has neither, and connecting says so itself.
- * Nothing is written, and GitHub's words are never read, only whether
- * anything came back.
+ * before connecting, so Confirm can warn. When rulesets apply to the branch,
+ * their rules decide: any of a type that can refuse a fast-forward push says
+ * so, and only those. With none, the branch's own `protected` flag does, a
+ * classic protection, which no metadata read describes further. Both are
+ * metadata reads as the App; a branch that is not there has neither, and
+ * connecting says so itself. Nothing is written, and GitHub's words are never
+ * read, only the rules' types and whether anything came back.
  */
 export async function branchRules(ctx: ManagementContext, body: Record<string, unknown>): Promise<{ rules: boolean }> {
   const { repoId, branch } = body;
@@ -391,7 +405,8 @@ export async function branchRules(ctx: ManagementContext, body: Record<string, u
     }
   };
   const ruled = await read(`${route}/rules/branches/${branchPath(branch)}`);
-  if (Array.isArray(ruled) && ruled.length > 0) return { rules: true };
+  // A ruleset makes the branch read as protected too, so with rules there, their types alone decide.
+  if (Array.isArray(ruled) && ruled.length > 0) return { rules: ruled.some((r) => !HARMLESS_RULES.has(String((r as { type?: unknown } | null)?.type))) };
   const found = await read(`${route}/branches/${branchPath(branch)}`);
   return { rules: (found as { protected?: unknown } | null)?.protected === true };
 }
