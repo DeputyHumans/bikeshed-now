@@ -12,6 +12,7 @@ import { jsonBody, noStore, rejectMethod } from "../lib/http";
 import { actorFrom, resolveCaller } from "../lib/actor";
 import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
 import { branchRules, connectFolders, finishCallback, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
+import { webBase } from "../lib/github/client";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
 import { disconnect, manageMapping, mappingStatus } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
@@ -200,7 +201,7 @@ async function ops(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * `GET /github` answers `{ available }`, per caller and uncached, for whatever
+ * `GET /github` answers `{ available, web }`, `web` being GitHub's address, per caller and uncached, for whatever
  * credential the request carries. `POST /github` is the ops, decided as `ops`
  * says. `/github/webhook` is GitHub's, signed rather than signed in, and
  * `/github/callback` is the browser's way back from GitHub.
@@ -217,5 +218,5 @@ export const github = onRequest(GITHUB_FN, async (req, res) => {
   if (rejectMethod(req, res, ["GET", "POST"])) return;
   if (req.method === "POST") return ops(req, res);
   const caller = await resolveCaller(req);
-  res.status(200).json({ available: githubAllowed(caller?.emailLower) && githubConfigured() });
+  res.status(200).json({ available: githubAllowed(caller?.emailLower) && githubConfigured(), web: webBase() });
 });

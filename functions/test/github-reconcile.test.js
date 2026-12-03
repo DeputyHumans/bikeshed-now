@@ -748,8 +748,8 @@ test("a removal under a connection paused for GitHub's sake reads as being remov
   assert.deepEqual(answer(await w.op({ op: "remove", folderId: "handbook" })), { status: 200, body: { state: "removing" } });
   assert.deepEqual(w.mark("folders/handbook"), ROOT("handbook", "docs", "removing"), "the root says it is being removed, with no reason");
   assert.deepEqual((await w.op({ op: "status", folderId: "handbook" })).body.mappings, [
-    { folderId: "handbook", name: "Handbook", path: "docs", state: "removing" },
-    { folderId: "site", name: "Site", path: "site", state: "paused", reason: "app-removed" },
+    { folderId: "handbook", name: "Handbook", path: "docs", state: "removing", attention: [], attentionCount: 0 },
+    { folderId: "site", name: "Site", path: "site", state: "paused", reason: "app-removed", attention: [], attentionCount: 0 },
   ], "the other mapping still shows the connection's pause");
   assert.deepEqual(reconcile().effectiveState({ state: "paused", reason: "repo-gone" }, { state: "removing" }), { state: "removing" });
   await w.drain();
@@ -775,25 +775,36 @@ test("pause and resume: pausing is the owner's, and resume goes back to where ma
   assert.deepEqual(answer(await w.op({ op: "resume", folderId: "handbook" })), { status: 200, body: { state: "connected" } });
 });
 
-test("resume does not clear a pause the system made, and says why in words", async () => {
+const PAUSED_WORDS = "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.";
+
+test("resume does not clear a pause the system made, and answers with its code", async () => {
   const w = world();
   w.store.get("folders/handbook").trashed = { at, by: "u-ana" };
   await w.pass();
   assert.equal(w.mapping("handbook").reason, "trashed");
-  const r = await w.op({ op: "resume", folderId: "handbook" });
-  assert.equal(r.status, 409);
-  assert.match(r.body.error, /Handbook is in the Trash/);
+  assert.deepEqual(answer(await w.op({ op: "resume", folderId: "handbook" })), { status: 409, body: { error: PAUSED_WORDS, reason: "trashed" } });
   assert.equal(w.mapping("handbook").reason, "trashed");
 
-  // A connection's pause is the system's too.
+  // A connection's pause is the system's too, and has its own code.
   w.store.get("folders/handbook").trashed = null;
   w.repo().archived = true;
   await w.pass();
   await w.op({ op: "pause", folderId: "handbook" });
-  const archived = await w.op({ op: "resume", folderId: "handbook" });
-  assert.equal(archived.status, 409);
-  assert.match(archived.body.error, /ana-gh\/notes is archived on GitHub/);
+  assert.deepEqual(answer(await w.op({ op: "resume", folderId: "handbook" })), { status: 409, body: { error: PAUSED_WORDS, reason: "archived" } });
   assert.equal(w.mapping("handbook").reason, "by-owner", "nothing changed");
+});
+
+test("every pause code comes back as the reason, and no 409 body names a repository", async () => {
+  const codes = ["flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "visibility", "trashed", "owner"];
+  for (const code of codes) {
+    for (const where of ["mapping", "connection"]) {
+      const w = world(where === "mapping" ? { states: { handbook: "paused" } } : { conn: { state: "paused", reason: code } });
+      if (where === "mapping") w.store.get(`${CONN}/mappings/handbook`).reason = code;
+      const r = answer(await w.op({ op: "resume", folderId: "handbook" }));
+      assert.deepEqual(r, { status: 409, body: { error: PAUSED_WORDS, reason: code } }, `${where} ${code}`);
+      assert.ok(!JSON.stringify(r.body).includes("ana-gh"), `${where} ${code}: no repository in it`);
+    }
+  }
 });
 
 test("sync now walks a connected tree again and repairs a marker that went missing", async () => {
@@ -885,7 +896,7 @@ test("a folder that now belongs to another account pauses with owner, and its ne
     status: 200,
     body: {
       repoFullName: "ana-gh/notes", branch: "main", path: "ben", state: "paused", reason: "owner", owner: true,
-      mappings: [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "paused", reason: "owner" }],
+      mappings: [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "paused", reason: "owner", attention: [], attentionCount: 0 }],
     },
   });
   // Sync now, pause and resume act for her too, and a pass still finds that Ben, who connected it, can't sync it.
@@ -932,8 +943,8 @@ test("status answers a reader of the tree, and lists only the caller's own mappi
     body: {
       repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "connected", owner: true,
       mappings: [
-        { folderId: "handbook", name: "Handbook", path: "docs", state: "connected" },
-        { folderId: "site", name: "Site", path: "site", state: "connected" },
+        { folderId: "handbook", name: "Handbook", path: "docs", state: "connected", attention: [], attentionCount: 0 },
+        { folderId: "site", name: "Site", path: "site", state: "connected", attention: [], attentionCount: 0 },
       ],
     },
   });
@@ -942,7 +953,7 @@ test("status answers a reader of the tree, and lists only the caller's own mappi
     body: { repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "connected" },
   }, "a reader sees the mapping, and no list");
   const bens = await w.op({ op: "status", folderId: "ben-notes" }, "ben-id");
-  assert.deepEqual(bens.body.mappings, [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "connected" }], "never another owner's mapping");
+  assert.deepEqual(bens.body.mappings, [{ folderId: "ben-notes", name: "Ben's notes", path: "ben", state: "connected", attention: [], attentionCount: 0 }], "never another owner's mapping");
   // Cat reads Guides alone, not Handbook above it: a reader of a synced folder is told where it syncs, and given no list.
   assert.deepEqual(answer(await w.op({ op: "status", folderId: "guides" }, "cat-id")), {
     status: 200,
@@ -956,6 +967,43 @@ test("status answers a reader of the tree, and lists only the caller's own mappi
   assert.deepEqual((await w.op({ op: "status", folderId: "handbook" }, "ben-id")).body, {
     repoFullName: "ana-gh/notes", branch: "main", path: "docs", state: "paused", reason: "archived",
   });
+});
+
+test("status gives a manager each mapping's capped attention list and exact count, and a reader neither", async () => {
+  const w = world({ maps: ["handbook"] });
+  await w.pass();
+  const list = [{ docId: "d1", state: "refused", reason: "credential", path: "docs/d1.md" }];
+  Object.assign(w.store.get(`${CONN}/mappings/handbook`), { attention: list, rollup: { count: 60, folders: {} } });
+  w.store.get("folders/handbook").members.push("ben@example.com");
+  const mine = (await w.op({ op: "status", folderId: "handbook" })).body;
+  assert.deepEqual(mine.mappings[0].attention, list);
+  assert.equal(mine.mappings[0].attentionCount, 60, "the count is the rollup's, not the list's length");
+  const reader = (await w.op({ op: "status", folderId: "handbook" }, "ben-id")).body;
+  assert.deepEqual(Object.keys(reader).sort(), ["branch", "path", "repoFullName", "state"], "a reader gets no list, no count and no owner");
+  assert.ok(!JSON.stringify(reader).includes("attention"));
+});
+
+test("a connector who gave the folder away manages it only while they can still read it", async () => {
+  // Ben connected his folder, then it became Cat's. He still reads it, so he still manages it; Ana's own mapping is on the same connection.
+  const w = world({ maps: ["handbook", "ben"] });
+  await w.pass();
+  toCat(w);
+  const bens = await w.op({ op: "status", folderId: "ben-notes" }, "ben-id");
+  assert.equal(bens.body.owner, true, "he reads it, so he still manages it");
+  assert.deepEqual(bens.body.mappings.map((m) => m.folderId), ["ben-notes"]);
+
+  // Cat takes his access away: he can't read it, and no longer manages it.
+  w.store.get("folders/ben-notes").members = ["cat@example.com"];
+  // Ben is also the connector of a second mapping on the connection, one he owns still.
+  w.store.set(`${CONN}/mappings/ben-own`, mapping("ben", "ben-own", "connected"));
+  w.store.set("folders/ben-own", folder("ben-own", "Ben's own", { sync: ROOT("ben-own", "ben-own", "connected") }, "ben"));
+  const lost = await w.op({ op: "status", folderId: "ben-own" }, "ben-id");
+  assert.deepEqual(lost.body.mappings.map((m) => m.folderId), ["ben-own"], "managedOn no longer lists the folder he can't read");
+  const before = w.mapping("ben-notes").state;
+  const r = await w.op({ op: "disconnect", folderId: "ben-own" }, "ben-id");
+  assert.deepEqual(answer(r), { status: 200, body: { mappings: [{ folderId: "ben-own", state: "removing" }] } });
+  assert.equal(w.mapping("ben-notes").state, before, "disconnect left the folder he gave away alone");
+  assert.deepEqual(answer(await w.op({ op: "pause", folderId: "ben-notes" }, "ben-id")), { status: 404, body: undefined });
 });
 
 // --- The trigger ------------------------------------------------------------------

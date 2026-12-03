@@ -589,7 +589,7 @@ test("a branch that refuses the push while its head stays pauses the connection 
   assert.equal(patches(), 2);
   const resume = await w.op({ op: "resume", folderId: "hb" });
   assert.equal(resume.status, 409, "Resume can't clear a pause GitHub's rules made");
-  assert.equal(resume.body.error, "GitHub refused Bikeshed's push to main. Let Bikeshed's App bypass the branch's rules, or connect another branch.");
+  assert.deepEqual(resume.body, { error: "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", reason: "protected" });
 
   w.clock += 5 * MIN;
   await w.kick();
@@ -972,7 +972,7 @@ test("a write-refused connection tries again once in ten minutes, at once on Syn
   assert.equal(trees(), 1);
   const resume = await w.op({ op: "resume", folderId: "hb" });
   assert.equal(resume.status, 409);
-  assert.equal(resume.body.error, "GitHub refused Bikeshed's write to ana-gh/notes. Check that Bikeshed's App can still write to it, then choose Sync now.");
+  assert.deepEqual(resume.body, { error: "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", reason: "write-refused" });
   w.clock += 5 * MIN;
   await w.kick();
   assert.equal(trees(), 1, "not within ten minutes");
@@ -1035,7 +1035,7 @@ test("a tree GitHub truncates pauses the connection tree-too-large, retried hour
   assert.equal(w.asked("POST", "/git/").length, 0, "nothing sent from a tree seen in part");
   assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "tree-too-large", visibility: "private" }));
   const resume = await w.op({ op: "resume", folderId: "hb" });
-  assert.equal(resume.body.error, "The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files, then choose Sync now.");
+  assert.deepEqual(resume.body, { error: "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", reason: "tree-too-large" });
   const reads = () => w.asked("GET", "/git/trees/").length;
   assert.equal(reads(), 1);
   w.clock += 30 * MIN;

@@ -365,8 +365,8 @@ test("every op is refused without an ID token, with a personal access token or t
   const pat = fakeToken({ uid: "u-ana", email: "ana@example.com", channel: "cli" });
   w.store.set(pat.path, pat.record);
   // Both are good credentials where a credential of theirs is taken.
-  assert.deepEqual((await w.get({ authorization: `Bearer ${pat.bearer}` })).body, { available: true });
-  assert.deepEqual((await w.get({ cookie: "__session=ana-session" })).body, { available: true });
+  assert.deepEqual((await w.get({ authorization: `Bearer ${pat.bearer}` })).body, { available: true, web: "https://github.com" });
+  assert.deepEqual((await w.get({ cookie: "__session=ana-session" })).body, { available: true, web: "https://github.com" });
   const state = await start(w);
   const before = w.snapshot();
   const sign = { status: 401, body: { error: "Sign in to continue." } };

@@ -16,7 +16,7 @@ const sessions = {
 const APP = { BIKESHED_GITHUB_APP_ID: "123456", BIKESHED_GITHUB_CLIENT_ID: "Iv1.example", BIKESHED_GITHUB_APP_SLUG: "example-app" };
 /** The three secrets `github` binds, as the runtime would hand them over. */
 const SECRETS = { GITHUB_APP_PRIVATE_KEY: "key", GITHUB_WEBHOOK_SECRET: "hook", GITHUB_CLIENT_SECRET: "client" };
-const KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_SUPERADMINS", ...Object.keys(APP), ...Object.keys(SECRETS)];
+const KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_GITHUB_WEB_BASE", "FUNCTIONS_EMULATOR", "BIKESHED_SUPERADMINS", ...Object.keys(APP), ...Object.keys(SECRETS)];
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 
 beforeEach(() => {
@@ -29,6 +29,7 @@ afterEach(() => {
   }
 });
 
+const WEB = "https://github.com";
 const flag = (v) => { if (v === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = v; };
 const call = (method, who) =>
   withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
@@ -77,7 +78,7 @@ test("a caller the flag allows is told sync is available only once the App's thr
   flag("superadmins");
   const unregistered = async (label) => {
     assert.equal(githubAllowed("admin@example.com"), false, label);
-    assert.deepEqual((await call("GET", "admin")).body, { available: false }, label);
+    assert.deepEqual((await call("GET", "admin")).body, { available: false, web: WEB }, label);
     assert.equal((await post("admin")).status, 404, label);
   };
   for (const k of Object.keys(APP)) delete process.env[k];
@@ -91,7 +92,7 @@ test("a caller the flag allows is told sync is available only once the App's thr
   }
   Object.assign(process.env, APP);
   assert.equal(githubAllowed("admin@example.com"), true);
-  assert.deepEqual((await call("GET", "admin")).body, { available: true });
+  assert.deepEqual((await call("GET", "admin")).body, { available: true, web: WEB });
   // Only a caller the flag allows learns it: anyone else reads false either way.
   assert.equal(githubAllowed("member@example.com"), false);
 });
@@ -100,15 +101,33 @@ test("the bare root path answers as /github does", async () => {
   flag("superadmins");
   const r = await withFakeAdmin({ db: fakeFirestore({}), sessions }, () =>
     invoke(http.github, { method: "GET", path: "/", headers: { cookie: "__session=admin" } }));
-  assert.deepEqual(r.body, { available: true });
+  assert.deepEqual(r.body, { available: true, web: WEB });
 });
 
 test("GET /github under superadmins: only a superadmin may", async () => {
   flag("superadmins");
   for (const [who, available] of [["admin", true], ["member", false], [undefined, false]]) {
     const r = await call("GET", who);
-    assert.deepEqual({ status: r.status, body: r.body, cache: r.headers["cache-control"] }, { status: 200, body: { available }, cache: "private, no-store" }, String(who));
+    assert.deepEqual({ status: r.status, body: r.body, cache: r.headers["cache-control"] }, { status: 200, body: { available, web: WEB }, cache: "private, no-store" }, String(who));
   }
+});
+
+test("GET /github gives GitHub's web address to every caller: github.com, or the emulator's override", async () => {
+  flag("everyone");
+  for (const who of ["admin", "member", undefined]) assert.equal((await call("GET", who)).body.web, WEB, String(who));
+  try {
+    process.env.FUNCTIONS_EMULATOR = "true";
+    process.env.BIKESHED_GITHUB_WEB_BASE = "http://127.0.0.1:9/";
+    const r = await call("GET", "member");
+    assert.equal(r.body.web, "http://127.0.0.1:9", JSON.stringify(r.body));
+    assert.equal(r.headers["cache-control"], "private, no-store");
+  } finally {
+    delete process.env.BIKESHED_GITHUB_WEB_BASE;
+    delete process.env.FUNCTIONS_EMULATOR;
+  }
+  // Outside the emulator the override is ignored.
+  process.env.BIKESHED_GITHUB_WEB_BASE = "http://127.0.0.1:9";
+  assert.equal((await call("GET", "member")).body.web, WEB);
 });
 
 test("GET /github under everyone: a signed-in caller may, an anonymous one may not", async () => {

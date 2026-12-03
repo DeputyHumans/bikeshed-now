@@ -21,7 +21,7 @@
 import { randomBytes } from "node:crypto";
 import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { canManageFolder, type FolderAclData } from "../acl";
+import { canManageFolder, canReadFolder, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
 import { kick } from "./kicks";
 import { markerOf } from "./marker";
@@ -30,6 +30,9 @@ import { connectionRef, effectiveState, mappingRef, settleMapping, type MappingS
 export type ManageOp = "pause" | "resume" | "remove" | "syncNow";
 const DELETE = FieldValue.delete();
 const notSynced = () => new ManagementError(404, "this folder isn't synced with GitHub");
+/** A pause the system made refuses Resume: the sentence is fixed, and `reason` says which pause it is, with no names in it. */
+const paused = (reason: unknown) =>
+  new ManagementError(409, "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", { reason: typeof reason === "string" ? reason : "unknown" });
 const notYours = () => new ManagementError(403, "only the folder's owner, or the person who connected it, can manage its sync");
 
 interface Found {
@@ -53,9 +56,13 @@ async function mappingOf(ctx: ManagementContext, folderId: unknown): Promise<Fou
   return { connId: marker.conn, conn: conn.data() ?? {}, rootId: marker.root, root, mapping: mapping.data() ?? {} };
 }
 
-/** Does this caller manage the mapping: they connected it, or they own its folder now. */
+/**
+ * Does this caller manage the mapping: they own its folder now, or they connected it and can still read the folder. Someone who
+ * gave the folder away and lost sight of it manages nothing there, though the mapping goes on syncing as them.
+ */
 const manages = (ctx: ManagementContext, mapping: DocumentData, folder: DocumentData): boolean =>
-  mapping.ownerUid === ctx.caller.uid || canManageFolder(folder as FolderAclData, ctx.caller.emailLower);
+  canManageFolder(folder as FolderAclData, ctx.caller.emailLower) ||
+  (mapping.ownerUid === ctx.caller.uid && canReadFolder(folder as FolderAclData, ctx.caller.uid, ctx.caller.emailLower));
 
 /** The same, for whoever manages it alone. */
 async function ownMapping(ctx: ManagementContext, folderId: unknown): Promise<Found> {
@@ -75,51 +82,26 @@ async function managedOn(ctx: ManagementContext, connId: string): Promise<{ id: 
   return out;
 }
 
-/** Why a pause the system made is there, and what to fix before choosing Sync now, in words. */
-function why(reason: unknown, conn: DocumentData, name: string): string {
-  const repo = typeof conn.repoFullName === "string" ? conn.repoFullName : "The repository";
-  switch (reason) {
-    case "flag-off":
-      return "GitHub sync was turned off on this Bikeshed. Wait until it's back on, then choose Sync now.";
-    case "app-removed":
-      return `Bikeshed's GitHub App can't reach ${repo} any more: it was uninstalled, or lost access. Install it again for ${repo}, then choose Sync now.`;
-    case "repo-gone":
-      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back, then choose Sync now; if it's gone for good, remove this folder's sync.`;
-    case "archived":
-      return `${repo} is archived on GitHub. Unarchive it, then choose Sync now.`;
-    case "protected":
-      return `GitHub refused Bikeshed's push to ${typeof conn.branch === "string" ? conn.branch : "the branch"}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
-    case "write-refused":
-      return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it, then choose Sync now.`;
-    case "tree-too-large":
-      return "The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files, then choose Sync now.";
-    case "visibility":
-      return `${repo} is ${conn.visibility === "internal" ? "internal" : "public"} on GitHub, and ${name} isn't public here. Make ${name} public, or the repository private, then choose Sync now.`;
-    case "trashed":
-      return `${name} is in the Trash. Restore it, then choose Sync now.`;
-    case "owner":
-      return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right, then choose Sync now; or remove this folder's sync and connect it again yourself.`;
-    default:
-      return `${name} is paused.`;
-  }
-}
-
 /**
  * `status`: the mapping's repository, branch and path, and its state, a
  * removal first, then the connection's pause, with the reason. Whoever
  * manages it also gets `owner` and every mapping of the connection they
- * manage; a mapping they neither connected nor own the folder of is never
+ * manage, each with its capped `attention` list and the exact `attentionCount`; a mapping they neither connected nor own the folder of is never
  * listed, since that folder may be private to someone else.
  */
 export async function mappingStatus(ctx: ManagementContext, folderId: unknown): Promise<Record<string, unknown>> {
   const f = await mappingOf(ctx, folderId);
   const out = { repoFullName: f.conn.repoFullName, branch: f.conn.branch, path: f.mapping.path, ...effectiveState(f.conn, f.mapping) };
   if (!manages(ctx, f.mapping, f.root)) return out;
-  const mappings = (await managedOn(ctx, f.connId)).map((m) => ({ folderId: m.id, name: folderName(m.folder), path: m.data.path, ...effectiveState(f.conn, m.data) }));
+  const mappings = (await managedOn(ctx, f.connId)).map((m) => ({
+    folderId: m.id, name: folderName(m.folder), path: m.data.path, ...effectiveState(f.conn, m.data),
+    attention: Array.isArray(m.data.attention) ? m.data.attention : [],
+    attentionCount: typeof m.data.rollup?.count === "number" ? m.data.rollup.count : 0,
+  }));
   return { ...out, owner: true, mappings };
 }
 
-/** What each op writes on the mapping, read in its transaction; a refusal is a 409 in words. */
+/** What each op writes on the mapping, read in its transaction; a refusal is a 409 whose `reason` is the code the app words. */
 function decideFor(op: ManageOp, name: string) {
   const removing = () => new ManagementError(409, `${name} is being disconnected from GitHub.`);
   return (m: DocumentData, conn: DocumentData): Record<string, unknown> | null => {
@@ -128,8 +110,8 @@ function decideFor(op: ManageOp, name: string) {
     if (state === "removing") throw removing();
     if (op === "pause") return state === "paused" && m.reason === "by-owner" ? null : { state: "paused", reason: "by-owner", cursor: DELETE, walk: DELETE };
     if (op === "resume") {
-      if (conn.state === "paused") throw new ManagementError(409, why(conn.reason, conn, name));
-      if (state === "paused" && m.reason !== "by-owner") throw new ManagementError(409, why(m.reason, conn, name));
+      if (conn.state === "paused") throw paused(conn.reason);
+      if (state === "paused" && m.reason !== "by-owner") throw paused(m.reason);
       return state === "paused" ? { state: m.marked === true ? "connected" : "marking", reason: DELETE } : null;
     }
     // Sync now: a connected tree is walked once more, which the reconciler finds here, whichever pass holds the lease. A paused one
