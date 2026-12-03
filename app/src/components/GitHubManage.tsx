@@ -19,8 +19,8 @@ import {
   type MappingLine,
 } from "../github";
 import { ApiError } from "../api";
-import type { FolderMeta, ItemReason, ItemState } from "../types";
-import { itemWords, mappingLine, pathWords, pausedWords, stateWords, type Shown } from "../workspace/sync";
+import type { FolderMeta } from "../types";
+import { attentionFact, mappingLine, pathWords, pausedWords, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
@@ -62,9 +62,11 @@ function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; child
 
 /**
  * What needs attention on a mapping, as the server listed it: each document's
- * repository path and the fact its reason states, then how many more there
- * are than the list holds. The count is the mapping's own, exact; the list is
- * its first few (SPEC §27).
+ * repository path, then the fact its reason states, naming the file or folder
+ * its entry names (`attentionFact`), then how many more there are than the
+ * list holds. The count is the mapping's own, exact; the list is its first
+ * few (SPEC §27). The colon after the path is text, so a screen reader hears
+ * the two apart.
  */
 function Attention({ line }: { line: MappingLine }) {
   const items = line.attention ?? [];
@@ -74,8 +76,8 @@ function Attention({ line }: { line: MappingLine }) {
     <ul className="sync-attention share-sub">
       {items.map((a) => (
         <li key={a.docId}>
-          <span className="sync-attention-path">{a.path ?? ""}</span>
-          {itemWords(a.reason as ItemReason, a.state as ItemState, { root: line.folderId, conn: "", state: a.state as ItemState, reason: a.reason as ItemReason, ...(a.path ? { path: a.path } : {}) }).fact}
+          {a.path ? <span className="sync-attention-path">{`${a.path}: `}</span> : null}
+          {attentionFact(a)}
         </li>
       ))}
       {more > 0 ? <li>{`and ${more} more`}</li> : null}
@@ -207,7 +209,8 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                       {pathWords(line.path)}
                     </a>
                   </span>
-                  <Attention line={line} />
+                  {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
+                  {state !== "disconnected" ? <Attention line={line} /> : null}
                 </span>
                 <span className="member-actions">
                   {mine ? (

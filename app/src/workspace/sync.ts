@@ -147,8 +147,27 @@ export interface ChipWords {
 
 const NOT_AS_HERE = "It isn't on GitHub as it is here.";
 
-/** The fact a reason states, and what to do about it. A chip shows the fact alone; a banner for owners and editors adds the fix. */
-export function itemWords(reason: ItemReason | undefined, state: ItemState | undefined, sync: DocSync): { fact: string; fix: string } {
+/** Every reason and every state the app words, so what a list from the server says is narrowed rather than cast. */
+const REASONS: Record<ItemReason, true> = {
+  "changed-on-github": true,
+  "taken-on-github": true,
+  credential: true,
+  "folder-name": true,
+  "name-clash": true,
+  name: true,
+  "too-large": true,
+  "paths-too-long": true,
+};
+const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
+const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
+const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
+
+/**
+ * The fact a reason states, and what to do about it. A chip shows the fact
+ * alone; a banner for owners and editors adds the fix. `{file}` is the first
+ * entry of `detail`, or `path` when the record names nothing else.
+ */
+export function itemWords(reason: ItemReason | undefined, state: ItemState | undefined, sync: Pick<DocSync, "path" | "detail">): { fact: string; fix: string } {
   const detail = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
   const file = detail[0] ?? sync.path ?? "";
   const files = listed(detail.length > 0 ? detail : sync.path ? [sync.path] : []);
@@ -181,6 +200,15 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
         fix: "Move one of them to another folder.",
       };
     case "name":
+      if (files === "") {
+        return {
+          fact:
+            state === "partial"
+              ? "GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub."
+              : "GitHub can't take the names of some of its files, so none of this document goes there.",
+          fix: "Rename them in a new version.",
+        };
+      }
       return {
         fact:
           state === "partial"
@@ -201,6 +229,18 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
     default:
       return { fact: NOT_AS_HERE, fix: "" };
   }
+}
+
+/**
+ * One entry of a mapping's attention list, as the manage view says it: its
+ * reason's fact, naming what the entry's `detail` names and never the
+ * document's path, which the view prints before it. An entry written before
+ * `detail` was carried names nothing ("A file", "A folder above it"), and a
+ * reason or state the app doesn't know is said as any unknown reason is.
+ */
+export function attentionFact(a: { state: string; reason: string; detail?: readonly unknown[] }): string {
+  const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail }).fact;
 }
 
 /**

@@ -16,7 +16,7 @@ vi.mock("../github", async (importOriginal) => ({
 import { goToGitHub } from "../github";
 import type { FolderMeta } from "../types";
 import { GitHubDialog } from "./GitHubDialog";
-import { itemWords, pausedWords } from "../workspace/sync";
+import { pausedWords } from "../workspace/sync";
 
 const ME = "me@example.com";
 const folder = (over: Partial<FolderMeta>): FolderMeta =>
@@ -250,21 +250,82 @@ describe("managing a connection", () => {
     }
   });
 
-  it("lists what needs attention under its mapping, each with its path and its fact", async () => {
-    const taken = { docId: "d1", state: "held", reason: "taken-on-github", path: "docs/handbook/leave.md" };
-    const big = { docId: "d2", state: "refused", reason: "paths-too-long", path: "docs/handbook/deep" };
-    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention: [taken, big], attentionCount: 2 }, STATUS.mappings[1]] });
+  /** The lines the manage view lists under the Handbook row. */
+  const listed = () => {
     const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
-    const items = within(row).getAllByRole("listitem");
-    expect(items.map((li) => li.textContent)).toEqual([
-      `docs/handbook/leave.md${itemWords("taken-on-github", "held", { root: "handbook", conn: "c1", state: "held", reason: "taken-on-github", path: taken.path }).fact}`,
-      `docs/handbook/deep${itemWords("paths-too-long", "refused", { root: "handbook", conn: "c1", state: "refused", reason: "paths-too-long", path: big.path }).fact}`,
+    return within(row).queryAllByRole("listitem").map((li) => li.textContent);
+  };
+
+  it("lists what needs attention under its mapping, each with its path, a colon, and the fact naming what is at fault", async () => {
+    // Every reason, each entry naming what its reason names, as the server carries it (`detail`), and one the app doesn't know.
+    const at = (docId: string, state: string, reason: string, path: string, detail?: string[]) => ({ docId, state, reason, path, ...(detail ? { detail } : {}) });
+    const attention = [
+      at("d1", "held", "changed-on-github", "docs/handbook/a.md", ["docs/handbook/a.md"]),
+      at("d2", "held", "taken-on-github", "docs/handbook/leave.md", ["docs/handbook/leave.md"]),
+      at("d3", "refused", "credential", "docs/handbook/keys", ["docs/handbook/keys/AGENTS.md"]),
+      at("d4", "refused", "folder-name", "docs/handbook/Q1: plans/d00.md", ["docs/handbook/Q1: plans"]),
+      at("d5", "refused", "name-clash", "docs/handbook/plan.md"),
+      at("d6", "partial", "name", "docs/handbook/odd", ["docs/handbook/odd/a:b.txt", "docs/handbook/odd/c?d.txt"]),
+      at("d7", "partial", "too-large", "docs/handbook/film", ["docs/handbook/film/film.mp4"]),
+      at("d8", "refused", "paths-too-long", "docs/handbook/deep"),
+      at("d9", "held", "something-new", "docs/handbook/new.md", ["docs/handbook/new.md"]),
+    ];
+    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] });
+    expect(listed()).toEqual([
+      "docs/handbook/a.md: docs/handbook/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.",
+      "docs/handbook/leave.md: There's already a file at docs/handbook/leave.md on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.",
+      "docs/handbook/keys: docs/handbook/keys/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub.",
+      "docs/handbook/Q1: plans/d00.md: A folder above it, docs/handbook/Q1: plans, has a name GitHub can't use, so none of this document goes there.",
+      "docs/handbook/plan.md: Its name on GitHub clashes with another item's in the same folder, so it isn't sent.",
+      "docs/handbook/odd: GitHub can't take these file names, so they stay in Bikeshed: docs/handbook/odd/a:b.txt and docs/handbook/odd/c?d.txt. The rest of the document is on GitHub.",
+      "docs/handbook/film: docs/handbook/film/film.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
+      "docs/handbook/deep: Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
+      "docs/handbook/new.md: It isn't on GitHub as it is here.",
     ]);
-    expect(within(row).getByText(/There's already a file at docs\/handbook\/leave\.md on GitHub/)).toBeTruthy();
-    expect(within(row).queryByText(/and \d+ more/)).toBeNull();
+    expect(screen.queryByText(/and \d+ more/)).toBeNull();
     // The other mapping has nothing to list.
     const other = screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
     expect(within(other).queryAllByRole("listitem")).toEqual([]);
+  });
+
+  it("says an entry written before it carried what is at fault without naming the document's path as the file or folder", async () => {
+    const attention = [
+      { docId: "d1", state: "refused", reason: "folder-name", path: "docs/handbook/Q1: plans/d00.md" },
+      { docId: "d2", state: "partial", reason: "too-large", path: "docs/handbook/film" },
+      { docId: "d3", state: "partial", reason: "name", path: "docs/handbook/odd" },
+      { docId: "d4", state: "refused", reason: "name", path: "docs/handbook/odder" },
+      { docId: "d5", state: "refused", reason: "credential", path: "docs/handbook/keys" },
+      { docId: "d6", state: "held", reason: "taken-on-github" },
+    ];
+    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] });
+    expect(listed()).toEqual([
+      "docs/handbook/Q1: plans/d00.md: A folder above it has a name GitHub can't use, so none of this document goes there.",
+      "docs/handbook/film: A file is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.",
+      "docs/handbook/odd: GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub.",
+      "docs/handbook/odder: GitHub can't take the names of some of its files, so none of this document goes there.",
+      "docs/handbook/keys: A file looks like it holds a password or key, so none of this document goes to GitHub.",
+      // No path: no empty span before the fact.
+      "There's already a file at that path on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.",
+    ]);
+    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const spans = Array.from(row.querySelectorAll(".sync-attention-path")).map((e) => e.textContent);
+    expect(spans).toHaveLength(5);
+    expect(spans.every((t) => t !== "" && t!.endsWith(": "))).toBe(true);
+  });
+
+  it("drops what needs attention on a disconnected row, and keeps it while one is being disconnected", async () => {
+    const attention = [{ docId: "d1", state: "refused", reason: "credential", path: "docs/x", detail: ["docs/x/AGENTS.md"] }];
+    // Policies, in the person's list, carries no marker of this connection's any more: its row reads Disconnected.
+    replies.status = () => json({ ...STATUS, mappings: [STATUS.mappings[0], { ...STATUS.mappings[1], state: "connected", reason: undefined, attention, attentionCount: 1 }] });
+    mount({ kind: "open" }, ORIGIN, [ORIGIN, POLICIES]);
+    await screen.findByText(/^acme\/handbook · .+ ⇄ Handbook$/);
+    const policies = screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    expect(within(policies).getByText("Disconnected. It no longer syncs with GitHub.")).toBeTruthy();
+    expect(within(policies).queryAllByRole("listitem")).toEqual([]);
+    cleanup();
+    await manage({ ...STATUS, state: "removing", mappings: [{ ...STATUS.mappings[0], state: "removing", attention, attentionCount: 1 }] }, root(HANDBOOK, "removing"));
+    expect(screen.getByText("Disconnecting")).toBeTruthy();
+    expect(listed()).toEqual(["docs/x: docs/x/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub."]);
   });
 
   it("says how many more there are when the count passes the list: 60 documents, 50 listed", async () => {

@@ -50,8 +50,8 @@ export interface MappingLine {
   path: string;
   state: SyncState;
   reason?: string;
-  /** For a manager: the documents of this mapping that are not on GitHub as they are here, the first 50 (SPEC §27). */
-  attention?: { docId: string; state: string; reason: string; path?: string }[];
+  /** For a manager: the documents of this mapping that are not on GitHub as they are here, the first 50, each with what its reason names (SPEC §27). A list written before `detail` was carried has none. */
+  attention?: { docId: string; state: string; reason: string; path?: string; detail?: string[] }[];
   /** Exact, where `attention` holds at most 50. */
   attentionCount?: number;
 }

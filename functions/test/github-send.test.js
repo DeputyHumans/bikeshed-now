@@ -339,7 +339,7 @@ test("a folder whose name won't work on every computer, raced past the checks, k
   await w.pass();
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/plan.md"]);
   assert.deepEqual(stateOf(w, "q"), ["refused", "folder-name", "docs/Q1: plans/q.md"]);
-  assert.deepEqual(w.mapping("hb").attention, [{ docId: "q", state: "refused", reason: "folder-name", path: "docs/Q1: plans/q.md" }]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "q", state: "refused", reason: "folder-name", path: "docs/Q1: plans/q.md", detail: ["docs/Q1: plans"] }], "the attention entry names the folder at fault, not only the document's path");
   assert.equal(w.item("q"), undefined, "nothing agreed for it");
 });
 
@@ -524,9 +524,9 @@ test("Review Focus 4: a document whose AGENTS.md holds a credential, and a 150 M
   assert.deepEqual(stateOf(w, "film"), ["partial", "too-large", "docs/film"]);
   assert.deepEqual(stateOf(w, "plain"), ["synced", undefined, "docs/plain.md"]);
   assert.deepEqual(w.mapping("hb").attention, [
-    { docId: "film", state: "partial", reason: "too-large", path: "docs/film" },
-    { docId: "keys", state: "refused", reason: "credential", path: "docs/keys" },
-  ]);
+    { docId: "film", state: "partial", reason: "too-large", path: "docs/film", detail: ["docs/film/video.mp4"] },
+    { docId: "keys", state: "refused", reason: "credential", path: "docs/keys", detail: ["docs/keys/AGENTS.md"] },
+  ], "each attention entry names the file at fault, as its document's status does");
   assert.equal(w.item("keys"), undefined);
   assert.deepEqual(w.item("film").paths, { "docs/film/index.md": gitSha("# Film\n") });
 });
@@ -775,7 +775,31 @@ test("a file in a version whose name won't work on every computer stays home, na
   await w.pass();
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/odd/index.md", "docs/odd/ok.txt"]);
   assert.deepEqual(stateOf(w, "odd"), ["partial", "name", "docs/odd"]);
-  assert.deepEqual(w.mapping("hb").attention, [{ docId: "odd", state: "partial", reason: "name", path: "docs/odd" }]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "odd", state: "partial", reason: "name", path: "docs/odd", detail: ["docs/odd/a:b.txt"] }]);
+});
+
+test("every reason's attention entry carries what its reason names, cut as a document's status is, and a name clash's document id never", () => {
+  const { attentionEntry } = require("../lib/lib/github/send.js");
+  const entry = (reason, detail, state = "refused") => attentionEntry({ root: "hb", docId: "d", state, reason, path: "docs/d.md" }, { reason, ...(detail ? { detail } : {}) });
+  const base = (reason, state = "refused") => ({ docId: "d", state, reason, path: "docs/d.md" });
+  const cases = [
+    ["changed-on-github", ["docs/d.md"], "held"],
+    ["taken-on-github", ["docs/d/old.md"], "held"],
+    ["credential", ["docs/d/AGENTS.md"], "refused"],
+    ["folder-name", ["docs/Q1: plans"], "refused"],
+    ["name", ["docs/d/a:b.txt"], "partial"],
+    ["too-large", ["docs/d/film.mp4", "docs/d/film.mov"], "partial"],
+    ["paths-too-long", ["docs/very/deep"], "refused"],
+  ];
+  for (const [reason, detail, state] of cases) assert.deepEqual(entry(reason, detail, state), { ...base(reason, state), detail }, reason);
+  assert.deepEqual(entry("name-clash", ["other-doc-id"]), base("name-clash"), "a name clash's detail is another document's id, which is never written");
+  assert.deepEqual(entry("something-new", ["docs/x"]), base("something-new"), "a reason the server doesn't know names no file");
+  assert.deepEqual(entry("credential", undefined), base("credential"), "nothing named, no detail");
+  const long = Array.from({ length: 7 }, (_, i) => `docs/${String(i).repeat(400)}`);
+  const cut = entry("too-large", long, "partial").detail;
+  assert.equal(cut.length, 5, "at most five entries");
+  assert.ok(cut.every((d) => [...d].length === 300), "each at most 300 characters");
+  assert.deepEqual(cut, long.slice(0, 5).map((d) => d.slice(0, 300)));
 });
 
 test("a document moved between two mappings of one connection is one git move, and its record and status follow it", async () => {

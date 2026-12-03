@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  attentionFact,
   audienceSentence,
   docChip,
   folderChips,
@@ -103,6 +104,15 @@ describe("every reason", () => {
   it("falls back to the document's path for the file, and says something for a reason it does not know", () => {
     expect(itemWords("credential", "refused", item({ path: "x/y.md" })).fact).toMatch(/^x\/y\.md looks like/);
     expect(itemWords(undefined, "held", item()).fact).toBe("It isn't on GitHub as it is here.");
+  });
+
+  it("says a manager's attention entry by what it names, never the document's path, and narrows what it doesn't know", () => {
+    expect(attentionFact({ state: "refused", reason: "folder-name", detail: ["docs/Q1: plans"] })).toBe("A folder above it, docs/Q1: plans, has a name GitHub can't use, so none of this document goes there.");
+    expect(attentionFact({ state: "refused", reason: "folder-name" })).toBe("A folder above it has a name GitHub can't use, so none of this document goes there.");
+    expect(attentionFact({ state: "partial", reason: "name", detail: [] })).toBe("GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub.");
+    // Something other than a string in detail is left out, and an unknown state is no state.
+    expect(attentionFact({ state: "someday", reason: "name", detail: [7, "a:b", null] })).toBe("GitHub can't take these file names, so none of this document goes there: a:b.");
+    expect(attentionFact({ state: "held", reason: "something-new", detail: ["x"] })).toBe("It isn't on GitHub as it is here.");
   });
 
   it("a chip explains with the fact alone", () => {

@@ -972,7 +972,7 @@ test("status answers a reader of the tree, and lists only the caller's own mappi
 test("status gives a manager each mapping's capped attention list and exact count, and a reader neither", async () => {
   const w = world({ maps: ["handbook"] });
   await w.pass();
-  const list = [{ docId: "d1", state: "refused", reason: "credential", path: "docs/d1.md" }];
+  const list = [{ docId: "d1", state: "refused", reason: "credential", path: "docs/d1", detail: ["docs/d1/AGENTS.md"] }];
   Object.assign(w.store.get(`${CONN}/mappings/handbook`), { attention: list, rollup: { count: 60, folders: {} } });
   w.store.get("folders/handbook").members.push("ben@example.com");
   const mine = (await w.op({ op: "status", folderId: "handbook" })).body;

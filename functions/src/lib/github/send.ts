@@ -1060,7 +1060,7 @@ const DETAIL_ENTRIES = 5;
 const DETAIL_LENGTH = 300;
 
 /** What a planned item's status says in `detail`: its paths or names, cut to what a banner can show; none for a reason that names no file. */
-function detailOf(planned: PlannedItem): string[] {
+function detailOf(planned: Pick<PlannedItem, "reason" | "detail">): string[] {
   if (planned.reason === undefined || !DETAILED.includes(planned.reason) || !planned.detail) return [];
   return planned.detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
 }
@@ -1135,10 +1135,16 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
   return true;
 }
 
+/** One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own status's `detail` is, so the manage view names the file or folder at fault and never only the document's path. */
+export function attentionEntry(a: Attention, planned: Pick<PlannedItem, "reason" | "detail"> | undefined): { docId: string; state: string; reason: string; path: string; detail?: string[] } {
+  const detail = planned ? detailOf(planned) : [];
+  return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}) };
+}
+
 /** Each mapping this loop sent for, its attention list, at most 50 items that aren't synced, and the exact rollup beside it, written where they changed: one paused while gathering keeps its own. */
-async function writeAttention(s: Send, attention: Attention[], rollups: ReadonlyMap<string, Rollup>, roots: Iterable<string>): Promise<void> {
+async function writeAttention(s: Send, attention: Attention[], items: Readonly<Record<string, PlannedItem>>, rollups: ReadonlyMap<string, Rollup>, roots: Iterable<string>): Promise<void> {
   for (const root of roots) {
-    const list = attention.filter((a) => a.root === root).map(({ docId, state, reason, path }) => ({ docId, state, reason, path }));
+    const list = attention.filter((a) => a.root === root).map((a) => attentionEntry(a, items[a.docId]));
     const rollup = rollups.get(root);
     await s.hooks.settleMapping(root, (m, conn) => {
       if (!ours(s.p, conn.lease)) return null;
@@ -1168,7 +1174,7 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
-  await writeAttention(s, plan.attention, rollupOf(plan.items, g.parents), g.roots.keys());
+  await writeAttention(s, plan.attention, plan.items, rollupOf(plan.items, g.parents), g.roots.keys());
   return true;
 }
 
@@ -1526,7 +1532,7 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
       // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
       // and a pause sending made has nothing left waiting behind it.
       if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
-      await writeAttention(s, [], new Map(), g.roots.keys());
+      await writeAttention(s, [], {}, new Map(), g.roots.keys());
       return "done";
     }
     return await execute(s, g, reader);
