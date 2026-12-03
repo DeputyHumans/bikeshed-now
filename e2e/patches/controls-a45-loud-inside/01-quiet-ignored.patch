@@ -1,7 +1,7 @@
 --- a/app/src/workspace/sync.ts
 +++ b/app/src/workspace/sync.ts
-@@ -271,7 +271,7 @@
-   if (opts.viewer && !current) {
+@@ -355,7 +355,7 @@ export function docChip(
+   if (opts.viewer && !current && rootMarker(root)) {
      return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
    }
 -  if (current && !opts.quiet) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };
@@ -9,7 +9,7 @@
    return null;
  }
  
-@@ -290,7 +290,7 @@
+@@ -407,7 +407,7 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[],
    const chips: ChipWords[] = [];
    const state = mappingChip(root);
    if (state) chips.push(state);

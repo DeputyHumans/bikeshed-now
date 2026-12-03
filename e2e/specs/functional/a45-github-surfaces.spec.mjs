@@ -23,8 +23,9 @@
  *      parent, the root's card says GitHub and "2 need attention"; inside
  *      the folder, where everything that is fine is left unmarked, the
  *      synced card and the subfolder wear no chip, the held one "Waiting"
- *      and the refused one "Refused", each with its fact; in Recent, which
- *      never goes quiet, the synced document says "GitHub".
+ *      and the refused one "Refused", each with its fact, the credential's
+ *      naming no file; in Recent, which never goes quiet, the synced
+ *      document says "GitHub".
  *   3. The owner opens the held document: its banner says the fact, then
  *      the fix, and Open on GitHub ↗ goes to the file on the fake. On a
  *      phone, 390 wide, the banner's button keeps its words whole, inside
@@ -89,7 +90,8 @@ const needAttention = (n) => (n === 1 ? "1 needs attention" : `${n} need attenti
 const rollupWhy = (n, name) => (n === 1 ? `1 document in ${name} isn't on GitHub as it is here. Open it to see why.` : `${n} documents in ${name} aren't on GitHub as they are here. Open them to see why.`);
 const changedFact = (file) => `${file} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`;
 const CHANGED_FIX = "Open it on GitHub to see the change.";
-const credentialFact = (file) => `${file} looks like it holds a password or key, so none of this document goes to GitHub.`;
+/** A credential's chip names no file: every member sees it, and the file holds a secret. */
+const CREDENTIAL_CHIP = "A file looks like it holds a password or key, so none of this document goes to GitHub.";
 const SYNCING = "This version is on its way to GitHub.";
 const PRIVATE = "Private: only the people with access to it on GitHub can read it.";
 const outOf = (name, repo) => `Moving it out of ${name} removes it from ${repo} on GitHub. Its history there stays.`;
@@ -305,9 +307,9 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     assert.deepEqual(inside, {
       synced: [],
       held: [{ kind: "waiting", label: "Waiting", explanation: changedFact(B_PATH) }],
-      refused: [{ kind: "refused", label: "Refused", explanation: credentialFact(`${C_DIR}/AGENTS.md`) }],
+      refused: [{ kind: "refused", label: "Refused", explanation: CREDENTIAL_CHIP }],
       subfolder: [],
-    }, "inside a connected folder only what isn't on GitHub wears a chip: the synced card and the subfolder none, the held one Waiting and the refused one Refused, each with its fact");
+    }, "inside a connected folder only what isn't on GitHub wears a chip: the synced card and the subfolder none, the held one Waiting and the refused one Refused, each with its fact, the credential's naming no file");
 
     ctx.step("in Recent, the synced document says GitHub");
     await u.page.goto("about:blank", { timeout: UI_MS });
