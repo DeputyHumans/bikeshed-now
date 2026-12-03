@@ -1,0 +1,11 @@
+--- a/app/src/viewer/useSyncNotice.ts
++++ b/app/src/viewer/useSyncNotice.ts
+@@ -20,7 +20,7 @@
+ ): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null } | null } {
+   const root = rootOf(meta?.sync, folders);
+   const chip = meta ? docChip(meta, root, { quiet: false, viewer: true }) : null;
+-  const canFix = Boolean(meta) && (meta?.ownerEmail === emailLower || isDocEditorOf(meta, emailLower));
++  const canFix = Boolean(meta);
+   const banner = meta ? syncBanner(meta, root, canFix) : null;
+   const link = banner?.link ?? null;
+   const wantsWeb = link !== null;

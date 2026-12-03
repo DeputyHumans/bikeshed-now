@@ -1,0 +1,14 @@
+{
+  "oracle": "A45.1 inside a connected folder only what isn't on GitHub wears a chip: a synced document and a subfolder with nothing to fix wear none",
+  "what": "the chips ignore `quiet` (app/src/workspace/sync.ts docChip and folderChips), so inside a connected folder every synced card says GitHub and every subfolder says it syncs, and the few that need attention no longer stand out",
+  "target": {
+    "spec": "e2e/specs/functional/a45-github-surfaces.spec.mjs",
+    "case": "A45.1 a synced folder's state shows wherever it is listed: the root's card counts what needs attention, inside it only what isn't on GitHub wears a chip, Recent says GitHub, the owner is told the fact then the fix and a reader the fact alone, a new version reads Syncing until GitHub has it, Share and Move say what GitHub means, and a document trashed with its subfolder keeps no status"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the synced card and the subfolder none"
+  }
+}

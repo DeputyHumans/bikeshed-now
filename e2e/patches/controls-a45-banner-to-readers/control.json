@@ -1,0 +1,14 @@
+{
+  "oracle": "A45.1 a reader of a held document sees its chip and fact, and no banner: only an owner or an editor is told how to fix it",
+  "what": "the viewer decides that anyone with the document open can fix it (app/src/viewer/useSyncNotice.ts canFix), so the banner with the fix shows to every reader",
+  "target": {
+    "spec": "e2e/specs/functional/a45-github-surfaces.spec.mjs",
+    "case": "A45.1 a synced folder's state shows wherever it is listed: the root's card counts what needs attention, inside it only what isn't on GitHub wears a chip, Recent says GitHub, the owner is told the fact then the fix and a reader the fact alone, a new version reads Syncing until GitHub has it, Share and Move say what GitHub means, and a document trashed with its subfolder keeps no status"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "and its fact, and no banner"
+  }
+}

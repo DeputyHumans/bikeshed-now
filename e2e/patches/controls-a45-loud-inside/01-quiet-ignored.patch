@@ -1,0 +1,20 @@
+--- a/app/src/workspace/sync.ts
++++ b/app/src/workspace/sync.ts
+@@ -271,7 +271,7 @@
+   if (opts.viewer && !current) {
+     return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
+   }
+-  if (current && !opts.quiet) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };
++  if (current) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };
+   return null;
+ }
+ 
+@@ -290,7 +290,7 @@
+   const chips: ChipWords[] = [];
+   const state = mappingChip(root);
+   if (state) chips.push(state);
+-  else if (!opts.quiet) {
++  else {
+     const marker = rootMarker(root);
+     if (root && marker && root.folderId === folder.folderId) {
+       if (marker.state === "connected") chips.push({ kind: "github", label: "GitHub", explanation: GITHUB_ON(marker.repo), icon: "sync" });
