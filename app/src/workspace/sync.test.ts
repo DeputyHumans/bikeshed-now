@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// Every sync word, word for word, and the order in which a chip is chosen (SPEC §27).
+
+import { describe, expect, it } from "vitest";
+import {
+  audienceSentence,
+  docChip,
+  folderChips,
+  gitHubAudience,
+  itemWords,
+  pausedWords,
+  rootOf,
+} from "./sync";
+import type { DocSync, FolderMeta, ItemReason, SyncMarker } from "../types";
+
+const marker = (extra: Partial<SyncMarker> = {}): SyncMarker => ({
+  root: "hb",
+  conn: "c1",
+  isRoot: true,
+  state: "connected",
+  repo: "acme/handbook",
+  branch: "main",
+  path: "",
+  visibility: "private",
+  ...extra,
+});
+const folder = (folderId: string, name: string, sync?: SyncMarker | undefined): FolderMeta => ({ folderId, name, sync }) as unknown as FolderMeta;
+const root = (extra: Partial<SyncMarker> = {}) => folder("hb", "Handbook", marker(extra));
+const doc = (sync: DocSync | undefined, extra: { currentVersion?: string; unpublished?: object | null } = {}) =>
+  ({ sync, currentVersion: "v2", unpublished: null, ...extra }) as Parameters<typeof docChip>[0];
+const item = (extra: Partial<DocSync> = {}): DocSync => ({ root: "hb", conn: "c1", state: "synced", version: "v2", ...extra });
+const loud = { quiet: false, viewer: false };
+
+describe("the chip table", () => {
+  const rows: [string, Parameters<typeof docChip>[0], FolderMeta | null, { quiet: boolean; viewer: boolean }, [string, string, string, string] | null][] = [
+    ["synced and current", doc(item()), root(), loud, ["github", "GitHub", "sync", "On GitHub in acme/handbook."]],
+    ["synced, root unknown", doc(item()), null, loud, ["github", "GitHub", "sync", "On GitHub."]],
+    ["synced, but quiet inside a connected folder", doc(item()), root(), { quiet: true, viewer: false }, null],
+    ["version behind, in a list", doc(item({ version: "v1" })), root(), loud, null],
+    ["version behind, in the viewer", doc(item({ version: "v1" })), root(), { quiet: false, viewer: true }, ["syncing", "Syncing", "sync", "This version is on its way to GitHub."]],
+    ["version behind, in the viewer, quiet", doc(item({ version: "v1" })), root(), { quiet: true, viewer: true }, ["syncing", "Syncing", "sync", "This version is on its way to GitHub."]],
+    ["marked, not yet sent, in the viewer", doc({ root: "hb", conn: "c1" }), root(), { quiet: false, viewer: true }, ["syncing", "Syncing", "sync", "This version is on its way to GitHub."]],
+    ["marked, not yet sent, in a list", doc({ root: "hb", conn: "c1" }), root(), loud, null],
+    ["held", doc(item({ state: "held", reason: "changed-on-github", detail: ["docs/a.md"] })), root(), loud, ["waiting", "Waiting", "clock", itemWords("changed-on-github", "held", item({ detail: ["docs/a.md"] })).fact]],
+    ["refused", doc(item({ state: "refused", reason: "credential", detail: ["a.env"] })), root(), loud, ["refused", "Refused", "alert", "a.env looks like it holds a password or key, so none of this document goes to GitHub."]],
+    ["partial", doc(item({ state: "partial", reason: "too-large", detail: ["a.mp4"] })), root(), loud, ["partial", "Partly sent", "alert", "a.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub."]],
+    ["paused", doc(item()), root({ state: "paused", reason: "archived" }), loud, ["paused", "Paused", "pause", pausedWords("archived", "acme/handbook", "Handbook", false, "main")]],
+    ["marking", doc(item()), root({ state: "marking" }), loud, ["connecting", "Connecting", "sync", "Bikeshed is connecting Handbook to acme/handbook."]],
+    ["removing", doc(item()), root({ state: "removing" }), loud, ["disconnecting", "Disconnecting", "sync", "Bikeshed is disconnecting Handbook from GitHub. Nothing is deleted on either side."]],
+    ["unpublished", doc(item(), { unpublished: { template: "x" } }), root(), loud, null],
+    ["unpublished, held", doc(item({ state: "held", reason: "changed-on-github" }), { unpublished: {} }), root(), loud, null],
+    ["no marker", doc(undefined), root(), { quiet: false, viewer: true }, null],
+  ];
+  it.each(rows)("%s", (_name, d, r, opts, want) => {
+    const got = docChip(d, r, opts);
+    expect(got ? [got.kind, got.label, got.icon, got.explanation] : null).toEqual(want);
+  });
+
+  it("puts the mapping's state before the item's own, and the item's before Syncing", () => {
+    expect(docChip(doc(item({ state: "refused", reason: "credential" })), root({ state: "paused" }), loud)?.kind).toBe("paused");
+    expect(docChip(doc(item({ state: "held", reason: "changed-on-github", version: "v1" })), root(), { quiet: false, viewer: true })?.kind).toBe("waiting");
+    expect(docChip(doc(item({ state: "refused", reason: "credential" })), root(), { quiet: true, viewer: false })?.kind).toBe("refused");
+  });
+
+  it("never says GitHub for a state that is not synced, and tells the viewer so", () => {
+    const d = doc(item({ state: undefined }));
+    expect(docChip(d, root(), loud)).toBeNull();
+    expect(docChip(d, root(), { quiet: false, viewer: true })?.label).toBe("Syncing");
+  });
+});
+
+describe("every reason", () => {
+  const cases: [ItemReason, DocSync, string, string][] = [
+    ["changed-on-github", item({ state: "held", detail: ["notes/a.md"] }), "notes/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.", "Open it on GitHub to see the change."],
+    ["taken-on-github", item({ state: "held", detail: ["notes/a.md"] }), "There's already a file at notes/a.md on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.", "Move or delete it on GitHub, and this document goes there next time."],
+    ["credential", item({ state: "refused", detail: [".env"] }), ".env looks like it holds a password or key, so none of this document goes to GitHub.", "Take it out and publish a new version."],
+    ["folder-name", item({ state: "refused", detail: ["a:b"] }), "A folder above it, a:b, has a name GitHub can't use, so none of this document goes there.", "Rename that folder."],
+    ["name-clash", item({ state: "refused", path: "docs/plan.md" }), "Its name on GitHub, docs/plan.md, clashes with another item's in the same folder, so it isn't sent.", "Move one of them to another folder."],
+    ["name", item({ state: "refused", detail: ["a:b", "c?d"] }), "GitHub can't take these file names, so none of this document goes there: a:b and c?d.", "Rename them in a new version."],
+    ["name", item({ state: "partial", detail: ["a:b", "c?d"] }), "GitHub can't take these file names, so they stay in Bikeshed: a:b and c?d. The rest of the document is on GitHub.", "Rename them in a new version."],
+    ["too-large", item({ state: "partial", detail: ["a.mp4"] }), "a.mp4 is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.", "Make it smaller in a new version, or leave it here."],
+    ["too-large", item({ state: "partial", detail: ["a.mp4", "b.mov"] }), "a.mp4 and b.mov are over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.", "Make it smaller in a new version, or leave it here."],
+    ["paths-too-long", item({ state: "refused" }), "Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.", "Shorten the names of the folders above it."],
+  ];
+  it.each(cases)("%s says its fact and its fix", (reason, sync, fact, fix) => {
+    expect(itemWords(reason, sync.state, sync)).toEqual({ fact, fix });
+  });
+
+  it("falls back to the document's path for the file, and says something for a reason it does not know", () => {
+    expect(itemWords("credential", "refused", item({ path: "x/y.md" })).fact).toMatch(/^x\/y\.md looks like/);
+    expect(itemWords(undefined, "held", item()).fact).toBe("It isn't on GitHub as it is here.");
+  });
+
+  it("a chip explains with the fact alone", () => {
+    const sync = item({ state: "refused", reason: "credential", detail: [".env"] });
+    const got = docChip(doc(sync), root(), loud)!;
+    expect(got.explanation).toBe(itemWords("credential", "refused", sync).fact);
+    expect(got.explanation).not.toContain("Take it out");
+  });
+});
+
+describe("a root that the person's list does not hold", () => {
+  it("finds the root only when it is listed", () => {
+    expect(rootOf({ root: "hb" }, [root()])?.folderId).toBe("hb");
+    expect(rootOf({ root: "hb" }, [])).toBeNull();
+    expect(rootOf(undefined, [root()])).toBeNull();
+  });
+  it("says GitHub, never the repository, and never that it isn't there", () => {
+    expect(docChip(doc(item()), null, loud)?.explanation).toBe("On GitHub.");
+    expect(gitHubAudience(null)).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
+    expect(audienceSentence(null)).toBe("It also goes to GitHub.");
+    const sub = folder("sub", "Plans", { root: "hb", conn: "c1" });
+    expect(folderChips(sub, [], loud).map((c) => c.explanation)).toEqual(["Everything in Plans syncs with GitHub."]);
+  });
+});
+
+describe("audiences", () => {
+  it.each([
+    ["public", "Public: anyone can read it."],
+    ["internal", "Internal: everyone in its organisation on GitHub can read it."],
+    ["private", "Private: only the people with access to it on GitHub can read it."],
+    [undefined, "Who can read it there is set on GitHub."],
+  ] as const)("%s", (visibility, who) => {
+    expect(gitHubAudience(root({ visibility }))).toEqual({ line: "acme/handbook on GitHub", who });
+  });
+  it("names the repository in the first-publish sentence", () => {
+    expect(audienceSentence(root())).toBe("It also goes to acme/handbook on GitHub.");
+  });
+});
+
+describe("folders", () => {
+  const sub = folder("sub", "Plans", { root: "hb", conn: "c1" });
+  it("a connected root wears GitHub, unless quiet", () => {
+    expect(folderChips(root(), [root()], loud).map((c) => [c.label, c.explanation])).toEqual([["GitHub", "On GitHub in acme/handbook."]]);
+    expect(folderChips(root(), [root()], { quiet: true })).toEqual([]);
+  });
+  it("a subfolder wears GitHub with its own sentence, unless quiet", () => {
+    expect(folderChips(sub, [root(), sub], loud).map((c) => c.explanation)).toEqual(["Everything in Plans syncs with acme/handbook on GitHub."]);
+    expect(folderChips(sub, [root(), sub], { quiet: true })).toEqual([]);
+  });
+  it("shows the mapping's state in place of GitHub, in a root and beneath it", () => {
+    const paused = root({ state: "paused", reason: "trashed" });
+    expect(folderChips(paused, [paused], loud).map((c) => c.label)).toEqual(["Paused"]);
+    expect(folderChips(sub, [paused, sub], loud).map((c) => c.label)).toEqual(["Paused"]);
+    expect(folderChips(sub, [paused, sub], { quiet: true }).map((c) => c.label)).toEqual(["Paused"]);
+  });
+  it("rolls up what needs attention, singular and plural, with the root's own count for itself", () => {
+    // A document gone from the tree but still held counts at the root and in no folder.
+    const r = root({ attention: { count: 3, folders: { sub: 1 } } });
+    const one = folderChips(sub, [r, sub], { quiet: true });
+    expect(one).toEqual([
+      { kind: "attention", label: "1 needs attention", explanation: "1 document in Plans isn't on GitHub as it is here. Open it to see why.", icon: "alert" },
+    ]);
+    const many = folderChips(r, [r], { quiet: true });
+    expect(many).toEqual([
+      { kind: "attention", label: "3 need attention", explanation: "3 documents in Handbook aren't on GitHub as they are here. Open them to see why.", icon: "alert" },
+    ]);
+    expect(folderChips(folder("other", "Other", { root: "hb", conn: "c1" }), [r], { quiet: true })).toEqual([]);
+  });
+  it("puts the state before the rollup", () => {
+    const r = root({ state: "paused", attention: { count: 2, folders: {} } });
+    expect(folderChips(r, [r], loud).map((c) => c.kind)).toEqual(["paused", "attention"]);
+  });
+  it("wears nothing outside a synced tree", () => {
+    expect(folderChips(folder("f", "Free"), [], loud)).toEqual([]);
+  });
+});

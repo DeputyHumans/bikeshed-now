@@ -361,6 +361,8 @@ export function DocList({
   const [github, setGithub] = useState<{ folderId: string; start: GitHubStart } | null>(null);
   /** Whether this account may sync with GitHub here. No until the server says yes. */
   const [githubOn, setGithubOn] = useState(false);
+  /** GitHub's website as the server names it, for links there. */
+  const [githubWeb, setGithubWeb] = useState<string | undefined>(undefined);
   // "Start from a template" in a Documents folder says where the new document goes.
   const putIn = (location.state as { putIn?: string | null } | null)?.putIn ?? null;
 
@@ -502,7 +504,10 @@ export function DocList({
     if (!ownsAFolder || !emailLower || githubOn) return;
     let live = true;
     void githubAvailability(emailLower).then((answer) => {
-      if (live && answer.available) setGithubOn(true);
+      if (live && answer.available) {
+        setGithubOn(true);
+        setGithubWeb(answer.web);
+      }
     });
     return () => {
       live = false;
@@ -521,6 +526,7 @@ export function DocList({
       if (!live) return;
       if (answer.available) {
         setGithubOn(true);
+        setGithubWeb(answer.web);
         setGithub(githubReturn);
       }
       onGithubReturnTaken?.();
@@ -1435,6 +1441,7 @@ export function DocList({
           me={me}
           builtIn={builtIn}
           start={github.start}
+          web={githubWeb}
           onShare={(target, carryOn) => {
             setGithub({ folderId: github.folderId, start: carryOn });
             shareFolder(target);

@@ -74,6 +74,8 @@ const PATHS = {
   // Two arrows passing each other, one each way: a folder here and a path on
   // GitHub kept in step (SPEC §27). Straight, not a circle, so it never reads
   // as reload, and drawn between a folder and its path it says "both ways".
+  alert: "M12 3.5 2.8 19.5h18.4zM12 10v4.5M12 16.3a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z",
+  pause: "M9 5v14M15 5v14",
   sync: "M4 8h14M14.5 4.5 18 8l-3.5 3.5M20 16H6M9.5 12.5 6 16l3.5 3.5",
 
   // --- The editor toolbar -------------------------------------------------

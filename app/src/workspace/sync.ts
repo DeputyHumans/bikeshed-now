@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+// Every word GitHub sync says about an item, in one place: chips, reasons, pauses and audiences (SPEC §27).
+
+import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, SyncMarker } from "../types";
+import type { GitHubRepo } from "../github";
+import type { IconName } from "../components/Icon";
+
+/**
+ * Nothing else in the app spells a sync sentence. The server says a reason as
+ * a code and these words say it, so there is one copy to keep right.
+ */
+
+/** "Handbook", "Handbook and Policies", "Handbook, Policies and Eng notes". */
+function listed(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The marker of a folder that is a mapping's root, or null: only a root carries `isRoot`, naming itself. */
+function rootMarker(folder: Pick<FolderMeta, "folderId" | "sync"> | null | undefined): SyncMarker | null {
+  const sync = folder?.sync;
+  return sync && sync.isRoot === true && sync.conn && sync.root === folder.folderId ? sync : null;
+}
+
+/** The root folder an item's marker names, if the person's list holds it. A shared item may sit in a tree whose root they cannot see. */
+export function rootOf(marker: { root: string } | undefined, folders: readonly FolderMeta[]): FolderMeta | null {
+  if (!marker) return null;
+  return folders.find((f) => f.folderId === marker.root) ?? null;
+}
+
+/**
+ * Why a mapping is paused and what to fix, as words that follow "is paused:",
+ * or null for a reason this page does not know. Every reason but the owner's
+ * own is the reconciler's to clear, and a pass checks it again on Sync now,
+ * so where that button is beside the words (`act`), they end by saying to
+ * choose it once the cause is put right (functions/src/lib/github/mappings.ts
+ * `why`).
+ */
+export function pauseWhy(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string | null {
+  const then = act ? ", then choose Sync now" : "";
+  switch (reason) {
+    case "by-owner":
+      // Neutral: whoever manages it may have paused it, its owner or the person who connected it.
+      return "it was paused by hand. Resume it to carry on.";
+    case "flag-off":
+      return `GitHub sync was turned off on this Bikeshed. Wait until it's back on${then}.`;
+    case "app-removed":
+      return `Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again${then}.`;
+    case "repo-gone":
+      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back${then}; if it's gone for good, remove this folder's sync.`;
+    case "archived":
+      return `${repo} is archived on GitHub. Unarchive it${then}.`;
+    case "protected":
+      // Sync now sits beside it, as for every pause the system makes, and says only what to put right: Bikeshed tries again by itself.
+      return `GitHub refused Bikeshed's push to ${branch || "the branch"}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
+    case "write-refused":
+      return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
+    case "tree-too-large":
+      return `The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files${then}.`;
+    case "visibility":
+      return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
+    case "trashed":
+      return `${name} is in the Trash. Restore it${then}.`;
+    case "owner":
+      return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right${act ? `${then};` : ","} or remove this folder's sync and connect it again yourself.`;
+    default:
+      return null;
+  }
+}
+
+/** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
+export function pausedWords(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
+  if (reason === "by-owner") return "Paused. Resume it to carry on.";
+  const why = pauseWhy(reason, repo, name, act, branch);
+  return why ? `Paused. ${why}` : "Paused.";
+}
+
+
+
+/** Who can read a repository on GitHub, by its visibility, in the connect dialog. */
+export function onGitHub(repo: GitHubRepo): string {
+  if (repo.visibility === "public") return `Public: ${repo.fullName}. Anyone can read it.`;
+  if (repo.visibility === "internal") return `Internal: ${repo.fullName}. Everyone in its organisation on GitHub can read it.`;
+  return `Private: ${repo.fullName}. Only the people with access to it on GitHub can read it.`;
+}
+
+const WHO: Record<string, string> = {
+  public: "Public: anyone can read it.",
+  internal: "Internal: everyone in its organisation on GitHub can read it.",
+  private: "Private: only the people with access to it on GitHub can read it.",
+};
+const WHO_UNKNOWN = "Who can read it there is set on GitHub.";
+
+/** Where an item's repository is said, or its fallback: the repository when the root is known, else GitHub. */
+export function gitHubAudience(root: FolderMeta | null): { line: string; who: string } | null {
+  if (!root) return { line: "GitHub", who: WHO_UNKNOWN };
+  const marker = rootMarker(root);
+  if (!marker?.repo) return null;
+  return { line: `${marker.repo} on GitHub`, who: (marker.visibility && WHO[marker.visibility]) || WHO_UNKNOWN };
+}
+
+/** The first-publish sentence, after the readership's. */
+export function audienceSentence(root: FolderMeta | null): string {
+  const repo = rootMarker(root)?.repo;
+  return repo ? `It also goes to ${repo} on GitHub.` : "It also goes to GitHub.";
+}
+
+/** What a chip says: its label, the sentence behind it, and its mark. */
+export interface ChipWords {
+  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention";
+  label: string;
+  explanation: string;
+  icon: IconName;
+}
+
+const NOT_AS_HERE = "It isn't on GitHub as it is here.";
+
+/** The fact a reason states, and what to do about it. A chip shows the fact alone; a banner for owners and editors adds the fix. */
+export function itemWords(reason: ItemReason | undefined, state: ItemState | undefined, sync: DocSync): { fact: string; fix: string } {
+  const detail = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
+  const file = detail[0] ?? sync.path ?? "";
+  const files = listed(detail.length > 0 ? detail : sync.path ? [sync.path] : []);
+  switch (reason) {
+    case "changed-on-github":
+      return {
+        fact: `${file || "A file"} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`,
+        fix: "Open it on GitHub to see the change.",
+      };
+    case "taken-on-github":
+      return {
+        fact: `There's already a file at ${file || "that path"} on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.`,
+        fix: "Move or delete it on GitHub, and this document goes there next time.",
+      };
+    case "credential":
+      return {
+        fact: `${file || "A file"} looks like it holds a password or key, so none of this document goes to GitHub.`,
+        fix: "Take it out and publish a new version.",
+      };
+    case "folder-name":
+      return {
+        fact: file ? `A folder above it, ${file}, has a name GitHub can't use, so none of this document goes there.` : "A folder above it has a name GitHub can't use, so none of this document goes there.",
+        fix: "Rename that folder.",
+      };
+    case "name-clash":
+      return {
+        fact: sync.path
+          ? `Its name on GitHub, ${sync.path}, clashes with another item's in the same folder, so it isn't sent.`
+          : "Its name on GitHub clashes with another item's in the same folder, so it isn't sent.",
+        fix: "Move one of them to another folder.",
+      };
+    case "name":
+      return {
+        fact:
+          state === "partial"
+            ? `GitHub can't take these file names, so they stay in Bikeshed: ${files}. The rest of the document is on GitHub.`
+            : `GitHub can't take these file names, so none of this document goes there: ${files}.`,
+        fix: "Rename them in a new version.",
+      };
+    case "too-large":
+      return {
+        fact: `${files || "A file"} ${detail.length > 1 ? "are" : "is"} over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.`,
+        fix: "Make it smaller in a new version, or leave it here.",
+      };
+    case "paths-too-long":
+      return {
+        fact: "Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
+        fix: "Shorten the names of the folders above it.",
+      };
+    default:
+      return { fact: NOT_AS_HERE, fix: "" };
+  }
+}
+
+const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` : "On GitHub.");
+
+/** A mapping's state as a chip, for the states that are not "connected". */
+function mappingChip(root: FolderMeta | null): ChipWords | null {
+  const marker = rootMarker(root);
+  if (!root || !marker) return null;
+  const repo = marker.repo ?? "GitHub";
+  if (marker.state === "paused") {
+    return { kind: "paused", label: "Paused", explanation: pausedWords(marker.reason, marker.repo ?? "the repository", root.name, false, marker.branch), icon: "pause" };
+  }
+  if (marker.state === "marking") {
+    return { kind: "connecting", label: "Connecting", explanation: `Bikeshed is connecting ${root.name} to ${repo}.`, icon: "sync" };
+  }
+  if (marker.state === "removing") {
+    return {
+      kind: "disconnecting",
+      label: "Disconnecting",
+      explanation: `Bikeshed is disconnecting ${root.name} from GitHub. Nothing is deleted on either side.`,
+      icon: "sync",
+    };
+  }
+  return null;
+}
+
+/**
+ * The chip a document wears, or none. In order: no marker, or an unpublished
+ * copy, none; the mapping's own state; held, refused or partial; in the
+ * viewer, a version that has not reached GitHub reads Syncing; and only then
+ * GitHub, which needs the state synced and this very version, so a list never
+ * says GitHub for what may not be there.
+ */
+export function docChip(
+  doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished">,
+  root: FolderMeta | null,
+  opts: { quiet: boolean; viewer: boolean },
+): ChipWords | null {
+  const sync = doc.sync;
+  if (!sync || doc.unpublished) return null;
+  const mapping = mappingChip(root);
+  if (mapping) return mapping;
+  if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "clock" };
+  if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
+  if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: itemWords(sync.reason, sync.state, sync).fact, icon: "alert" };
+  const current = sync.state === "synced" && sync.version === doc.currentVersion;
+  if (opts.viewer && !current) {
+    return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
+  }
+  if (current && !opts.quiet) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };
+  return null;
+}
+
+/** The documents a folder holds that are not on GitHub as they are here: the root's own count, a folder beneath it its own entry. */
+function attentionOf(folder: FolderMeta, root: FolderMeta | null): number {
+  const marker = rootMarker(root);
+  if (!root || !marker?.attention) return 0;
+  if (root.folderId === folder.folderId) return marker.attention.count;
+  return marker.attention.folders?.[folder.folderId] ?? 0;
+}
+
+/** What a folder wears: at most its state, then a rollup of what needs attention. */
+export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], opts: { quiet: boolean }): ChipWords[] {
+  if (!folder.sync) return [];
+  const root = rootMarker(folder) ? folder : rootOf(folder.sync, folders);
+  const chips: ChipWords[] = [];
+  const state = mappingChip(root);
+  if (state) chips.push(state);
+  else if (!opts.quiet) {
+    const marker = rootMarker(root);
+    if (root && marker && root.folderId === folder.folderId) {
+      if (marker.state === "connected") chips.push({ kind: "github", label: "GitHub", explanation: GITHUB_ON(marker.repo), icon: "sync" });
+    } else {
+      const repo = marker?.repo;
+      chips.push({
+        kind: "github",
+        label: "GitHub",
+        explanation: `Everything in ${folder.name} syncs with ${repo ? `${repo} on GitHub` : "GitHub"}.`,
+        icon: "sync",
+      });
+    }
+  }
+  const n = attentionOf(folder, root);
+  if (n > 0) {
+    chips.push({
+      kind: "attention",
+      label: n === 1 ? "1 needs attention" : `${n} need attention`,
+      explanation:
+        n === 1
+          ? `1 document in ${folder.name} isn't on GitHub as it is here. Open it to see why.`
+          : `${n} documents in ${folder.name} aren't on GitHub as they are here. Open them to see why.`,
+      icon: "alert",
+    });
+  }
+  return chips;
+}

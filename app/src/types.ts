@@ -155,7 +155,7 @@ export interface DocMeta {
   /** Which version's thumbnails are stored. Admin SDK only; never moves `updatedAt`. */
   thumb?: DocThumb;
   /** In a folder synced with GitHub: the marker, and nothing outside one (SPEC §27). */
-  sync?: SyncMarker;
+  sync?: DocSync;
 }
 
 /** Where a mapping stands: being marked, in step, paused with a reason, or being taken apart (SPEC §27). */
@@ -177,6 +177,37 @@ export interface SyncMarker {
   branch?: string;
   path?: string;
   reason?: string;
+  /** On a root: who can read its repository on GitHub. */
+  visibility?: "public" | "private" | "internal";
+  /** On a root: how many of its documents are not on GitHub as they are here, and in each folder beneath it. */
+  attention?: { count: number; folders: Record<string, number> };
+}
+
+/** Where one document stands with GitHub, server-written beside its marker (SPEC §27). */
+export type ItemState = "synced" | "held" | "refused" | "partial";
+
+/** Why a document is held, refused or sent in part. */
+export type ItemReason =
+  | "changed-on-github"
+  | "taken-on-github"
+  | "credential"
+  | "folder-name"
+  | "name-clash"
+  | "name"
+  | "too-large"
+  | "paths-too-long";
+
+/** A document's marker: its root, its connection, and how it stands. */
+export interface DocSync {
+  root: string;
+  conn: string;
+  state?: ItemState;
+  reason?: ItemReason;
+  path?: string;
+  detail?: string[];
+  /** The version GitHub holds. */
+  version?: string;
+  at?: Timestamp;
 }
 
 /**

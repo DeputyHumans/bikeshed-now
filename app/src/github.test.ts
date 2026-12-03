@@ -73,23 +73,49 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 describe("whether GitHub sync is offered", () => {
   it("asks GET /github, with the session cookie and no ID token", async () => {
     answer = () => json({ available: true });
-    expect(await githubAvailability("me@example.com")).toEqual({ available: true });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: true, web: "https://github.com" });
     expect(sent).toEqual([{ url: "/github?", method: "GET", authorization: null, credentials: "same-origin", body: undefined }]);
+  });
+
+  it("keeps the server's web address only when it is an http or https one", async () => {
+    for (const [web, want] of [
+      ["http://127.0.0.1:9999", "http://127.0.0.1:9999"],
+      ["https://git.example.com/", "https://git.example.com"],
+      ["javascript:alert(1)", "https://github.com"],
+      ["not a url", "https://github.com"],
+      [7, "https://github.com"],
+      [undefined, "https://github.com"],
+    ] as const) {
+      forgetGitHubAvailability();
+      answer = () => json({ available: true, web });
+      expect(await githubAvailability("me@example.com"), String(web)).toEqual({ available: true, web: want });
+    }
+  });
+
+  it("links through the server's web address", () => {
+    expect(onGitHubUrl("http://127.0.0.1:9999", "acme/handbook", "main", "docs")).toBe("http://127.0.0.1:9999/acme/handbook/tree/main/docs");
+  });
+
+  it("carries a refusal's reason code on the error", async () => {
+    answer = () => json({ error: "Nope.", reason: "archived" }, 409);
+    await expect(resumeMapping("plans")).rejects.toSatisfy((e: { reason?: unknown }) => e.reason === "archived");
+    answer = () => json({ error: "Nope." }, 409);
+    await expect(resumeMapping("plans")).rejects.toSatisfy((e: { reason?: unknown }) => e.reason === undefined);
   });
 
   it("is off when the server says anything but a plain yes", async () => {
     for (const reply of [json({ available: false }), json({ available: "yes" }), json({}), new Response("<html>", { status: 200 })]) {
       forgetGitHubAvailability();
       answer = () => reply;
-      expect(await githubAvailability("me@example.com")).toEqual({ available: false });
+      expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
     }
   });
 
   it("is off when the server cannot be asked or refuses, rather than failing the page", async () => {
     answer = () => new Response("", { status: 503 });
-    expect(await githubAvailability("me@example.com")).toEqual({ available: false });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
-    expect(await githubAvailability("me@example.com")).toEqual({ available: false });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
   });
 
   it("is asked once per account for the tab, again for another account or once forgotten, and never kept from a failure", async () => {
@@ -104,9 +130,9 @@ describe("whether GitHub sync is offered", () => {
     expect(sent).toHaveLength(3);
     forgetGitHubAvailability();
     answer = () => new Response("", { status: 503 });
-    expect(await githubAvailability("me@example.com")).toEqual({ available: false });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
     answer = () => json({ available: true });
-    expect(await githubAvailability("me@example.com")).toEqual({ available: true });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: true, web: "https://github.com" });
     expect(sent).toHaveLength(5);
   });
 });
@@ -152,9 +178,9 @@ describe("each op", () => {
   });
 
   it("links a path on a branch, each segment encoded and the branch's slashes kept", () => {
-    expect(onGitHubUrl("acme/handbook", "main", "docs/plans")).toBe("https://github.com/acme/handbook/tree/main/docs/plans");
-    expect(onGitHubUrl("acme/handbook", "release/1.0", "")).toBe("https://github.com/acme/handbook/tree/release/1.0");
-    expect(onGitHubUrl("acme/handbook", "a b/c#d", "x y/é?")).toBe("https://github.com/acme/handbook/tree/a%20b/c%23d/x%20y/%C3%A9%3F");
+    expect(onGitHubUrl("https://github.com", "acme/handbook", "main", "docs/plans")).toBe("https://github.com/acme/handbook/tree/main/docs/plans");
+    expect(onGitHubUrl("https://github.com", "acme/handbook", "release/1.0", "")).toBe("https://github.com/acme/handbook/tree/release/1.0");
+    expect(onGitHubUrl("https://github.com", "acme/handbook", "a b/c#d", "x y/é?")).toBe("https://github.com/acme/handbook/tree/a%20b/c%23d/x%20y/%C3%A9%3F");
   });
 
   it("asks nothing while nobody is signed in, and says to sign in again", async () => {

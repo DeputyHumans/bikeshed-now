@@ -16,7 +16,8 @@ vi.mock("../github", async (importOriginal) => ({
 
 import { goToGitHub } from "../github";
 import type { FolderMeta } from "../types";
-import { GitHubDialog, pausedWords, type GitHubStart } from "./GitHubDialog";
+import { GitHubDialog, type GitHubStart } from "./GitHubDialog";
+import { pausedWords } from "../workspace/sync";
 
 const ME = "me@example.com";
 const folder = (over: Partial<FolderMeta>): FolderMeta =>
@@ -469,6 +470,27 @@ describe("managing a connection", () => {
     fireEvent.click(rowButton("Handbook", "Sync now"));
     await waitFor(() => expect(ops()).toEqual(["status", "syncNow", "status"]));
     expect(posted[1]).toEqual({ op: "syncNow", folderId: "handbook" });
+  });
+
+  it("renders every pause line from sync.ts, for each reason the system gives", async () => {
+    for (const reason of ["by-owner", "flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "visibility", "trashed", "owner", "unknown"]) {
+      cleanup();
+      await manage(
+        { ...STATUS, state: "paused", reason, mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason }] },
+        root(HANDBOOK, "paused", reason),
+      );
+      expect(screen.getByText(pausedWords(reason, "acme/handbook", "Handbook", true, "main")), reason).toBeTruthy();
+    }
+  });
+
+  it("says a 409's reason in the app's words, whatever sentence the server sent", async () => {
+    await manage(
+      { ...STATUS, mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "connected" }] },
+      root(HANDBOOK, "connected"),
+    );
+    replies.pause = () => json({ error: "Something neutral.", reason: "archived" }, 409);
+    fireEvent.click(rowButton("Handbook", "Pause"));
+    expect((await screen.findByRole("alert")).textContent).toBe(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
   });
 
   it("says what to fix, then Sync now, for every pause the system makes, and Resume only for the person's own", () => {

@@ -50,6 +50,10 @@ export interface MappingLine {
   path: string;
   state: SyncState;
   reason?: string;
+  /** For a manager: the documents of this mapping that are not on GitHub as they are here, the first 50 (SPEC §27). */
+  attention?: { docId: string; state: string; reason: string; path?: string }[];
+  /** Exact, where `attention` holds at most 50. */
+  attentionCount?: number;
 }
 
 /**
@@ -68,7 +72,27 @@ export interface ConnectionStatus {
 }
 
 /** This tab's answers, per account: whether sync is on is the deployment's, not the page's, so it is asked once. */
-const availability = new Map<string, Promise<{ available: boolean }>>();
+const availability = new Map<string, Promise<Availability>>();
+
+/** GitHub's own address, where the server names none a page may link to. */
+export const GITHUB_WEB = "https://github.com";
+
+/** Whether sync is on, and the address of GitHub's website, which an e2e stack points at its stand-in. */
+export interface Availability {
+  available: boolean;
+  web: string;
+}
+
+/** The server's web address when it is an http or https one, else GitHub's own. */
+function webOf(value: unknown): string {
+  if (typeof value !== "string") return GITHUB_WEB;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? value.replace(/\/+$/, "") : GITHUB_WEB;
+  } catch {
+    return GITHUB_WEB;
+  }
+}
 
 /**
  * Whether `account` may sync with GitHub here: only a plain yes from the
@@ -77,14 +101,14 @@ const availability = new Map<string, Promise<{ available: boolean }>>();
  * Asked once per account for the tab, however often the workspace mounts;
  * a failure is not kept, so the next mount asks again.
  */
-export function githubAvailability(account: string): Promise<{ available: boolean }> {
+export function githubAvailability(account: string): Promise<Availability> {
   const known = availability.get(account);
   if (known) return known;
-  const asked = get<{ available?: unknown }>("/github", {}).then(
-    (answer) => ({ available: answer?.available === true }),
+  const asked = get<{ available?: unknown; web?: unknown }>("/github", {}).then(
+    (answer) => ({ available: answer?.available === true, web: webOf(answer?.web) }),
     () => {
       availability.delete(account);
-      return { available: false };
+      return { available: false, web: GITHUB_WEB };
     },
   );
   availability.set(account, asked);
@@ -180,11 +204,11 @@ export function branchRules(choice: { state: string; repoId: number; branch: str
 /**
  * Where a mapping is on GitHub's website, a link to its path on the branch:
  * each segment encoded, the branch's too, so a `/` in either stays one.
- * GitHub's own site, where the server's `webBase` is only a test's stand-in.
+ * `web` is the server's, GitHub's own site unless a test stands one in.
  */
-export function onGitHubUrl(repoFullName: string, branch: string, path: string): string {
+export function onGitHubUrl(web: string, repoFullName: string, branch: string, path: string): string {
   const parts = (s: string) => s.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
-  return `https://github.com/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
+  return `${webOf(web)}/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
 }
 
 export function connectionStatus(folderId: string): Promise<ConnectionStatus> {

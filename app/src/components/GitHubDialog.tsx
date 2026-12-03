@@ -9,6 +9,7 @@ import {
   connectionStatus,
   disconnect,
   finishConnect,
+  GITHUB_WEB,
   goToGitHub,
   onGitHubUrl,
   pauseMapping,
@@ -28,6 +29,7 @@ import { ApiError } from "../api";
 import { readership } from "../templates";
 import type { FolderMeta, SyncMarker, SyncState } from "../types";
 import { liveReach } from "../visibility";
+import { onGitHub, pauseWhy, pausedWords } from "../workspace/sync";
 import { SPACE, kindOf } from "../workspace/spaces";
 import { locationOf } from "../workspace/tree";
 import { Icon } from "./Icon";
@@ -83,6 +85,8 @@ export interface GitHubDialogProps {
   /** What is built in, which never syncs. */
   builtIn: ReadonlySet<string>;
   start: GitHubStart;
+  /** GitHub's website, from the server, for the links to a mapping's folder there; GitHub's own when absent. */
+  web?: string;
   /** "Open Share" on a folder that has to be public first; the flow carries on from `carryOn` once Share closes. */
   onShare: (folder: FolderMeta, carryOn: GitHubStart) => void;
   onClose: () => void;
@@ -109,53 +113,6 @@ function listed(names: string[]): string {
 /** One mapping as a line: the repository, its branch and path, and the folder it syncs with. */
 const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
 
-/**
- * Why a mapping is paused and what to fix, as words that follow "is paused:",
- * or null for a reason this page does not know. Every reason but the owner's
- * own is the reconciler's to clear, and a pass checks it again on Sync now,
- * so where that button is beside the words (`act`), they end by saying to
- * choose it once the cause is put right (functions/src/lib/github/mappings.ts
- * `why`).
- */
-function pauseWhy(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string | null {
-  const then = act ? ", then choose Sync now" : "";
-  switch (reason) {
-    case "by-owner":
-      // Neutral: whoever manages it may have paused it, its owner or the person who connected it.
-      return "it was paused by hand. Resume it to carry on.";
-    case "flag-off":
-      return `GitHub sync was turned off on this Bikeshed. Wait until it's back on${then}.`;
-    case "app-removed":
-      return `Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again${then}.`;
-    case "repo-gone":
-      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back${then}; if it's gone for good, remove this folder's sync.`;
-    case "archived":
-      return `${repo} is archived on GitHub. Unarchive it${then}.`;
-    case "protected":
-      // Sync now sits beside it, as for every pause the system makes, and says only what to put right: Bikeshed tries again by itself.
-      return `GitHub refused Bikeshed's push to ${branch || "the branch"}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
-    case "write-refused":
-      return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
-    case "tree-too-large":
-      return `The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files${then}.`;
-    case "visibility":
-      return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
-    case "trashed":
-      return `${name} is in the Trash. Restore it${then}.`;
-    case "owner":
-      return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right${act ? `${then};` : ","} or remove this folder's sync and connect it again yourself.`;
-    default:
-      return null;
-  }
-}
-
-/** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
-export function pausedWords(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
-  if (reason === "by-owner") return "Paused. Resume it to carry on.";
-  const why = pauseWhy(reason, repo, name, act, branch);
-  return why ? `Paused. ${why}` : "Paused.";
-}
-
 /** A mapping's state as a row shows it: the marker's, or `disconnected` once its root's marker no longer names the connection. */
 type Shown = SyncState | "disconnected";
 
@@ -169,13 +126,6 @@ const STATE_WORDS: Record<Shown, string> = {
 
 function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
   return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
-}
-
-/** Who can read a repository on GitHub, by its visibility. */
-function onGitHub(repo: GitHubRepo): string {
-  if (repo.visibility === "public") return `Public: ${repo.fullName}. Anyone can read it.`;
-  if (repo.visibility === "internal") return `Internal: ${repo.fullName}. Everyone in its organisation on GitHub can read it.`;
-  return `Private: ${repo.fullName}. Only the people with access to it on GitHub can read it.`;
 }
 
 /** A root's live state, from its marker, where the person's list holds it. */
@@ -706,7 +656,7 @@ function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; child
   );
 }
 
-function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
+function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: GitHubDialogProps) {
   // The connection this dialog manages, as the root it opened on names it.
   const [conn] = useState(() => syncRootOf(folder)?.conn ?? null);
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
@@ -744,7 +694,12 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
       setAsking(null);
       setReads((n) => n + 1);
     } catch (e) {
-      setError(messageOf(e));
+      // A pause the system made comes with its code, which the app says in its own words.
+      setError(
+        e instanceof ApiError && e.status === 409 && e.reason
+          ? pausedWords(e.reason, status?.repoFullName ?? "the repository", folder.name, true, status?.branch)
+          : messageOf(e),
+      );
     }
     inFlight.current = false;
     setBusy(null);
@@ -821,7 +776,7 @@ function ManageConnection({ folder, folders, onClose }: GitHubDialogProps) {
                   <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
                   <span className="share-sub">
                     {"On GitHub: "}
-                    <a href={onGitHubUrl(repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
+                    <a href={onGitHubUrl(web, repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
                       {pathWords(line.path)}
                     </a>
                   </span>
