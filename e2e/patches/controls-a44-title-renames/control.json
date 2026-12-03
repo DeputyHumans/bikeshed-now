@@ -1,0 +1,14 @@
+{
+  "oracle": "A44.1 a document keeps its seeded file name: a title or an address change moves nothing on GitHub",
+  "what": "the layout names a document by its address whenever it has one, so changing the address in the Rename dialog moves its file on the next pass",
+  "target": {
+    "spec": "e2e/specs/functional/a44-github-outbound.spec.mjs",
+    "case": "A44.1 a connected folder goes to GitHub as one commit with no author, under names a title or an address never moves; a version and a move are one commit each, a file GitHub changed is held and never overwritten, and a refused push pauses the connection until Sync now"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "a title and address change move nothing on GitHub"
+  }
+}

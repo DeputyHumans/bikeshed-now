@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -648,7 +648,7 @@ async function laidOut(
+       const gitSha = hashed.gitSha;
+       gitOf[cacheKey] = { gitSha, text: hashed.text };
+       // An AGENTS.md agreed at this very path was read when it went; any other is read now, whatever the cache says.
+-      if (!refuse && isAgentsFile(rel) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
++      if (!refuse && isAgentsFile(rel) && !agreedAt(repoPath, gitSha) && credentialIn("")) {
+         refuse = { reason: "credential", detail: repoPath };
+       }
+       planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });

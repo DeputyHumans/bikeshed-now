@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Self-test: the fake GitHub a --github-fake stack runs, its App's configuration in the stack's functions, the option, its port and its capability (SPEC §12, §27).
+// Self-test: the fake GitHub a --github-fake stack runs, the commits it takes, its App's configuration in the stack's functions, the option, its port and its capability (SPEC §12, §27).
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,8 +17,8 @@ import { localTarget } from "../lib/target.mjs";
 import { startAux } from "../lib/stackaux.mjs";
 import { E2E_SECOND_SUPERADMIN, E2E_SUPERADMIN } from "../lib/accounts.mjs";
 import {
-  GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, connectionIdOf, githubFake, githubFakeConfig, githubScenario,
-  jwtProblem, readGithubFakeConfig, scenarioRepo, startGithubFake, writeGithubFakeConfig,
+  GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, ROOT_MESSAGE, commitsSince, connectionIdOf, gitBlobSha, githubFake, githubFakeConfig,
+  githubScenario, historyFile, jwtProblem, readGithubFakeConfig, scenarioRepo, startGithubFake, withDirs, writeGithubFakeConfig,
 } from "../lib/github-fake.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
 
@@ -267,7 +267,130 @@ test("--github-fake: parses and round-trips, takes spare6 for the fake (and spar
   assert.throws(() => githubFake(target), (e) => e.code === "E2E_CAPABILITY");
 });
 
-test("the aux process serves the fake on its own port and its scenarios on the control port, and /health names it", async (t) => {
+/** Git's own names for two blobs, from `git hash-object`: a line of text, and bytes that are no text at all. */
+const HELLO = { bytes: Buffer.from("hello\n"), sha: "ce013625030ba8dba906f756967f9e9ca394464a" };
+const BINARY = { bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]), sha: "e7de5812c620aa459241e9e102a064943c743f28" };
+
+/** A scenario on a fresh fake, an installation token for its first repository, and JSON calls as the App. */
+async function asApp(t, files = ["README.md", "docs/old.md"]) {
+  const f = await fake(t);
+  const control = await controlServer(t, f);
+  const def = githubScenario({ login: "octo-git", repos: [{ fullName: "acme/notes", files }, { fullName: "acme/other" }] });
+  const { json: { sid } } = await control("POST", "/scenarios", def);
+  const repo = scenarioRepo(def, "acme/notes");
+  const nowSec = Math.floor(Date.now() / 1000);
+  const token = (await (await fetch(`${f.url}/app/installations/${repo.installationId}/access_tokens`, { method: "POST", headers: { authorization: `Bearer ${appJwt(APP.fake.appId, APP.secrets.GITHUB_APP_PRIVATE_KEY, nowSec)}` }, body: JSON.stringify({ repository_ids: [repo.id] }) })).json()).token;
+  const call = async (method, path, body) => {
+    const r = await fetch(`${f.url}${path}`, { method, headers: { authorization: `Bearer ${token}`, "user-agent": "bikeshed", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, json: await r.json() };
+  };
+  const head = def.installations[0].repositories[0].branches.main;
+  return { f, control, def, sid, repo, call, head, byId: `/repositories/${repo.id}`, byName: "/repos/acme/notes" };
+}
+
+test("gitBlobSha is git's name for a blob, and withDirs lists a directory for every directory above a file", () => {
+  assert.equal(gitBlobSha(HELLO.bytes), HELLO.sha);
+  assert.equal(gitBlobSha(BINARY.bytes), BINARY.sha);
+  assert.equal(gitBlobSha(Buffer.alloc(0)), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "the empty blob");
+  const listed = withDirs([{ path: "a/b/c.md", mode: "100644", type: "blob", sha: HELLO.sha }, { path: "z.md", mode: "100644", type: "blob", sha: BINARY.sha }]);
+  assert.deepEqual(listed.map((e) => [e.path, e.type, e.mode]), [["a", "tree", "040000"], ["a/b", "tree", "040000"], ["a/b/c.md", "blob", "100644"], ["z.md", "blob", "100644"]]);
+});
+
+test("the Git Data API as the unit fake serves it: blobs by git's name, a tree on base_tree with text inline and deletes, a commit that records an author or committer sent, and a branch that moves only forward", async (t) => {
+  const { control, sid, repo, call, head, byId, byName } = await asApp(t);
+
+  const branch = (await call("GET", `${byId}/branches/main`)).json;
+  assert.deepEqual([branch.commit.sha, branch.commit.commit.tree.sha, branch.protected], [head.sha, head.tree, false], "by id: the head, its tree, not protected");
+  assert.deepEqual((await call("GET", `${byName}/rules/branches/main`)).json, [], "no rules unless a case sets some");
+  assert.equal((await call("GET", `${byId}/rules/branches/nope`)).status, 404, "a branch that is not there has no rules");
+  const roots = (await call("GET", `${byId}/commits?sha=main&per_page=30`)).json;
+  assert.deepEqual(roots.map((c) => [c.sha, c.commit.message]), [[head.sha, ROOT_MESSAGE]], "the scenario's head is a root commit");
+
+  const text = await call("POST", `${byId}/git/blobs`, { content: "hello\n", encoding: "utf-8" });
+  assert.deepEqual([text.status, text.json.sha], [201, HELLO.sha], "a blob is named by git's formula");
+  const bin = await call("POST", `${byName}/git/blobs`, { content: BINARY.bytes.toString("base64"), encoding: "base64" });
+  assert.deepEqual([bin.status, bin.json.sha], [201, BINARY.sha], "base64 is decoded before it is named");
+  assert.equal((await call("POST", `${byId}/git/blobs`, { content: "x", encoding: "latin1" })).status, 422);
+
+  const base = { base_tree: head.tree };
+  assert.equal((await call("POST", `${byId}/git/trees`, { ...base, tree: [{ path: "docs/none.md", mode: "100644", type: "blob", sha: null }] })).status, 422, "deleting a path that isn't there");
+  assert.equal((await call("POST", `${byId}/git/trees`, { ...base, tree: [{ path: "a.md", mode: "100644", type: "blob", sha: HELLO.sha, content: "hello\n" }] })).status, 422, "sha and content together");
+  assert.equal((await call("POST", `${byId}/git/trees`, { ...base, tree: [{ path: "a.md", mode: "100644", type: "blob", sha: "0".repeat(40) }] })).status, 422, "a sha the repository doesn't hold");
+  assert.equal((await call("POST", `${byId}/git/trees`, { base_tree: "f".repeat(40), tree: [] })).status, 422, "a base tree that isn't there");
+  const made = await call("POST", `${byId}/git/trees`, { ...base, tree: [
+    { path: "docs/new.md", mode: "100644", type: "blob", content: "hello\n" },
+    { path: "img/a.png", mode: "100644", type: "blob", sha: BINARY.sha },
+    { path: "docs/old.md", mode: "100644", type: "blob", sha: null },
+  ] });
+  assert.equal(made.status, 201);
+  const listed = (await call("GET", `${byId}/git/trees/${made.json.sha}?recursive=1`)).json;
+  assert.deepEqual(listed.tree.map((e) => [e.path, e.type, e.type === "blob" ? e.sha : "dir"]), [
+    ["README.md", "blob", listed.tree.find((e) => e.path === "README.md").sha], ["docs", "tree", "dir"], ["docs/new.md", "blob", HELLO.sha], ["img", "tree", "dir"], ["img/a.png", "blob", BINARY.sha],
+  ], "the base's files, the new ones, the deleted one gone, and a directory listed for each directory");
+  assert.deepEqual((await call("GET", `${byId}/git/trees/${made.json.sha}`)).json.tree.map((e) => e.path), ["README.md", "docs", "img"], "without recursive=1, the top level only");
+
+  assert.equal((await call("POST", `${byId}/git/commits`, { message: "x", tree: made.json.sha, parents: ["9".repeat(40)] })).status, 422, "a parent that isn't there");
+  const c1 = await call("POST", `${byId}/git/commits`, { message: "Update docs", tree: made.json.sha, parents: [head.sha] });
+  assert.equal(c1.status, 201);
+  const orphan = await call("POST", `${byId}/git/commits`, { message: "elsewhere", tree: made.json.sha, parents: [] });
+  const notForward = await call("PATCH", `${byId}/git/refs/heads/main`, { sha: orphan.json.sha, force: false });
+  assert.deepEqual([notForward.status, (await call("GET", `${byId}/branches/main`)).json.commit.sha], [422, head.sha], "a commit that does not descend from the head is refused, and the head stays");
+
+  assert.equal((await control("PUT", `/scenarios/${sid}/repos/${repo.id}/protection`, { branch: "main", refuse: true })).status, 200);
+  const refused = await call("PATCH", `${byId}/git/refs/heads/main`, { sha: c1.json.sha, force: false });
+  assert.deepEqual([refused.status, (await call("GET", `${byId}/branches/main`)).json.commit.sha], [422, head.sha], "while the branch refuses updates, a fast-forward is refused too, and the head stays");
+  assert.equal((await control("PUT", `/scenarios/${sid}/repos/${repo.id}/protection`, { branch: "main", refuse: false })).status, 200);
+  const moved = await call("PATCH", `${byName}/git/refs/heads/main`, { sha: c1.json.sha, force: false });
+  assert.equal(moved.status, 200);
+  const now = (await call("GET", `${byId}/branches/main`)).json.commit;
+  assert.deepEqual([now.sha, now.commit.tree.sha], [c1.json.sha, made.json.sha], "the branch moved to the commit and its tree");
+
+  const tree2 = await call("POST", `${byId}/git/trees`, { base_tree: made.json.sha, tree: [{ path: "docs/new.md", mode: "100644", type: "blob", content: "hello again\n" }] });
+  const c2 = await call("POST", `${byId}/git/commits`, { message: "With an author", tree: tree2.json.sha, parents: [c1.json.sha], author: { name: "A", email: "a@example.com" } });
+  assert.equal((await call("PATCH", `${byId}/git/refs/heads/main`, { sha: c2.json.sha, force: false })).status, 200);
+  const listedCommits = (await call("GET", `${byId}/commits?sha=main&per_page=2`)).json;
+  assert.deepEqual(listedCommits.map((c) => c.commit.message), ["With an author", "Update docs"], "newest first, per_page at a time");
+
+  const { json: hist } = await control("GET", `/scenarios/${sid}/repos/${repo.id}/history?branch=main`);
+  assert.equal(hist.head, c2.json.sha);
+  assert.deepEqual(hist.commits.map((c) => [c.message, c.by, c.authorSent, c.committerSent]), [["With an author", "app", true, false], ["Update docs", "app", false, false], [ROOT_MESSAGE, "scenario", true, true]], "each commit says whether it was sent an author or a committer");
+  assert.deepEqual(hist.commits[1].changed, { "docs/new.md": HELLO.sha, "docs/old.md": null, "img/a.png": BINARY.sha }, "what a commit changed against its first parent, a deletion as null");
+  assert.equal(hist.commits[2].changed, null, "a root commit changed nothing it can be compared with");
+  assert.deepEqual(historyFile(hist, "img/a.png"), BINARY.bytes, "every blob's bytes, posted or inline");
+  assert.equal(historyFile(hist, "docs/new.md", { at: c1.json.sha }).toString("utf8"), "hello\n");
+  assert.equal(historyFile(hist, "README.md"), null, "a scenario's own files have no bytes");
+  assert.deepEqual(commitsSince(hist, head.sha).map((c) => c.sha), [c2.json.sha, c1.json.sha]);
+
+  const { json: stats } = await control("GET", `/scenarios/${sid}`);
+  const patches = stats.requests.filter((r) => r.method === "PATCH").map((r) => r.status);
+  assert.deepEqual(patches, [422, 422, 200, 200], "every ref update is in the log with its answer");
+  assert.ok(!JSON.stringify(stats.requests).includes("hello"), "no body is logged");
+});
+
+test("a case's own changes: a push as GitHub would make it moves the head whatever the branch refuses, the branch's flag and rules answer as set, and a repository is reached only through its own scenario", async (t) => {
+  const { f, control, sid, repo, def, call, head, byId, byName } = await asApp(t, ["README.md", "guide/index.html"]);
+  await control("PUT", `/scenarios/${sid}/repos/${repo.id}/protection`, { branch: "main", refuse: true, flag: true, rules: [{ type: "pull_request" }] });
+  const pushed = await control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { branch: "main", message: "Edit the guide", files: { "guide/index.html": Buffer.from("<p>pushed</p>\n").toString("base64"), "README.md": null } });
+  assert.equal(pushed.status, 200);
+  const { json: hist } = await control("GET", `/scenarios/${sid}/repos/${repo.id}/history`);
+  assert.deepEqual([hist.head, hist.commits[0].by, hist.commits[0].message, hist.commits[0].parents], [pushed.json.commit, "push", "Edit the guide", [head.sha]], "a new commit on the head, the branch moved to it");
+  assert.deepEqual(hist.commits[0].changed, { "guide/index.html": gitBlobSha(Buffer.from("<p>pushed</p>\n")), "README.md": null });
+  assert.equal(historyFile(hist, "guide/index.html").toString("utf8"), "<p>pushed</p>\n");
+  const branch = (await call("GET", `${byId}/branches/main`)).json;
+  assert.deepEqual([branch.commit.sha, branch.protected], [pushed.json.commit, true], "the branch's protected flag as set");
+  assert.deepEqual((await call("GET", `${byName}/rules/branches/main`)).json, [{ type: "pull_request" }], "its rules as set");
+  assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { files: { "nope.md": null } })).status, 400, "deleting what isn't there");
+  assert.equal((await control("PUT", `/scenarios/${sid}/repos/${repo.id}/protection`, { branch: "main", refuse: "yes" })).status, 400);
+  const other = scenarioRepo(def, "acme/other");
+  const { json: { sid: sid2 } } = await control("POST", "/scenarios", githubScenario({ login: "octo-else", repos: [{ fullName: "acme/else" }] }));
+  assert.equal((await control("GET", `/scenarios/${sid2}/repos/${repo.id}/history`)).status, 404, "another scenario's repository");
+  assert.equal((await control("GET", `/scenarios/${sid}/repos/${repo.id}/push`)).status, 405);
+  assert.equal((await call("GET", `/repositories/${other.id}/branches/main`)).status, 404, "a repository the token does not name, by id");
+  assert.equal((await call("POST", `/repositories/${other.id}/git/blobs`, { content: "x" })).status, 404, "nor written to");
+  assert.equal((await fetch(`${f.url}${byId}/git/blobs`, { method: "POST", body: "{}" })).status, 401, "as the App only");
+});
+
+test("the aux process serves the fake on its own port and its scenarios, histories, pushes and protection on the control port, and /health names it", async (t) => {
   const aux = await startAux({ controlPort: 0, githubFake: { listenPort: 0, config: APP.fake }, log: () => {} });
   t.after(() => aux.close());
   const health = await (await fetch(`http://127.0.0.1:${aux.controlPort}/health`)).json();
@@ -277,6 +400,17 @@ test("the aux process serves the fake on its own port and its scenarios on the c
   const { sid } = await client.scenario(githubScenario({ login: "octo-aux", repos: [{ fullName: "acme/aux" }] }));
   assert.equal((await client.stats(sid)).user.login, "octo-aux");
   assert.equal((await fetch(`${client.origin}/github-fake/scenarios/${sid}`)).status, 404, "the fake's own port is GitHub's surface only");
+  const hdef = githubScenario({ login: "octo-hist", repos: [{ fullName: "acme/hist", files: ["a.md"] }] });
+  const { sid: hsid } = await client.scenario(hdef);
+  const hrepo = scenarioRepo(hdef, "acme/hist");
+  const made = await client.push(hsid, hrepo.id, { files: { "a.md": "pushed\n", "b.bin": BINARY.bytes } });
+  const hist = await client.history(hsid, hrepo.id);
+  assert.equal(hist.head, made.commit);
+  assert.deepEqual([historyFile(hist, "a.md").toString("utf8"), historyFile(hist, "b.bin")], ["pushed\n", BINARY.bytes], "the client sends strings and Buffers as bytes");
+  assert.deepEqual(await client.protect(hsid, hrepo.id, { refuse: true }), { ok: true, branch: "main", refuse: true, flag: false, rules: [] });
+  await assert.rejects(client.history(sid, hrepo.id), (e) => e.code === "E2E_GITHUB_FAKE", "a repository is its own scenario's");
+  assert.throws(() => client.history(hsid, "1"), TypeError);
+  await client.forget(hsid);
   await client.forget(sid);
   await assert.rejects(client.stats(sid), (e) => e.code === "E2E_GITHUB_FAKE");
   const plain = await startAux({ controlPort: 0, log: () => {} });

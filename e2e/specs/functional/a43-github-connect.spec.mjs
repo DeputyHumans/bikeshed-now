@@ -11,7 +11,9 @@
  *          isn't public (the banner, Next disabled), connects a private one,
  *          and sees "<folder> is connected to acme/handbook on main." once the
  *          reconciler has marked the tree; the document then carries the
- *          marker {root, conn} and the folder the root's status. A push
+ *          marker {root, conn}, and once the pass has sent it, its status,
+ *          synced at the file name its title seeded, and the folder the
+ *          root's status. A push
  *          signed over its exact bytes makes exactly one kick, a redelivery
  *          none, a tampered body 401 and none, a push to another branch none.
  *          Disconnect clears every marker and the records. GitHub was asked
@@ -250,7 +252,13 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     ctx.step("connected, once the reconciler has marked the tree");
     await dialog.getByRole("status").filter({ hasText: connectedLine(name, "acme/handbook", "main") }).waitFor({ timeout: RECONCILE_MS });
     const docRec = await readDoc(target, `docs/${doc.docId}`);
-    assert.deepEqual(docRec?.sync, { root: F.folderId, conn }, "the document inside carries the marker, {root, conn} and nothing else");
+    assert.deepEqual([docRec?.sync?.root, docRec?.sync?.conn, docRec?.sync?.isRoot ?? null], [F.folderId, conn, null], "the document inside carries the marker, {root, conn}, and is no root");
+    // The same pass then sends it, as one file named from its title (a44 follows sending further), and says so on the document.
+    const sent = await eventually(async () => {
+      const d = (await readDoc(target, `docs/${doc.docId}`))?.sync;
+      return typeof d?.state === "string" ? { state: d.state, reason: d.reason ?? null, path: d.path ?? null } : false;
+    }, { timeout: RECONCILE_MS, interval: 1000, message: "the document's status once the pass has sent it" });
+    assert.deepEqual(sent, { state: "synced", reason: null, path: `docs/handbook/welcome-${tag}.html` }, "sent, at the file name its title seeded");
     const root = await readDoc(target, `folders/${F.folderId}`);
     assert.deepEqual(root?.sync, { root: F.folderId, conn, isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs/handbook" }, "the folder carries the root's status");
     const record = await readDoc(target, `githubConnections/${conn}`);

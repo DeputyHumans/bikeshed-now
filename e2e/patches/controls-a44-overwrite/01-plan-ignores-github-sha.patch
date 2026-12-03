@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/outbound.ts
++++ b/functions/src/lib/github/outbound.ts
+@@ -370,7 +370,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan
+   for (const docId of order) {
+     const e = get(docId);
+     if (!e.item || refused.has(docId)) continue;
+-    const changed = [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
++    const changed = [...e.recorded].filter(([p]) => !github.has(p) && e.target.has(p)).map(([p]) => p);
+     if (changed.length > 0) {
+       held.set(docId, { state: "held", reason: "changed-on-github", detail: changed.sort(byString) });
+       continue;
