@@ -44,9 +44,11 @@
  * and the subfolder inside the folder say GitHub and step 2 fails on "the
  * synced card and the subfolder none"; `banner-to-readers` gives the
  * banner to every reader, and step 4 fails on "and its fact, and no
- * banner"; `stale-status` reverts the
+ * banner"; `syncing-honest` has the chip say GitHub for a synced record
+ * whatever version GitHub holds, so the viewer never reads Syncing and step
+ * 5 fails on "reads Syncing, then GitHub"; and `stale-status` reverts the
  * server's clearing of a gone document the walk didn't list, and step 8
- * fails on "keeps its marker and no status (M-7)".
+ * fails on "keeps its marker and no status (M-7)". Four in all.
  *
  * When the stack does not answer: the case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
