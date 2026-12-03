@@ -49,6 +49,12 @@ export function ViewerBanners(props: {
    */
   designUpdate?: { words: string; held: string | null; onRestyle: () => void } | null;
 
+  /**
+   * A document that is not on GitHub as it is here, said to the people who can
+   * put it right: what is wrong, then what to do, and where it has a place to look (SPEC §27).
+   */
+  sync?: { fact: string; fix: string; link: string | null } | null;
+
   /** Anchors that no longer resolve against this version's text. */
   orphanedCount?: number;
 
@@ -188,6 +194,23 @@ export function ViewerBanners(props: {
         <button type="button" className="btn btn-quiet btn-sm" onClick={props.onKeepMine}>
           Keep mine
         </button>
+      </div>,
+    );
+  }
+
+  if (props.sync) {
+    rows.push(
+      <div key="sync" className="banner banner-warn" role="status">
+        <Icon name="alert" size={15} />
+        <span>
+          {props.sync.fact}
+          {props.sync.fix ? ` ${props.sync.fix}` : ""}
+        </span>
+        {props.sync.link ? (
+          <a className="btn btn-sm" href={props.sync.link} target="_blank" rel="noreferrer">
+            Open on GitHub ↗
+          </a>
+        ) : null}
       </div>,
     );
   }

@@ -171,6 +171,28 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
   }
 }
 
+/**
+ * What a banner says, or null: the fact then the fix, only to the people who
+ * can act on it (an owner or an editor) and only for a document that is held,
+ * refused or partly sent. A reader sees the chip and its fact, never this.
+ * `link` is true where Open on GitHub ↗ belongs: the reason is a change made
+ * there, and the repository, branch and path to open are known.
+ */
+export function syncBanner(
+  doc: Pick<DocMeta, "sync" | "unpublished">,
+  root: FolderMeta | null,
+  canFix: boolean,
+): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null } | null {
+  const sync = doc.sync;
+  if (!canFix || !sync || doc.unpublished) return null;
+  if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
+  const words = itemWords(sync.reason, sync.state, sync);
+  const marker = rootMarker(root);
+  const there = sync.reason === "changed-on-github" || sync.reason === "taken-on-github";
+  const link = there && marker?.repo && marker.branch && sync.path ? { repo: marker.repo, branch: marker.branch, path: sync.path } : null;
+  return { ...words, link };
+}
+
 const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` : "On GitHub.");
 
 /** A mapping's state as a chip, for the states that are not "connected". */

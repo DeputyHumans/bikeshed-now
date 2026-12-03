@@ -64,6 +64,8 @@ import { contentBase, readingSandboxed, readsDraft, type FrameMode } from "../vi
 import { EditToolbar } from "../wysiwyg/EditToolbar";
 import { ViewerToolbar } from "../components/ViewerToolbar";
 import { ViewerBanners } from "../components/ViewerBanners";
+import { githubAvailability, onGitHubUrl } from "../github";
+import { docChip, rootOf, syncBanner } from "../workspace/sync";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
 import { acceptSuggestion, claimSuggestion, rejectSuggestion, releaseSuggestion, suggestEdit } from "../suggestions";
@@ -356,6 +358,28 @@ export function DocViewer({
   // Who reads a copy once it is published: its folder's readers, as filing anything there shares it.
   const filedIn = doc.meta?.folderId ? folders.find((f) => f.folderId === doc.meta?.folderId) : undefined;
   const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower) : undefined;
+  // Where it stands with GitHub: a chip for every reader, with its fact. In the viewer a version
+  // still on its way reads Syncing. Only the people who can fix it are told how (SPEC §27).
+  const syncRoot = rootOf(doc.meta?.sync, trail.folders);
+  const syncChip = doc.meta ? docChip(doc.meta, syncRoot, { quiet: false, viewer: true }) : null;
+  const banner = doc.meta ? syncBanner(doc.meta, syncRoot, isOwner || isDocEditor) : null;
+  const bannerLink = banner?.link ?? null;
+  const wantsWeb = bannerLink !== null;
+  // Asked only when there is a link to draw: the address of GitHub's website is the deployment's to give.
+  const [gitHubWeb, setGitHubWeb] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wantsWeb) return;
+    let live = true;
+    void githubAvailability(emailLower).then((answer) => {
+      if (live) setGitHubWeb(answer.web);
+    });
+    return () => {
+      live = false;
+    };
+  }, [wantsWeb, emailLower]);
+  const syncBannerShown = banner
+    ? { fact: banner.fact, fix: banner.fix, link: bannerLink && gitHubWeb ? onGitHubUrl(gitHubWeb, bannerLink.repo, bannerLink.branch, bannerLink.path) : null }
+    : null;
   const openShare = useCallback(() => setDialog("share"), []);
   /** Said once it is out: who can read it, and its status, which opens Share. */
   const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare);
@@ -1499,6 +1523,7 @@ export function DocViewer({
           title={doc.title}
           folderId={trail.folderId}
           folders={trail.folders}
+          sync={syncChip}
           kind={trail.kind}
           signedIn={signedIn}
           design={
@@ -1583,6 +1608,7 @@ export function DocViewer({
         </div>
       ) : null}
       <ViewerBanners
+        sync={syncBannerShown}
         trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
         unpublished={
           unpublished && firstPublish

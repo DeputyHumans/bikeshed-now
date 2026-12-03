@@ -1844,3 +1844,69 @@ describe("Built in, the platform folders (SPEC §26)", () => {
     expect(handed()).toEqual(["template-cv", "template-letter"]);
   });
 });
+
+describe("where each item stands with GitHub", () => {
+  const ROOT_MARK = { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "", visibility: "private" } as const;
+  const handbook = () =>
+    folderMeta({
+      folderId: "hb",
+      name: "Handbook",
+      sync: { ...ROOT_MARK, attention: { count: 3, folders: { sub: 2 } } },
+    } as Partial<FolderMeta>);
+  const sub = () =>
+    folderMeta({ folderId: "sub", name: "Policies", parentId: "hb", ancestors: ["hb"], depth: 1, sync: { root: "hb", conn: "c1" } } as Partial<FolderMeta>);
+  const synced = () => docMeta({ docId: "d-ok", title: "Synced one", folderId: "hb", sync: { root: "hb", conn: "c1", state: "synced", version: "v4" } } as Partial<DocMeta>);
+  const held = () =>
+    docMeta({ docId: "d-held", title: "Held one", folderId: "hb", sync: { root: "hb", conn: "c1", state: "held", reason: "changed-on-github", path: "a.md" } } as Partial<DocMeta>);
+  const plain = () => docMeta({ docId: "d-plain", title: "Plain one", folderId: "hb" });
+  const chips = () => Array.from(document.querySelectorAll(".sync-chip")).map((c) => c.getAttribute("aria-label"));
+
+  it("is quiet inside a connected folder: no chip for what is fine, Waiting for what is held, and a rollup on a subfolder", () => {
+    mountAt("/folder/hb");
+    act(() => listeners.docs?.([synced(), held()]));
+    act(() => listeners.folders?.([handbook(), sub()]));
+    const doc = (title: string) => screen.getByRole("link", { name: title }).closest(".doc-card") as HTMLElement;
+    expect(within(doc("Synced one")).queryByRole("button", { name: "GitHub" })).toBeNull();
+    expect(within(doc("Held one")).getByRole("button", { name: "Waiting" })).toBeTruthy();
+    expect(within(screen.getByRole("link", { name: /Policies/ }).closest(".doc-card") as HTMLElement).getByRole("button", { name: "2 need attention" })).toBeTruthy();
+  });
+
+  it("names the open folder in its header, with what needs attention beneath it", () => {
+    mountAt("/folder/hb");
+    act(() => listeners.docs?.([]));
+    act(() => listeners.folders?.([handbook()]));
+    const head = document.querySelector(".workspace-head") as HTMLElement;
+    expect(within(head).getByRole("button", { name: "GitHub" })).toBeTruthy();
+    expect(within(head).getByRole("button", { name: "3 need attention" })).toBeTruthy();
+  });
+
+  it("says GitHub for the same document in Recent, where nothing is quiet", async () => {
+    reading.mockImplementation(async () => new Map([["d-ok", Date.now() - 60_000]]));
+    mount("recent");
+    act(() => listeners.docs?.([synced()]));
+    act(() => listeners.folders?.([handbook()]));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Synced one" })).toBeTruthy());
+    expect(chips()).toEqual(["GitHub"]);
+  });
+
+  it("draws nothing, and no wrapper, where no item carries a marker", () => {
+    mountAt("/folder/plans");
+    act(() => listeners.docs?.([plain()].map((d) => ({ ...d, folderId: "plans" }))));
+    act(() => listeners.folders?.([folderMeta()]));
+    expect(document.querySelector(".sync-chip")).toBeNull();
+    expect(document.querySelector(".workspace-head")?.querySelector("button.chip")).toBeNull();
+  });
+
+  it("shows the same chips in the list layout", () => {
+    mount("everything");
+    // Shared directly, not filed under the root: Everything lists it by itself.
+    act(() => listeners.docs?.([{ ...synced(), folderId: null }, { ...held(), folderId: null }] as DocMeta[]));
+    act(() => listeners.folders?.([handbook()]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const rows = Array.from(document.querySelectorAll('[role="row"]'));
+    const inRow = (title: string) => rows.find((r) => r.textContent?.includes(title))?.querySelector(".sync-chip")?.getAttribute("aria-label");
+    expect(inRow("Synced one")).toBe("GitHub");
+    expect(inRow("Held one")).toBe("Waiting");
+    expect(inRow("Handbook")).toBe("GitHub");
+  });
+});

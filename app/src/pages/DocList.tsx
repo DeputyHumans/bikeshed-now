@@ -52,6 +52,8 @@ import { Menu, type MenuEntry } from "../components/Menu";
 import { MoreMenu } from "../components/MoreMenu";
 import { MoveDialog } from "../components/MoveDialog";
 import { ExpiryChip } from "../components/ExpiryChip";
+import { SyncChip } from "../components/SyncChip";
+import { docChip, folderChips, rootOf, type ChipWords } from "../workspace/sync";
 import { SharePanel, type ShareTarget } from "../components/SharePanel";
 import {
   BuiltInChip,
@@ -142,8 +144,11 @@ function DocCard({
   showKind = false,
   builtIn = false,
   twinAddress = null,
+  sync = null,
 }: {
   doc: DocMeta;
+  /** Where it stands with GitHub; none for an item with no marker. */
+  sync?: ChipWords | null;
   /** The level its folder's reach gives it, when the folder is one this account can read. */
   through: "unlisted" | "public" | null;
   menu: MenuEntry[];
@@ -217,6 +222,7 @@ function DocCard({
             away next Tuesday, and the only place they would without opening
             it. */}
         <ExpiryChip expiresAt={doc.expiresAt} onOpen={onShare} level={doc.visibility ?? "private"} />
+        {sync ? <SyncChip words={sync} /> : null}
         {doc.stats?.views ? (
           <span className="doc-card-stat numeric">
             <Icon name="eye" size={12} /> {doc.stats.views}
@@ -261,8 +267,11 @@ function FolderCard({
   onShare,
   builtIn = false,
   droppable = true,
+  sync = [],
 }: {
   folder: FolderMeta;
+  /** Its state and what needs attention beneath it. */
+  sync?: ChipWords[];
   menu: MenuEntry[];
   onFiles: (picks: Promise<Pick[]>, folderId: string) => void;
   /** The owner's way to the date behind the chip; absent for anyone else. */
@@ -300,6 +309,9 @@ function FolderCard({
         {folder.visibility && folder.visibility !== "private" ? (
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
+        {sync.map((words) => (
+          <SyncChip key={words.kind} words={words} />
+        ))}
         {builtIn ? null : (
           <span className="doc-card-stat">
             {folder.members.length} {folder.members.length === 1 ? "person" : "people"}
@@ -783,6 +795,12 @@ export function DocList({
   const current = folderId ? folderById.get(folderId) : undefined;
   // The space this page is in: its root's, or the open folder's.
   const spaceKind: Kind = rootKind ?? kindOf(current);
+  // Inside a synced folder everything is on GitHub, so a chip on each item would say nothing: only what is not, and the folders' rollups, show.
+  // Recent, Shared with me and the spaces' roots hold items from anywhere, so they never go quiet.
+  const syncQuiet = view === "folder" && current !== undefined && (syncRootOf(current) !== null || insideSyncedTree(current));
+  const docSync = (doc: DocMeta) => docChip(doc, rootOf(doc.sync, allFolders), { quiet: syncQuiet, viewer: false });
+  const folderSync = (folder: FolderMeta) => folderChips(folder, allFolders, { quiet: syncQuiet });
+  const headerSync = view === "folder" && current ? folderChips(current, allFolders, { quiet: false }) : [];
   const currentFolderName = current?.name ?? SPACE[spaceKind].name;
   const uploadSpace = spaceKind === "document" ? undefined : (SPACE[spaceKind].param as "templates" | "designs");
   uploadSpaceRef.current = uploadSpace;
@@ -1027,6 +1045,9 @@ export function DocList({
           ) : (
             <Breadcrumb folderId={folderId} folders={allFolders} kind={spaceKind} />
           )}
+          {headerSync.map((words) => (
+            <SyncChip key={words.kind} words={words} />
+          ))}
           {current && (ownsCurrent || headerEntries.length > 0) ? (
             <div className="workspace-head-actions">
               {ownsCurrent ? (
@@ -1248,6 +1269,7 @@ export function DocList({
                     owner={ownerLabel(folder, folder.folderId)}
                     builtIn={isBuiltIn(folder.folderId)}
                     droppable={!isBuiltIn(folder.folderId) || keeps}
+                    sync={folderSync(folder)}
                   />
                 ))}
                 {shownDocs.map((doc) => {
@@ -1266,6 +1288,7 @@ export function DocList({
                       showKind={spansFolders}
                       builtIn={isBuiltIn(doc.folderId)}
                       twinAddress={twins.get(doc.docId)?.address ?? null}
+                      sync={docSync(doc)}
                     />
                   );
                 })}
@@ -1286,6 +1309,7 @@ export function DocList({
                         onShare={manages(folder, folder.folderId) ? () => shareFolder(folder) : undefined}
                         builtIn={isBuiltIn(folder.folderId)}
                         droppable={!isBuiltIn(folder.folderId) || keeps}
+                        sync={folderSync(folder)}
                       />
                     ))}
                   </div>
@@ -1307,6 +1331,7 @@ export function DocList({
                           showKind={spansFolders}
                           builtIn={isBuiltIn(doc.folderId)}
                           twinAddress={twins.get(doc.docId)?.address ?? null}
+                          sync={docSync(doc)}
                         />
                       );
                     })}

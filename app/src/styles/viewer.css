@@ -896,6 +896,8 @@
   .viewer-toolbar .expiry-chip { justify-content: center; padding: 0; }
   .viewer-toolbar .expiry-chip::before { display: none; }
   .viewer-toolbar .expiry-chip .chip-label { display: none; }
+  /* The sync chip likewise: its label is its accessible name, its sentence a tap away. */
+  .viewer-toolbar .sync-chip .chip-label { display: none; }
 }
 
 /* On its side a phone is under 300 CSS px tall in Safari, and wide enough for one row. */

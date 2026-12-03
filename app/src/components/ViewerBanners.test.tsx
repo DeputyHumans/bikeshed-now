@@ -150,3 +150,23 @@ describe("a document in its owner's Trash", () => {
     expect(screen.queryByText(/in your Trash/)).toBeNull();
   });
 });
+
+describe("the sync banner", () => {
+  const SYNC = { fact: "A file was changed on GitHub.", fix: "Open it on GitHub to see the change.", link: "https://github.com/acme/handbook/tree/main/docs/plan.md" };
+
+  test("is a warning that says the fact, then the fix, and links to GitHub", () => {
+    render(<ViewerBanners sync={SYNC} />);
+    const banner = screen.getByRole("status");
+    expect(banner.className).toContain("banner-warn");
+    expect(banner.textContent).toContain("A file was changed on GitHub. Open it on GitHub to see the change.");
+    const link = screen.getByRole("link", { name: "Open on GitHub ↗" });
+    expect(link.getAttribute("href")).toBe(SYNC.link);
+  });
+
+  test("draws no link where it has none, and nothing without a sync prop", () => {
+    const { container, rerender } = render(<ViewerBanners sync={{ ...SYNC, link: null }} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    rerender(<ViewerBanners />);
+    expect(container.textContent).toBe("");
+  });
+});

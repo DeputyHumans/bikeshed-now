@@ -10,6 +10,7 @@ import {
   itemWords,
   pausedWords,
   rootOf,
+  syncBanner,
 } from "./sync";
 import type { DocSync, FolderMeta, ItemReason, SyncMarker } from "../types";
 
@@ -163,5 +164,35 @@ describe("folders", () => {
   });
   it("wears nothing outside a synced tree", () => {
     expect(folderChips(folder("f", "Free"), [], loud)).toEqual([]);
+  });
+});
+
+describe("the banner, for the people who can fix it", () => {
+  const held = (extra: Partial<DocSync> = {}) => doc(item({ state: "held", reason: "changed-on-github", path: "docs/plan.md", ...extra }));
+
+  it("says the fact then the fix, to an owner or an editor", () => {
+    const b = syncBanner(held(), root(), true)!;
+    expect(b.fact).toBe("docs/plan.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.");
+    expect(b.fix).toBe("Open it on GitHub to see the change.");
+  });
+
+  it("is never shown to a reader, who has the chip and its fact alone", () => {
+    expect(syncBanner(held(), root(), false)).toBeNull();
+    expect(docChip(held(), root(), { quiet: false, viewer: true })?.explanation).toContain("was changed on GitHub");
+  });
+
+  it("is for held, refused and partial only, and never for an unpublished copy", () => {
+    expect(syncBanner(doc(item({ state: "synced" })), root(), true)).toBeNull();
+    expect(syncBanner(doc(undefined), root(), true)).toBeNull();
+    expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: [".env"] })), root(), true)?.fix).toBe("Take it out and publish a new version.");
+    expect(syncBanner(doc(item({ state: "partial", reason: "name", detail: ["a:b"] })), root(), true)?.fix).toBe("Rename them in a new version.");
+    expect(syncBanner(doc(item({ state: "held", reason: "changed-on-github" }), { unpublished: {} }), root(), true)).toBeNull();
+  });
+
+  it("links to GitHub only for a change made there, and only when the repository is known", () => {
+    expect(syncBanner(held(), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
+    expect(syncBanner(held({ reason: "taken-on-github" }), root(), true)?.link).not.toBeNull();
+    expect(syncBanner(held(), null, true)?.link).toBeNull();
+    expect(syncBanner(held({ reason: "credential", detail: [".env"] }), root(), true)?.link).toBeNull();
   });
 });
