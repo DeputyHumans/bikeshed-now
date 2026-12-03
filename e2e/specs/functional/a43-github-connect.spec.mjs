@@ -193,7 +193,7 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
 
     ctx.step("GitHub's account is signed in in this browser; the folder's menu offers Connect to GitHub…");
     await fake.signIn(u, sid);
-    assert.deepEqual(await openFolder(u, s, F.folderId), { available: true }, "sync is on for the superadmin");
+    assert.deepEqual(await openFolder(u, s, F.folderId), { available: true, web: fake.origin }, "sync is on for the superadmin, and GitHub's address is the fake's");
     const { menu, labels } = await folderMenu(u, name);
     assert.ok(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
     await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
@@ -259,9 +259,9 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
       return typeof d?.state === "string" ? { state: d.state, reason: d.reason ?? null, path: d.path ?? null } : false;
     }, { timeout: RECONCILE_MS, interval: 1000, message: "the document's status once the pass has sent it" });
     assert.deepEqual(sent, { state: "synced", reason: null, path: `docs/handbook/welcome-${tag}.html` }, "sent, at the file name its title seeded");
-    assert.deepEqual(Object.keys((await readDoc(target, `docs/${doc.docId}`))?.sync ?? {}).sort(), ["at", "conn", "path", "root", "state"], "an inside item's sync holds its marker and its status, and nothing of the root's (no repo, branch or isRoot)");
+    assert.deepEqual(Object.keys((await readDoc(target, `docs/${doc.docId}`))?.sync ?? {}).sort(), ["at", "conn", "path", "root", "state", "version"], "an inside item's sync holds its marker and its status with the version GitHub holds, and nothing of the root's (no repo, branch or isRoot)");
     const root = await readDoc(target, `folders/${F.folderId}`);
-    assert.deepEqual(root?.sync, { root: F.folderId, conn, isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs/handbook" }, "the folder carries the root's status");
+    assert.deepEqual(root?.sync, { root: F.folderId, conn, isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs/handbook", visibility: "private" }, "the folder carries the root's status, and who reads the repository; nothing needs attention, so no count");
     const record = await readDoc(target, `githubConnections/${conn}`);
     assert.deepEqual([record?.repoId, record?.repoFullName, record?.branch, record?.state], [handbook.id, "acme/handbook", "main", "active"]);
     assert.deepEqual(await queryCollection(target, "githubLinks", [["folderId", "==", F.folderId]]), [], "the flow's link is spent");
@@ -339,7 +339,7 @@ scenario("A43.2 an account that isn't a superadmin is told sync is off and is of
   const F = await createFolder(s.http, { name, ownerEmail: owner.email, timeoutMs: 150 * SECOND });
   precondition(F.status === 200 && F.folderId, `create the folder: ${F.status}`);
   ctx.step("GET /github answers no for this account, and the folder's menu has no GitHub item");
-  assert.deepEqual(await openFolder(u, s, F.folderId), { available: false }, "sync is off for an account the flag does not let in");
+  assert.deepEqual(await openFolder(u, s, F.folderId), { available: false, web: githubFake(target).origin }, "sync is off for an account the flag does not let in, and GitHub's address is still the fake's");
   const { labels } = await folderMenu(u, name);
   assert.ok(labels.includes("Rename…"), `the menu is the owner's: ${JSON.stringify(labels)}`);
   assert.deepEqual(labels.filter((l) => /GitHub/.test(l)), [], `no GitHub item: ${JSON.stringify(labels)}`);
@@ -364,7 +364,7 @@ scenario("A43.3 a flow one account started is never finished by another: B, a su
     precondition(shared.status === 200, `share the folder with B: ${shared.status}`);
 
     ctx.step("A starts a flow, and stops at GitHub's sign-in: no GitHub account is signed in in A's browser");
-    assert.deepEqual(await openFolder(a.u, a.s, F.folderId), { available: true });
+    assert.deepEqual(await openFolder(a.u, a.s, F.folderId), { available: true, web: fake.origin });
     const { menu } = await folderMenu(a.u, name);
     await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
     await dialogOf(a.u, connectTitle(name)).getByRole("button", { name: "Continue on GitHub", exact: true }).click();
