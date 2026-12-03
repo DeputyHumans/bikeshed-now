@@ -16,7 +16,7 @@ vi.mock("../github", async (importOriginal) => ({
 import { goToGitHub } from "../github";
 import type { FolderMeta } from "../types";
 import { GitHubDialog } from "./GitHubDialog";
-import { pausedWords } from "../workspace/sync";
+import { itemWords, pausedWords } from "../workspace/sync";
 
 const ME = "me@example.com";
 const folder = (over: Partial<FolderMeta>): FolderMeta =>
@@ -65,11 +65,11 @@ interface Mounted {
   rerender: (folders: FolderMeta[], origin?: FolderMeta) => void;
 }
 
-function mount(start: { kind: "open" }, origin: FolderMeta = HANDBOOK, folders: FolderMeta[] = FOLDERS): Mounted {
+function mount(start: { kind: "open" }, origin: FolderMeta = HANDBOOK, folders: FolderMeta[] = FOLDERS, web?: string): Mounted {
   const onShare = vi.fn();
   const onClose = vi.fn();
   const ui = (o: FolderMeta, fs: FolderMeta[]) => (
-    <GitHubDialog folder={o} folders={fs} me={ME} builtIn={new Set(["built"])} start={start} onShare={onShare} onClose={onClose} />
+    <GitHubDialog folder={o} folders={fs} me={ME} builtIn={new Set(["built"])} start={start} web={web} onShare={onShare} onClose={onClose} />
   );
   const view = render(ui(origin, folders));
   return { onClose, rerender: (fs, o = origin) => view.rerender(ui(o, fs)) };
@@ -97,10 +97,10 @@ describe("managing a connection", () => {
     ],
   };
 
-  async function manage(status: unknown = STATUS, origin: FolderMeta = ORIGIN) {
+  async function manage(status: unknown = STATUS, origin: FolderMeta = ORIGIN, web?: string) {
     replies.status = () => json(status);
     // Policies is a root of the same connection, as its marker says while its mapping lasts.
-    const view = mount({ kind: "open" }, origin, [origin, root(POLICIES, "paused", "by-owner")]);
+    const view = mount({ kind: "open" }, origin, [origin, root(POLICIES, "paused", "by-owner")], web);
     await screen.findByText(/^acme\/handbook · .+ ⇄ Handbook$/);
     return view;
   }
@@ -248,6 +248,40 @@ describe("managing a connection", () => {
       expect(a.getAttribute("target")).toBe("_blank");
       expect(a.getAttribute("rel")).toBe("noopener noreferrer");
     }
+  });
+
+  it("lists what needs attention under its mapping, each with its path and its fact", async () => {
+    const taken = { docId: "d1", state: "held", reason: "taken-on-github", path: "docs/handbook/leave.md" };
+    const big = { docId: "d2", state: "refused", reason: "paths-too-long", path: "docs/handbook/deep" };
+    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention: [taken, big], attentionCount: 2 }, STATUS.mappings[1]] });
+    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const items = within(row).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      `docs/handbook/leave.md${itemWords("taken-on-github", "held", { root: "handbook", conn: "c1", state: "held", reason: "taken-on-github", path: taken.path }).fact}`,
+      `docs/handbook/deep${itemWords("paths-too-long", "refused", { root: "handbook", conn: "c1", state: "refused", reason: "paths-too-long", path: big.path }).fact}`,
+    ]);
+    expect(within(row).getByText(/There's already a file at docs\/handbook\/leave\.md on GitHub/)).toBeTruthy();
+    expect(within(row).queryByText(/and \d+ more/)).toBeNull();
+    // The other mapping has nothing to list.
+    const other = screen.getByText("acme/handbook · main · docs/policies ⇄ Policies").closest("li") as HTMLElement;
+    expect(within(other).queryAllByRole("listitem")).toEqual([]);
+  });
+
+  it("says how many more there are when the count passes the list: 60 documents, 50 listed", async () => {
+    const attention = Array.from({ length: 50 }, (_, i) => ({ docId: `d${i}`, state: "held", reason: "credential", path: `docs/handbook/f${i}.md` }));
+    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: 60 }, STATUS.mappings[1]] });
+    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    expect(within(row).getAllByText(/looks like it holds a password or key/)).toHaveLength(50);
+    expect(within(row).getByText("and 10 more")).toBeTruthy();
+  });
+
+  it("links with the address the server gave for GitHub's website, never a fixed one", async () => {
+    await manage(STATUS, ORIGIN, "https://ghe.example.com");
+    const links = screen.getAllByRole("link") as HTMLAnchorElement[];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://ghe.example.com/acme/handbook/tree/main/docs/handbook",
+      "https://ghe.example.com/acme/handbook/tree/main/docs/policies",
+    ]);
   });
 
   it("follows a root's live state over what the server said", async () => {

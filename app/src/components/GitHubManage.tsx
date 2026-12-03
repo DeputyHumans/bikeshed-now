@@ -19,7 +19,8 @@ import {
   type MappingLine,
 } from "../github";
 import { ApiError } from "../api";
-import { pausedWords } from "../workspace/sync";
+import type { ItemReason, ItemState } from "../types";
+import { itemWords, pausedWords } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, mappingLine, messageOf, pathWords, stateWords, type GitHubDialogProps, type Shown } from "./GitHubDialog";
@@ -48,6 +49,29 @@ function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; child
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * What needs attention on a mapping, as the server listed it: each document's
+ * repository path and the fact its reason states, then how many more there
+ * are than the list holds. The count is the mapping's own, exact; the list is
+ * its first few (SPEC §27).
+ */
+function Attention({ line }: { line: MappingLine }) {
+  const items = line.attention ?? [];
+  if (items.length === 0) return null;
+  const more = (line.attentionCount ?? items.length) - items.length;
+  return (
+    <ul className="sync-attention share-sub">
+      {items.map((a) => (
+        <li key={a.docId}>
+          <span className="sync-attention-path">{a.path ?? ""}</span>
+          {itemWords(a.reason as ItemReason, a.state as ItemState, { root: line.folderId, conn: "", state: a.state as ItemState, reason: a.reason as ItemReason, ...(a.path ? { path: a.path } : {}) }).fact}
+        </li>
+      ))}
+      {more > 0 ? <li>{`and ${more} more`}</li> : null}
+    </ul>
   );
 }
 
@@ -175,6 +199,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                       {pathWords(line.path)}
                     </a>
                   </span>
+                  <Attention line={line} />
                 </span>
                 <span className="member-actions">
                   {mine ? (

@@ -137,6 +137,9 @@
 .share-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-sub { font-size: var(--fs-caption); color: var(--color-ink-muted); }
 .share-role { margin-left: auto; }
+/* What needs attention under a mapping on the manage view (SPEC §27): a path, then why. */
+.sync-attention { margin: var(--s-1) 0 0; padding-left: var(--s-4); }
+.sync-attention-path { display: block; color: var(--color-ink); }
 
 .team-expansion {
   margin: 0 0 var(--s-2) var(--s-4);
