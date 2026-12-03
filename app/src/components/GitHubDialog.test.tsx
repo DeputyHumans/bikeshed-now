@@ -483,14 +483,23 @@ describe("managing a connection", () => {
     }
   });
 
-  it("says a 409's reason in the app's words, whatever sentence the server sent", async () => {
+  it("says a 409's reason in the app's words, naming the row that was acted on, not the folder the dialog opened on", async () => {
     await manage(
-      { ...STATUS, mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "connected" }] },
+      {
+        ...STATUS,
+        mappings: [
+          { folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "connected" },
+          { folderId: "policies", name: "Policies", path: "docs/policies", state: "paused", reason: "by-owner" },
+        ],
+      },
       root(HANDBOOK, "connected"),
     );
-    replies.pause = () => json({ error: "Something neutral.", reason: "archived" }, 409);
-    fireEvent.click(rowButton("Handbook", "Pause"));
-    expect((await screen.findByRole("alert")).textContent).toBe(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
+    replies.resume = () => json({ error: "Something neutral.", reason: "trashed" }, 409);
+    fireEvent.click(rowButton("Policies", "Resume"));
+    const text = (await screen.findByRole("alert")).textContent;
+    expect(text).toBe(pausedWords("trashed", "acme/handbook", "Policies", true, "main"));
+    expect(text).toContain("Policies is in the Trash");
+    expect(text).not.toContain("Handbook");
   });
 
   it("says what to fix, then Sync now, for every pause the system makes, and Resume only for the person's own", () => {

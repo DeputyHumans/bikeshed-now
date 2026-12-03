@@ -683,7 +683,7 @@ function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: GitHub
     };
   }, [folder.folderId, reads]);
 
-  const perform = async (what: string, run: () => Promise<unknown>, leaving = false) => {
+  const perform = async (what: string, run: () => Promise<unknown>, leaving = false, name = folder.name) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(what);
@@ -697,7 +697,7 @@ function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: GitHub
       // A pause the system made comes with its code, which the app says in its own words.
       setError(
         e instanceof ApiError && e.status === 409 && e.reason
-          ? pausedWords(e.reason, status?.repoFullName ?? "the repository", folder.name, true, status?.branch)
+          ? pausedWords(e.reason, status?.repoFullName ?? "the repository", name, true, status?.branch)
           : messageOf(e),
       );
     }
@@ -783,17 +783,17 @@ function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: GitHub
                 </span>
                 <span className="member-actions">
                   {mine ? (
-                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("resume", () => resumeMapping(line.folderId))}>
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("resume", () => resumeMapping(line.folderId), false, line.name)}>
                       Resume
                     </button>
                   ) : state === "marking" || state === "connected" ? (
-                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("pause", () => pauseMapping(line.folderId))}>
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("pause", () => pauseMapping(line.folderId), false, line.name)}>
                       Pause
                     </button>
                   ) : null}
                   {/* At Connecting too: a pass that stalled is started again by it, where Pause then Resume was the only way. */}
                   {state === "marking" || state === "connected" || (state === "paused" && !mine) ? (
-                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("sync", () => syncNow(line.folderId))}>
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("sync", () => syncNow(line.folderId), false, line.name)}>
                       Sync now
                     </button>
                   ) : null}
@@ -812,7 +812,7 @@ function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: GitHub
             title={`Stop syncing ${asking.line.name}?`}
             yes="Remove"
             busy={busy === "remove"}
-            onYes={() => void perform("remove", () => removeMapping(asking.line.folderId))}
+            onYes={() => void perform("remove", () => removeMapping(asking.line.folderId), false, asking.line.name)}
             onNo={() => setAsking(null)}
           >
             {`Nothing is deleted on either side: ${asking.line.name} keeps its documents here, and ${pathWords(asking.line.path)} keeps its files on GitHub. They stop changing each other.`}
