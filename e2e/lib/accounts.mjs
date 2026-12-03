@@ -31,8 +31,11 @@
  *
  * Passwords are HMAC-SHA256(E2E_RUN_SECRET, email): derivable again by any
  * process holding the secret, never written to disk, never in the ledger.
- * Without E2E_RUN_SECRET a per-process random secret is used, so an account
- * can only be signed in by the process that cast it.
+ * run.mjs gives every spec file of one invocation the same random secret when
+ * the caller set none, so a fixed account two files cast (castSuperadmin)
+ * signs in from both. Without E2E_RUN_SECRET at all (a process run outside
+ * run.mjs) a per-process random secret is used, so an account can only be
+ * signed in by the process that cast it.
  */
 
 import { createHmac, randomBytes } from "node:crypto";

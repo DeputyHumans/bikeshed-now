@@ -90,6 +90,7 @@
  */
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -503,6 +504,8 @@ async function cmdRun(argv) {
     void finish(1);
   });
 
+  // Never written down, and gone with the invocation.
+  const invocationSecret = randomBytes(32).toString("hex");
   try {
     inv = createInvocation(target.runDir, {
       runId: target.runId,
@@ -555,6 +558,9 @@ async function cmdRun(argv) {
         }
         if (interrupted) break;
         const env = specEnv(target, targetFile);
+        // One account secret for every spec file of this invocation, unless the caller gave one: a fixed account two files cast,
+        // the superadmin, then signs in from both, where per-process secrets made each file's cast reset the other's password (lib/accounts.mjs).
+        if (!(typeof env.E2E_RUN_SECRET === "string" && env.E2E_RUN_SECRET.length >= 16)) env.E2E_RUN_SECRET = invocationSecret;
         // Every Chrome a spec launches carries this run's identity (browsers.mjs).
         env[RUN_OWNER_ENV] = runOwnerValue();
         env.E2E_SUITE = tier;
