@@ -39,9 +39,10 @@ function storedRecord(files) {
 /**
  * A document whose v1 is `head`, over a bucket that records every write and
  * REFUSES every read of a stored file: a mint that reads what it carries over
- * fails here, which is the point.
+ * fails here, which is the point. `readable` names the stored files a mint
+ * may read on purpose, as a design's compiler reads its text files.
  */
-async function world(head, objects, body, { doc = {} } = {}) {
+async function world(head, objects, body, { doc = {}, readable = [] } = {}) {
   const { db, store } = fakeFirestore({
     "docs/d": { ownerUid: "owner", ownerEmail: actor.email, currentVersion: "v1", liveEpoch: "initial", ...doc },
     "docs/d/versions/v1": head,
@@ -57,7 +58,7 @@ async function world(head, objects, body, { doc = {} } = {}) {
     },
     download: async () => {
       reads.push(name);
-      if (name.includes("/blobs/")) throw new Error(`a mint read a stored file it carries: ${name}`);
+      if (name.includes("/blobs/") && !readable.includes(name)) throw new Error(`a mint read a stored file it carries: ${name}`);
       if (!objects.has(name)) throw Object.assign(new Error("not found"), { code: 404 });
       return [objects.get(name)];
     },
@@ -173,6 +174,84 @@ test("an older prefix head is read once and stored once; identical bytes still m
     assert.equal(objects.get("docs/d/bundles/old/index.html").toString(), page, "v1 still reads from its own prefix");
     assert.equal(store.get("docs/d/versions/v2").layout, "blobs");
   });
+});
+
+// --- What a folder or a zip keeps (SPEC §24, §25, §27) -----------------------
+
+const designed = "<!doctype html><title>Deck</title><link rel=stylesheet href=_design/design.css><img src=img/chart.png>";
+const agents = "# Instructions for agents\n\n## Rules\n- Keep the chart current.\n";
+const css = ":root{--color-primary:#123456}";
+const archiveOf = (files) => ({ files: files.map(([rel, data]) => ({ rel, data: Buffer.from(data) })), entry: "index.html", format: "html", archive: true });
+const hashOf = (v, rel) => v.hashes[v.files.indexOf(rel)];
+
+test("a folder or a zip keeps the document's AGENTS.md and its design when it brings neither, and reads neither", async () => {
+  const files = [["index.html", designed], ["img/chart.png", chart], ["AGENTS.md", agents], ["_design/design.css", css]];
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef, writes, reads }) => {
+    const next = designed.replace("<img", "<p>new words</p><img");
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", extracted: archiveOf([["index.html", next], ["img/chart.png", chart]]), actor, authorEmail: actor.email });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    const v2 = store.get("docs/d/versions/v2");
+    assert.deepEqual(v2.files, ["AGENTS.md", "_design/design.css", "img/chart.png", "index.html"]);
+    assert.equal(hashOf(v2, "AGENTS.md"), sha(agents), "the AGENTS.md is v1's own");
+    assert.equal(hashOf(v2, "_design/design.css"), sha(css), "the design is v1's own");
+    assert.deepEqual(result.changes, { changed: 1, unchanged: 3, removed: 0 }, "nothing kept is counted as removed");
+    assert.deepEqual(writes, [`docs/d/blobs/${sha(next)}`]);
+    assert.deepEqual(reads, [], "what is kept is named, not read");
+  });
+});
+
+test("a folder that brings its own AGENTS.md replaces it, and a file it leaves out is still gone", async () => {
+  const files = [["index.html", designed], ["img/chart.png", chart], ["AGENTS.md", agents], ["_design/design.css", css]];
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef }) => {
+    const theirs = "# Instructions for agents\n\n## Rules\n- Never change the chart.\n";
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", extracted: archiveOf([["index.html", designed], ["AGENTS.md", theirs]]), actor, authorEmail: actor.email });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    const v2 = store.get("docs/d/versions/v2");
+    assert.deepEqual(v2.files, ["AGENTS.md", "_design/design.css", "index.html"]);
+    assert.equal(hashOf(v2, "AGENTS.md"), sha(theirs));
+    assert.deepEqual(result.changes, { changed: 1, unchanged: 2, removed: 1 }, "the chart it left out is removed");
+  });
+});
+
+test("a folder that is the version minus what it keeps mints nothing", async () => {
+  const files = [["index.html", designed], ["img/chart.png", chart], ["AGENTS.md", agents], ["_design/design.css", css]];
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef, writes }) => {
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", extracted: archiveOf([["index.html", designed], ["img/chart.png", chart]]), actor, authorEmail: actor.email });
+    assert.equal(result.deduped, true, JSON.stringify(result));
+    assert.deepEqual(writes, []);
+    assert.equal(store.has("docs/d/versions/v2"), false);
+  });
+});
+
+test("a folder over a head from before files were stored once keeps its AGENTS.md, read from its prefix", async () => {
+  const legacy = { entry: "index.html", format: "html", storagePrefix: "docs/d/bundles/old", files: ["AGENTS.md", "index.html"], contentHash: hashBundleFiles([
+    { rel: "index.html", data: Buffer.from(page) }, { rel: "AGENTS.md", data: Buffer.from(agents) },
+  ]).contentHash };
+  const objects = new Map([["docs/d/bundles/old/index.html", Buffer.from(page)], ["docs/d/bundles/old/AGENTS.md", Buffer.from(agents)]]);
+  await world(legacy, objects, async ({ db, store, docRef }) => {
+    const next = "<p>a folder over an old head</p>";
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", extracted: archiveOf([["index.html", next]]), actor, authorEmail: actor.email });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    const v2 = store.get("docs/d/versions/v2");
+    assert.deepEqual(v2.files, ["AGENTS.md", "index.html"]);
+    assert.equal(hashOf(v2, "AGENTS.md"), sha(agents));
+  });
+});
+
+test("a design system's folder keeps its AGENTS.md too", async () => {
+  const acme = require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+  const files = [["DESIGN.md", acme], ["AGENTS.md", agents], ["index.html", "<title>Acme</title>"]];
+  const head = { ...storedRecord(files), sourceEntry: "DESIGN.md", design: { source: "DESIGN.md", name: "Acme", errors: 0 } };
+  await world(head, storedObjects(files), async ({ db, store, docRef }) => {
+    const voice = "Plain words.\n";
+    const extracted = { files: [{ rel: "DESIGN.md", data: Buffer.from(acme) }, { rel: "VOICE.md", data: Buffer.from(voice) }], entry: "DESIGN.md", format: "design", archive: true };
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Acme", extracted, actor, authorEmail: actor.email });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    const v2 = store.get("docs/d/versions/v2");
+    assert.ok(v2.files.includes("AGENTS.md"), `kept: ${v2.files.join(", ")}`);
+    assert.equal(hashOf(v2, "AGENTS.md"), sha(agents));
+    assert.ok(v2.files.includes("VOICE.md"), "what the folder brings is in it");
+  }, { readable: [`docs/d/blobs/${sha(agents)}`] });
 });
 
 // --- A withdrawal in progress ------------------------------------------------

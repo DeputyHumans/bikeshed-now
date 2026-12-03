@@ -8,6 +8,13 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **A folder or a zip no longer drops a document's AGENTS.md.** A new version uploaded as a folder or a zip, from the browser or with `bikeshed update <id> <folder>`, kept the document's design but quietly removed its instructions for agents when the folder had none, so an agent following its own copy of the page lost the rules everyone else had written. It now keeps the AGENTS.md as it keeps the design, for documents, templates and design systems alike; a folder that brings its own still replaces it. No update removes an AGENTS.md any more: send a new one to change it.
+- **The new-version dialog no longer says the design goes.** Choosing a folder listed the document's `_design/` files among the files the next version would no longer have, though the server keeps them. It leaves them out now, and the AGENTS.md with them.
+
 ## 0.49.0 — 2026-12-01
 
 ### Added

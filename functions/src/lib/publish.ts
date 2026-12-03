@@ -93,7 +93,7 @@ import { credentialRefusal } from "./credentials";
 import { describePage } from "./describe";
 import { copyFilesInto, type ForkBucket } from "./fork";
 import type { DesignBinding } from "./design/apply";
-import { isStoredLayout, type VersionFile } from "./storage";
+import { isStoredLayout, versionObjectKey, type VersionFile } from "./storage";
 import { AGENTS_FILE, instructionsOf, templateAgentsWarnings } from "./instructions";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 
@@ -205,7 +205,8 @@ export function versionNote(raw: unknown): string | undefined | { error: string 
  * from the sent file alone, so the first revision of a bundle dropped every
  * image and stylesheet beside its entry. They follow the commit's rule now:
  *
- *   - A `.zip` is the whole new bundle. A file it leaves out is gone.
+ *   - A `.zip` is the whole new bundle. A file it leaves out is gone, but
+ *     for the design and the AGENTS.md `reviseDocument` keeps (§24).
  *   - One file replaces the ENTRY, at the base version's own path, and every
  *     other file is carried forward. The base's path rather than `index.*`,
  *     so a nested entry's relative references still resolve and the old entry
@@ -366,12 +367,8 @@ export async function reviseDocument(args: {
     ...(typeof v.description === "string" ? { description: v.description } : {}),
     // Carried: named, for a stored version, and read once for a version from
     // before files were stored once (SPEC §4). An archive replaces everything
-    // but the document's design, which only a restyle changes (§25), so of the
-    // base it needs only that; a version from before files were stored once
-    // has none, and is not read for it.
-    files: extracted?.archive
-      ? isStoredLayout(v) ? (await baseFilesOf(docId, baseVersion, v)).filter((f) => f.rel.startsWith(`${DESIGN_DIR}/`)) : []
-      : await baseFilesOf(docId, baseVersion, v),
+    // but what it keeps (`keptByArchive`), so of the base it needs only that.
+    files: extracted?.archive ? await keptByArchive(docId, baseVersion, v) : await baseFilesOf(docId, baseVersion, v),
   };
 
   let compiled: CompiledBundle | { error: string };
@@ -399,13 +396,14 @@ export async function reviseDocument(args: {
     const sent = extracted as ExtractedBundle;
     // A design's page is written from its sources, so any change compiles the
     // whole again: a bundle replaces them, and a page sent alone is its DESIGN.md.
+    // Its AGENTS.md is kept as a document's is; its _design/ is compiled.
     compiled = sent.archive
-      ? await reviseDesign(docId, { ...base, files: [] }, sent.files, args.title)
+      ? await reviseDesign(docId, { ...base, files: leftOutOf(base.files, sent.files).filter((f) => f.rel === AGENTS_FILE) }, sent.files, args.title)
       : await reviseDesign(docId, base, [{ rel: "DESIGN.md", data: sent.files.find((f) => f.rel === sent.entry)?.data ?? Buffer.alloc(0) }], args.title);
   } else {
     const sent = extracted as ExtractedBundle;
-    // The design an archive leaves out is kept; one it brings is its own.
-    const kept = sent.archive && !sent.files.some((f) => f.rel.startsWith(`${DESIGN_DIR}/`)) ? base.files : [];
+    // The design and the AGENTS.md an archive leaves out are kept; what it brings is its own.
+    const kept = sent.archive ? leftOutOf(base.files, sent.files) : [];
     compiled = compileRevision(base, sent, args.title, MAX_VERSION_BYTES, kept.some((f) => f.rel === DESIGN_STYLESHEET));
     if (!("error" in compiled) && kept.length > 0) compiled = { ...compiled, files: [...compiled.files, ...kept] };
     if (!("error" in compiled)) compiled = withExtra(compiled, args.extra ?? []);
@@ -434,6 +432,35 @@ async function agentsWarnings(docRef: admin.firestore.DocumentReference, files: 
   const sent = files.find((f) => f.rel === AGENTS_FILE);
   if (!sent || !inHand(sent)) return [];
   return templateAgentsWarnings(files, (await docRef.get()).data() ?? {});
+}
+
+/**
+ * What a folder or a zip keeps of the version it replaces: the document's
+ * design, which only a restyle changes (§25), and its AGENTS.md, which no
+ * update removes (§27). Named, for a stored version. A version from before
+ * files were stored once has no design, and is read for its AGENTS.md alone.
+ */
+async function keptByArchive(docId: DocId, versionId: string, v: admin.firestore.DocumentData): Promise<NextFile[]> {
+  if (isStoredLayout(v)) {
+    return (await baseFilesOf(docId, versionId, v)).filter((f) => f.rel === AGENTS_FILE || f.rel.startsWith(`${DESIGN_DIR}/`));
+  }
+  if (Array.isArray(v.files) && !v.files.includes(AGENTS_FILE)) return [];
+  const key = versionObjectKey(docId, versionId, v, AGENTS_FILE);
+  if (!key) return [];
+  try {
+    const [data] = await admin.storage().bucket(bucketName()).file(key).download();
+    return [{ rel: AGENTS_FILE, data }];
+  } catch (e) {
+    if ((e as { code?: unknown })?.code === 404) return [];
+    throw e;
+  }
+}
+
+/** Of what an archive keeps, what it does not bring itself: a design it brings, or an AGENTS.md, is its own. */
+function leftOutOf(kept: readonly NextFile[], sent: ReadonlyArray<{ rel: string }>): NextFile[] {
+  const bringsDesign = sent.some((f) => f.rel.startsWith(`${DESIGN_DIR}/`));
+  const bringsAgents = sent.some((f) => f.rel === AGENTS_FILE);
+  return kept.filter((f) => (f.rel === AGENTS_FILE ? !bringsAgents : f.rel.startsWith(`${DESIGN_DIR}/`) && !bringsDesign));
 }
 
 /** A design's next version: its files with these laid over them, compiled as a whole (§25). */
