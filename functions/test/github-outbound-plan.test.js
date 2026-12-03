@@ -830,7 +830,7 @@ function checkGroups(input) {
   const groups = commitGroups(plan);
   const ids = groups.flat();
   assert.deepEqual([...ids].sort(), [...new Set([...Object.keys(plan.items), ...plan.writes.flatMap((w) => w.owners)])].sort(), "every item in one group");
-  const standing = (p) => Object.fromEntries(Object.entries(p.items).map(([id, it]) => [id, [it.state, it.reason]]));
+  const standing = (p) => Object.fromEntries(Object.entries(p.items).map(([id, it]) => [id, [it.state, it.reason, it.detail]]));
   for (const group of groups) {
     const only = new Set(group);
     const next = planOutbound(applied(input, plan, only));
@@ -1151,5 +1151,50 @@ test("settling cut short refuses every item still in a clash, writes nothing tha
       }
     }
     commitGroups(plan);
+  }
+});
+
+// ── Time: a dense clash set settles in time a pass has ──────────────────
+
+test("a dense clash set of 400 items settles in well under 10 s, so a pass is never retried for ever", () => {
+  const sha = (k) => String(k).padStart(40, "0");
+  const id = (i) => "d" + String(i).padStart(5, "0");
+  const n = 400;
+  const shapes = {
+    // every item records a/<i> and wants the file a: each wants a place all the others leave
+    fileOverDirectory() {
+      const items = [];
+      const records = {};
+      const github = {};
+      for (let i = 0; i < n; i++) {
+        records[id(i)] = rec({ [`a/${i}`]: sha(i) });
+        github[`a/${i}`] = sha(i);
+        items.push(live(id(i), "a", { a: sha(1e6 + i) }));
+      }
+      return { items, records, github };
+    },
+    // every item leaves x/<i> and wants one of five shared names, and every third the file x as well
+    denseMix() {
+      const items = [];
+      const records = {};
+      const github = {};
+      for (let i = 0; i < n; i++) {
+        records[id(i)] = rec({ [`x/${i}`]: sha(i) });
+        github[`x/${i}`] = sha(i);
+        const wants = { [`n${i % 5}`]: sha(i) };
+        if (i % 3 === 0) wants.x = sha(i);
+        items.push(live(id(i), "", wants));
+      }
+      return { items, records, github };
+    },
+  };
+  for (const [name, make] of Object.entries(shapes)) {
+    const input = make();
+    const started = process.hrtime.bigint();
+    const plan = planOutbound(input);
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    assert.ok(ms < 10000, `${name}: ${Math.round(ms)} ms`);
+    assert.equal(plan.unsettled, false, `${name} settles`);
+    assert.equal(commitGroups(plan).length, 1, `${name} is one clash set`);
   }
 });

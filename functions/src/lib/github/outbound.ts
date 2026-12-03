@@ -164,6 +164,8 @@ interface Hold {
   docId: string;
   path: string;
   key: string;
+  /** How firmly the item's own record names the path: exactly 2, in another case 1, not at all 0. */
+  rank: number;
   /** `firm`: a record that stays; `claim`: where an item goes; `given`: a record an item would give up if it goes. */
   tag: "firm" | "claim" | "given";
 }
@@ -185,7 +187,98 @@ const mapOf = (paths: Record<string, string> | undefined): Paths => new Map(Obje
 
 const objectOf = (paths: Paths): Record<string, string> => Object.fromEntries([...paths].sort(([a], [b]) => byString(a, b)));
 
-const minOf = (ids: Iterable<string>): string | undefined => [...ids].sort(byString)[0];
+/** The lowest id, in one pass. */
+function minOf(ids: Iterable<string>): string | undefined {
+  let lowest: string | undefined;
+  for (const id of ids) if (lowest === undefined || id < lowest) lowest = id;
+  return lowest;
+}
+
+/**
+ * Where each node can get to along one edge or more. The graph is cut once
+ * into its strongly connected parts (Tarjan's algorithm, without recursion,
+ * so a long chain cannot overflow the stack), and each part's reach is
+ * worked out once, when first asked for, and shared by every node in it: a
+ * dense set of items that all reach each other costs one set, not one walk
+ * per item, let alone one per pair.
+ */
+function reachability(edges: Map<string, Set<string>>): (node: string) => ReadonlySet<string> {
+  const nodes = new Set<string>(edges.keys());
+  for (const targets of edges.values()) for (const t of targets) nodes.add(t);
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const partOf = new Map<string, number>();
+  const parts: string[][] = [];
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  for (const root of nodes) {
+    if (index.has(root)) continue;
+    const work: [string, Iterator<string>][] = [];
+    const open = (v: string) => {
+      index.set(v, index.size);
+      low.set(v, index.get(v)!);
+      stack.push(v);
+      onStack.add(v);
+      work.push([v, (edges.get(v) ?? new Set<string>()).values()]);
+    };
+    open(root);
+    while (work.length > 0) {
+      const [v, next] = work[work.length - 1];
+      const step = next.next();
+      if (!step.done) {
+        const w = step.value;
+        if (!index.has(w)) open(w);
+        else if (onStack.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+        continue;
+      }
+      work.pop();
+      if (work.length > 0) {
+        const u = work[work.length - 1][0];
+        low.set(u, Math.min(low.get(u)!, low.get(v)!));
+      }
+      if (low.get(v) === index.get(v)) {
+        const members: string[] = [];
+        for (let w = ""; w !== v; ) {
+          w = stack.pop()!;
+          onStack.delete(w);
+          partOf.set(w, parts.length);
+          members.push(w);
+        }
+        parts.push(members);
+      }
+    }
+  }
+  const after = parts.map(() => new Set<number>());
+  for (const [v, targets] of edges) for (const t of targets) if (partOf.get(t) !== partOf.get(v)) after[partOf.get(v)!].add(partOf.get(t)!);
+  const reach = new Map<number, Set<string>>();
+  const none: ReadonlySet<string> = new Set<string>();
+  return (node: string) => {
+    const start = partOf.get(node);
+    if (start === undefined) return none;
+    const todo = [start];
+    while (todo.length > 0) {
+      const part = todo[todo.length - 1];
+      if (reach.has(part)) {
+        todo.pop();
+        continue;
+      }
+      const missing = [...after[part]].filter((t) => !reach.has(t));
+      if (missing.length > 0) {
+        todo.push(...missing);
+        continue;
+      }
+      // A part of more than one node reaches itself; past it, every part it leads to and all they reach.
+      const set = new Set<string>(parts[part].length > 1 ? parts[part] : []);
+      for (const t of after[part]) {
+        for (const m of parts[t]) set.add(m);
+        for (const m of reach.get(t)!) set.add(m);
+      }
+      reach.set(part, set);
+      todo.pop();
+    }
+    return reach.get(start)!;
+  };
+}
 
 function push<V>(map: Map<string, V[]>, key: string, value: V) {
   const list = map.get(key);
@@ -213,6 +306,17 @@ class ClashIndex<T extends { key: string }> {
   /** Entries of the same key, entries inside it, and entries where it needs a directory. */
   against(key: string): T[] {
     return [...(this.at.get(key) ?? []), ...(this.under.get(key) ?? []), ...parentsOf(key).flatMap((d) => this.at.get(d) ?? [])];
+  }
+  /**
+   * Joins every two entries that clash, in time linear in the entries: all
+   * of one key clash with each other, and each entry inside a key clashes
+   * with every entry at it, so one of those stands for the rest.
+   */
+  joinClashing(join: (a: T, b: T) => void) {
+    for (const [key, here] of this.at) {
+      for (let i = 1; i < here.length; i++) join(here[0], here[i]);
+      for (const inside of this.under.get(key) ?? []) join(here[0], inside);
+    }
   }
 }
 
@@ -362,24 +466,21 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     for (const p of new Set([...e.recorded.keys(), ...layout])) touched.add({ key: keyOf(p), docId });
   }
   const leader = new Map<string, string>();
+  /** The lowest id of an item's set, every step on the way pointed straight at it. */
   const lead = (d: string): string => {
-    const up = leader.get(d) ?? d;
-    if (up === d) return d;
-    const top = lead(up);
-    leader.set(d, top);
+    let top = d;
+    while ((leader.get(top) ?? top) !== top) top = leader.get(top)!;
+    for (let at = d; at !== top; ) {
+      const up = leader.get(at)!;
+      leader.set(at, top);
+      at = up;
+    }
     return top;
   };
-  for (const docId of order) {
-    const e = get(docId);
-    if (!e.item) continue;
-    const layout = e.item.state === "live" ? e.item.layout!.paths.map((f) => f.repoPath) : [];
-    for (const p of new Set([...e.recorded.keys(), ...layout])) {
-      for (const other of touched.against(keyOf(p))) {
-        const [a, b] = [lead(docId), lead(other.docId)].sort(byString);
-        if (a !== b) leader.set(b, a);
-      }
-    }
-  }
+  touched.joinClashing((x, y) => {
+    const [a, b] = [lead(x.docId), lead(y.docId)].sort(byString);
+    if (a !== b) leader.set(b, a);
+  });
   const links: [string, string][] = order.filter((d) => get(d).item && lead(d) !== d).map((d) => [lead(d), d]);
 
   return { writes: [...planned.values()].sort((a, b) => byString(a.repoPath, b.repoPath)), items, attention, orphans, links, unsettled };
@@ -430,10 +531,14 @@ function settle(
   const claimer = (d: string) => get(d).item !== undefined && !refused.has(d) && !lost.has(d);
   const contender = (d: string) => claimer(d) && !held.has(d);
   const firm = (d: string) => !claimer(d) || held.has(d);
-  /** How firmly an item's record names a path: exactly 2, in another case 1, not at all 0. */
-  const rank = (h: Hold) => (get(h.docId).recorded.has(h.path) ? 2 : get(h.docId).recordedKeys.has(h.key) ? 1 : 0);
+  /** One path of an item, with how firmly its own record names it: exactly 2, in another case 1, not at all 0. */
+  const hold = (docId: string, path: string, tag: Hold["tag"]): Hold => {
+    const e = get(docId);
+    const key = keyOf(path);
+    return { docId, path, key, tag, rank: e.recorded.has(path) ? 2 : e.recordedKeys.has(key) ? 1 : 0 };
+  };
   /** Two different paths each record names exactly: a clash the repository already has. */
-  const already = (a: Hold, b: Hold) => a.path !== b.path && rank(a) === 2 && rank(b) === 2;
+  const already = (a: Hold, b: Hold) => a.path !== b.path && a.rank === 2 && b.rank === 2;
 
   /**
    * What each item holds, given who is refused so far: where it goes, its
@@ -444,9 +549,9 @@ function settle(
     const index = new ClashIndex<Hold>();
     for (const docId of order) {
       const e = get(docId);
-      if (firm(docId)) for (const p of e.recorded.keys()) index.add({ docId, path: p, key: keyOf(p), tag: "firm" });
-      if (claimer(docId)) for (const p of e.target.keys()) index.add({ docId, path: p, key: keyOf(p), tag: "claim" });
-      if (given && contender(docId)) for (const p of e.recorded.keys()) if (!e.target.has(p)) index.add({ docId, path: p, key: keyOf(p), tag: "given" });
+      if (firm(docId)) for (const p of e.recorded.keys()) index.add(hold(docId, p, "firm"));
+      if (claimer(docId)) for (const p of e.target.keys()) index.add(hold(docId, p, "claim"));
+      if (given && contender(docId)) for (const p of e.recorded.keys()) if (!e.target.has(p)) index.add(hold(docId, p, "given"));
     }
     return index;
   };
@@ -455,7 +560,7 @@ function settle(
   const answering = (loser: string, final: ClashIndex<Hold>) => {
     const by = new Set<string>();
     for (const p of get(loser).target.keys()) {
-      const mine: Hold = { docId: loser, path: p, key: keyOf(p), tag: "claim" };
+      const mine = hold(loser, p, "claim");
       for (const other of final.against(mine.key)) if (other.docId !== loser && !already(mine, other)) by.add(other.docId);
     }
     return by;
@@ -470,7 +575,7 @@ function settle(
         if (!claimer(docId)) continue;
         const against = new Set<string>();
         for (const p of get(docId).target.keys()) {
-          const mine: Hold = { docId, path: p, key: keyOf(p), tag: "claim" };
+          const mine = hold(docId, p, "claim");
           for (const other of index.against(mine.key)) if (other.docId !== docId && !already(mine, other)) against.add(other.docId);
         }
         if (against.size > 0) found.set(docId, minOf(against)!);
@@ -498,10 +603,10 @@ function settle(
     for (const docId of order) {
       if (!claimer(docId)) continue;
       for (const p of get(docId).target.keys()) {
-        const mine: Hold = { docId, path: p, key: keyOf(p), tag: "claim" };
+        const mine = hold(docId, p, "claim");
         for (const other of index.against(mine.key)) {
           if (other.docId === docId || already(mine, other)) continue;
-          const [theirs, ours] = [rank(other), rank(mine)];
+          const [theirs, ours] = [other.rank, mine.rank];
           if (other.tag === "firm") note(firmBy, docId, other.docId);
           else if (other.tag === "given") note(risk, docId, other.docId);
           else if (theirs > ours || (theirs === ours && theirs > 0 && other.docId < docId)) note(recordBy, docId, other.docId);
@@ -527,31 +632,21 @@ function settle(
     if (refuse(named(recordBy, (_, ids) => minOf(ids)))) continue;
     // Beating an item to somewhere while wanting the place it is leaving, or a place that can only free up once
     // it has left: the one that leaves keeps both.
-    const leaving = (d: string) => {
-      const seen = new Set<string>();
-      const todo = [...(risk.get(d) ?? [])];
-      while (todo.length > 0) {
-        const c = todo.pop()!;
-        if (seen.has(c)) continue;
-        seen.add(c);
-        todo.push(...(risk.get(c) ?? []));
-      }
-      return seen;
-    };
-    if (refuse(named(idBeats, (d, ids) => minOf([...ids].filter((c) => leaving(d).has(c)))))) continue;
+    // Each round works the chains out once, never per candidate: a dense clash set would otherwise cost n⁴.
+    const leaving = reachability(risk);
+    if (refuse(named(idBeats, (d, ids) => {
+      const ahead = leaving(d);
+      return minOf([...ids].filter((c) => ahead.has(c)));
+    }))) continue;
     // Items sure to write: beaten by nobody, and every record that could stay in their way is an item sure to write too.
+    // Whatever can reach, along records given up, an item that is not sure to write, is not sure either.
     const sure = new Set(order.filter((d) => contender(d) && !idBy.has(d)));
-    for (let shrunk = true; shrunk; ) {
-      shrunk = false;
-      for (const d of [...sure]) {
-        if ([...(risk.get(d) ?? [])].some((c) => !sure.has(c))) {
-          sure.delete(d);
-          shrunk = true;
-        }
-      }
-    }
-    const safe = (w: string) => claimer(w) && !idBy.has(w) && [...(risk.get(w) ?? [])].every((c) => sure.has(c));
-    if (refuse(named(idBy, (_, ids) => minOf([...ids].filter(safe))))) continue;
+    const towards = new Map<string, string[]>();
+    for (const [d, cs] of risk) for (const c of cs) push(towards, c, d);
+    const unsure = [...towards.keys()].filter((c) => !sure.has(c));
+    while (unsure.length > 0) for (const d of towards.get(unsure.pop()!) ?? []) if (sure.delete(d)) unsure.push(d);
+    const safe = new Set(order.filter((w) => claimer(w) && !idBy.has(w) && [...(risk.get(w) ?? [])].every((c) => sure.has(c))));
+    if (refuse(named(idBy, (_, ids) => minOf([...ids].filter((w) => safe.has(w)))))) continue;
     // Nothing sure is left: the lowest id that beats another keeps its clashes, and the check below answers for it.
     const first = order.find((d) => claimer(d) && !idBy.has(d) && idBeats.has(d));
     if (first !== undefined) {
