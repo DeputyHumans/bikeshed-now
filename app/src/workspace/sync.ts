@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Every word GitHub sync says about an item, in one place: chips, reasons, pauses and audiences (SPEC §27).
 
-import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, SyncMarker } from "../types";
+import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, SyncMarker, SyncState } from "../types";
 import type { GitHubRepo } from "../github";
 import type { IconName } from "../components/Icon";
 
@@ -264,4 +264,24 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], 
     });
   }
   return chips;
+}
+
+export const pathWords = (path: string) => (path === "" ? "the whole repository" : path);
+
+/** One mapping as a line: the repository, its branch and path, and the folder it syncs with. */
+export const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
+
+/** A mapping's state as a row shows it: the marker's, or `disconnected` once its root's marker no longer names the connection. */
+export type Shown = SyncState | "disconnected";
+
+const STATE_WORDS: Record<Shown, string> = {
+  marking: "Connecting",
+  connected: "Connected",
+  paused: "Paused",
+  removing: "Disconnecting",
+  disconnected: "Disconnected. It no longer syncs with GitHub.",
+};
+
+export function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
+  return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
 }

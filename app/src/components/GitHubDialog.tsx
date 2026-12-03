@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Connect to GitHub…: a folder's owner pairs folders with paths on a branch, sees who reads what on each side, and manages the connection once made (SPEC §27).
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   branchRules,
@@ -17,13 +17,14 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import { readership } from "../templates";
-import type { FolderMeta, SyncMarker, SyncState } from "../types";
+import type { FolderMeta, SyncMarker } from "../types";
 import { liveReach } from "../visibility";
-import { onGitHub, pauseWhy, pausedWords } from "../workspace/sync";
+import { mappingLine, onGitHub, pathWords, pauseWhy, stateWords } from "../workspace/sync";
 import { SPACE, kindOf } from "../workspace/spaces";
 import { locationOf } from "../workspace/tree";
 import { Icon } from "./Icon";
 import { ManageConnection } from "./GitHubManage";
+import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
 import { Modal } from "./Modal";
 
 /**
@@ -89,9 +90,7 @@ const RETURN_FAILED = "GitHub didn't connect this folder: the sign-in was cancel
 const INCOMPLETE =
   "Only the first 1,000 repositories in each account or organisation are listed. If yours isn't here, ask an organisation owner to give Bikeshed's GitHub App access to fewer repositories, or to yours alone.";
 
-export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-export const pathWords = (path: string) => (path === "" ? "the whole repository" : path);
 /** A path as the server keeps it: no spaces around it, no leading or trailing slash. */
 const normalPath = (path: string) => path.trim().replace(/^\/+|\/+$/g, "");
 
@@ -101,47 +100,9 @@ function listed(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** One mapping as a line: the repository, its branch and path, and the folder it syncs with. */
-export const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
-
-/** A mapping's state as a row shows it: the marker's, or `disconnected` once its root's marker no longer names the connection. */
-export type Shown = SyncState | "disconnected";
-
-const STATE_WORDS: Record<Shown, string> = {
-  marking: "Connecting",
-  connected: "Connected",
-  paused: "Paused",
-  removing: "Disconnecting",
-  disconnected: "Disconnected. It no longer syncs with GitHub.",
-};
-
-export function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
-  return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
-}
-
-/** A root's live state, from its marker, where the person's list holds it. */
-export function liveState(folder: FolderMeta | undefined): { state: SyncState; reason?: string } | null {
-  const marker = syncRootOf(folder);
-  return marker?.state ? { state: marker.state, ...(marker.reason ? { reason: marker.reason } : {}) } : null;
-}
-
 /** The names a refusal lists beside its sentence, when the server lists any. */
 const namesOf = (e: unknown): string[] => (e instanceof ApiError && e.names ? e.names : []);
 
-export function ErrorBanner({ children, names = [] }: { children: ReactNode; names?: string[] }) {
-  return (
-    <div className="banner banner-error" role="alert">
-      {names.length > 0 ? <p>{children}</p> : children}
-      {names.length > 0 ? (
-        <ul>
-          {names.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
 
 export function GitHubDialog(props: GitHubDialogProps) {
   // Decided once: a root that a flow connects meanwhile stays in the flow.

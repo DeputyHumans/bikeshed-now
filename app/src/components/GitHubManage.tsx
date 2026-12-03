@@ -19,11 +19,19 @@ import {
   type MappingLine,
 } from "../github";
 import { ApiError } from "../api";
-import type { ItemReason, ItemState } from "../types";
-import { itemWords, pausedWords } from "../workspace/sync";
+import type { FolderMeta, ItemReason, ItemState } from "../types";
+import { itemWords, mappingLine, pathWords, pausedWords, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
-import { ErrorBanner, liveState, mappingLine, messageOf, pathWords, stateWords, type GitHubDialogProps, type Shown } from "./GitHubDialog";
+import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
+
+/** What the manage view needs of the dialog's props. */
+export interface ManageProps {
+  folder: FolderMeta;
+  folders: readonly FolderMeta[];
+  web?: string;
+  onClose: () => void;
+}
 
 // --- Managing --------------------------------------------------------------------
 
@@ -75,7 +83,7 @@ function Attention({ line }: { line: MappingLine }) {
   );
 }
 
-export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: GitHubDialogProps) {
+export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: ManageProps) {
   // The connection this dialog manages, as the root it opened on names it.
   const [conn] = useState(() => syncRootOf(folder)?.conn ?? null);
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
