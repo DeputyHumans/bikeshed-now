@@ -309,9 +309,9 @@ Make a folder `talk/` holding `index.html` with `<link rel="stylesheet" href="st
 
 Large media are not proven here. A film over 25 MB goes up through a Storage session, and its link, its download and the bucket's lifecycle rule are Storage's and IAM's; the emulator is not evidence for any of them ([ADR 0038](../architecture/adr/0038-large-media-go-straight-to-storage.md)). Unit tests stand in for Storage (`functions/test/large-media.test.js`, `cli/test/media.test.mjs`), and the checks after a deploy are in `docs/operations/overview.md`, "Upgrading".
 
-### 22 · GitHub sync answers per caller, and a folder connects against a fake GitHub
+### 22 · GitHub sync answers per caller, and a folder connects to a fake GitHub and is sent there
 
-Nothing here may reach the real GitHub, so this has two parts. The first needs only the emulators and checks who is told sync is on. The second connects a folder end to end, against the fake GitHub the e2e harness runs (SPEC §27).
+Nothing here may reach the real GitHub, so this has three parts. The first needs only the emulators and checks who is told sync is on. The second connects a folder end to end, and the third sends one, both against the fake GitHub the e2e harness runs (SPEC §27).
 
 **Who is told it is on.** Put `BIKESHED_GITHUB_SYNC=superadmins` and `BIKESHED_SUPERADMINS=you@example.com` in `functions/.env.local`, with the App's three values in the example shapes `functions/.env.example` gives (`BIKESHED_GITHUB_APP_ID=123456`, `BIKESHED_GITHUB_CLIENT_ID=Iv1.example`, `BIKESHED_GITHUB_APP_SLUG=example-app`). Sync also needs the App's three secrets to hold a value, and the emulator reads secrets from `functions/.secret.local`: write `GITHUB_APP_PRIVATE_KEY=x`, `GITHUB_WEBHOOK_SECRET=x` and `GITHUB_CLIENT_SECRET=x` there, one to a line. Nothing in this part calls GitHub, so any text will do. Git ignores that file, as it does `functions/.env.local`, but keep it to throwaway values all the same: nothing here needs a real one. Restart the emulators, then ask the endpoint as two accounts, each with its own personal access token:
 
@@ -342,7 +342,26 @@ npm run test:e2e -- run --attach <runId> --suite functional --spec e2e/specs/fun
 
 The stack's own address answers the operator's checks too (operations/overview.md, "Keeping folders in step with GitHub"): `/github/callback` sends a browser with no flow home with a `302`, and an unsigned delivery to `/github/webhook` is a `401`, which the function logs as `[github] webhook ? refused: bad signature`.
 
-What the fake cannot show: GitHub's own pages and their wording, the App's registered addresses, a real delivery and its retries, and that Hosting forwards only `__session` to a function, which is why no cookie carries the flow. Each is checked on a real deployment after the release, in the operator's runbook.
+**Sending, against the same fake.** The fake takes commits too, as GitHub's Git Data API does: blobs named as git names them, trees on a `base_tree` with text inline, commits that record whether an author or a committer was sent, a branch that only moves forward and refuses while a case says so, and the branch's recent commits. It keeps every commit with its tree and its files' bytes, so a case reads back exactly what each commit changed. The fake holds nothing until a case gives it a scenario, so the walk is the spec `a44-github-outbound`, on a stack built the same way, beside `a43` in one invocation, as this stage ran them at its head:
+
+```bash
+npm run test:e2e -- stack up --tree HEAD --github-fake
+npm run test:e2e -- run --attach <runId> --suite functional --spec a44 --spec a43
+```
+
+Its one case, **A44.1**, drives one folder as the stack's superadmin through the real pages, and waits before each read until the connection holds still: no pass holding it or asked to loop, no write-ahead record, and the branch and every document unchanged for 8 seconds.
+
+1. The folder holds a Markdown document, an HTML page with an image, an empty subfolder, and a document whose `AGENTS.md` holds a token-shaped string made at run time, planted through the Admin SDK as a version stored before publishing checked for one would hold it. It is connected to `handbook` on `main` through the fake's round trip.
+2. Connected, the branch has exactly one new commit, sent with no author and no committer, changing exactly the Markdown file and the page's two files, with their bytes, under names seeded from the titles. The token never reached GitHub, and its document reads refused, `credential`.
+3. The Markdown document's title and address change in the Rename dialog, and Sync now runs a pass: nothing on GitHub moves.
+4. A new version of it is one commit, changing that file alone.
+5. Moved into the subfolder from its menu, it is one commit that moves the file.
+6. GitHub changes the page through the fake's control port, as a person's push would, and Bikeshed publishes a new version of it: the document is held, `changed-on-github`, no commit is made, and GitHub's file keeps the pushed bytes.
+7. The branch refuses updates and a new version goes up: the connection pauses `protected`, the head stays, and the folder's **GitHub…** dialog says so. The branch takes updates again, Sync now, and the pause clears and the commit lands.
+
+Every request the functions made said `User-Agent: bikeshed`, and none tried to reach the real GitHub. Three negative controls plant the bugs those oracles exist for, each on a `--github-fake` stack (`e2e/patches/controls-a44-*`): a plan that ignores what GitHub holds at a recorded path fails step 6, a layout that names a document by its address fails step 3, and an `AGENTS.md` never read for a credential fails step 2.
+
+What the fake cannot show: GitHub's own pages and their wording, the App's registered addresses, a real delivery and its retries, and that Hosting forwards only `__session` to a function, which is why no cookie carries the flow. Nor can it show what only GitHub decides about a commit: the Verified badge, the routes by repository id, a branch protection's own answer, the time a large write takes, its rate limits and how long a large first export runs. Each is checked on a real deployment after the release, in the operator's runbook ("Keeping folders in step with GitHub", step 9).
 
 ## Automated: `npm run test:e2e`
 
@@ -382,6 +401,7 @@ Specs are under `e2e/specs/`; the `A` cases are `functional/`, the `C` cases `co
 | 21 | a27-purge | A27.1–A27.5 | the emailed code deleting a trashed document forever: a tombstone with only `purgedAt`, no version, no log entry written after, no object under `docs/{id}/`, its link the absent id's 404, its id never given again; a CLI and an MCP token refused; five wrong codes burning the code; a folder's early purge leaving another owner's document in their Trash, restored at their root; email off refusing with its reason and sending nothing; the Trash page's day, dialog and code | the daily job, which the Functions emulator loads and never runs (purge.test.js calls it as a library); the deploy's Cloud Scheduler role, which only a real deploy can show |
 | 22 | a28-phone-layout | A28.0–A28.19 | fourteen sizes, every surface: no sideways scroll, overlap, clipped control, squeezed icon, cut word or target under 44 px, and no text field under 16 px on touch; two rows of bars, gone on the way down and back on the way up; a comment started signed out on its passage after signing in; a deck and the folder drawer out of the way | what WebKit alone decides: momentum, the keyboard, selection handles |
 | 23 | a43-github-connect (`--github-fake` stack) | A43.1–A43.3 | connecting through the real dialog and the fake GitHub's sign-in, the way back's code kept out of the folder page's request, a public repository refused for a folder that isn't public, the markers the reconciler writes and Disconnect clears; one kick per signed push, none for a redelivery, a tampered body or another branch; GitHub asked once, with no `redirect_uri` and one repository's token; no Connect to GitHub… for an account sync is off for; a flow another account cannot finish | GitHub's own pages and the App's settings, a real delivery, and Hosting's cookie handling, on a real deployment after the release |
+| 24 | a44-github-outbound (`--github-fake` stack) | A44.1 | one commit with no author or committer for a connected folder, its files' bytes under names seeded from titles; nothing of a document whose `AGENTS.md` holds a credential, refused `credential`; nothing moved by a new title and address; one commit each for a version and a move; a page GitHub changed held `changed-on-github` and its file left as GitHub has it; a refused push pausing `protected` with the head unmoved, and Sync now landing it once the branch takes updates | the Verified badge, the routes by repository id, a real protection's answer, large writes, rate limits and a large first export's time, on a real deployment after the release |
 
 **What stays by hand, and why.**
 

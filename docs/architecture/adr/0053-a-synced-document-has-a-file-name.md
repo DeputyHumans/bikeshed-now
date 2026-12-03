@@ -1,6 +1,6 @@
 # 0053 — A synced document has a file name, and nothing else renames it
 
-**Status** Accepted · **Spec** §4, §27 · **Amends** [0048](0048-a-documents-address-can-change-its-id-cannot.md)'s account of what an address affects
+**Status** Accepted · Amended 2026-12-02, before release (the machinery exists from stage 3b; how a name is seeded, as built) · **Spec** §4, §27 · **Amends** [0048](0048-a-documents-address-can-change-its-id-cannot.md)'s account of what an address affects
 
 ## Context
 
@@ -26,7 +26,7 @@ A document inside a synced tree has one **file name**, the same in Bikeshed and 
 
 The rest of ADR 0048 stands: the docId is the key, an address resolves through the registry, and a change of address redirects nothing. What this adds to its account of what an address affects is a limit: an address change touches links, the registry and what is copied or sent out, and never a file name, a path in a repository or a commit. A rename of the file does not touch the address either.
 
-Today this is the contract and none of its machinery: no record holds a file name yet. Of what file names will rest on, only the marker that says an item is inside a synced tree exists (SPEC §27).
+*Amended 2026-12-02, before release:* the machinery exists from stage 3b, when sending to GitHub was built (SPEC §27 "Sending"). `docs/{docId}.fileName` is written by the first pass that finds the document live in a connected tree, whether or not anything of it can then be sent, in a transaction on its folder that reads the folder's subfolders and the other documents' names, and never moves `updatedAt`. Rule 3 is seeded as follows. What nobody can see goes first: a code point that draws nothing, an enclosing mark, and a combining mark with no letter or number to sit on. Then the title is lower-cased, letters, numbers and the marks on them are kept, of every script, and every other run is one hyphen, none at either end. The stem is cut by what a reader takes for one character, at 100 of them and 200 bytes, and is `untitled` when nothing is left. A document gets `.md` or `.html` by its format, and a template or a design no extension, since it is always a directory. Only a Markdown document titled `README`, in any case and with or without `.md`, takes `README.md`. A stem Windows keeps for itself, by Microsoft's current list, which adds COM0, LPT0, COM¹ to COM³, LPT¹ to LPT³, CONIN$ and CONOUT$, takes a suffix as a collision does. A collision is a subfolder's name, another document's name, or either's form without its extension, ignoring case, so a document yields to a folder. Rule 5 holds on the request path inside a synced tree for folders, and for a document that has a name moving into a marked folder; an item restored from the Trash is not checked, and sending refuses a document whose path then clashes. Rule 6 holds for folder names, typed or brought in by a move, and connecting refuses a tree holding a folder name that isn't portable, or two beside each other that share a name in any case, listing up to ten. Rule 8 is how a version's files are laid out, and a version's file whose path a clone could not hold is left out, named, never renamed. Not built yet: a rename made on either side (rules 1 and 7), names that arrive from GitHub (rules 2 and 9), and the README pointer (rule 4).
 
 ## Consequences
 
