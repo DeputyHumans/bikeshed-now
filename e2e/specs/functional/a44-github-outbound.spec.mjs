@@ -54,41 +54,27 @@
  */
 
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { after } from "node:test";
 import { currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { castSuperadmin, rand4, runTag } from "../../lib/accounts.mjs";
-import { browserSession } from "../../lib/session.mjs";
 import { createFolder, publish, publishZip, updateUpload } from "../../lib/seed.mjs";
-import { adminFor, closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
-import { eventually, settleStill } from "../../lib/assert.mjs";
-import { hashModule } from "../../lib/bytes.mjs";
+import { closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
+import { eventually } from "../../lib/assert.mjs";
 import { egressMark, readEgress } from "../../lib/egress.mjs";
 import { commitsSince, connectionIdOf, gitBlobSha, githubFake, githubScenario, historyFile, scenarioRepo } from "../../lib/github-fake.mjs";
+import { chooseAction, connectFolder, dialogOf, folderMenu, MANAGE_ITEM, manageTitle, openFolder, person, plantFile, RECONCILE_MS, seeded, settled as settledOn, tokenShaped, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
 
 const SECOND = 1000;
-/** A wait on what a page shows: past Hosting's 60 s cut-off, so a stalled function ends in its 504, never in a shorter wait. */
-const UI_MS = 90 * SECOND;
-/** A reconciler pass to start and settle: a trigger on the kick, GitHub asked as the App, the tree walked, a commit made. */
-const RECONCILE_MS = 240 * SECOND;
-/** How long the connection, the branch and the documents must hold still before a step reads them. */
-const QUIET_MS = 8 * SECOND;
 /** The case: sign-in, seeding, the round trip and seven steps, each with a pass on a loaded stack. */
 const CASE_MS = 1500 * SECOND;
 export const E2E_FILE_TIMEOUT_MS = 1500 * SECOND;
 
 // --- what the product says, quoted from its source ------------------------------
 
-/** app/src/pages/DocList.tsx folderMenu and docMenu. */
-const CONNECT_ITEM = "Connect to GitHub…";
-const MANAGE_ITEM = "GitHub…";
-/** app/src/components/GitHubDialog.tsx. */
-const connectTitle = (name) => `Connect “${name}” to GitHub`;
-const manageTitle = (name) => `“${name}” on GitHub`;
-const connectedLine = (name, repo, branch) => `${name} is connected to ${repo} on ${branch}.`;
 /** GitHubDialog.tsx pausedWords("protected", …): what a folder paused by a refused push says beside Sync now. */
 const protectedWords = (branch) => `Paused. GitHub refused Bikeshed's push to ${branch}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
 /** functions/src/lib/github/message.ts commitSubject, for several changes in one mapping. */
@@ -97,51 +83,10 @@ const severalSubject = (n, where) => `Update ${n} files in ${where}`;
 // --- helpers --------------------------------------------------------------------
 
 const caseTag = () => `${runTag(target.runId)}-${rand4()}`;
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-
-/** A title as functions/src/lib/github/names.ts seeds a file name from it, for titles of ASCII letters, digits and spaces. */
-const seeded = (title, extension) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}${extension}`;
 
 function page(title, words) {
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n</head>\n<body>\n<h1>${title}</h1>\n<p>${words}</p>\n<img src="img/logo.png" alt="">\n</body>\n</html>\n`;
 }
-
-/** Sign a cast account in through the UI, and give the case its session for Node calls. */
-async function person(ctx, account, name) {
-  const u = await ctx.users.user({ name });
-  await u.signInUi(account.email, account.password, { timeout: UI_MS });
-  const s = await browserSession(u, { account, cutoffError: true, timeoutMs: 150 * SECOND });
-  return { u, s };
-}
-
-const folderActions = (u) => u.page.getByRole("button", { name: "Folder actions", exact: true });
-
-/** The folder's page, loaded afresh, with its actions there. */
-async function openFolder(u, folderId) {
-  await u.page.goto("about:blank", { timeout: UI_MS });
-  await u.goto(`/folder/${encodeURIComponent(folderId)}`, { timeout: UI_MS });
-  await folderActions(u).waitFor({ state: "visible", timeout: UI_MS });
-}
-
-/** The open folder's own menu: {menu, labels}. */
-async function folderMenu(u, name) {
-  await folderActions(u).click();
-  const menu = u.page.getByRole("menu", { name: `Actions for ${name}` });
-  await menu.waitFor({ state: "visible", timeout: UI_MS });
-  return { menu, labels: (await menu.getByRole("menuitem").allTextContents()).map((s) => s.trim()) };
-}
-
-/** A document's own Actions menu on the folder's page, as a card or a row. */
-async function docActions(u, docId, title) {
-  const item = u.page.locator(".doc-card, .doc-row").filter({ has: u.page.locator(`a[href="/d/${docId}"]`) });
-  await item.first().waitFor({ state: "visible", timeout: UI_MS });
-  await item.first().getByRole("button", { name: "Actions", exact: true }).click();
-  const menu = u.page.getByRole("menu", { name: `Actions for ${title}` });
-  await menu.waitFor({ state: "visible", timeout: UI_MS });
-  return menu;
-}
-
-const dialogOf = (u, title) => u.page.getByRole("dialog", { name: title, exact: true });
 
 /** The folder's GitHub… dialog, opened from its menu on a fresh page. */
 async function manageDialog(u, folderId, name) {
@@ -170,26 +115,8 @@ async function syncNow(u, dialog) {
 const statusOf = (data) => (data?.sync ? { state: data.sync.state ?? null, reason: data.sync.reason ?? null, path: data.sync.path ?? null } : null);
 const millisOf = (v) => (typeof v?.toMillis === "function" ? v.toMillis() : null);
 
-/**
- * Until the connection holds still: no pass holding its lease or asked to
- * loop, no write-ahead record waiting, and the branch's head, the
- * connection's state and every document's status unchanged for QUIET_MS.
- * Answers {conn, hist, docs} as they last read.
- */
-async function settled(ctx, fake, sid, repoId, conn, docIds, what) {
-  return settleStill(async () => {
-    const [c, hist, ...docs] = await Promise.all([readDoc(target, `githubConnections/${conn}`), fake.history(sid, repoId), ...docIds.map((id) => readDoc(target, `docs/${id}`))]);
-    const busy = Boolean(c?.lease) || c?.dirty === true || c?.pending !== undefined;
-    return { busy, conn: c, hist, docs };
-  }, {
-    quietMs: QUIET_MS,
-    deadlineMs: RECONCILE_MS,
-    what,
-    // Busy never holds still, so a pass under way is always waited out.
-    key: (v) => (v.busy ? `busy ${randomBytes(4).toString("hex")}` : JSON.stringify([v.hist.head, v.conn?.state ?? null, v.conn?.reason ?? null, v.docs.map((d) => d?.sync ?? null)])),
-    step: (line) => ctx.step(line),
-  });
-}
+/** Until the connection holds still (lib/github-case.mjs settled), on this stack. */
+const settled = (ctx, fake, sid, repoId, conn, docIds, what) => settledOn(ctx, target, fake, sid, repoId, conn, docIds, what);
 
 /** Each commit's changes, as {path: gitSha | null}, newest first. */
 const changesOf = (commits) => commits.map((c) => c.changed);
@@ -235,56 +162,17 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     const keys = await publishZip(s.http, { "index.md": `# ${keysTitle}\n\nHow we ship.\n`, "AGENTS.md": "Read the runbook first.\n" }, { title: keysTitle, folderId: F.folderId, name: "a44-keys", ownerEmail: SA.email, timeoutMs: 150 * SECOND });
     precondition(keys.versionId === "v1", `publish the document with an AGENTS.md: ${keys.status} ${JSON.stringify(keys.json)}`);
     // Shaped like a GitHub token, made here and now, so nothing token-shaped is ever committed. Publishing refuses one (SPEC §26), so it
-    // goes in beside the version, as one made before that refusal holds it: its own stored file, named by its digest in the record, and
-    // the record's content hash, size and count worked out again over the new file list with the tree's own hash (SPEC §9.1).
-    const token = ["gh", "p_", randomBytes(18).toString("hex")].join("");
-    const secret = Buffer.from(`Deploy with ${token}\n`, "utf8");
-    {
-      const { db, bucket } = adminFor(target);
-      const ref = db.doc(`docs/${keys.docId}/versions/v1`);
-      const v = (await ref.get()).data();
-      const at = Array.isArray(v?.files) ? v.files.indexOf("AGENTS.md") : -1;
-      precondition(v?.layout === "blobs" && v?.hashVersion === 2 && at >= 0, `the version stores its files once per document, hashes its file list, and lists AGENTS.md: ${JSON.stringify([v?.layout, v?.hashVersion, v?.files])}`);
-      await bucket.file(`docs/${keys.docId}/blobs/${sha256(secret)}`).save(secret, { resumable: false });
-      const hashes = [...v.hashes];
-      const sizes = [...v.sizes];
-      hashes[at] = sha256(secret);
-      sizes[at] = secret.length;
-      const { hashBundleListing } = await hashModule(target);
-      const { contentHash, fileCount, bytes } = hashBundleListing(v.files.map((rel, i) => ({ rel, size: sizes[i], sha256: hashes[i] })));
-      await ref.update({ hashes, sizes, contentHash, fileCount, bytes });
-    }
+    // goes in beside the version, as one made before that refusal holds it (lib/github-case.mjs plantFile).
+    const token = tokenShaped();
+    await plantFile(target, keys.docId, "AGENTS.md", Buffer.from(`Deploy with ${token}\n`, "utf8"));
     // Titled exactly "Agents", so its file name is seeded as agents.md; its page is stored as index.md, so publishing takes the token.
-    const pageToken = ["gh", "p_", randomBytes(18).toString("hex")].join("");
+    const pageToken = tokenShaped();
     const agents = await publish(s.http, { body: Buffer.from(`# Agents\n\nDeploy with ${pageToken}\n`, "utf8"), filename: "notes.md", title: "Agents", folderId: F.folderId, name: "a44-agents", ownerEmail: SA.email, timeoutMs: 150 * SECOND });
     precondition(agents.versionId === "v1", `publish the Markdown document titled Agents: ${agents.status} ${JSON.stringify(agents.json)}`);
 
     ctx.step("connect it to acme/field-manual, handbook, on main, through the fake GitHub's round trip");
-    await fake.signIn(u, sid);
-    await openFolder(u, F.folderId);
-    const { menu, labels } = await folderMenu(u, name);
-    precondition(labels.includes(CONNECT_ITEM), `the owner's menu offers ${CONNECT_ITEM}: ${JSON.stringify(labels)}`);
-    await menu.getByRole("menuitem", { name: CONNECT_ITEM, exact: true }).click();
-    const dialog = dialogOf(u, connectTitle(name));
-    const posts = u.capture({ paths: ["/github"] });
-    await dialog.getByRole("button", { name: "Continue on GitHub", exact: true }).click();
-    const finished = await posts.waitFor({ path: "/github", op: "finish" }, { timeout: UI_MS });
-    precondition(finished.status === 200, `finish: ${finished.status}`);
-    await dialog.getByRole("heading", { name: "Where it syncs", exact: true }).waitFor({ timeout: UI_MS });
-    await dialog.getByLabel("Repository", { exact: true }).selectOption(String(repo.id));
-    await dialog.getByRole("textbox", { name: `Path for ${name}`, exact: true }).fill("handbook");
-    await dialog.getByRole("button", { name: "Next", exact: true }).click();
-    await dialog.getByRole("heading", { name: "Who can read it", exact: true }).waitFor({ timeout: UI_MS });
-    await dialog.getByRole("button", { name: "Next", exact: true }).click();
-    await dialog.getByRole("heading", { name: "Ready to connect", exact: true }).waitFor({ timeout: UI_MS });
-    const ruled = await posts.waitFor({ path: "/github", op: "branch" }, { timeout: UI_MS });
+    const ruled = await connectFolder(u, fake, sid, { folderId: F.folderId, name, repoId: repo.id, repo: "acme/field-manual", path: "handbook" });
     assert.deepEqual([ruled.status, ruled.json], [200, { rules: false }], "the Confirm step asked GitHub about main's rules, and the fake has none");
-    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
-    const connected = await posts.waitFor({ path: "/github", op: "connect" }, { timeout: UI_MS });
-    precondition(connected.status === 200, `connect: ${connected.status} ${JSON.stringify(connected.json)}`);
-    posts.stop();
-    await dialog.getByRole("status").filter({ hasText: connectedLine(name, "acme/field-manual", "main") }).waitFor({ timeout: RECONCILE_MS });
-    await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
     // --- 2 ---
     ctx.step("connected: one commit, with no author, holding exactly the Markdown file and the page's two files; neither credential left");
@@ -328,9 +216,8 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     const newTitle = `Changelog ${tag}`;
     const newAddress = seeded(newTitle, "");
     await openFolder(u, F.folderId);
-    let actions = await docActions(u, md.docId, mdTitle);
     const organize = u.capture({ paths: ["/organize"] });
-    await actions.getByRole("menuitem", { name: "Rename…", exact: true }).click();
+    await chooseAction(u, { docId: md.docId }, mdTitle, "Rename…");
     const rename = dialogOf(u, "Rename");
     await rename.waitFor({ state: "visible", timeout: UI_MS });
     await rename.getByRole("textbox", { name: "Title", exact: true }).fill(newTitle);
@@ -376,9 +263,8 @@ scenario("A44.1 a connected folder goes to GitHub as one commit with no author, 
     const head4 = hist.head;
     const MOVED_PATH = `handbook/${sub}/${mdFile}`;
     await openFolder(u, F.folderId);
-    actions = await docActions(u, md.docId, newTitle);
     const moving = u.capture({ paths: ["/organize"] });
-    await actions.getByRole("menuitem", { name: "Move…", exact: true }).click();
+    await chooseAction(u, { docId: md.docId }, newTitle, "Move…");
     const moveDialog = dialogOf(u, `Move “${newTitle}”`);
     await moveDialog.getByRole("option", { name: sub, exact: true }).click();
     await moveDialog.getByRole("button", { name: "Move", exact: true }).click();

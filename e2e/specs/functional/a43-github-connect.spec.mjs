@@ -55,20 +55,18 @@ import { createHmac, randomUUID } from "node:crypto";
 import { after } from "node:test";
 import { currentTarget, precondition, scenario } from "../../lib/test.mjs";
 import { cast, castSecondSuperadmin, castSuperadmin, rand4, runTag } from "../../lib/accounts.mjs";
-import { browserSession } from "../../lib/session.mjs";
 import { createFolder, publish } from "../../lib/seed.mjs";
 import { shareFolder } from "../../lib/grant.mjs";
 import { closeAdmin, queryCollection, readDoc } from "../../lib/admin.mjs";
 import { eventually } from "../../lib/assert.mjs";
 import { egressMark, readEgress } from "../../lib/egress.mjs";
 import { connectionIdOf, githubFake, githubScenario, scenarioRepo } from "../../lib/github-fake.mjs";
+import { CONNECT_ITEM, connectedLine, connectTitle, dialogOf, folderActions, folderMenu, MANAGE_ITEM, manageTitle, person, UI_MS } from "../../lib/github-case.mjs";
 
 const target = currentTarget();
 after(() => (target ? closeAdmin(target) : undefined));
 
 const SECOND = 1000;
-/** A wait on what a page shows: past Hosting's 60 s cut-off, so a stalled function ends in its 504, never in a shorter wait. */
-const UI_MS = 90 * SECOND;
 /** The reconciler's pass: a trigger on the kick, GitHub asked as the App, the tree walked. */
 const RECONCILE_MS = 180 * SECOND;
 /** Each case's bound: sign-ins, seeding and page round trips, each up to a minute on a loaded stack, and A43.1's two reconciler passes. */
@@ -80,14 +78,8 @@ export const E2E_FILE_TIMEOUT_MS = 1200 * SECOND;
 
 // --- what the product says, quoted from its source ------------------------------
 
-/** app/src/pages/DocList.tsx folderMenu. */
-const CONNECT_ITEM = "Connect to GitHub…";
-const MANAGE_ITEM = "GitHub…";
 /** app/src/components/GitHubDialog.tsx. */
-const connectTitle = (name) => `Connect “${name}” to GitHub`;
-const manageTitle = (name) => `“${name}” on GitHub`;
 const publicRefusal = (repo, name) => `${repo} is public on GitHub, and ${name} isn't public here. Make ${name} public first, or choose a private repository.`;
-const connectedLine = (name, repo, branch) => `${name} is connected to ${repo} on ${branch}.`;
 /** app/src/github.ts GONE: what a 404 from finish says. */
 const GONE = "That connection to GitHub has run out, or was already used. Start again from the folder.";
 /** functions/src/lib/github/client.ts installationToken: what every installation token asks for. */
@@ -100,16 +92,6 @@ const caseTag = () => `${runTag(target.runId)}-${rand4()}`;
 function page(title) {
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n</head>\n<body>\n<h1>${title}</h1>\n<p>What a new person reads first.</p>\n</body>\n</html>\n`;
 }
-
-/** Sign a cast account in through the UI, and give the case its session for Node calls. */
-async function person(ctx, account, name) {
-  const u = await ctx.users.user({ name });
-  await u.signInUi(account.email, account.password, { timeout: UI_MS });
-  const s = await browserSession(u, { account, cutoffError: true, timeoutMs: 150 * SECOND });
-  return { u, s };
-}
-
-const actions = (u) => u.page.getByRole("button", { name: "Folder actions", exact: true });
 
 /**
  * Open the folder's page, and wait for the page's GET /github to have been
@@ -126,7 +108,7 @@ async function openFolder(u, s, folderId) {
   const gets = u.capture({ paths: ["/github"], method: "GET" });
   try {
     await u.goto(`/folder/${encodeURIComponent(folderId)}`, { timeout: UI_MS });
-    await actions(u).waitFor({ state: "visible", timeout: UI_MS });
+    await folderActions(u).waitFor({ state: "visible", timeout: UI_MS });
     const asked = await gets.waitFor({ method: "GET", path: "/github" }, { timeout: UI_MS });
     assert.equal(asked.status, 200, `the page's GET /github: ${asked.status}`);
     const told = (await s.http.get("/github", { expect: 200 })).json;
@@ -136,17 +118,6 @@ async function openFolder(u, s, folderId) {
     gets.stop();
   }
 }
-
-/** The open folder's own menu: {menu, labels}. */
-async function folderMenu(u, name) {
-  await actions(u).click();
-  const menu = u.page.getByRole("menu", { name: `Actions for ${name}` });
-  await menu.waitFor({ state: "visible", timeout: UI_MS });
-  return { menu, labels: (await menu.getByRole("menuitem").allTextContents()).map((s) => s.trim()) };
-}
-
-/** The flow's dialog, by its exact name. */
-const dialogOf = (u, title) => u.page.getByRole("dialog", { name: title, exact: true });
 
 /** A delivery as GitHub sends it: HMAC-SHA256 over the exact bytes, in X-Hub-Signature-256. */
 function delivery(secret, raw, { event = "push", id = randomUUID(), signature = null } = {}) {
