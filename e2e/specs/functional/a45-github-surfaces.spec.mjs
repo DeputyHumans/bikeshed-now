@@ -26,7 +26,9 @@
  *      and the refused one "Refused", each with its fact; in Recent, which
  *      never goes quiet, the synced document says "GitHub".
  *   3. The owner opens the held document: its banner says the fact, then
- *      the fix, and Open on GitHub ↗ goes to the file on the fake.
+ *      the fix, and Open on GitHub ↗ goes to the file on the fake. On a
+ *      phone, 390 wide, the banner's button keeps its words whole, inside
+ *      it and the banner, clear of the sentence.
  *   4. The reader opens it: the chip and its fact, and no banner.
  *   5. A new version of the synced document, with the reader on it: the
  *      chip reads "Syncing", then "GitHub" again, drawn only after the
@@ -48,7 +50,11 @@
  * whatever version GitHub holds, so the viewer never reads Syncing and step
  * 5 fails on "reads Syncing, then GitHub"; and `stale-status` reverts the
  * server's clearing of a gone document the walk didn't list, and step 8
- * fails on "keeps its marker and no status (M-7)". Four in all.
+ * fails on "keeps its marker and no status (M-7)"; and `banner-squeeze`
+ * lets a banner's button shrink with its sentence again, so on a phone the
+ * touch floor squeezes it and its label spills out over the sentence, and
+ * step 3 fails on "keeps its words whole, inside it and the banner, clear
+ * of the sentence". Five in all.
  *
  * When the stack does not answer: the case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -72,7 +78,7 @@ after(() => (target ? closeAdmin(target) : undefined));
 const SECOND = 1000;
 /** How long a reader's page is watched for a banner it must never show: the chip and a banner come from the same record, in the same render. */
 const NO_BANNER_MS = 3 * SECOND;
-/** The case: two sign-ins, seeding, the round trip and eight steps, three of them with a pass on a loaded stack. */
+/** The case: three sign-ins, seeding, the round trip and eight steps, three of them with a pass on a loaded stack. */
 const CASE_MS = 1500 * SECOND;
 export const E2E_FILE_TIMEOUT_MS = 1500 * SECOND;
 
@@ -90,6 +96,8 @@ const outOf = (name, repo) => `Moving it out of ${name} removes it from ${repo} 
 const TRASH_LINE = "Removed from GitHub with it. Restore sends it back.";
 /** app/src/components/ViewerBanners.tsx. */
 const OPEN_ON_GITHUB = "Open on GitHub ↗";
+/** A phone: on a touch screen base.css gives every target a 44 px floor, which is what squeezed a banner's button. */
+const PHONE = { width: 390, height: 844, touch: true };
 
 // --- helpers --------------------------------------------------------------------
 
@@ -126,6 +134,33 @@ async function listed(u, docId) {
     return false;
   }, { timeout: UI_MS, interval: 500, message: `${docId} is listed` });
   return item;
+}
+
+/**
+ * In the page, for a banner: whether its button's label is whole (nothing
+ * scrolls inside the button), the button lies inside the banner, and the
+ * label's ink is clear of the sentence, with the boxes that decided it.
+ */
+function buttonFit(banner) {
+  const button = banner.querySelector(":scope > .btn");
+  const sentence = banner.querySelector(":scope > span");
+  const range = document.createRange();
+  range.selectNodeContents(button);
+  const ink = range.getBoundingClientRect();
+  const b = button.getBoundingClientRect();
+  const box = banner.getBoundingClientRect();
+  const s = sentence.getBoundingClientRect();
+  const r = (v) => Math.round(v);
+  return {
+    width: window.innerWidth,
+    whole: button.scrollWidth <= button.clientWidth,
+    insideBanner: b.left >= box.left && b.right <= box.right && b.top >= box.top && b.bottom <= box.bottom,
+    clearOfSentence: ink.right <= s.left || ink.left >= s.right || ink.bottom <= s.top || ink.top >= s.bottom,
+    button: { left: r(b.left), right: r(b.right), scrollWidth: button.scrollWidth, clientWidth: button.clientWidth },
+    label: { left: r(ink.left), right: r(ink.right) },
+    sentence: { left: r(s.left), right: r(s.right), top: r(s.top), bottom: r(s.bottom) },
+    banner: { left: r(box.left), right: r(box.right) },
+  };
 }
 
 /** Every banner the page shows within `ms` that says any of `words`, watched every 250 ms: the page must show none. */
@@ -294,6 +329,15 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     const href = new URL(await link.getAttribute("href"));
     const there = `/${[...REPO.split("/"), "tree", "main", ...B_PATH.split("/")].map(encodeURIComponent).join("/")}`;
     assert.deepEqual([href.origin, href.pathname], [fake.origin, there], "Open on GitHub ↗ goes to the file, on the fake GitHub's address the server gave");
+
+    ctx.step("the owner opens it on a phone, 390 wide, where the touch floor applies: the banner's button and its label");
+    const phone = await ctx.users.user({ name: "superadmin-phone", device: PHONE });
+    await phone.signInUi(SA.email, SA.password, { timeout: UI_MS });
+    await openDoc(phone, B.docId);
+    const phoneBanner = phone.page.locator(".banner").filter({ hasText: changedFact(B_PATH) });
+    await phoneBanner.getByRole("link", { name: OPEN_ON_GITHUB, exact: true }).waitFor({ state: "visible", timeout: UI_MS });
+    const fit = await phoneBanner.evaluate(buttonFit);
+    assert.deepEqual({ whole: fit.whole, insideBanner: fit.insideBanner, clearOfSentence: fit.clearOfSentence }, { whole: true, insideBanner: true, clearOfSentence: true }, `on a phone the banner's button keeps its words whole, inside it and the banner, clear of the sentence: ${JSON.stringify(fit)}`);
 
     // --- 4 ---
     ctx.step("the reader opens it: the chip and its fact, and no banner");
