@@ -43,8 +43,8 @@
  * its answer doesn't say which. So it forgets every remembered blob, notes
  * when (`blobsForgottenAt`) and sends them again, with no pause, unless the
  * last forgetting was under a day ago or every blob the tree named was
- * remembered since: then the connection pauses `write-refused`. The push that
- * lands and ends that pause clears the note.
+ * remembered since: then the connection pauses `write-refused`. Any push that
+ * lands clears the note.
  * Reading what Bikeshed holds stops 300 s after the invocation's start,
  * keeping what it worked out; no blob starts after the pass's deadline; and
  * no write starts that could run past 520 s: the pass hands over each time,
@@ -895,11 +895,12 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
 const unpaused = (conn: DocumentData): Record<string, unknown> =>
   conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason) ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
 
-/** A landed push's connection patch: it ends a pause sending made, and the note of when remembered blobs were last forgotten goes with it. */
-const landed = (conn: DocumentData): Record<string, unknown> => {
-  const patch = unpaused(conn);
-  return Object.keys(patch).length > 0 && conn.blobsForgottenAt !== undefined ? { ...patch, blobsForgottenAt: DELETE } : patch;
-};
+/**
+ * A landed push's connection patch: it ends a pause sending made, and clears
+ * the note of when remembered blobs were last forgotten, paused or not: the
+ * branch took what it named, so what is remembered is sound again.
+ */
+const landed = (conn: DocumentData): Record<string, unknown> => ({ ...unpaused(conn), ...(conn.blobsForgottenAt !== undefined ? { blobsForgottenAt: DELETE } : {}) });
 
 /**
  * Write records, in transactions that each check the lease first, the last

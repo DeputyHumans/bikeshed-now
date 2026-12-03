@@ -1535,11 +1535,18 @@ test("a tree GitHub refuses with 422 for naming remembered blobs forgets them al
   setTransport(w.gh.transport);
   sim.uploads.clear();
   const seen = [];
-  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/blobs")) seen.push(path); } });
+  const notes = [];
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/blobs")) seen.push(path);
+      if (req.method === "POST" && path.endsWith("/git/trees")) notes.push(w.conn().blobsForgottenAt?.toMillis() ?? null);
+    },
+  });
   w.clock += MIN;
   const lines = await logs(() => w.drain());
   assert.equal(w.conn().state, "active", "not a refusal");
-  assert.equal(w.conn().blobsForgottenAt.toMillis(), w.clock, "when they were forgotten is noted");
+  assert.deepEqual(notes, [null, w.clock], "when they were forgotten is noted before the tree is sent again");
+  assert.equal(w.conn().blobsForgottenAt, undefined, "and cleared by the push that landed");
   assert.equal(seen.length, 4, "each sent once more");
   assert.equal(stateOf(w, "film")[0], "synced");
   assert.equal(w.commits().length, 2);
@@ -1783,6 +1790,43 @@ test("a push that lands and ends the pause clears when blobs were last forgotten
   assert.equal(seen.length, 4, "each sent once more");
   assert.equal(w.conn().state, "active");
   assert.equal(stateOf(w, "film")[0], "synced");
+});
+
+test("a push that lands after a forgetting, with no pause, clears its note, so a blob GitHub loses minutes later is forgotten and sent again once more, with no pause", async () => {
+  const w = world();
+  /** A film whose blobs outlast a pass, which GitHub loses before the tree names them; then the passes that follow, until none is left. */
+  const film = async (id) => {
+    w.publish(id, "hb", claimed(id, [0, 1, 2, 3].map((i) => [`f${i}.bin`, 99 * MiB])));
+    slowGithub(w, () => 99 * MiB);
+    w.clock += MIN;
+    assert.equal((await w.pass()).outcome, "continued");
+    for (const key of Object.keys(w.gh.state.blobs)) if (Buffer.from(w.gh.state.blobs[key], "base64").includes(`@${id}/`)) delete w.gh.state.blobs[key];
+    const seen = { blobs: 0, notes: [], states: new Set() };
+    w.tap({
+      before: (req, path) => {
+        seen.states.add(`${w.conn().state}/${w.conn().reason ?? ""}`);
+        if (req.method === "POST" && path.endsWith("/git/blobs")) seen.blobs += 1;
+        if (req.method === "POST" && path.endsWith("/git/trees")) seen.notes.push(w.conn().blobsForgottenAt?.toMillis() ?? null);
+      },
+    });
+    w.clock += MIN;
+    seen.forgotten = forgettings(await logs(() => w.drain()));
+    return seen;
+  };
+  const one = await film("one");
+  assert.equal(one.forgotten, 1);
+  assert.deepEqual(one.notes, [null, w.clock], "noted, then the tree sent again");
+  assert.equal(w.conn().blobsForgottenAt, undefined, "the push that landed clears it, with no pause to end");
+  assert.equal(stateOf(w, "one")[0], "synced");
+
+  const two = await film("two");
+  assert.equal(two.forgotten, 1, "forgotten once more");
+  assert.equal(two.blobs, 4, "each sent once more");
+  assert.deepEqual(two.notes, [null, w.clock]);
+  assert.deepEqual([...two.states], ["active/"], "never paused");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().blobsForgottenAt, undefined);
+  assert.equal(stateOf(w, "two")[0], "synced");
 });
 
 test("a tree's 422 forgets remembered blobs only with no forgetting in the last day and some blob it named remembered before the last", () => {
