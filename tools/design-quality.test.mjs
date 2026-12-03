@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// The design rules a check verifies: one clean fixture, each rule broken once, waivers, and the ids held to the reference (SPEC §25, §26).
+// The design rules a check verifies: one clean fixture, each rule broken once, waivers, templates, and the ids held to the reference (SPEC §25, §26).
 
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { knownRules } from "../scripts/check-design-quality.mjs";
-import { FONT_BUDGET_BYTES, NEVER, RULES_CITED, animationRun, checkCopy, checkDesign, checkDistinct, contrastRatio, deltaOk, fontFaces, keyframeEnds, oklch, readBlocks, readFrontMatter, readerText, upstreamFaces } from "../scripts/lib/design-quality.mjs";
+import { FONT_BUDGET_BYTES, NEVER, RULES_CITED, animationRun, checkCopy, checkDesign, checkDistinct, checkTemplate, contrastRatio, cssRules, deltaOk, fontFaces, keyframeEnds, oklch, overshoots, readBlocks, readFrontMatter, readerText, upstreamFaces } from "../scripts/lib/design-quality.mjs";
 
 const RULES = knownRules();
 
@@ -117,6 +117,8 @@ test("reading a design: front matter, the blocks, waivers, faces, keyframes and 
   assert.equal(fm.colors.primary, "#8a3b12");
   assert.equal(fm.dark.surface, "#1c1814");
   assert.equal(fm.typography["body-md"].fontSize, "17px");
+  assert.deepEqual(readFrontMatter("---\nrounded:\n  sm: 4px\n  full: 999px\n---\n").rounded, { sm: "4px", full: "999px" });
+  assert.deepEqual(overshoots("a cubic-bezier(0.2, 0.7, 0.2, 1) b cubic-bezier(0.34, 1.56, 0.64, 1) c cubic-bezier(0.5, -0.4, 0.5, 1)"), ["cubic-bezier(0.34, 1.56, 0.64, 1)", "cubic-bezier(0.5, -0.4, 0.5, 1)"]);
   const b = readBlocks(decide("Waives D-21 and D-22: the reader's own system face, because nothing is downloaded."));
   assert.deepEqual(b.temperament, { density: 2, tempo: 1, motion: 1 });
   assert.match(b.stance, /^Marked/);
@@ -151,6 +153,7 @@ test("each rule a check can see, broken once, is the one finding", () => {
     ["D-16", { effects: EFFECTS.replace("--shadow-1: 0 1px 2px rgba(20, 16, 12, 0.08);", "--glow: 0 0 24px color-mix(in oklab, var(--color-primary) 45%, transparent);") }],
     ["D-20", { fontsCss: FONTS_CSS.replace(/.*font-style: italic.*\n/, "") }],
     ["D-21", { ofl: OFL.replace("Literata 3.103", "Inter 4.0") }],
+    ["D-21", { ofl: OFL.replace("Literata 3.103", "Geist 1.300") }],
     ["D-22", { ofl: OFL.replace("Young Serif 3.003", "Fraunces 1.000") }],
     ["D-23", { design: DESIGN.replace("fontSize: 17px\n    fontWeight: 400", "fontSize: 15px\n    fontWeight: 400").replace("Scale ratio 1.25, from a 17 px body.", "Scale ratio 1.25.").replace("fontSize: 52px", "fontSize: 45.8px").replace("fontSize: 26.5px", "fontSize: 23.4px") }],
     ["D-24", { design: DESIGN.replace("fontSize: 26.5px", "fontSize: 30px") }],
@@ -161,6 +164,13 @@ test("each rule a check can see, broken once, is the one finding", () => {
     ["D-44", { effects: EFFECTS.replace("to { opacity: 1; transform: none; }", "to { opacity: 0.6; transform: none; }") }],
     ["D-45", { effects: EFFECTS.replace(/\s*--logo-dark:.*\n/, "\n") }],
     ["D-53", { specimen: { headline: "A seamless way to bill" } }],
+    ["D-53", { specimen: { headline: "Enterprise-grade bread" } }],
+    ["D-38", { design: DESIGN.replace("    fontWeight: 600\n---", "    fontWeight: 600\nrounded:\n  sm: 4px\n  lg: 40px\n  full: 999px\n---") }],
+    ["D-83", { design: DESIGN.replace('surface: "#f7f3ee"', 'surface: "#f8f2e4"').replace('primary: "#8a3b12"', 'primary: "#1f5f8b"') }],
+    ["D-85", { design: DESIGN.replace("fontFamily: Bikeshed Fixture Display, serif\n    fontSize: 26.5px\n    fontWeight: 700", "fontFamily: Bikeshed Fixture Text, sans-serif\n    fontSize: 26.5px\n    fontWeight: 400") }],
+    ["D-90", { effects: EFFECTS.replace("--shadow-1: 0 1px 2px rgba(20, 16, 12, 0.08);", "--shadow-1: 0 0 0 2px #2a211b, 6px 6px 0 #2a211b;") }],
+    ["D-91", { effects: EFFECTS.replace("cubic-bezier(0.2, 0.7, 0.2, 1)", "cubic-bezier(0.34, 1.56, 0.64, 1)") }],
+    ["D-91", { design: DESIGN.replace("    fontWeight: 600\n---", "    fontWeight: 600\nmotion:\n  surface-enter:\n    duration: 260ms\n    timingFunction: cubic-bezier(0.3, 1.5, 0.6, 1)\n---") }],
     ["D-54", { specimen: { cta: "Learn more" } }],
     ["D-55", { specimen: { headline: "Bread — invoiced" } }],
     ["D-56", { specimen: { business: "Acme Bakery" } }],
@@ -180,11 +190,53 @@ test("a waiver in Decisions silences an Avoid or a Do; a Never stays, and a waiv
   for (const id of NEVER) assert.match([...RULES].find((r) => r === id) ?? "", /^D-/, `${id} is a rule`);
 });
 
+test("near misses stay clean: a radius at the cap, a pill, a cream under a warm primary, one family with two cues, a soft or inset shadow, the calling card's own offset", () => {
+  const atCap = DESIGN.replace("    fontWeight: 600\n---", "    fontWeight: 600\nrounded:\n  lg: 32px\n  pill: 999px\n  full: 9999px\n---");
+  assert.deepEqual(checkDesign(files({ design: atCap })), []);
+  const warm = DESIGN.replace('surface: "#f7f3ee"', 'surface: "#f8f2e4"');
+  assert.deepEqual(checkDesign(files({ design: warm })), [], "a cream under a brown primary is the accent's own tint");
+  const banded = warm.replace('primary: "#8a3b12"', 'primary: "#1f5f8b"\n  band: "#d3983f"\n  on-band: "#2a1a0c"');
+  assert.deepEqual(checkDesign(files({ design: banded })), [], "a cream that leans toward an apricot band is the band's tint");
+  assert.deepEqual(rules(checkDesign(files({ design: banded.replace('band: "#d3983f"', 'band: "#2b2622"').replace('on-band: "#2a1a0c"', 'on-band: "#f4efe9"') }))), ["D-83"], "a band with no colour lends the ground no tint");
+  const oneFamily = DESIGN.replace("fontFamily: Bikeshed Fixture Display, serif\n    fontSize: 26.5px", "fontFamily: Bikeshed Fixture Text, sans-serif\n    fontSize: 26.5px");
+  assert.deepEqual(checkDesign(files({ design: oneFamily })), [], "one family, told apart by size and weight");
+  const roundedStep = oneFamily.replace("fontSize: 26.5px", "fontSize: 20px").replace("Scale ratio 1.25, from a 17 px body.", "Scale ratio 1.2, from a 17 px body.");
+  assert.deepEqual(checkDesign(files({ design: roundedStep })), [], "one step of 1.2 rounded down a pixel is still a size apart");
+  const soft = EFFECTS.replace("--shadow-1: 0 1px 2px rgba(20, 16, 12, 0.08);", "--shadow-1: 0 6px 10px rgba(20, 16, 12, 0.08), inset 0 -4px 0 #2a211b, 3px 3px 0 #2a211b;");
+  assert.deepEqual(checkDesign(files({ effects: soft })), [], "a blurred shadow, an inset rule and a 3 px offset are not a hard offset");
+  const card = DESIGN.replace("A brown rule under every total, carried by --rule-weight.", "A hard offset in brown card, carried by `--shadow-2`.");
+  const offsets = EFFECTS.replace("--shadow-1: 0 1px 2px rgba(20, 16, 12, 0.08);", "--shadow-1: 5px 5px 0 #2a211b;\n  --shadow-2: 6px 6px 0 #2a211b;");
+  assert.deepEqual(checkDesign(files({ design: card, effects: offsets })), [], "the calling card carries its shadows");
+  const waived = DESIGN.replace('surface: "#f7f3ee"', 'surface: "#f8f2e4"').replace('primary: "#8a3b12"', 'primary: "#1f5f8b"').replace("## Decisions\n", "## Decisions\n\n- Waives D-83: the ground is the manila of the folders the Purpose names.\n");
+  assert.deepEqual(checkDesign(files({ design: waived })), []);
+});
+
+test("templates: words filled with a gradient, running text in capitals, justified text and skipped heading levels", () => {
+  const page = (style, body) => `<!doctype html><html lang="en"><head><style>${style}</style></head><body>${body}</body></html>`;
+  const clean = page(".kicker, th { text-transform: uppercase } @media print { .col p { text-align: justify; hyphens: auto } } h2 { margin: 2em 0 0.6em }", "<h1>Invoice</h1><section><h2>Items</h2><h3>Bread</h3></section><h2>Terms</h2>");
+  assert.deepEqual(checkTemplate(clean, "html"), []);
+  const cases = [
+    ["D-84", page("h1 { background: linear-gradient(90deg, #123, #456); -webkit-background-clip: text; color: transparent }", "<h1>A</h1>")],
+    ["D-84", page("", '<h1 style="background-clip:text">A</h1>')],
+    ["D-86", page(".lede p { text-transform: uppercase }", "<h1>A</h1>")],
+    ["D-86", page(".notes li, .kicker { letter-spacing: 0.08em; text-transform: uppercase }", "<h1>A</h1>")],
+    ["D-87", page("p { text-align: justify }", "<h1>A</h1>")],
+    ["D-87", page("@media print { p { text-align: justify } }", "<h1>A</h1>")],
+    ["D-94", page("", "<h1>A</h1><h3>B</h3>")],
+  ];
+  for (const [rule, html] of cases) assert.deepEqual(rules(checkTemplate(html, "html")), [rule], `${rule}: ${html}`);
+  assert.deepEqual(rules(checkTemplate("# Notes\n\n### Detail\n", "markdown")), ["D-94"]);
+  assert.deepEqual(checkTemplate("# Notes\n\n```\n### not a heading\n```\n\n## Detail\n", "markdown"), [], "a fenced block holds no headings");
+  assert.deepEqual(checkTemplate(page("", "<h2>A</h2><h3>B</h3><h2>C</h2><h3>D</h3><h4>E</h4><h2>F</h2>"), "html"), [], "climbing back up any number of levels is fine");
+  assert.deepEqual(cssRules("@media print { .a { color: red } } .b{x:y}").map((r) => [r.selector, r.within.length]), [[".a", 1], [".b", 0]]);
+});
+
 test("contrast is held to AAA when a design declares it, and an immersed design may sit on a ground of colour", () => {
   const aaa = DESIGN.replace("**Temperament.**", "**Contrast.** AAA\n\n**Temperament.**");
   assert.ok(rules(checkDesign(files({ design: aaa }))).includes("D-67"), "the fixture's 4.5:1 pairs are short of 7:1");
   const drenched = DESIGN.replace('surface: "#f7f3ee"', 'surface: "#f0b33a"').replace('surface-variant: "#efe8df"', 'surface-variant: "#f3c25e"').replace('primary: "#8a3b12"', 'primary: "#5a2408"').replace('on-surface-variant: "#5c4f45"', 'on-surface-variant: "#3f3329"').replace('error: "#a3261c"', 'error: "#6e1710"').replace(/\*\*Stance\.\*\*.*/, "**Stance.** Immersed: a ground of mustard.");
   assert.deepEqual(rules(checkDesign(files({ design: drenched }))), []);
+  assert.deepEqual(rules(checkDesign(files({ design: drenched.replace('primary: "#5a2408"', 'primary: "#1d3557"') }))), [], "an immersed ground is chosen colour, not cream by reflex (D-83)");
 });
 
 test("across the catalogue: a shared type pair, two designs too close, or one calling card twice", () => {
