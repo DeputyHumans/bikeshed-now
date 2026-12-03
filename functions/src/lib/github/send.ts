@@ -44,7 +44,7 @@
  * when (`blobsForgottenAt`) and sends them again, with no pause, unless the
  * last forgetting was under a day ago or every blob the tree named was
  * remembered since: then the connection pauses `write-refused`. Any push that
- * lands clears the note.
+ * lands clears the note, and so does a loop that finds nothing to write.
  * Reading what Bikeshed holds stops 300 s after the invocation's start,
  * keeping what it worked out; no blob starts after the pass's deadline; and
  * no write starts that could run past 520 s: the pass hands over each time,
@@ -896,9 +896,11 @@ const unpaused = (conn: DocumentData): Record<string, unknown> =>
   conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason) ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
 
 /**
- * A landed push's connection patch: it ends a pause sending made, and clears
- * the note of when remembered blobs were last forgotten, paused or not: the
- * branch took what it named, so what is remembered is sound again.
+ * A landed push's connection patch, which a loop that finds nothing to write
+ * and a write-ahead record found on the branch make too: it ends a pause
+ * sending made, and clears the note of when remembered blobs were last
+ * forgotten, paused or not: the branch holds what was agreed, so what is
+ * remembered is sound again.
  */
 const landed = (conn: DocumentData): Record<string, unknown> => ({ ...unpaused(conn), ...(conn.blobsForgottenAt !== undefined ? { blobsForgottenAt: DELETE } : {}) });
 

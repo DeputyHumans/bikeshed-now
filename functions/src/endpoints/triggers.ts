@@ -416,8 +416,8 @@ export const githubFolderWrites = onDocumentWritten(
  * the retried pass carries on, since every step writes only what changes; a
  * lasting one from GitHub is a pause, never a retry. 540 seconds, of which a
  * pass uses 480 before a continuation kick carries on, and 2 GiB, the size
- * the outbound work that comes next needs, so that adds no second change to
- * the pin. It binds the App's private key alone: it acts as the App, never as
+ * sending to GitHub needs (lib/github/send.ts), set before sending was built
+ * so that it added no second change to the pin. It binds the App's private key alone: it acts as the App, never as
  * a person, and needs neither the webhook's secret nor the client's. Like
  * every trigger that retries, it deploys by name only with `--force`, which
  * the deploy passes (functions/test/wiring.test.js).
