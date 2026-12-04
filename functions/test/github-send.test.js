@@ -1864,16 +1864,25 @@ test("a 403 saying \"secondary rate limit\" with no headers is transient and wai
   assert.equal(w.head().sha, BASE);
 });
 
-test("the ref PATCH waits out the second after the last POST", async () => {
+test("the ref PATCH waits out the second after the last POST, and the wait falls before the last visibility read, never between it and the move", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
   const log = [];
-  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/commits")) log.push("POST commits"); if (req.method === "PATCH") log.push("PATCH"); } });
-  await w.pass({ sleep: async (ms) => { log.push("sleep"); w.slept.push(ms); w.clock += ms; } });
-  const at = log.indexOf("PATCH");
-  assert.ok(at > 0, "the branch moved");
-  assert.deepEqual(log.slice(at - 2, at + 1), ["POST commits", "sleep", "PATCH"]);
-  assert.equal(w.slept.at(-1), 1000);
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/commits")) log.push(["POST commits", w.clock]);
+      if (req.method === "GET" && /\/repositories\/101$/.test(path)) log.push(["GET repo", w.clock]);
+      if (req.method === "PATCH") log.push(["PATCH", w.clock]);
+    },
+  });
+  await w.pass({ sleep: async (ms) => { log.push(["sleep", w.clock]); w.slept.push(ms); w.clock += ms; } });
+  const names = log.map(([n]) => n);
+  const patch = names.indexOf("PATCH");
+  assert.ok(patch > 0, "the branch moved");
+  const commit = names.lastIndexOf("POST commits", patch);
+  assert.deepEqual(names.slice(commit, patch + 1), ["POST commits", "sleep", "GET repo", "PATCH"], "the second is waited out before the last read");
+  assert.ok(log[patch][1] - log[commit][1] >= 1000, "the PATCH comes a second after the commit POST");
+  assert.equal(log[patch][1], log[patch - 1][1], "no time passes between the last visibility read and the move");
   assert.equal(w.files()["docs/plan.md"], "# Plan\n");
 });
 

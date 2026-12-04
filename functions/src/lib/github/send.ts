@@ -1479,11 +1479,13 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version });
     }
     if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
+    // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
+    // the read, the lease check and the move follow one another with nothing between.
+    await pace(p, 256);
     if (await visibilityBlocks(s, api, repo, roots)) return "done";
     await guard(p);
     try {
       // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
-      await pace(p, 256);
       await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
     } catch (error) {
       if (!refused(error)) throw error;
