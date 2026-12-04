@@ -36,7 +36,7 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 | D-42 to D-44, D-91 | `--motion-enter` and `--motion-ambient`, the end frame of every `@keyframes`, and every `cubic-bezier()` in a motion property or a front-matter `timingFunction` that overshoots |
 | D-45 | the three logo properties |
 | D-53 to D-56 | the words a reader sees: `specimen.json`, and each template's page without its head, styles, scripts and code |
-| D-84, D-86, D-87, D-94 | each template's styles and markup: words filled through `background-clip: text`, capitals on paragraphs, list items, quotes and cells, justified text outside print, and heading levels that skip. A template has no Decisions, so these are fixed, never waived |
+| D-23, D-84, D-86, D-87, D-94 | each template's styles and markup: an HTML page that does not balance its headings or wrap its paragraphs pretty (the Markdown theme does both for a Markdown page), words filled through `background-clip: text`, capitals on paragraphs, list items, quotes and cells, justified text outside print, and heading levels that skip. A template has no Decisions, so these are fixed, never waived |
 | D-08 | across all designs: no shared display and text pair, no two closer than 0.08 in OKLab on primary plus ground by day or by night, no two bands closer than 0.05, no repeated calling card |
 
 `tools/design-quality.test.mjs` breaks each rule once against a fixture that keeps them all, and holds that every id the check cites is defined in the rules, with each Never labelled as one.

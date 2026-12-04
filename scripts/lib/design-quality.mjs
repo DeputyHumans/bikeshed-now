@@ -594,7 +594,8 @@ const RUNNING_TEXT = /(^|[\s>+~])(p|li|blockquote|td|dd)(?=$|[.#:[\s])/i;
 /**
  * Findings in a template's page that its markup and styles decide: words
  * filled with a gradient (D-84), running text in capitals (D-86), justified
- * text outside print (D-87) and heading levels that skip (D-94). A template
+ * text outside print (D-87), heading levels that skip (D-94), and an HTML page
+ * whose headings do not balance or whose paragraphs may end on one word (D-23). A template
  * has no Decisions, so each is fixed, never waived.
  */
 export function checkTemplate(source, format) {
@@ -615,6 +616,12 @@ export function checkTemplate(source, format) {
   const skips = [];
   for (let i = 1; i < levels.length; i++) if (levels[i] > levels[i - 1] + 1) skips.push(`h${levels[i - 1]} to h${levels[i]}`);
   if (skips.length) findings.push({ rule: "D-94", message: `heading levels skip: ${[...new Set(skips)].join(", ")}` });
+  if (format !== "markdown") {
+    // The Markdown theme wraps for reading itself; an HTML page says so in its own styles (D-23).
+    const wraps = (value, element) => rules.some((r) => new RegExp(`text-wrap\\s*:\\s*${value}\\b`, "i").test(r.body) && r.selector.split(",").some((sel) => element.test(sel.trim().split(/\s*[>+~]\s*|\s+/).pop() ?? "")));
+    const missing = [!wraps("balance", /^h[1-6]\b/i) && "headings set to text-wrap: balance", !wraps("pretty", /^p\b/i) && "paragraphs set to text-wrap: pretty"].filter(Boolean);
+    if (missing.length) findings.push({ rule: "D-23", message: `no ${missing.join(" and no ")}` });
+  }
   return findings;
 }
 

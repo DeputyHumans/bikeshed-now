@@ -211,8 +211,9 @@ test("near misses stay clean: a radius at the cap, a pill, a cream under a warm 
   assert.deepEqual(checkDesign(files({ design: waived })), []);
 });
 
-test("templates: words filled with a gradient, running text in capitals, justified text and skipped heading levels", () => {
-  const page = (style, body) => `<!doctype html><html lang="en"><head><style>${style}</style></head><body>${body}</body></html>`;
+test("templates: words filled with a gradient, running text in capitals, justified text, skipped heading levels and a page that does not wrap for reading", () => {
+  const WRAP = "h1, h2, h3 { text-wrap: balance } .lede p, li { text-wrap: pretty } ";
+  const page = (style, body, wrap = WRAP) => `<!doctype html><html lang="en"><head><style>${wrap}${style}</style></head><body>${body}</body></html>`;
   const clean = page(".kicker, th { text-transform: uppercase } @media print { .col p { text-align: justify; hyphens: auto } } h2 { margin: 2em 0 0.6em }", "<h1>Invoice</h1><section><h2>Items</h2><h3>Bread</h3></section><h2>Terms</h2>");
   assert.deepEqual(checkTemplate(clean, "html"), []);
   const cases = [
@@ -223,6 +224,10 @@ test("templates: words filled with a gradient, running text in capitals, justifi
     ["D-87", page("p { text-align: justify }", "<h1>A</h1>")],
     ["D-87", page("@media print { p { text-align: justify } }", "<h1>A</h1>")],
     ["D-94", page("", "<h1>A</h1><h3>B</h3>")],
+    ["D-23", page("", "<h1>A</h1>", "")],
+    ["D-23", page("", "<h1>A</h1>", "h1, h2 { text-wrap: balance }")],
+    ["D-23", page("", "<h1>A</h1>", "p { text-wrap: pretty } .title { text-wrap: balance }")],
+    ["D-23", page("", "<h1>A</h1>", "h1 { text-wrap: balance } pre, .lede { text-wrap: pretty }")],
   ];
   for (const [rule, html] of cases) assert.deepEqual(rules(checkTemplate(html, "html")), [rule], `${rule}: ${html}`);
   assert.deepEqual(rules(checkTemplate("# Notes\n\n### Detail\n", "markdown")), ["D-94"]);
