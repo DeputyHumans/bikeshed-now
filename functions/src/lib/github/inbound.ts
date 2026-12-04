@@ -40,6 +40,15 @@ import { directoryForm, nameKey } from "./names";
  *   doesn't: only its owner can put it in the Trash. One Bikeshed has changed
  *   too is left to the send.
  *
+ * A record whose document left its tree, listed in no folder of it any more
+ * (moved out, taken out of its folder, or syncing from another tree now), is
+ * no longer decided as if it were there: nothing of GitHub's comes home for
+ * it, and it is never put in the Trash or moved. Only where GitHub has it is
+ * found, by the place its record keeps or a rename compare names once nothing
+ * is left at its own place, all its renamed files to one place, which its
+ * record then keeps as `moved` (`leftAt`), so the send removes its files
+ * there too (ruling R64).
+ *
  * A document somebody other than its owner listed in a folder here, its home
  * elsewhere (`placedBy`, ADR 0055), is only ever that listing to this plan:
  * its home is never moved and it is never put in the Trash. Gone from GitHub,
@@ -159,6 +168,8 @@ export interface InboundPlan {
   holds: Record<string, InboundHoldEntry>;
   /** Per mapping, the documents the Trash would take or their folders lose, in path order: what the breaker weighs. */
   deletes: Record<string, { count: number; items: { docId: string; path: string }[] }>;
+  /** GitHub's place for a record whose document left its tree, where GitHub moved it: its record keeps it as `moved` (ruling R64). */
+  leftAt: Record<string, string>;
 }
 
 /** The only modes a document's file has on GitHub. */
@@ -346,15 +357,21 @@ export function planInbound(input: InboundInput): InboundPlan {
   const mayFollow = (doc: InboundDoc, ownerUid: string, from: string, to: string) =>
     doc.placedBy === undefined ? doc.ownerUid === ownerUid : dirOf(to) === dirOf(from) || (doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
 
-  /** The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass. */
+  /**
+   * The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass, listed in
+   * that mapping's tree. One whose record is here but which is listed in no folder of it any more has left it.
+   */
   const decided: [string, InboundDoc, InboundRecord][] = [];
+  const left: [string, InboundRecord][] = [];
   for (const [docId, rec] of records) {
-    const doc = docs.get(docId);
-    if (!doc || !mappings.has(rec.root)) continue;
+    if (!mappings.has(rec.root)) continue;
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
-    decided.push([docId, doc, rec]);
+    const doc = docs.get(docId);
+    if (doc && doc.root === rec.root) decided.push([docId, doc, rec]);
+    else left.push([docId, rec]);
   }
   decided.sort(([a], [b]) => byString(a, b));
+  left.sort(([a], [b]) => byString(a, b));
 
   // Each folder's ancestors, itself first, and what lies in each folder's subtree.
   const chain = (id: string): string[] => {
@@ -538,6 +555,42 @@ export function planInbound(input: InboundInput): InboundPlan {
   const decisions = new Map<string, Decision>();
   for (const [docId, doc, rec] of decided) decisions.set(docId, decide(docId, doc, rec));
 
+  // ── A document that left its tree ──────────────────────────────────────
+  /** Where compare says what a record placed at `at` went: one file renamed, or every renamed file of a directory to one new directory, keeping its place inside. */
+  const movedOn = (rec: InboundRecord, at: string, rn: Map<string, string | null>): string | null => {
+    if (shapeOf(rec) === "file") return rn.get(at) ?? null;
+    let target: string | null = null;
+    for (const p of Object.keys(rec.paths)) {
+      if (!beneath(rec.path, p)) continue;
+      const rel = p.slice(rec.path.length + 1);
+      const from = `${at}/${rel}`;
+      if (!rn.has(from)) continue;
+      const to = rn.get(from);
+      if (to == null || !to.endsWith("/" + rel)) return null;
+      const dir = to.slice(0, to.length - rel.length - 1);
+      if (target !== null && target !== dir) return null;
+      target = dir;
+    }
+    return target;
+  };
+  const leftAt: Record<string, string> = {};
+  for (const [docId, rec] of left) {
+    const holdsAt = (place: string) => (shapeOf(rec) === "file" ? branch.get(place) !== undefined : branch.beneath(place).length > 0);
+    // Still where its record says: the send removes it there.
+    if (holdsAt(rec.path)) continue;
+    const rn = renames.get(rec.root);
+    const places: (string | null)[] = [];
+    if (rec.moved !== undefined) places.push((rn ? movedOn(rec, rec.moved, rn) : null) ?? rec.moved);
+    if (rn) places.push(movedOn(rec, rec.path, rn));
+    const self = new Set([docId]);
+    for (const place of places) {
+      // A place another folder or document has is not its to remove, whatever compare says.
+      if (place === null || place === rec.path || !insideMapping(place) || refusedPlace(place, self) || !holdsAt(place)) continue;
+      leftAt[docId] = place;
+      break;
+    }
+  }
+
   // ── A folder gone whole ────────────────────────────────────────────────
   const trashedFolders = new Set<string>();
   for (const id of [...folders.keys()].sort(byString)) {
@@ -591,5 +644,5 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  return { actions, holds, deletes };
+  return { actions, holds, deletes, leftAt };
 }

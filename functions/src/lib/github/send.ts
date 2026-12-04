@@ -625,6 +625,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   // One copy: a document at home in any tree here is that tree's alone, and one listed is listed once (ruling R45).
   const atHome = new Set(listings.flatMap(({ listing }) => listing.docs.filter((d) => !d.placed).map((d) => d.id)));
   const placed = new Map<string, { folder: string; by: string | null }>();
+  /** The tree each listed document is in: one whose record is another tree's has left that tree (ruling R64). */
+  const listedIn = new Map<string, string>();
   /** Listed documents a public repository may not hold: each stands held, and what it sent goes (ruling R47). */
   const withheld: { doc: ListedDoc; root: string }[] = [];
   const isPublic = publicDoc(s);
@@ -634,6 +636,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     for (const d of listing.docs) {
       if (d.placed && (atHome.has(d.id) || placed.has(d.id))) continue;
       listed.set(d.id, d.data);
+      listedIn.set(d.id, root);
       if (d.placed) {
         const by = storedPlacements(d.data).find((x) => x.folderId === d.folderId)?.byUid;
         placed.set(d.id, { folder: names.get(d.folderId) ?? "", by: typeof by === "string" && by !== "" ? by : null });
@@ -648,6 +651,16 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       candidates.push({ doc: d, root, versionId, ...(refusals.has(d.id) ? { folderName: refusals.get(d.id) } : {}), ...(hold ? { withheld: true as const } : {}) });
     }
   }
+  /**
+   * A document listed in another tree than its record's, or in none, has left that tree: what its record names goes, wherever
+   * GitHub moved it, whatever GitHub did to it (ruling R64).
+   */
+  const leaving = (docId: string, listedRoot: string | undefined): Pick<PlanItem, "leaves" | "movedTo"> => {
+    const rec = records.get(docId);
+    if (!rec || rec.root === listedRoot) return {};
+    const movedTo = movedFiles(rec);
+    return { leaves: true, ...(movedTo.length > 0 ? { movedTo } : {}) };
+  };
   const versions = new Map<string, DocumentData>();
   for (let i = 0; i < candidates.length; i += 100) {
     const chunk = candidates.slice(i, i + 100);
@@ -704,7 +717,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (s.hooks.past()) return "deadline";
     const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, layout, records.get(c.doc.id), reader, hashes, s.p);
     if (!built) continue;
-    items.push(withHold(built.item, s.holds));
+    items.push(withHold({ ...built.item, ...leaving(c.doc.id, c.root) }, s.holds));
     gathered.set(c.doc.id, built.live);
   }
 
@@ -712,13 +725,13 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   for (const [docId, rec] of records) {
     if (seen.has(docId) || !roots.has(rec.root)) continue;
     gone.add(docId);
-    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null }, s.holds));
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leaving(docId, listedIn.get(docId)) }, s.holds));
   }
   for (const { doc: d, root } of withheld) {
     const fileName = d.data.fileName;
     const path = typeof fileName === "string" && fileName !== "" ? joinRepo(d.dir, fileName) : records.get(d.id)?.path ?? d.dir;
     const movedTo = movedFiles(records.get(d.id));
-    items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo", ...(movedTo.length > 0 ? { movedTo } : {}) } }, s.holds));
+    items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
   }
   // A document moved in from another mapping's tree gives up its files there, which are seen, and deleted, only where that
   // mapping's part of the branch is read too. No record outlives its mapping: a removal forgets them first.

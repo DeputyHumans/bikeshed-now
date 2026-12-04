@@ -37,6 +37,11 @@ import { nameKey } from "./names";
  * as a gone item's do, and it stands held for its reason with no record. That
  * outranks everything else that could keep it: a hold ingest gives it, and
  * GitHub's change to it, which its repository's history keeps (ruling R56).
+ * An item that `leaves` the tree its record is in, moved out, taken out of its
+ * folder or syncing from another tree now, gives up what it recorded the same
+ * way, whatever GitHub did to it, and still meets anything in the way of what
+ * it sends where it is now (ruling R64). Either one's files at the place
+ * GitHub moved it to, `movedTo`, are its record's too, and go with the rest.
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -90,11 +95,12 @@ export interface PlanItem {
   partial?: { reason: "too-large" | "name"; files: string[] };
   /** Why ingest couldn't bring GitHub's change home: it is held with this reason, writes nothing, and keeps its record. */
   hold?: { reason: InboundHold; detail?: string[] };
-  /**
-   * It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason.
-   * `movedTo` are the files its record names at the place GitHub moved it to, which go too (ruling R60).
-   */
-  withheld?: { reason: Withheld; movedTo?: string[] };
+  /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
+  withheld?: { reason: Withheld };
+  /** It left the tree its record is in: what it recorded goes whatever GitHub did to it, GitHub's history keeping any edit (ruling R64). */
+  leaves?: true;
+  /** A withheld or leaving item's files at the place GitHub moved it to, by its record's `moved`, which go too (rulings R60, R64). */
+  movedTo?: string[];
 }
 
 /** What was last agreed for an item: its files on GitHub, by repository path, and the version they are. */
@@ -405,8 +411,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
 
   const entry = (docId: string, item: PlanItem | undefined, wanted: Paths, left: Set<string>): Entry => {
     const recorded = mapOf(records.get(docId)?.paths);
-    // A withheld item's files where GitHub moved them are its record's too, by its `moved`: they go with the rest.
-    for (const p of item?.withheld?.movedTo ?? []) if (!recorded.has(p) && github.has(p)) recorded.set(p, github.get(p)!);
+    // A withheld or leaving item's files where GitHub moved them are its record's too, by its `moved`: they go with the rest.
+    if (item?.withheld || item?.leaves) for (const p of item.movedTo ?? []) if (!recorded.has(p) && github.has(p)) recorded.set(p, github.get(p)!);
     // A left-out file stays only where nothing the item now sends needs its name or its place.
     const sends = new ClashIndex<{ key: string }>();
     if (left.size > 0) for (const p of wanted.keys()) sends.add({ key: keyOf(p) });
@@ -426,7 +432,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       // Nothing it can send, its page's own name included: sending nothing would delete it, so it waits as it is.
       refused.set(item.docId, { state: "refused", reason: "name", detail: [...(item.partial?.files ?? [])].sort(byString) });
     }
-    if (item.hold && !refused.has(item.docId) && !item.withheld) given.set(item.docId, { state: "held", reason: item.hold.reason, detail: [...(item.hold.detail ?? [])] });
+    if (item.hold && !refused.has(item.docId) && !item.withheld && !item.leaves) given.set(item.docId, { state: "held", reason: item.hold.reason, detail: [...(item.hold.detail ?? [])] });
   }
   const orphans = [...records.keys()].filter((docId) => !entries.has(docId)).sort(byString);
   for (const docId of orphans) entries.set(docId, entry(docId, undefined, new Map(), new Set()));
@@ -450,7 +456,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       held.set(docId, hold);
       continue;
     }
-    const changed = [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
+    // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
+    const changed = e.item.leaves ? [] : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
     if (changed.length > 0) {
       held.set(docId, { state: "held", reason: "changed-on-github", detail: changed.sort(byString) });
       continue;

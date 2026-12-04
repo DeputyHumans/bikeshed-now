@@ -77,13 +77,14 @@
  *    never put in the Trash.
  * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
  *    (`hashes`), so the send reads none of them back; GitHub's place on the
- *    record of a document whose rename waits (`moved`), written before a
- *    move is made so a pass that stops part way never reads it as gone, and
- *    cleared once nothing of it is there; and, for each mapping whose every
- *    document was decided and taken this loop, the breaker's paused one
- *    included, the head read (`seenSha`), unless its compare starts there
- *    already; one with something left pins the head it compared from, so the
- *    send moving the connection's head loses nothing of it.
+ *    record of a document whose rename waits, or that left its tree (`moved`,
+ *    ruling R64), written before a move is made so a pass that stops part way
+ *    never reads it as gone, and cleared once nothing of it is there; and, for
+ *    each mapping whose every document was decided and taken this loop, the
+ *    breaker's paused one included, the head read (`seenSha`), unless its
+ *    compare starts there already; one with something left pins the head it
+ *    compared from, so the send moving the connection's head loses nothing of
+ *    it.
  *
  * The send that follows in the same loop finds an import already agreed, and
  * sends only what Bikeshed changed besides, a move it made, with every file
@@ -356,6 +357,8 @@ class Run {
     await this.readVersions();
     const plan = planInbound(await this.input());
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
+    for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
 
     // Each mapping's deletions go to the Trash only on the breaker's verdict (lib/github/breaker.ts).
     const verdicts = await this.breaker(plan);

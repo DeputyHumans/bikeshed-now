@@ -37,7 +37,7 @@ function input({ docs, records, github, renames = { R: [] }, folders = {}, mappi
 }
 
 const NO_DELETES = { R: { count: 0, items: [] } };
-const plan = ({ actions = [], holds = {}, deletes = NO_DELETES } = {}) => ({ actions, holds, deletes });
+const plan = ({ actions = [], holds = {}, deletes = NO_DELETES, leftAt = {} } = {}) => ({ actions, holds, deletes, leftAt });
 const revise = (docId, put, remove = [], baseVersion = "v1") => ({ kind: "revise", docId, put: put.map(([repoPath, rel, sha]) => ({ repoPath, rel, sha })), remove, baseVersion });
 
 /** Every input a test below plans, for the property that spelling and order change nothing. */
@@ -766,6 +766,7 @@ function substance(p, map = (x) => x) {
     actions: p.actions.map(action),
     holds: Object.fromEntries(Object.entries(p.holds).map(([id, h]) => [id, { ...h, ...(h.detail ? { detail: sorted(h.detail.map(map)) } : {}), ...(h.moved ? { moved: map(h.moved) } : {}) }])),
     deletes: Object.fromEntries(Object.entries(p.deletes).map(([m, d]) => [m, { count: d.count, items: d.items.map((i) => ({ ...i, path: map(i.path) })).sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0)) }])),
+    leftAt: Object.fromEntries(Object.entries(p.leftAt).map(([id, at]) => [id, map(at)])),
   };
 }
 
