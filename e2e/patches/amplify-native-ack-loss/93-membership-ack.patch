@@ -9,8 +9,8 @@
 -  const result = await db.runTransaction(async (tx) => {
 +  const result = await e2eAckTransaction(db, ref.id, change ? "folder-membership" : "folder-recompute", async (tx) => {
      const snap = await tx.get(ref);
-@@ -719,3 +720,3 @@
-   let moving: string[] = [];
+@@ -730,3 +731,3 @@
+   const moving = new Set<string>();
 -  const membership = await db.runTransaction(async (tx) => {
 +  const membership = await e2eAckTransaction(db, docRef.id, change ? "doc-membership" : "doc-recompute", async (tx) => {
-     moving = [];
+     const snap = await tx.get(docRef);
