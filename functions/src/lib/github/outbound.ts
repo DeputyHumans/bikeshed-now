@@ -34,7 +34,9 @@ import { nameKey } from "./names";
  * takes the place of its reason. A live item with no file it can send is
  * refused `name`, since sending nothing would delete it. A `withheld` item is
  * one that may not be on GitHub at all: it sends nothing, its files there go
- * as a gone item's do, and it stands held for its reason with no record.
+ * as a gone item's do, and it stands held for its reason with no record. That
+ * outranks everything else that could keep it: a hold ingest gives it, and
+ * GitHub's change to it, which its repository's history keeps (ruling R56).
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -419,7 +421,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       // Nothing it can send, its page's own name included: sending nothing would delete it, so it waits as it is.
       refused.set(item.docId, { state: "refused", reason: "name", detail: [...(item.partial?.files ?? [])].sort(byString) });
     }
-    if (item.hold && !refused.has(item.docId)) given.set(item.docId, { state: "held", reason: item.hold.reason, detail: [...(item.hold.detail ?? [])] });
+    if (item.hold && !refused.has(item.docId) && !item.withheld) given.set(item.docId, { state: "held", reason: item.hold.reason, detail: [...(item.hold.detail ?? [])] });
   }
   const orphans = [...records.keys()].filter((docId) => !entries.has(docId)).sort(byString);
   for (const docId of orphans) entries.set(docId, entry(docId, undefined, new Map(), new Set()));
@@ -436,7 +438,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   const held = new Map<string, Standing>();
   for (const docId of order) {
     const e = get(docId);
-    if (!e.item || refused.has(docId)) continue;
+    // One that may not be there at all goes, whatever GitHub did to it.
+    if (!e.item || refused.has(docId) || e.item.withheld) continue;
     const hold = given.get(docId);
     if (hold) {
       held.set(docId, hold);
@@ -510,12 +513,12 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     const loser = lost.get(docId);
     const stands: Standing | undefined =
       refused.get(docId) ?? given.get(docId) ?? (loser !== undefined ? { state: "refused", reason: "name-clash", detail: [loser] } : held.get(docId));
-    if (stands) {
+    if (item.withheld && !refused.has(docId)) {
+      items[docId] = { root: item.root, ...folderOf(item), path: going, state: "held", reason: item.withheld.reason, paths: objectOf(e.target), version: null };
+    } else if (stands) {
       const detail = stands.detail.length > 0 ? { detail: stands.detail } : {};
       const path = recordedPath(e, item.path) ?? going;
       items[docId] = { root: item.root, ...folderOf(item), path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null };
-    } else if (item.withheld) {
-      items[docId] = { root: item.root, ...folderOf(item), path: going, state: "held", reason: item.withheld.reason, paths: objectOf(e.target), version: null };
     } else if (item.state === "gone") {
       items[docId] = { root: item.root, path: going, state: "synced", paths: {}, version: null };
     } else if (item.partial) {

@@ -1253,3 +1253,17 @@ test("a dense clash set of 400 items settles in well under 10 s, so a pass is ne
     assert.equal(commitGroups(plan).length, 1, `${name} is one clash set`);
   }
 });
+
+test("a withheld item goes whatever else holds it: an ingest hold or GitHub's change never keeps it in the repository (ruling R56)", () => {
+  const recorded = { "docs/t.md": "a".repeat(40) };
+  const withheld = (extra = {}) => ({ docId: "t", root: "hb", folder: "g", state: "gone", path: "docs/t.md", version: null, withheld: { reason: "public-repo" }, ...extra });
+  for (const [label, item, github] of [
+    ["GitHub changed it", withheld(), { "docs/t.md": "b".repeat(40) }],
+    ["ingest holds it", withheld({ hold: { reason: "no-access", detail: ["docs/t.md"] } }), { "docs/t.md": "b".repeat(40) }],
+    ["ingest holds it, unchanged there", withheld({ hold: { reason: "editing" } }), recorded],
+  ]) {
+    const plan = planOutbound({ items: [item], records: { t: { paths: recorded, version: "v1" } }, github });
+    assert.deepEqual(plan.writes, [{ repoPath: "docs/t.md", gitSha: null, owners: ["t"] }], `${label}: its file goes`);
+    assert.deepEqual(plan.items.t, { root: "hb", folder: "g", path: "docs/t.md", state: "held", reason: "public-repo", paths: {}, version: null }, `${label}: and it says why`);
+  }
+});

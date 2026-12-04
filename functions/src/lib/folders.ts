@@ -49,7 +49,7 @@ import { syncPublicProjection } from "./publicdoc";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
 import { grantingListings, inheritedMarker, markerOf, syncHome, syncHomeMoved, type Granting, type SyncMarker } from "./github/marker";
-import { kickRecord } from "./github/kicks";
+import { kickMoved, kickRecord } from "./github/kicks";
 import { githubSync } from "../config";
 
 type Db = admin.firestore.Firestore;
@@ -598,6 +598,13 @@ export async function persistFolderMembership(
  */
 export interface RecomputeOptions {
   touchUpdatedAt?: boolean;
+  /**
+   * Gathers the connections whose copy of a document this recompute moved,
+   * for a cascade to kick once each when it is done (`kickMoved`, ruling
+   * R58). Without it, a request's own change kicks them in its transaction
+   * (ruling R54), and a recompute nobody asked for kicks nothing.
+   */
+  moved?: Set<string>;
 }
 
 function stampOf(opts: RecomputeOptions): { updatedAt?: FieldValue } {
@@ -609,6 +616,10 @@ export async function recomputeSubtree(
   rootId: string,
   opts: RecomputeOptions = {},
 ): Promise<void> {
+  // Every connection a copy left or went to, kicked once each at the end, unless a caller gathering them kicks (ruling R58).
+  const owned = opts.moved === undefined;
+  const moved = opts.moved ?? new Set<string>();
+  opts = { ...opts, moved };
   const queue: string[] = [rootId];
   const visited = new Set<string>();
   while (queue.length > 0) {
@@ -633,6 +644,7 @@ export async function recomputeSubtree(
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }
+  if (owned) await kickMoved(db, moved, rootId);
 }
 
 /**
@@ -703,7 +715,10 @@ export async function persistDocMembership(
   opts: RecomputeOptions = {},
 ): Promise<Membership> {
   const receipt = change ? freshReceiptId() : null;
+  // The connections its copy left or went to, as the attempt that commits decided them, for a cascade gathering them.
+  let moving: string[] = [];
   const membership = await db.runTransaction(async (tx) => {
+    moving = [];
     const snap = await tx.get(docRef);
     if (receipt) {
       const committed = readReceipt<Membership>(snap, receipt);
@@ -722,7 +737,9 @@ export async function persistDocMembership(
     // A request that moves its sync home asks the repository it left and the one it went to for a pass, here: once this
     // commits, nothing says where it was, and no trigger could find that connection (ruling R54). One id per request, so a
     // transaction run again writes the same kick; none at all while sync is off, or for a document no tree holds (O3).
-    if (receipt && githubSync() !== "off") {
+    // A cascade gathers them instead, and kicks each connection once when it is done (ruling R58).
+    if (opts.moved) moving = syncHomeMoved(before, marker);
+    else if (receipt && githubSync() !== "off") {
       for (const conn of syncHomeMoved(before, marker)) {
         const kick = kickRecord(db, `sync-home:${docRef.id}:${receipt.id}`, { conn, source: "doc", ref: docRef.id, type: "sync.home", at: Timestamp.now() });
         tx.set(kick.ref, kick.data);
@@ -732,6 +749,7 @@ export async function persistDocMembership(
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
     return next;
   });
+  for (const conn of moving) opts.moved?.add(conn);
   if (receipt) await clearReceipt(docRef, receipt);
   const fresh = (await docRef.get()).data() as DocAclData;
   const docId = asDocId(docRef.id);

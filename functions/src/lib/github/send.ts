@@ -738,14 +738,16 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
  * Whether a document listed here by somebody else may go to this
  * connection's repository: any one to a private repository; to a public or
  * internal one, only one public itself now, by its own setting or its home
- * folder's, read for it alone (ruling R47). A listing never makes it public
+ * folder's, read for it alone (ruling R47), and never one past its date,
+ * whatever reaches it (ruling R55). A listing never makes it public
  * (ADR 0055).
  */
 function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise<boolean> {
   return async (data) => {
     if (s.conn.visibility === "private") return true;
     const now = s.p.now();
-    if (docVisibility(data as DocAclData) === "public" && !isExpired(data as DocAclData, now)) return true;
+    if (isExpired(data as DocAclData, now)) return false;
+    if (docVisibility(data as DocAclData) === "public") return true;
     const homeId = data.folderId;
     if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
     const home = (await s.p.db.collection("folders").doc(homeId).get()).data();
@@ -1588,7 +1590,10 @@ async function patchConnection(p: SendPass, patch: Record<string, unknown>): Pro
  * just before the branch would move: when it is public or internal, every
  * mapping the commit carries something of must have a public folder. Each
  * that doesn't pauses `visibility`, no commit is made or the branch stays,
- * and the next loop sends the rest. Archived, nothing moves.
+ * and the next loop sends the rest. One recorded as private that GitHub now
+ * says isn't is recorded as it is, and nothing moves either: this loop chose
+ * the documents listed in its folders for a private repository, and the next
+ * chooses again (ruling R57). Archived, nothing moves.
  */
 async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Set<string>): Promise<boolean> {
   const { p } = s;
@@ -1607,7 +1612,14 @@ async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Se
     const folder = (await p.db.collection("folders").doc(root).get()).data();
     if (!folder || !publicNow(folder, p.now())) blocked.push(root);
   }
-  if (blocked.length === 0) return false;
+  if (blocked.length === 0) {
+    // Its roots may stay, but this loop chose which listed documents go by the repository being private (`publicDoc`):
+    // what GitHub says now is kept, and the loop starts again, deciding on it (ruling R57).
+    if (s.conn.visibility !== "private") return false;
+    if (!(await patchConnection(p, { pending: DELETE, visibility, private: now?.private === true, dirty: true }))) throw new LeaseLost();
+    console.warn(`[github] outbound restarted: ${p.connId} visibility`);
+    return true;
+  }
   for (const root of blocked) {
     await s.hooks.settleMapping(root, (m, conn) => (ours(p, conn.lease) && m.state === "connected" ? { state: "paused", reason: "visibility", cursor: DELETE, walk: DELETE } : null));
   }

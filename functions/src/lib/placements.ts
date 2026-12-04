@@ -30,6 +30,7 @@ import {
 import { ManagementError, moveDocument, said, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
+import { kickMoved } from "./github/kicks";
 import { linkProofFor } from "./linkgrant";
 
 type DocRef = admin.firestore.DocumentReference;
@@ -264,7 +265,9 @@ export async function fileDocument(
       }
       grants = { ...grants, [GRANT_LIST[gave]]: [...grants[GRANT_LIST[gave]], folderRef(target.id)].sort() };
     }
-    const next = target.id === null ? others : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
+    // Filed again where it is listed already, with another role: the same listing, as old as it was. Its age decides which
+    // listing it syncs through (SPEC §27, ruling R59), and a role is not a new filing.
+    const next = target.id === null ? others : mine?.folderId === target.id ? placements : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
     return { ...placementFields(next), ...grants };
   };
   const shifts = await apply(
@@ -316,6 +319,8 @@ export async function forgetFolder(db: admin.firestore.Firestore, folderId: stri
   ]);
   const ids = [...new Set([...listing.docs.map((d) => d.id), ...granting])];
   let pruned = 0;
+  // A listing that was a document's sync home goes with the folder: each connection a copy left or went to is kicked once.
+  const moved = new Set<string>();
   for (const id of ids) {
     const ref = docRefOf(db, asDocId(id));
     const snap = await ref.get();
@@ -323,8 +328,9 @@ export async function forgetFolder(db: admin.firestore.Firestore, folderId: stri
     await persistDocMembership(db, ref, (current) => ({
       ...placementFields(storedPlacements(current).filter((p) => p.folderId !== folderId)),
       ...withoutPrincipal(grantsOf(current), folderRef(folderId)),
-    }));
+    }), undefined, { moved });
     pruned += 1;
   }
+  await kickMoved(db, moved, folderId);
   return pruned;
 }

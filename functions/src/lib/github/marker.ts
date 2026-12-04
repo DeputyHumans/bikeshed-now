@@ -29,6 +29,7 @@ import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { folderIdOf, grantLists, grantsOf } from "../access";
 import { isTrashed } from "../acl";
 import { storedPlacements } from "../audience";
+import { kickMoved } from "./kicks";
 
 export type SyncMarker = { root: string; conn: string; isRoot?: true };
 
@@ -278,10 +279,13 @@ interface Clearing {
  * a marker naming that tree's root and connection is touched, and no folder
  * of that tree counts, whatever it is marked with as the walk passes: what is
  * left is a listing's in a tree still synced, or nothing. Writes only what
- * changes, and never `updatedAt`. Null when the document is gone.
+ * changes, and never `updatedAt`, and adds to `moved` each connection its
+ * copy left or went to. Null when the document is gone.
  */
-async function settleDocument(db: Firestore, ref: DocumentReference, clearing: Clearing | null): Promise<boolean | null> {
-  return db.runTransaction(async (tx) => {
+async function settleDocument(db: Firestore, ref: DocumentReference, clearing: Clearing | null, moved: Set<string>): Promise<boolean | null> {
+  let moving: string[] = [];
+  const wrote = await db.runTransaction(async (tx) => {
+    moving = [];
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const data = snap.data() ?? {};
@@ -295,8 +299,11 @@ async function settleDocument(db: Firestore, ref: DocumentReference, clearing: C
     const patch = syncHome(ref.id, homeData, granting, data);
     if (!changes(data, patch)) return false;
     tx.set(ref, patch, { merge: true });
+    moving = syncHomeMoved(data, patch);
     return true;
   });
+  for (const conn of moving) moved.add(conn);
+  return wrote;
 }
 
 /**
@@ -353,7 +360,25 @@ async function settle(
  * that has since left the tree is not settled, nor anything beneath it, and
  * a folder that is another mapping's root is neither settled nor walked into.
  */
-async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch | undefined, clearing: Clearing | null, opts: WalkOptions = {}): Promise<WalkResult> {
+async function walkTree(db: Firestore, rootId: string, conn: string, root: Patch, item: Patch | undefined, clearing: Clearing | null, opts: WalkOptions = {}): Promise<WalkResult> {
+  // This chunk's walk asks every other connection a copy left or went to for a pass, once each, as it hands over or ends;
+  // its own connection's pass is the one walking (ruling R58).
+  const moved = new Set<string>();
+  const result = await walkChunk(db, rootId, root, item, clearing, opts, moved);
+  moved.delete(conn);
+  await kickMoved(db, moved, rootId);
+  return result;
+}
+
+async function walkChunk(
+  db: Firestore,
+  rootId: string,
+  root: Patch,
+  item: Patch | undefined,
+  clearing: Clearing | null,
+  opts: WalkOptions,
+  moved: Set<string>,
+): Promise<WalkResult> {
   const now = opts.now ?? Date.now;
   const count = { folders: 0, documents: 0 };
   const queue = queueOf(opts.cursor, rootId);
@@ -393,7 +418,7 @@ async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch 
           // One at home here was settled with the folder's own.
           if (placed && d.data().folderId === folderId) continue;
           started += 1;
-          if (await settleDocument(db, d.ref, clearing)) count.documents += 1;
+          if (await settleDocument(db, d.ref, clearing, moved)) count.documents += 1;
         }
         if (docs.length < DOCUMENT_PAGE) break;
       }
@@ -425,7 +450,7 @@ function rootMarker(rootFolderId: string, conn: string, existing: unknown): Reco
  * below it: mappings never nest.
  */
 export function setTreeMarkers(db: Firestore, rootFolderId: string, conn: string, opts: WalkOptions = {}): Promise<WalkResult> {
-  return walkTree(db, rootFolderId, (data) => rootMarker(rootFolderId, conn, data), undefined, null, opts);
+  return walkTree(db, rootFolderId, conn, (data) => rootMarker(rootFolderId, conn, data), undefined, null, opts);
 }
 
 /**
@@ -441,5 +466,5 @@ export function clearTreeMarkers(db: Firestore, rootFolderId: string, conn: stri
     const sync = syncOf(data);
     return sync && sync.root === rootFolderId && sync.conn === conn ? { sync: FieldValue.delete() } : {};
   };
-  return walkTree(db, rootFolderId, ours, ours, { rootId: rootFolderId, conn }, opts);
+  return walkTree(db, rootFolderId, conn, ours, ours, { rootId: rootFolderId, conn }, opts);
 }

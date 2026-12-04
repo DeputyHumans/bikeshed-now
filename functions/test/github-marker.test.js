@@ -769,3 +769,42 @@ test("an owner moving the home into another synced tree kicks both connections",
     if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
   }
 });
+
+test("a folder's Trash and restore, and disconnecting or connecting a tree, ask every connection a listed copy moved between for a pass, once each", async () => {
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    const { setTreeMarkers, clearTreeMarkers } = markerLib();
+    // x and y are at home in Archive, listed in Contracts (c1) first and in Handbook (c2) after, both giving access: Contracts is their sync home.
+    const listed = (id) => doc(id, "Q", { placements: [listing("C", 1), listing("S", 2)], placedIn: ["C", "S"], viewers: ["folder:C", "folder:S"], sync: { ...IN_R, via: "C" } });
+    const w = world({ "docs/x": listed("x"), "docs/y": listed("y") });
+    const kicks = () => new Map([...w.store].filter(([p]) => p.startsWith("githubKicks/")));
+    const since = (seen) => [...kicks()].filter(([p]) => !seen.has(p)).map(([, k]) => [k.conn, k.source, k.ref, k.type]).sort();
+    let seen = kicks();
+    assert.equal((await w.web({ kind: "folder", id: "C", op: "trash" })).status, 200);
+    assert.deepEqual(w.mark("docs/x"), { ...IN_S, via: "S" }, "Contracts in the Trash gives nothing: Handbook's listing takes over");
+    assert.deepEqual(since(seen), [[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]].sort(), "both connections, once each for two documents");
+    seen = kicks();
+    assert.equal((await w.web({ kind: "folder", id: "C", op: "restore" })).status, 200);
+    assert.deepEqual(w.mark("docs/x"), { ...IN_R, via: "C" });
+    assert.deepEqual(since(seen), [[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]].sort());
+    // Disconnecting Policies sends them to Handbook, and connecting it again brings them back: c2 is asked each time, and c1, walking, is not.
+    seen = kicks();
+    await clearTreeMarkers(w.db, "R", C1);
+    assert.deepEqual(w.mark("docs/y"), { ...IN_S, via: "S" });
+    assert.deepEqual(since(seen), [[C2, "folder", "R", "sync.home"]]);
+    seen = kicks();
+    await setTreeMarkers(w.db, "R", C1);
+    assert.deepEqual(w.mark("docs/y"), { ...IN_R, via: "C" });
+    assert.deepEqual(since(seen), [[C2, "folder", "R", "sync.home"]]);
+    // Contracts deleted forever takes its listings with it: both connections, once each.
+    seen = kicks();
+    w.store.delete("folders/C");
+    const { forgetFolder } = require("../lib/lib/placements.js");
+    await withFakeAdmin({ db: w.db }, () => forgetFolder(w.db, "C"));
+    assert.deepEqual(w.mark("docs/x"), { ...IN_S, via: "S" });
+    assert.deepEqual(since(seen), [[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]].sort());
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});

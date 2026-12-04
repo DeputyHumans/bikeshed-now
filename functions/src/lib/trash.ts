@@ -8,6 +8,7 @@ import { TRASH_RETENTION_MS } from "../config";
 import { batchOf, canManageSharing, canManageFolder, isTrashed, trashedAtMs, type DocAclData, type FolderAclData } from "./acl";
 import { eventActor, type EventInput } from "./events";
 import { findGrantsForFolder, kindOf, persistDocMembership, persistFolderMembership, SPACE_NAME, type Change } from "./folders";
+import { kickMoved } from "./github/kicks";
 import { load, ManagementError, type ManagementContext } from "./management";
 import { isSuperadmin, platformFolders, platformTrash } from "./platform";
 import { ownTrash } from "./purge";
@@ -161,6 +162,9 @@ async function walk(
   };
   const queue = [rootId];
   const seen = new Set<string>();
+  // Every connection a document's copy left or went to, as a folder in the Trash stops giving access and one restored gives it
+  // again: kicked once each when the walk is done, not once for each document (ruling R58).
+  const moved = new Set<string>();
   while (queue.length > 0) {
     const id = queue.shift() as string;
     if (seen.has(id)) continue;
@@ -174,7 +178,7 @@ async function walk(
       findGrantsForFolder(db, id),
     ]);
     for (const d of docs.docs) {
-      await persistDocMembership(db, d.ref, counted(changed.documents, d.id, doc(d.id)), (_m, before) => docEvents(before));
+      await persistDocMembership(db, d.ref, counted(changed.documents, d.id, doc(d.id)), (_m, before) => docEvents(before), { moved });
     }
     // Documents somebody else filed here, giving this folder's people access:
     // a folder in the Trash gives nothing, and one restored gives it again
@@ -182,10 +186,11 @@ async function walk(
     // nor changed but for who can read them.
     const home = new Set(docs.docs.map((d) => d.id));
     for (const docId of granting) {
-      if (!home.has(docId)) await persistDocMembership(db, docRefOf(db, asDocId(docId)));
+      if (!home.has(docId)) await persistDocMembership(db, docRefOf(db, asDocId(docId)), undefined, undefined, { moved });
     }
     for (const child of children.docs) if (enter({ id: child.id, data: child.data() })) queue.push(child.id);
   }
+  await kickMoved(db, moved, rootId);
   return { folders: changed.folders.size, documents: changed.documents.size };
 }
 

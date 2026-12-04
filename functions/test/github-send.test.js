@@ -2564,17 +2564,17 @@ const { setAccess } = require("../lib/lib/management.js");
 /** What a person's request carries, in Bikeshed's own browser. */
 const ctxOf = (w, who) => ({ db: w.db, caller: { uid: `u-${who}`, emailLower: `${who}@example.com`, channel: "web" }, actor: { uid: `u-${who}`, email: `${who}@example.com`, channel: "web" } });
 
-/** Dana, who can edit Guides, and Ben's folder outside every tree, holding `id`, which Dana may edit; `extra` lands on its record. */
-async function bens(w, id, { title = id[0].toUpperCase() + id.slice(1), text = `# ${title}\n`, extra = {} } = {}) {
-  if (!w.store.has("folders/bens")) {
-    w.store.set("folders/bens", folder("bens", "Ben's", null, [], "ben"));
+/** Dana, who can edit Guides, and Ben's folder outside every tree (`home`, Ben's by default), holding `id`, which Dana may edit; `extra` lands on its record. */
+async function bens(w, id, { title = id[0].toUpperCase() + id.slice(1), text = `# ${title}\n`, extra = {}, home = "bens" } = {}) {
+  if (!w.store.has(`folders/${home}`)) w.store.set(`folders/${home}`, folder(home, "Ben's", null, [], "ben"));
+  if (!w.store.has("profiles/u-dana")) {
     w.store.set("profiles/u-dana", { name: "Dana R", chosen: true });
     w.store.set("users/u-dana", { uid: "u-dana", email: "dana@example.com" });
     const guides = w.store.get("folders/guides");
     for (const key of ["members", "suggesterMembers", "editorMembers"]) guides[key] = [...guides[key], "dana@example.com"].sort();
     guides.editors = ["dana@example.com"];
   }
-  w.publish(id, "bens", { title, by: "ben", ...md(text) });
+  w.publish(id, home, { title, by: "ben", ...md(text) });
   Object.assign(w.doc(id), { editors: ["dana@example.com"], ...extra });
   await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc(id)));
 }
@@ -2826,4 +2826,150 @@ test("removing a placement's grant in Share kicks the connection it synced with,
   await w.drain();
   assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and that pass takes its copy off GitHub");
   assert.equal(w.item("travel"), undefined);
+});
+
+// --- Fix round 1: rulings R55–R58 ----------------------------------------------------------------------------------
+
+/** The repository turns public, and so do Handbook and Guides; `alsoHome` makes Ben's own folder public too. */
+function publicRepo(w, { alsoHome = false } = {}) {
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+  Object.assign(w.store.get("folders/hb"), { visibility: "public", reach: open });
+  Object.assign(w.store.get("folders/guides"), { reach: open });
+  if (alsoHome) Object.assign(w.store.get("folders/bens"), { visibility: "public", reach: [{ folderId: "bens", visibility: "public", expiresAt: null }] });
+}
+
+test("an expired placed document whose home folder is public is held public-repo, and is removed if it was on GitHub", async () => {
+  const w = world();
+  await bens(w, "travel");
+  publicRepo(w, { alsoHome: true });
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n", "public through its home folder, it went");
+  // Its date passes: whatever its home folder's reach, it is public no more (ruling R55).
+  w.doc("travel").expiresAt = Timestamp.fromMillis(w.clock + 30_000);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.equal(w.item("travel"), undefined);
+  assert.deepEqual(stateOf(w, "travel"), ["held", "public-repo", "docs/Guides/travel.md"]);
+});
+
+test("a document turned private while GitHub's change to it waits for access leaves the public repository, and says public-repo", async () => {
+  const w = world();
+  await bens(w, "travel", { extra: { visibility: "public" } });
+  publicRepo(w);
+  // A Viewer listing: Ana, who connected Handbook, may read it and not edit it.
+  await file(w, "travel", { folder: "guides", role: "viewer" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  w.push({ "docs/Guides/travel.md": "# Travel, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "no-access"], "GitHub's change waits for edit access");
+  // Ben makes it private: it may not be in a public repository, whatever waits (ruling R56).
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "it left the public repository");
+  assert.ok(w.commits().some((c) => w.files(c.tree)["docs/Guides/travel.md"] === "# Travel, edited on GitHub\n"), "GitHub's change stays in its history");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+  assert.equal(w.item("travel"), undefined);
+});
+
+test("a document turned private while changed on both sides leaves the public repository, and says public-repo", async () => {
+  const w = world();
+  await bens(w, "travel", { extra: { visibility: "public" } });
+  publicRepo(w);
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  // Both sides change it, so neither is taken: changed-on-github, until somebody decides.
+  w.push({ "docs/Guides/travel.md": "# Travel, edited on GitHub\n" });
+  w.publish("travel", "bens", { by: "ben", ...md("# Travel, second\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "changed-on-github"]);
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+});
+
+test("a repository turned public between gathering and the commit sends no private listed document: the loop starts again on what GitHub says", async () => {
+  const w = world();
+  // Handbook and Guides are public, so the repository turning public pauses neither; Ben's document is private.
+  const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+  Object.assign(w.store.get("folders/hb"), { visibility: "public", reach: open });
+  Object.assign(w.store.get("folders/guides"), { reach: open });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  let flipped = false;
+  w.tap({
+    before: (req, path) => {
+      if (!flipped && req.method === "POST" && path.endsWith("/git/trees")) {
+        flipped = true;
+        Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+      }
+    },
+  });
+  await w.pass();
+  assert.ok(flipped);
+  // Every commit made in the repository, one no branch names included: GitHub serves any of them by its SHA.
+  for (const [key, c] of Object.entries(w.gh.state.commits).filter(([k]) => k.startsWith("101:"))) {
+    assert.equal(w.files(c.tree)["docs/Guides/travel.md"], undefined, `commit ${key.slice(4, 11)} carries it`);
+  }
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n", "Handbook's own still went");
+  assert.equal(w.conn().visibility, "public", "what GitHub said is kept");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+});
+
+/** A second connection, on branch `notes` of the same repository, holding Ben's synced folder at `ben`. */
+function notesBranch(w) {
+  const { connectionId, pathId } = require("../lib/lib/github/ids.js");
+  const C2 = connectionId(101, "notes");
+  w.gh.state.branches[101].notes = { sha: BASE, tree: TREE0 };
+  w.store.set(`githubConnections/${C2}`, { ...w.store.get(CONN), branch: "notes", claimsVersion: 1 });
+  w.store.set(`githubConnections/${C2}/mappings/ben-notes`, mapping("ben", "ben"));
+  w.store.set(`githubPaths/${pathId(101, "notes", "ben")}`, { conn: C2, repoId: 101, branch: "notes", path: "ben", folderId: "ben-notes" });
+  w.store.set("folders/ben-notes", folder("ben-notes", "Ben's notes", null, [], "ben", { sync: { ...ROOT("ben-notes", "ben"), conn: C2, branch: "notes" } }));
+  const notes = () => w.files(w.gh.state.branches[101].notes.tree);
+  const pass2 = () => w.run(() => require("../lib/lib/github/reconcile.js").runPass(w.db, C2, { bucket: w.bucket, now: () => w.clock, sleep: async () => {} }));
+  return { C2, notes, pass2 };
+}
+
+test("a folder moved into another synced tree kicks the connection a listing synced through and the one its home is in now, once each, and one copy is left", async () => {
+  const w = world();
+  const { C2, notes, pass2 } = notesBranch(w);
+  // Ben keeps Travel and two more in Trips, outside every tree; Dana lists all three in Guides for its people.
+  w.store.set("folders/trips", folder("trips", "Trips", null, [], "ben"));
+  for (const id of ["travel", "hotels", "trains"]) {
+    await bens(w, id, { home: "trips" });
+    await file(w, id, { folder: "guides", role: "editor" });
+  }
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/Guides/hotels.md", "docs/Guides/trains.md", "docs/Guides/travel.md"]);
+  const { organizeFolder } = require("../lib/lib/management.js");
+  const seen = kickPaths(w);
+  await w.run(() => organizeFolder(ctxOf(w, "ben"), "trips", "move", { parent: "ben-notes" }));
+  assert.deepEqual(w.doc("travel").sync, { root: "ben-notes", conn: C2 }, "home wins, in Ben's tree");
+  assert.deepEqual(kicksSince(w, seen).sort(), [[C, "folder", "trips", "sync.home"], [C2, "folder", "trips", "sync.home"]].sort(), "one for each connection, not one for each document");
+  w.clock += MIN;
+  await w.pass();
+  await pass2();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")), [], "Guides holds none of them now");
+  assert.deepEqual(Object.keys(notes()).filter((p) => p.startsWith("ben/")).sort(), ["ben/Trips/hotels.md", "ben/Trips/trains.md", "ben/Trips/travel.md"]);
+  // And back out of Ben's tree: the listings are their sync home again.
+  const again = kickPaths(w);
+  await w.run(() => organizeFolder(ctxOf(w, "ben"), "trips", "move", { parent: null }));
+  assert.deepEqual(w.doc("travel").sync, { root: "hb", conn: C, via: "guides" });
+  assert.deepEqual(kicksSince(w, again).sort(), [[C, "folder", "trips", "sync.home"], [C2, "folder", "trips", "sync.home"]].sort());
+  w.clock += MIN;
+  await pass2();
+  await w.pass();
+  assert.deepEqual(Object.keys(notes()).filter((p) => p.startsWith("ben/")), []);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/Guides/hotels.md", "docs/Guides/trains.md", "docs/Guides/travel.md"]);
 });
