@@ -1,11 +1,11 @@
 --- a/functions/src/lib/folders.ts
 +++ b/functions/src/lib/folders.ts
-@@ -657,7 +657,7 @@
+@@ -663,7 +663,7 @@
    const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
    const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
    const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
 -  const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
 +  const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data) && change !== undefined, folders);
-   return { patch, data, home, previous, next };
+   return { patch, data, home, granting, previous, next };
  }
  

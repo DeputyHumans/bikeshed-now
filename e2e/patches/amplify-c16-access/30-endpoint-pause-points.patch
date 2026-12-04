@@ -11,7 +11,7 @@
 --- a/functions/src/lib/management.ts
 +++ b/functions/src/lib/management.ts
 @@ -21,2 +21,3 @@ import { publicOrigin } from "../config";
- import { isMappingRoot, markerOf } from "./github/marker";
+ import { isMappingRoot, markerOf, viaOf } from "./github/marker";
 +import { e2eAccessGate } from "./e2eAccessGate";
  import { directoryForm, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
 @@ -224,2 +225,3 @@ export async function setVisibility(ctx: ManagementContext, asked: string, patch
