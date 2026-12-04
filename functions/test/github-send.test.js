@@ -3119,6 +3119,29 @@ test("a document in a folder put in the Trash that GitHub edits keeps GitHub's e
   assert.equal(w.files()["docs/Guides/deploy.md"], "# Deploy\n", "and what went with the folder is sent back");
 });
 
+test("a document in a folder put in the Trash that GitHub renames keeps its record, and once restored has one copy, where GitHub put it", async () => {
+  const w = world();
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...md("# Deploy\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  await w.run(() => trashFolder(ctxOf(w, "ana"), "guides"));
+  w.push({ "docs/Guides/setup.md": null, "docs/Guides/setup2.md": "# Setup\n" }, { renames: { "docs/Guides/setup.md": "docs/Guides/setup2.md" } });
+  w.clock += MIN;
+  await w.pass();
+  // A rename is GitHub's change as surely as an edit: a conflict, which keeps the record and GitHub's file (rulings R69, R72).
+  assert.equal(w.files()["docs/Guides/setup2.md"], "# Setup\n");
+  assert.deepEqual([w.item("setup")?.path, w.item("setup")?.moved], ["docs/Guides/setup.md", "docs/Guides/setup2.md"], "its record stays, keeping where GitHub put it");
+  await w.run(() => restoreFolder(ctxOf(w, "ana"), "guides"));
+  for (let i = 0; i < 3; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/Guides/")).sort(), ["docs/Guides/deploy.md", "docs/Guides/setup2.md"], "one copy of it, where GitHub put it");
+  assert.equal(w.doc("setup").fileName, "setup2.md");
+  assert.deepEqual(stateOf(w, "setup"), ["synced", undefined, "docs/Guides/setup2.md"]);
+});
+
 test("a document its owner moves to another synced folder and puts in the Trash, which GitHub renames, is held as a conflict, keeping its record", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
@@ -3206,6 +3229,31 @@ test("a document whose sync home moves while its old folder trips the breaker wa
   assert.equal(w.mapping("hb").state, "connected");
   assert.deepEqual([w.files()["docs/a.md"], w.files()["docs/c.md"]], ["# a\n", "# c\n"], "what GitHub removed is back");
   oneCopy(w);
+});
+
+test("a placed document that may not be public leaves a public repository at once, even while the folder its record is in is paused", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  await bens(w, "travel", { extra: { visibility: "public" } });
+  publicRepo(w);
+  // Ben's folder is public too, and Dana can edit it, so her listing can move there.
+  const benNotes = w.store.get("folders/ben-notes");
+  Object.assign(benNotes, { visibility: "public", reach: [{ folderId: "ben-notes", visibility: "public", expiresAt: null }], editors: ["dana@example.com"] });
+  for (const key of ["members", "suggesterMembers", "editorMembers"]) benNotes[key] = [...benNotes[key], "dana@example.com"].sort();
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  // Dana moves her listing to Ben's folder, Handbook is paused, and Ben makes Travel private.
+  await file(w, "travel", { folder: "ben-notes", role: "editor" });
+  assert.deepEqual([w.doc("travel").sync.root, w.doc("travel").sync.via], ["ben-notes", "ben-notes"]);
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  // Confidentiality outranks the wait: it leaves where its record placed it, though that folder is paused (ruling R71).
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "gone from the public repository at once");
+  assert.equal(w.files()["ben/travel.md"], undefined, "and never written where it syncs from now");
+  assert.equal(w.item("travel"), undefined, "its record dropped");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
 });
 
 /** Ben's public document Travel, in Dana's Guides inside public Handbook, on GitHub, and the kicks so far. */

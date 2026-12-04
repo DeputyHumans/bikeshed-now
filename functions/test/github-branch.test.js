@@ -150,25 +150,25 @@ test("the head is the branch's commit and tree; a branch GitHub doesn't have is 
   await assert.rejects(readHead(r.api, 101, "main"), (e) => e instanceof GithubError && !e.permanent, "GitHub's rate limit is waited out, never a pause");
 });
 
-test("compare is usable only ahead or identical with fewer than 300 files, and names GitHub's renames", async () => {
+test("compare is usable only ahead or identical with fewer than 300 files, and names GitHub's renames and every path it lists", async () => {
   const w = world();
   const api = installationApi(7, 101);
   const { compareCommits } = branch();
   const base = w.head().sha;
-  assert.deepEqual(await compareCommits(api, 101, base, base), { usable: true, renames: [] });
+  assert.deepEqual(await compareCommits(api, 101, base, base), { usable: true, renames: [], paths: [] });
   w.push({ "docs/plan.md": "# Plan\n", "docs/old.md": "# Old\n" });
   const one = w.head().sha;
-  w.push({ "docs/old.md": null, "docs/new.md": "# Old, renamed\n" }, { renames: { "docs/old.md": "docs/new.md" } });
+  w.push({ "docs/old.md": null, "docs/new.md": "# Old, renamed\n", "docs/plan.md": "# Plan, edited\n" }, { renames: { "docs/old.md": "docs/new.md" } });
   const two = w.head().sha;
-  assert.deepEqual(await compareCommits(api, 101, one, two), { usable: true, renames: [["docs/old.md", "docs/new.md"]] });
+  assert.deepEqual(await compareCommits(api, 101, one, two), { usable: true, renames: [["docs/old.md", "docs/new.md"]], paths: ["docs/new.md", "docs/old.md", "docs/plan.md"] }, "both sides of a rename, and an edit");
   assert.ok(w.asked("GET", `/repositories/101/compare/${one}...${two}`).length === 1);
-  assert.deepEqual(await compareCommits(api, 101, two, one), { usable: false, renames: [] }, "history that went back is not ahead");
-  assert.deepEqual(await compareCommits(api, 101, "0".repeat(40), two), { usable: false, renames: [] }, "a base GitHub no longer knows");
+  assert.deepEqual(await compareCommits(api, 101, two, one), { usable: false, renames: [], paths: [] }, "history that went back is not ahead");
+  assert.deepEqual(await compareCommits(api, 101, "0".repeat(40), two), { usable: false, renames: [], paths: [] }, "a base GitHub no longer knows");
 
   const files = (n, tag) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`bulk/${tag}-${String(i).padStart(3, "0")}.md`, `${tag} ${i}\n`]));
   w.push(files(299, "a"));
   assert.equal((await compareCommits(api, 101, two, w.head().sha)).usable, true, "299 files");
   const three = w.head().sha;
   w.push(files(300, "b"));
-  assert.deepEqual(await compareCommits(api, 101, three, w.head().sha), { usable: false, renames: [] }, "300 files may be GitHub's cap, so some may be missing");
+  assert.deepEqual(await compareCommits(api, 101, three, w.head().sha), { usable: false, renames: [], paths: [] }, "300 files may be GitHub's cap, so some may be missing");
 });

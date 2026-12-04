@@ -342,7 +342,7 @@ interface Gathered {
   gone: Set<string>;
   /** Each connected mapping's path, by its root. */
   roots: Map<string, string>;
-  /** The mapping paths the branch is read beneath: each mapping's this pass sends. */
+  /** The mapping paths the branch is read beneath: each mapping's this pass sends, and the mapping of a withheld item's record. */
   read: string[];
   /** Each folder beneath a connected root, by its parent, for the rollup. */
   parents: Map<string, string>;
@@ -645,16 +645,17 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       }
       // In the Trash, deleted for ever, or a template's copy never published: not here, so gone.
       if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      // One a public repository may not hold leaves it at once, whatever else would keep it (rulings R47, R56, R71).
+      const hold = d.placed && !(await isPublic(d.data));
       // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record and
       // its files there as they were, until that folder is sent again (ruling R65). It says it waits for that folder (ruling R70).
       const rec = records.get(d.id);
-      if (rec && rec.root !== root && !roots.has(rec.root)) {
+      if (!hold && rec && rec.root !== root && !roots.has(rec.root)) {
         waiting.push({ doc: d, root, rec });
         continue;
       }
       seen.add(d.id);
       const versionId = d.data.currentVersion;
-      const hold = d.placed && !(await isPublic(d.data));
       if (hold) withheld.push({ doc: d, root });
       if (typeof versionId !== "string" || !safeSegment(versionId)) continue;
       candidates.push({ doc: d, root, versionId, ...(refusals.has(d.id) ? { folderName: refusals.get(d.id) } : {}), ...(hold ? { withheld: true as const } : {}) });
@@ -746,7 +747,10 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (seen.has(docId) || !roots.has(rec.root)) continue;
     gone.add(docId);
     const data = listed.get(docId) ?? away.get(docId);
-    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leaving(docId, listedIn.get(docId), data) }, s.holds));
+    const leave = leaving(docId, listedIn.get(docId), data);
+    // In the Trash, with its record keeping where GitHub moved it: GitHub changed it, a conflict that keeps its record (ruling R72).
+    const conflict = !leave.leaves && data && isTrashed(data) ? movedFiles(rec) : [];
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}) }, s.holds));
   }
   // Each waits held, naming the paused folder by its path on the branch, which its status's path lies in already; its record
   // stays as it was, and nothing of it is written or removed (ruling R70).
@@ -765,9 +769,21 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const movedTo = movedFiles(records.get(d.id));
     items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
   }
-  // Every item's record is a mapping's this pass sends, whose part of the branch is read already: one moved in from a mapping it
-  // leaves alone waits above (ruling R65). No record outlives its mapping: a removal forgets them first.
-  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed };
+  // Every item's record is a mapping's this pass sends, whose part of the branch is read already, but one withheld: whatever
+  // mapping its record is in, paused included, that part is read too, so its files there go at once (ruling R71). One moved in
+  // from a mapping this pass leaves alone otherwise waits above (ruling R65). No record outlives its mapping: a removal forgets
+  // them first.
+  const read = new Set(roots.values());
+  const elsewhere = new Set<string>();
+  for (const { doc: d } of withheld) {
+    const rec = records.get(d.id);
+    if (rec && !roots.has(rec.root)) elsewhere.add(rec.root);
+  }
+  for (const root of [...elsewhere].sort(byString)) {
+    const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(root).get()).data()?.path;
+    if (typeof path === "string") read.add(path);
+  }
+  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents, placed };
 }
 
 /**

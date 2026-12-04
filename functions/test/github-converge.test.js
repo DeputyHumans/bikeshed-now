@@ -27,8 +27,9 @@
  * After each step: no version GitHub's change made replaced one GitHub never
  * had, or a draft, or a document in the Trash; nothing went to the Trash, or
  * out of the folder somebody listed it in, that GitHub still had; a document
- * in the Trash that GitHub changed keeps that copy and its record, a conflict
- * and never a departure (ruling R69); no two
+ * in the Trash that GitHub changed, or moved away from where its record
+ * places it, keeps that copy and its record, a conflict and never a
+ * departure (rulings R69, R72); no two
  * documents claim one path; Bikeshed moved a document's files on GitHub only
  * where Bikeshed had moved it, and wrote none of a document with nowhere to
  * sync from; a pass that leaves a mapping paused changed nothing of it; and
@@ -880,6 +881,11 @@ function checkStep(w, M, s, before, after) {
       const kept = after.gh.get(id);
       if (!changedFiles.every((p) => kept?.shas[p] === gbt.shas[p])) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet that went`);
       if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet its record went`);
+    }
+    // And a copy GitHub moved from where its record places it, elsewhere now and nowhere there, is a change as surely (ruling R72).
+    if (pass && b.trashed && a.trashed && rb && gbt && gbt.places.size > 0 && !gbt.places.has(rb.path)) {
+      if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet its record went`);
+      if (!(after.gh.get(id)?.places.size > 0)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet that went`);
     }
     // Bikeshed moves a document's files on GitHub only where Bikeshed had moved it.
     const gb = before.gh.get(id);

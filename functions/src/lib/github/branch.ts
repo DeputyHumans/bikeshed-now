@@ -186,13 +186,14 @@ const COMPARE_FILES = 300;
 
 /**
  * What GitHub's compare says happened between `base` and `head`: the files it
- * names renamed, each `[from, to]`. Usable only when `head` is `base` or
- * descends from it, and the files number fewer than 300; otherwise, or when
- * GitHub can't compare them for good, a base it no longer knows among them,
- * nothing it says is taken, and no rename is guessed.
+ * names renamed, each `[from, to]`, and every path it lists at all, either
+ * side of a rename included. Usable only when `head` is `base` or descends
+ * from it, and the files number fewer than 300; otherwise, or when GitHub
+ * can't compare them for good, a base it no longer knows among them, nothing
+ * it says is taken, and no rename is guessed.
  */
-export async function compareCommits(api: GithubApi, repoId: number | string, base: string, head: string): Promise<{ usable: boolean; renames: [string, string][] }> {
-  const none = { usable: false, renames: [] as [string, string][] };
+export async function compareCommits(api: GithubApi, repoId: number | string, base: string, head: string): Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }> {
+  const none = { usable: false, renames: [] as [string, string][], paths: [] as string[] };
   let found: { status?: unknown; files?: unknown } | null;
   try {
     found = await api.get(`${route(repoId)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`);
@@ -203,8 +204,11 @@ export async function compareCommits(api: GithubApi, repoId: number | string, ba
   const files = found?.files;
   if ((found?.status !== "ahead" && found?.status !== "identical") || !Array.isArray(files) || files.length >= COMPARE_FILES) return none;
   const renames: [string, string][] = [];
+  const paths = new Set<string>();
   for (const f of files as { filename?: unknown; status?: unknown; previous_filename?: unknown }[]) {
+    if (typeof f?.filename === "string") paths.add(f.filename);
+    if (typeof f?.previous_filename === "string") paths.add(f.previous_filename);
     if (f?.status === "renamed" && typeof f.filename === "string" && typeof f.previous_filename === "string") renames.push([f.previous_filename, f.filename]);
   }
-  return { usable: true, renames };
+  return { usable: true, renames, paths: [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) };
 }
