@@ -71,10 +71,15 @@ export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archi
 export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner" | "path-gone" | "deletes";
 export type MappingState = "marking" | "connected" | "paused" | "removing";
 /**
- * The reasons the reconciler gives a mapping from what it checks first, and so clears. `by-owner` is the owner's, and only
- * Resume clears it; `path-gone` is cleared by reading the branch (lib/github/breaker.ts), and `deletes` only by its two ops.
+ * The reasons the reconciler gives a mapping from what it checks first, and so clears. `path-gone` is cleared by reading the
+ * branch (lib/github/breaker.ts).
  */
 const SYSTEM: readonly string[] = ["visibility", "trashed", "owner"];
+/**
+ * The pauses only a person ends, which neither the reconciler nor a pause by hand replaces: `by-owner`, which only Resume ends,
+ * and `deletes`, the breaker's question, which only its two answers end. What else stands in the way is found once it is over.
+ */
+export const ANSWERED: readonly string[] = ["by-owner", "deletes"];
 
 const DELETE = FieldValue.delete();
 const CONN_ID = /^[0-9a-f]{64}$/;
@@ -403,7 +408,8 @@ async function obstacle(
 
 /**
  * The mapping's state for what stands in its way. A folder gone for good is
- * removed. A pause its owner made stays until Resume; one the system made is
+ * removed. A pause its owner made stays until Resume, and the breaker's
+ * question until it is answered (`ANSWERED`); one the system made is
  * replaced by what stands in the way now, or, with nothing, resumed: to
  * `connected` once it has been marked, otherwise to `marking`. A walk in
  * progress is dropped with a change of state, and the next walk starts at the
@@ -414,7 +420,7 @@ async function obstacle(
 function forObstacle({ found, ownerEmail }: Obstacle) {
   const state = (m: DocumentData): Record<string, unknown> | null => {
     if (found === "gone") return { state: "removing", reason: DELETE, cursor: DELETE, walk: DELETE };
-    if (m.state === "paused" && m.reason === "by-owner") return null;
+    if (m.state === "paused" && ANSWERED.includes(String(m.reason))) return null;
     if (found) return m.state === "paused" && m.reason === found ? null : { state: "paused", reason: found, cursor: DELETE, walk: DELETE };
     if (m.state === "paused" && SYSTEM.includes(String(m.reason))) return { state: m.marked === true ? "connected" : "marking", reason: DELETE };
     return null;
@@ -636,7 +642,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
       // A folder gone for good takes its mapping with it, paused by its owner or under a paused connection alike, or its claim and the
       // connection would stay for ever. Removing it asks nothing of GitHub.
       if (!folder || isPurged(folder)) decide = forObstacle({ found: "gone" });
-      else if (!connPaused && !(current.state === "paused" && current.reason === "by-owner")) decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
+      else if (!connPaused && !(current.state === "paused" && ANSWERED.includes(String(current.reason)))) decide = forObstacle(await obstacle(current, folder, conn, p.now(), users));
     }
     const mapping = await settleMapping(db, connId, id, decide);
     if (mapping) settled.push([id, mapping]);

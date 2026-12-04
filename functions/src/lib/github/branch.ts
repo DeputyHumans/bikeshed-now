@@ -56,10 +56,12 @@ export interface TreeEntry {
   size?: number;
 }
 
-/** A mapping's part of the branch: what lies beneath its path, by full repository path, and whether its path is a directory. */
+/** A mapping's part of the branch: what lies beneath its path, by full repository path, whether its path is a directory, and that directory's SHA. */
 export interface TreeView {
   entries: Map<string, TreeEntry>;
   folder: boolean;
+  /** The SHA git names the directory at the path as spelled by, which changes with anything beneath it and nothing else; null when it is none. */
+  tree: string | null;
 }
 
 const route = (repoId: number | string) => `/repositories/${encodeURIComponent(String(repoId))}`;
@@ -175,7 +177,8 @@ async function viewOf(path: string, rootTree: string, list: (sha: string, recurs
       if (entry) entries.set(under(dir.at, e.path), entry);
     }
   }
-  return { entries, folder: reached.some((dir) => dir.at === path) };
+  const own = reached.find((dir) => dir.at === path);
+  return { entries, folder: own !== undefined, tree: own?.sha ?? null };
 }
 
 /** The most files a compare lists: one listing this long may be GitHub's cap, with more left out. */
