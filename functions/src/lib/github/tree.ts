@@ -12,6 +12,13 @@
  * A listing that cannot be finished is `complete: false`, and nothing may be
  * planned from it: a document a partial listing missed would read as gone,
  * and its files would be deleted.
+ *
+ * A document somebody else listed in a folder here, giving that folder's
+ * people access, is listed in that folder when it is its sync home: its
+ * marker names this mapping, with `via` the folder (lib/github/marker.ts,
+ * ruling R46). One equality query a folder finds them, a page at a time as
+ * its own documents are. A document is listed once, at home when it is home
+ * here too.
  */
 
 import type { DocumentData, Firestore, Query } from "firebase-admin/firestore";
@@ -33,10 +40,13 @@ export interface ListedFolder {
 
 export interface ListedDoc {
   id: string;
+  /** The folder it is listed in: its home, or the folder somebody else listed it in. */
   folderId: string;
   /** Its folder's directory. */
   dir: string;
   data: DocumentData;
+  /** Listed here by somebody other than its owner, its home elsewhere (ADR 0055). */
+  placed?: true;
 }
 
 export interface TreeListing {
@@ -77,6 +87,11 @@ export async function listTree(
   if (!rootSnap.exists || !root || isTrashed(root) || isPurged(root) || marker?.isRoot !== true || marker.root !== rootId || marker.conn !== connId) return INCOMPLETE;
   if (!admit(root)) return { complete: true, closed: true, folders: [], docs: [] };
   const first: ListedFolder = { id: rootId, parentId: null, name: String(root.name ?? ""), dir: mappingPath, ownerUid: String(root.ownerUid ?? "") };
+  /** A listing's marker names this mapping: one naming another is not this tree's to send. */
+  const ours = (data: DocumentData) => {
+    const m = markerOf(data);
+    return m?.root === rootId && m.conn === connId;
+  };
   const folders: ListedFolder[] = [first];
   const docs: ListedDoc[] = [];
   const queue = [first];
@@ -84,15 +99,21 @@ export async function listTree(
   while (queue.length > 0) {
     if (due()) return INCOMPLETE;
     const at = queue.shift() as ListedFolder;
-    let last: string | undefined;
-    for (;;) {
-      let page: Query = db.collection("docs").where("folderId", "==", at.id).orderBy(FieldPath.documentId()).limit(DOCUMENT_PAGE);
-      if (last !== undefined) page = page.startAfter(last);
-      const got = (await page.get()).docs;
-      for (const d of got) docs.push({ id: d.id, folderId: at.id, dir: at.dir, data: d.data() });
-      if (got.length < DOCUMENT_PAGE) break;
-      last = got[got.length - 1].id;
-      if (due()) return INCOMPLETE;
+    // Its own documents, then those whose sync home is a listing here, by `sync.via`.
+    for (const field of ["folderId", "sync.via"] as const) {
+      let last: string | undefined;
+      for (;;) {
+        let page: Query = db.collection("docs").where(field, "==", at.id).orderBy(FieldPath.documentId()).limit(DOCUMENT_PAGE);
+        if (last !== undefined) page = page.startAfter(last);
+        const got = (await page.get()).docs;
+        for (const d of got) {
+          if (field === "folderId") docs.push({ id: d.id, folderId: at.id, dir: at.dir, data: d.data() });
+          else if (ours(d.data())) docs.push({ id: d.id, folderId: at.id, dir: at.dir, data: d.data(), placed: true });
+        }
+        if (got.length < DOCUMENT_PAGE) break;
+        last = got[got.length - 1].id;
+        if (due()) return INCOMPLETE;
+      }
     }
     const children = (await db.collection("folders").where("parentId", "==", at.id).get()).docs.map((c) => ({ id: c.id, data: c.data() }));
     for (const child of children.sort(byId)) {
@@ -104,7 +125,9 @@ export async function listTree(
       queue.push(listed);
     }
   }
-  return { complete: true, folders, docs };
+  // One copy: a document at home in this tree is listed there alone, however its marker reads.
+  const home = new Set(docs.filter((d) => !d.placed).map((d) => d.id));
+  return { complete: true, folders, docs: docs.filter((d) => !d.placed || !home.has(d.id)) };
 }
 
 /**

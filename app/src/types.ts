@@ -217,7 +217,8 @@ export type ItemReason =
   | "name-clash"
   | "name"
   | "too-large"
-  | "paths-too-long";
+  | "paths-too-long"
+  | "public-repo";
 
 /** A document's marker: its root, its connection, and how it stands. */
 export interface DocSync {

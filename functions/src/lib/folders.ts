@@ -48,7 +48,7 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
-import { inheritedMarker, markerOf, type SyncMarker } from "./github/marker";
+import { grantingListings, inheritedMarker, markerOf, syncHome, type Granting, type SyncMarker } from "./github/marker";
 
 type Db = admin.firestore.Firestore;
 
@@ -495,9 +495,11 @@ async function transactionTeams(db: Db, tx: admin.firestore.Transaction, grants:
 /**
  * The folders a document's `folder:` grants name, read through the same
  * transaction as its membership write, as its teams are. Missing and trashed
- * folders give nothing (SPEC §4, §13).
+ * folders give nothing (SPEC §4, §13). Each one's record goes into `records`
+ * when it is given, which is how its sync home is chosen with no read of its
+ * own (SPEC §27, ruling R45).
  */
-async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grants: RoleGrants): Promise<FolderIndex> {
+async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grants: RoleGrants, records?: Map<string, admin.firestore.DocumentData>): Promise<FolderIndex> {
   const ids = referencedFolderIds(...grantLists(grants));
   if (ids.length === 0) return EMPTY_FOLDER_INDEX;
   const index = new Map<string, Membership>();
@@ -506,6 +508,7 @@ async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grant
     const snap = await tx.get(db.collection("folders").doc(id));
     if (!snap.exists || isTrashed(snap.data())) continue;
     index.set(id, membershipOf(snap.data()));
+    records?.set(id, snap.data() ?? {});
   }
   return index;
 }
@@ -640,7 +643,7 @@ async function membershipChange(
   tx: admin.firestore.Transaction,
   before: admin.firestore.DocumentData,
   change?: Change,
-): Promise<{ patch: admin.firestore.DocumentData; data: admin.firestore.DocumentData; home: admin.firestore.DocumentData | null; previous: Membership; next: Membership }> {
+): Promise<{ patch: admin.firestore.DocumentData; data: admin.firestore.DocumentData; home: admin.firestore.DocumentData | null; granting: Granting[]; previous: Membership; next: Membership }> {
   const patch = (await change?.(before, (r) => tx.get(r))) ?? {};
   const data = { ...before, ...patch };
   const folderId = typeof data.folderId === "string" ? data.folderId : null;
@@ -649,7 +652,10 @@ async function membershipChange(
   const parent = home ? membershipOf(home) : null;
   const grants = grantsOf(data);
   const teams = await transactionTeams(db, tx, grants);
-  const folders = await transactionFolders(db, tx, grants);
+  const records = new Map<string, admin.firestore.DocumentData>();
+  const folders = await transactionFolders(db, tx, grants, records);
+  // The listings whose folders those grants name, each with its folder as just read: where it may sync from (SPEC §27).
+  const granting = grantingListings(data).flatMap(({ folderId: id, at }) => (records.has(id) ? [{ folderId: id, data: records.get(id), at }] : []));
   const beforeFolderId = typeof before.folderId === "string" ? before.folderId : null;
   const beforeParentSnap = beforeFolderId && beforeFolderId !== folderId
     ? await tx.get(db.collection("folders").doc(beforeFolderId)) : null;
@@ -658,7 +664,7 @@ async function membershipChange(
   const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
   const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
   const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
-  return { patch, data, home, previous, next };
+  return { patch, data, home, granting, previous, next };
 }
 
 /**
@@ -707,9 +713,9 @@ export async function persistDocMembership(
     // never reused: a membership written onto it would be a record again.
     if (!snap.exists || isPurged(snap.data())) throw new Error("document no longer exists");
     const before = snap.data() || {};
-    const { patch, data, home, previous, next } = await membershipChange(db, tx, before, change);
-    // Its folder's sync marker, from the folder this transaction already read; a document is never a mapping root (SPEC §27).
-    tx.set(docRef, { ...patch, ...next, ...inheritedMarker(docRef.id, home, data), ...stampOf(opts) }, { merge: true });
+    const { patch, data, home, granting, previous, next } = await membershipChange(db, tx, before, change);
+    // Its sync home's marker, from the folders this transaction already read: its home's, else a listing's (SPEC §27, ruling R45).
+    tx.set(docRef, { ...patch, ...next, ...syncHome(docRef.id, home, granting, data), ...stampOf(opts) }, { merge: true });
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
     return next;

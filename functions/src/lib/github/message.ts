@@ -32,6 +32,8 @@ export interface DocLine {
   /** `added`, `updated`, `removed`, `moved from …`, or `moved from … and updated`. */
   what: string;
   by: string;
+  /** The folder somebody other than its owner added it to, when that is how it is here: `by` is who added it (ruling R48). */
+  addedTo?: string;
 }
 
 export interface MessageInput {
@@ -72,9 +74,15 @@ export function commitSubject(input: MessageInput): string {
   return capped(input.prefix ? `docs: ${subject}` : subject, SUBJECT_MAX);
 }
 
-/** The whole message: the subject, a blank line, and one line per document in path order, `- <path>: <what> by <name>`. */
+/**
+ * The whole message: the subject, a blank line, and one line per document in
+ * path order, `- <path>: <what> by <name>`, or for one somebody added to a
+ * folder here, `- <path>: <what> (added to <folder> by <name>)`.
+ */
 export function commitMessage(input: MessageInput): string {
-  const lines = [...input.docs].sort((a, b) => byString(a.path, b.path)).map((d) => `- ${shownName(d.path)}: ${d.what} by ${d.by}`);
+  const lines = [...input.docs]
+    .sort((a, b) => byString(a.path, b.path))
+    .map((d) => `- ${shownName(d.path)}: ${d.what}${d.addedTo !== undefined ? ` (added to ${shownName(d.addedTo)} by ${d.by})` : ` by ${d.by}`}`);
   return lines.length > 0 ? `${commitSubject(input)}\n\n${lines.join("\n")}` : commitSubject(input);
 }
 

@@ -104,3 +104,20 @@ test("changes come from writes: a delete a move pairs with is part of the move, 
     { path: "docs/e.md", kind: "remove" },
   ]);
 });
+
+test("a line about a placed document says which folder it was added to, and names only who added it", () => {
+  const { commitMessage } = message();
+  const text = commitMessage({
+    changes: [{ path: "docs/Guides/t.md", kind: "update" }, { path: "docs/a.md", kind: "add" }],
+    docs: [
+      { path: "docs/Guides/t.md", what: "updated", by: "Dana R", addedTo: "Guides" },
+      { path: "docs/a.md", what: "added", by: "Ana K" },
+    ],
+    where: "docs",
+    prefix: false,
+  });
+  assert.equal(text, "Update 2 files in docs\n\n- docs/Guides/t.md: updated (added to Guides by Dana R)\n- docs/a.md: added by Ana K");
+  // A folder's name is shown as a path is: a control character spelled out, never raw in git.
+  const odd = commitMessage({ changes: [], docs: [{ path: "x.md", what: "removed", by: "Dana R", addedTo: "Gu\u0007ides" }], where: "docs", prefix: false, note: "n" });
+  assert.equal(odd, "n\n\n- x.md: removed (added to Gu\\u{7}ides by Dana R)");
+});

@@ -204,6 +204,7 @@ const REASONS: Record<ItemReason, true> = {
   name: true,
   "too-large": true,
   "paths-too-long": true,
+  "public-repo": true,
 };
 const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);

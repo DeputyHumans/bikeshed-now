@@ -264,3 +264,25 @@ test("trashing a marked folder, or marking one, kicks", async () => {
   await w.folderWrite("sub", { name: "A" }, { name: "A", sync: C1 }, "b");
   assert.deepEqual(w.kicks().map(([p]) => p).sort(), [at("a", C1), at("b", C1)].sort());
 });
+
+test("filing a document kicks the connection it now syncs with, and the one it left", async () => {
+  // Listed from Two's tree into One's: One is what it syncs with now, and Two is where its copy was. Two reads.
+  const w = world({ "docs/filed": { folderId: "plain", sync: { ...C1, via: "f1" } } });
+  await w.docEvent("filed", ev("doc.placed", { data: { from: "f2", to: "f1", role: "editor" } }), "pl");
+  assert.deepEqual(w.kicks().map(([p]) => p).sort(), [at("pl", C1), at("pl", C2)].sort());
+  assert.equal(w.ops.counts().reads, 2);
+  // Taken out of One's tree, to nowhere: the tree it left.
+  const out = world({ "docs/out": { folderId: "plain" } });
+  await out.docEvent("out", ev("doc.placed", { data: { from: "f1", to: null, role: null } }), "pl");
+  assert.deepEqual(out.kicks().map(([p]) => p), [at("pl", C1)]);
+  assert.equal(out.ops.counts().reads, 2);
+  // Listed for the first time, in a folder outside every tree: the document alone is read, and nothing is kicked.
+  const plain = world({ "docs/loose": { folderId: "plain" } });
+  await plain.docEvent("loose", ev("doc.placed", { data: { from: null, to: "plain", role: null } }), "pl");
+  assert.equal(plain.kicks().length, 0);
+  assert.equal(plain.ops.counts().reads, 1);
+  // Another event naming a folder it came from reads only the document, as before.
+  const other = world();
+  await other.docEvent("marked", ev("version.published", { version: "v2", data: { from: "f2" } }), "vp");
+  assert.equal(other.ops.counts().reads, 1);
+});

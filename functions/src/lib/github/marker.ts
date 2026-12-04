@@ -14,10 +14,21 @@
  * a team change, an account move and the Trash carry it with no read of
  * their own. And for an item no tree holds, `inheritedMarker` is `{}`: its
  * writes carry no `sync` key and cost exactly what they cost before (O3).
+ *
+ * A document has one sync home (ruling R45). Its home folder is it when that
+ * is in a synced tree; otherwise the oldest folder somebody else listed it in
+ * that their listing gave access to, through a `folder:` grant, when that is
+ * (ADR 0055). Then its marker says so with `via`, the listing's folder, which
+ * is how the tree's walk finds it (lib/github/tree.ts). The folders a grant
+ * names are read by the membership transaction already, so this too costs no
+ * read of its own.
  */
 
-import type { DocumentData, DocumentReference, Firestore, Query } from "firebase-admin/firestore";
+import type { DocumentData, DocumentReference, Firestore, Query, Transaction } from "firebase-admin/firestore";
 import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import { folderIdOf, grantLists, grantsOf } from "../access";
+import { isTrashed } from "../acl";
+import { storedPlacements } from "../audience";
 
 export type SyncMarker = { root: string; conn: string; isRoot?: true };
 
@@ -52,37 +63,90 @@ export function isOtherRoot(rootId: string, data: unknown): boolean {
   return marker?.isRoot === true && marker.root !== rootId;
 }
 
+/** A folder somebody listed a document in that their listing gave access to: the folder's record, and when it was listed (ms). */
+export interface Granting {
+  folderId: string;
+  data: unknown;
+  at: number;
+}
+
 /**
- * The `sync` part of a merge write: what an item's marker becomes under
- * `parent`, given what it holds now (`existing`, its patched record).
+ * The `sync` part of a merge write: what a document's marker becomes, from
+ * its home folder's record (`home`), the folders it is listed in that give
+ * their people access (`granting`), and what it holds now (`existing`, its
+ * patched record). The one place its sync home is chosen (ruling R45).
  *
- * A mapping root keeps its own marker wherever it is. Under a marked parent,
- * the item takes the parent's `root` and `conn`. Its own status fields say how
- * it stands with one connection, so it keeps them while its `conn` stays the
- * same and loses them when a move takes it to another; an `isRoot` that does
- * not name it goes too. Each is deleted key by key, which a merge needs said
- * explicitly. Under an unmarked parent, a marker it had is deleted. An item
- * that had none and gets none is `{}`, so nothing is written.
+ * A mapping root keeps its own marker wherever it is. A marked home gives the
+ * item its `root` and `conn`, whatever lists it. Otherwise the oldest marked
+ * listing does, by `at`, the lower folder id first when two are as old, and
+ * `via` names it. Its own status fields say how it stands with one
+ * connection, so it keeps them while its `conn` stays the same and loses them
+ * when it goes to another; an `isRoot` that does not name it goes too, and a
+ * `via` that no longer says where it syncs from. Each is deleted key by key,
+ * which a merge needs said explicitly. With nothing marked, a marker it had is
+ * deleted, and an item that had none and gets none is `{}`, so nothing is
+ * written. Who can read it is not asked: a public repository is the send's
+ * to hold (ruling R47).
  *
  * Only a merge write may carry the result, since it can hold
  * `FieldValue.delete()`. A record being created has no `existing`, and then
  * the result never holds one.
  */
-export function inheritedMarker(selfId: string, parent: unknown, existing: unknown): Record<string, unknown> {
+export function syncHome(selfId: string, home: unknown, granting: ReadonlyArray<Granting>, existing: unknown): Record<string, unknown> {
   if (isMappingRoot(selfId, existing)) return {};
-  const from = markerOf(parent);
+  let from = markerOf(home);
+  let via: string | null = null;
+  if (!from) {
+    let oldest: Granting | null = null;
+    for (const g of granting) {
+      if (!markerOf(g.data)) continue;
+      if (!oldest || g.at < oldest.at || (g.at === oldest.at && g.folderId < oldest.folderId)) oldest = g;
+    }
+    if (oldest) [from, via] = [markerOf(oldest.data), oldest.folderId];
+  }
   if (from) {
     const own = syncOf(existing) ?? {};
     const sameConn = own.conn === from.conn;
     const sync: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(own)) {
-      if (key === "root" || key === "conn") continue;
+      if (key === "root" || key === "conn" || key === "via") continue;
       sync[key] = key === "isRoot" || !sameConn ? FieldValue.delete() : value;
     }
+    if (via !== null) sync.via = via;
+    else if (Object.hasOwn(own, "via")) sync.via = FieldValue.delete();
     return { sync: { ...sync, root: from.root, conn: from.conn } };
   }
   if ((existing as { sync?: unknown } | null | undefined)?.sync !== undefined) return { sync: FieldValue.delete() };
   return {};
+}
+
+/**
+ * The `sync` part of a merge write for an item under `parent` alone: a
+ * folder, or a document as its home decides it. `syncHome` with no listing.
+ */
+export function inheritedMarker(selfId: string, parent: unknown, existing: unknown): Record<string, unknown> {
+  return syncHome(selfId, parent, [], existing);
+}
+
+/** The folder a marker says a document syncs through, when somebody else's listing is its sync home. */
+export function viaOf(data: unknown): string | null {
+  const via = syncOf(data)?.via;
+  return markerOf(data) && filled(via) ? via : null;
+}
+
+/**
+ * The folders a document is listed in by other people whose listing gives
+ * access there, a `folder:` grant naming it, with when each was listed (ms):
+ * what `syncHome` chooses among, once each folder's record is read.
+ */
+export function grantingListings(data: unknown): { folderId: string; at: number }[] {
+  const granted = new Set(grantLists(grantsOf(data as object)).flat().map(folderIdOf).filter((id): id is string => id !== null));
+  return storedPlacements(data as object)
+    .filter((p) => granted.has(p.folderId))
+    .map((p) => {
+      const ms = p.at?.toMillis?.();
+      return { folderId: p.folderId, at: typeof ms === "number" && Number.isFinite(ms) ? ms : 0 };
+    });
 }
 
 /** Does a patch from `inheritedMarker`, or a root's own, change what the record holds. */
@@ -130,14 +194,19 @@ const DOCUMENT_PAGE = 200;
 
 const isId = (v: unknown): v is string => filled(v) && !v.includes("/");
 
-/** A folder still to walk: its id, or, where a chunk stopped among its documents, the folder and the last of them it settled. */
-type Pending = string | { folder: string; after?: string };
+/**
+ * A folder still to walk: its id, or, where a chunk stopped among its
+ * documents, the folder and the last of them it settled; `placed` when it had
+ * settled its own and was among those listed there by other people.
+ */
+type Inside = { folder: string; after?: string; placed?: true };
+type Pending = string | Inside;
 
 /** A folder a chunk stopped inside: settled already, its documents carrying on after `after`, or from the first. */
-const isInside = (v: unknown): v is { folder: string; after?: string } => {
+const isInside = (v: unknown): v is Inside => {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
-  return isId(o.folder) && (o.after === undefined || isId(o.after)) && Object.keys(o).every((k) => k === "folder" || k === "after");
+  return isId(o.folder) && (o.after === undefined || isId(o.after)) && (o.placed === undefined || o.placed === true) && Object.keys(o).every((k) => k === "folder" || k === "after" || k === "placed");
 };
 
 /** The queue a cursor names, or the root alone for none, or one that is not ours to read. */
@@ -155,7 +224,55 @@ function queueOf(cursor: string | undefined, rootId: string): Pending[] {
 type Patch = (data: DocumentData) => Record<string, unknown>;
 
 /**
- * Settle one record's marker in a transaction of its own: from `own` when it
+ * Each folder a document's listings give access in, read through `tx` as the
+ * membership transaction reads them: one in the Trash, or gone, gives nothing.
+ */
+async function readGranting(db: Firestore, tx: Transaction, data: DocumentData): Promise<Granting[]> {
+  const out: Granting[] = [];
+  for (const { folderId, at } of grantingListings(data)) {
+    if (!isId(folderId)) continue;
+    const snap = await tx.get(db.collection("folders").doc(folderId));
+    if (snap.exists && !isTrashed(snap.data())) out.push({ folderId, data: snap.data(), at });
+  }
+  return out;
+}
+
+/** A tree being disconnected from one connection, as a document's walk sees it. */
+interface Clearing {
+  rootId: string;
+  conn: string;
+}
+
+/**
+ * Settle one document's marker in a transaction of its own, by `syncHome`
+ * from its home and the folders its listings give access in as they stand
+ * now, the latter read only when its home is in no tree. When `clearing`, only
+ * a marker naming that tree's root and connection is touched, and no folder
+ * of that tree counts, whatever it is marked with as the walk passes: what is
+ * left is a listing's in a tree still synced, or nothing. Writes only what
+ * changes, and never `updatedAt`. Null when the document is gone.
+ */
+async function settleDocument(db: Firestore, ref: DocumentReference, clearing: Clearing | null): Promise<boolean | null> {
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const data = snap.data() ?? {};
+    const mine = markerOf(data);
+    if (clearing && (mine?.root !== clearing.rootId || mine.conn !== clearing.conn)) return false;
+    const outside = (id: string, folder: unknown) => !clearing || (id !== clearing.rootId && !(Array.isArray((folder as DocumentData | undefined)?.ancestors) && (folder as DocumentData).ancestors.includes(clearing.rootId)));
+    const homeId = data.folderId;
+    const home = filled(homeId) ? await tx.get(db.collection("folders").doc(homeId)) : null;
+    const homeData = home?.exists && outside(homeId, home.data()) ? home.data() : null;
+    const granting = markerOf(homeData) ? [] : (await readGranting(db, tx, data)).filter((g) => outside(g.folderId, g.data));
+    const patch = syncHome(ref.id, homeData, granting, data);
+    if (!changes(data, patch)) return false;
+    tx.set(ref, patch, { merge: true });
+    return true;
+  });
+}
+
+/**
+ * Settle one folder's marker in a transaction of its own: from `own` when it
  * is given, otherwise from its parent folder as it stands now. Writes only
  * what changes, and never `updatedAt`: connecting a folder is not an edit to
  * anything in it. Null when the record is gone, or `inTree` says it has left
@@ -164,7 +281,7 @@ type Patch = (data: DocumentData) => Record<string, unknown>;
 async function settle(
   db: Firestore,
   ref: DocumentReference,
-  parentField: "parentId" | "folderId",
+  parentField: "parentId",
   own?: Patch,
   inTree?: (data: DocumentData) => boolean,
 ): Promise<boolean | null> {
@@ -187,10 +304,13 @@ async function settle(
 }
 
 /**
- * Settle the root with `root`, then every folder and document beneath it,
- * with `item` or else from its parent, parents before children, as
- * `recomputeSubtree` walks (lib/folders.ts), each folder's documents in id
- * order, read a page at a time. Counts the records written.
+ * Settle the root with `root`, then every folder beneath it with `item` or
+ * else from its parent, and every document in each, parents before children,
+ * as `recomputeSubtree` walks (lib/folders.ts): each folder's own documents
+ * in id order, read a page at a time, then likewise those other people listed
+ * there, whose sync home it may be. A document is settled by `syncHome`, so
+ * one leaving a tree takes the listing that still syncs, if any. Counts the
+ * records written.
  *
  * With a `deadline`, it starts no folder and no document once the time has
  * come, after at least one, so every chunk makes progress however many
@@ -205,7 +325,7 @@ async function settle(
  * that has since left the tree is not settled, nor anything beneath it, and
  * a folder that is another mapping's root is neither settled nor walked into.
  */
-async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch | undefined, opts: WalkOptions = {}): Promise<WalkResult> {
+async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch | undefined, clearing: Clearing | null, opts: WalkOptions = {}): Promise<WalkResult> {
   const now = opts.now ?? Date.now;
   const count = { folders: 0, documents: 0 };
   const queue = queueOf(opts.cursor, rootId);
@@ -231,18 +351,24 @@ async function walkTree(db: Firestore, rootId: string, root: Patch, item: Patch 
     const wrote = await settle(db, db.collection("folders").doc(folderId), "parentId", isRoot ? root : item, isRoot ? undefined : inTree);
     if (wrote === null) continue;
     if (wrote) count.folders += 1;
-    let last = after;
-    for (;;) {
-      let page: Query = db.collection("docs").where("folderId", "==", folderId).orderBy(FieldPath.documentId()).limit(DOCUMENT_PAGE);
-      if (last !== undefined) page = page.startAfter(last);
-      const docs = (await page.get()).docs;
-      for (const d of docs) {
-        if (due()) return stop([{ folder: folderId, ...(last !== undefined ? { after: last } : {}) }, ...queue]);
-        started += 1;
-        if (await settle(db, d.ref, "folderId", item)) count.documents += 1;
-        last = d.id;
+    // Its own documents, then those listed here by others, each a page at a time in id order.
+    for (const placed of typeof head === "object" && head.placed ? [true] : [false, true]) {
+      let last = placed === (typeof head === "object" && head.placed === true) ? after : undefined;
+      const field = placed ? "placedIn" : "folderId";
+      for (;;) {
+        let page: Query = db.collection("docs").where(field, placed ? "array-contains" : "==", folderId).orderBy(FieldPath.documentId()).limit(DOCUMENT_PAGE);
+        if (last !== undefined) page = page.startAfter(last);
+        const docs = (await page.get()).docs;
+        for (const d of docs) {
+          if (due()) return stop([{ folder: folderId, ...(placed ? { placed: true as const } : {}), ...(last !== undefined ? { after: last } : {}) }, ...queue]);
+          last = d.id;
+          // One at home here was settled with the folder's own.
+          if (placed && d.data().folderId === folderId) continue;
+          started += 1;
+          if (await settleDocument(db, d.ref, clearing)) count.documents += 1;
+        }
+        if (docs.length < DOCUMENT_PAGE) break;
       }
-      if (docs.length < DOCUMENT_PAGE) break;
     }
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) if (!beyond(child.data())) queue.push(child.id);
@@ -271,19 +397,21 @@ function rootMarker(rootFolderId: string, conn: string, existing: unknown): Reco
  * below it: mappings never nest.
  */
 export function setTreeMarkers(db: Firestore, rootFolderId: string, conn: string, opts: WalkOptions = {}): Promise<WalkResult> {
-  return walkTree(db, rootFolderId, (data) => rootMarker(rootFolderId, conn, data), undefined, opts);
+  return walkTree(db, rootFolderId, (data) => rootMarker(rootFolderId, conn, data), undefined, null, opts);
 }
 
 /**
  * Take the marker of `rootFolderId`'s mapping on `conn` away from it and
  * everything beneath it: only a marker naming this root and this connection.
  * A removal retried after the folder was connected again, to another branch,
- * finds that connection's markers and leaves them.
+ * finds that connection's markers and leaves them, for that connection's own
+ * walk. A document losing this tree's marker takes the marker of a listing of
+ * it in a tree still synced, outside this one, when it has one.
  */
 export function clearTreeMarkers(db: Firestore, rootFolderId: string, conn: string, opts: WalkOptions = {}): Promise<WalkResult> {
   const ours: Patch = (data) => {
     const sync = syncOf(data);
     return sync && sync.root === rootFolderId && sync.conn === conn ? { sync: FieldValue.delete() } : {};
   };
-  return walkTree(db, rootFolderId, ours, ours, opts);
+  return walkTree(db, rootFolderId, ours, ours, { rootId: rootFolderId, conn }, opts);
 }

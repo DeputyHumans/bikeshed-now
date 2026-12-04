@@ -32,7 +32,9 @@ import { nameKey } from "./names";
  * plan would otherwise say, but for a refusal for its own reasons: it claims
  * where it goes while it waits, as any held item does, and a name clash never
  * takes the place of its reason. A live item with no file it can send is
- * refused `name`, since sending nothing would delete it.
+ * refused `name`, since sending nothing would delete it. A `withheld` item is
+ * one that may not be on GitHub at all: it sends nothing, its files there go
+ * as a gone item's do, and it stands held for its reason with no record.
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -42,7 +44,20 @@ import { nameKey } from "./names";
  */
 
 /** Why an item isn't synced: the send's own reasons, and the holds ingest gives it. */
-export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name" | InboundHold;
+export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name" | Withheld | InboundHold;
+
+/**
+ * Why an item may not be on GitHub at all: `public-repo`, a document listed
+ * in a synced folder by somebody other than its owner that isn't public
+ * itself, while its repository is (ruling R47).
+ */
+export type Withheld = "public-repo";
+
+/**
+ * Whether a planned item's record stays as it was: held or refused, so what
+ * was agreed is untouched. Not a withheld one, whose files go.
+ */
+export const keepsRecord = (it: Pick<PlannedItem, "state" | "reason">): boolean => (it.state === "held" || it.state === "refused") && it.reason !== "public-repo";
 
 export type ItemState = "synced" | "held" | "refused" | "partial";
 
@@ -73,6 +88,8 @@ export interface PlanItem {
   partial?: { reason: "too-large" | "name"; files: string[] };
   /** Why ingest couldn't bring GitHub's change home: it is held with this reason, writes nothing, and keeps its record. */
   hold?: { reason: InboundHold; detail?: string[] };
+  /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
+  withheld?: { reason: Withheld };
 }
 
 /** What was last agreed for an item: its files on GitHub, by repository path, and the version they are. */
@@ -392,7 +409,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   };
   for (const item of input.items) {
     if (item.state === "live" && !item.layout) throw new Error(`a live item needs its layout: ${item.docId}`);
-    const sending = item.state === "live" && !item.refuse;
+    const sending = item.state === "live" && !item.refuse && !item.withheld;
     const wanted: Paths = sending ? new Map(item.layout!.paths.map((f) => [f.repoPath, f.gitSha])) : new Map();
     const left = new Set(sending ? item.partial?.files ?? [] : []);
     entries.set(item.docId, entry(item.docId, item, wanted, left));
@@ -497,6 +514,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       const detail = stands.detail.length > 0 ? { detail: stands.detail } : {};
       const path = recordedPath(e, item.path) ?? going;
       items[docId] = { root: item.root, ...folderOf(item), path, state: stands.state, reason: stands.reason, ...detail, paths: objectOf(e.recorded), version: records.get(docId)?.version ?? null };
+    } else if (item.withheld) {
+      items[docId] = { root: item.root, ...folderOf(item), path: going, state: "held", reason: item.withheld.reason, paths: objectOf(e.target), version: null };
     } else if (item.state === "gone") {
       items[docId] = { root: item.root, path: going, state: "synced", paths: {}, version: null };
     } else if (item.partial) {

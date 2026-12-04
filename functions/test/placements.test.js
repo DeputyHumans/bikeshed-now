@@ -299,3 +299,24 @@ test("a folder's link and public level never reach a document only listed there,
   assert.ok(projected, "public now, by its owner");
   for (const key of ["placements", "placedIn", "viewers", "editors", "members"]) assert.equal(key in projected, false, key);
 });
+
+test("a document whose home is synced keeps its home's marker, whatever its placements", async () => {
+  // Its home, and Ed's folder, are each the root of a folder synced with GitHub (SPEC §27, ruling R45).
+  const H = { root: "home", conn: "a".repeat(64) };
+  const E = { root: "ed-f", conn: "e".repeat(64) };
+  const w = world(
+    {
+      "folders/home": folder(OWNER, {}, { sync: { ...H, isRoot: true } }),
+      "folders/ed-f": folder(ED, { viewers: ["epal@example.com"], editors: ["eed@example.com"], approvers: ["eap@example.com"] }, { sync: { ...E, isRoot: true } }),
+    },
+    { sync: H },
+  );
+  assert.equal((await w.move("ed", { targetFolderId: "ed-f" })).status, 200);
+  assert.deepEqual(w.doc().sync, H, "home first: Ed's listing gives his folder's people access, and changes nothing here");
+  // Its owner files it outside every tree: the listing is its sync home, and says so.
+  assert.equal((await w.move("owner", {})).status, 200);
+  assert.deepEqual(w.doc().sync, { ...E, via: "ed-f" });
+  // And home again: home wins once more, and the listing's via goes.
+  assert.equal((await w.move("owner", { targetFolderId: "home" })).status, 200);
+  assert.deepEqual(w.doc().sync, H);
+});

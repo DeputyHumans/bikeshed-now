@@ -567,7 +567,7 @@ test("a folder of more than 200 documents is read 200 at a time, never whole", a
     },
   });
   assert.deepEqual(await setTreeMarkers(spy, "Q", C9), { folders: 1, documents: 450, done: true });
-  assert.deepEqual(pages, [200, 200, 50], "three pages, and never the whole folder");
+  assert.deepEqual(pages, [200, 200, 50, 0], "three pages, and never the whole folder; then one of what others listed there, none");
   assert.deepEqual(ids.filter((id) => JSON.stringify(markOf(store.get(`docs/${id}`))) !== JSON.stringify({ root: "Q", conn: C9 })), [], "every page was settled");
 });
 
@@ -658,4 +658,78 @@ test("the public mirror of a synced document never carries its marker", async ()
   await syncPublicProjection(db, "d");
   assert.ok(store.get("public/d"), "it is public, so it is mirrored");
   assert.equal(markOf(store.get("public/d")), "absent");
+});
+
+// --- A document someone else filed in a folder (ADR 0055, rulings R45, R46) -----------------------------------------
+
+test("syncHome: the home's marker when it has one, else the oldest listing whose folder it gives access and carries a marker, with via, else none", () => {
+  const { syncHome, inheritedMarker } = markerLib();
+  const DELETE = FieldValue.delete();
+  const deleted = (v) => v instanceof FieldValue && v.isEqual(DELETE);
+  const g = (folderId, sync, at) => ({ folderId, data: sync ? { name: folderId, sync } : { name: folderId }, at });
+  // Home first, whatever lists it.
+  assert.deepEqual(syncHome("x", { sync: IN_R }, [g("S", S_ROOT, 1)], null), { sync: IN_R });
+  // Home outside every tree: the oldest marked listing, by its time and never by its id; a root's isRoot is never copied.
+  assert.deepEqual(syncHome("x", { name: "Plain" }, [g("b", IN_S, 2), g("a", IN_R, 3), g("P", null, 1)], null), { sync: { ...IN_S, via: "b" } });
+  assert.deepEqual(syncHome("x", null, [g("S", S_ROOT, 5)], undefined), { sync: { ...IN_S, via: "S" } });
+  // At the same time, the lower id, whatever order they come in.
+  assert.deepEqual(syncHome("x", null, [g("b", IN_S, 2), g("a", IN_R, 2)], null), { sync: { ...IN_R, via: "a" } });
+  assert.deepEqual(syncHome("x", null, [g("a", IN_R, 2), g("b", IN_S, 2)], null), { sync: { ...IN_R, via: "a" } });
+  // Home taking over drops via; another listing taking over keeps the status only within one connection, as a move does.
+  const home = syncHome("x", { sync: IN_R }, [], { sync: { ...IN_R, via: "C", state: "synced" } });
+  assert.deepEqual([home.sync.root, home.sync.conn, home.sync.state], ["R", C1, "synced"]);
+  assert.ok(deleted(home.sync.via));
+  const other = syncHome("x", null, [g("S", S_ROOT, 1)], { sync: { ...IN_R, via: "C", state: "synced" } });
+  assert.deepEqual([other.sync.root, other.sync.conn, other.sync.via], ["S", C2, "S"]);
+  assert.ok(deleted(other.sync.state));
+  assert.deepEqual(syncHome("x", null, [g("C", IN_R, 1)], { sync: { ...IN_R, via: "C", state: "synced" } }), { sync: { ...IN_R, via: "C", state: "synced" } }, "the same: nothing changes");
+  // Nothing marked: a marker it had goes, and with none, nothing is written.
+  assert.ok(deleted(syncHome("x", null, [g("P", null, 1)], { sync: { ...IN_R, via: "C" } }).sync));
+  assert.deepEqual(syncHome("x", null, [g("P", null, 1)], { title: "x" }), {});
+  assert.deepEqual(syncHome("x", null, [], null), {});
+  // A mapping root keeps its own; inheritedMarker is the home alone, so a folder's marker never has a via.
+  assert.deepEqual(syncHome("R", null, [g("S", S_ROOT, 1)], { sync: R_ROOT }), {});
+  assert.ok(deleted(inheritedMarker("x", { sync: IN_R }, { sync: { ...IN_R, via: "C" } }).sync.via));
+});
+
+/** A listing of a document in `folderId` by Dana, at `ms`. */
+const listing = (folderId, ms) => ({ folderId, byUid: "u-dana", at: Timestamp.fromMillis(ms) });
+
+test("connecting a folder marks the documents placed in it with a grant; disconnecting clears them", async () => {
+  const { setTreeMarkers, clearTreeMarkers } = markerLib();
+  const w = world({
+    // x is given P1's people; y is only listed there; z is given both P1's and Handbook's, P1's listing the older.
+    "docs/x": doc("x", "Q", { placements: [listing("P1", 1)], placedIn: ["P1"], viewers: ["folder:P1"] }),
+    "docs/y": doc("y", "Q", { placements: [listing("P1", 1)], placedIn: ["P1"] }),
+    "docs/z": doc("z", "Q", { placements: [listing("P1", 1), listing("S", 2)], placedIn: ["P1", "S"], editors: ["folder:P1", "folder:S"], sync: { ...IN_S, via: "S" } }),
+  });
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 2, documents: 4, done: true });
+  assert.deepEqual(w.mark("docs/x"), { root: "P", conn: C9, via: "P1" });
+  assert.equal(w.mark("docs/y"), "absent", "listed only: its folder's people were given nothing");
+  assert.deepEqual(w.mark("docs/z"), { root: "P", conn: C9, via: "P1" }, "the older listing is its sync home now");
+  for (const id of ["x", "z"]) assert.ok(w.store.get(`docs/${id}`).updatedAt.isEqual(STAMP), `${id} reads as updated`);
+  assert.deepEqual(await setTreeMarkers(w.db, "P", C9), { folders: 0, documents: 0, done: true }, "a second run writes nothing");
+  assert.deepEqual(await clearTreeMarkers(w.db, "P", C9), { folders: 2, documents: 4, done: true });
+  assert.equal(w.mark("docs/x"), "absent");
+  assert.deepEqual(w.mark("docs/z"), { ...IN_S, via: "S" }, "and the listing that still syncs takes over");
+  assert.equal(w.mark("docs/y"), "absent");
+});
+
+test("a walk's deadline among a folder's listed documents carries on from there, to the end a whole walk reaches", async () => {
+  const { setTreeMarkers } = markerLib();
+  const extra = {};
+  for (const id of ["x1", "x2", "x3"]) extra[`docs/${id}`] = doc(id, "Q", { placements: [listing("P", 1)], placedIn: ["P"], viewers: ["folder:P"] });
+  const whole = world(extra);
+  assert.equal((await setTreeMarkers(whole.db, "P", C9)).done, true);
+  const w = world(extra);
+  const cursors = [];
+  let result = { done: false };
+  for (let i = 0; i < 20 && !result.done; i++) {
+    result = await setTreeMarkers(w.db, "P", C9, { deadline: 0, ...(result.cursor ? { cursor: result.cursor } : {}) });
+    if (result.cursor) cursors.push(JSON.parse(result.cursor)[0]);
+  }
+  assert.equal(result.done, true);
+  assert.deepEqual(cursors.filter((c) => typeof c === "object" && c.placed === true), [{ folder: "P", placed: true }, { folder: "P", placed: true, after: "x1" }, { folder: "P", placed: true, after: "x2" }]);
+  assert.equal(snapshot(w.store), snapshot(whole.store));
+  for (const id of ["x1", "x2", "x3"]) assert.deepEqual(w.mark(`docs/${id}`), { root: "P", conn: C9, via: "P" });
 });

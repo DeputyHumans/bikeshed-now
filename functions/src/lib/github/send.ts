@@ -77,7 +77,8 @@
 import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { isPurged, isTrashed, isUnpublished } from "../acl";
+import { isExpired, isPurged, isTrashed, isUnpublished, visibilityOf as docVisibility, type DocAclData } from "../acl";
+import { storedPlacements } from "../audience";
 import { asDocId, docRef } from "../address";
 import { credentialIn, isAgentInstructions } from "../credentials";
 import { kindOf } from "../folders";
@@ -93,7 +94,7 @@ import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease"
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
-import { commitGroups, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
+import { commitGroups, keepsRecord, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
 import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
 /** The most paths one commit changes. */
@@ -345,6 +346,8 @@ interface Gathered {
   read: string[];
   /** Each folder beneath a connected root, by its parent, for the rollup. */
   parents: Map<string, string>;
+  /** Each document listed in a folder here by somebody other than its owner: that folder's name, and who listed it there (ruling R48). */
+  placed: Map<string, { folder: string; by: string | null }>;
 }
 
 /** The pass lost its lease: it stops, and moves nothing. */
@@ -518,8 +521,10 @@ class Hashes {
  * Give each document here that has no file name its name, once, in its
  * folder's transaction: what its folder's other documents and subfolders are
  * called is read with it, so two seeded at once never collide, and a
- * document yields to a folder (lib/github/names.ts). A name already there is
- * kept. Never moves `updatedAt`: a name is not an edit.
+ * document yields to a folder (lib/github/names.ts). A document listed here
+ * by somebody else, whose sync home this folder is, is named and counted
+ * here as one at home is (ruling R46). A name already there is kept. Never
+ * moves `updatedAt`: a name is not an edit.
  */
 async function seedFolder(db: Firestore, folderId: string, wanted: { id: string; format: SeedFormat }[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -527,14 +532,16 @@ async function seedFolder(db: Firestore, folderId: string, wanted: { id: string;
     const chunk = wanted.slice(i, i + RECORD_CHUNK).sort((a, b) => byString(a.id, b.id));
     const named = await db.runTransaction(async (tx) => {
       const folders = await tx.get(db.collection("folders").where("parentId", "==", folderId));
-      const docs = await tx.get(db.collection("docs").where("folderId", "==", folderId));
+      const home = await tx.get(db.collection("docs").where("folderId", "==", folderId));
+      const listed = await tx.get(db.collection("docs").where("sync.via", "==", folderId));
       const taken = new Set<string>();
       for (const f of folders.docs) {
         const d = f.data();
         if (!isTrashed(d) && !isPurged(d) && typeof d.name === "string") taken.add(nameKey(d.name));
       }
-      const byId = new Map(docs.docs.map((d) => [d.id, d]));
-      for (const d of docs.docs) {
+      const docs = [...home.docs, ...listed.docs.filter((d) => d.data().folderId !== folderId)];
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      for (const d of docs) {
         const x = d.data();
         if (!isTrashed(x) && !isPurged(x) && typeof x.fileName === "string" && x.fileName !== "") taken.add(nameKey(x.fileName));
       }
@@ -564,6 +571,8 @@ interface Candidate {
   root: string;
   versionId: string;
   folderName?: string;
+  /** Listed here by somebody else, and not public while the repository is: named, never read or sent. */
+  withheld?: true;
 }
 
 /**
@@ -613,16 +622,30 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   /** Documents accounted for in a connected tree: live, or kept as they are because they can't be read now. */
   const seen = new Set<string>();
   const candidates: Candidate[] = [];
+  // One copy: a document at home in any tree here is that tree's alone, and one listed is listed once (ruling R45).
+  const atHome = new Set(listings.flatMap(({ listing }) => listing.docs.filter((d) => !d.placed).map((d) => d.id)));
+  const placed = new Map<string, { folder: string; by: string | null }>();
+  /** Listed documents a public repository may not hold: each stands held, and what it sent goes (ruling R47). */
+  const withheld: { doc: ListedDoc; root: string }[] = [];
+  const isPublic = publicDoc(s);
   for (const { root, listing } of listings) {
     const refusals = folderNameRefusals(listing);
+    const names = new Map(listing.folders.map((f) => [f.id, f.name]));
     for (const d of listing.docs) {
+      if (d.placed && (atHome.has(d.id) || placed.has(d.id))) continue;
       listed.set(d.id, d.data);
+      if (d.placed) {
+        const by = storedPlacements(d.data).find((x) => x.folderId === d.folderId)?.byUid;
+        placed.set(d.id, { folder: names.get(d.folderId) ?? "", by: typeof by === "string" && by !== "" ? by : null });
+      }
       // In the Trash, deleted for ever, or a template's copy never published: not here, so gone.
       if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
       seen.add(d.id);
       const versionId = d.data.currentVersion;
+      const hold = d.placed && !(await isPublic(d.data));
+      if (hold) withheld.push({ doc: d, root });
       if (typeof versionId !== "string" || !safeSegment(versionId)) continue;
-      candidates.push({ doc: d, root, versionId, ...(refusals.has(d.id) ? { folderName: refusals.get(d.id) } : {}) });
+      candidates.push({ doc: d, root, versionId, ...(refusals.has(d.id) ? { folderName: refusals.get(d.id) } : {}), ...(hold ? { withheld: true as const } : {}) });
     }
   }
   const versions = new Map<string, DocumentData>();
@@ -653,7 +676,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   for (const c of live) {
     if (s.hooks.past()) return "deadline";
     const fileName = c.doc.data.fileName;
-    if (typeof fileName !== "string" || fileName === "") continue;
+    // Named where it would go, and nothing of it read.
+    if (typeof fileName !== "string" || fileName === "" || c.withheld) continue;
     try {
       const files = await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) });
       toLay.push({ c, fileName, files, layout: layoutFor(c, versions.get(c.doc.id)!, fileName, files, records.get(c.doc.id)) });
@@ -690,6 +714,11 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     gone.add(docId);
     items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null }, s.holds));
   }
+  for (const { doc: d, root } of withheld) {
+    const fileName = d.data.fileName;
+    const path = typeof fileName === "string" && fileName !== "" ? joinRepo(d.dir, fileName) : records.get(d.id)?.path ?? d.dir;
+    items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" } }, s.holds));
+  }
   // A document moved in from another mapping's tree gives up its files there, which are seen, and deleted, only where that
   // mapping's part of the branch is read too. No record outlives its mapping: a removal forgets them first.
   const read = new Set(roots.values());
@@ -702,7 +731,26 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(root).get()).data()?.path;
     if (typeof path === "string") read.add(path);
   }
-  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents };
+  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents, placed };
+}
+
+/**
+ * Whether a document listed here by somebody else may go to this
+ * connection's repository: any one to a private repository; to a public or
+ * internal one, only one public itself now, by its own setting or its home
+ * folder's, read for it alone (ruling R47). A listing never makes it public
+ * (ADR 0055).
+ */
+function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise<boolean> {
+  return async (data) => {
+    if (s.conn.visibility === "private") return true;
+    const now = s.p.now();
+    if (docVisibility(data as DocAclData) === "public" && !isExpired(data as DocAclData, now)) return true;
+    const homeId = data.folderId;
+    if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
+    const home = (await s.p.db.collection("folders").doc(homeId).get()).data();
+    return !!home && publicNow(home, now);
+  };
 }
 
 /** An item ingest couldn't bring home is held for it (lib/github/ingest.ts). */
@@ -946,7 +994,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
   /** The paths a document's record will hold once this commit lands, which the write-ahead record names: none for one held or refused, whose record stays. */
   const pathsOf = (d: string): string[] => {
     const planned = plan.items[d];
-    return planned && planned.state !== "held" && planned.state !== "refused" ? Object.keys(planned.paths) : [];
+    return planned && !keepsRecord(planned) ? Object.keys(planned.paths) : [];
   };
   /** Its main path, which the write-ahead record names beside them: as long as its file's own, for a document that is one file. */
   const mainOf = (d: string): string[] => (pathsOf(d).length > 0 ? [plan.items[d].path] : []);
@@ -990,7 +1038,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
 /** What each committed document's line says, and the subject's note and place. */
 async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Map<string, unknown>, prefix: boolean): Promise<string> {
   const carried = [...new Set(loop.writes.flatMap((w) => w.owners))].filter((d) => plan.items[d]).sort(byString);
-  const lines: { docId: string; path: string; what: string; uid: string | null }[] = [];
+  const lines: { docId: string; path: string; what: string; uid: string | null; addedTo?: string }[] = [];
   let updated: string | null = null;
   for (const docId of carried) {
     const planned = plan.items[docId];
@@ -998,18 +1046,21 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
     const live = g.live.get(docId);
     const hadPaths = old ? Object.keys(old.paths) : [];
     const publisher = (live?.version.publishedBy as { uid?: unknown } | undefined)?.uid;
-    const byPublisher = typeof publisher === "string" && publisher !== "" ? publisher : null;
+    // A document somebody else listed here is theirs to answer for on GitHub, whoever wrote it: only they are named (ruling R48).
+    const placed = g.placed.get(docId);
+    const who = (uid: unknown): { uid: string | null; addedTo?: string } =>
+      placed ? { uid: placed.by, addedTo: placed.folder } : { uid: typeof uid === "string" && uid !== "" ? uid : null };
     if (hadPaths.length === 0) {
-      lines.push({ docId, path: planned.path, what: "added", uid: byPublisher });
+      lines.push({ docId, path: planned.path, what: "added", ...who(publisher) });
     } else if (!live || Object.keys(planned.paths).length === 0) {
       const trashedBy = (g.listed.get(docId)?.trashed as { by?: unknown } | undefined)?.by;
-      lines.push({ docId, path: planned.path, what: "removed", uid: typeof trashedBy === "string" && trashedBy !== "" ? trashedBy : null });
+      lines.push({ docId, path: planned.path, what: "removed", ...who(trashedBy) });
     } else {
       const was = old!.path ?? mainPath(hadPaths);
       const newVersion = old!.version !== planned.version;
       if (newVersion) updated = docId;
-      if (was !== planned.path) lines.push({ docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, uid: newVersion ? byPublisher : null });
-      else lines.push({ docId, path: planned.path, what: "updated", uid: byPublisher });
+      if (was !== planned.path) lines.push({ docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, ...who(newVersion ? publisher : null) });
+      else lines.push({ docId, path: planned.path, what: "updated", ...who(publisher) });
     }
   }
   const names = new Map<string, string>();
@@ -1017,7 +1068,7 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
     const profile = await s.p.db.collection("profiles").doc(uid).get();
     names.set(uid, displayName(profile.data()?.name));
   }
-  const docs: DocLine[] = lines.map((l) => ({ path: l.path, what: l.what, by: l.uid ? names.get(l.uid) ?? SOMEONE : SOMEONE }));
+  const docs: DocLine[] = lines.map((l) => ({ path: l.path, what: l.what, by: l.uid ? names.get(l.uid) ?? SOMEONE : SOMEONE, ...(l.addedTo !== undefined ? { addedTo: l.addedTo } : {}) }));
   const note = carried.length === 1 && updated !== null ? g.live.get(updated)?.version.note : undefined;
   const roots = new Set(carried.map((d) => plan.items[d].root));
   const only = roots.size === 1 ? g.roots.get([...roots][0]) ?? "" : "";
@@ -1035,7 +1086,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
   const planned = plan.items[docId];
   const old = g.records.get(docId);
   const gitOf = g.live.get(docId)?.gitOf;
-  if (planned.state === "held" || planned.state === "refused") {
+  if (keepsRecord(planned)) {
     // What was agreed stays; only the cache moves, and only on a record there already is.
     if (!old || !gitOf || sameGitOf(old.gitOf ?? {}, gitOf)) return undefined;
     return { ...old, gitOf };
@@ -1337,7 +1388,7 @@ async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commi
   const refs: DocumentReference[] = [];
   for (const docId of [...loop.committed].sort(byString)) {
     const planned = plan.items[docId];
-    if (!planned || planned.state === "held" || planned.state === "refused") continue;
+    if (!planned || keepsRecord(planned)) continue;
     const ref = firstCarried(p, docId, carried.has(docId), g.records.get(docId), planned.version);
     if (ref) refs.push(ref);
   }
@@ -1681,7 +1732,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     for (const docId of [...loop.committed].sort(byString)) {
       const planned = plan.items[docId];
       // A held or refused item agrees nothing new, so the record names only what this commit changes.
-      const next = planned && planned.state !== "held" && planned.state !== "refused" ? nextRecord(docId, plan, g, commit, now) : undefined;
+      const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now) : undefined;
       if (next === null) removed.push(docId);
       // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
       else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(carried.has(docId) ? { carried: true } : {}) });

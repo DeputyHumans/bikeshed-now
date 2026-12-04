@@ -103,3 +103,30 @@ test("the outermost bad folder is the one named, and the mapping's own root is n
   assert.equal(refused.get("b"), "docs/Gui|des");
   assert.equal(refused.get("c"), "docs/Gui|des");
 });
+
+test("listTree lists a document by its sync.via in the folder that names, at that folder's directory, once, and only on this mapping's marker", async () => {
+  const via = (folderId, sync = IN.sync) => ({ sync: { ...sync, via: folderId } });
+  const { db } = world({
+    "docs/placed": doc("placed", "elsewhere", via("guides")),
+    "docs/stale": doc("stale", "elsewhere", via("guides", { root: "nested", conn: "d".repeat(64) })),
+    "docs/twice": doc("twice", "deep", via("guides")),
+  });
+  const listing = await tree().listTree(db, "hb", C, "docs");
+  assert.deepEqual(listing.docs.map((d) => [d.id, d.folderId, d.dir, d.placed === true]), [
+    ["a", "hb", "docs", false],
+    ["b", "guides", "docs/Guides", false],
+    ["placed", "guides", "docs/Guides", true],
+    ["c", "deep", "docs/Guides/Deep", false],
+    ["twice", "deep", "docs/Guides/Deep", false],
+  ], "a listed document's marker naming another mapping is not this one's, and one at home here is listed at home alone");
+  // Read a page at a time, as a folder's own documents are.
+  const many = {};
+  for (let i = 0; i < 250; i++) many[`docs/p${String(i).padStart(3, "0")}`] = doc(`p${String(i).padStart(3, "0")}`, "elsewhere", via("deep"));
+  const paged = await tree().listTree(world(many).db, "hb", C, "docs");
+  assert.equal(paged.docs.filter((d) => d.placed && d.folderId === "deep").length, 250);
+});
+
+test("a listed document's file name counts in the folder it is listed in, as a home document's does in its own", async () => {
+  const listing = await tree().listTree(world({ "docs/placed": doc("placed", "elsewhere", { sync: { ...IN.sync, via: "guides" }, fileName: "deep.md" }) }).db, "hb", C, "docs");
+  assert.deepEqual([...tree().folderNameRefusals(listing)].sort(), [["c", "docs/Guides/Deep"]]);
+});

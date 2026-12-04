@@ -18,7 +18,7 @@ import { linkProofFor } from "./linkgrant";
 import { safeSegment } from "./http";
 import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
-import { isMappingRoot, markerOf } from "./github/marker";
+import { isMappingRoot, markerOf, viaOf } from "./github/marker";
 import { directoryForm, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
@@ -396,9 +396,11 @@ const fileKeys = (fileName: string) => new Set([nameKey(fileName), nameKey(direc
  * What in `parentId` already holds one of `keys` (SPEC §27, N5): a folder
  * whose name is one, else a document whose file name or its directory form
  * is one, since a document becomes a directory once it holds more than its
- * page. Neither in the Trash, and not `self`. A document with no file name
- * yet holds none: seeding steers clear of what is there. Folders first, so a
- * clash with one reads no documents.
+ * page. A document listed there by somebody else, syncing through it, holds
+ * its name there as one at home does (ruling R46). Neither in the Trash, and
+ * not `self`. A document with no file name yet holds none: seeding steers
+ * clear of what is there. Folders first, so a clash with one reads no
+ * documents.
  */
 async function namesakeIn(db: Firestore, parentId: string, keys: Set<string>, self: { folder?: string; document?: string }): Promise<Namesake | null> {
   const folders = await db.collection("folders").where("parentId", "==", parentId).get();
@@ -406,8 +408,11 @@ async function namesakeIn(db: Firestore, parentId: string, keys: Set<string>, se
     const f = d.data();
     if (d.id !== self.folder && !isTrashed(f) && typeof f.name === "string" && keys.has(nameKey(f.name))) return { kind: "folder", name: f.name };
   }
-  const docs = await db.collection("docs").where("folderId", "==", parentId).get();
-  for (const d of docs.docs) {
+  const [home, listed] = await Promise.all([
+    db.collection("docs").where("folderId", "==", parentId).get(),
+    db.collection("docs").where("sync.via", "==", parentId).get(),
+  ]);
+  for (const d of [...home.docs, ...listed.docs]) {
     const x = d.data();
     if (d.id === self.document || isTrashed(x) || isPurged(x) || typeof x.fileName !== "string" || x.fileName === "") continue;
     if ([...fileKeys(x.fileName)].some((k) => keys.has(k))) return { kind: "document", name: x.fileName };
@@ -594,6 +599,9 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
   const from = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
   if (from === name) return;
   if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, name, data.folderId, ref.id);
+  // Listed by somebody else in the synced folder it syncs through: its name is that folder's too (ruling R46).
+  const via = viaOf(data);
+  if (via !== null && via !== data.folderId) await refuseDocumentNamesake(ctx.db, name, via, ref.id);
   const batch = ctx.db.batch();
   batch.update(ref, { fileName: name });
   addEvent(batch, ref, { type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: name } });

@@ -2550,3 +2550,256 @@ test("a document moved in from a mapping that isn't sending gives up its files t
   assert.equal(w.files()["ben/ideas.md"], undefined, "its old file goes with it");
   assert.deepEqual(w.item("ideas").paths, { "docs/ideas.md": gitSha("# Ideas\n") });
 });
+
+// --- A document someone else filed in a synced folder (ADR 0055, rulings R45–R48) ----------------------------
+//
+// Ben owns the document, at home in a folder of his outside every synced tree. Dana, who may edit it, adds it to Guides,
+// inside Ana's Handbook, which Ana connected; Ana can read and edit only what Guides' people are given.
+
+const { persistDocMembership } = require("../lib/lib/folders.js");
+const { fileDocument } = require("../lib/lib/placements.js");
+const { trashDocument } = require("../lib/lib/trash.js");
+const { setAccess } = require("../lib/lib/management.js");
+
+/** What a person's request carries, in Bikeshed's own browser. */
+const ctxOf = (w, who) => ({ db: w.db, caller: { uid: `u-${who}`, emailLower: `${who}@example.com`, channel: "web" }, actor: { uid: `u-${who}`, email: `${who}@example.com`, channel: "web" } });
+
+/** Dana, who can edit Guides, and Ben's folder outside every tree, holding `id`, which Dana may edit; `extra` lands on its record. */
+async function bens(w, id, { title = id[0].toUpperCase() + id.slice(1), text = `# ${title}\n`, extra = {} } = {}) {
+  if (!w.store.has("folders/bens")) {
+    w.store.set("folders/bens", folder("bens", "Ben's", null, [], "ben"));
+    w.store.set("profiles/u-dana", { name: "Dana R", chosen: true });
+    w.store.set("users/u-dana", { uid: "u-dana", email: "dana@example.com" });
+    const guides = w.store.get("folders/guides");
+    for (const key of ["members", "suggesterMembers", "editorMembers"]) guides[key] = [...guides[key], "dana@example.com"].sort();
+    guides.editors = ["dana@example.com"];
+  }
+  w.publish(id, "bens", { title, by: "ben", ...md(text) });
+  Object.assign(w.doc(id), { editors: ["dana@example.com"], ...extra });
+  await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc(id)));
+}
+
+/** File `id` as `who` does from the Move dialog: a folder, with or without `role`, or `removeFrom`. */
+const file = (w, id, request, who = "dana") =>
+  w.run(() => fileDocument(ctxOf(w, who), { id, ref: w.db.collection("docs").doc(id), data: w.doc(id) }, request));
+
+/** Each listing's time, oldest first by the order given, so which is older never rests on a millisecond. */
+async function aged(w, id, folders) {
+  const d = w.doc(id);
+  d.placements = d.placements.map((p) => ({ ...p, at: Timestamp.fromMillis(1000 + folders.indexOf(p.folderId)) }));
+  await w.run(() => persistDocMembership(w.db, w.db.collection("docs").doc(id)));
+}
+
+test("a document Dana added with Editor goes to GitHub at Handbook's path, named by its file name", async () => {
+  const w = world();
+  await bens(w, "travel");
+  const filed = await file(w, "travel", { folder: "guides", role: "editor" });
+  assert.deepEqual([filed.kind, filed.folder, filed.role], ["placed", "guides", "editor"]);
+  assert.equal(w.doc("travel").folderId, "bens", "its home stays where Ben keeps it");
+  assert.deepEqual(w.doc("travel").sync, { ...IN("hb"), via: "guides" }, "it syncs from Guides, and says so");
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  assert.equal(w.doc("travel").fileName, "travel.md", "named once, in Guides");
+  assert.deepEqual(w.item("travel").paths, { "docs/Guides/travel.md": gitSha("# Travel\n") });
+  assert.equal(w.item("travel").root, "hb");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+  assert.equal(w.doc("travel").sync.via, "guides", "its status sits beside the marker it came through");
+});
+
+test("a document added with \"No one new\" gets no marker and never reaches GitHub", async () => {
+  const w = world();
+  await bens(w, "travel");
+  const filed = await file(w, "travel", { folder: "guides", role: "none" });
+  assert.deepEqual([filed.kind, filed.role], ["placed", null]);
+  assert.deepEqual(w.doc("travel").placedIn, ["guides"], "listed in Guides");
+  assert.equal(Object.hasOwn(w.doc("travel"), "sync"), false, "and no marker: Guides' people were given nothing");
+  await w.pass();
+  assert.deepEqual(w.files(), { "README.md": README });
+  assert.equal(w.item("travel"), undefined);
+  assert.equal(w.doc("travel").fileName, undefined, "not even named");
+});
+
+test("two qualifying placements: the older one is its sync home, and taking it out moves the copy to the other", async () => {
+  const w = world();
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  // Guides gave Ana editing, so she may give her own folder access too.
+  await file(w, "travel", { folder: "hb", role: "viewer" }, "ana");
+  assert.deepEqual(w.doc("travel").placedIn.sort(), ["guides", "hb"]);
+  // Handbook's listing is the older, though Guides comes first by its id.
+  await aged(w, "travel", ["hb", "guides"]);
+  assert.deepEqual(w.doc("travel").sync, { ...IN("hb"), via: "hb" });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/travel.md"], "one copy, through the older listing");
+  await file(w, "travel", { removeFrom: "hb" }, "ana");
+  const s = w.doc("travel").sync;
+  assert.deepEqual([s.root, s.conn, s.via, s.state], ["hb", C, "guides", "synced"], "the other listing takes over, and its status stays within the connection");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Guides/travel.md"]);
+  assert.equal(w.commits()[0].message, "Move docs/travel.md to docs/Guides/travel.md\n\n- docs/Guides/travel.md: moved from docs/travel.md (added to Guides by Dana R)");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+});
+
+test("the owner moving its home into a synced folder removes the placement's copy and syncs from home", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  // Ben files it at home in his own synced folder: home wins, whatever lists it.
+  const moved = await file(w, "travel", { folder: "ben-notes" }, "ben");
+  assert.equal(moved.kind, "home");
+  assert.deepEqual(w.doc("travel").placedIn, ["guides"], "Dana's listing stays");
+  assert.equal(w.doc("travel").sync.via, undefined, "home is its sync home now");
+  assert.deepEqual([w.doc("travel").sync.root, w.doc("travel").sync.conn], ["ben-notes", C]);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "ben/travel.md"], "the copy in Guides is gone, and home's went");
+  assert.equal(w.item("travel").root, "ben-notes");
+  // And out again, to a folder outside every tree: the listing is its sync home once more.
+  await file(w, "travel", { folder: "bens" }, "ben");
+  assert.deepEqual([w.doc("travel").sync.root, w.doc("travel").sync.via], ["hb", "guides"]);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Guides/travel.md"]);
+});
+
+test("a placed document in a public repository that isn't public is held public-repo, and goes once it is public", async () => {
+  const w = world();
+  Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false });
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  const open = { visibility: "public", reach: [{ folderId: "hb", visibility: "public", expiresAt: null }] };
+  Object.assign(w.store.get("folders/hb"), open);
+  Object.assign(w.store.get("folders/guides"), { reach: open.reach });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/plan.md"], "Handbook's own went; Ben's private document did not");
+  assert.equal(w.bucket.downloads.some((k) => k.startsWith("docs/travel/")), false, "nothing of it was even read");
+  assert.deepEqual(stateOf(w, "travel"), ["held", "public-repo", "docs/Guides/travel.md"]);
+  assert.deepEqual(w.mapping("hb").attention.map((a) => [a.docId, a.state, a.reason]), [["travel", "held", "public-repo"]]);
+  assert.equal(w.item("travel"), undefined);
+  // Ben makes it public: it goes.
+  w.doc("travel").visibility = "public";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+  // Private again: what went is taken off GitHub, named by the person who added it, and it waits.
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/travel.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
+  assert.equal(w.item("travel"), undefined, "its record goes with its files");
+  assert.deepEqual(stateOf(w, "travel"), ["held", "public-repo", "docs/Guides/travel.md"]);
+  // Public through its own home folder is public too.
+  Object.assign(w.store.get("folders/bens"), { visibility: "public", reach: [{ folderId: "bens", visibility: "public", expiresAt: null }] });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+});
+
+test("taking it out of Handbook, or removing its grant, removes it from GitHub", async () => {
+  const w = world();
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  // Dana keeps it listed, giving nobody anything.
+  await file(w, "travel", { folder: "guides", role: "none" });
+  assert.equal(Object.hasOwn(w.doc("travel"), "sync"), false);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.equal(w.item("travel"), undefined);
+  assert.equal(Object.hasOwn(w.doc("travel"), "sync"), false, "and nothing written on it outside the tree");
+  // Given again, then its grant taken away in Share by its owner.
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  await w.run(() => setAccess(ctxOf(w, "ben"), "document", "travel", { remove: ["folder:guides"] }));
+  assert.equal(Object.hasOwn(w.doc("travel"), "sync"), false);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  // Given again, then taken out of Guides altogether.
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  await file(w, "travel", { removeFrom: "guides" }, "ana");
+  assert.equal(Object.hasOwn(w.doc("travel"), "sync"), false);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.files(), { "README.md": README });
+});
+
+test("a placed document whose file name clashes in Handbook is refused, naming the other", async () => {
+  const w = world();
+  w.publish("plan", "guides", { title: "Plan", ...md("# Ana's plan\n") });
+  await w.pass();
+  assert.equal(w.doc("plan").fileName, "plan.md");
+  // Ben's is named plan.md already, from his own folder: listing it in Guides is never refused, but the later one stays home.
+  await bens(w, "bplan", { title: "Plan", text: "# Ben's plan\n", extra: { fileName: "plan.md" } });
+  await file(w, "bplan", { folder: "guides", role: "editor" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Ana's plan\n");
+  assert.deepEqual(stateOf(w, "bplan"), ["refused", "name-clash", "docs/Guides/plan.md"]);
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Guides/plan.md"]);
+  // A document seeded in Guides beside an unnamed listing steers clear of it, and the listing of its.
+  await bens(w, "notes", { title: "Notes" });
+  await file(w, "notes", { folder: "guides", role: "editor" });
+  w.publish("anotes", "guides", { title: "Notes", ...md("# Ana's notes\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("notes").fileName, w.doc("anotes").fileName].sort(), ["notes-2.md", "notes.md"]);
+  // Ana's own document renamed to the listed one's name in Guides, or one of hers moving in with it, is refused naming it.
+  const { moveDocument, renameFile } = require("../lib/lib/management.js");
+  const listed = w.doc("notes").fileName;
+  const namesake = (name) => `There's already a document named “${name}” there. Inside a folder synced with GitHub, two documents can't share a name, with or without their extensions, in any letter case.`;
+  await assert.rejects(w.run(() => renameFile(ctxOf(w, "ana"), "anotes", listed, { typed: true })), { message: namesake(listed) });
+  w.publish("travel", "hb", { title: "Travel", ...md("# Travel\n") });
+  w.doc("travel").fileName = listed;
+  await assert.rejects(w.run(() => moveDocument(ctxOf(w, "ana"), "travel", "guides")), { message: namesake(listed) });
+  assert.equal(w.doc("travel").folderId, "hb");
+  // And the listed one renamed to a name only Guides holds is refused there, though its home holds nothing of the name.
+  const anas = w.doc("anotes").fileName;
+  assert.ok(![...w.store].some(([p, d]) => p.startsWith("docs/") && d.folderId === "bens" && d.fileName === anas), "Ben's folder has no such name");
+  await assert.rejects(w.run(() => renameFile(ctxOf(w, "dana"), "notes", anas, { typed: true })), { message: namesake(anas) });
+  assert.equal(w.doc("notes").fileName, listed);
+});
+
+test("commits about a placed document name only the person who added it, removals included", async () => {
+  const w = world();
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Add docs/Guides/travel.md\n\n- docs/Guides/travel.md: added (added to Guides by Dana R)");
+  w.publish("travel", "bens", { by: "ben", ...md("# Travel, second\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Update docs/Guides/travel.md\n\n- docs/Guides/travel.md: updated (added to Guides by Dana R)");
+  await w.run(() => trashDocument(ctxOf(w, "ben"), "travel"));
+  assert.equal(w.doc("travel").sync.via, "guides", "in the Trash, it is still listed there");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/travel.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
+  for (const c of w.commits()) assert.ok(!c.message.includes("Ben S"), c.message);
+});
+
+test("a document at home in a synced tree goes from there alone, even when a stale marker names a listing in another", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await file(w, "travel", { folder: "ben-notes" }, "ben");
+  // A marker as it stood before the move, as a write around membership could leave it.
+  Object.assign(w.doc("travel").sync, { root: "hb", via: "guides" });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "ben/travel.md"], "one copy, from home");
+  assert.equal(w.item("travel").root, "ben-notes");
+});

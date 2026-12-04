@@ -288,7 +288,10 @@ export const recordCommentEvent = onDocumentCreated(
 // GitHub sync: what changed inside a synced tree (SPEC §27)
 // ---------------------------------------------------------------------------
 
-const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.moved", "doc.trashed", "doc.restored"]);
+const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.moved", "doc.placed", "doc.trashed", "doc.restored"]);
+
+/** The events whose `from` is a folder the document left, whose tree may have held its copy: a move of its home, and of a listing (ADR 0055). */
+const LEAVES_A_FOLDER = new Set(["doc.moved", "doc.placed"]);
 
 const idOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
@@ -328,9 +331,12 @@ async function firstVersion(firestore: Firestore, docRef: DocumentReference): Pr
  * at costs one read of the document, and writes nothing outside a tree.
  *
  * A move reads the folder it left too, since the document now says only where
- * it is. And a document's first version (`v1`) with no marker, from a path
- * that made it without one (the operator's `scripts/publish.mjs --folder`),
- * is settled from its folder in a transaction, `firstVersion` above.
+ * it is, and so does a listing somebody else added, moved or took out
+ * (`doc.placed`), whose tree may have been where it synced from (ruling R45):
+ * at most two reads. And a document's first version (`v1`) with no marker,
+ * from a path that made it without one (the operator's
+ * `scripts/publish.mjs --folder`), is settled from its folder in a
+ * transaction, `firstVersion` above.
  *
  * `retry: true`: a lost kick is a tree that stays behind. Retrying is safe
  * because a kick is created under the event and the connection, and a
@@ -361,7 +367,7 @@ export const githubDocEvents = onDocumentCreated(
     }
     const own = markerOf((await docRef.get()).data());
     if (own) await ask(own.conn);
-    if (type === "doc.moved") {
+    if (LEAVES_A_FOLDER.has(type)) {
       const from = idOf(ev.data?.from);
       if (from) {
         const left = markerOf((await firestore.collection("folders").doc(from).get()).data());
