@@ -2317,6 +2317,22 @@ test("a file where a mapping's folder should be holds its documents taken-on-git
   assert.deepEqual(w.items(), [], "no record: nothing was agreed");
 });
 
+test("a file pushed under the mapping's folder spelled in another case holds a document it would collide with taken-on-github, and a folder by another name is never read", async () => {
+  const w = world();
+  w.push({ "Docs/x.md": "# X, as GitHub has it\n", "Other/y.md": "# Y\n" });
+  w.publish("x", "hb", { title: "X", ...md("# X\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  const listing = await w.gh.transport({ method: "GET", url: `https://api.github.com/repositories/101/git/trees/${w.head().tree}`, headers: {} });
+  const other = JSON.parse(listing.body).tree.find((e) => e.path === "Other").sha;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "x"), ["held", "taken-on-github", "docs/x.md"]);
+  assert.deepEqual(w.doc("x").sync.detail, ["Docs/x.md"]);
+  assert.equal(w.files()["docs/x.md"], undefined, "nothing a clone would put on top of GitHub's file");
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n", "the rest goes");
+  assert.ok(!w.gh.requests.some((r) => r.path.includes(other)), "Other is never read");
+});
+
 test("a branch gone from GitHub pauses the connection branch-gone and writes nothing; any kick tries again, and once it is back the pause clears and the change goes", async () => {
   const w = world();
   fiveDocs(w);

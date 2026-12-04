@@ -88,6 +88,22 @@ test("a file or a submodule where a mapping's folder should be ends the walk and
   assert.ok(r.trees().every((p) => !p.endsWith("?recursive=1")), "nothing read whole: no mapping is a folder");
 });
 
+test("a mapping's path is walked in every spelling a clone takes for it, and each directory it names read whole; nothing else beside is", async () => {
+  const r = repo([
+    blob("docs/a/one.md"), blob("docs/c.md"), blob("Docs/A/x.md"), blob("Docs/b.md"), blob("DOCS"), blob("Other/y.md"),
+    blob("Cafe\u0301/menu.md"), blob("notes/z.md"),
+  ]);
+  const [other, docsB] = [await r.dirSha("Other"), await r.dirSha("Docs")];
+  const views = await branch().readMappingTrees(r.api, 101, ROOT, ["docs/a", "caf\u00e9"]);
+  assert.deepEqual(viewOf(views.get("docs/a")), {
+    folder: true,
+    entries: { "docs/a/one.md": at("docs/a/one.md"), "Docs/A/x.md": at("Docs/A/x.md"), DOCS: at("DOCS") },
+  }, "its own folder, the twin of it under a twin of its parent, and a file where its parent should be; nothing else of either parent");
+  assert.deepEqual(viewOf(views.get("caf\u00e9")), { folder: false, entries: { "Cafe\u0301/menu.md": at("Cafe\u0301/menu.md") } }, "an accent spelled the other way is the same name; the path as spelled is no folder");
+  assert.ok(r.trees().some((p) => p.endsWith(docsB)), "the twin parent is walked");
+  assert.ok(!r.trees().some((p) => p.includes(other)), "a folder by another name is never read");
+});
+
 test("a subtree GitHub truncates, or over the client's cap, pauses tree-too-large; a large tree elsewhere doesn't", async () => {
   const r = repo([blob("docs/a.md"), blob("notes/b.md")], { truncated: ["docs"] });
   const { Paused } = branch();

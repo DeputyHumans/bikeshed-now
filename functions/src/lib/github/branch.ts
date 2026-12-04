@@ -15,10 +15,18 @@
  * so nothing is ever written over one. A blob or a submodule where a segment
  * of a mapping's path should be a directory ends its walk, and stands at its
  * own path, so the plan sees it in the way.
+ *
+ * A clone on macOS or Windows takes `Docs` and `docs`, or a name with an
+ * accent of its own and with a combining one, for one name (`nameKey`). So at
+ * each segment the walk follows every spelling the directory holds of it, and
+ * reads every directory the mapping's path names in any of them, each by its
+ * own spelling: a file there stands at its own path, and the plan holds a
+ * document it would collide with in a clone. Nothing else beside is read.
  */
 
 import { GithubError, type GithubApi } from "./client";
 import { branchPath } from "./connect";
+import { nameKey } from "./names";
 
 /** Why a pass can't go on with the branch: a write GitHub refused for good, or a branch it can't show whole. */
 export type PauseReason = "write-refused" | "tree-too-large" | "branch-gone" | "read-refused";
@@ -108,10 +116,12 @@ const standing = (e: Listed): TreeEntry | null => (e.type === "blob" || e.type =
 /**
  * Each mapping's part of the branch whose head tree is `rootTree`, by its
  * path (`""` for the root, which reads the root tree whole). Each path is
- * walked one segment at a time, and the directory it names read whole.
- * A segment that isn't there leaves the mapping no folder and nothing in it;
- * one that is a blob or a submodule ends the walk, and is its only entry.
- * A tree too large to read whole, or that GitHub refuses, throws `Paused`.
+ * walked one segment at a time, in every spelling a clone would take for it,
+ * and each directory it names read whole. `folder` says whether the path as
+ * spelled is a directory. A segment that isn't there in any spelling leaves
+ * the mapping nothing; one that is a blob or a submodule ends that walk, and
+ * stands at its own path. A tree too large to read whole, or that GitHub
+ * refuses, throws `Paused`.
  */
 export async function readMappingTrees(api: GithubApi, repoId: number | string, rootTree: string, paths: string[]): Promise<Map<string, TreeView>> {
   const read = new Map<string, Promise<Listed[]>>();
@@ -129,24 +139,36 @@ export async function readMappingTrees(api: GithubApi, repoId: number | string, 
   return out;
 }
 
+const under = (at: string, name: string) => (at === "" ? name : `${at}/${name}`);
+
 async function viewOf(path: string, rootTree: string, list: (sha: string, recursive: boolean) => Promise<Listed[]>): Promise<TreeView> {
   const segments = path === "" ? [] : path.split("/");
-  let sha = rootTree;
-  for (let i = 0; i < segments.length; i++) {
-    const found = (await list(sha, false)).find((e) => e.path === segments[i]);
-    if (!found) return { entries: new Map(), folder: false };
-    if (found.type !== "tree") {
-      const entry = standing(found);
-      return { entries: new Map(entry ? [[segments.slice(0, i + 1).join("/"), entry]] : []), folder: false };
-    }
-    sha = found.sha;
-  }
   const entries = new Map<string, TreeEntry>();
-  for (const e of await list(sha, true)) {
-    const entry = standing(e);
-    if (entry) entries.set(path === "" ? e.path : `${path}/${e.path}`, entry);
+  /** The directories the walk has reached, each by its own spelling of the path so far. */
+  let reached: { sha: string; at: string }[] = [{ sha: rootTree, at: "" }];
+  for (const segment of segments) {
+    const key = nameKey(segment);
+    const next: { sha: string; at: string }[] = [];
+    for (const dir of reached) {
+      for (const e of await list(dir.sha, false)) {
+        if (nameKey(e.path) !== key) continue;
+        if (e.type === "tree") {
+          next.push({ sha: e.sha, at: under(dir.at, e.path) });
+          continue;
+        }
+        const entry = standing(e);
+        if (entry) entries.set(under(dir.at, e.path), entry);
+      }
+    }
+    reached = next;
   }
-  return { entries, folder: true };
+  for (const dir of reached) {
+    for (const e of await list(dir.sha, true)) {
+      const entry = standing(e);
+      if (entry) entries.set(under(dir.at, e.path), entry);
+    }
+  }
+  return { entries, folder: reached.some((dir) => dir.at === path) };
 }
 
 /** The most files a compare lists: one listing this long may be GitHub's cap, with more left out. */
