@@ -245,6 +245,17 @@ test("--help advertises exactly the commands the CLI runs", () => {
   assert.deepEqual(advertised, runs);
 });
 
+test("--help states the size limits the CLI itself enforces, what list lists, and where Markdown's full list is", async () => {
+  // It said "Up to 25 MB" long after a picture, film or recording could be 200 MB and a document 500 MB, because nothing tied it to the limits.
+  const { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, MAX_VERSION_BYTES } = await import(`${SRC}/folder.mjs`);
+  const mb = (n) => `${n / (1024 * 1024)} MB`;
+  const help = run(["--help"]).replace(/\s+/g, " ");
+  const limits = `A picture, film or recording may be ${mb(MAX_MEDIA_FILE_BYTES)}, everything else ${mb(MAX_BUNDLE_BYTES)} in all, and a document ${mb(MAX_VERSION_BYTES)}.`;
+  assert.ok(help.includes(limits), `--help does not say: ${limits}`);
+  assert.match(help, /bikeshed list your documents and those shared with you /);
+  assert.match(help, /\/skills\/bs-publish\/references\/markdown\.md has the full list/);
+});
+
 test("--version and -v say which version is installed, and so does the client header", async () => {
   // Read from the package, never written down twice: a release that bumps
   // package.json and forgets a constant would announce the old number.

@@ -75,7 +75,7 @@ const USAGE = `bikeshed ${VERSION} — publish and revise documents
 
   bikeshed login                       sign in through your browser (--paste for a token)
   bikeshed logout                      sign out (revokes a token from browser sign-in)
-  bikeshed list                        documents you can read
+  bikeshed list                        your documents and those shared with you
   bikeshed publish <file|folder>       create a new document
   bikeshed update <id> <file|folder>   publish a new version; several files, or a
                                        picture, replace only the files of those names
@@ -202,8 +202,10 @@ What you can publish
                          The page is index.html or index.md, or the only one.
                          Dotfiles (.env, .git), node_modules and symbolic links
                          are left out, and said so
-  Up to 25 MB. An update keeps the format. A folder or a .zip replaces every
-  file. One .md or .html replaces the page and keeps the files beside it.
+  A picture, film or recording may be 200 MB, everything else 25 MB in all,
+  and a document 500 MB. An update keeps the format. A folder or a .zip
+  replaces every file. One .md or .html replaces the page and keeps the files
+  beside it.
   Other files, or several, each replace the file of the same name (a path such
   as img/chart.png names exactly one) or are added; the rest stay. Each file is
   stored once, so an update sends and stores only what changed.
@@ -211,8 +213,8 @@ What you can publish
   everyone, any reader for themselves. Each update sandboxes it again. Images,
   stylesheets and fonts from other sites load either way. Markdown is
   CommonMark with tables, strikethrough and task lists: Mermaid, math,
-  footnotes and front matter show as typed. The deployment's /llms.txt has the
-  full list.
+  footnotes and front matter show as typed: the deployment's
+  /skills/bs-publish/references/markdown.md has the full list.
   A DESIGN.md, or a folder or .zip with one at its root, is a design system:
   the server compiles it, and its checks are printed. An error keeps it off
   every document until it is fixed. An AGENTS.md is never the page.
