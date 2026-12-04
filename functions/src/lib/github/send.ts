@@ -1610,7 +1610,9 @@ function pendingOf(v: unknown): Pending | null {
  * never written, and they are written now; or it is not, and the record is
  * dropped, since nothing it names reached the branch, or GitHub has moved on
  * and the plan will see what is there. Left as it is while GitHub can't be
- * asked. A record of a mapping removed meanwhile is not brought back: its
+ * asked, refuses to show the branch, or has no such branch: the branch put
+ * back at the commit settles it. A record of a mapping removed meanwhile is
+ * not brought back: its
  * removal forgot what it agreed. `lost` when this pass no longer holds the
  * lease, and must stop.
  */
@@ -1628,7 +1630,10 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
     if (error instanceof Paused) return "done";
     throw error;
   }
-  if (head?.sha !== pending.commit) {
+  // A branch gone can't say whether it moved: one put back at the commit still needs its records, and one made again elsewhere
+  // has another head, which drops the record then.
+  if (head === null) return "done";
+  if (head.sha !== pending.commit) {
     const ref = connectionRef(p.db, p.connId);
     const kept = await p.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);

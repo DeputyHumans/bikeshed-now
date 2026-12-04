@@ -2483,6 +2483,36 @@ test("a write-ahead record waits while the branch can't be read, and the pass th
   assert.equal(w.commits().length, 2, "and nothing sent twice");
 });
 
+test("a write-ahead record waits while the branch is gone, through every pass, and the branch put back at its commit settles it", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  let lost = false;
+  w.tap({ after: (req) => { if (req.method === "PATCH" && !lost) { lost = true; throw new TypeError("fetch failed", { cause: Object.assign(new Error("closed"), { code: "UND_ERR_SOCKET" }) }); } } });
+  await assert.rejects(w.pass());
+  const moved = w.head();
+  assert.equal(w.conn().pending.commit, moved.sha, "the branch moved, and its answer was lost");
+  setTransport(w.gh.transport);
+  w.gh.deleteBranch(101, "main");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().reason, "branch-gone");
+  assert.equal(w.conn().pending?.commit, moved.sha, "kept: nothing can say whether the branch moved");
+  // Every kick reads the branch again, and the record outlives each of them.
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.conn().reason, "branch-gone");
+  assert.equal(w.conn().pending?.commit, moved.sha, "still kept on the next pass");
+  // Put back where it was, as GitHub's Restore does.
+  w.gh.state.branches[101].main = moved;
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.item("plan").commit, moved.sha, "its records written for the commit that landed");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  assert.equal(w.commits().length, 2, "and nothing sent twice");
+});
+
 test("a document moved in from a mapping that isn't sending gives up its files there: that mapping's part of the branch is read, and they are deleted", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
