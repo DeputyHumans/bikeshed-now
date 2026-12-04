@@ -132,10 +132,13 @@ function bodyCloseAtEnd(core: string): number {
  * tail's whitespace, as the parser reads it (a CRLF is one LF), is what the
  * browser left at the end of <body>: when it is there it moves back out and
  * the tail goes on verbatim; when it is not, only the tail's comments do.
+ * A raw page (curl, the CLI, MCP) has no whitespace moved into <body>: its own
+ * whitespace after `</html>`, `own`, is the person's and is kept as posted.
  */
-function withTail(core: string, tail: string): string {
+function withTail(core: string, tail: string, own: string): string {
   const comments = tail.match(COMMENT)?.join("") ?? "";
   const space = tail.replace(COMMENT, "").replace(/\r\n?/g, "\n");
+  if (own !== "") return core + comments + own;
   const body = bodyCloseAtEnd(core);
   if (body >= 0 && core.slice(0, body).endsWith(space)) {
     return core.slice(0, body - space.length) + core.slice(body) + tail;
@@ -168,7 +171,7 @@ export function keepProlog(base: string | PageEnds, edited: string): string {
     const editedCloses = closes(edited);
     const close = editedCloses.length > 0 ? editedCloses[editedCloses.length - 1]! : -1;
     const end = close < start ? edited.length : close + CLOSE.length;
-    return prolog + withTail(edited.slice(start, end), after);
+    return prolog + withTail(edited.slice(start, end), after, trailingSpace(edited.slice(end)));
   } catch {
     return edited;
   }

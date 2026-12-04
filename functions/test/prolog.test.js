@@ -214,3 +214,29 @@ test("a real </html> that is not within the tail leaves the edit alone", () => {
   const ends = { head: scripted, tail: scripted.slice(10), whole: false };
   assert.equal(keepProlog(ends, post(scripted, reword)), post(scripted, reword));
 });
+
+test("a raw page posted with a final newline after </html> keeps it, byte for byte", () => {
+  const raw = "<!doctype html><html><head></head><body><p>b</p></body></html>\n";
+  assert.equal(keepProlog("<!doctype html><html><head></head><body><p>a</p></body></html>\n", raw), raw);
+  assert.equal(keepProlog(PAGE, raw), "<!doctype html>\n<!-- SPDX-License-Identifier: CC-BY-4.0 -->\n" + raw.slice("<!doctype html>".length));
+});
+
+test("a raw page posted with no final newline gets none", () => {
+  const raw = "<html><head></head><body><p>b</p></body></html>";
+  assert.equal(keepProlog("<html><body><p>a</p></body></html>\n", raw), raw);
+});
+
+test("a browser page saved three times in a row does not grow", () => {
+  const base = "<!doctype html>\n<html lang=\"en\"><body><p>a</p></body></html>\n";
+  const first = keepProlog(base, post(base));
+  assert.equal(first, "<!doctype html>\n<html lang=\"en\"><head></head><body><p>a</p></body></html>\n");
+  let page = first;
+  for (let i = 0; i < 3; i++) page = keepProlog(page, post(page));
+  assert.equal(page, first);
+});
+
+test("a page with a comment before <html> and a final newline keeps both", () => {
+  const base = "<!-- c -->\n<html><head></head><body><p>a</p></body></html>\n";
+  const raw = "<!-- c -->\n<html><head></head><body><p>b</p></body></html>\n";
+  assert.equal(keepProlog(base, raw), raw);
+});
