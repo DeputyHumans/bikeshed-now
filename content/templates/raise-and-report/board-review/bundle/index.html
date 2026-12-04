@@ -67,7 +67,8 @@
   }
 
   /* The design's logo: large on the cover, a small mark at the foot of every other slide.
-     A design without one leaves both empty, and browsers that read style queries drop the slot. */
+     A design without one leaves both empty, and browsers that read style queries drop the slot.
+     The cover's ::before is its pattern, so the mark leaves it alone rather than cancelling it. */
   .brand-logo {
     display: block;
     width: calc(31.1 * var(--u));
@@ -75,7 +76,7 @@
     height: calc(7.78 * var(--u));
     background: var(--logo, none) left center / contain no-repeat;
   }
-  .deck > .slide::before {
+  .deck > .slide:not(#cover)::before {
     content: "";
     position: absolute;
     left: calc(6.67 * var(--u));
@@ -84,9 +85,8 @@
     height: calc(2.78 * var(--u));
     background: var(--logo, none) left bottom / contain no-repeat;
   }
-  .deck > #cover::before { content: none; }
   @media screen and (prefers-color-scheme: dark) {
-    .brand-logo, .deck > .slide::before { background-image: var(--logo-dark, var(--logo, none)); }
+    .brand-logo, .deck > .slide:not(#cover)::before { background-image: var(--logo-dark, var(--logo, none)); }
   }
   @container style(--logo: none) {
     .brand-logo { display: none; }
@@ -133,13 +133,14 @@
     isolation: isolate;
     background: var(--surface-raised, var(--color-surface));
   }
-  /* The design's pattern beside the words, faded out before it reaches them. */
+  /* The design's pattern beside the words, faded out before it reaches them. A design draws its pattern from a
+     tile's top right corner, so the cover hangs it there, as the deck kit's title slide does. */
   #cover::before {
     content: "";
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: var(--pattern, none);
+    background: var(--pattern, none) right top;
     -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 85%); mask-image: linear-gradient(100deg, transparent 0 45%, black 85%);
     pointer-events: none;
   }
@@ -209,7 +210,7 @@
     /* On a phone a slide reflows at the design's own scale instead of shrinking to a picture: a fixed unit, and the box grows with its words. */
     .deck > .slide { --u: 7.2px; container-type: normal; width: 100%; }
     .slide-body { height: auto; padding: var(--spacing-lg) var(--spacing-md) calc(var(--spacing-xl) + var(--spacing-sm)); justify-content: flex-start; font: var(--type-body-md); }
-    .deck > .slide::before { left: var(--spacing-md); }
+    .deck > .slide:not(#cover)::before { left: var(--spacing-md); }
     h1 { font: var(--type-display-sm); }
     h2 { font: var(--type-headline-sm); }
     h3 { font: var(--type-title-md); }
