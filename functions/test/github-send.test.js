@@ -674,6 +674,8 @@ test("a plan that could not settle says so in one error line and is sent all the
   // A document whose version names a file Storage doesn't hold can't be read this pass: its record is left as it is.
   w.publish("lost", "hb", { title: "Lost", ...md("# Lost\n") });
   w.store.set(`${CONN}/items/lost`, { root: "hb", path: "docs/lost.md", paths: { "docs/lost.md": gitSha("# Lost\n") }, version: "v1", commit: BASE, at });
+  // GitHub holds what its record agreed: nothing of it changed there, so nothing comes home.
+  onFirstTree(w, "docs/lost.md", "# Lost\n");
   w.bucket.objects.delete(`docs/lost/blobs/${sha256("# Lost\n")}`);
   const outbound = require("../lib/lib/github/outbound.js");
   const real = outbound.planOutbound;
@@ -693,7 +695,7 @@ test("a plan that could not settle says so in one error line and is sent all the
   assert.ok(logged.warn.includes("[github] outbound: a version's file is missing from Storage, lost"), logged.warn.join("\n"));
   assert.equal(w.files()["docs/plan.md"], "# Plan\n", "sent all the same");
   assert.equal(w.item("lost").version, "v1", "the record it can't read is left alone");
-  assert.equal(w.files()["docs/lost.md"], undefined, "and nothing of it is deleted or written");
+  assert.equal(w.files()["docs/lost.md"], "# Lost\n", "and nothing of it is deleted or written");
   for (const line of [...logged.warn, ...logged.error]) assert.ok(!/@|# Plan|ghs_/.test(line), line);
 });
 

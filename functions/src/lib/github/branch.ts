@@ -52,6 +52,8 @@ export interface TreeEntry {
   sha: string;
   mode: string;
   type: "blob" | "commit";
+  /** A blob's size in bytes, as GitHub lists it: what ingest weighs a file by before reading it. */
+  size?: number;
 }
 
 /** A mapping's part of the branch: what lies beneath its path, by full repository path, and whether its path is a directory. */
@@ -86,6 +88,7 @@ interface Listed {
   sha: string;
   mode: string;
   type: string;
+  size?: number;
 }
 
 /**
@@ -105,13 +108,17 @@ async function listTree(api: GithubApi, repoId: number | string, sha: string, re
   if (!Array.isArray(listed?.tree)) throw new GithubError("GitHub listed no tree", 0, false);
   if (listed.truncated === true) throw new Paused("tree-too-large");
   const out: Listed[] = [];
-  for (const e of listed.tree as { path?: unknown; type?: unknown; sha?: unknown; mode?: unknown }[]) {
-    if (e && typeof e.path === "string" && typeof e.sha === "string" && typeof e.type === "string") out.push({ path: e.path, sha: e.sha, mode: String(e.mode ?? ""), type: e.type });
+  for (const e of listed.tree as { path?: unknown; type?: unknown; sha?: unknown; mode?: unknown; size?: unknown }[]) {
+    if (e && typeof e.path === "string" && typeof e.sha === "string" && typeof e.type === "string") {
+      const size = typeof e.size === "number" && Number.isSafeInteger(e.size) && e.size >= 0 ? { size: e.size } : {};
+      out.push({ path: e.path, sha: e.sha, mode: String(e.mode ?? ""), type: e.type, ...size });
+    }
   }
   return out;
 }
 
-const standing = (e: Listed): TreeEntry | null => (e.type === "blob" || e.type === "commit" ? { sha: e.sha, mode: e.mode, type: e.type } : null);
+const standing = (e: Listed): TreeEntry | null =>
+  e.type === "blob" || e.type === "commit" ? { sha: e.sha, mode: e.mode, type: e.type, ...(e.type === "blob" && e.size !== undefined ? { size: e.size } : {}) } : null;
 
 /**
  * Each mapping's part of the branch whose head tree is `rootTree`, by its

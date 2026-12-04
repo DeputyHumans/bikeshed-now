@@ -27,6 +27,8 @@ export interface ListedFolder {
   name: string;
   /** Its directory in the repository: the mapping's path for the root, `""` for the repository's root. */
   dir: string;
+  /** Whose folder it is, for what only its owner's may do: ingest moves or trashes a folder whole only when it is the mapping owner's. */
+  ownerUid: string;
 }
 
 export interface ListedDoc {
@@ -74,7 +76,7 @@ export async function listTree(
   const marker = markerOf(root);
   if (!rootSnap.exists || !root || isTrashed(root) || isPurged(root) || marker?.isRoot !== true || marker.root !== rootId || marker.conn !== connId) return INCOMPLETE;
   if (!admit(root)) return { complete: true, closed: true, folders: [], docs: [] };
-  const first: ListedFolder = { id: rootId, parentId: null, name: String(root.name ?? ""), dir: mappingPath };
+  const first: ListedFolder = { id: rootId, parentId: null, name: String(root.name ?? ""), dir: mappingPath, ownerUid: String(root.ownerUid ?? "") };
   const folders: ListedFolder[] = [first];
   const docs: ListedDoc[] = [];
   const queue = [first];
@@ -97,7 +99,7 @@ export async function listTree(
       if (seen.has(child.id) || isTrashed(child.data) || isPurged(child.data) || isOtherRoot(rootId, child.data)) continue;
       seen.add(child.id);
       const name = String(child.data.name ?? "");
-      const listed: ListedFolder = { id: child.id, parentId: at.id, name, dir: below(at.dir, name) };
+      const listed: ListedFolder = { id: child.id, parentId: at.id, name, dir: below(at.dir, name), ownerUid: String(child.data.ownerUid ?? "") };
       folders.push(listed);
       queue.push(listed);
     }

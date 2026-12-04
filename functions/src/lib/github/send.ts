@@ -4,9 +4,11 @@
 /**
  * Once per cycle, over every connected mapping of the connection at once:
  *
- * 1. **Gather.** List each tree (lib/github/tree.ts), give a document going
- *    out for the first time its file name, and lay out each live document's
- *    current version (lib/github/layout.ts). A mapping whose root folder is
+ * 1. **Gather.** List each tree (lib/github/tree.ts), or take ingest's
+ *    listing when it wrote nothing since (lib/github/ingest.ts), give a
+ *    document going out for the first time its file name, and lay out each
+ *    live document's current version (lib/github/layout.ts), one its record
+ *    has as a directory staying one. A mapping whose root folder is
  *    not public now, under a repository recorded as public or internal,
  *    pauses `visibility` before anything beneath it is read. A file's git
  *    SHA comes from the item's `gitOf` cache, then from the SHAs kept for the
@@ -16,20 +18,27 @@
  *    branch, is read for a credential unless GitHub agreed it at that path.
  * 2. **Plan** against the branch's head and each mapping's own part of its
  *    tree, read once a loop (lib/github/branch.ts; lib/github/outbound.ts),
- *    and take whole groups into this loop's commit within its budgets
- *    (`pack`); the rest wait for the next loop, which `dirty` asks for.
+ *    by ingest when it read the same paths, each document ingest couldn't
+ *    bring home held for its reason, and take whole groups into this loop's
+ *    commit within its budgets (`pack`); the rest wait for the next loop,
+ *    which `dirty` asks for.
  * 3. **Execute.** Blobs, then the tree on `base_tree` with text inline and
  *    its deletions first, then the repository's visibility read live, then
  *    the commit, with no author and no committer, so GitHub signs it as the
  *    App; each of these POSTs a second after the last ended. Then the
  *    write-ahead record `pending`, the visibility read live again, the lease
  *    checked, and the branch fast-forwarded. Only then are the item records
- *    written, then each document's status and each mapping's attention list.
+ *    written, each version the commit carried for the first time named by it
+ *    (`github.commit`), then each document's status and each mapping's
+ *    attention list.
  *
  * The lease is checked before every write to GitHub, and a pass that lost it
  * stops. A branch update GitHub refuses is judged by the head, never by its
- * words: moved, the cycle starts again from the new head, three times a pass
- * at most; not moved, the connection pauses `protected`. A blob, tree or
+ * words: moved, the loop starts over, from ingest when it read the branch
+ * this loop, so GitHub's change comes home before anything is planned
+ * against it, and otherwise from the new head, three times a pass at most;
+ * not moved, the connection pauses `protected`. A read that finds another
+ * head than ingest read starts the loop over the same way. A blob, tree or
  * commit GitHub refuses for good pauses it `write-refused`, judged by the
  * status alone. A mapping's part of the branch too large to read whole
  * pauses it `tree-too-large`, a branch GitHub doesn't have `branch-gone`, and
@@ -65,7 +74,7 @@
  * commit body is ever logged.
  */
 
-import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { isPurged, isTrashed, isUnpublished } from "../acl";
@@ -78,13 +87,14 @@ import { forgetInstallationToken, GithubError, installationApi, type GithubApi }
 import { Paused, READ_PAUSES, readHead, readMappingTrees, type PauseReason, type TreeEntry } from "./branch";
 import { branchPath, publicNow, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { shapeOf, type InboundHold } from "./inbound";
 import { layoutOf, type LayoutOutput } from "./layout";
 import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
 import { markerOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
 import { commitGroups, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
-import { folderNameRefusals, listTree, type ListedDoc } from "./tree";
+import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
 
 /** The most paths one commit changes. */
 export const MAX_PATHS = 300;
@@ -253,6 +263,27 @@ export interface Send {
   mappings: [string, DocumentData][];
   bucket: () => SendBucket;
   hooks: SendHooks;
+  /** What ingest couldn't bring home, by document: each is held for it (lib/github/ingest.ts). */
+  holds?: Readonly<Record<string, { reason: InboundHold; detail?: string[] }>>;
+  /** The trees and records ingest listed this loop, when it wrote nothing since: they are this loop's too. */
+  listed?: Listed;
+  /** The branch as ingest read it this loop, for the first plan when it read the same paths: ingest writes nothing to GitHub. */
+  read?: BranchRead;
+}
+
+/** What a loop lists of Bikeshed: each connected tree, and every record of the connection. */
+export interface Listed {
+  /** Each connected mapping's path, by its root, but for any paused while it was listed. */
+  roots: Map<string, string>;
+  listings: { root: string; listing: TreeListing }[];
+  records: Map<string, ItemRecord>;
+}
+
+/** The branch as one read of it found it: its head, and every entry beneath `paths`. */
+export interface BranchRead {
+  paths: string[];
+  head: { sha: string; tree: string };
+  github: Map<string, TreeEntry>;
 }
 
 export type SendOutcome = "done" | "deadline" | "lost";
@@ -267,9 +298,11 @@ interface Hashed {
  * What was last agreed for an item: `githubConnections/{conn}/items/{docId}`.
  * `gitOf` holds what its current version's files are, by SHA-256 or, for a
  * version stored under its own prefix, by Storage key, so a pass reads
- * nothing else for them.
+ * nothing else for them. `moved` is ingest's: GitHub's place for a document
+ * whose rename waits, or is under way; a record written with new paths has
+ * none, and one held keeps it.
  */
-interface ItemRecord {
+export interface ItemRecord {
   root: string;
   path?: string;
   paths: Record<string, string>;
@@ -277,6 +310,7 @@ interface ItemRecord {
   commit?: string;
   at?: unknown;
   gitOf?: Record<string, Hashed>;
+  moved?: string;
 }
 
 /** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
@@ -313,7 +347,7 @@ interface Gathered {
 }
 
 /** The pass lost its lease: it stops, and moves nothing. */
-class LeaseLost extends Error {
+export class LeaseLost extends Error {
   constructor() {
     super("the lease was lost");
     this.name = "LeaseLost";
@@ -350,7 +384,7 @@ async function guard(p: SendPass): Promise<void> {
   if (!(await stillOurs(p.db, p.connId, p))) throw new LeaseLost();
 }
 
-function recordOf(data: DocumentData | undefined): ItemRecord | null {
+export function recordOf(data: DocumentData | undefined): ItemRecord | null {
   if (!data || typeof data.root !== "string" || !data.paths || typeof data.paths !== "object" || Array.isArray(data.paths)) return null;
   const paths: Record<string, string> = {};
   for (const [k, v] of Object.entries(data.paths as Record<string, unknown>)) if (typeof v === "string") paths[k] = v;
@@ -370,6 +404,7 @@ function recordOf(data: DocumentData | undefined): ItemRecord | null {
     ...(typeof data.commit === "string" ? { commit: data.commit } : {}),
     ...(data.at !== undefined ? { at: data.at } : {}),
     gitOf,
+    ...(typeof data.moved === "string" && data.moved !== "" ? { moved: data.moved } : {}),
   };
 }
 
@@ -385,7 +420,7 @@ const sameGitOf = (a: Record<string, Hashed>, b: Record<string, Hashed>) => {
 const cachedIn = (record: ItemRecord | undefined, key: string): Hashed | undefined => (record?.gitOf && Object.hasOwn(record.gitOf, key) ? record.gitOf[key] : undefined);
 
 /** A path's directory when several files, the file when one: where an item without a recorded path is. */
-function mainPath(paths: string[]): string {
+export function mainPath(paths: string[]): string {
   if (paths.length === 0) return "";
   if (paths.length === 1) return paths[0];
   const split = paths.map((p) => p.split("/"));
@@ -530,7 +565,15 @@ interface Candidate {
   folderName?: string;
 }
 
-async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered | "deadline" | "skip"> {
+/**
+ * Each connected tree, listed whole (lib/github/tree.ts), and every record of
+ * the connection: what ingest plans from and the send gathers from, read once
+ * a loop when ingest writes nothing. A mapping whose root folder is not
+ * public now, under a repository recorded as public or internal, pauses
+ * `visibility` before anything beneath it is read. A listing that can't be
+ * finished is no listing: `deadline` past the pass's deadline, else `skip`.
+ */
+export async function listMapped(s: Pick<Send, "p" | "conn" | "mappings" | "hooks">): Promise<Listed | "deadline" | "skip"> {
   const { p } = s;
   const roots = new Map(s.mappings.map(([id, m]) => [id, typeof m.path === "string" ? m.path : ""]));
   // As the cycle's start judges it: a public or internal repository takes only a folder public now. One made less public since that
@@ -554,6 +597,14 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const r = recordOf(d.data());
     if (r) records.set(d.id, r);
   }
+  return { roots, listings, records };
+}
+
+async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered | "deadline" | "skip"> {
+  const { p } = s;
+  const mapped = s.listed ?? (await listMapped(s));
+  if (mapped === "deadline" || mapped === "skip") return mapped;
+  const { roots, listings, records } = mapped;
 
   const listed = new Map<string, DocumentData>();
   const parents = new Map<string, string>();
@@ -604,7 +655,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (typeof fileName !== "string" || fileName === "") continue;
     try {
       const files = await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) });
-      toLay.push({ c, fileName, files, layout: layoutFor(c, versions.get(c.doc.id)!, fileName, files) });
+      toLay.push({ c, fileName, files, layout: layoutFor(c, versions.get(c.doc.id)!, fileName, files, records.get(c.doc.id)) });
     } catch (error) {
       if (!(error instanceof Error && error.message.startsWith("invalid"))) throw error;
       console.warn(`[github] outbound: a version's files can't be read, ${c.doc.id}`);
@@ -628,7 +679,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (s.hooks.past()) return "deadline";
     const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, layout, records.get(c.doc.id), reader, hashes, s.p);
     if (!built) continue;
-    items.push(built.item);
+    items.push(withHold(built.item, s.holds));
     gathered.set(c.doc.id, built.live);
   }
 
@@ -636,7 +687,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   for (const [docId, rec] of records) {
     if (seen.has(docId) || !roots.has(rec.root)) continue;
     gone.add(docId);
-    items.push({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null });
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null }, s.holds));
   }
   // A document moved in from another mapping's tree gives up its files there, which are seen, and deleted, only where that
   // mapping's part of the branch is read too. No record outlives its mapping: a removal forgets them first.
@@ -653,9 +704,20 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   return { items, records, live: gathered, listed, gone, roots, read: [...read], parents };
 }
 
-/** Where a live document's current version's files go (lib/github/layout.ts). */
-function layoutFor(c: Candidate, version: DocumentData, fileName: string, files: VersionFile[]): LayoutOutput {
+/** An item ingest couldn't bring home is held for it (lib/github/ingest.ts). */
+function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
+  const hold = holds && Object.hasOwn(holds, item.docId) ? holds[item.docId] : undefined;
+  return hold ? { ...item, hold: { reason: hold.reason, ...(hold.detail ? { detail: [...hold.detail] } : {}) } } : item;
+}
+
+/**
+ * Where a live document's current version's files go (lib/github/layout.ts):
+ * a document its record has as a directory stays one, so a version GitHub
+ * shrank to its page never moves its file there.
+ */
+function layoutFor(c: Candidate, version: DocumentData, fileName: string, files: VersionFile[], record: ItemRecord | undefined): LayoutOutput {
   return layoutOf({
+    ...(record && Object.keys(record.paths).length > 0 ? { shape: shapeOf({ path: record.path ?? mainPath(Object.keys(record.paths)), paths: record.paths }) } : {}),
     kind: kindOf(c.doc.data),
     format: version.format === "markdown" ? "markdown" : "html",
     fileName,
@@ -779,7 +841,7 @@ const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(St
  * large to read whole `tree-too-large`, and a read GitHub refuses for good
  * `read-refused`. Read whole, a pause reading made is over, whatever is sent.
  */
-async function readBranch(s: Send, api: GithubApi, paths: Iterable<string>): Promise<{ head: { sha: string; tree: string }; github: Map<string, TreeEntry> }> {
+export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: GithubApi, paths: Iterable<string>): Promise<{ head: { sha: string; tree: string }; github: Map<string, TreeEntry> }> {
   const { p, conn } = s;
   const head = await readHead(api, conn.repoId, String(conn.branch));
   if (!head) throw new Paused("branch-gone");
@@ -1077,7 +1139,27 @@ async function writeRecords(
 }
 
 /** The reasons whose detail names something a person can act on; a name-clash's is another document's id, which is never written. */
-const DETAILED: readonly string[] = ["changed-on-github", "taken-on-github", "credential", "too-large", "name", "folder-name", "paths-too-long"];
+const DETAILED: readonly string[] = [
+  "changed-on-github",
+  "taken-on-github",
+  "credential",
+  "too-large",
+  "name",
+  "folder-name",
+  "paths-too-long",
+  // What ingest's holds name (lib/github/ingest.ts): the files of GitHub's change, the one at fault, or GitHub's new place.
+  "editing",
+  "suggestion",
+  "accepted",
+  "expired",
+  "no-access",
+  "credential-on-github",
+  "too-large-on-github",
+  "lfs-on-github",
+  "link-on-github",
+  "page-gone-on-github",
+  "moved-on-github",
+];
 /** How many entries a status's detail holds, and how long each is. */
 const DETAIL_ENTRIES = 5;
 const DETAIL_LENGTH = 300;
@@ -1198,8 +1280,42 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   }));
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
+  if (!(await stampVersions(s.p, g, plan, loop, commit))) return false;
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   await writeAttention(s, plan.attention, plan.items, rollupOf(plan.items, g.parents), g.roots.keys());
+  return true;
+}
+
+/**
+ * Each version a landed commit carried for the first time names it, as
+ * `github.commit`: one whose document the commit writes files of, and whose
+ * record agreed another version before it. A version that names a commit
+ * already, the GitHub commit it came from or an earlier one of Bikeshed's,
+ * keeps it. Under the lease, a hundred at a time; a loop with nothing to
+ * write carried nothing.
+ */
+async function stampVersions(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+  const carried = new Set(loop.writes.filter((w) => w.gitSha !== null).flatMap((w) => w.owners));
+  const refs: DocumentReference[] = [];
+  for (const docId of [...loop.committed].sort(byString)) {
+    const planned = plan.items[docId];
+    if (!carried.has(docId) || !planned || planned.state === "held" || planned.state === "refused" || typeof planned.version !== "string") continue;
+    if (g.records.get(docId)?.version === planned.version || !safeSegment(planned.version)) continue;
+    refs.push(docRef(p.db, asDocId(docId)).collection("versions").doc(planned.version));
+  }
+  const connRef = connectionRef(p.db, p.connId);
+  for (let i = 0; i < refs.length; i += STATUS_CHUNK) {
+    const chunk = refs.slice(i, i + STATUS_CHUNK);
+    const kept = await p.db.runTransaction(async (tx) => {
+      const c = await tx.get(connRef);
+      if (!c.exists || !ours(p, c.data()?.lease)) return false;
+      const snaps: DocumentSnapshot[] = [];
+      for (const ref of chunk) snaps.push(await tx.get(ref));
+      for (const snap of snaps) if (snap.exists && snap.data()?.github === undefined) tx.update(snap.ref, { github: { commit } });
+      return true;
+    });
+    if (!kept) return false;
+  }
   return true;
 }
 
@@ -1399,6 +1515,19 @@ async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Se
   return true;
 }
 
+/**
+ * The branch moved after ingest read it this loop: the loop starts over, so
+ * ingest brings home what GitHub changed before the send plans again, and a
+ * commit only ever lands on a head ingest has read. It counts as one of the
+ * pass's three restarts, and asks for the next loop with `dirty`.
+ */
+async function startOver(s: Send): Promise<SendOutcome> {
+  if (s.p.restarts >= MAX_RESTARTS) return "deadline";
+  s.p.restarts += 1;
+  if (!(await patchConnection(s.p, { dirty: true }))) throw new LeaseLost();
+  return "done";
+}
+
 /** Plan and send, from the head as it is, until a commit lands, nothing is left to send, or the head keeps moving. */
 async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcome> {
   const { p, conn } = s;
@@ -1407,8 +1536,13 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   const branch = String(conn.branch);
   const records: Record<string, PlanRecord> = {};
   for (const [docId, r] of g.records) records[docId] = { paths: r.paths, version: r.version };
+  // Ingest read the branch this loop: the first plan takes that read when it was of just these paths, and a restart reads again.
+  let read = s.read && new Set(s.read.paths).size === new Set(g.read).size && g.read.every((path) => s.read!.paths.includes(path)) ? s.read : undefined;
   for (;;) {
-    const { head, github } = await readBranch(s, api, g.read);
+    const { head, github } = read ?? (await readBranch(s, api, g.read));
+    read = undefined;
+    // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
+    if (s.read && head.sha !== s.read.head.sha) return startOver(s);
     const plan = planOutbound({ items: g.items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
     // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.
@@ -1515,6 +1649,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       const after = await readHead(api, conn.repoId, branch);
       if (after?.sha !== commit) {
         if (after?.sha !== head.sha) {
+          if (s.read) return startOver(s);
           if (p.restarts >= MAX_RESTARTS) return "deadline";
           p.restarts += 1;
           continue;

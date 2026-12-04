@@ -17,8 +17,10 @@
  * repository, finding the installation again by the repository when the App
  * was installed anew; checks each mapping's folder and owner; pauses or
  * resumes what those say; and works through each mapping by its state,
- * marking or unmarking its tree in chunks. Then it sends what the connected
- * mappings hold to GitHub, in one commit for all of them (lib/github/send.ts).
+ * marking or unmarking its tree in chunks. Then it brings home what GitHub
+ * changed in documents both sides have (lib/github/ingest.ts), and sends
+ * what the connected mappings hold to GitHub, in one commit for all of them
+ * (lib/github/send.ts), holding what ingest couldn't take.
  * It stops starting work at 480 seconds, and a continuation kick carries on
  * where it stopped.
  *
@@ -49,6 +51,7 @@ import { appApi, forgetInstallationToken, GithubError, installationApi, installa
 import { publicNow, visibilityOf } from "./connect";
 import { githubAllowed, secretValue } from "./flag";
 import { pathId } from "./ids";
+import { ingestConnection } from "./ingest";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
 import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
@@ -600,7 +603,8 @@ async function removing(db: Firestore, connId: string): Promise<boolean> {
 /**
  * One loop of a pass, holding the lease: the flag, GitHub, a write-ahead
  * record left behind, each mapping's folder and owner, each mapping's work in
- * a stable order, and then what the connected mappings send.
+ * a stable order, then what GitHub changed, and then what the connected
+ * mappings send.
  */
 async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone" | "lost" | "waiting"> {
   const { db, connId } = p;
@@ -649,7 +653,13 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   }
   const now = (await connectionRef(db, connId).get()).data();
   if (!now) return "gone";
-  return sendOutbound({ p, conn: now, mappings: connected, bucket: p.bucket, hooks: sendHooks(p) });
+  // What GitHub changed comes home first (lib/github/ingest.ts); the send then records it, and holds what couldn't.
+  const send = { p, conn: now, mappings: connected, bucket: p.bucket, hooks: sendHooks(p) };
+  const brought = await ingestConnection(send);
+  if (brought.outcome !== "done") return brought.outcome;
+  // Some of it waits for the next loop, which `dirty` asks for: nothing is sent until all of it has been taken.
+  if (brought.waits) return "done";
+  return sendOutbound({ ...send, holds: brought.holds, ...(brought.listed ? { listed: brought.listed } : {}), ...(brought.read ? { read: brought.read } : {}) });
 }
 
 // --- The pass ----------------------------------------------------------------------

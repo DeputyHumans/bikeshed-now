@@ -1,0 +1,704 @@
+// SPDX-License-Identifier: Apache-2.0
+// Ingest, in the pass: what GitHub changed in documents both sides have comes home through Bikeshed's own write paths, as the folder's owner on channel github (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { randomBytes } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { Timestamp } = require("firebase-admin/firestore");
+const { useWorldEnv, world, md, html, gitSha, sha256, C, CONN, MIN, at, IN } = require("./github-world.js");
+
+useWorldEnv();
+
+const stateOf = (w, id) => {
+  const s = w.doc(id).sync ?? {};
+  return [s.state, s.reason, s.path];
+};
+const versionOf = (w, id, v) => w.store.get(`docs/${id}/versions/${v}`);
+/** A version's file as it was stored, as text. */
+const textOf = (w, id, v, rel) => {
+  const ver = versionOf(w, id, v);
+  const i = ver.files.indexOf(rel);
+  return i === -1 ? undefined : w.bucket.objects.get(`docs/${id}/blobs/${ver.hashes[i]}`)?.toString("utf8");
+};
+/** Every write the pass asked GitHub for. */
+const gitWrites = (w) => w.gh.requests.filter((r) => r.method !== "GET" && r.path.includes("/git/")).map((r) => `${r.method} ${r.path}`);
+const eventsOf = (w, id) => [...w.store.entries()].filter(([k]) => k.startsWith(`docs/${id}/events/`)).map(([, v]) => v);
+/** Everything Bikeshed holds but the kicks and the connection, which a pass's lease moves. */
+const snapshot = (w) => JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort());
+/** Shaped like a token, made here and now, so nothing token-shaped is ever committed. */
+const token = () => ["gh", "p_", randomBytes(18).toString("hex")].join("");
+const folders = (w, name) => [...w.store.entries()].filter(([k, v]) => /^folders\/[^/]+$/.test(k) && v.name === name).map(([k, v]) => ({ id: k.slice("folders/".length), ...v }));
+
+/** Ana's folder holding `plan`, sent once. */
+async function sentPlan(text = "# Plan\n") {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md(text) });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  return w;
+}
+
+// --- An edit --------------------------------------------------------------------------
+
+test("an edit on GitHub becomes the next version, by the owner on channel github, with GitHub's exact bytes", async () => {
+  const w = await sentPlan();
+  w.store.get("docs/plan").trusted = true;
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const commits = w.commits().length;
+  const head = w.head().sha;
+  w.store.get(CONN).lastPush = { login: "dana-gh", after: head, at };
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  const v2 = versionOf(w, "plan", "v2");
+  assert.deepEqual(v2.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
+  assert.equal(v2.publishedByEmail, "ana@example.com");
+  assert.deepEqual(v2.github, { commit: head });
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
+  assert.equal(w.doc("plan").trusted, false, "trust is withdrawn, as by any update");
+  assert.deepEqual(gitWrites(w), [], "nothing goes back to GitHub");
+  assert.equal(w.commits().length, commits);
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  assert.equal(w.doc("other").currentVersion, "v1", "a document GitHub left alone gets nothing");
+
+  // A head no push named is GitHub's alone.
+  w.push({ "docs/plan.md": "# Plan, edited again\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(versionOf(w, "plan", "v3").publishedBy.via, `GitHub (${w.head().sha.slice(0, 7)})`);
+});
+
+const FIXTURES = [
+  { name: "Markdown with CRLF", publish: (w) => w.publish("d", "hb", { title: "D", ...md("# D\r\n\r\nOne.\r\n") }), path: "docs/d.md", edit: "# D\r\n\r\nTwo.\r\n" },
+  { name: "Markdown with a BOM", publish: (w) => w.publish("d", "hb", { title: "D", ...md("﻿# D\n\nOne.\n") }), path: "docs/d.md", edit: "﻿# D\n\nTwo.\n" },
+  { name: "Markdown with no final newline", publish: (w) => w.publish("d", "hb", { title: "D", ...md("# D\n\nOne.") }), path: "docs/d.md", edit: "# D\n\nTwo." },
+  {
+    name: "HTML with a comment before <html>",
+    publish: (w) => w.publish("d", "hb", { title: "D", ...html("<!-- Licence: MIT -->\n<!doctype html>\n<html><head><title>D</title></head><body><p>One</p></body></html>\n") }),
+    path: "docs/d.html",
+    edit: "<!-- Licence: MIT -->\n<!doctype html>\n<html><head><title>D</title></head><body><p>Two</p></body></html>\n",
+  },
+  {
+    name: "a directory document",
+    publish: (w) => w.publish("d", "hb", { title: "D", files: { "index.md": "# D\n\n![](img/logo.png)\n", "index.html": "<p>D</p>", "img/logo.png": "PNG one" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" }),
+    path: "docs/d/index.md",
+    edit: "# D, edited\n\n![](img/logo.png)\n",
+    also: { "docs/d/img/logo.png": "PNG two" },
+  },
+  {
+    name: "a template",
+    publish: (w) => w.publish("d", "hb", { title: "D", kind: "template", files: { "index.md": "# [Title]\n", "index.html": "<p>[Title]</p>", "AGENTS.md": "A template for notes.\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" }),
+    path: "docs/d/index.md",
+    edit: "# [Title]\n\n[Body]\n",
+  },
+  {
+    name: "a design",
+    publish: async (w) => {
+      const { compileUpload } = require("../lib/lib/design/bundle.js");
+      const { extractBundle } = require("../lib/lib/bundle.js");
+      const acme = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+      const c = await compileUpload(extractBundle(Buffer.from(acme), "DESIGN.md", 1e7), "Acme");
+      const files = Object.fromEntries(c.files.map((f) => [f.rel, f.data]));
+      w.publish("d", "hb", { title: "Acme", kind: "design", files, format: c.format, entry: c.entry, sourceEntry: c.sourceEntry, extra: { design: c.design } });
+      return acme;
+    },
+    path: "docs/acme/DESIGN.md",
+    edit: (acme) => `${acme}\nOne more line of prose.\n`,
+  },
+];
+
+for (const f of FIXTURES) {
+  test(`after an import the next pass writes nothing to either side: ${f.name}`, async () => {
+    const w = world();
+    const was = await f.publish(w);
+    await w.pass();
+    assert.ok(Object.hasOwn(w.files(), f.path), `${f.path} was sent: ${Object.keys(w.files()).join(", ")}`);
+    const edit = typeof f.edit === "function" ? f.edit(was) : f.edit;
+    w.push({ [f.path]: edit, ...(f.also ?? {}) });
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.doc("d").currentVersion, "v2", "GitHub's change came in");
+    assert.deepEqual(stateOf(w, "d")[0], "synced");
+    assert.equal(w.files()[f.path], edit, "GitHub keeps its bytes");
+    const head = w.head().sha;
+    const before = snapshot(w);
+    w.gh.requests.length = 0;
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.doc("d").currentVersion, "v2", "no new version");
+    assert.deepEqual(gitWrites(w), [], "no write to GitHub");
+    assert.equal(w.head().sha, head);
+    assert.equal(snapshot(w), before, "nothing in Bikeshed changed");
+    assert.deepEqual(stateOf(w, "d")[0], "synced");
+  });
+}
+
+test("a directory document GitHub shrank to its page stays a directory, so nothing of it moves on GitHub", async () => {
+  const w = world();
+  w.publish("d", "hb", { title: "D", files: { "index.md": "# D\n", "index.html": "<p>D</p>", "notes.txt": "one\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  w.push({ "docs/d/notes.txt": null });
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(versionOf(w, "d", "v2").files.slice().sort(), ["index.html", "index.md"]);
+  assert.deepEqual(gitWrites(w), [], "its page stays where it is");
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")), ["docs/d/index.md"]);
+  assert.deepEqual(stateOf(w, "d"), ["synced", undefined, "docs/d"]);
+});
+
+test("the send records an import in the same pass", async () => {
+  const w = world();
+  w.publish("d", "hb", { title: "D", files: { "index.md": "# D\n", "index.html": "<p>D</p>", "notes.txt": "one\n", "old.txt": "old\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  w.push({ "docs/d/index.md": "# D, edited\n", "docs/d/notes.txt": "two\n", "docs/d/old.txt": null, "docs/d/new.txt": "new\n" });
+  w.clock += MIN;
+  await w.pass();
+  const rec = w.item("d");
+  const github = Object.fromEntries(Object.entries(w.files()).filter(([p]) => p.startsWith("docs/d/")).map(([p, t]) => [p, gitSha(t)]));
+  assert.deepEqual(rec.paths, github);
+  assert.equal(rec.version, "v2");
+  assert.equal(rec.commit, w.head().sha);
+  assert.deepEqual(versionOf(w, "d", "v2").files.slice().sort(), ["index.html", "index.md", "new.txt", "notes.txt"], "the file GitHub removed is gone from the version");
+});
+
+// --- What holds a change --------------------------------------------------------------
+
+test("someone in the editor holds editing, and the change comes in once they've left", async () => {
+  const w = await sentPlan();
+  w.rtdb = { status: { plan: { peers: { s1: { uid: "u-ana", email: "ana@example.com", mode: "edit" } } } }, editAccess: { plan: { "ana@example,com": true } } };
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1", "nothing is lost under the editor");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "editing", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"]);
+  assert.equal(w.item("plan").version, "v1", "what was agreed stays");
+  assert.deepEqual(gitWrites(w), [], "and nothing is sent");
+  w.rtdb = { status: {}, editAccess: {} };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+});
+
+test("a rename that came in while its edit waits for the editor keeps GitHub's place, and is never read as a deletion", async () => {
+  const w = await sentPlan();
+  w.rtdb = { status: { plan: { peers: { s1: { uid: "u-ana", email: "ana@example.com", mode: "edit" } } } }, editAccess: { plan: { "ana@example,com": true } } };
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  await w.pass();
+  assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["roadmap.md", "v1"], "a name is no edit, so it comes in; the edit waits");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "editing"]);
+  assert.equal(w.item("plan").moved, "docs/roadmap.md");
+  // GitHub moves on, and its compare no longer names the rename.
+  w.push({ "README.md": "# Notes, again\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").trashed, undefined, "never read as a deletion");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "editing"]);
+  w.rtdb = { status: {}, editAccess: {} };
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["roadmap.md", "v2"]);
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Roadmap\n");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
+  assert.equal(w.item("plan").moved, undefined, "its paths settled, so the place it waited at goes");
+});
+
+test("a pending suggestion holds suggestion", async () => {
+  const w = await sentPlan();
+  w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Plan" } });
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "suggestion", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"]);
+});
+
+test("accepted suggestions hold accepted", async () => {
+  // A saved draft is a change Bikeshed made, which the send holds changed-on-github; accepted suggestions are met when the draft
+  // they went into is saved after the pass looked, as here, while GitHub's file is read.
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const sha = gitSha("# Plan, edited on GitHub\n");
+  w.tap({
+    before: (req, path) => {
+      if (path.endsWith(`/git/blobs/${sha}`) && !w.store.get("docs/plan").draft) {
+        w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: true, suggestion: { state: "accepted" }, anchor: { exact: "Plan" } });
+        w.store.get("docs/plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+      }
+    },
+  });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "accepted", "docs/plan.md"]);
+  assert.ok(w.doc("plan").draft, "the draft stays");
+});
+
+test("an expired document holds expired", async () => {
+  const w = await sentPlan();
+  w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "expired", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"]);
+});
+
+test("an owner who can't edit holds no-access", async () => {
+  const w = world();
+  // Ben's, in Ana's folder, and Ana not among its editors.
+  w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
+  await w.pass();
+  w.push({ "docs/bens.md": "# Ben's, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("bens").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "bens"), ["held", "no-access", "docs/bens.md"]);
+  assert.deepEqual(w.mapping("hb").attention, [{ docId: "bens", state: "held", reason: "no-access", path: "docs/bens.md", detail: ["docs/bens.md"] }]);
+});
+
+test("someone else's document takes a content edit from GitHub, as its folder's owner makes it", async () => {
+  const w = world();
+  w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
+  const d = w.doc("bens");
+  Object.assign(d, { editorMembers: [...d.editorMembers, "ana@example.com"], members: [...d.members, "ana@example.com"] });
+  await w.pass();
+  w.push({ "docs/bens.md": "# Ben's, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("bens").currentVersion, "v2");
+  assert.equal(versionOf(w, "bens", "v2").publishedBy.uid, "u-ana");
+  assert.deepEqual(stateOf(w, "bens"), ["synced", undefined, "docs/bens.md"]);
+});
+
+test("a credential in GitHub's CLAUDE.md holds credential-on-github, and nothing of the change comes in", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "CLAUDE.md": "Be brief.\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const secret = token();
+  w.push({ "docs/guide/index.md": "# Guide, edited\n", "docs/guide/CLAUDE.md": `Deploy with ${secret}\n` });
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1", "nothing of it came in, its page included");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "credential-on-github", "docs/guide"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/CLAUDE.md"]);
+  assert.ok(![...w.bucket.objects.values()].some((b) => b.toString("utf8").includes(secret)), "the credential was never stored");
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("a 26 MB text file holds too-large-on-github", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "notes.txt": "short\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const big = "x".repeat(26 * 1024 * 1024);
+  w.push({ "docs/guide/index.md": "# Guide, edited\n", "docs/guide/notes.txt": big });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "too-large-on-github", "docs/guide"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/notes.txt"]);
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha(big)}`).length, 0, "its size, as GitHub lists it, is enough: it is never read");
+  // GitHub listing no size, the read stops at the cap all the same.
+  for (const e of w.gh.state.trees[`101:${w.head().tree}`].tree) delete e.size;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "too-large-on-github", "docs/guide"]);
+});
+
+test("a file turned into an LFS pointer on GitHub holds lfs-on-github, and nothing of the change comes in", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "logo.png": "PNG bytes" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 12345\n";
+  w.push({ "docs/guide/index.md": "# Guide, edited\n", "docs/guide/logo.png": pointer });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "guide"), ["held", "lfs-on-github", "docs/guide"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/logo.png"]);
+});
+
+test("a Markdown document's rendering found on GitHub is never taken into its version", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n", "index.html": "<p>Guide</p>", "notes.txt": "one\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  w.push({ "docs/guide/index.md": "# Guide, edited\n", "docs/guide/index.html": "<p>Somebody's own rendering</p>" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v2");
+  assert.equal(textOf(w, "guide", "v2", "index.md"), "# Guide, edited\n");
+  assert.doesNotMatch(textOf(w, "guide", "v2", "index.html"), /Somebody's own rendering/, "the page is rendered from its Markdown");
+  assert.deepEqual(stateOf(w, "guide"), ["synced", undefined, "docs/guide"]);
+});
+
+// --- Renames, moves and deletions ------------------------------------------------------
+
+test("a rename renames the file name, logs file.renamed and mints no version", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  const commits = w.commits().length;
+  await w.pass();
+  assert.equal(w.doc("plan").fileName, "roadmap.md");
+  assert.equal(w.doc("plan").currentVersion, "v1", "no version");
+  const renamed = eventsOf(w, "plan").filter((e) => e.type === "file.renamed");
+  assert.equal(renamed.length, 1);
+  assert.deepEqual(renamed[0].data, { from: "plan.md", to: "roadmap.md" });
+  assert.equal(renamed[0].actor.channel, "github");
+  assert.equal(renamed[0].actor.uid, "u-ana");
+  assert.equal(w.commits().length, commits, "nothing goes back to GitHub");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
+  assert.equal(w.item("plan").path, "docs/roadmap.md");
+  assert.equal(w.item("plan").moved, undefined);
+});
+
+test("a rename Bikeshed refuses waits as moved-on-github, naming GitHub's place, and the document stays", async () => {
+  const w = await sentPlan();
+  // Never sent, but holding the name in Bikeshed's folder.
+  w.store.set("docs/held", { docId: "held", title: "Held", folderId: "hb", ownerUid: "u-ana", ownerEmail: "ana@example.com", fileName: "roadmap.md", visibility: "private", createdAt: at, updatedAt: at, sync: IN("hb") });
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  await w.pass();
+  assert.equal(w.doc("plan").fileName, "plan.md");
+  assert.equal(w.doc("plan").trashed, undefined);
+  assert.deepEqual(stateOf(w, "plan"), ["held", "moved-on-github", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/roadmap.md"]);
+  assert.equal(w.item("plan").moved, "docs/roadmap.md", "kept, so a later pass still knows where it went");
+});
+
+test("a move into a folder Bikeshed lacks makes the folder with GitHub's name, and a second pass makes no other", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/other.md": null, "docs/Old notes/plan.md": "# Plan\n", "docs/Old notes/other.md": "# Other\n" });
+  await w.pass();
+  const made = folders(w, "Old notes");
+  assert.equal(made.length, 1, "one folder for both");
+  assert.equal(made[0].parentId, "hb");
+  assert.equal(made[0].ownerUid, "u-ana");
+  assert.deepEqual([made[0].sync.root, made[0].sync.conn], ["hb", C], "part of the synced tree from the start");
+  for (const id of ["plan", "other"]) {
+    assert.equal(w.doc(id).folderId, made[0].id, id);
+    assert.equal(w.doc(id).currentVersion, "v1", id);
+    assert.equal(w.doc(id).trashed, undefined, id);
+  }
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Old notes/plan.md"]);
+  const moved = eventsOf(w, "plan").filter((e) => e.type === "doc.moved");
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].actor.channel, "github");
+  w.push({ "docs/Old notes/plan.md": "# Plan, edited\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(folders(w, "Old notes").length, 1, "no other");
+  assert.equal(w.doc("plan").currentVersion, "v2");
+});
+
+test("a rename with an edit into another folder moves the document and gives it GitHub's version", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/Guides/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/Guides/roadmap.md" } });
+  await w.pass();
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").fileName, w.doc("plan").currentVersion], ["guides", "roadmap.md", "v2"]);
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Roadmap\n");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Guides/roadmap.md"]);
+  assert.equal(w.doc("plan").trashed, undefined, "never trashed and made again");
+});
+
+test("a deletion puts the document in the Trash, by the owner, and the next pass removes its record", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null });
+  await w.pass();
+  assert.equal(w.doc("plan").trashed?.by, "u-ana");
+  const trashed = eventsOf(w, "plan").filter((e) => e.type === "doc.trashed");
+  assert.equal(trashed.length, 1);
+  assert.equal(trashed[0].actor.channel, "github");
+  assert.equal(w.item("plan"), undefined, "nothing of it is left to agree");
+  assert.equal(w.doc("plan").sync.state, undefined, "and nothing to say");
+  assert.equal(w.doc("other").trashed, undefined);
+  const before = snapshot(w);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(snapshot(w), before, "the next pass has nothing to do");
+});
+
+test("someone else's document removed on GitHub is held, and its owner trashing it settles it", async () => {
+  const w = world();
+  w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.push({ "docs/bens.md": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("bens").trashed, undefined, "only its owner puts it in the Trash");
+  assert.deepEqual(stateOf(w, "bens"), ["held", "removed-on-github", "docs/bens.md"]);
+  assert.ok(w.item("bens"), "its record stays");
+  w.doc("bens").trashed = { at, by: "u-ben", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("bens"), undefined);
+  assert.equal(w.doc("bens").sync.state, undefined);
+});
+
+test("a held rename survives a pass whose compare no longer shows it", async () => {
+  const w = world();
+  w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  assert.deepEqual(w.doc("bens").sync.detail, ["docs/ben-notes.md"]);
+  assert.equal(w.item("bens").moved, "docs/ben-notes.md");
+  w.push({ "docs/plan.md": "# Plan, edited\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2", "the pass did read the new head");
+  assert.equal(w.doc("bens").trashed, undefined, "never read as a deletion");
+  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  assert.equal(w.item("bens").moved, "docs/ben-notes.md");
+});
+
+test("a rename GitHub makes of a file Bikeshed's own commit made is a rename", async () => {
+  const w = await sentPlan();
+  // GitHub's change comes in, so ingest reads a head of its own; Bikeshed's new document then goes out in a commit after it.
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.publish("x", "hb", { title: "X", ...md("# X\n") });
+  await w.pass();
+  assert.equal(w.files()["docs/x.md"], "# X\n");
+  assert.notEqual(w.mapping("hb").seenSha, w.conn().headSha, "the head ingest read is older than Bikeshed's commit");
+  w.push({ "docs/x.md": null, "docs/y.md": "# X\n" }, { renames: { "docs/x.md": "docs/y.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("x").trashed, undefined, "never read as a deletion");
+  assert.equal(w.doc("x").fileName, "y.md");
+  assert.deepEqual(stateOf(w, "x"), ["synced", undefined, "docs/y.md"]);
+});
+
+test("a rename GitHub pushes while the send is under way comes home before the send plans again", async () => {
+  const w = await sentPlan();
+  w.publish("plan", "hb", md("# Plan, second\n"));
+  let pushed = false;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/commits") && !pushed) {
+        pushed = true;
+        w.push({ "docs/other.md": null, "docs/elsewhere.md": "# Other\n" }, { renames: { "docs/other.md": "docs/elsewhere.md" } });
+      }
+    },
+  });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 }, "the loop started over");
+  assert.equal(w.doc("other").fileName, "elsewhere.md", "renamed in the same pass");
+  assert.equal(w.doc("other").trashed, undefined);
+  assert.deepEqual(stateOf(w, "other"), ["synced", undefined, "docs/elsewhere.md"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, second\n", "and Bikeshed's version went, on top of GitHub's push");
+  assert.deepEqual(w.commits()[0].parents, [w.commits()[1].sha]);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("other").trashed, undefined, "nor a pass later");
+});
+
+test("a mapping with a document it couldn't take keeps the head it compares from, after the send moves the connection's", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  w.publish("other", "hb", md("# Other, second\n"));
+  // GitHub won't hand over the renamed file's bytes this time.
+  w.gh.state.fail[`/repositories/101/git/blobs/${gitSha("# Roadmap\n")}`] = 404;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.equal(w.doc("plan").fileName, "plan.md", "nothing of its change came in");
+  assert.equal(w.files()["docs/other.md"], "# Other, second\n", "the rest went, moving the connection's head");
+  delete w.gh.state.fail[`/repositories/101/git/blobs/${gitSha("# Roadmap\n")}`];
+  w.push({ "README.md": "# Notes, again\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").trashed, undefined, "never read as a deletion");
+  assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["roadmap.md", "v2"]);
+});
+
+test("deletions over the breaker trash nothing", async () => {
+  const w = world();
+  for (let i = 0; i < 8; i++) w.publish(`d${i}`, "hb", { title: `D${i}`, ...md(`# D${i}\n`) });
+  await w.pass();
+  w.push(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`docs/d${i}.md`, null])));
+  w.clock += MIN;
+  await w.pass();
+  for (let i = 0; i < 8; i++) assert.equal(w.doc(`d${i}`).trashed, undefined, `d${i}`);
+  // One alone goes through.
+  const v = world();
+  for (let i = 0; i < 8; i++) v.publish(`d${i}`, "hb", { title: `D${i}`, ...md(`# D${i}\n`) });
+  await v.pass();
+  v.push({ "docs/d0.md": null });
+  v.clock += MIN;
+  await v.pass();
+  assert.equal(v.doc("d0").trashed?.by, "u-ana");
+});
+
+// --- What a version records -----------------------------------------------------------
+
+test("threads left on the base are counted on the new version", async () => {
+  const w = await sentPlan();
+  w.store.set("docs/plan/versions/v1/annotations/t1", { resolved: false, anchor: { exact: "Plan" }, authorEmail: "ben@example.com" });
+  w.store.set("docs/plan/versions/v1/annotations/t2", { resolved: true, anchor: { exact: "Plan" }, authorEmail: "ben@example.com" });
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.equal(versionOf(w, "plan", "v2").threadsLeftBehind, 1);
+  w.push({ "docs/plan.md": "# Plan, edited again\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(versionOf(w, "plan", "v3").threadsLeftBehind, undefined, "none open on v2");
+});
+
+test("a version a Bikeshed commit carried names that commit", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  const first = w.head().sha;
+  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first });
+  w.publish("plan", "hb", md("# Plan, second\n"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(versionOf(w, "plan", "v2").github, { commit: w.head().sha });
+  assert.deepEqual(versionOf(w, "plan", "v1").github, { commit: first }, "an earlier version keeps its own");
+  // A version GitHub's commit made keeps that commit, whatever carries it later.
+  w.push({ "docs/plan.md": "# Plan, from GitHub\n" });
+  const theirs = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs });
+  w.store.get("docs/plan").folderId = "guides";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, from GitHub\n");
+  assert.deepEqual(versionOf(w, "plan", "v3").github, { commit: theirs });
+});
+
+test("ingest keeps each imported file's git SHA, so the send reads no bytes back", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.bucket.downloads.length = 0;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(w.bucket.downloads, [], "no Storage read in the whole pass");
+  const kept = w.store.get(`${CONN}/hashes/${sha256("# Plan, edited on GitHub\n")}`);
+  assert.equal(kept.gitSha, gitSha("# Plan, edited on GitHub\n"));
+  assert.equal(kept.text, true);
+  assert.deepEqual(w.item("plan").gitOf[sha256("# Plan, edited on GitHub\n")], { gitSha: gitSha("# Plan, edited on GitHub\n"), text: true });
+});
+
+// --- The loop's budget, the lease, and what never ingests --------------------------------
+
+test("a loop takes at most 100 documents and 200 MiB, and the rest wait with dirty", async () => {
+  const w = world();
+  const ids = Array.from({ length: 101 }, (_, i) => `d${String(i).padStart(3, "0")}`);
+  for (const id of ids) w.publish(id, "hb", { title: id, ...md(`# ${id}\n`) });
+  await w.pass();
+  w.push(Object.fromEntries(ids.map((id) => [`docs/${id}.md`, `# ${id}, edited\n`])));
+  w.clock += MIN;
+  let reads = 0;
+  let firstLoop = null;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && path.endsWith("/branches/main") && ++reads === 2) firstLoop = ids.filter((id) => w.doc(id).currentVersion === "v2").length;
+    },
+  });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 }, "the rest waited for a loop of its own");
+  assert.equal(firstLoop, 100, "the first loop took 100");
+  assert.deepEqual(ids.filter((id) => w.doc(id).currentVersion !== "v2"), [], "and the second the rest");
+  for (const id of ids) assert.deepEqual(stateOf(w, id)[0], "synced", id);
+
+  const b = world();
+  for (const id of ["a", "b", "c"]) b.publish(id, "hb", { title: id, files: { "index.md": `# ${id}\n`, "index.html": `<p>${id}</p>`, "film.png": `${id} one` }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await b.pass();
+  const MiB = 1024 * 1024;
+  b.push(Object.fromEntries(["a", "b", "c"].map((id) => [`docs/${id}/film.png`, `${id} two`])), { sizes: Object.fromEntries(["a", "b", "c"].map((id) => [`docs/${id}/film.png`, 90 * MiB])) });
+  b.clock += MIN;
+  let bReads = 0;
+  let bFirst = null;
+  b.tap({
+    before: (req, path) => {
+      if (req.method === "GET" && path.endsWith("/branches/main") && ++bReads === 2) bFirst = ["a", "b", "c"].filter((id) => b.doc(id).currentVersion === "v2");
+    },
+  });
+  assert.deepEqual(await b.pass(), { outcome: "done", loops: 2 });
+  assert.deepEqual(bFirst, ["a", "b"], "180 MiB in the first loop, as GitHub lists them; the third would pass 200");
+  assert.equal(b.doc("c").currentVersion, "v2");
+});
+
+test("a rename the loop's budget left for the next loop is still a rename there", async () => {
+  const w = world();
+  const ids = Array.from({ length: 101 }, (_, i) => `d${String(i).padStart(3, "0")}`);
+  for (const id of ids) w.publish(id, "hb", { title: id, ...md(`# ${id}\n`) });
+  await w.pass();
+  const changes = {};
+  const renames = {};
+  for (const id of ids) {
+    changes[`docs/${id}.md`] = null;
+    changes[`docs/${id}-renamed.md`] = `# ${id}\n`;
+    renames[`docs/${id}.md`] = `docs/${id}-renamed.md`;
+  }
+  w.push(changes, { renames });
+  w.clock += MIN;
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  assert.deepEqual(ids.filter((id) => w.doc(id).trashed), [], "nothing read as a deletion");
+  assert.deepEqual(ids.filter((id) => w.doc(id).fileName !== `${id}-renamed.md`), []);
+  assert.equal(w.mapping("hb").seenSha, w.head().sha);
+});
+
+test("ingest checks the lease before every Bikeshed write, and stops when it has lost it", async () => {
+  const w = world();
+  w.publish("a", "hb", { title: "A", ...md("# A\n") });
+  w.publish("b", "hb", { title: "B", ...md("# B\n") });
+  await w.pass();
+  w.push({ "docs/a.md": "# A, edited\n", "docs/b.md": "# B, edited\n" });
+  w.clock += MIN;
+  // Another attempt takes the lease the moment the first version is written.
+  const set = w.store.set.bind(w.store);
+  w.store.set = (k, v) => {
+    set(k, v);
+    if (k === "docs/a/versions/v2") set(CONN, { ...w.store.get(CONN), lease: { holder: "another", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) } });
+    return w.store;
+  };
+  assert.equal((await w.pass()).outcome, "lost");
+  assert.equal(w.doc("a").currentVersion, "v2");
+  assert.equal(w.doc("b").currentVersion, "v1", "nothing written once the lease was gone");
+  assert.equal(w.mapping("hb").seenSha, undefined, "nor the head it read");
+});
+
+test("a paused mapping ingests nothing", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+  await w.pass();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n", "docs/other.md": null, "ben/ideas.md": "# Ideas, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("ideas").currentVersion, "v2", "the connected mapping beside it takes its change");
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.equal(w.doc("other").trashed, undefined);
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha("# Plan, edited on GitHub\n")}`).length, 0);
+});
+
+test("while GitHub's wait lies ahead, nothing comes in", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.store.get(CONN).retryAt = Timestamp.fromMillis(w.clock + 10 * MIN);
+  w.gh.requests.length = 0;
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && !e.permanent);
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.deepEqual(w.gh.requests, [], "GitHub was asked nothing");
+});
+
+test("a document GitHub changed in a folder whose part of the branch is too large is left alone", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.gh.state.trees[`101:${w.head().tree}`].truncated = ["docs"];
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.deepEqual([w.conn().state, w.conn().reason], ["paused", "tree-too-large"]);
+});

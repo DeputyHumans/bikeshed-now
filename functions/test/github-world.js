@@ -3,6 +3,7 @@
 
 const { beforeEach, afterEach } = require("node:test");
 const { createHash, generateKeyPairSync } = require("node:crypto");
+const admin = require("firebase-admin");
 const { Timestamp } = require("firebase-admin/firestore");
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const { fakeGithub } = require("./github-fake.js");
@@ -68,11 +69,11 @@ const README = "# Notes\n";
 const BASE = "b".repeat(40);
 const TREE0 = "a".repeat(40);
 
-/** Storage as far as a version's files: a listing and a download, each download counted. */
+/** Storage as far as a version's files: a listing, a download, each download counted, and a create-only save, as a version is minted. */
 function fakeBucket() {
   const objects = new Map();
   const downloads = [];
-  return {
+  const bucket = {
     objects,
     downloads,
     file: (name) => ({
@@ -82,11 +83,35 @@ function fakeBucket() {
         if (!objects.has(name)) throw Object.assign(new Error("No such object"), { code: 404 });
         return [Buffer.from(objects.get(name))];
       },
+      async save(data, opts) {
+        if (opts?.preconditionOpts?.ifGenerationMatch === 0 && objects.has(name)) throw Object.assign(new Error("412"), { code: 412 });
+        objects.set(name, Buffer.from(data));
+      },
     }),
     async getFiles({ prefix }) {
-      return [[...objects.keys()].filter((n) => n.startsWith(prefix)).sort().map((name) => ({ name, metadata: { size: String(objects.get(name).length) } }))];
+      return [[...objects.keys()].filter((n) => n.startsWith(prefix)).sort().map((name) => ({ ...bucket.file(name), metadata: { size: String(objects.get(name).length) } }))];
+    },
+    async deleteFiles({ prefix }) {
+      for (const n of [...objects.keys()]) if (n.startsWith(prefix)) objects.delete(n);
     },
   };
+  return bucket;
+}
+
+/**
+ * The Realtime Database as far as presence reads it: `tree` is plain data, `status/{docId}/peers` and `editAccess/{docId}` among it.
+ * Writes are accepted and dropped: presence's own mirror is not what these suites look at.
+ */
+function fakeRtdb(tree) {
+  const at = (path) => path.split("/").filter(Boolean).reduce((node, k) => (node == null ? undefined : node[k]), tree);
+  const ref = (path) => ({
+    once: async () => ({ val: () => at(path) ?? null, exists: () => at(path) != null }),
+    limitToFirst: () => ref(path),
+    remove: async () => {},
+    update: async () => {},
+    transaction: async () => ({ committed: true }),
+  });
+  return { ref };
 }
 
 /** The Markdown document's files a publish stores: its source and its rendering, which is never sent. */
@@ -125,9 +150,30 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
   setTransport(gh.transport);
   const bucket = fakeBucket();
   const users = { "u-ana": account("ana"), "u-ben": account("ben") };
-  const run = (fn) => withFakeAdmin({ db, idTokens: { "ana-id": ANA }, users }, fn);
+  /**
+   * The Admin SDK as a pass sees it: Firestore and Auth faked, Storage the world's bucket, which a version minted in a pass is
+   * stored in too, and the Realtime Database `w.rtdb` when a test gives one, otherwise none, as a deployment without one.
+   */
+  const run = async (fn) => {
+    const saved = ["storage", "database"].map((k) => [k, Object.getOwnPropertyDescriptor(admin, k)]);
+    Object.defineProperty(admin, "storage", { configurable: true, value: () => ({ bucket: () => bucket }) });
+    Object.defineProperty(admin, "database", {
+      configurable: true,
+      value: () => {
+        if (!w.rtdb) throw new Error("no Realtime Database configured");
+        return fakeRtdb(w.rtdb);
+      },
+    });
+    try {
+      return await withFakeAdmin({ db, idTokens: { "ana-id": ANA }, users }, fn);
+    } finally {
+      for (const [k, d] of saved) if (d) Object.defineProperty(admin, k, d); else delete admin[k];
+    }
+  };
   const w = {
     db, store, gh, bucket, users, run,
+    /** The Realtime Database's data, or null for a deployment without one. */
+    rtdb: null,
     clock: T0,
     /** Every wait a pass asked for between content POSTs, in ms; the clock doesn't move for them unless a test's own sleeper moves it. */
     slept: [],
@@ -157,7 +203,7 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
      * A version of `id`, published by `by` into `folderId`, as a publish stores it: each file once by its SHA-256, or, `legacy`,
      * under the version's own prefix. `sizes` says what the record claims, for a file too large to hold here.
      */
-    publish(id, folderId, { title = id, files, format, entry, sourceEntry, note, by = "ana", kind, sizes = {}, legacy = false }) {
+    publish(id, folderId, { title = id, files, format, entry, sourceEntry, note, by = "ana", kind, sizes = {}, legacy = false, extra = {} }) {
       const had = store.get(`docs/${id}`);
       const n = had ? Number(String(had.currentVersion).slice(1)) + 1 : 1;
       const versionId = `v${n}`;
@@ -165,7 +211,7 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
       const bytes = rels.map((r) => Buffer.from(files[r]));
       const version = {
         versionId, entry, format, ...(sourceEntry ? { sourceEntry } : {}), ...(note ? { note } : {}),
-        publishedBy: { uid: `u-${by}`, channel: "web" }, publishedAt: at,
+        publishedBy: { uid: `u-${by}`, channel: "web" }, publishedAt: at, ...extra,
       };
       if (legacy) {
         rels.forEach((r, i) => bucket.objects.set(`docs/${id}/${versionId}/${r}`, bytes[i]));
@@ -182,18 +228,21 @@ function world({ maps = ["hb"], conn = {}, history = [], branch = "main" } = {})
       });
     },
     /**
-     * Someone pushes to the branch on GitHub: each path to new text, or null to delete it. `renames` ({ from: to }) declares what the
-     * commit renamed, as GitHub's compare would say it; a blob that left one path and arrived at another is found a rename without it.
+     * Someone pushes to the branch on GitHub: each path to new text or bytes, or null to delete it. `renames` ({ from: to }) declares
+     * what the commit renamed, as GitHub's compare would say it; a blob that left one path and arrived at another is found a rename
+     * without it. Each blob is listed with its size, as GitHub lists one; `sizes` ({ path: n }) lists another, for a file too large to
+     * hold here.
      */
-    push(changes, { message = "Edit on GitHub", renames } = {}) {
+    push(changes, { message = "Edit on GitHub", renames, sizes = {} } = {}) {
       const h = w.head();
       const entries = new Map(gh.state.trees[`101:${h.tree}`].tree.filter((e) => e.type !== "tree").map((e) => [e.path, e]));
       for (const [p, text] of Object.entries(changes)) {
         if (text === null) entries.delete(p);
         else {
-          const s = gitSha(text);
-          gh.state.blobs[`101:${s}`] = Buffer.from(text).toString("base64");
-          entries.set(p, { path: p, mode: "100644", type: "blob", sha: s });
+          const bytes = Buffer.from(text);
+          const s = gitSha(bytes);
+          gh.state.blobs[`101:${s}`] = bytes.toString("base64");
+          entries.set(p, { path: p, mode: "100644", type: "blob", sha: s, size: sizes[p] ?? bytes.length });
         }
       }
       const tree = [...entries.values()].sort((x, y) => (x.path < y.path ? -1 : 1));
