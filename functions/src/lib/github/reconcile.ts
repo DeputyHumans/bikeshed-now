@@ -574,16 +574,40 @@ function retryDue(p: Pass, conn: DocumentData): boolean {
 const answering = (conn: DocumentData) => conn.state !== "paused" || sendPaused(conn);
 
 /**
+ * A loop while GitHub's wait is on the connection: each mapping being removed
+ * is unmarked and deleted, since that asks GitHub nothing, and the rest
+ * waits. `waiting` when the connection is still there to be waited for.
+ */
+async function removalsWhileWaiting(p: Pass): Promise<"done" | "deadline" | "waiting"> {
+  const { db, connId } = p;
+  for (const id of await mappingIds(db, connId)) {
+    const mapping = (await mappingRef(db, connId, id).get()).data();
+    if (mapping?.state !== "removing") continue;
+    if (past(p)) return "deadline";
+    if ((await work(p, id, mapping, false)) === "deadline") return "deadline";
+  }
+  return (await connectionRef(db, connId).get()).exists ? "waiting" : "done";
+}
+
+/** Is a mapping of the connection being removed. */
+async function removing(db: Firestore, connId: string): Promise<boolean> {
+  for (const id of await mappingIds(db, connId)) if ((await mappingRef(db, connId, id).get()).data()?.state === "removing") return true;
+  return false;
+}
+
+/**
  * One loop of a pass, holding the lease: the flag, GitHub, a write-ahead
  * record left behind, each mapping's folder and owner, each mapping's work in
  * a stable order, and then what the connected mappings send.
  */
-async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone" | "lost"> {
+async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone" | "lost" | "waiting"> {
   const { db, connId } = p;
   if (githubSync() === "off") return (await pauseForFlag(db, connId)) ? "flag-off" : "gone";
   const snap = await connectionRef(db, connId).get();
   if (!snap.exists) return "gone";
   const had = snap.data() ?? {};
+  // GitHub asked for a wait that has not run out: nothing that asks GitHub anything runs, only the removals, which ask nothing.
+  if ((millisOf(had.retryAt) ?? 0) > p.now()) return removalsWhileWaiting(p);
   const conn = checkedRecently(p, had) ? had : await settleConnection(db, connId, fromReach(await reach(had), p.now()));
   if (!conn) return "gone";
   if (conn.pending !== undefined && answering(conn) && (await settlePending(p, conn, sendHooks(p))) === "lost") return "lost";
@@ -717,8 +741,10 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
   if (!before) return { outcome: "gone", loops: 0 };
   if (githubSync() === "off") return { outcome: (await pauseForFlag(db, connId)) ? "flag-off" : "gone", loops: 0 };
   // GitHub asked for a wait that has not run out: thrown before anything asks it, so the platform's backoff waits instead.
+  // A mapping being removed goes ahead meanwhile, so it takes the lease; with none, nothing is done and no lease is taken.
   const waitMs = (millisOf(before.retryAt) ?? 0) - now();
-  if (waitMs > 0) throw new GithubError(`GitHub asked Bikeshed to wait ${Math.ceil(waitMs / 1000)} s more`, 429, false, Math.ceil(waitMs / 1000));
+  const asked = () => new GithubError(`GitHub asked Bikeshed to wait ${Math.ceil(waitMs / 1000)} s more`, 429, false, Math.ceil(waitMs / 1000));
+  if (waitMs > 0 && !(await removing(db, connId))) throw asked();
 
   let opened: SendBucket | undefined = deps.bucket;
   const p: Pass = {
@@ -745,6 +771,8 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
       loops += 1;
       const ran = await cycle(p);
       if (ran === "gone" || ran === "flag-off" || ran === "lost") return { outcome: ran, loops };
+      // The wait was found, not met: it is thrown for the platform to retry, and it is not asked for again.
+      if (ran === "waiting") break;
       if (ran !== "deadline" && (await loopOrRelease(p)) === "released") return { outcome: "done", loops };
       // Out of time, or asked again with none left: the next pass carries on.
       if (ran === "deadline" || p.now() >= p.deadline) {
@@ -759,4 +787,6 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
   } finally {
     await release(p).catch((error) => console.warn(`[github] reconcile: the lease was not released: ${(error as Error)?.name ?? "error"}`));
   }
+  // Only a wait found leaves the loop by its end.
+  throw asked();
 }

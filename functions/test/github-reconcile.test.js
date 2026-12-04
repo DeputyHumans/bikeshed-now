@@ -737,6 +737,36 @@ test("a removal clears only its own connection's markers, so a folder connected 
   assert.equal(w.conn(), undefined);
 });
 
+test("a removal goes ahead while retryAt lies ahead, asks GitHub nothing, and the connection goes with its last mapping", async () => {
+  const w = world();
+  await w.pass();
+  assert.equal((await w.op({ op: "remove", folderId: "handbook" })).status, 200);
+  w.store.get(CONN).retryAt = Timestamp.fromMillis(Date.now() + 60 * 60 * 1000);
+  const asked = w.gh.requests.length;
+  assert.equal((await w.pass()).outcome, "done");
+  assert.equal(w.gh.requests.length, asked, "GitHub was asked nothing");
+  cleared(w, "handbook");
+  assert.equal(w.mapping("handbook"), undefined);
+  assert.equal(w.claim("docs"), undefined);
+  assert.equal(w.conn(), undefined);
+});
+
+test("with other mappings left, a removal behind retryAt is done and the pass is still thrown, keeping the wait it found", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  await w.pass();
+  assert.equal((await w.op({ op: "remove", folderId: "handbook" })).status, 200);
+  const retryAt = Timestamp.fromMillis(Date.now() + 60 * 60 * 1000);
+  w.store.get(CONN).retryAt = retryAt;
+  const asked = w.gh.requests.length;
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && e.permanent === false && e.retryAfter > 3000);
+  assert.equal(w.gh.requests.length, asked, "GitHub was asked nothing");
+  cleared(w, "handbook");
+  assert.equal(w.mapping("handbook"), undefined);
+  markedTree(w, "site");
+  assert.ok(w.conn().retryAt.isEqual(retryAt), "the wait is not lengthened by the pass that waited");
+  assert.equal(w.conn().lease, undefined);
+});
+
 test("a removal under a connection paused for GitHub's sake reads as being removed, not as the pause, and goes ahead", async () => {
   const w = world({ maps: ["handbook", "site"] });
   await w.pass();

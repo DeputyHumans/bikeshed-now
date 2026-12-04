@@ -616,7 +616,7 @@ export async function connectFolders(ctx: ManagementContext, body: Record<string
       const old = existing.get(f.id);
       if (old) {
         const name = folderName(f.data);
-        throw new ManagementError(409, old.state === "removing" ? `${name} is still being disconnected from GitHub. Try again in a minute.` : `${name} is already synced with GitHub.`);
+        throw new ManagementError(409, old.state === "removing" ? `${name} is still being disconnected from GitHub. Try again in a few minutes.` : `${name} is already synced with GitHub.`);
       }
     }
     refuseOverlap(paths, claimed, chosen.fullName, branch);

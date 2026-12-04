@@ -262,8 +262,8 @@ test("an installationApi gets its token on demand and sends it", async () => {
   assert.equal(fake.requests.filter((r) => r.method === "POST").length, 1);
 });
 
-async function failing(status, headers = {}) {
-  gh.setTransport(async () => ({ status, headers, body: JSON.stringify({ message: "nope" }) }));
+async function failing(status, headers = {}, body = JSON.stringify({ message: "nope" })) {
+  gh.setTransport(async () => ({ status, headers, body }));
   try { await gh.userApi("t").get("/user"); } catch (e) { return e; }
   throw new Error("expected a failure");
 }
@@ -501,4 +501,44 @@ test("an error from a write never carries the body that was sent or the token", 
   gh.setTransport(async () => ({ status: 422, headers: {}, body: JSON.stringify({ message: "Validation Failed" }) }));
   const f = await gh.userApi("ghs_tok").post("/x", { content: "SECRET-FILE-CONTENT" }).catch((x) => x);
   assert.doesNotMatch(f.message, /SECRET|ghs_tok/);
+});
+
+test("raw blob answers bytes, and refuses one over its cap", async () => {
+  const bytes = Buffer.from([0xff, 0x00, 0xfe, 0x80, 0x0a]);
+  const fake = app({ blobs: { "99:abc": bytes.toString("base64") } });
+  const api = gh.userApi("t");
+  const got = await api.raw("/repositories/99/git/blobs/abc", { maxBytes: 5 });
+  assert.ok(Buffer.isBuffer(got));
+  assert.deepEqual(got, bytes, "the bytes come back exactly, not as text");
+  assert.equal(fake.requests[0].headers.Accept, "application/vnd.github.raw+json");
+  await assert.rejects(api.raw("/repositories/99/git/blobs/abc", { maxBytes: 4 }), (e) => e instanceof gh.GithubError && e.permanent === true && e.tooLarge === true);
+  await assert.rejects(api.raw("/repositories/99/git/blobs/none", { maxBytes: 5 }), (e) => e instanceof gh.GithubError && e.status === 404 && e.permanent === true);
+  await assert.rejects(api.raw("repositories/99/git/blobs/abc", { maxBytes: 5 }), (e) => e instanceof gh.GithubError && /start with/.test(e.message));
+});
+
+test("the real transport reads a raw answer's bytes up to the cap named, not the 5 MB of a JSON answer", async () => {
+  const six = Buffer.alloc(6 * 1024 * 1024, 0xab);
+  await withFetch(() => new Response(six, { status: 200 }), async (seen) => {
+    const got = await gh.userApi("t").raw("/x", { maxBytes: 7 * 1024 * 1024 });
+    assert.equal(got.length, six.length);
+    assert.equal(seen.calls[0].init.headers.Accept, "application/vnd.github.raw+json");
+  });
+  await withFetch(() => new Response(new ReadableStream({ start(c) { c.enqueue(six); c.close(); } }), { status: 200 }), async () => {
+    await assert.rejects(gh.userApi("t").raw("/x", { maxBytes: 1024 }), (e) => e instanceof gh.GithubError && e.tooLarge === true && e.permanent);
+  });
+  await withFetch(() => new Response(six, { status: 200, headers: { "content-length": String(six.length) } }), async () => {
+    await assert.rejects(gh.userApi("t").raw("/x", { maxBytes: 1024 }), (e) => e.tooLarge === true);
+  });
+});
+
+test("a 403 saying \"secondary rate limit\" with no headers is transient and waits 60 s, and any other 403 or a 429 with its own header is untouched", async () => {
+  const say = (message) => JSON.stringify({ message });
+  const secondary = await failing(403, {}, say("You have exceeded a secondary rate limit. Please wait a few minutes before you try again."));
+  assert.deepEqual([secondary.permanent, secondary.retryAfter], [false, 60]);
+  const shouted = await failing(429, {}, say("SECONDARY RATE LIMIT"));
+  assert.deepEqual([shouted.permanent, shouted.retryAfter], [false, 60]);
+  const named = await failing(403, { "retry-after": "5" }, say("secondary rate limit"));
+  assert.equal(named.retryAfter, 5, "a wait GitHub names is the one kept");
+  const plain = await failing(403, {}, say("Resource not accessible by integration"));
+  assert.deepEqual([plain.permanent, plain.retryAfter], [true, undefined]);
 });

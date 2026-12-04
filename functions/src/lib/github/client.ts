@@ -11,7 +11,9 @@ export type Transport = (req: {
   headers: Record<string, string>;
   body?: string;
   timeoutMs?: number;
-}) => Promise<{ status: number; headers: Record<string, string>; body: string }>;
+  /** A raw read: the answer's bytes are wanted, and at most this many. They come back as `bytes`, and `body` is empty unless the answer is an error. */
+  maxBytes?: number;
+}) => Promise<{ status: number; headers: Record<string, string>; body: string; bytes?: Buffer }>;
 
 const DEFAULT_API = "https://api.github.com";
 const DEFAULT_WEB = "https://github.com";
@@ -69,13 +71,13 @@ export class GithubError extends Error {
 
 const tooLarge = (status: number) => Object.assign(new GithubError("GitHub's response is too large", status, true), { tooLarge: true as const });
 
-async function readCapped(res: Response): Promise<string> {
+async function readCapped(res: Response, cap = MAX_BYTES): Promise<Buffer> {
   const declared = Number(res.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BYTES) {
+  if (Number.isFinite(declared) && declared > cap) {
     try { await res.body?.cancel(); } catch { /* nothing to release */ }
     throw tooLarge(res.status);
   }
-  if (!res.body) return "";
+  if (!res.body) return Buffer.alloc(0);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -83,16 +85,16 @@ async function readCapped(res: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BYTES) {
+    if (total > cap) {
       try { await reader.cancel(); } catch { /* nothing to release */ }
       throw tooLarge(res.status);
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
 
-const fetchTransport: Transport = async ({ method, url, headers, body, timeoutMs }) => {
+const fetchTransport: Transport = async ({ method, url, headers, body, timeoutMs, maxBytes }) => {
   const res = await fetch(url, {
     method,
     headers,
@@ -100,10 +102,12 @@ const fetchTransport: Transport = async ({ method, url, headers, body, timeoutMs
     redirect: "error",
     signal: AbortSignal.timeout(timeoutMs ?? TIMEOUT_MS),
   });
-  const text = await readCapped(res);
+  // An error answer is read as the JSON it is, under the usual cap, whatever was asked for.
+  const raw = maxBytes !== undefined && res.status < 400;
+  const read = await readCapped(res, raw ? maxBytes : MAX_BYTES);
   const out: Record<string, string> = {};
   res.headers.forEach((value, key) => { out[key.toLowerCase()] = value; });
-  return { status: res.status, headers: out, body: text };
+  return raw ? { status: res.status, headers: out, body: "", bytes: read } : { status: res.status, headers: out, body: read.toString("utf8") };
 };
 
 let transport: Transport = fetchTransport;
@@ -135,6 +139,8 @@ function classify(status: number, headers: Record<string, string>, body: string)
     if (typeof m === "string") detail = `: ${m.slice(0, 200)}`;
   } catch { /* not JSON */ }
   const message = `GitHub answered ${status}${detail}`;
+  // A secondary limit names no wait of its own, and says so only in words: a minute is what GitHub's guidance asks for.
+  if ((status === 403 || status === 429) && retryAfter === undefined && !limited && /secondary rate limit/i.test(detail)) return new GithubError(message, status, false, 60);
   if (status === 429 || status >= 500) return new GithubError(message, status, false, retryAfter);
   if (status === 403 && (limited || headers["retry-after"] !== undefined)) return new GithubError(message, status, false, retryAfter);
   return new GithubError(message, status, true, retryAfter);
@@ -154,7 +160,7 @@ function refusedRedirect(e: unknown): boolean {
   return e instanceof TypeError && (e as { cause?: unknown }).cause instanceof Error && ((e as { cause: Error }).cause.message === "unexpected redirect");
 }
 
-async function send(req: { method: string; url: string; headers: Record<string, string>; body?: string; timeoutMs?: number }) {
+async function send(req: { method: string; url: string; headers: Record<string, string>; body?: string; timeoutMs?: number; maxBytes?: number }) {
   let res;
   try {
     res = await transport(req);
@@ -167,7 +173,7 @@ async function send(req: { method: string; url: string; headers: Record<string, 
   }
   const headers = lower(res.headers);
   if (res.status >= 400) throw classify(res.status, headers, res.body);
-  return { status: res.status, headers, body: res.body };
+  return { status: res.status, headers, body: res.body, ...(res.bytes ? { bytes: res.bytes } : {}) };
 }
 
 function b64url(input: Buffer | string): string {
@@ -274,6 +280,8 @@ export interface GithubApi {
   post(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   patch(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   paged(path: string, key?: string): Promise<Paged>;
+  /** A file's own bytes, as GitHub's raw media type gives them: at most `maxBytes`, and an answer over it is a permanent `tooLarge`. */
+  raw(path: string, options: { maxBytes: number }): Promise<Buffer>;
 }
 
 function nextLink(link: string | undefined): string | null {
@@ -322,6 +330,13 @@ function api(authorization: () => Promise<string>): GithubApi {
     },
     async patch(path, body, options) {
       return (await fetchUrl(onApi(path), "PATCH", body ?? {}, options)).parsed;
+    },
+    async raw(path, { maxBytes }) {
+      const res = await send({ method: "GET", url: onApi(path), headers: apiHeaders(await authorization(), { Accept: "application/vnd.github.raw+json" }), maxBytes });
+      // A transport that read it all still may not hand over more than was asked for.
+      const bytes = res.bytes ?? Buffer.from(res.body, "utf8");
+      if (bytes.length > maxBytes) throw tooLarge(res.status);
+      return bytes;
     },
     /**
      * Every page, following GitHub's `Link: rel="next"`, up to ten. The caller

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A programmable stand-in for GitHub's API, as a Transport that records what it was asked (SPEC §27).
 
-// fakeGithub(options) -> { transport, requests, state }
+// fakeGithub(options) -> { transport, requests, state, deleteBranch(repoId, branch) }
 //
 // `state` is plain data a test edits before and during a run:
 //   users:         { [userToken]: { id, login } }
@@ -16,6 +16,7 @@
 //   protected:     { [repoId]: { [branch]: message } }    PATCH git/refs/heads/{branch} answers 422 with that message and the head stays
 //   ruled:         { [repoId]: { [branch]: [rule, ...] } }   what GET rules/branches/{branch} lists; a branch with none answers []
 //   guarded:       { [repoId]: { [branch]: true } }       the `protected` flag GET branches/{branch} shows
+//   renames:       { [`${repoId}:${commitSha}`]: { [fromPath]: toPath } }   what a commit declares renamed, for compare to say so beside the moves it finds itself
 //   tokenLife:     ms an installation token lives (default one hour)
 //   fail:          { [pathPrefix]: status | { status, headers, body } | () => response }   checked by prefix, first match wins
 //   perPage:       when set, lists are served that many at a time with a Link header; otherwise as GitHub does, `per_page` at a
@@ -30,6 +31,9 @@
 //   POST  git/trees   {base_tree?, tree: [{path, mode, type, sha?|content?}]}  -> 201 {sha}; `sha: null` deletes and a missing path is 422, so is both sha and content
 //   POST  git/commits {message, tree, parents, author?, committer?}            -> 201 {sha}
 //   PATCH git/refs/heads/{branch} {sha, force}                                 -> 200, or 422 when the commit does not descend from the head (force off) or the branch is protected
+//   GET   git/blobs/{sha}   with Accept application/vnd.github.raw+json -> 200, the bytes as `bytes`, and `body` empty; without it, {sha, content (base64), encoding}; 404 when no blob has the sha
+//   GET   compare/{base}...{head}   (a sha or a branch)  -> {status: ahead|identical when head descends from base, otherwise diverged, files: [{filename, status, previous_filename?}]}, files by name;
+//                                   a path that left and another that arrived with the same blob sha in one range is `renamed`, as is a declared rename; 404 for a ref it does not know
 //   GET   commits?sha=&per_page=                                               -> [{sha, commit: {message}}], newest first
 // A branch moves to the commit and its tree, so `branches/{b}` and `git/trees/{sha}?recursive=1` show the result. A tree is stored as flat blob paths, and listed as GitHub lists one: a `type: "tree"` entry (mode 040000) for every directory, so a directory is gone when its last file is.
 // Tree and commit shas are not real git hashes; only `blobSha` is.
@@ -66,6 +70,7 @@ function fakeGithub(options = {}) {
     trees: {},
     blobs: {},
     commits: {},
+    renames: {},
     history: {},
     protected: {},
     ruled: {},
@@ -197,6 +202,14 @@ function fakeGithub(options = {}) {
       return json(200, { sha: m[1], tree, truncated: recursive && Boolean(t.truncated) });
     }
     if (repoId && rest === "commits") return commitList(repoId, url);
+    if (repoId && (m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
+      const stored = state.blobs[`${repoId}:${m[1]}`];
+      if (stored === undefined) return json(404, { message: "Not Found" });
+      const bytes = Buffer.from(stored, "base64");
+      if (/\braw\b/.test(req.headers.Accept || "")) return { status: 200, headers: { "content-type": "application/vnd.github.raw+json" }, body: "", bytes };
+      return json(200, { sha: m[1], size: bytes.length, encoding: "base64", content: stored });
+    }
+    if (repoId && (m = /^compare\/(.+)\.\.\.(.+)$/.exec(rest))) return compare(repoId, decodeURIComponent(m[1]), decodeURIComponent(m[2]));
     return json(404, { message: "Not Found" });
   }
 
@@ -218,6 +231,49 @@ function fakeGithub(options = {}) {
       todo.push(...(state.commits[`${repoId}:${cur}`]?.parents || []));
     }
     return false;
+  }
+
+  // A ref the way compare takes one: a commit's sha, or a branch's name for its head.
+  const commitOf = (repoId, ref) => (state.commits[`${repoId}:${ref}`] ? ref : headOf(repoId, ref)?.sha);
+  // The files a commit holds, path to {sha, mode}. A branch head set without a commit record still has its tree.
+  function filesAt(repoId, sha) {
+    const tree = state.commits[`${repoId}:${sha}`]?.tree ?? Object.values(state.branches[repoId] || {}).map((b) => (typeof b === "string" ? { sha: b, tree: b } : b)).find((b) => b.sha === sha)?.tree;
+    const listed = state.trees[`${repoId}:${tree}`]?.tree ?? [];
+    return new Map(listed.filter((e) => e.type !== "tree").map((e) => [e.path, { sha: e.sha, mode: e.mode || "100644" }]));
+  }
+
+  function compare(repoId, baseRef, headRef) {
+    const base = commitOf(repoId, baseRef);
+    const head = commitOf(repoId, headRef);
+    if (!base || !head) return json(404, { message: "Not Found" });
+    const before = filesAt(repoId, base);
+    const after = filesAt(repoId, head);
+    const declared = {};
+    // Every declaration on the way from base to head counts, newest last.
+    for (let sha = head, seen = new Set(); sha && sha !== base && !seen.has(sha); sha = state.commits[`${repoId}:${sha}`]?.parents[0]) {
+      seen.add(sha);
+      Object.assign(declared, { ...state.renames[`${repoId}:${sha}`], ...declared });
+    }
+    const added = [...after.keys()].filter((p) => !before.has(p)).sort();
+    const removed = [...before.keys()].filter((p) => !after.has(p)).sort();
+    const files = [];
+    const moved = new Set();
+    const arrivals = new Set();
+    for (const from of removed) {
+      const to = declared[from] !== undefined && added.includes(declared[from])
+        ? declared[from]
+        : added.find((p) => !arrivals.has(p) && after.get(p).sha === before.get(from).sha);
+      if (to === undefined) continue;
+      arrivals.add(to);
+      moved.add(from);
+      files.push({ filename: to, status: "renamed", previous_filename: from });
+    }
+    for (const p of added) if (!arrivals.has(p)) files.push({ filename: p, status: "added" });
+    for (const p of removed) if (!moved.has(p)) files.push({ filename: p, status: "removed" });
+    for (const [p, e] of after) if (before.has(p) && (before.get(p).sha !== e.sha || before.get(p).mode !== e.mode)) files.push({ filename: p, status: "modified" });
+    files.sort((x, y) => (x.filename < y.filename ? -1 : x.filename > y.filename ? 1 : 0));
+    const status = base === head ? "identical" : descends(repoId, head, base) ? "ahead" : "diverged";
+    return json(200, { status, ahead_by: status === "ahead" ? 1 : 0, behind_by: 0, total_commits: status === "ahead" ? 1 : 0, files });
   }
 
   function commitList(repoId, url) {
@@ -304,7 +360,12 @@ function fakeGithub(options = {}) {
     return json(404, { message: "Not Found" });
   }
 
-  return { transport, requests, state };
+  /** Take a branch away, as someone deleting it on GitHub does: its commits stay, and the name answers 404. */
+  function deleteBranch(repoId, branch) {
+    delete state.branches[repoId]?.[branch];
+  }
+
+  return { transport, requests, state, deleteBranch };
 }
 
 module.exports = { fakeGithub };

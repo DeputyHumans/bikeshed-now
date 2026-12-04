@@ -694,7 +694,7 @@ test("a connection paused by the system keeps its pause and reason; the reconcil
   });
 });
 
-test("a mapping still being removed from this connection is not overwritten", async () => {
+test("a mapping still being removed from this connection is not overwritten, and connect's removing refusal says \"in a few minutes\"", async () => {
   const conn = connectionId(201, "main");
   const w = world({
     seed: {
@@ -704,7 +704,7 @@ test("a mapping still being removed from this connection is not overwritten", as
   });
   const before = w.snapshot();
   const r = await w.op(connect(BEN_LINK, REPO.handbook, "main", [{ folderId: "ben-notes", path: "docs/ben" }]), { as: "ben-id" });
-  assert.deepEqual(answer(r), { status: 409, body: { error: "Ben's notes is still being disconnected from GitHub. Try again in a minute." } });
+  assert.deepEqual(answer(r), { status: 409, body: { error: "Ben's notes is still being disconnected from GitHub. Try again in a few minutes." } });
   assert.equal(w.snapshot(), before);
 });
 

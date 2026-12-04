@@ -1483,6 +1483,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await guard(p);
     try {
       // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
+      await pace(p, 256);
       await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
     } catch (error) {
       if (!refused(error)) throw error;
