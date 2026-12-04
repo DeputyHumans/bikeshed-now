@@ -59,6 +59,8 @@ h1, h2, h3, h4, h5, h6 {
   text-wrap: balance;
 }
 section > :first-child { margin-top: 0; }
+/* A heading that opens a section after words or after another section keeps at least twice the room above it that it has below, at any size a design gives it (D-88). One straight after its parent's heading stays close to it. */
+section > :not(section, h1, h2, h3, h4, h5, h6) + section > :first-child:not(h1), section + section > :first-child:not(h1) { margin-top: max(2rem, 1.2em); }
 h1 { font: var(--type-headline-lg, 650 2.1rem/1.25 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); letter-spacing: var(--tracking-headline-lg, -0.021em); text-transform: var(--display-case, none); }
 main > section:first-child > h1:first-child::after {
   content: "";
@@ -78,6 +80,8 @@ h2 { font-size: var(--text-headline-md, 1.55rem); line-height: var(--leading-hea
 h3 { font-size: var(--text-title-lg, 1.25rem); line-height: var(--leading-title-lg, 1.3); }
 h4, h5, h6 { font-size: var(--text-title-md, 1.05rem); }
 p, ul, ol, blockquote, pre, table, hr { margin: 0 0 1.15em; }
+/* No paragraph ends on a lone short word (D-23). */
+p, li, dd, blockquote { text-wrap: pretty; }
 a { color: var(--color-primary, #3c30b0); text-underline-offset: 2px; }
 a:hover { text-decoration-thickness: 2px; }
 strong { font-weight: 650; }
@@ -175,6 +179,8 @@ del { color: var(--color-on-surface-variant, #55526b); }
   body { padding: 28px 18px 64px; font-size: 16px; }
   h1 { font-size: calc(var(--text-headline-lg, 2.1rem) * 0.82); }
   h2 { font-size: calc(var(--text-headline-md, 1.55rem) * 0.87); }
+  /* A table wider than a phone scrolls inside its own box, so the page itself never moves sideways (D-64). */
+  table { display: block; max-width: 100%; overflow-x: auto; }
 }
 `.trim();
 
@@ -201,11 +207,15 @@ h1, h2, h3, h4, h5, h6 {
   text-wrap: balance;
 }
 section > :first-child { margin-top: 0; }
+/* A heading that opens a section after words or after another section keeps at least twice the room above it that it has below, at any size a design gives it (D-88). One straight after its parent's heading stays close to it. */
+section > :not(section, h1, h2, h3, h4, h5, h6) + section > :first-child:not(h1), section + section > :first-child:not(h1) { margin-top: max(2rem, 1.2em); }
 h1 { font-size: 2.1rem; letter-spacing: -0.021em; }
 h2 { font-size: 1.55rem; }
 h3 { font-size: 1.25rem; }
 h4, h5, h6 { font-size: 1.05rem; }
 p, ul, ol, blockquote, pre, table, hr { margin: 0 0 1.15em; }
+/* No paragraph ends on a lone short word (D-23). */
+p, li, dd, blockquote { text-wrap: pretty; }
 a { color: #3c30b0; text-underline-offset: 2px; }
 a:hover { text-decoration-thickness: 2px; }
 strong { font-weight: 650; }
@@ -269,5 +279,10 @@ del { color: #55526b; }
   body { padding: 28px 18px 64px; font-size: 16px; }
   h1 { font-size: 1.7rem; }
   h2 { font-size: 1.35rem; }
+}
+
+/* A table wider than a phone scrolls inside its own box, so the page itself never moves sideways. */
+@media screen and (max-width: 600px) {
+  table { display: block; max-width: 100%; overflow-x: auto; }
 }
 `.trim();

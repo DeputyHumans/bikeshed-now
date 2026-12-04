@@ -151,3 +151,15 @@ test("the default theme, for a page that wears no design, is unchanged by any of
     assert.ok(!MARKDOWN_THEME_CSS.includes(added), `${added} reached the default theme`);
   }
 });
+
+test("with a design or without, a section's heading keeps twice its room below above it, a wide table scrolls in its own box on a phone, and no paragraph ends on a lone word", () => {
+  const { MARKDOWN_THEME_CSS } = require("../lib/lib/markdown/theme.js");
+  for (const css of [MARKDOWN_THEME_CSS, MARKDOWN_DESIGN_THEME_CSS]) {
+    // Every heading keeps 0.6em below it, so 1.2em above is twice that (D-88).
+    assert.match(css, /\nh1, h2, h3, h4, h5, h6 \{\n  margin: 2\.2em 0 0\.6em;/);
+    assert.match(css, /\nsection > :not\(section, h1, h2, h3, h4, h5, h6\) \+ section > :first-child:not\(h1\), section \+ section > :first-child:not\(h1\) \{ margin-top: max\(2rem, 1\.2em\); \}/);
+    const narrow = [...css.matchAll(/@media screen and \(max-width: 600px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
+    assert.match(narrow, /\btable \{ display: block; max-width: 100%; overflow-x: auto; \}/);
+    assert.match(css, /\np, li, dd, blockquote \{ text-wrap: pretty; \}/);
+  }
+});
