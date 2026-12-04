@@ -1159,6 +1159,7 @@ const DETAILED: readonly string[] = [
   "link-on-github",
   "page-gone-on-github",
   "moved-on-github",
+  "invalid-on-github",
 ];
 /** How many entries a status's detail holds, and how long each is. */
 const DETAIL_ENTRIES = 5;
@@ -1280,29 +1281,47 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   }));
   if (!done.ours) return false;
   if (done.cleared) await s.hooks.refreshRoots();
-  if (!(await stampVersions(s.p, g, plan, loop, commit))) return false;
+  if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
   if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
   await writeAttention(s, plan.attention, plan.items, rollupOf(plan.items, g.parents), g.roots.keys());
   return true;
 }
 
+/** The documents a commit writes files of, which it carries. */
+const carriedBy = (loop: Loop) => new Set(loop.writes.filter((w) => w.gitSha !== null).flatMap((w) => w.owners));
+
 /**
- * Each version a landed commit carried for the first time names it, as
- * `github.commit`: one whose document the commit writes files of, and whose
- * record agreed another version before it. A version that names a commit
- * already, the GitHub commit it came from or an earlier one of Bikeshed's,
- * keeps it. Under the lease, a hundred at a time; a loop with nothing to
- * write carried nothing.
+ * The version a commit carried for the first time, when it did: one whose
+ * document the commit writes files of, and whose record agreed another
+ * version before it.
  */
-async function stampVersions(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
-  const carried = new Set(loop.writes.filter((w) => w.gitSha !== null).flatMap((w) => w.owners));
+function firstCarried(p: SendPass, docId: string, carried: boolean, had: ItemRecord | null | undefined, version: string | null | undefined): DocumentReference | null {
+  if (!carried || typeof version !== "string" || !safeSegment(version) || had?.version === version) return null;
+  return docRef(p.db, asDocId(docId)).collection("versions").doc(version);
+}
+
+/** Each version this loop's landed commit carried for the first time. */
+async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+  const carried = carriedBy(loop);
   const refs: DocumentReference[] = [];
   for (const docId of [...loop.committed].sort(byString)) {
     const planned = plan.items[docId];
-    if (!carried.has(docId) || !planned || planned.state === "held" || planned.state === "refused" || typeof planned.version !== "string") continue;
-    if (g.records.get(docId)?.version === planned.version || !safeSegment(planned.version)) continue;
-    refs.push(docRef(p.db, asDocId(docId)).collection("versions").doc(planned.version));
+    if (!planned || planned.state === "held" || planned.state === "refused") continue;
+    const ref = firstCarried(p, docId, carried.has(docId), g.records.get(docId), planned.version);
+    if (ref) refs.push(ref);
   }
+  return stampVersions(p, refs, commit);
+}
+
+/**
+ * Each version a landed commit carried for the first time names it, as
+ * `github.commit`, whether the pass that made it settles it or the next one
+ * finds it landed (`settlePending`). A version that names a commit already,
+ * the GitHub commit it came from or an earlier one of Bikeshed's, keeps it.
+ * Under the lease, a hundred at a time; a loop with nothing to write carried
+ * nothing. False when the lease was lost.
+ */
+async function stampVersions(p: SendPass, refs: DocumentReference[], commit: string): Promise<boolean> {
   const connRef = connectionRef(p.db, p.connId);
   for (let i = 0; i < refs.length; i += STATUS_CHUNK) {
     const chunk = refs.slice(i, i + STATUS_CHUNK);
@@ -1627,12 +1646,14 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     const now = Timestamp.fromMillis(p.now());
     const pendingItems: Record<string, unknown>[] = [];
     const removed: string[] = [];
+    const carried = carriedBy(loop);
     for (const docId of [...loop.committed].sort(byString)) {
       const planned = plan.items[docId];
       // A held or refused item agrees nothing new, so the record names only what this commit changes.
       const next = planned && planned.state !== "held" && planned.state !== "refused" ? nextRecord(docId, plan, g, commit, now) : undefined;
       if (next === null) removed.push(docId);
-      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version });
+      // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
+      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(carried.has(docId) ? { carried: true } : {}) });
     }
     if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
     // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
@@ -1720,7 +1741,7 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
 
 interface Pending {
   commit: string;
-  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null }[];
+  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; carried: boolean }[];
   removed: string[];
 }
 
@@ -1729,11 +1750,11 @@ function pendingOf(v: unknown): Pending | null {
   if (!x || typeof x.commit !== "string" || x.commit === "" || !Array.isArray(x.items) || !Array.isArray(x.removed)) return null;
   const items: Pending["items"] = [];
   for (const raw of x.items) {
-    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown };
+    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; carried?: unknown };
     if (typeof i?.docId !== "string" || i.docId === "" || i.docId.includes("/") || typeof i.root !== "string" || !i.paths || typeof i.paths !== "object") return null;
     const paths: Record<string, string> = {};
     for (const [k, s] of Object.entries(i.paths as Record<string, unknown>)) if (typeof s === "string") paths[k] = s;
-    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null });
+    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, carried: i.carried === true });
   }
   const removed = x.removed.filter((d): d is string => typeof d === "string" && d !== "" && !d.includes("/"));
   return { commit: x.commit, items, removed };
@@ -1742,7 +1763,8 @@ function pendingOf(v: unknown): Pending | null {
 /**
  * At the start of a cycle, settle a write-ahead record a pass left: its
  * commit is the branch's head, so the branch moved and the records were
- * never written, and they are written now; or it is not, and the record is
+ * never written, and they are written now, each version the commit carried
+ * named by it as the pass would have; or it is not, and the record is
  * dropped, since nothing it names reached the branch, or GitHub has moved on
  * and the plan will see what is there. Left as it is while GitHub can't be
  * asked, refuses to show the branch, or has no such branch: the branch put
@@ -1782,10 +1804,13 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   const mapped = new Set((await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id));
   const now = Timestamp.fromMillis(p.now());
   const changes: [string, ItemRecord | null][] = [];
+  const stamps: DocumentReference[] = [];
   for (const i of pending.items) {
     if (!mapped.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
     changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {} }]);
+    const ref = firstCarried(p, i.docId, i.carried, had, i.version);
+    if (ref) stamps.push(ref);
   }
   for (const docId of pending.removed) changes.push([docId, null]);
   const done = await writeRecords(p, changes, (had) => ({
@@ -1795,6 +1820,8 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   }));
   if (!done.ours) return "lost";
   if (done.cleared) await hooks.refreshRoots();
+  // As the pass that made it would have: each version the commit carried for the first time names it.
+  if (!(await stampVersions(p, stamps, pending.commit))) return "lost";
   return "done";
 }
 

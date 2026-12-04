@@ -187,6 +187,28 @@ test("Review Focus 1: a crash after the branch moves but before the records are 
   for (const id of ["welcome", "plan", "setup", "deploy", "notes"]) assert.equal(w.doc(id).sync.state, "synced", id);
 });
 
+test("a commit found landed after a crash names each version it carried, as the pass that made it would have", async () => {
+  const w = world();
+  fiveDocs(w);
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  await assert.rejects(w.pass(), (e) => e.name === "GithubError" && !e.permanent);
+  const moved = w.head().sha;
+  assert.deepEqual(w.conn().pending.items.map((i) => [i.docId, i.carried]), FIVE_IDS.slice().sort().map((id) => [id, true]), "the write-ahead record says which it carried");
+  for (const id of FIVE_IDS) assert.equal(w.store.get(`docs/${id}/versions/v1`).github, undefined, id);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().pending, undefined);
+  for (const id of FIVE_IDS) assert.deepEqual(w.store.get(`docs/${id}/versions/v1`).github, { commit: moved }, id);
+});
+
 test("a crash after the branch moved, with nothing changed since, sends nothing more", async () => {
   const w = world();
   fiveDocs(w);

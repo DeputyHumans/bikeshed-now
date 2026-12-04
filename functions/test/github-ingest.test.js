@@ -31,6 +31,17 @@ const snapshot = (w) => JSON.stringify([...w.store.entries()].filter(([p]) => !p
 const token = () => ["gh", "p_", randomBytes(18).toString("hex")].join("");
 const folders = (w, name) => [...w.store.entries()].filter(([k, v]) => /^folders\/[^/]+$/.test(k) && v.name === name).map(([k, v]) => ({ id: k.slice("folders/".length), ...v }));
 
+/** A design system, Acme, published into Ana's folder as a publish stores one: its DESIGN.md compiled whole. Answers its DESIGN.md. */
+async function publishAcme(w, id = "d") {
+  const { compileUpload } = require("../lib/lib/design/bundle.js");
+  const { extractBundle } = require("../lib/lib/bundle.js");
+  const acme = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
+  const c = await compileUpload(extractBundle(Buffer.from(acme), "DESIGN.md", 1e7), "Acme");
+  const files = Object.fromEntries(c.files.map((f) => [f.rel, f.data]));
+  w.publish(id, "hb", { title: "Acme", kind: "design", files, format: c.format, entry: c.entry, sourceEntry: c.sourceEntry, extra: { design: c.design } });
+  return acme;
+}
+
 /** Ana's folder holding `plan`, sent once. */
 async function sentPlan(text = "# Plan\n") {
   const w = world();
@@ -98,15 +109,7 @@ const FIXTURES = [
   },
   {
     name: "a design",
-    publish: async (w) => {
-      const { compileUpload } = require("../lib/lib/design/bundle.js");
-      const { extractBundle } = require("../lib/lib/bundle.js");
-      const acme = readFileSync(join(__dirname, "fixtures", "design", "acme", "DESIGN.md"), "utf8");
-      const c = await compileUpload(extractBundle(Buffer.from(acme), "DESIGN.md", 1e7), "Acme");
-      const files = Object.fromEntries(c.files.map((f) => [f.rel, f.data]));
-      w.publish("d", "hb", { title: "Acme", kind: "design", files, format: c.format, entry: c.entry, sourceEntry: c.sourceEntry, extra: { design: c.design } });
-      return acme;
-    },
+    publish: (w) => publishAcme(w),
     path: "docs/acme/DESIGN.md",
     edit: (acme) => `${acme}\nOne more line of prose.\n`,
   },
@@ -324,6 +327,33 @@ test("a file turned into an LFS pointer on GitHub holds lfs-on-github, and nothi
   assert.equal(w.doc("guide").currentVersion, "v1");
   assert.deepEqual(stateOf(w, "guide"), ["held", "lfs-on-github", "docs/guide"]);
   assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/logo.png"]);
+});
+
+test("a DESIGN.md on GitHub that won't compile holds invalid-on-github naming it, nothing of it comes in, and the next pass tries again", async () => {
+  const w = world();
+  const acme = await publishAcme(w);
+  await w.pass();
+  const broken = "---\nname: [broken\n---\n\n## Overview\n";
+  w.push({ "docs/acme/DESIGN.md": broken });
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.equal(w.doc("d").currentVersion, "v1", "nothing of it came in");
+  assert.deepEqual(stateOf(w, "d"), ["held", "invalid-on-github", "docs/acme"]);
+  assert.deepEqual(w.doc("d").sync.detail, ["docs/acme/DESIGN.md"]);
+  assert.deepEqual(gitWrites(w), [], "and nothing is sent over it");
+  // The next pass reads GitHub's file again, and is refused again.
+  const asked = w.asked("GET", `/git/blobs/${gitSha(broken)}`).length;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha(broken)}`).length, asked + 1, "tried again");
+  assert.deepEqual(stateOf(w, "d")[1], "invalid-on-github");
+  // Put right on GitHub, it comes in.
+  w.push({ "docs/acme/DESIGN.md": `${acme}\nOne more line of prose.\n` });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("d").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "d"), ["synced", undefined, "docs/acme"]);
 });
 
 test("a Markdown document's rendering found on GitHub is never taken into its version", async () => {

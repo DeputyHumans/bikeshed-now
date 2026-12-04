@@ -38,9 +38,11 @@
  *    editors only, naming GitHub's head and the open threads it leaves on
  *    its base. Whatever refuses it holds it: someone in the editor
  *    `editing`, a pending suggestion `suggestion`, accepted suggestions in a
- *    draft `accepted`, its expiry `expired`, edit rights `no-access`. A
- *    version Bikeshed made meanwhile holds nothing: the next pass decides
- *    again. A move or rename refused for edit rights is `no-access`, for
+ *    draft `accepted`, its expiry `expired`, edit rights `no-access`, a
+ *    version over Bikeshed's caps `too-large-on-github`, and anything else
+ *    about what GitHub's files are, a DESIGN.md that won't compile for
+ *    instance, `invalid-on-github`, naming the file. A version Bikeshed made
+ *    meanwhile holds nothing: the next pass decides again. A move or rename refused for edit rights is `no-access`, for
  *    expiry `expired`, and for anything else `moved-on-github`, naming
  *    GitHub's place, logged. A folder GitHub names that Bikeshed lacks is
  *    made with GitHub's name.
@@ -720,17 +722,26 @@ class Run {
       : refusal.expired === true ? "expired"
       : refusal.status === 409 && !("matches" in refusal) ? "editing"
       : refusal.status === undefined && OVER_CAPS.test(String(refusal.error ?? "")) ? "too-large-on-github"
-      : null;
+      : "invalid-on-github";
     // A version Bikeshed made meanwhile: the next pass decides again, from both sides as they are then.
     if (reason === "stale") return;
-    if (reason === null) {
-      console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId}`);
-      this.wait(a.docId);
-      memory.set(a.docId, { holds: [], stalled: true });
-      return;
-    }
-    this.hold(a.docId, { reason, detail: ready.detail, ...this.keepMoved(a.docId) });
+    // Refused for what GitHub's files are, a DESIGN.md that won't compile for instance: it waits, naming the file, and the next pass tries again.
+    const detail = reason === "invalid-on-github" ? [this.invalidFile(a, ready, String(refusal.error ?? ""))] : ready.detail;
+    if (reason === "invalid-on-github") console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId}`);
+    this.hold(a.docId, { reason, detail, ...this.keepMoved(a.docId) });
     memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
+  }
+
+  /**
+   * The file a refusal Bikeshed has no reason for is about: one of the
+   * change's files its words name, else the page when the change holds it,
+   * else the change's first file.
+   */
+  private invalidFile(a: Extract<InboundAction, { kind: "revise" }>, ready: { overlay: { rel: string }[]; detail: string[] }, error: string): string {
+    const sent = a.put.filter((f) => ready.overlay.some((o) => o.rel === f.rel));
+    const named = (rel: string) => new RegExp(`(^|[\\s"'“(])${rel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[\\s"'”),.:;])`).test(error);
+    const page = pageOf(this.versions.get(a.docId) ?? {});
+    return (sent.find((f) => named(f.rel)) ?? sent.find((f) => f.rel === page))?.repoPath ?? ready.detail[0];
   }
 
   private async trash(a: Extract<InboundAction, { kind: "trash" }>): Promise<void> {
