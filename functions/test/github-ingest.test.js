@@ -918,6 +918,61 @@ test("a fresh mapping whose path doesn't exist yet is not path-gone", async () =
   assert.equal(w.files()["ben/ideas.md"], "# Ideas\n");
 });
 
+test("a rename GitHub makes while a folder waits on the breaker is followed once it is answered, never read as removed", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  for (const d of ids(4)) w.publish(d, "hb", { title: d, ...md(`# ${d}\n`) });
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben\n") });
+  await w.pass();
+  w.clock += MIN;
+  // The first change GitHub makes in Ana's folder removes two of its four: it pauses before it has read a head of its own.
+  w.push(removing(ids(2)));
+  const tripped = w.head().sha;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes.count], ["deletes", 2]);
+  assert.equal(w.mapping("hb").seenSha, tripped, "it was decided at the head that tripped it, and waits there");
+  // While it waits, GitHub renames one it kept, and a pass for Ben's folder agrees the head the rename is in.
+  w.push({ "docs/d02.md": null, "docs/kept.md": "# d02\n" }, { renames: { "docs/d02.md": "docs/kept.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().headSha, w.head().sha, "the connection's head is past the rename");
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  await w.drain();
+  // GitHub changed the folder since the question, so it is asked again, of the same two: the rename is followed.
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes?.items.map((i) => i.docId)], ["deletes", ids(2)]);
+  assert.equal(w.doc("d02").fileName, "kept.md");
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  await w.drain();
+  for (const d of ids(2)) assert.equal(w.doc(d).trashed?.by, "u-ana", d);
+  assert.equal(w.doc("d02").trashed, undefined, "never read as removed");
+  assert.deepEqual(stateOf(w, "d02"), ["synced", undefined, "docs/kept.md"]);
+});
+
+test("a document renamed inside a folder GitHub puts back is followed, never read as removed", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben 1\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": null, "docs/other.md": null });
+  await w.pass();
+  assert.equal(w.mapping("hb").reason, "path-gone");
+  // While it is gone, Ben's folder sends a commit, which moves the connection's head on.
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# Ben 2\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["ben/bn.md"], "# Ben 2\n");
+  // GitHub puts the folder back, Plan renamed in it.
+  w.push({ "docs/roadmap.md": "# Plan\n", "docs/other.md": "# Other\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["connected", undefined]);
+  assert.equal(w.doc("plan").trashed, undefined, "never read as removed");
+  assert.equal(w.doc("plan").fileName, "roadmap.md");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/other.md", "docs/roadmap.md"], "nothing of it sent twice");
+});
+
 // --- What a version records -----------------------------------------------------------
 
 test("threads left on the base are counted on the new version", async () => {

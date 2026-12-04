@@ -1271,8 +1271,33 @@ async function writeAttention(s: Send, attention: Attention[], items: Readonly<R
   }
 }
 
+/**
+ * Before the connection's head moves on to `next`, each mapping this loop
+ * didn't serve (`served`; none, for a commit a pass left behind) that has no
+ * `seenSha` of its own takes the head as it stands, under the lease. A
+ * mapping's compare then never starts past a head it hasn't read: one paused
+ * meanwhile, for the breaker, a folder gone from GitHub or any other reason,
+ * still sees what GitHub renamed while it waited (SPEC §27). False when the
+ * pass no longer holds the lease.
+ */
+async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, served: ReadonlySet<string> | null, next: string): Promise<boolean> {
+  const ids = (await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id).sort(byString);
+  for (const id of ids) {
+    if (served?.has(id)) continue;
+    let held = true;
+    await hooks.settleMapping(id, (m, c) => {
+      held = ours(p, c.lease);
+      const head = c.headSha;
+      return held && m.seenSha === undefined && typeof head === "string" && head !== "" && head !== next ? { seenSha: head } : null;
+    });
+    if (!held) return false;
+  }
+  return true;
+}
+
 /** Settle this loop: the records, then statuses and attention, the connection told the head it agrees with. */
 async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+  if (s.conn.headSha !== commit && !(await keepBases(s.p, s.hooks, new Set(s.mappings.map(([id]) => id)), commit))) return false;
   const now = Timestamp.fromMillis(s.p.now());
   const changes: [string, ItemRecord | null][] = [];
   for (const docId of [...loop.applied].sort(byString)) {
@@ -1779,7 +1804,7 @@ function pendingOf(v: unknown): Pending | null {
  * removal forgot what it agreed. `lost` when this pass no longer holds the
  * lease, and must stop.
  */
-export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots">): Promise<"done" | "lost"> {
+export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots" | "settleMapping">): Promise<"done" | "lost"> {
   const pending = pendingOf(conn.pending);
   if (!pending) {
     if (conn.pending !== undefined && !(await patchConnection(p, { pending: DELETE }))) return "lost";
@@ -1819,6 +1844,8 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
     if (ref) stamps.push(ref);
   }
   for (const docId of pending.removed) changes.push([docId, null]);
+  // Which mappings the pass that left it had read is not known: every one with no base of its own keeps the head as it stands.
+  if (!(await keepBases(p, hooks, null, pending.commit))) return "lost";
   const done = await writeRecords(p, changes, (had) => ({
     ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
     headSha: pending.commit,

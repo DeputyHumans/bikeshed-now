@@ -13,7 +13,11 @@
  *    and from the head the connection last agreed (`headSha`), where they
  *    differ from this one: the first keeps what a mapping couldn't take yet,
  *    the second sees a file Bikeshed's own commit made renamed since. A
- *    document whose files on GitHub are exactly what its record agreed has
+ *    mapping only ever compares from a head it has read: one the breaker
+ *    paused waits at the head that paused it, and one no loop reads, paused
+ *    for any reason or gone from GitHub, keeps the head it had, which the
+ *    send writes on it before the connection's moves on (lib/github/send.ts).
+ *    A document whose files on GitHub are exactly what its record agreed has
  *    nothing to bring home, so only the others' versions are read.
  * 2. **Plan** (lib/github/inbound.ts). A mapping whose folder on the branch
  *    is gone while its records name files there pauses `path-gone` first, and
@@ -64,10 +68,10 @@
  *    record of a document whose rename waits (`moved`), written before a
  *    move is made so a pass that stops part way never reads it as gone, and
  *    cleared once nothing of it is there; and, for each mapping whose every
- *    document was decided and taken this loop, the head read (`seenSha`),
- *    unless its compare starts there already; one with something left pins
- *    the head it compared from, so the send moving the connection's head
- *    loses nothing of it.
+ *    document was decided and taken this loop, the breaker's paused one
+ *    included, the head read (`seenSha`), unless its compare starts there
+ *    already; one with something left pins the head it compared from, so the
+ *    send moving the connection's head loses nothing of it.
  *
  * The send that follows in the same loop finds the two sides equal and
  * records the agreement, so an import needs no write-ahead record of its own;
@@ -435,11 +439,16 @@ class Run {
     }
     // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
     // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
+    // One this loop paused for the breaker was decided here too, its edits and renames taken: it waits at this head, and no loop
+    // reads it until it is answered.
     for (const root of this.listed.roots.keys()) {
       const base = this.baseOf(root);
       const seen = this.unfinished.has(root) ? base : this.head.sha;
       if (seen === null || seen === this.mappingData.get(root)?.seenSha || (!this.unfinished.has(root) && base === this.head.sha)) continue;
-      await this.s.hooks.settleMapping(root, (m, c) => (ours(this.p, c.lease) && m.state === "connected" && m.seenSha !== seen ? { seenSha: seen } : null));
+      const tripped = this.tripped.has(root);
+      await this.s.hooks.settleMapping(root, (m, c) =>
+        ours(this.p, c.lease) && (m.state === "connected" || (tripped && m.state === "paused" && m.reason === "deletes")) && m.seenSha !== seen ? { seenSha: seen } : null,
+      );
     }
     if (waits) await this.markDirty();
     leaveOut(this.listed, this.tripped);
