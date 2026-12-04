@@ -5,18 +5,22 @@
  * A push that would remove many of a mapping's documents at once trips the
  * breaker (`trips`, lib/github/inbound.ts): nothing of it goes to the Trash,
  * and the mapping pauses `deletes`, keeping how many, the head that removed
- * them and the first 50 of them, in path order. Only its two ops end that
- * pause (lib/github/mappings.ts): no other pause takes its place. Put them in
- * the Trash leaves `allowDeletes`, naming the head it answered, and a pass
- * that reads that head trashes the deletions it plans while they are no more
- * than its count, then clears it once none of them waits for a later loop.
- * Put them back on GitHub leaves `putBack`, naming the head too, and a pass
- * that reads it, while the deletions are no more than its count, lets each
- * record of them go of its files, so the send adds them again, and clears
- * it. At any other head a push landed since, which may have removed others,
- * so either answer is spent and the breaker weighs every deletion afresh:
- * it trips again if they still trip it, and otherwise they go ahead as any
- * would. More than either count, at its head, asks again.
+ * them, the first 50 of them in path order, and `tree`, the SHA git names
+ * the mapping's folder by on the branch then, which changes with anything
+ * GitHub changes beneath it and with nothing elsewhere. Only its two ops end
+ * that pause (lib/github/mappings.ts): no other pause takes its place, and
+ * neither counts a removal held `removed-on-github`, which only its owner can
+ * put in the Trash. Put them in the Trash leaves `allowDeletes`, and Put them
+ * back on GitHub leaves `putBack`, each with the count and the tree. A pass
+ * that reads the folder as that tree acts on it, while the deletions are no
+ * more than its count: Put them in the Trash trashes them, and is cleared
+ * once none of them waits for a later loop; Put them back on GitHub lets each
+ * record of them go of its files, so the send adds them again, and is
+ * cleared. Commits elsewhere in the repository, Bikeshed's own for another
+ * folder among them, leave an answer standing. Once GitHub has changed the
+ * folder, which may have removed others, either is spent, and the breaker
+ * weighs every deletion afresh: it trips again if they still trip it, and
+ * otherwise they go ahead as any would. More than either count asks again.
  *
  * A mapping whose path on the branch is no longer a folder, gone or now a
  * file, while its records name files beneath it, pauses `path-gone` instead,
@@ -54,20 +58,20 @@ const countOf = (v: unknown): number | null => {
 
 /**
  * The verdict on `count` planned deletions among `live` documents with a
- * record, read at `head`: at the head a person answered, put back after Put
- * them back on GitHub, or trashed after Put them in the Trash, while no more
- * than its count, and otherwise asked again; at any other, or with no
- * answer, trashed unless the breaker trips.
+ * record, the mapping's folder read as `tree`: with the folder as a person
+ * answered about it, put back after Put them back on GitHub, or trashed after
+ * Put them in the Trash, while no more than its count, and otherwise asked
+ * again; changed since, or with no answer, trashed unless the breaker trips.
  */
-export function verdict(count: number, live: number, mapping: DocumentData, head: string): Verdict {
-  if (answers(mapping.putBack, head)) return count <= countOf(mapping.putBack)! ? "putBack" : "trip";
-  if (answers(mapping.allowDeletes, head)) return count <= countOf(mapping.allowDeletes)! ? "trash" : "trip";
+export function verdict(count: number, live: number, mapping: DocumentData, tree: string | undefined): Verdict {
+  if (answers(mapping.putBack, tree)) return count <= countOf(mapping.putBack)! ? "putBack" : "trip";
+  if (answers(mapping.allowDeletes, tree)) return count <= countOf(mapping.allowDeletes)! ? "trash" : "trip";
   return trips(count, live) ? "trip" : "trash";
 }
 
-/** Whether an answer, `allowDeletes` or `putBack`, is about what `head` removed: it names that head, and a count. */
-export function answers(answer: unknown, head: string): boolean {
-  return countOf(answer) !== null && (answer as { head?: unknown }).head === head;
+/** Whether an answer, `allowDeletes` or `putBack`, is about the folder as `tree` has it: it names that tree, and a count. */
+export function answers(answer: unknown, tree: string | undefined): boolean {
+  return countOf(answer) !== null && typeof tree === "string" && (answer as { tree?: unknown }).tree === tree;
 }
 
 /** A mapping's state on resuming: connected once its tree was marked, otherwise marking. */
@@ -84,15 +88,19 @@ async function settleUnderLease(p: LeaseRun, hooks: SendHooks, root: string, dec
   return after;
 }
 
-/** The breaker tripped: the mapping pauses `deletes`, any answer it had is spent, and it lists the first of them. */
+/**
+ * The breaker tripped: the mapping pauses `deletes`, any answer it had is spent, and it lists the first of them, the head read for
+ * the words, and the folder's `tree` for the answer to stand on.
+ */
 export async function tripBreaker(
   p: LeaseRun,
   hooks: SendHooks,
   root: string,
   deletes: { count: number; items: { docId: string; path: string }[] },
   head: string,
+  tree: string | undefined,
 ): Promise<void> {
-  const record = { count: deletes.count, head, at: Timestamp.fromMillis(p.now()), items: deletes.items.slice(0, DELETES_LISTED) };
+  const record = { count: deletes.count, head, ...(tree !== undefined ? { tree } : {}), at: Timestamp.fromMillis(p.now()), items: deletes.items.slice(0, DELETES_LISTED) };
   await settleUnderLease(p, hooks, root, (m) =>
     m.state === "connected" ? { state: "paused", reason: "deletes", deletes: record, allowDeletes: DELETE, putBack: DELETE, cursor: DELETE, walk: DELETE } : null,
   );
@@ -152,7 +160,7 @@ export async function putBackEvery(
   hooks: SendHooks,
   mappings: [string, DocumentData][],
   listed: Listed,
-  folders: ReadonlySet<string> | null,
+  folders: ReadonlyMap<string, string> | null,
 ): Promise<void> {
   for (const [root, m] of mappings) {
     const path = listed.roots.get(root);
@@ -186,7 +194,7 @@ function namesFiles(root: string, path: string, records: Map<string, ItemRecord>
  * the rest it pauses. Answers the roots this loop leaves out, each also taken
  * out of `listed`.
  */
-export async function settleGone(p: LeaseRun, hooks: SendHooks, mappings: [string, DocumentData][], listed: Listed, folders: ReadonlySet<string> | null): Promise<Set<string>> {
+export async function settleGone(p: LeaseRun, hooks: SendHooks, mappings: [string, DocumentData][], listed: Listed, folders: ReadonlyMap<string, string> | null): Promise<Set<string>> {
   const out = new Set<string>();
   const states = new Map(mappings);
   for (const [root, path] of listed.roots) {

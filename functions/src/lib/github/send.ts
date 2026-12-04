@@ -279,12 +279,12 @@ export interface Listed {
   records: Map<string, ItemRecord>;
 }
 
-/** The branch as one read of it found it: its head, every entry beneath `paths`, and which of `paths` are folders there as spelled. */
+/** The branch as one read of it found it: its head, every entry beneath `paths`, and which of `paths` are folders there as spelled, with each one's tree SHA. */
 export interface BranchRead {
   paths: string[];
   head: { sha: string; tree: string };
   github: Map<string, TreeEntry>;
-  folders: ReadonlySet<string>;
+  folders: ReadonlyMap<string, string>;
 }
 
 export type SendOutcome = "done" | "deadline" | "lost";
@@ -838,7 +838,7 @@ const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(St
  * (lib/github/branch.ts), as one map of every entry that is not a directory:
  * a blob of any mode, a link or a submodule each stands at its path, so
  * nothing is ever written over one, and which of the paths are folders there
- * as spelled. Nothing outside the paths is read. A
+ * as spelled, with each one's tree SHA. Nothing outside the paths is read. A
  * branch GitHub doesn't have pauses the connection `branch-gone`; a part too
  * large to read whole `tree-too-large`, and a read GitHub refuses for good
  * `read-refused`. Read whole, a pause reading made is over, whatever is sent.
@@ -848,9 +848,9 @@ export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: Git
   const head = await readHead(api, conn.repoId, String(conn.branch));
   if (!head) throw new Paused("branch-gone");
   const github = new Map<string, TreeEntry>();
-  const folders = new Set<string>();
+  const folders = new Map<string, string>();
   for (const [path, view] of await readMappingTrees(api, conn.repoId, head.tree, [...paths])) {
-    if (view.folder) folders.add(path);
+    if (view.tree !== null) folders.set(path, view.tree);
     for (const [at, e] of view.entries) github.set(at, e);
   }
   if (conn.state === "paused" && READ_PAUSES.includes(String(conn.reason))) {

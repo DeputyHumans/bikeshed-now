@@ -426,12 +426,12 @@ class Run {
 
     await this.flushHashes();
     await this.settleMoved();
-    // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop, and at once at another head: what
-    // a later push removed was never asked about.
+    // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop, and at once when GitHub has changed
+    // the folder since: what a later push removed there was never asked about.
     const waiting = new Set(actions.filter((a) => isDeletion(a) && !take.has(unitOf(a))).map((a) => this.rootOf(a)));
     for (const [root, v] of verdicts) {
       const m = this.mappingData.get(root) ?? {};
-      if (v === "trash" && m.allowDeletes !== undefined && (!waiting.has(root) || !answers(m.allowDeletes, this.head.sha))) await spend(this.p, this.s.hooks, root, "allowDeletes");
+      if (v === "trash" && m.allowDeletes !== undefined && (!waiting.has(root) || !answers(m.allowDeletes, this.treeOf(root)))) await spend(this.p, this.s.hooks, root, "allowDeletes");
     }
     // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
     // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
@@ -446,6 +446,12 @@ class Run {
     const holds: Record<string, Hold> = {};
     for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}) };
     return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read };
+  }
+
+  /** The SHA of a mapping's folder on the branch as this loop read it, which an answer to the breaker stands on. */
+  private treeOf(root: string): string | undefined {
+    const path = this.listed.roots.get(root);
+    return path === undefined ? undefined : this.read.folders.get(path);
   }
 
   /** The mapping a deletion is in, or "" when it is in none listed. */
@@ -464,12 +470,13 @@ class Run {
     for (const root of this.listed.roots.keys()) {
       const deletes = plan.deletes[root] ?? { count: 0, items: [] };
       const m = this.mappingData.get(root) ?? {};
-      const v = verdict(deletes.count, live.get(root) ?? 0, m, this.head.sha);
+      const tree = this.treeOf(root);
+      const v = verdict(deletes.count, live.get(root) ?? 0, m, tree);
       out.set(root, v);
-      // Put them back on GitHub about another head: spent, and the deletions weighed as any are.
-      if (v === "trash" && m.putBack !== undefined && !answers(m.putBack, this.head.sha) && (m.putBack as { every?: unknown }).every !== true) await spend(this.p, this.s.hooks, root, "putBack");
+      // Put them back on GitHub about the folder before GitHub changed it: spent, and the deletions weighed as any are.
+      if (v === "trash" && m.putBack !== undefined && !answers(m.putBack, tree) && (m.putBack as { every?: unknown }).every !== true) await spend(this.p, this.s.hooks, root, "putBack");
       if (v === "trip") {
-        await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha);
+        await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha, tree);
         this.tripped.add(root);
       } else if (v === "putBack") {
         const docIds = deletes.items.map((i) => i.docId);

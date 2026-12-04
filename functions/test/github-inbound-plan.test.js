@@ -225,7 +225,8 @@ test("someone else's document removed holds removed-on-github, and moved holds m
     plan({
       actions: [revise("d3", [["docs/c.md", "index.md", D]])],
       holds: { d1: { reason: "removed-on-github" }, d2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" } },
-      deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/a.md" }] } },
+      // Only Lee can put d1 in the Trash, so the breaker, which guards what a pass would trash, doesn't count it.
+      deletes: NO_DELETES,
     }),
   );
 });
@@ -584,7 +585,7 @@ test("a folder holding another's document is trashed document by document", () =
     plan({
       actions: [{ kind: "trash", docId: "d1" }],
       holds: { d2: { reason: "removed-on-github" } },
-      deletes: { R: { count: 2, items: [{ docId: "d1", path: "docs/old/a.md" }, { docId: "d2", path: "docs/old/b.md" }] } },
+      deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/old/a.md" }] } },
     }),
   );
   check(

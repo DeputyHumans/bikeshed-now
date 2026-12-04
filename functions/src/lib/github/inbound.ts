@@ -35,9 +35,10 @@ import { directoryForm, nameKey } from "./names";
  *   while Bikeshed has changed it, or has moved it somewhere else since (one
  *   moved to the same place on both sides only takes GitHub's edit, if any),
  *   and `moved-on-github` while it is someone else's.
- * - **Gone, and not renamed**: the Trash, or for someone else's document
- *   `removed-on-github`. Both count towards the mapping's breaker. One
- *   Bikeshed has changed too is left to the send.
+ * - **Gone, and not renamed**: the Trash, which counts towards the mapping's
+ *   breaker, or for someone else's document `removed-on-github`, which
+ *   doesn't: only its owner can put it in the Trash. One Bikeshed has changed
+ *   too is left to the send.
  *
  * A folder moves as one when nothing of it is left on GitHub, every file of
  * it compare names renamed went to one new directory keeping its place
@@ -138,7 +139,7 @@ export interface InboundPlan {
   /** In the order ingest applies them: folder moves, moves, renames, revises, folders to the Trash, documents to the Trash. */
   actions: InboundAction[];
   holds: Record<string, InboundHoldEntry>;
-  /** Per mapping, the documents the Trash would take and those held `removed-on-github`, in path order. */
+  /** Per mapping, the documents the Trash would take, in path order: what the breaker weighs. */
   deletes: Record<string, { count: number; items: { docId: string; path: string }[] }>;
 }
 
@@ -530,7 +531,6 @@ export function planInbound(input: InboundInput): InboundPlan {
     const baseVersion = rec.version as string;
     if (d.kind === "hold") {
       holds[docId] = d.hold;
-      if (d.hold.reason === "removed-on-github") deleting(docId, rec);
     } else if (d.kind === "trash") {
       if (!inTrashedFolder(doc)) actions.push({ kind: "trash", docId });
       deleting(docId, rec);
