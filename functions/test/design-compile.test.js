@@ -37,7 +37,7 @@ test("the Acme design compiles to exactly the golden stylesheet", async () => {
   const golden = join(ACME, "design.css");
   if (process.env.BIKESHED_WRITE_GOLDEN) writeFileSync(golden, c.css);
   assert.equal(c.css, readFileSync(golden, "utf8"));
-  assert.equal(DESIGN_COMPILER_VERSION, 1);
+  assert.equal(DESIGN_COMPILER_VERSION, 2);
   assert.equal(c.blocking, false);
   assert.equal(c.hasTokens, true);
   assert.equal(c.name, "Acme");
@@ -167,6 +167,41 @@ test("roles the design leaves out are derived legibly", () => {
   assert.ok(v.derived.includes("color.light.on-primary"));
   assert.ok(!v.derived.includes("color.light.primary"));
   assert.equal(v.colors.dark, null);
+});
+
+test("derived secondary text and links read at 4.5:1 on the raised surface as well as the ground, in both schemes (D-67)", () => {
+  const ds = (pairs) => ({ colors: new Map(pairs.map(([k, v]) => [k, resolved(v)])), typography: new Map(), rounded: new Map(), spacing: new Map(), components: new Map(), symbolTable: new Map() });
+  const ratio = (a, b) => wcagContrast(resolved(a), resolved(b));
+  const cases = [
+    // Four colours and nothing else: the design whose derived secondary text read 4.27:1 on its derived raised surface.
+    [["primary", "#1A4D8F"], ["on-primary", "#FFFFFF"], ["surface", "#FFFFFF"], ["on-surface", "#17202B"]],
+    // A dark scheme that names only its ground: its links and secondary text are derived there too.
+    [["primary", "#2b6cb0"], ["dark.surface", "#121218"]],
+    // A raised surface the design sets itself, darker than the derived one would be.
+    [["primary", "#6b5bd6"], ["surface", "#f7f3ee"], ["surface-variant", "#e9e1d6"], ["on-surface", "#2a2522"], ["dark.surface", "#1c1916"]],
+  ];
+  let raisedChecks = 0;
+  for (const pairs of cases) {
+    const v = deriveVocabulary(ds(pairs));
+    for (const [scheme, c] of [["light", v.colors.light], ["dark", v.colors.dark]]) {
+      if (!c) continue;
+      for (const [ink, ground] of [["on-surface-variant", "surface"], ["on-surface-variant", "surface-variant"], ["primary", "surface"], ["primary", "surface-variant"]]) {
+        if (!v.derived.includes(`color.${scheme}.${ink}`)) continue;
+        if (ground === "surface-variant") raisedChecks++;
+        const r = ratio(c[ink], c[ground]);
+        assert.ok(r >= 4.5, `${JSON.stringify(pairs)}, ${scheme}: ${ink} ${c[ink]} on ${ground} ${c[ground]} is ${r.toFixed(2)}:1`);
+      }
+    }
+  }
+  assert.ok(raisedChecks >= 5, `only ${raisedChecks} derived inks were read on the raised surface`);
+});
+
+test("text on the raised surface below 4.5:1 is a warning too, naming the pair", async () => {
+  const c = await compile(minimal('colors:\n  primary: "#1A4D8F"\n  surface-variant: "#F5F5F5"\n  on-surface-variant: "#6F757C"'));
+  const f = c.findings.find((x) => x.rule === "bikeshed/vocabulary-contrast" && /on surface-variant/.test(x.message));
+  assert.ok(f, JSON.stringify(c.findings));
+  assert.match(f.message, /^on-surface-variant on surface-variant is 4\.27:1 in light, below the 4\.5:1 secondary text on the raised surface needs/);
+  assert.equal(c.blocking, false);
 });
 
 test("nothing a token says can close a rule or name an address", async () => {

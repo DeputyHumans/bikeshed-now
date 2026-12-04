@@ -29,7 +29,7 @@ test("a DESIGN.md uploaded alone is a design system, and its page is written for
   assert.deepEqual(made, {
     source: "DESIGN.md",
     lib: "@google/design.md@0.4.1-db977b3c",
-    compiler: 1,
+    compiler: 2,
     name: "Acme",
     errors: 0,
     // What a picker draws without loading the design (§25).
