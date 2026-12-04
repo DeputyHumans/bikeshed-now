@@ -92,7 +92,7 @@ import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { trashDocument, trashFolder } from "../trash";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
-import { leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { allows, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
@@ -424,9 +424,13 @@ class Run {
 
     await this.flushHashes();
     await this.settleMoved();
-    // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop.
+    // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop, and at once at another head: what
+    // a later push removed was never asked about.
     const waiting = new Set(actions.filter((a) => isDeletion(a) && !take.has(unitOf(a))).map((a) => this.rootOf(a)));
-    for (const [root, v] of verdicts) if (v === "trash" && this.mappingData.get(root)?.allowDeletes !== undefined && !waiting.has(root)) await spend(this.p, this.s.hooks, root, "allowDeletes");
+    for (const [root, v] of verdicts) {
+      const m = this.mappingData.get(root) ?? {};
+      if (v === "trash" && m.allowDeletes !== undefined && (!waiting.has(root) || !allows(m, this.head.sha))) await spend(this.p, this.s.hooks, root, "allowDeletes");
+    }
     // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
     // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
     for (const root of this.listed.roots.keys()) {
@@ -457,7 +461,7 @@ class Run {
     const out = new Map<string, Verdict>();
     for (const root of this.listed.roots.keys()) {
       const deletes = plan.deletes[root] ?? { count: 0, items: [] };
-      const v = verdict(deletes.count, live.get(root) ?? 0, this.mappingData.get(root) ?? {});
+      const v = verdict(deletes.count, live.get(root) ?? 0, this.mappingData.get(root) ?? {}, this.head.sha);
       out.set(root, v);
       if (v === "trip") {
         await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha);

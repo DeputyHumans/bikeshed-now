@@ -656,6 +656,68 @@ test("a push removing more after Put back trips again, and puts nothing back", a
   assert.deepEqual(gitWrites(w), [], "nothing was sent");
 });
 
+test("Put them in the Trash never takes what a push after it removed, even between the loops it takes", async () => {
+  const w = await sentMany(160);
+  const first = ids(104);
+  const later = ids(50, 104);
+  w.push(removing(first));
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes?.count], ["deletes", 104]);
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  // A push removing 50 more lands as the second loop reads the branch, once the first has taken its 100.
+  let reads = 0;
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/branches/") && ++reads === 2) w.push(removing(later)); } });
+  await w.drain();
+  assert.ok(reads >= 2, "the push landed between the loops");
+  assert.equal(first.filter((d) => w.doc(d).trashed?.by === "u-ana").length, 100, "the first loop took what it was allowed");
+  for (const d of later) assert.equal(w.doc(d).trashed, undefined, d);
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.head, m.allowDeletes], ["paused", "deletes", 54, w.head().sha, undefined], "what is left, and what the push removed, are asked again");
+});
+
+test("Put them in the Trash takes no more than the count it was given, even at the commit it named", async () => {
+  const w = await sentMany(8);
+  // A draft saved in Bikeshed: GitHub's removal of d06 is Bikeshed's to weigh, so the breaker doesn't count it.
+  w.store.get("docs/d06").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/d06/drafts/one" };
+  w.push(removing(ids(7)));
+  const head = w.head().sha;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes?.count], ["deletes", 6]);
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  // The draft is discarded: at the same commit, GitHub's removal of d06 counts too, which nobody was asked about.
+  delete w.store.get("docs/d06").draft;
+  await w.drain();
+  for (const d of ids(8)) assert.equal(w.doc(d).trashed, undefined, d);
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.head], ["paused", "deletes", 7, head]);
+});
+
+test("an obstacle while paused deletes leaves the question as it is, and the pass after the answer pauses for the obstacle", async () => {
+  const w = await sixRemoved();
+  const asked = JSON.stringify(w.mapping("hb").deletes);
+  // Ben owns the folder now, and Ana, who connected it, still reads it: the mapping can't sync as her.
+  Object.assign(w.store.get("folders/hb"), { ownerUid: "u-ben", ownerEmail: "ben@example.com", members: ["ben@example.com", "ana@example.com"] });
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, JSON.stringify(w.mapping("hb").deletes)], ["paused", "deletes", asked], "the question stays");
+  assert.deepEqual(answer(await w.op({ op: "applyDeletes", folderId: "hb" })), { status: 200, body: { state: "connected" } });
+  await w.drain();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "owner"], "answered, the obstacle pauses it");
+  for (const d of ids(8)) assert.equal(w.doc(d).trashed, undefined, d);
+});
+
+test("Pause then Resume on a deletes pause changes nothing", async () => {
+  const w = await sixRemoved();
+  const before = snapshot(w);
+  const kicks = w.store.size;
+  assert.deepEqual(answer(await w.op({ op: "pause", folderId: "hb" })), { status: 200, body: { state: "paused", reason: "deletes" } });
+  assert.equal(snapshot(w), before, "Pause leaves the question as it is");
+  const resumed = await w.op({ op: "resume", folderId: "hb" });
+  assert.deepEqual([resumed.status, resumed.body?.reason], [409, "deletes"]);
+  assert.equal(snapshot(w), before, "and Resume can't get round it");
+  assert.equal(w.store.size, kicks, "nor ask for a pass");
+});
+
 test("Put them back on GitHub sends every removed document again, and the pause clears", async () => {
   const w = await sentMany(60);
   const gone = ids(55);

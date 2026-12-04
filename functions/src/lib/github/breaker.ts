@@ -6,9 +6,12 @@
  * breaker (`trips`, lib/github/inbound.ts): nothing of it goes to the Trash,
  * and the mapping pauses `deletes`, keeping how many, the head that removed
  * them and the first 50 of them, in path order. Only its two ops end that
- * pause (lib/github/mappings.ts). Put them in the Trash leaves `allowDeletes`,
- * and the next pass trashes the deletions it plans while they are no more
+ * pause (lib/github/mappings.ts): no other pause takes its place. Put them in
+ * the Trash leaves `allowDeletes`, naming the head it answered, and a pass
+ * that reads that head trashes the deletions it plans while they are no more
  * than its count, then clears it once none of them waits for a later loop.
+ * At any other head a push landed since, which may have removed others, so
+ * the answer is spent and the breaker weighs every deletion afresh.
  * Put them back on GitHub leaves `putBack`, and the next pass, while they are
  * no more than its count, lets each record of them go of its files, so the
  * send adds them again, and clears it. More than either count asks again: the
@@ -48,16 +51,21 @@ const countOf = (v: unknown): number | null => {
 
 /**
  * The verdict on `count` planned deletions among `live` documents with a
- * record: after Put them back on GitHub, put back while no more than its
- * count; after Put them in the Trash, trashed while no more than its count;
- * otherwise trashed unless the breaker trips. More than either count trips.
+ * record, read at `head`: after Put them back on GitHub, put back while no
+ * more than its count; after Put them in the Trash, at the head it answered,
+ * trashed while no more than its count; otherwise trashed unless the breaker
+ * trips. More than either count trips.
  */
-export function verdict(count: number, live: number, mapping: DocumentData): Verdict {
+export function verdict(count: number, live: number, mapping: DocumentData, head: string): Verdict {
   const back = countOf(mapping.putBack);
   if (back !== null) return count <= back ? "putBack" : "trip";
-  const allowed = countOf(mapping.allowDeletes);
-  if (allowed !== null) return count <= allowed ? "trash" : "trip";
+  if (allows(mapping, head)) return count <= countOf(mapping.allowDeletes)! ? "trash" : "trip";
   return trips(count, live) ? "trip" : "trash";
+}
+
+/** Whether a mapping's Put them in the Trash answers what `head` removed: it names that head, and a count. */
+export function allows(mapping: DocumentData, head: string): boolean {
+  return countOf(mapping.allowDeletes) !== null && (mapping.allowDeletes as { head?: unknown }).head === head;
 }
 
 /** A mapping's state on resuming: connected once its tree was marked, otherwise marking. */

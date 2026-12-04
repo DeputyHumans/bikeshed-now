@@ -26,7 +26,7 @@ import { folderName, load, ManagementError, type ManagementContext } from "../ma
 import { resumed } from "./breaker";
 import { kick } from "./kicks";
 import { markerOf } from "./marker";
-import { connectionRef, effectiveState, mappingRef, settleMapping, type MappingState } from "./reconcile";
+import { ANSWERED, connectionRef, effectiveState, mappingRef, settleMapping, type MappingState } from "./reconcile";
 
 export type ManageOp = "pause" | "resume" | "remove" | "syncNow" | "applyDeletes" | "putBack";
 const DELETE = FieldValue.delete();
@@ -118,7 +118,8 @@ function decideFor(op: ManageOp, name: string) {
     const state = m.state as MappingState;
     if (op === "remove") return state === "removing" ? null : { state: "removing", reason: DELETE, cursor: DELETE, walk: DELETE };
     if (state === "removing") throw removing();
-    if (op === "pause") return state === "paused" && m.reason === "by-owner" ? null : { state: "paused", reason: "by-owner", cursor: DELETE, walk: DELETE };
+    // A pause by hand leaves one of its own as it is, and a question the breaker asked: only its two answers end that.
+    if (op === "pause") return state === "paused" && ANSWERED.includes(String(m.reason)) ? null : { state: "paused", reason: "by-owner", cursor: DELETE, walk: DELETE };
     if (op === "resume") {
       if (conn.state === "paused") throw paused(conn.reason);
       if (state === "paused" && m.reason !== "by-owner") throw paused(m.reason);
@@ -126,14 +127,16 @@ function decideFor(op: ManageOp, name: string) {
     }
     if (op === "applyDeletes" || op === "putBack") {
       // The breaker's two answers, each only to the pause it asks: the count it saw goes with it, for the next pass to spend.
-      const removed = state === "paused" && m.reason === "deletes" ? (m.deletes as { count?: unknown } | undefined)?.count : undefined;
+      const asked = state === "paused" && m.reason === "deletes" ? (m.deletes as { count?: unknown; head?: unknown } | undefined) : undefined;
+      const removed = typeof asked?.head === "string" ? asked.count : undefined;
       // A folder gone from GitHub: every record of it, which the next pass lets go of its files under the lease.
       if (op === "putBack" && state === "paused" && m.reason === "path-gone") return { state: resumed(m), reason: DELETE, putBack: { every: true, at: Timestamp.now() }, allowDeletes: DELETE };
       if (typeof removed !== "number") return null;
-      const answer = { count: removed, at: Timestamp.now() };
+      const at = Timestamp.now();
       return {
         state: resumed(m), reason: DELETE, deletes: DELETE,
-        ...(op === "applyDeletes" ? { allowDeletes: answer, putBack: DELETE } : { putBack: answer, allowDeletes: DELETE }),
+        // Put them in the Trash answers only what the head it was asked at removed (lib/github/breaker.ts).
+        ...(op === "applyDeletes" ? { allowDeletes: { count: removed, head: asked!.head, at }, putBack: DELETE } : { putBack: { count: removed, at }, allowDeletes: DELETE }),
       };
     }
     // Sync now: a connected tree is walked once more, which the reconciler finds here, whichever pass holds the lease. A paused one
@@ -154,9 +157,11 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
  * `removing`; the reconciler then clears every marker and deletes the
  * mapping. Sync now asks for one more walk of a connected tree, and for a
  * paused one, a pass that checks its cause again. The breaker's answers end a
- * `deletes` pause: Put them in the Trash (`applyDeletes`) leaves
- * `allowDeletes`, and Put them back on GitHub (`putBack`) leaves `putBack`,
- * each with the count it saw, for the next pass (lib/github/breaker.ts).
+ * `deletes` pause, and nothing else does: Pause leaves it as it is, and
+ * Resume refuses it. Put them in the Trash (`applyDeletes`) leaves
+ * `allowDeletes`, with the count it saw and the head that removed them, and
+ * Put them back on GitHub (`putBack`) leaves `putBack`, with the count, for
+ * the next pass (lib/github/breaker.ts).
  * Put back also ends a `path-gone` pause, leaving `putBack` with `every`: the
  * next pass lets every record of the mapping go of its files, under the
  * lease, so the send adds them all again. No op writes an item record.
