@@ -217,6 +217,7 @@ export function DocRow({
   location,
   owner,
   reason,
+  addedBy,
   showKind = false,
   builtIn = false,
   twinAddress = null,
@@ -232,6 +233,12 @@ export function DocRow({
   owner: string;
   /** On Recent: why it is there, in place of owner, update and reads. */
   reason?: ReactNode;
+  /**
+   * In a folder: who filed it there besides its home (ADR 0055). Beside, never
+   * in place of, owner, update and reads, so the row keeps every column: under
+   * the owner, or under the update where the owner's column is not shown.
+   */
+  addedBy?: ReactNode;
   /** True in a list that mixes documents, templates and design systems. */
   showKind?: boolean;
   /** Filed in a platform folder (SPEC §26). */
@@ -270,8 +277,20 @@ export function DocRow({
         <span role="cell" data-col="why">{reason}</span>
       ) : (
         <>
-          <span role="cell" data-col="owner" title={builtIn ? undefined : doc.ownerEmail}>{owner}</span>
-          <span role="cell" data-col="updated">{updated}</span>
+          <span role="cell" data-col="owner" title={builtIn ? undefined : doc.ownerEmail}>
+            {addedBy ? (
+              <>
+                <span>{owner}</span>
+                {addedBy}
+              </>
+            ) : (
+              owner
+            )}
+          </span>
+          <span role="cell" data-col="updated">
+            {updated}
+            {addedBy}
+          </span>
           <span role="cell" data-col="reads" className="numeric" title={`Read ${views === 1 ? "once" : `${views} times`} by people`}>
             {views}
           </span>
@@ -283,6 +302,7 @@ export function DocRow({
       <span role="cell" data-col="summary">
         {location !== undefined ? <span className="doc-card-stat">{location}</span> : null}
         {reason ?? updated}
+        {addedBy}
       </span>
       <RowMenu label={doc.title} entries={menu} />
     </div>

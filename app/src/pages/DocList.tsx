@@ -139,6 +139,7 @@ function DocCard({
   showCover,
   location,
   reason,
+  addedBy,
   showKind = false,
   builtIn = false,
   twinAddress = null,
@@ -155,6 +156,8 @@ function DocCard({
   location?: string;
   /** On Recent: why it is there, in place of its last update. */
   reason?: ReactNode;
+  /** In a folder: who filed it there besides its home (ADR 0055), after its last update. */
+  addedBy?: ReactNode;
   /** True when the cards on screen mix documents, templates and design systems. */
   showKind?: boolean;
   /** Filed in a platform folder (SPEC §26). */
@@ -236,6 +239,7 @@ function DocCard({
           </span>
         ) : null}
         {reason ?? <CardUpdated doc={doc} />}
+        {addedBy}
       </div>
     </div>
   );
@@ -715,18 +719,21 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   // What is built in is nobody's to name: the catalogue says whose it is to nobody (SPEC §26).
   const ownerLabel = (item: { ownerUid: string | null; ownerEmail: string }, folder: string | null | undefined) =>
     isBuiltIn(folder) ? "Built in" : item.ownerEmail === emailLower ? "You" : nameOf(item);
-  /**
-   * On Recent, and not while a search is on: why each document is there. In a
-   * folder, who added a document somebody filed there besides its home (ADR 0055).
-   */
+  /** On Recent, and not while a search is on: why each document is there, in place of its owner, update and reads. */
   const reasonFor = (doc: DocMeta) => {
-    if (search) return undefined;
-    if (view !== "recent") {
-      const filing = folderId && doc.folderId !== folderId ? doc.placements?.find((p) => p.folderId === folderId) : undefined;
-      return filing ? <AddedBy byUid={filing.byUid} myUid={user?.uid ?? null} /> : undefined;
-    }
+    if (search || view !== "recent") return undefined;
     const row = recentById.get(doc.docId);
     return row ? <RecentReason row={row} me={me} /> : undefined;
+  };
+  /**
+   * In a folder, and not while a search is on: who added a document somebody
+   * filed there besides its home (ADR 0055). Shown with its owner, update and
+   * reads, never in their place.
+   */
+  const addedByFor = (doc: DocMeta) => {
+    if (search || view === "recent" || !folderId || doc.folderId === folderId) return undefined;
+    const filing = doc.placements?.find((p) => p.folderId === folderId);
+    return filing ? <AddedBy byUid={filing.byUid} myUid={user?.uid ?? null} /> : undefined;
   };
   // The folder this page is showing, looked up once for its header, its name
   // and whether this account can see it at all.
@@ -1206,6 +1213,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                       location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
                       owner={ownerLabel(doc, doc.folderId)}
                       reason={reasonFor(doc)}
+                      addedBy={addedByFor(doc)}
                       showKind={spansFolders}
                       builtIn={isBuiltIn(doc.folderId)}
                       twinAddress={twins.get(doc.docId)?.address ?? null}
@@ -1247,6 +1255,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                           showCover={isOwner || !isExpired(doc.expiresAt)}
                           location={spansFolders ? placeOf(doc.folderId, kindOf(doc)) : undefined}
                           reason={reasonFor(doc)}
+                          addedBy={addedByFor(doc)}
                           showKind={spansFolders}
                           builtIn={isBuiltIn(doc.folderId)}
                           twinAddress={twins.get(doc.docId)?.address ?? null}

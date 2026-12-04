@@ -268,12 +268,21 @@ describe("where a document is listed (ADR 0055)", () => {
     act(() => listeners.folders?.([folderMeta({ folderId: "mine", name: "Mine", ownerEmail: "me@example.com", members: ["me@example.com"] })]));
     act(() =>
       listeners.docs?.([
-        docMeta({ docId: "filed", title: "Filed by me", folderId: "theirs-private", placedIn: ["mine"], placements: [{ folderId: "mine", byUid: "u1" }] }),
+        docMeta({
+          docId: "filed",
+          title: "Filed by me",
+          folderId: "theirs-private",
+          placedIn: ["mine"],
+          placements: [{ folderId: "mine", byUid: "u1" }],
+          updatedAt: (Date.now() - 60_000) as never,
+        }),
         docMeta({ docId: "home", title: "Kept here", folderId: "mine" }),
       ]),
     );
     const filed = screen.getByText("Filed by me").closest("article, [role='row'], li, .doc-card") as HTMLElement;
     expect(filed.textContent).toContain("Added by you");
+    // Beside its last update, never in its place.
+    expect(filed.textContent).toContain("Updated");
     const home = screen.getByText("Kept here").closest("article, [role='row'], li, .doc-card") as HTMLElement;
     expect(home.textContent).not.toContain("Added by");
   });
@@ -820,6 +829,39 @@ describe("the list layout", () => {
     expect(thumb.tabIndex).toBe(-1);
     expect(thumb.getAttribute("aria-hidden")).toBe("true");
     expect(mineRow.querySelector('button[aria-label="Actions"]')).not.toBeNull();
+  });
+
+  it("keeps a filed document's owner, update and reads in their columns, and says under its owner who added it", () => {
+    // The mark once stood in for all three cells, as Recent's reason does, and
+    // every cell after it moved a column left: the menu sat under Updated.
+    const { container } = mountAt("/folder/mine");
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    land(
+      [
+        docMeta({
+          docId: "filed",
+          title: "Filed by me",
+          folderId: "theirs-private",
+          placedIn: ["mine"],
+          placements: [{ folderId: "mine", byUid: "u1" }],
+          updatedAt: (Date.now() - 60_000) as never,
+          stats: { views: 3 } as never,
+        }),
+        docMeta({ docId: "home", title: "Kept here", folderId: "mine", ownerEmail: "me@example.com" }),
+      ],
+      [folderMeta({ folderId: "mine", name: "Mine", ownerEmail: "me@example.com", members: ["me@example.com"] })],
+    );
+    const row = (title: string) => rows(container).find((r) => r.textContent?.includes(title)) as HTMLElement;
+    const cols = (r: HTMLElement) => Array.from(r.querySelectorAll(":scope > [data-col]")).map((c) => c.getAttribute("data-col"));
+    const filed = row("Filed by me");
+    expect(cols(filed)).toEqual(cols(row("Kept here")));
+    expect(cols(filed)).toEqual(["name", "owner", "updated", "reads", "summary", "actions"]);
+    const owner = filed.querySelector<HTMLElement>('[data-col="owner"]')!;
+    expect(owner.firstElementChild?.textContent).toBe("Ana");
+    expect(owner.querySelector("[data-added-by]")?.textContent).toBe("Added by you");
+    expect(cell(filed, "updated")).toContain("Updated");
+    expect(cell(filed, "reads")).toBe("3");
+    expect(cell(row("Kept here"), "owner")).toBe("You");
   });
 
   it("says where each one is filed once a search reaches into every folder, a folder it cannot open included", () => {

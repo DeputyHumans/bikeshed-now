@@ -359,6 +359,16 @@
   font-size: var(--fs-caption);
   color: var(--color-ink-muted);
 }
+/* A document filed here besides its home: its owner, and under them who added
+   it (ADR 0055). Where the owner's column is not shown, the update's cell says
+   it instead, so it is said exactly once at any width. */
+.doc-row [data-col="owner"] > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-row [data-col="owner"] [data-added-by] { font-size: var(--fs-caption); }
+.doc-row [data-col="updated"] [data-added-by] { display: none; }
 .doc-row [data-col="reads"] { text-align: right; color: var(--color-ink-muted); }
 .doc-row [data-col="people"] {
   grid-column: span 2;
@@ -582,6 +592,7 @@
   .doc-table { --doc-cols: 64px minmax(0, 3fr) minmax(0, 1.7fr) 4.5rem 40px; }
   .doc-table[data-location] { --doc-cols: 64px minmax(0, 2.6fr) minmax(0, 1.4fr) minmax(0, 1.6fr) 4.5rem 40px; }
   .doc-row [data-col="owner"] { display: none; }
+  .doc-row [data-col="updated"] [data-added-by] { display: inline-flex; }
   .drawer-scrim {
     display: block;
     position: fixed;

@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **A document filed in your folder lines up in the list again.** Its "Added by" mark took the place of its owner, update and reads, so its row had one cell where the list has three: the owner went missing, its update and reads were blank, and its ⋮ sat under Updated. The row now keeps all three, with "Added by" under the owner, and a card keeps its update line with the mark after it.
+
 ## 0.50.0 — 2026-12-04
 
 ### Added
