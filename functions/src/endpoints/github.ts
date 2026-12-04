@@ -177,12 +177,15 @@ async function ops(req: Request, res: Response): Promise<void> {
     res.status(401).json({ error: SIGN_IN });
     return;
   }
-  if (!(githubAllowed(caller.emailLower) && githubConfigured())) {
+  const raw = jsonBody(req);
+  const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  // The flag gates connecting, not disclosure: any reader of a marked document may open it and ask for a pass, whether or not they
+  // may connect. The nudge answers 404 itself for what it cannot do, and the throttle bounds its cost.
+  const allowed = body.op === "nudge" ? githubConfigured() : githubAllowed(caller.emailLower) && githubConfigured();
+  if (!allowed) {
     res.status(404).end();
     return;
   }
-  const raw = jsonBody(req);
-  const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const ctx = { db: db(), caller, actor: actorFrom(caller, req) };
   try {
     if (body.op === "start") {

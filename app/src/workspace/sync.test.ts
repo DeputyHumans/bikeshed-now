@@ -320,6 +320,18 @@ describe("the banner, for the people who can fix it", () => {
     expect(syncBanner(held(), null, true)?.link).toBeNull();
     expect(syncBanner(held({ reason: "credential", detail: [".env"] }), root(), true)?.link).toBeNull();
   });
+
+  it("every reason whose fix is on GitHub links there, to the file it names, else the document's, else the folder; Bikeshed's own holds link nowhere", () => {
+    const there = ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "page-gone-on-github", "removed-on-github", "moved-on-github", "changed-on-github", "taken-on-github"] as const;
+    for (const reason of there) {
+      expect(syncBanner(held({ reason, detail: ["docs/a/x.md"] }), root(), true)?.link, reason).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/a/x.md" });
+      expect(syncBanner(held({ reason, detail: undefined, path: "docs/plan.md" }), root(), true)?.link, reason).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
+      expect(syncBanner(held({ reason, detail: undefined, path: undefined }), root({ path: "docs" }), true)?.link, reason).toEqual({ repo: "acme/handbook", branch: "main", path: "docs" });
+    }
+    for (const reason of ["editing", "suggestion", "accepted", "expired", "no-access"] as const) {
+      expect(syncBanner(held({ reason, detail: ["docs/a/x.md"] }), root(), true)?.link, reason).toBeNull();
+    }
+  });
 });
 
 describe("the Trash", () => {

@@ -875,3 +875,19 @@ test("the nudge answers 404, bare, for anything but a readable document that car
   }
   assert.equal(w.snapshot(), before, "nothing was written");
 });
+
+test("the nudge is any reader's while the flag is on, whether or not they may connect, and nobody's while it is off", async () => {
+  process.env.BIKESHED_GITHUB_SYNC = "superadmins";
+  const w = world({ seed: nudgeSeed() });
+  const T = 700 * 60 * 1000;
+  // Ana is no superadmin, so she may not connect a folder, yet she may open a synced document and ask for a pass.
+  assert.equal((await w.op({ op: "start", folderId: "handbook" })).status, 404, "connecting is still the flag's");
+  assert.equal((await nudgeAt(T, () => w.op({ op: "nudge", docId: "pg-notes" }))).status, 204);
+  assert.equal(kicksOf(w).length, 1);
+
+  process.env.BIKESHED_GITHUB_SYNC = "off";
+  const before = w.snapshot();
+  const off = await nudgeAt(T + 120000, () => w.op({ op: "nudge", docId: "pg-notes" }));
+  assert.deepEqual([off.status, off.body], [404, undefined]);
+  assert.equal(w.snapshot(), before, "no kick");
+});

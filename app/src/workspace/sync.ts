@@ -362,8 +362,11 @@ export function syncBanner(
   if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
   const words = itemWords(sync.reason, sync.state, sync);
   const marker = rootMarker(root);
-  const there = sync.reason === "changed-on-github" || sync.reason === "taken-on-github";
-  const link = there && marker?.repo && marker.branch && sync.path ? { repo: marker.repo, branch: marker.branch, path: sync.path } : null;
+  // Every fix that is done on GitHub takes people there: to the file the hold names, else the document's, else the mapping's folder.
+  // A hold Bikeshed keeps for itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
+  const there = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
+  const file = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "") ?? sync.path ?? marker?.path ?? "";
+  const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: file } : null;
   return { ...words, link };
 }
 
