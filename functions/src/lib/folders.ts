@@ -48,8 +48,9 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
-import { grantingListings, inheritedMarker, markerOf, syncHome, syncHomeMoved, type Granting, type SyncMarker } from "./github/marker";
-import { kickMoved, kickRecord } from "./github/kicks";
+import { grantingListings, inheritedMarker, markerOf, syncHome, syncHomeMoved, viaOf, type Granting, type SyncMarker } from "./github/marker";
+import { kickRecord, Moved } from "./github/kicks";
+import { openedReach } from "./acl";
 import { githubSync } from "../config";
 
 type Db = admin.firestore.Firestore;
@@ -534,7 +535,7 @@ export async function persistFolderMembership(
   ref: admin.firestore.DocumentReference,
   change?: Change,
   opts: RecomputeOptions = {},
-): Promise<{ data: admin.firestore.DocumentData; before: Membership; membership: Membership; grants: RoleGrants } | null> {
+): Promise<{ data: admin.firestore.DocumentData; before: Membership; membership: Membership; grants: RoleGrants; reach?: ReachEntry[] } | null> {
   const receipt = change ? freshReceiptId() : null;
   let originalData: admin.firestore.DocumentData | undefined;
   type Result = { before: Membership; membership: Membership; grants: RoleGrants };
@@ -564,12 +565,13 @@ export async function persistFolderMembership(
     const membership = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(next));
     const ancestors = parentId ? [...parentAncestors, parentId] : [];
     // The sync marker is derived beside `reach`, from the same parent: a move carries it with no read of its own (SPEC §27).
-    tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach: computeReach(ref.id, next as FolderAclData, parentData ? reachOf(parentData) : []), ...inheritedMarker(ref.id, parentData, next), ...stampOf(opts) }, { merge: true });
+    const reach = computeReach(ref.id, next as FolderAclData, parentData ? reachOf(parentData) : []);
+    tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach, ...inheritedMarker(ref.id, parentData, next), ...stampOf(opts) }, { merge: true });
     if (receipt) {
       originalData = data; // request-local only: never persist a document snapshot in its receipt
       recordReceipt(tx, ref, snap, receipt, { before, membership, grants });
     }
-    return { data, before, membership, grants };
+    return { data, before, membership, grants, reach };
   });
   if (receipt) await clearReceipt(ref, receipt);
   return result;
@@ -600,11 +602,11 @@ export interface RecomputeOptions {
   touchUpdatedAt?: boolean;
   /**
    * Gathers the connections whose copy of a document this recompute moved,
-   * for a cascade to kick once each when it is done (`kickMoved`, ruling
-   * R58). Without it, a request's own change kicks them in its transaction
-   * (ruling R54), and a recompute nobody asked for kicks nothing.
+   * for a cascade to kick (`Moved`, rulings R58 and R62). Without it, a
+   * request's own change kicks them in its transaction (ruling R54), and a
+   * recompute nobody asked for kicks nothing.
    */
-  moved?: Set<string>;
+  moved?: Moved;
 }
 
 function stampOf(opts: RecomputeOptions): { updatedAt?: FieldValue } {
@@ -616,9 +618,9 @@ export async function recomputeSubtree(
   rootId: string,
   opts: RecomputeOptions = {},
 ): Promise<void> {
-  // Every connection a copy left or went to, kicked once each at the end, unless a caller gathering them kicks (ruling R58).
+  // Every connection a copy left or went to, kicked as it joins and again at the end, unless a caller gathering them kicks (rulings R58, R62).
   const owned = opts.moved === undefined;
-  const moved = opts.moved ?? new Set<string>();
+  const moved = opts.moved ?? new Moved(db, rootId);
   opts = { ...opts, moved };
   const queue: string[] = [rootId];
   const visited = new Set<string>();
@@ -641,11 +643,19 @@ export async function recomputeSubtree(
       if (home.has(id)) continue;
       await persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts);
     }
+    // A folder that turned public or stopped being public changes whether each document at home here may be in a public
+    // repository: one syncing through somebody else's listing asks its connection for a pass (ruling R61).
+    if (publicReach(result.data) !== publicReach({ reach: result.reach ?? result.data.reach })) {
+      await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
+    }
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }
-  if (owned) await kickMoved(db, moved, rootId);
+  if (owned) await moved.finish();
 }
+
+/** Anyone at all can read what a folder holds through its reach now: a public entry, its own or a folder's above it, that has not ended. */
+const publicReach = (data: { reach?: unknown } | null | undefined): boolean => openedReach(data as FolderAclData, null, Date.now()).some((e) => e.visibility === "public");
 
 /**
  * A change to one document and its effective sets before and after it, read
@@ -715,10 +725,10 @@ export async function persistDocMembership(
   opts: RecomputeOptions = {},
 ): Promise<Membership> {
   const receipt = change ? freshReceiptId() : null;
-  // The connections its copy left or went to, as the attempt that commits decided them, for a cascade gathering them.
-  let moving: string[] = [];
+  // The connections its copy left or went to, as any attempt found them, for a cascade gathering them: one run again after
+  // its commit's answer was lost finds nothing to move, and must not forget what the first found (ruling R62).
+  const moving = new Set<string>();
   const membership = await db.runTransaction(async (tx) => {
-    moving = [];
     const snap = await tx.get(docRef);
     if (receipt) {
       const committed = readReceipt<Membership>(snap, receipt);
@@ -738,7 +748,7 @@ export async function persistDocMembership(
     // commits, nothing says where it was, and no trigger could find that connection (ruling R54). One id per request, so a
     // transaction run again writes the same kick; none at all while sync is off, or for a document no tree holds (O3).
     // A cascade gathers them instead, and kicks each connection once when it is done (ruling R58).
-    if (opts.moved) moving = syncHomeMoved(before, marker);
+    if (opts.moved) for (const conn of syncHomeMoved(before, marker)) moving.add(conn);
     else if (receipt && githubSync() !== "off") {
       for (const conn of syncHomeMoved(before, marker)) {
         const kick = kickRecord(db, `sync-home:${docRef.id}:${receipt.id}`, { conn, source: "doc", ref: docRef.id, type: "sync.home", at: Timestamp.now() });
@@ -749,7 +759,7 @@ export async function persistDocMembership(
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
     return next;
   });
-  for (const conn of moving) opts.moved?.add(conn);
+  await opts.moved?.add(moving);
   if (receipt) await clearReceipt(docRef, receipt);
   const fresh = (await docRef.get()).data() as DocAclData;
   const docId = asDocId(docRef.id);

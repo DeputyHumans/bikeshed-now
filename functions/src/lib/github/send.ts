@@ -717,7 +717,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   for (const { doc: d, root } of withheld) {
     const fileName = d.data.fileName;
     const path = typeof fileName === "string" && fileName !== "" ? joinRepo(d.dir, fileName) : records.get(d.id)?.path ?? d.dir;
-    items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" } }, s.holds));
+    const movedTo = movedFiles(records.get(d.id));
+    items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo", ...(movedTo.length > 0 ? { movedTo } : {}) } }, s.holds));
   }
   // A document moved in from another mapping's tree gives up its files there, which are seen, and deleted, only where that
   // mapping's part of the branch is read too. No record outlives its mapping: a removal forgets them first.
@@ -753,6 +754,21 @@ function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise
     const home = (await s.p.db.collection("folders").doc(homeId).get()).data();
     return !!home && publicNow(home, now);
   };
+}
+
+/**
+ * The files a record names at the place GitHub moved its document to, by its
+ * `moved`: each of its files at the same place relative to its main path, so
+ * a one-file document's is `moved` itself and a directory's are beneath it.
+ * None for a record GitHub moved nothing of.
+ */
+function movedFiles(record: ItemRecord | undefined): string[] {
+  if (!record || record.moved === undefined) return [];
+  const paths = Object.keys(record.paths);
+  if (paths.length === 0) return [record.moved];
+  const main = record.path ?? mainPath(paths);
+  const out = paths.flatMap((p) => (p === main ? [record.moved!] : p.startsWith(`${main}/`) ? [`${record.moved}${p.slice(main.length)}`] : []));
+  return [...new Set(out)].sort(byString);
 }
 
 /** An item ingest couldn't bring home is held for it (lib/github/ingest.ts). */

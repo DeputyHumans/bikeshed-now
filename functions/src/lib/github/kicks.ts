@@ -46,17 +46,46 @@ export async function kick(db: Firestore, eventId: string, k: Kick): Promise<voi
 }
 
 /**
- * After a cascade moved documents' sync homes, a folder's move, Trash or
- * restore, or a walk marking or clearing a tree: one kick for each connection
- * a copy left or went to, never one for each document, and only once the
- * cascade is done, so the pass it starts finds every document where it went
- * (ruling R58). `folderId` is the folder the cascade started from. Nothing
- * while sync is off, as the triggers write nothing then, and nothing for a
- * cascade that moved no copy, which costs nothing more (O3).
+ * The connections a cascade moved copies away from or to: a folder's move,
+ * Trash, restore or deletion, or a walk marking or clearing a tree. Each is
+ * kicked as it first joins, outside any transaction, so a cascade that
+ * throws or runs out of time has asked for it already (ruling R62), and all
+ * of them again once the cascade is done, so a pass that ran meanwhile looks
+ * once more and finds every document where it went (ruling R58). One kick
+ * each time, never one for each document. `except` is a walk's own
+ * connection, whose pass is the one walking. Nothing while sync is off, as
+ * the triggers write nothing then, and nothing for a cascade that moves no
+ * copy, which costs nothing more (O3).
  */
-export async function kickMoved(db: Firestore, moved: Iterable<string>, folderId: string): Promise<void> {
-  const conns = [...new Set(moved)].sort();
-  if (conns.length === 0 || githubSync() === "off") return;
-  const event = `sync-home:${folderId}:${randomBytes(9).toString("hex")}`;
-  for (const conn of conns) await kick(db, event, { conn, source: "folder", ref: folderId, type: "sync.home", at: Timestamp.now() });
+export class Moved {
+  private readonly seen = new Set<string>();
+  private readonly event: string;
+
+  constructor(
+    private readonly db: Firestore,
+    /** The folder the cascade started from: the kicks' `ref`. */
+    private readonly folderId: string,
+    private readonly except: string | null = null,
+  ) {
+    this.event = `sync-home:${folderId}:${randomBytes(9).toString("hex")}`;
+  }
+
+  /** Take in connections a committed write moved a copy between, kicking each the first time it is seen. */
+  async add(conns: Iterable<string>): Promise<void> {
+    for (const conn of conns) {
+      if (conn === this.except || this.seen.has(conn)) continue;
+      this.seen.add(conn);
+      await this.ask(conn, "first");
+    }
+  }
+
+  /** The cascade is done: every connection seen is asked again. */
+  async finish(): Promise<void> {
+    for (const conn of [...this.seen].sort()) await this.ask(conn, "end");
+  }
+
+  private async ask(conn: string, when: "first" | "end"): Promise<void> {
+    if (githubSync() === "off") return;
+    await kick(this.db, `${this.event}:${when}`, { conn, source: "folder", ref: this.folderId, type: "sync.home", at: Timestamp.now() });
+  }
 }

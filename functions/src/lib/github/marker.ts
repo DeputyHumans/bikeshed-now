@@ -25,11 +25,12 @@
  */
 
 import type { DocumentData, DocumentReference, Firestore, Query, Transaction } from "firebase-admin/firestore";
-import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { folderIdOf, grantLists, grantsOf } from "../access";
 import { isTrashed } from "../acl";
 import { storedPlacements } from "../audience";
-import { kickMoved } from "./kicks";
+import { githubSync } from "../../config";
+import { kickRecord, Moved } from "./kicks";
 
 export type SyncMarker = { root: string; conn: string; isRoot?: true };
 
@@ -164,6 +165,21 @@ export function syncHomeMoved(existing: unknown, patch: Record<string, unknown>)
 }
 
 /**
+ * The kick a write that may change whether a document can be in a public
+ * repository adds to its own transaction: its visibility, its expiry, or its
+ * date applied (ruling R61). Only for a document that syncs through somebody
+ * else's listing, whose copy the send may have to take back (ruling R47); a
+ * document at home in a synced tree goes with its folder, whose own check
+ * covers it, and any other has no copy anywhere, so writes nothing (O3).
+ * `event` names the change, so a transaction run again writes the same kick.
+ */
+export function publicKick(db: Firestore, docId: string, data: unknown, event: string): { ref: DocumentReference; data: DocumentData } | null {
+  const marker = markerOf(data);
+  if (!marker || viaOf(data) === null || githubSync() === "off") return null;
+  return kickRecord(db, `sync-public:${docId}:${event}`, { conn: marker.conn, source: "doc", ref: docId, type: "sync.public", at: Timestamp.now() });
+}
+
+/**
  * The folders a document is listed in by other people whose listing gives
  * access there, a `folder:` grant naming it, with when each was listed (ms):
  * what `syncHome` chooses among, once each folder's record is read.
@@ -279,13 +295,14 @@ interface Clearing {
  * a marker naming that tree's root and connection is touched, and no folder
  * of that tree counts, whatever it is marked with as the walk passes: what is
  * left is a listing's in a tree still synced, or nothing. Writes only what
- * changes, and never `updatedAt`, and adds to `moved` each connection its
- * copy left or went to. Null when the document is gone.
+ * changes, and never `updatedAt`, and hands `moved` each connection its copy
+ * left or went to, as any attempt found them: one run again after its
+ * commit's answer was lost finds nothing to move (ruling R62). Null when the
+ * document is gone.
  */
-async function settleDocument(db: Firestore, ref: DocumentReference, clearing: Clearing | null, moved: Set<string>): Promise<boolean | null> {
-  let moving: string[] = [];
+async function settleDocument(db: Firestore, ref: DocumentReference, clearing: Clearing | null, moved: Moved): Promise<boolean | null> {
+  const moving = new Set<string>();
   const wrote = await db.runTransaction(async (tx) => {
-    moving = [];
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const data = snap.data() ?? {};
@@ -299,10 +316,10 @@ async function settleDocument(db: Firestore, ref: DocumentReference, clearing: C
     const patch = syncHome(ref.id, homeData, granting, data);
     if (!changes(data, patch)) return false;
     tx.set(ref, patch, { merge: true });
-    moving = syncHomeMoved(data, patch);
+    for (const conn of syncHomeMoved(data, patch)) moving.add(conn);
     return true;
   });
-  for (const conn of moving) moved.add(conn);
+  await moved.add(moving);
   return wrote;
 }
 
@@ -361,12 +378,11 @@ async function settle(
  * a folder that is another mapping's root is neither settled nor walked into.
  */
 async function walkTree(db: Firestore, rootId: string, conn: string, root: Patch, item: Patch | undefined, clearing: Clearing | null, opts: WalkOptions = {}): Promise<WalkResult> {
-  // This chunk's walk asks every other connection a copy left or went to for a pass, once each, as it hands over or ends;
-  // its own connection's pass is the one walking (ruling R58).
-  const moved = new Set<string>();
+  // This chunk's walk asks every other connection a copy left or went to for a pass, as each joins and once more as it hands
+  // over or ends; its own connection's pass is the one walking (rulings R58, R62).
+  const moved = new Moved(db, rootId, conn);
   const result = await walkChunk(db, rootId, root, item, clearing, opts, moved);
-  moved.delete(conn);
-  await kickMoved(db, moved, rootId);
+  await moved.finish();
   return result;
 }
 
@@ -377,7 +393,7 @@ async function walkChunk(
   item: Patch | undefined,
   clearing: Clearing | null,
   opts: WalkOptions,
-  moved: Set<string>,
+  moved: Moved,
 ): Promise<WalkResult> {
   const now = opts.now ?? Date.now;
   const count = { folders: 0, documents: 0 };

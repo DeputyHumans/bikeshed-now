@@ -8,7 +8,7 @@ import { TRASH_RETENTION_MS } from "../config";
 import { batchOf, canManageSharing, canManageFolder, isTrashed, trashedAtMs, type DocAclData, type FolderAclData } from "./acl";
 import { eventActor, type EventInput } from "./events";
 import { findGrantsForFolder, kindOf, persistDocMembership, persistFolderMembership, SPACE_NAME, type Change } from "./folders";
-import { kickMoved } from "./github/kicks";
+import { Moved } from "./github/kicks";
 import { load, ManagementError, type ManagementContext } from "./management";
 import { isSuperadmin, platformFolders, platformTrash } from "./platform";
 import { ownTrash } from "./purge";
@@ -163,8 +163,8 @@ async function walk(
   const queue = [rootId];
   const seen = new Set<string>();
   // Every connection a document's copy left or went to, as a folder in the Trash stops giving access and one restored gives it
-  // again: kicked once each when the walk is done, not once for each document (ruling R58).
-  const moved = new Set<string>();
+  // again: kicked as it joins and once more when the walk is done, never once for each document (rulings R58, R62).
+  const moved = new Moved(db, rootId);
   while (queue.length > 0) {
     const id = queue.shift() as string;
     if (seen.has(id)) continue;
@@ -190,7 +190,7 @@ async function walk(
     }
     for (const child of children.docs) if (enter({ id: child.id, data: child.data() })) queue.push(child.id);
   }
-  await kickMoved(db, moved, rootId);
+  await moved.finish();
   return { folders: changed.folders.size, documents: changed.documents.size };
 }
 

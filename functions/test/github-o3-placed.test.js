@@ -11,11 +11,15 @@ const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
 const { organize } = require("../lib/index.js");
 
-// What each request path made at 4a63d8f2 (0.50.1), where placements came and no sync code read them. These are measurements,
+// What each request path made at 4a63d8f2 (0.50.1), where placements came and no sync code read them, the visibility and
+// expiry paths included. These are measurements,
 // not derivations: a change here is a change in what a deployment pays for a listing outside every tree, and has to be argued for.
 const EXPECTED = {
   "file someone else's document in a folder of one's own, giving its people access": { reads: 12, writes: 6, transactions: 2, batches: 0 },
   "take it out of that folder again": { reads: 10, writes: 6, transactions: 2, batches: 0 },
+  "its owner makes a listed document public": { reads: 6, writes: 3, transactions: 2, batches: 0 },
+  "its owner makes the folder it is at home in public": { reads: 18, writes: 5, transactions: 4, batches: 0 },
+  "a listed document's date passes": { reads: 8, writes: 5, transactions: 4, batches: 0 },
 };
 
 const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations };
@@ -30,6 +34,7 @@ afterEach(() => {
 });
 
 const OWNER = "owner@example.com";
+const OWNER_SESSION = { uid: "u-owner", email: OWNER, email_verified: true };
 const DANA = { uid: "u-dana", email: "dana@example.com", email_verified: true };
 const owned = (email, grants = emptyGrants(), extra = {}) => ({
   ownerUid: `u-${email.split("@")[0]}`, ownerEmail: email, ...grants, ...computeMembership(email, grants, null, new Map()), ...extra,
@@ -54,10 +59,10 @@ const post = (body) => invoke(organize, { headers: { cookie: "__session=s" }, bo
 /** Run `body` against a counted database, with the world as `before` left it, and compare with what was measured. */
 async function scenario(label, before, body) {
   const { db, store } = fakeFirestore(seed());
-  await withFakeAdmin({ db, sessions: { s: DANA } }, before);
+  await withFakeAdmin({ db, sessions: { s: DANA, o: OWNER_SESSION } }, () => before(db));
   const ops = countOps(db);
   const was = new Map([...store].map(([p, d]) => [p, JSON.stringify(d)]));
-  await withFakeAdmin({ db: ops.db, sessions: { s: DANA } }, body);
+  await withFakeAdmin({ db: ops.db, sessions: { s: DANA, o: OWNER_SESSION } }, () => body(ops.db));
   if (process.env.O3_PRINT) console.log(label, JSON.stringify(ops.counts()), "\n  " + ops.log().join("\n  "));
   assert.ok(!ops.writtenKeys().includes("sync"), `${label}: a written payload carries a sync key`);
   const collections = ops.writtenPaths().flatMap((p) => p.split("/").filter((_, i) => i % 2 === 0));
@@ -108,6 +113,36 @@ test("a placement into an unsynced folder writes no kick (O3)", async () => {
     });
     assert.deepEqual(store.get("docs/d").sync, { root: "a", conn: "c".repeat(64) });
     assert.deepEqual([...store.keys()].filter((p) => p.startsWith("githubKicks/")), []);
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});
+
+test("a listed document outside every synced tree that turns public or private, by its own setting, its home folder's or its date, writes no kick and costs what it did (O3)", async () => {
+  const { setVisibility } = require("../lib/index.js");
+  const { expireDocument } = require("../lib/lib/expire.js");
+  const asOwner = (handler, body) => invoke(handler, { headers: { cookie: "__session=o" }, body });
+  const listed = () => post({ kind: "doc", id: "d", op: "move", targetFolderId: "dana-f", role: "editor" });
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    for (const [label, before, body] of [
+      ["its owner makes a listed document public", listed, async () => {
+        assert.equal((await asOwner(setVisibility, { docId: "d", visibility: "public" })).status, 200);
+      }],
+      ["its owner makes the folder it is at home in public", listed, async () => {
+        assert.equal((await asOwner(setVisibility, { folderId: "a", visibility: "public" })).status, 200);
+      }],
+      ["a listed document's date passes", async (db) => {
+        await listed();
+        await db.collection("docs").doc("d").set({ visibility: "public", expiresAt: 1000 }, { merge: true });
+      }, async (db) => {
+        assert.equal(await expireDocument(db, "d", 2000), "expired");
+      }],
+    ]) {
+      const store = await scenario(label, before, body);
+      assert.deepEqual([...store.keys()].filter((p) => p.startsWith("githubKicks/")), [], label);
+    }
   } finally {
     if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
   }

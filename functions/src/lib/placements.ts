@@ -30,7 +30,7 @@ import {
 import { ManagementError, moveDocument, said, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
-import { kickMoved } from "./github/kicks";
+import { Moved } from "./github/kicks";
 import { linkProofFor } from "./linkgrant";
 
 type DocRef = admin.firestore.DocumentReference;
@@ -319,8 +319,9 @@ export async function forgetFolder(db: admin.firestore.Firestore, folderId: stri
   ]);
   const ids = [...new Set([...listing.docs.map((d) => d.id), ...granting])];
   let pruned = 0;
-  // A listing that was a document's sync home goes with the folder: each connection a copy left or went to is kicked once.
-  const moved = new Set<string>();
+  // A listing that was a document's sync home goes with the folder: each connection a copy left or went to is kicked as it
+  // joins and once more at the end (rulings R58, R62).
+  const moved = new Moved(db, folderId);
   for (const id of ids) {
     const ref = docRefOf(db, asDocId(id));
     const snap = await ref.get();
@@ -331,6 +332,6 @@ export async function forgetFolder(db: admin.firestore.Firestore, folderId: stri
     }), undefined, { moved });
     pruned += 1;
   }
-  await kickMoved(db, moved, folderId);
+  await moved.finish();
   return pruned;
 }

@@ -2941,7 +2941,7 @@ function notesBranch(w) {
   return { C2, notes, pass2 };
 }
 
-test("a folder moved into another synced tree kicks the connection a listing synced through and the one its home is in now, once each, and one copy is left", async () => {
+test("a folder moved into another synced tree kicks the connection a listing synced through and the one its home is in now, never once for each document, and one copy is left", async () => {
   const w = world();
   const { C2, notes, pass2 } = notesBranch(w);
   // Ben keeps Travel and two more in Trips, outside every tree; Dana lists all three in Guides for its people.
@@ -2956,7 +2956,8 @@ test("a folder moved into another synced tree kicks the connection a listing syn
   const seen = kickPaths(w);
   await w.run(() => organizeFolder(ctxOf(w, "ben"), "trips", "move", { parent: "ben-notes" }));
   assert.deepEqual(w.doc("travel").sync, { root: "ben-notes", conn: C2 }, "home wins, in Ben's tree");
-  assert.deepEqual(kicksSince(w, seen).sort(), [[C, "folder", "trips", "sync.home"], [C2, "folder", "trips", "sync.home"]].sort(), "one for each connection, not one for each document");
+  const twice = (rows) => [...rows, ...rows].sort();
+  assert.deepEqual(kicksSince(w, seen).sort(), twice([[C, "folder", "trips", "sync.home"], [C2, "folder", "trips", "sync.home"]]), "each connection as it joins and once more at the end, never once for each document");
   w.clock += MIN;
   await w.pass();
   await pass2();
@@ -2966,10 +2967,89 @@ test("a folder moved into another synced tree kicks the connection a listing syn
   const again = kickPaths(w);
   await w.run(() => organizeFolder(ctxOf(w, "ben"), "trips", "move", { parent: null }));
   assert.deepEqual(w.doc("travel").sync, { root: "hb", conn: C, via: "guides" });
-  assert.deepEqual(kicksSince(w, again).sort(), [[C, "folder", "trips", "sync.home"], [C2, "folder", "trips", "sync.home"]].sort());
+  assert.deepEqual(kicksSince(w, again).sort(), twice([[C, "folder", "trips", "sync.home"], [C2, "folder", "trips", "sync.home"]]));
   w.clock += MIN;
   await pass2();
   await w.pass();
   assert.deepEqual(Object.keys(notes()).filter((p) => p.startsWith("ben/")), []);
   assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/Guides/hotels.md", "docs/Guides/trains.md", "docs/Guides/travel.md"]);
+});
+
+// --- Fix round 2: rulings R60–R62 ----------------------------------------------------------------------------------
+
+test("a placed document GitHub moved, held moved-on-github, that stops being public leaves the public repository at the place GitHub moved it to", async () => {
+  const w = world();
+  await bens(w, "travel", { extra: { visibility: "public" } });
+  publicRepo(w);
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  // Someone renames it on GitHub: it is Ben's, so the move waits for him, and its record keeps GitHub's place.
+  w.push({ "docs/Guides/travel.md": null, "docs/Guides/trip.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/Guides/trip.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "moved-on-github"]);
+  assert.equal(w.item("travel").moved, "docs/Guides/trip.md");
+  // Ben makes it private: its file goes from where GitHub has it, which its record names (ruling R60).
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")), [], "neither place holds it");
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/trip.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
+  assert.equal(w.item("travel"), undefined);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+});
+
+/** Ben's public document Travel, in Dana's Guides inside public Handbook, on GitHub, and the kicks so far. */
+async function publicTravel(w, extra = {}, { homePublic = false } = {}) {
+  await bens(w, "travel", { extra: { visibility: homePublic ? "private" : "public", ...extra } });
+  publicRepo(w, { alsoHome: homePublic });
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  return kickPaths(w);
+}
+
+/** Run every kick since `seen` through a pass, and say whether Travel is still on GitHub. */
+async function afterKicks(w, seen) {
+  w.handled = new Set(seen);
+  w.clock += MIN;
+  await w.drain();
+  return w.files()["docs/Guides/travel.md"];
+}
+
+test("Sam making Travel private while it sits in a public repository kicks the connection it syncs with, and the next pass removes it", async () => {
+  const w = world();
+  const seen = await publicTravel(w);
+  const { setVisibility } = require("../lib/lib/management.js");
+  await w.run(() => setVisibility(ctxOf(w, "ben"), "travel", { visibility: "private" }));
+  assert.deepEqual(kicksSince(w, seen), [[C, "doc", "travel", "sync.public"]], "one kick, in the write that made it private");
+  assert.equal(await afterKicks(w, seen), undefined);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+  // A document at home in Handbook asks nothing of the kind: its folder's own check covers it.
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.doc("plan").visibility = "public";
+  const before = kickPaths(w);
+  await w.run(() => setVisibility(ctxOf(w, "ana"), "plan", { visibility: "private" }));
+  assert.deepEqual(kicksSince(w, before), []);
+});
+
+test("Travel's expiry applied while it sits in a public repository kicks the connection it syncs with, and the next pass removes it", async () => {
+  const w = world();
+  const seen = await publicTravel(w, { expiresAt: Timestamp.fromMillis(T0 + 30_000) });
+  const { expireDocument } = require("../lib/lib/expire.js");
+  w.clock += MIN;
+  assert.equal(await w.run(() => expireDocument(w.db, "travel", w.clock)), "expired");
+  assert.deepEqual(kicksSince(w, seen), [[C, "doc", "travel", "sync.public"]]);
+  assert.equal(await afterKicks(w, seen), undefined);
+});
+
+test("Travel's home folder going private while Travel sits in a public repository kicks the connection it syncs with, and the next pass removes it", async () => {
+  const w = world();
+  const seen = await publicTravel(w, {}, { homePublic: true });
+  const { setFolderVisibility } = require("../lib/lib/management.js");
+  await w.run(() => setFolderVisibility(ctxOf(w, "ben"), "bens", { visibility: "private" }));
+  const fresh = kicksSince(w, seen);
+  assert.ok(fresh.length > 0 && fresh.every(([conn, , ref, type]) => conn === C && ref === "bens" && type === "sync.home"), JSON.stringify(fresh));
+  assert.equal(await afterKicks(w, seen), undefined);
 });

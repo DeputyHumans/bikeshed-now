@@ -20,6 +20,7 @@ import { docUrl, resolveDoc, type DocId } from "./address";
 import { publicOrigin } from "../config";
 import { isMappingRoot, markerOf, viaOf } from "./github/marker";
 import { directoryForm, folderNameProblems, nameKey, portabilityProblem, renameFirst, shownName, whyNotPortable, type NamedFolder, type NameProblem } from "./github/names";
+import { publicKick } from "./github/marker";
 
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
 export type ResourceKind = "document" | "folder";
@@ -273,6 +274,8 @@ export async function setVisibility(ctx: ManagementContext, asked: string, patch
   if (Object.hasOwn(patch, "expiresAt") && patch.expiresAt !== null && typeof patch.expiresAt !== "number") bad("expiresAt must be epoch milliseconds or null");
   const expiry = Object.hasOwn(patch, "expiresAt") ? parseExpiry(patch.expiresAt) : undefined;
   if (expiry && "error" in expiry) bad(expiry.error);
+  // One change: a transaction run again writes the same kick, if it writes one.
+  const request = randomBytes(9).toString("hex");
   await ctx.db.runTransaction(async tx => {
     const data = (await tx.get(ref)).data()!;
     if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) throw new ManagementError(403, "only the owner can manage this document");
@@ -295,6 +298,11 @@ export async function setVisibility(ctx: ManagementContext, asked: string, patch
       type: "doc.expiry", audience: "readers", actor,
       data: { from: expiryMs(data as DocAclData), to: expiry.value },
     });
+    // Whether it may be in a public repository may have changed, and no trigger reads these events: a document syncing
+    // through somebody else's listing asks its connection for a pass here (SPEC §27, ruling R61).
+    const level = visibilityOf(data as DocAclData) !== visibility || (expiry !== undefined && "value" in expiry && expiryMs(data as DocAclData) !== expiry.value);
+    const kick = level ? publicKick(ctx.db, id, data, request) : null;
+    if (kick) tx.set(kick.ref, kick.data);
   });
   await syncPublicProjection(ctx.db, id);
   const data = (await ref.get()).data()!;

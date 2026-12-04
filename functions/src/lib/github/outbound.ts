@@ -90,8 +90,11 @@ export interface PlanItem {
   partial?: { reason: "too-large" | "name"; files: string[] };
   /** Why ingest couldn't bring GitHub's change home: it is held with this reason, writes nothing, and keeps its record. */
   hold?: { reason: InboundHold; detail?: string[] };
-  /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
-  withheld?: { reason: Withheld };
+  /**
+   * It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason.
+   * `movedTo` are the files its record names at the place GitHub moved it to, which go too (ruling R60).
+   */
+  withheld?: { reason: Withheld; movedTo?: string[] };
 }
 
 /** What was last agreed for an item: its files on GitHub, by repository path, and the version they are. */
@@ -402,6 +405,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
 
   const entry = (docId: string, item: PlanItem | undefined, wanted: Paths, left: Set<string>): Entry => {
     const recorded = mapOf(records.get(docId)?.paths);
+    // A withheld item's files where GitHub moved them are its record's too, by its `moved`: they go with the rest.
+    for (const p of item?.withheld?.movedTo ?? []) if (!recorded.has(p) && github.has(p)) recorded.set(p, github.get(p)!);
     // A left-out file stays only where nothing the item now sends needs its name or its place.
     const sends = new ClashIndex<{ key: string }>();
     if (left.size > 0) for (const p of wanted.keys()) sends.add({ key: keyOf(p) });

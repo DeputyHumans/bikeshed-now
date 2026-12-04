@@ -770,7 +770,7 @@ test("an owner moving the home into another synced tree kicks both connections",
   }
 });
 
-test("a folder's Trash and restore, and disconnecting or connecting a tree, ask every connection a listed copy moved between for a pass, once each", async () => {
+test("a folder's Trash and restore, and disconnecting or connecting a tree, ask every connection a listed copy moved between for a pass, as it joins and at the end, never once for each document", async () => {
   const flag = process.env.BIKESHED_GITHUB_SYNC;
   process.env.BIKESHED_GITHUB_SYNC = "everyone";
   try {
@@ -780,30 +780,83 @@ test("a folder's Trash and restore, and disconnecting or connecting a tree, ask 
     const w = world({ "docs/x": listed("x"), "docs/y": listed("y") });
     const kicks = () => new Map([...w.store].filter(([p]) => p.startsWith("githubKicks/")));
     const since = (seen) => [...kicks()].filter(([p]) => !seen.has(p)).map(([, k]) => [k.conn, k.source, k.ref, k.type]).sort();
+    // Each connection is asked as it joins and once more when the cascade is done (rulings R58, R62).
+    const twice = (rows) => [...rows, ...rows].sort();
     let seen = kicks();
     assert.equal((await w.web({ kind: "folder", id: "C", op: "trash" })).status, 200);
     assert.deepEqual(w.mark("docs/x"), { ...IN_S, via: "S" }, "Contracts in the Trash gives nothing: Handbook's listing takes over");
-    assert.deepEqual(since(seen), [[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]].sort(), "both connections, once each for two documents");
+    assert.deepEqual(since(seen), twice([[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]]), "both connections, never once for each of two documents");
     seen = kicks();
     assert.equal((await w.web({ kind: "folder", id: "C", op: "restore" })).status, 200);
     assert.deepEqual(w.mark("docs/x"), { ...IN_R, via: "C" });
-    assert.deepEqual(since(seen), [[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]].sort());
+    assert.deepEqual(since(seen), twice([[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]]));
     // Disconnecting Policies sends them to Handbook, and connecting it again brings them back: c2 is asked each time, and c1, walking, is not.
     seen = kicks();
     await clearTreeMarkers(w.db, "R", C1);
     assert.deepEqual(w.mark("docs/y"), { ...IN_S, via: "S" });
-    assert.deepEqual(since(seen), [[C2, "folder", "R", "sync.home"]]);
+    assert.deepEqual(since(seen), twice([[C2, "folder", "R", "sync.home"]]));
     seen = kicks();
     await setTreeMarkers(w.db, "R", C1);
     assert.deepEqual(w.mark("docs/y"), { ...IN_R, via: "C" });
-    assert.deepEqual(since(seen), [[C2, "folder", "R", "sync.home"]]);
+    assert.deepEqual(since(seen), twice([[C2, "folder", "R", "sync.home"]]));
     // Contracts deleted forever takes its listings with it: both connections, once each.
     seen = kicks();
     w.store.delete("folders/C");
     const { forgetFolder } = require("../lib/lib/placements.js");
     await withFakeAdmin({ db: w.db }, () => forgetFolder(w.db, "C"));
     assert.deepEqual(w.mark("docs/x"), { ...IN_S, via: "S" });
-    assert.deepEqual(since(seen), [[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]].sort());
+    assert.deepEqual(since(seen), twice([[C1, "folder", "C", "sync.home"], [C2, "folder", "C", "sync.home"]]));
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});
+
+test("a cascade that throws part way has already asked the connections it moved copies between (ruling R62)", async () => {
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    // Plain holds p (its own, outside every tree) and a, Dana's listing in Contracts (c1) its sync home; then a record that is gone,
+    // which stops the cascade with an error once a has moved.
+    const w = world({
+      "docs/a": doc("a", "P", { placements: [listing("C", 1)], placedIn: ["C"], viewers: ["folder:C"], sync: { ...IN_R, via: "C" } }),
+      "docs/zz": doc("zz", "P", { purgedAt: STAMP }),
+    });
+    const ended = await w.web({ kind: "folder", id: "P", op: "move", targetFolderId: "S" }).then((r) => r.status, (e) => e.message);
+    assert.notEqual(ended, 200, "the move stopped part way");
+    assert.deepEqual(w.mark("docs/a"), IN_S, "a moved to its home's tree before it stopped");
+    const kicks = [...w.store].filter(([p]) => p.startsWith("githubKicks/")).map(([, k]) => [k.conn, k.source, k.ref]).sort();
+    assert.deepEqual(kicks, [[C1, "folder", "P"], [C2, "folder", "P"]].sort(), "each connection was asked as it joined");
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});
+
+test("a transaction run again after its commit's answer was lost keeps the connections it moved, in a cascade and in a walk (ruling R62)", async () => {
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    const { recomputeSubtree } = require("../lib/lib/folders.js");
+    const { setTreeMarkers } = markerLib();
+    /** Every transaction commits, its answer is lost, and it runs again on what it committed, as a retry after a lost acknowledgement does. */
+    const lossy = (db) => new Proxy(db, {
+      get(t, key) {
+        if (key === "runTransaction") return async (fn, o) => { await t.runTransaction(fn, o); return t.runTransaction(fn, o); };
+        const v = Reflect.get(t, key);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+    const kicks = (store) => [...store].filter(([p]) => p.startsWith("githubKicks/")).map(([, k]) => k.conn);
+    // A cascade: Plain moves into Handbook (c2), taking a, whose sync home was Dana's listing in Contracts (c1).
+    const w = world({ "docs/a": doc("a", "P", { placements: [listing("C", 1)], placedIn: ["C"], viewers: ["folder:C"], sync: { ...IN_R, via: "C" } }) });
+    w.store.get("folders/P").parentId = "S";
+    await withFakeAdmin({ db: w.db }, () => recomputeSubtree(lossy(w.db), "P"));
+    assert.deepEqual(w.mark("docs/a"), IN_S);
+    assert.deepEqual([...new Set(kicks(w.store))].sort(), [C1, C2].sort(), "both connections, though the run again saw nothing move");
+    // A walk: connecting Plain makes P1's older listing x's sync home, taking its copy from Handbook (c2).
+    const v = world({ "docs/x": doc("x", "Q", { placements: [listing("P1", 1), listing("S", 2)], placedIn: ["P1", "S"], viewers: ["folder:P1", "folder:S"], sync: { ...IN_S, via: "S" } }) });
+    await setTreeMarkers(lossy(v.db), "P", C9);
+    assert.deepEqual(v.mark("docs/x"), { root: "P", conn: C9, via: "P1" });
+    assert.deepEqual([...new Set(kicks(v.store))], [C2], "the connection it left, though the run again saw nothing move");
   } finally {
     if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
   }
