@@ -1,7 +1,7 @@
 --- a/app/src/viewer/useSyncNotice.ts
 +++ b/app/src/viewer/useSyncNotice.ts
-@@ -20,7 +20,7 @@
- ): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null } | null } {
+@@ -29,7 +29,7 @@ export function useSyncNotice(
+   }, [docId, synced]);
    const root = rootOf(meta?.sync, folders);
    const chip = meta ? docChip(meta, root, { quiet: false, viewer: true }) : null;
 -  const canFix = Boolean(meta) && (meta?.ownerEmail === emailLower || isDocEditorOf(meta, emailLower));
