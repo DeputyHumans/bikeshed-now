@@ -46,18 +46,65 @@ function world(extra = {}) {
 
 test("management owner gates deny editors, viewers and strangers without changes", async () => {
   const w = world();
+  // What stays its owner's: a folder's access, a document's level, deleting.
   const cases = [
-    ["get_document_access", { id: "doc" }], ["set_document_access", { id: "doc", remove: [viewer] }],
     ["get_folder_access", { id: "child" }], ["set_folder_access", { id: "child", remove: [viewer] }],
     ["set_document_visibility", { id: "doc", visibility: "public" }], ["delete_folder", { id: "child" }],
+    ["set_document_access", { id: "doc", reshare: false }],
   ];
   const results = [];
   for (const email of [editor, viewer, "stranger@example.com"]) for (const [tool, args] of cases) {
     try { await w.run(tool, args, email); results.push("allowed"); } catch (e) { results.push(e.status); }
   }
-  assert.deepEqual({ results, mail: invitations.length, folder: w.store.has("folders/child"), visibility: w.store.get("docs/doc").visibility }, {
-    results: [...Array(12).fill(403), ...Array(6).fill(404)], mail: 0, folder: true, visibility: "private",
+  assert.deepEqual({ results, mail: invitations.length, folder: w.store.has("folders/child"), visibility: w.store.get("docs/doc").visibility, reshare: w.store.get("docs/doc").reshare }, {
+    results: [...Array(10).fill(403), ...Array(5).fill(404)], mail: 0, folder: true, visibility: "private", reshare: undefined,
   });
+});
+
+test("a document's members read who has access, and only its sharers change it, up to their own role", async () => {
+  const w = world();
+  const read = async (email) => (await w.run("get_document_access", { id: "doc" }, email));
+  const attempt = async (args, email) => {
+    try { await w.run("set_document_access", { id: "doc", ...args }, email); return "allowed"; } catch (e) { return `${e.status}${e.speaks ? " said" : ""}`; }
+  };
+  // A viewer reads the owner and the people, and is told they change nothing.
+  const asViewer = await read(viewer);
+  assert.equal(asViewer.owner, owner);
+  assert.deepEqual(asViewer.direct.editors, [editor]);
+  assert.deepEqual(asViewer.may, { role: "viewer", share: false, upTo: null, general: false });
+  assert.equal(await attempt({ add: [{ principal: "ann@example.com", role: "viewer" }] }, viewer), "403 said");
+  // An editor shares up to editing, and never touches what is above it.
+  assert.deepEqual((await read(editor)).may, { role: "editor", share: true, upTo: "editor", general: false });
+  assert.equal(await attempt({ add: [{ principal: "ann@example.com", role: "approver" }] }, editor), "403 said");
+  assert.equal(await attempt({ add: [{ principal: "ann@example.com", role: "editor" }] }, editor), "allowed");
+  assert.deepEqual(invitations.at(-1)[0], editor, "the invitation comes from the person who shared it");
+  await w.run("set_document_access", { id: "doc", add: [{ principal: "apr@example.com", role: "approver" }] });
+  assert.equal(await attempt({ remove: ["apr@example.com"] }, editor), "403 said");
+  assert.equal(await attempt({ add: [{ principal: "apr@example.com", role: "viewer" }] }, editor), "403 said");
+  // Anyone's access but the owner's, including another editor's.
+  assert.equal(await attempt({ remove: ["ann@example.com", viewer] }, editor), "allowed");
+  assert.deepEqual(w.store.get("docs/doc").viewers, []);
+  // A folder is given access by filing the document in it, never here.
+  assert.equal(await attempt({ add: [{ principal: "folder:child", role: "viewer" }] }, editor), "403 said");
+  assert.equal(await attempt({ add: [{ principal: "folder:child", role: "viewer" }] }), "403 said");
+  // Its owner keeps sharing to themselves: the editor is told so, and can still read.
+  assert.equal(await attempt({ reshare: false }), "allowed");
+  assert.equal(w.store.get("docs/doc").reshare, false);
+  assert.equal(await attempt({ add: [{ principal: "bo@example.com", role: "viewer" }] }, editor), "403 said");
+  assert.deepEqual((await read(editor)).may, { role: "editor", share: false, upTo: null, general: false });
+  const acl = [...w.store.entries()].filter(([k]) => k.startsWith("docs/doc/acl/")).map(([, v]) => v);
+  assert.ok(acl.some((e) => e.reshare && e.reshare.from === true && e.reshare.to === false), "the switch is on the record");
+  // A stranger learns nothing.
+  assert.equal(await attempt({ add: [{ principal: "bo@example.com", role: "viewer" }] }, "stranger@example.com"), "404");
+});
+
+test("a sharer who removes themselves is answered from what was written, not refused after it", async () => {
+  // Filed nowhere, so nothing else keeps them in.
+  const w = world({ "docs/solo": owned({ title: "Solo", currentVersion: "v1", visibility: "private" }) });
+  const out = await w.run("set_document_access", { id: "solo", remove: [editor] }, editor);
+  assert.deepEqual(out.direct.editors, []);
+  assert.deepEqual(out.may, { role: null, share: false, upTo: null, general: false });
+  assert.equal(w.store.get("docs/solo").members.includes(editor), false);
 });
 
 test("direct roles replace, inherited access remains, owners survive and invitations are idempotent", async () => {
@@ -222,4 +269,46 @@ test("HTTP management refusals use identical empty 404s for unreadable and absen
     }
   }
   assert.deepEqual(results, Array.from({ length: 12 }, () => ({ status: 404, body: undefined })));
+});
+
+// A document filed in Bob's folder by Bob, granting that folder's people
+// reading (ADR 0055), and another only listed there, granting nothing.
+function filedWorld() {
+  const bob = "bob@example.com";
+  const bobsGrants = { ...emptyGrants(), viewers: ["carl@example.com"] };
+  const bobs = { ownerUid: `u-${bob}`, ownerEmail: bob, name: "Bob's", parentId: null, ...bobsGrants, ...computeMembership(bob, bobsGrants, null, new Map()) };
+  const placedGrants = { ...emptyGrants(), viewers: ["folder:Bobs"] };
+  const placed = {
+    ownerUid: "u-owner", ownerEmail: owner, title: "Placed", currentVersion: "v1", visibility: "private", folderId: null,
+    placements: [{ folderId: "Bobs", byUid: `u-${bob}` }], placedIn: ["Bobs"],
+    ...placedGrants, ...computeMembership(owner, placedGrants, null, new Map(), false, new Map([["Bobs", bobs]])),
+  };
+  const listed = { ...owned({ title: "Listed", currentVersion: "v1", visibility: "private", folderId: null }), placements: [{ folderId: "Bobs", byUid: `u-${bob}` }], placedIn: ["Bobs"] };
+  const w = world({ "folders/Bobs": bobs, "docs/placed": placed, "docs/listed": listed });
+  return { w, bob };
+}
+
+test("a folder's change reaches the documents that grant it, and leaves those only listed there untouched", async () => {
+  const { w, bob } = filedWorld();
+  assert.ok(w.store.get("docs/placed").members.includes("carl@example.com"));
+  const listedBefore = JSON.stringify(w.store.get("docs/listed"));
+  await w.run("set_folder_access", { id: "Bobs", add: [{ principal: "dan@example.com", role: "editor" }] }, bob);
+  // Dan edits the folder; the grant is reading, so Dan reads the document and no more.
+  const placed = w.store.get("docs/placed");
+  assert.deepEqual({ reads: placed.members.includes("dan@example.com"), edits: placed.editorMembers.includes("dan@example.com") }, { reads: true, edits: false });
+  assert.equal(JSON.stringify(w.store.get("docs/listed")), listedBefore, "a document only listed there is not rewritten");
+  await w.run("set_folder_access", { id: "Bobs", remove: ["carl@example.com"] }, bob);
+  assert.equal(w.store.get("docs/placed").members.includes("carl@example.com"), false);
+  // Bob is the folder's owner, so its people include him: he reads it through his own filing.
+  assert.ok(w.store.get("docs/placed").members.includes(bob));
+});
+
+test("a change to the document's own grants keeps what its folder grant gives, and a trashed folder gives nothing", async () => {
+  const { w } = filedWorld();
+  await w.run("set_document_access", { id: "placed", add: [{ principal: "new@example.com", role: "viewer" }] });
+  assert.ok(w.store.get("docs/placed").members.includes("carl@example.com"), "the owner's share keeps the folder's people");
+  w.store.set("folders/Bobs", { ...w.store.get("folders/Bobs"), trashed: { at: Timestamp.fromMillis(1), byUid: "u-bob@example.com" } });
+  await w.run("set_document_access", { id: "placed", remove: ["new@example.com"] });
+  assert.equal(w.store.get("docs/placed").members.includes("carl@example.com"), false, "a folder in the Trash gives nothing");
+  assert.deepEqual(w.store.get("docs/placed").viewers, ["folder:Bobs"], "its grant is kept for Restore");
 });

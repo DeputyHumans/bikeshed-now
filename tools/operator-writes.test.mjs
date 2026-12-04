@@ -242,3 +242,29 @@ test('operator replacement refuses draft cleanup that would delete retained vers
   await assert.rejects(commitOperatorVersion(db, db.doc('docs/d'), input('new', 'new'), null), /draft bytes.*referenced/);
   assert.deepEqual(store, before);
 });
+
+// A document filed in someone's folder gives that folder's people what its
+// `folder:` grant says (ADR 0055); an operator's change must not drop them.
+test('an operator access delta keeps what a folder grant gives, and a trashed folder gives nothing', async () => {
+  const { db, store } = fakeFirestore({
+    'docs/d': { ...node, viewers: ['folder:Bobs'], placedIn: ['Bobs'] },
+    'folders/Bobs': { members: ['bob@example.com', 'carl@example.com'], editorMembers: ['bob@example.com'] },
+    'folders/Gone': { members: ['zed@example.com'], trashed: { at: 1, byUid: 'u-zed' } },
+  });
+  await persistOperatorAccess(db, db.doc('docs/d'), { add: ['a@example.com'], remove: [], role: 'viewer' }, null);
+  assert.deepEqual(store.get('docs/d').members, ['a@example.com', 'bob@example.com', 'carl@example.com', owner]);
+  assert.deepEqual(store.get('docs/d').editorMembers, [owner], 'a reading grant gives the folder\'s editors reading only');
+  store.set('docs/d', { ...store.get('docs/d'), viewers: ['a@example.com', 'folder:Bobs', 'folder:Gone'] });
+  await persistOperatorAccess(db, db.doc('docs/d'), { add: [], remove: ['folder:Bobs'], role: 'viewer' }, null);
+  assert.deepEqual(store.get('docs/d').members, ['a@example.com', owner], 'removed exactly as written, and a trashed folder gives nothing');
+});
+
+test('set-access refuses to add a folder, before any credential is read', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const run = spawnSync(process.execPath, ['scripts/set-access.mjs', '--doc', 'd', '--role', 'viewer', '--add', 'folder:Bobs', '--dry-run', '--project', 'demo-bikeshed'], { encoding: 'utf8' });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr + run.stdout, /--add cannot name a folder/);
+  const remove = spawnSync(process.execPath, ['scripts/set-access.mjs', '--doc', 'd', '--role', 'viewer', '--remove', 'folder:Bobs', '--dry-run', '--project', 'demo-bikeshed'], { encoding: 'utf8' });
+  assert.equal(remove.status, 0, remove.stderr);
+  assert.match(remove.stdout, /remove=\[folder:Bobs\]/, 'a folder id keeps its case');
+});

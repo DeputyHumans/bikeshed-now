@@ -1,0 +1,254 @@
+{
+  "_about": "Golden cases for who may change which grant on a document (SPEC \u00a72, ADR 0017, ADR 0055). `cap` is the caller's: owner, approver or editor. Server (checkShareDelta) and app (mayChangeGrant) are each held to `refused`, written by hand, never to each other. A null `refused` means the change is allowed.",
+  "owner": "owner@example.com",
+  "current": {
+    "viewers": [
+      "v@example.com",
+      "folder:Fv"
+    ],
+    "suggesters": [
+      "s@example.com"
+    ],
+    "editors": [
+      "e2@example.com",
+      "team:t"
+    ],
+    "approvers": [
+      "a@example.com",
+      "folder:Fa"
+    ]
+  },
+  "cases": [
+    {
+      "name": "an editor adds a reader",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "new@example.com",
+          "role": "viewer"
+        }
+      ],
+      "remove": [],
+      "refused": null
+    },
+    {
+      "name": "an editor adds an editor",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "new@example.com",
+          "role": "editor"
+        }
+      ],
+      "remove": [],
+      "refused": null
+    },
+    {
+      "name": "an editor cannot give approving",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "new@example.com",
+          "role": "approver"
+        }
+      ],
+      "remove": [],
+      "refused": "you can give access only up to your own: can edit"
+    },
+    {
+      "name": "an editor cannot raise a reader to approving",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "v@example.com",
+          "role": "approver"
+        }
+      ],
+      "remove": [],
+      "refused": "you can give access only up to your own: can edit"
+    },
+    {
+      "name": "an editor cannot lower an approver",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "a@example.com",
+          "role": "viewer"
+        }
+      ],
+      "remove": [],
+      "refused": "you cannot change the access of someone who can do more than you: a@example.com"
+    },
+    {
+      "name": "an editor cannot remove an approver",
+      "cap": "editor",
+      "add": [],
+      "remove": [
+        "a@example.com"
+      ],
+      "refused": "you cannot remove someone who can do more than you: a@example.com"
+    },
+    {
+      "name": "an editor removes another editor",
+      "cap": "editor",
+      "add": [],
+      "remove": [
+        "e2@example.com"
+      ],
+      "refused": null
+    },
+    {
+      "name": "an editor removes a reader and a suggester",
+      "cap": "editor",
+      "add": [],
+      "remove": [
+        "v@example.com",
+        "s@example.com"
+      ],
+      "refused": null
+    },
+    {
+      "name": "an address is compared as the owner's would be, in any case",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "A@Example.com",
+          "role": "viewer"
+        }
+      ],
+      "remove": [],
+      "refused": "you cannot change the access of someone who can do more than you: a@example.com"
+    },
+    {
+      "name": "the owner's own entry is passed over, never refused",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "owner@example.com",
+          "role": "viewer"
+        }
+      ],
+      "remove": [
+        "owner@example.com"
+      ],
+      "refused": null
+    },
+    {
+      "name": "an editor changes a team's role within their own",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "team:t",
+          "role": "suggester"
+        }
+      ],
+      "remove": [],
+      "refused": null
+    },
+    {
+      "name": "an approver gives approving",
+      "cap": "approver",
+      "add": [
+        {
+          "principal": "new@example.com",
+          "role": "approver"
+        }
+      ],
+      "remove": [],
+      "refused": null
+    },
+    {
+      "name": "an approver removes another approver",
+      "cap": "approver",
+      "add": [],
+      "remove": [
+        "a@example.com"
+      ],
+      "refused": null
+    },
+    {
+      "name": "the owner gives anything",
+      "cap": "owner",
+      "add": [
+        {
+          "principal": "new@example.com",
+          "role": "approver"
+        },
+        {
+          "principal": "v@example.com",
+          "role": "approver"
+        }
+      ],
+      "remove": [
+        "a@example.com"
+      ],
+      "refused": null
+    },
+    {
+      "name": "nobody adds a folder in Share, the owner included",
+      "cap": "owner",
+      "add": [
+        {
+          "principal": "folder:Other",
+          "role": "viewer"
+        }
+      ],
+      "remove": [],
+      "refused": "a folder is given access by filing the document in it, not here"
+    },
+    {
+      "name": "an editor changes a folder's role within their own",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "folder:Fv",
+          "role": "editor"
+        }
+      ],
+      "remove": [],
+      "refused": null
+    },
+    {
+      "name": "an editor cannot change a folder granted approving",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "folder:Fa",
+          "role": "viewer"
+        }
+      ],
+      "remove": [],
+      "refused": "you cannot change the access of someone who can do more than you: folder:Fa"
+    },
+    {
+      "name": "an editor removes a folder granted reading",
+      "cap": "editor",
+      "add": [],
+      "remove": [
+        "folder:Fv"
+      ],
+      "refused": null
+    },
+    {
+      "name": "an editor cannot remove a folder granted approving",
+      "cap": "editor",
+      "add": [],
+      "remove": [
+        "folder:Fa"
+      ],
+      "refused": "you cannot remove someone who can do more than you: folder:Fa"
+    },
+    {
+      "name": "a folder id keeps its case: another case is another folder, never granted here",
+      "cap": "editor",
+      "add": [
+        {
+          "principal": "folder:fv",
+          "role": "viewer"
+        }
+      ],
+      "remove": [],
+      "refused": "a folder is given access by filing the document in it, not here"
+    }
+  ]
+}

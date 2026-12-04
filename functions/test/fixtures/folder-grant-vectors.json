@@ -1,0 +1,304 @@
+{
+  "_about": "Golden vectors for a document's effective sets from `folder:{id}` grants (SPEC \u00a713, ADR 0055). Both computeMembership twins must equal `want`, written by hand, never each other.",
+  "owner": "owner@example.com",
+  "folders": {
+    "Design1": {
+      "members": [
+        "a@example.com",
+        "b@example.com",
+        "c@example.com",
+        "d@example.com",
+        "o2@example.com"
+      ],
+      "suggesterMembers": [
+        "a@example.com",
+        "b@example.com",
+        "c@example.com",
+        "o2@example.com"
+      ],
+      "editorMembers": [
+        "a@example.com",
+        "b@example.com",
+        "o2@example.com"
+      ],
+      "approverMembers": [
+        "a@example.com",
+        "o2@example.com"
+      ]
+    },
+    "Small": {
+      "members": [
+        "b@example.com",
+        "e@example.com"
+      ],
+      "editorMembers": [
+        "e@example.com"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a folder granted to read gives each of its people reading, whatever their role there",
+      "grants": {
+        "viewers": [
+          "folder:Design1"
+        ],
+        "suggesters": [],
+        "editors": [],
+        "approvers": []
+      },
+      "want": {
+        "members": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "d@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "granted to edit, an approver there edits, and its readers still only read",
+      "grants": {
+        "viewers": [],
+        "suggesters": [],
+        "editors": [
+          "folder:Design1"
+        ],
+        "approvers": []
+      },
+      "want": {
+        "members": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "d@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "a@example.com",
+          "b@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "granted to approve, each keeps exactly their role there",
+      "grants": {
+        "viewers": [],
+        "suggesters": [],
+        "editors": [],
+        "approvers": [
+          "folder:Design1"
+        ]
+      },
+      "want": {
+        "members": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "d@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "a@example.com",
+          "b@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "a@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "a folder that is gone gives nobody anything, and its reference is never an address",
+      "grants": {
+        "viewers": [
+          "folder:Gone"
+        ],
+        "suggesters": [],
+        "editors": [],
+        "approvers": []
+      },
+      "want": {
+        "members": [
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "the id is matched as written: a folder id differing only in case is another folder",
+      "grants": {
+        "viewers": [
+          "folder:design1"
+        ],
+        "suggesters": [],
+        "editors": [],
+        "approvers": []
+      },
+      "want": {
+        "members": [
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "with a team and a parent folder, each adds its own people",
+      "grants": {
+        "viewers": [
+          "team:t",
+          "folder:Design1"
+        ],
+        "suggesters": [],
+        "editors": [],
+        "approvers": []
+      },
+      "parent": {
+        "members": [
+          "p1@example.com"
+        ],
+        "suggesterMembers": [],
+        "editorMembers": [],
+        "approverMembers": []
+      },
+      "teams": {
+        "t": [
+          "t1@example.com"
+        ]
+      },
+      "want": {
+        "members": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "d@example.com",
+          "o2@example.com",
+          "owner@example.com",
+          "p1@example.com",
+          "t1@example.com"
+        ],
+        "suggesterMembers": [
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "in the Trash, a folder's grant gives nothing until it is restored",
+      "grants": {
+        "viewers": [],
+        "suggesters": [],
+        "editors": [],
+        "approvers": [
+          "folder:Design1"
+        ]
+      },
+      "trashed": true,
+      "want": {
+        "members": [
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    },
+    {
+      "name": "two folders overlap, and one written before the newer sets still passes its people down",
+      "grants": {
+        "viewers": [
+          "folder:Design1"
+        ],
+        "suggesters": [],
+        "editors": [
+          "folder:Small"
+        ],
+        "approvers": []
+      },
+      "want": {
+        "members": [
+          "a@example.com",
+          "b@example.com",
+          "c@example.com",
+          "d@example.com",
+          "e@example.com",
+          "o2@example.com",
+          "owner@example.com"
+        ],
+        "suggesterMembers": [
+          "e@example.com",
+          "owner@example.com"
+        ],
+        "editorMembers": [
+          "e@example.com",
+          "owner@example.com"
+        ],
+        "approverMembers": [
+          "owner@example.com"
+        ]
+      }
+    }
+  ]
+}

@@ -227,10 +227,14 @@ test("GET /access tells the owner what a document inherits, and no cache may kee
     ],
   );
   assert.equal(ok.headers["cache-control"], "private, no-store");
-  // Owner-only, as changing it is: a reader is refused, a stranger is not told
-  // it exists, and neither refusal may be held by a CDN for the next caller.
+  // Its members read it too, so a reader can see who owns it and who else
+  // reads it, and is told they may change none of it (SPEC §2). A stranger is
+  // not told it exists, and neither answer may be held by a CDN for the next
+  // caller.
   const reader = await ask(setAccess, CY, { docId: "d1" });
-  assert.equal(reader.status, 403);
+  assert.equal(reader.status, 200);
+  assert.equal(reader.body.owner, OWNER.emailLower);
+  assert.deepEqual(reader.body.may, { role: "viewer", share: false, upTo: null, general: false });
   assert.equal(reader.headers["cache-control"], "private, no-store");
   const stranger = await ask(setAccess, STRANGER, { docId: "d1" });
   assert.equal(stranger.status, 404);

@@ -29,10 +29,15 @@ import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import {
   emptyGrants,
+  folderIdOf,
+  folderRef,
+  GRANT_LIST,
   grantLists,
   grantsOf,
+  isFolderRef,
   isTeamRef,
   normalizeEmail,
+  ROLES,
   teamIdOf,
   type RoleGrants,
 } from "./access";
@@ -69,10 +74,61 @@ export function membershipOf(data: object | null | undefined): Membership {
   };
 }
 
+/**
+ * folderId → the effective sets of a folder this document is filed in by
+ * somebody other than its owner (SPEC §13, ADR 0055), read in the same
+ * transaction as the write. A folder that is missing or in the Trash is left
+ * out, so its grant gives nobody anything until it is restored.
+ */
+export type FolderIndex = ReadonlyMap<string, Membership>;
+
+export const EMPTY_FOLDER_INDEX: FolderIndex = new Map();
+
+/** Every distinct folder id these grant lists name as `folder:{id}`. */
+export function referencedFolderIds(...lists: readonly string[][]): string[] {
+  const ids = new Set<string>();
+  for (const list of lists) {
+    for (const principal of list) {
+      const id = folderIdOf(principal);
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * What a `folder:` grant at each role adds to each rung: a person gets the
+ * lower of their role in the folder and the role granted. Each rung takes the
+ * folder's set at that rung and every rung above it, so a folder record written
+ * before a set existed still passes its people down.
+ */
+function folderRungs(grants: RoleGrants, folders: FolderIndex): Membership {
+  const out: Membership = { members: [], suggesterMembers: [], editorMembers: [], approverMembers: [] };
+  ROLES.forEach((granted, rank) => {
+    for (const principal of grants[GRANT_LIST[granted]]) {
+      const id = folderIdOf(principal);
+      const folder = id ? folders.get(id) : undefined;
+      if (!folder) continue;
+      const atOrAbove = (from: number) =>
+        (["members", "suggesterMembers", "editorMembers", "approverMembers"] as const).slice(from).flatMap((k) => folder[k] ?? []);
+      // Rung r (viewer 0 … approver 3) holds people whose folder role is r or
+      // higher, but only for a grant of r or higher.
+      if (rank >= 3) out.approverMembers.push(...atOrAbove(3));
+      if (rank >= 2) out.editorMembers.push(...atOrAbove(2));
+      if (rank >= 1) out.suggesterMembers.push(...atOrAbove(1));
+      out.members.push(...atOrAbove(0));
+    }
+  });
+  return out;
+}
+
 /** Expand one grant list into the emails it actually names. */
 function expand(principals: readonly string[], teams: TeamIndex): string[] {
   const out: string[] = [];
   for (const principal of principals) {
+    // A folder's people are added rung by rung (`folderRungs`), never as an
+    // address: `folder:x` in `members` would be an invitation to nobody.
+    if (isFolderRef(principal)) continue;
     if (isTeamRef(principal)) {
       const id = teamIdOf(principal);
       // A grant naming a deleted team expands to nothing, so it denies rather
@@ -101,6 +157,7 @@ export function computeMembership(
   parent: Membership | null,
   teams: TeamIndex = EMPTY_TEAM_INDEX,
   trashed = false,
+  folders: FolderIndex = EMPTY_FOLDER_INDEX,
 ): Membership {
   const owner = normalizeEmail(ownerEmail);
   if (trashed) {
@@ -109,13 +166,14 @@ export function computeMembership(
   }
   // One rung of the ladder: everyone on the rung above, this rung's own grants,
   // and what the parent holds at this rung.
-  const rung = (above: Iterable<string>, own: readonly string[], inherited: readonly string[]) =>
-    new Set([...above, ...expand(own, teams), ...inherited]);
+  const rung = (above: Iterable<string>, own: readonly string[], inherited: readonly string[], filed: readonly string[]) =>
+    new Set([...above, ...expand(own, teams), ...inherited, ...filed]);
+  const placed = folderRungs(grants, folders);
 
-  const approverSet = rung(owner ? [owner] : [], grants.approvers, parent?.approverMembers ?? []);
-  const editorSet = rung(approverSet, grants.editors, parent?.editorMembers ?? []);
-  const suggesterSet = rung(editorSet, grants.suggesters, parent?.suggesterMembers ?? []);
-  const memberSet = rung(suggesterSet, grants.viewers, parent?.members ?? []);
+  const approverSet = rung(owner ? [owner] : [], grants.approvers, parent?.approverMembers ?? [], placed.approverMembers);
+  const editorSet = rung(approverSet, grants.editors, parent?.editorMembers ?? [], placed.editorMembers);
+  const suggesterSet = rung(editorSet, grants.suggesters, parent?.suggesterMembers ?? [], placed.suggesterMembers);
+  const memberSet = rung(suggesterSet, grants.viewers, parent?.members ?? [], placed.members);
   return {
     members: [...memberSet].sort(),
     suggesterMembers: [...suggesterSet].sort(),
@@ -428,6 +486,37 @@ async function transactionTeams(db: Db, tx: admin.firestore.Transaction, grants:
   return index;
 }
 
+/**
+ * The folders a document's `folder:` grants name, read through the same
+ * transaction as its membership write, as its teams are. Missing and trashed
+ * folders give nothing (SPEC §4, §13).
+ */
+async function transactionFolders(db: Db, tx: admin.firestore.Transaction, grants: RoleGrants): Promise<FolderIndex> {
+  const ids = referencedFolderIds(...grantLists(grants));
+  if (ids.length === 0) return EMPTY_FOLDER_INDEX;
+  const index = new Map<string, Membership>();
+  for (const id of ids) {
+    if (!safeSegment(id)) continue;
+    const snap = await tx.get(db.collection("folders").doc(id));
+    if (!snap.exists || isTrashed(snap.data())) continue;
+    index.set(id, membershipOf(snap.data()));
+  }
+  return index;
+}
+
+/**
+ * Every document a `folder:{id}` grant names, found as a team's grants are
+ * (`findGrantsForTeam`): one `array-contains` query per role list, each on a
+ * single field Firestore indexes by itself. A document only LISTED in the
+ * folder, granting nothing there, is not among them: a change to the folder
+ * changes nothing about who reads it, so it is not rewritten.
+ */
+export async function findGrantsForFolder(db: Db, folderId: string): Promise<string[]> {
+  const ref = folderRef(folderId);
+  const snaps = await Promise.all(ROLES.map((role) => db.collection("docs").where(GRANT_LIST[role], "array-contains", ref).get()));
+  return [...new Set(snaps.flatMap((s) => s.docs.map((d) => d.id)))];
+}
+
 /** Recompute one folder and its own grant delta against current dependencies. */
 export async function persistFolderMembership(
   db: Db,
@@ -520,6 +609,14 @@ export async function recomputeSubtree(
     // parent and teams, so an older traversal cannot restore revoked access.
     const docs = await db.collection("docs").where("folderId", "==", folderId).get();
     for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts);
+    // And every document filed here by someone else that gives this folder's
+    // people access (SPEC §13, ADR 0055). Its home is elsewhere, so its own
+    // subtree is not walked; only its membership follows this folder's.
+    const home = new Set(docs.docs.map((d) => d.id));
+    for (const id of await findGrantsForFolder(db, folderId)) {
+      if (home.has(id)) continue;
+      await persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts);
+    }
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }
@@ -560,13 +657,15 @@ export async function persistDocMembership(
     const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
     const grants = grantsOf(data);
     const teams = await transactionTeams(db, tx, grants);
+    const folders = await transactionFolders(db, tx, grants);
     const beforeFolderId = typeof before.folderId === "string" ? before.folderId : null;
     const beforeParentSnap = beforeFolderId && beforeFolderId !== folderId
       ? await tx.get(db.collection("folders").doc(beforeFolderId)) : null;
     const beforeParent = beforeFolderId === folderId ? parent : beforeParentSnap?.exists ? membershipOf(beforeParentSnap.data()) : null;
     const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
-    const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before));
-    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data));
+    const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
+    const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
+    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
     tx.set(docRef, { ...patch, ...next, ...stampOf(opts) }, { merge: true });
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);

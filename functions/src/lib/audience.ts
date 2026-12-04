@@ -3,8 +3,8 @@
 
 import type * as admin from "firebase-admin";
 import type { Principal } from "./auth";
-import { canReadFolder, reachOf, visibilityOf, type DocAclData, type FolderAclData } from "./acl";
-import { GRANT_LIST, ROLES, grantLists, grantsOf, normalizeEmail, type Role } from "./access";
+import { canEditFolder, canReadFolder, isTrashed, reachOf, visibilityOf, type DocAclData, type FolderAclData } from "./acl";
+import { GRANT_LIST, ROLES, folderRef, grantLists, grantedRole, grantsOf, normalizeEmail, type Role } from "./access";
 import { referencedTeamIds } from "./teams";
 
 type Db = admin.firestore.Firestore;
@@ -280,4 +280,84 @@ export async function inheritedReach(
 export function firstPeople(list: unknown): { people: string[]; more: number } {
   const sorted = [...new Set(strings(list))].sort();
   return { people: sorted.slice(0, PEOPLE_SHOWN), more: Math.max(0, sorted.length - PEOPLE_SHOWN) };
+}
+
+/** One folder somebody other than its owner filed a document in (SPEC §13, ADR 0055). */
+export interface PlacementInfo {
+  folderId: string;
+  /** That folder's path, `…` for each level the caller may not read. */
+  path: string;
+  /** Who filed it: their account, and their address now. */
+  byUid: string;
+  by: string | null;
+  /** When, in epoch milliseconds. */
+  at: number | null;
+  /** What its people get there, or null when it is only listed there. */
+  role: Role | null;
+  /**
+   * The people it reaches there: the folder's people who can read the
+   * document, nobody else, so a listing that grants nothing names nobody new.
+   * Empty while the folder is in the Trash.
+   */
+  people: string[];
+  /** Filed by the caller. */
+  mine: boolean;
+  /** The caller may take it out of that folder: its filer, or someone who can edit the folder. */
+  canRemove: boolean;
+}
+
+/** The placements stored on a document record, as written by `lib/placements.ts`. */
+export interface StoredPlacement {
+  folderId: string;
+  byUid: string;
+  at?: { toMillis?: () => number } | null;
+}
+
+export function storedPlacements(data: object | null | undefined): StoredPlacement[] {
+  const raw = (data as { placements?: unknown } | null | undefined)?.placements;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (p): p is StoredPlacement =>
+      p != null && typeof p === "object" && typeof (p as StoredPlacement).folderId === "string" && typeof (p as StoredPlacement).byUid === "string",
+  );
+}
+
+/**
+ * Every folder a document is filed in by somebody other than its owner, for
+ * its share panel (SPEC §13). Read by its members; names nothing they could
+ * not already read: a folder they cannot open is `…`, and its people are only
+ * those already among the document's own.
+ */
+export async function placementsOf(
+  db: Db,
+  caller: Principal,
+  data: DocAclData & Record<string, unknown>,
+): Promise<PlacementInfo[]> {
+  const placed = storedPlacements(data);
+  if (placed.length === 0) return [];
+  const folders = db.collection("folders");
+  const snaps = await db.getAll(...placed.map((p) => folders.doc(p.folderId)));
+  const paths = await filedIn(db, caller, placed.map((p) => p.folderId));
+  const uids = [...new Set(placed.map((p) => p.byUid))];
+  const accounts = await db.getAll(...uids.map((uid) => db.collection("users").doc(uid)));
+  const addressOf = new Map(accounts.map((a) => [a.id, typeof a.data()?.email === "string" ? String(a.data()?.email) : null]));
+  const readers = new Set(strings(data.members));
+  const grants = grantsOf(data);
+  return placed.map((p, i) => {
+    const folder = snaps[i].exists ? (snaps[i].data() as FolderAclData & Record<string, unknown>) : null;
+    const role = grantedRole(grants, folderRef(p.folderId));
+    const people = folder && !isTrashed(folder) && role !== null ? strings(folder.members).filter((e) => readers.has(e)).sort() : [];
+    const at = p.at && typeof p.at.toMillis === "function" ? p.at.toMillis() : null;
+    return {
+      folderId: p.folderId,
+      path: paths.get(p.folderId)?.path ?? "…",
+      byUid: p.byUid,
+      by: addressOf.get(p.byUid) ?? null,
+      at,
+      role,
+      people,
+      mine: p.byUid === caller.uid,
+      canRemove: p.byUid === caller.uid || (folder !== null && canEditFolder(folder, caller.uid, caller.emailLower)),
+    };
+  });
 }

@@ -6,9 +6,9 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "crypto";
 import type { Principal } from "./auth";
 import type { Actor } from "./actor";
-import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
-import { applyAccessDelta, grantsOf, invalidPrincipals, normalizePrincipal, parseAccessDelta, parseExpiry, teamIdOf, type Role } from "./access";
-import { filedIn, inheritedGrants, inheritedReach, folderAudience } from "./audience";
+import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, isMember, frozenForReader, memberRole, reshareOn, shareCap, visibilityOf, expiryMs, isTrashed, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
+import { applyAccessDelta, checkShareDelta, grantsOf, invalidPrincipals, isFolderRef, normalizePrincipal, parseAccessDelta, parseExpiry, teamIdOf, type Role, type ShareCap } from "./access";
+import { filedIn, inheritedGrants, inheritedReach, folderAudience, placementsOf } from "./audience";
 import { kindOf, membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
 import { addEvent, eventActor } from "./events";
 import { maintainsPlatform } from "./platform";
@@ -22,9 +22,16 @@ import { publicOrigin } from "../config";
 export interface ManagementContext { db: Firestore; caller: Principal; actor: Actor }
 export type ResourceKind = "document" | "folder";
 export class ManagementError extends Error {
-  /** `detail` joins `error` in the response body, as `{ trashed: true }` does for the Trash's 409. */
-  constructor(public readonly status: number, message: string, public readonly detail: Record<string, unknown> = {}) { super(message); }
+  /**
+   * `detail` joins `error` in the response body, as `{ trashed: true }` does
+   * for the Trash's 409. A 403 is answered without a body unless it `speaks`:
+   * only a member told why they may not change who has access is told, since
+   * they already know the document and need to know what to ask for.
+   */
+  constructor(public readonly status: number, message: string, public readonly detail: Record<string, unknown> = {}, public readonly speaks = false) { super(message); }
 }
+/** A refusal a member is told in words (SPEC §2). */
+const said = (message: string) => new ManagementError(403, message, {}, true);
 const bad = (message: string): never => { throw new ManagementError(400, message); };
 /** A trashed folder is frozen as a trashed document is (SPEC §4): Restore first. */
 const TRASHED_FOLDER = "this folder is in the Trash — restore it first";
@@ -42,7 +49,7 @@ const stamp = () => FieldValue.serverTimestamp();
  * `trash` is the Trash's own question, also asked of a platform root in the
  * Trash, so a superadmin restores a root and what went with it (§4, §26).
  */
-export async function load<K extends ResourceKind>(ctx: ManagementContext, kind: K, asked: string, ownerOnly = true, { unpublishedToo = false, trash = false } = {}) {
+export async function load<K extends ResourceKind>(ctx: ManagementContext, kind: K, asked: string, ownerOnly = true, { unpublishedToo = false, trash = false, member = false } = {}) {
   if (!asked || !safeSegment(asked)) bad("invalid or missing id");
   // A document's id is the one `resolveDoc` found, and only that is used from
   // here on; a folder's is its own.
@@ -69,6 +76,15 @@ export async function load<K extends ResourceKind>(ctx: ManagementContext, kind:
     : canReadFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower);
   if (!owner && !reads) throw new ManagementError(404, `no ${kind} with id "${asked}"`);
   if (ownerOnly && !owner) throw new ManagementError(403, `only the owner can manage this ${kind}`);
+  // Its members, and only them, read and (as sharers) change who has access
+  // (SPEC §2): never a link holder or an open editor, who were given nothing
+  // by name. A frozen document is its owner's alone, as a read of it is (§17).
+  if (member && !owner) {
+    if (!isMember(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) {
+      throw new ManagementError(403, "only its owner and the people it is shared with can see who has access");
+    }
+    if (kind === "document" && frozenForReader(data as DocAclData, ctx.caller)) throw new ManagementError(404, `no ${kind} with id "${asked}"`);
+  }
   // Who may read a template's copy is decided when it is published, the first time (§26).
   if (kind === "document" && !unpublishedToo && isUnpublished(data as DocAclData)) throw new ManagementError(409, "this copy of a template is not published yet: publish it first, then share it");
   return { id, ref, snap, data, maintainer };
@@ -93,17 +109,46 @@ function settings(kind: ResourceKind, id: string, data: DocumentData) {
   };
 }
 
-/** Owner-only, complete management state; no document bytes are loaded. */
+/**
+ * Complete management state; no document bytes are loaded. A document's is
+ * read by its members too, so each can see who owns it and who else reads it,
+ * and what they themselves may change (SPEC §2); a folder's stays its owner's.
+ */
 export async function getAccess(ctx: ManagementContext, kind: ResourceKind, asked: string) {
-  const { id, data } = await load(ctx, kind, asked);
+  const { id, data, maintainer } = await load(ctx, kind, asked, kind === "folder", { member: kind === "document" });
+  return accessAnswer(ctx, kind, id, data, maintainer);
+}
+
+/** What this caller may change about who has access, in the words of the answer. */
+function permissions(ctx: ManagementContext, data: DocumentData, maintainer: boolean) {
+  const owner = maintainer || canManageSharing(data as DocAclData, ctx.caller.emailLower);
+  const cap: ShareCap | null = owner ? "owner" : shareCap(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower);
+  return {
+    role: owner ? "owner" : memberRole(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower),
+    /** May add, change and remove grants: every one for the owner, and up to `upTo` for a sharer. */
+    share: cap !== null,
+    upTo: cap === null ? null : cap === "owner" ? "approver" : cap,
+    /** The level, link, expiry and open editing, and whether editors may share: the owner's alone. */
+    general: owner,
+  };
+}
+
+async function accessAnswer(ctx: ManagementContext, kind: ResourceKind, id: string, data: DocumentData, maintainer: boolean) {
   const parent = kind === "document" ? data.folderId : data.parentId;
   const parentId = typeof parent === "string" ? parent : null;
-  return {
+  const base = {
     id, kind, owner: String(data.ownerEmail), direct: grantsOf(data),
     inherited: await inheritedGrants(ctx.db, ctx.caller, parentId),
     inheritedReach: await inheritedReach(ctx.db, ctx.caller, parentId),
     effective: membershipOf(data),
     ...settings(kind, id, data),
+  };
+  if (kind !== "document") return base;
+  return {
+    ...base,
+    reshare: reshareOn(data as DocAclData),
+    placements: await placementsOf(ctx.db, ctx.caller, data as DocAclData & Record<string, unknown>),
+    may: permissions(ctx, data, maintainer),
   };
 }
 
@@ -133,23 +178,51 @@ async function refuseStrangersTeams(ctx: ManagementContext, data: DocumentData, 
   }
 }
 
+/** Why a member may not change who has access, in the words the share panel says it. */
+function notASharer(data: DocumentData): ManagementError {
+  return said(reshareOn(data as DocAclData)
+    ? "only its owner, editors and approvers can change who has access"
+    : "its owner keeps sharing it to themselves");
+}
+
+/**
+ * Change who has access. The owner may change every grant; while the owner
+ * lets them, an editor or approver may change every grant but the owner's, up
+ * to their own role (SPEC §2, ADR 0017). The caps are decided inside the
+ * writing transaction, against the record as it stands, so a role taken away
+ * meanwhile cannot be used. Whether editors may share is the owner's alone.
+ */
 export async function setAccess(ctx: ManagementContext, kind: ResourceKind, asked: string, body: unknown) {
-  const { id, ref, data } = await load(ctx, kind, asked);
+  const { id, ref, data, maintainer } = await load(ctx, kind, asked, kind === "folder", { member: kind === "document" });
   const parsed = parseAccessDelta(body);
   if ("error" in parsed) throw new ManagementError(400, parsed.error);
-  const { delta } = parsed;
+  const { delta, reshare } = parsed;
+  const owner = maintainer || (kind === "document" ? canManageSharing(data as DocAclData, ctx.caller.emailLower) : canManageFolder(data as FolderAclData, ctx.caller.emailLower));
+  if (reshare !== undefined && kind === "folder") bad("`reshare` is a document's setting");
+  if (reshare !== undefined && !owner) throw said("only its owner decides whether its editors and approvers can share it");
+  // A folder is shared with people and teams; only a document is given to a
+  // folder's people, by being filed there (ADR 0055).
+  if (kind === "folder" && delta.add.some((a) => isFolderRef(normalizePrincipal(a.principal)))) bad("a folder is shared with people and teams");
   const invalid = invalidPrincipals(delta);
   if (invalid.length) bad(`not a valid recipient: ${invalid.join(", ")}`);
+  const sharing = delta.add.length > 0 || delta.remove.length > 0;
+  if (sharing && !owner && shareCap(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower) === null) throw notASharer(data);
   await refuseStrangersTeams(ctx, data, delta.add.map((a) => a.principal));
   let before = membershipOf(data);
   let next = grantsOf(data);
   let changed = false;
+  let reshareFrom = reshareOn(data as DocAclData);
   const apply = (current: DocumentData) => {
     refuseTrashed(kind, current);
     const oldGrants = grantsOf(current);
+    const cap: ShareCap | null = owner ? "owner" : shareCap(current as DocAclData, ctx.caller.uid, ctx.caller.emailLower);
+    if (sharing && cap === null) throw notASharer(current);
+    const refused = sharing && cap !== null ? checkShareDelta(oldGrants, String(current.ownerEmail), delta, cap) : null;
+    if (refused) throw said(refused);
     next = applyAccessDelta(oldGrants, String(current.ownerEmail), delta);
-    changed = JSON.stringify(oldGrants) !== JSON.stringify(next);
-    return { ...next };
+    reshareFrom = reshareOn(current as DocAclData);
+    changed = JSON.stringify(oldGrants) !== JSON.stringify(next) || (reshare !== undefined && reshare !== reshareFrom);
+    return { ...next, ...(reshare !== undefined ? { reshare } : {}) };
   };
   let after: Membership;
   if (kind === "document") {
@@ -171,6 +244,7 @@ export async function setAccess(ctx: ManagementContext, kind: ResourceKind, aske
     at: stamp(), actor: ctx.actor,
     added: after.members.filter(e => !before.members.includes(e)),
     removed: before.members.filter(e => !after.members.includes(e)), ...next,
+    ...(reshare !== undefined && reshare !== reshareFrom ? { reshare: { from: reshareFrom, to: reshare } } : {}),
   });
   const invitees = after.members.filter(e => !before.members.includes(e) && e !== ctx.caller.emailLower)
     .map(email => ({ email, role: roleOf(email, after) }));
@@ -181,7 +255,10 @@ export async function setAccess(ctx: ManagementContext, kind: ResourceKind, aske
       url: linkTo(kind, id, data),
     });
   }
-  return getAccess(ctx, kind, id);
+  // Answered from the record as written, without asking again whether the
+  // caller may read it: a sharer who removed themselves has done what they
+  // asked, and a 404 after the change committed would say otherwise.
+  return accessAnswer(ctx, kind, id, (await ref.get()).data() ?? data, maintainer);
 }
 
 /** Sparse patch: expiry omission never clears it, including on an expired document. */

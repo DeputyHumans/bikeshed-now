@@ -3,7 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import mime from 'mime';
-import { GRANT_LIST, computeMembership, grantLists, grantsOf, ownerAlone, loadFolderMembership, loadTeamIndex } from './membership.mjs';
+import { GRANT_LIST, computeMembership, grantLists, grantsOf, ownerAlone, loadFolderIndex, loadFolderMembership, loadTeamIndex } from './membership.mjs';
 import { FieldValue, getRtdb } from './firebase.mjs';
 import { syncPresenceAccess } from './presence.mjs';
 import { withdrawalPrefix } from './withdraw-version.mjs';
@@ -20,9 +20,12 @@ async function effective(db, tx, current, grants, ownerEmail) {
   const reads = reader(db, tx);
   const parent = await loadFolderMembership(reads, current.folderId ?? null);
   const teams = await loadTeamIndex(reads, ...grantLists(grants));
+  // The people of folders it is filed in by someone else, as the server reads
+  // them: an operator's change must not drop what those grants give (ADR 0055).
+  const folders = await loadFolderIndex(reads, ...grantLists(grants));
   // A trashed document stays its owner's alone whatever an operator grants:
   // the grants are stored for Restore and count for nothing until then.
-  return computeMembership(ownerEmail, grants, parent, teams, ownerAlone(current));
+  return computeMembership(ownerEmail, grants, parent, teams, ownerAlone(current), folders);
 }
 
 /** Apply one CLI delta to the current record; a read-only --list writes nothing. */

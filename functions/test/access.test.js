@@ -482,3 +482,42 @@ test("expiry is not part of canRead, and that is deliberate", () => {
   assert.equal(isExpired(expired, Date.now()), true);
 });
 
+
+// Who may change which grant (SPEC §2, ADR 0017), held to answers written by
+// hand in share-caps.json, which the app's mirror is held to as well.
+test("a sharer changes grants only up to their own role, and adds a folder only by filing (share-caps.json)", () => {
+  const { checkShareDelta } = require("../lib/lib/access.js");
+  const table = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures", "share-caps.json"), "utf8"));
+  for (const c of table.cases) {
+    assert.equal(checkShareDelta(table.current, table.owner, { add: c.add, remove: c.remove }, c.cap), c.refused, c.name);
+  }
+});
+
+test("only the owner and named editors and approvers share, and only while the owner lets them", () => {
+  const { shareCap, memberRole } = require("../lib/lib/acl.js");
+  const doc = (extra = {}) => ({
+    ownerUid: "u-o", ownerEmail: "o@example.com", visibility: "unlisted", linkToken: "k".repeat(22), publicEdit: true,
+    viewers: ["v@example.com"], suggesters: [], editors: ["e@example.com"], approvers: ["a@example.com"],
+    members: ["o@example.com", "v@example.com", "e@example.com", "a@example.com", "f@example.com"],
+    suggesterMembers: ["o@example.com", "e@example.com", "a@example.com", "f@example.com"],
+    editorMembers: ["o@example.com", "e@example.com", "a@example.com", "f@example.com"],
+    approverMembers: ["o@example.com", "a@example.com"],
+    ...extra,
+  });
+  const caps = (d) => ["o", "a", "e", "f", "v", "stranger"].map((n) => shareCap(d, `u-${n}`, `${n}@example.com`));
+  // f edits through a folder, which is a role somebody gave them: a sharer too.
+  // Open editing and the link make nobody a sharer: the stranger holds both.
+  assert.deepEqual(caps(doc()), ["owner", "approver", "editor", "editor", null, null]);
+  assert.deepEqual(caps(doc({ reshare: false })), ["owner", null, null, null, null, null]);
+  assert.deepEqual(caps(doc({ reshare: true })), ["owner", "approver", "editor", "editor", null, null]);
+  assert.equal(memberRole(doc(), "u-stranger", "stranger@example.com"), null);
+  // In the Trash it is its owner's alone.
+  assert.deepEqual(caps(doc({ trashed: { at: 1, byUid: "u-o" } })), ["owner", null, null, null, null, null]);
+});
+
+test("a body with only `reshare` parses, and `reshare` must be a boolean", () => {
+  const { parseAccessDelta } = require("../lib/lib/access.js");
+  assert.deepEqual(parseAccessDelta({ reshare: false }), { delta: { add: [], remove: [] }, reshare: false });
+  assert.deepEqual(parseAccessDelta({ reshare: "no" }), { error: "`reshare` must be true or false" });
+  assert.match(parseAccessDelta({}).error, /reshare/);
+});
