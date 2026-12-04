@@ -15,8 +15,12 @@
  *    the second sees a file Bikeshed's own commit made renamed since. A
  *    document whose files on GitHub are exactly what its record agreed has
  *    nothing to bring home, so only the others' versions are read.
- * 2. **Plan** (lib/github/inbound.ts). A mapping whose deletions would trip
- *    the breaker puts nothing in the Trash.
+ * 2. **Plan** (lib/github/inbound.ts). A mapping whose folder on the branch
+ *    is gone while its records name files there pauses `path-gone` first, and
+ *    is planned no part of; one paused so whose folder is back resumes. A
+ *    mapping whose deletions trip the breaker pauses `deletes` and puts
+ *    nothing in the Trash, and an answer its manager gave is spent
+ *    (lib/github/breaker.ts). The send leaves a mapping paused here alone.
  * 3. **Take** at most 100 documents and 200 MiB of GitHub's files a loop, by
  *    the sizes GitHub lists, in the plan's order; a file GitHub lists no size
  *    for counts once read. The rest waits for the next loop, which `dirty`
@@ -88,10 +92,12 @@ import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { trashDocument, trashFolder } from "../trash";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
+import { leaveOut, letGo, letGoListed, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { IMPORTED_MODES, planInbound, shapeOf, trips, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput } from "./inbound";
+import { IMPORTED_MODES, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { connectionRef, ours, stillOurs } from "./lease";
+import { isOtherRoot } from "./marker";
 import { directoryForm } from "./names";
 import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
 
@@ -134,7 +140,7 @@ export interface IngestPass {
   /** The pass, and what each unit of work it refused came to across its loops, for the head it read then. */
   p: SendPass & { ingested?: { head: string; units: Map<string, Outcome> } };
   conn: DocumentData;
-  /** Every connected mapping, by its root folder's id, in a stable order. */
+  /** Every connected mapping, and every one paused `path-gone`, which is read again, by its root folder's id, in a stable order. */
   mappings: [string, DocumentData][];
   hooks: SendHooks;
 }
@@ -148,15 +154,17 @@ export interface Ingested {
   listed?: Listed;
   /** The branch as read. */
   read?: BranchRead;
+  /** The mappings the send serves this loop: those connected, and one whose folder is back on GitHub, less any this loop paused. */
+  mappings: [string, DocumentData][];
 }
 
 /** Bring home what GitHub changed, for every connected mapping (see the top of this file). `lost` says another attempt holds the lease. */
 export async function ingestConnection(s: IngestPass): Promise<Ingested> {
-  if (s.mappings.length === 0) return { holds: {}, outcome: "done" };
+  if (s.mappings.length === 0) return { holds: {}, outcome: "done", mappings: [] };
   try {
     return await ingest(s);
   } catch (error) {
-    if (error instanceof LeaseLost) return { holds: {}, outcome: "lost" };
+    if (error instanceof LeaseLost) return { holds: {}, outcome: "lost", mappings: [] };
     throw error;
   }
 }
@@ -217,31 +225,43 @@ class Entries {
 
 async function ingest(s: IngestPass): Promise<Ingested> {
   const { conn } = s;
+  const connected = s.mappings.filter(([, m]) => m.state === "connected");
   const listed = await listMapped(s);
-  if (listed === "deadline") return { holds: {}, outcome: "deadline" };
+  if (listed === "deadline") return { holds: {}, outcome: "deadline", mappings: connected };
   // An unfinished listing is no listing: a document it missed would read as gone. The send finds the same.
-  if (listed === "skip") return { holds: {}, outcome: "done" };
+  if (listed === "skip") return { holds: {}, outcome: "done", mappings: connected };
   const { roots, records } = listed;
+  /** What the send serves: what is still listed once a folder gone from GitHub or a trip has left its mapping out. */
+  const serving = () => s.mappings.filter(([id]) => roots.has(id));
   // Only documents both sides have come home in this stage: with no record in a connected tree, GitHub is not asked.
   const mine = new Map([...records].filter(([, r]) => roots.has(r.root) && (Object.keys(r.paths).length > 0 || r.moved !== undefined)));
-  if (mine.size === 0) return { holds: {}, outcome: "done", listed };
+  if (mine.size === 0) {
+    await settleGone(s.p, s.hooks, s.mappings, listed, null);
+    return { holds: {}, outcome: "done", listed, mappings: serving() };
+  }
   const api = installationApi(Number(conn.installationId), Number(conn.repoId));
   const paths = [...roots.values()];
-  let branch: { head: { sha: string; tree: string }; github: Map<string, TreeEntry> };
+  let branch: Awaited<ReturnType<typeof readBranch>>;
   try {
     branch = await readBranch(s, api, paths);
   } catch (error) {
     // The send reads it again, and pauses the connection for what it finds.
-    if (error instanceof Paused) return { holds: {}, outcome: "done", listed };
-    throw error;
+    if (!(error instanceof Paused)) throw error;
+    await settleGone(s.p, s.hooks, s.mappings, listed, null);
+    return { holds: {}, outcome: "done", listed, mappings: serving() };
   }
   const read: BranchRead = { paths, ...branch };
+  // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed.
+  await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
+  for (const [docId, r] of mine) if (!roots.has(r.root)) mine.delete(docId);
   const run = new Run(s, api, listed, mine, read);
-  return run.go();
+  return { ...(await run.go()), mappings: serving() };
 }
 
 /** A unit of work: a document, or a folder moved or put in the Trash whole. */
 const unitOf = (a: InboundAction) => ("docId" in a ? a.docId : `folder:${a.folderId}`);
+/** A document or a folder put in the Trash: what the breaker weighs. */
+const isDeletion = (a: InboundAction) => a.kind === "trash" || a.kind === "trashFolder";
 
 /** One loop's ingest, from what was listed and read. */
 class Run {
@@ -271,6 +291,8 @@ class Run {
   private readonly unfinished = new Set<string>();
   /** Documents whose `moved` this loop leaves as it found it. */
   private readonly untouched = new Set<string>();
+  /** Mappings the breaker paused this loop: the send leaves them alone. */
+  private readonly tripped = new Set<string>();
   private wrote = false;
 
   constructor(
@@ -307,19 +329,14 @@ class Run {
     return { db: this.db, caller: { uid: m.ownerUid, emailLower: m.ownerEmail, channel: "github", tokenId: `github:${root}` }, actor: githubActor(m, root, this.via) };
   }
 
-  async go(): Promise<Ingested> {
+  async go(): Promise<Omit<Ingested, "mappings">> {
     await this.readVersions();
     const plan = planInbound(await this.input());
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
 
-    // Over the breaker, a mapping puts nothing in the Trash (Task 6 pauses it).
-    const live = this.liveCounts();
-    const tripped = new Set([...this.listed.roots.keys()].filter((root) => trips(plan.deletes[root]?.count ?? 0, live.get(root) ?? 0)));
-    const actions = plan.actions.filter((a) => {
-      if (a.kind === "trash") return !tripped.has(this.mine.get(a.docId)?.root ?? "");
-      if (a.kind === "trashFolder") return !tripped.has(this.folders.get(a.folderId)?.root ?? "");
-      return true;
-    });
+    // Each mapping's deletions go to the Trash only on the breaker's verdict (lib/github/breaker.ts).
+    const verdicts = await this.breaker(plan);
+    const actions = plan.actions.filter((a) => !isDeletion(a) || verdicts.get(this.rootOf(a)) === "trash");
 
     // What this loop takes: units in the plan's order, up to the budget. One this pass already tried keeps what it came to, but only
     // at the head it was tried at: another head may have moved on whatever it came to, and is decided afresh.
@@ -405,6 +422,9 @@ class Run {
 
     await this.flushHashes();
     await this.settleMoved();
+    // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop.
+    const waiting = new Set(actions.filter((a) => isDeletion(a) && !take.has(unitOf(a))).map((a) => this.rootOf(a)));
+    for (const [root, v] of verdicts) if (v === "trash" && this.mappingData.get(root)?.allowDeletes !== undefined && !waiting.has(root)) await spend(this.p, this.s.hooks, root, "allowDeletes");
     // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
     // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
     for (const root of this.listed.roots.keys()) {
@@ -414,9 +434,41 @@ class Run {
       await this.s.hooks.settleMapping(root, (m, c) => (ours(this.p, c.lease) && m.state === "connected" && m.seenSha !== seen ? { seenSha: seen } : null));
     }
     if (waits) await this.markDirty();
+    leaveOut(this.listed, this.tripped);
     const holds: Record<string, Hold> = {};
     for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}) };
     return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read };
+  }
+
+  /** The mapping a deletion is in, or "" when it is in none listed. */
+  private rootOf(a: InboundAction): string {
+    return (a.kind === "trashFolder" ? this.folders.get(a.folderId)?.root : "docId" in a ? this.mine.get(a.docId)?.root : undefined) ?? "";
+  }
+
+  /**
+   * Each mapping's verdict on the deletions planned for it, acted on: a trip
+   * pauses it, and Put them back on GitHub lets each of their records go of its
+   * files and of any hold, so the send adds them again, and is spent.
+   */
+  private async breaker(plan: InboundPlan): Promise<Map<string, Verdict>> {
+    const live = this.liveCounts();
+    const out = new Map<string, Verdict>();
+    for (const root of this.listed.roots.keys()) {
+      const deletes = plan.deletes[root] ?? { count: 0, items: [] };
+      const v = verdict(deletes.count, live.get(root) ?? 0, this.mappingData.get(root) ?? {});
+      out.set(root, v);
+      if (v === "trip") {
+        await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha);
+        this.tripped.add(root);
+      } else if (v === "putBack") {
+        const docIds = deletes.items.map((i) => i.docId);
+        await letGo(this.db, this.p.connId, docIds, this.p);
+        letGoListed(this.listed.records, docIds);
+        for (const docId of docIds) this.holds.delete(docId);
+        await spend(this.p, this.s.hooks, root, "putBack");
+      }
+    }
+    return out;
   }
 
   /** A document held, with GitHub's place when its rename waits. */
@@ -627,6 +679,7 @@ class Run {
           await guard(this.p);
           await moveDocument(ctx, a.docId, folderId);
           this.wrote = this.p.worked = true;
+          d.folderId = folderId;
         }
       }
       if (a.fileName !== d.data.fileName) {
@@ -654,6 +707,7 @@ class Run {
         await guard(this.p);
         await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false });
         this.wrote = this.p.worked = true;
+        f.parentId = parent;
       }
       if (a.name !== f.name) {
         await guard(this.p);
@@ -790,30 +844,38 @@ class Run {
   }
 
   /**
-   * GitHub's removal of a folder, each document inside judged as the Trash's
-   * own writes read it: one this pass read live, still at its record's
-   * version with no draft and live; one it read in the Trash or unpublished,
-   * still so; and none it never read. Anything else is Bikeshed's change, so
-   * the folder stays where it is, held by nothing, the send sees the change,
-   * and its mapping keeps the head it compared from.
+   * GitHub's removal of a folder, each document and folder inside judged as
+   * the Trash's own writes read it: a document this pass read in the same
+   * folder, live and still at its record's version with no draft and live, or
+   * in the Trash or unpublished and still so; a folder this pass read under
+   * the same parent. Anything else, one it never read included, is
+   * Bikeshed's change, so the folder stays where it is, held by nothing, the
+   * send sees the change, and its mapping keeps the head it compared from.
+   * Another mapping's root inside, which mappings never are, is no part of
+   * it, and stays.
    */
   private async trashFolder(a: Extract<InboundAction, { kind: "trashFolder" }>): Promise<void> {
     const f = this.folders.get(a.folderId)!;
     const live = (d: DocumentData) => !isTrashed(d) && !isPurged(d) && !isUnpublished(d);
     const drafted = (d: DocumentData) => d.draft !== undefined && d.draft !== null;
+    const CHANGED = "something in it changed in Bikeshed since this pass read it";
     const changed = ({ id, data }: { id: string; data: DocumentData }) => {
-      const was = this.docs.get(id)?.data;
+      const listed = this.docs.get(id);
       const rec = this.mine.get(id);
-      const same = !was
+      const same = !listed || data.folderId !== listed.folderId
         ? false
-        : live(was)
+        : live(listed.data)
           ? !!rec && live(data) && data.currentVersion === rec.version && !drafted(data)
-          : !live(data) && isTrashed(data) === isTrashed(was) && data.currentVersion === was.currentVersion;
-      return same ? null : "something in it changed in Bikeshed since this pass read it";
+          : !live(data) && isTrashed(data) === isTrashed(listed.data) && data.currentVersion === listed.data.currentVersion;
+      return same ? null : CHANGED;
+    };
+    const moved = ({ id, data }: { id: string; data: DocumentData }) => {
+      const listed = this.folders.get(id);
+      return listed && data.parentId === listed.parentId ? null : CHANGED;
     };
     await guard(this.p);
     try {
-      await trashFolder(this.ctxOf(f.root), a.folderId, { unless: changed });
+      await trashFolder(this.ctxOf(f.root), a.folderId, { unless: changed, unlessFolder: moved, leave: ({ data }) => isOtherRoot(f.root, data) });
       this.wrote = this.p.worked = true;
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;

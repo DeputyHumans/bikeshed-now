@@ -912,6 +912,20 @@ test("each managing op is refused to anyone who neither connected the folder nor
   assert.equal(w.snapshot(), before, "nothing was written");
 });
 
+test("another account can't call either op", async () => {
+  const w = world({ maps: ["handbook"], seed: {} });
+  await w.pass();
+  Object.assign(w.mapping("handbook"), { state: "paused", reason: "deletes", deletes: { count: 6, head: "c".repeat(40), at, items: [] } });
+  // Ben reads Handbook; Cat reads nothing.
+  w.store.get("folders/handbook").members.push("ben@example.com");
+  const before = w.snapshot();
+  for (const op of ["applyDeletes", "putBack"]) {
+    assert.deepEqual(answer(await w.op({ op, folderId: "handbook" }, "ben-id")), { status: 403, body: undefined }, `${op}: a reader`);
+    assert.deepEqual(answer(await w.op({ op, folderId: "handbook" }, "cat-id")), { status: 404, body: undefined }, `${op}: a stranger`);
+  }
+  assert.equal(w.snapshot(), before, "nothing was written, and no pass was asked for");
+});
+
 /** Ben's folder, now Cat's: she owns it, and Ben still reads it. */
 const toCat = (w) => Object.assign(w.store.get("folders/ben-notes"), { ownerUid: "u-cat", ownerEmail: "cat@example.com", members: ["ben@example.com", "cat@example.com"] });
 

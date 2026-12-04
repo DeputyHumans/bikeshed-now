@@ -279,11 +279,12 @@ export interface Listed {
   records: Map<string, ItemRecord>;
 }
 
-/** The branch as one read of it found it: its head, and every entry beneath `paths`. */
+/** The branch as one read of it found it: its head, every entry beneath `paths`, and which of `paths` are folders there as spelled. */
 export interface BranchRead {
   paths: string[];
   head: { sha: string; tree: string };
   github: Map<string, TreeEntry>;
+  folders: ReadonlySet<string>;
 }
 
 export type SendOutcome = "done" | "deadline" | "lost";
@@ -836,17 +837,22 @@ const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(St
  * The branch's head and the part of it beneath each of `paths`, read whole
  * (lib/github/branch.ts), as one map of every entry that is not a directory:
  * a blob of any mode, a link or a submodule each stands at its path, so
- * nothing is ever written over one. Nothing outside the paths is read. A
+ * nothing is ever written over one, and which of the paths are folders there
+ * as spelled. Nothing outside the paths is read. A
  * branch GitHub doesn't have pauses the connection `branch-gone`; a part too
  * large to read whole `tree-too-large`, and a read GitHub refuses for good
  * `read-refused`. Read whole, a pause reading made is over, whatever is sent.
  */
-export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: GithubApi, paths: Iterable<string>): Promise<{ head: { sha: string; tree: string }; github: Map<string, TreeEntry> }> {
+export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: GithubApi, paths: Iterable<string>): Promise<Omit<BranchRead, "paths">> {
   const { p, conn } = s;
   const head = await readHead(api, conn.repoId, String(conn.branch));
   if (!head) throw new Paused("branch-gone");
   const github = new Map<string, TreeEntry>();
-  for (const view of (await readMappingTrees(api, conn.repoId, head.tree, [...paths])).values()) for (const [path, e] of view.entries) github.set(path, e);
+  const folders = new Set<string>();
+  for (const [path, view] of await readMappingTrees(api, conn.repoId, head.tree, [...paths])) {
+    if (view.folder) folders.add(path);
+    for (const [at, e] of view.entries) github.set(at, e);
+  }
   if (conn.state === "paused" && READ_PAUSES.includes(String(conn.reason))) {
     if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
     Object.assign(conn, { state: "active" });
@@ -854,7 +860,7 @@ export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: Git
     delete conn.triedAt;
     await s.hooks.refreshRoots();
   }
-  return { head, github };
+  return { head, github, folders };
 }
 
 /**

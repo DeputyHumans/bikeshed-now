@@ -4,12 +4,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import {
+  applyDeletes,
   connectionStatus,
   disconnect,
   GITHUB_WEB,
   goToGitHub,
   onGitHubUrl,
   pauseMapping,
+  putBack,
   removeMapping,
   resumeMapping,
   startConnect,
@@ -20,7 +22,7 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { attentionFact, mappingLine, pathWords, pausedWords, pauseWhy, stateWords, type Shown } from "../workspace/sync";
+import { attentionFact, mappingLine, pathWords, pausedWords, pauseWhy, removedLine, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
@@ -196,6 +198,11 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
             const one = busy !== null;
             // A pause of the person's own is Resume's; one the system made, Sync now's, once its cause is put right.
             const mine = state === "paused" && reason === "by-owner";
+            // The breaker's answers, while GitHub's removals wait on them; Put them back on GitHub also answers a folder gone from GitHub.
+            const removed = state === "paused" ? line.deletes : undefined;
+            const gone = state === "paused" && reason === "path-gone";
+            // Sync now would act on this pause alone, which only its two answers end: they stand in its place.
+            const answersOnly = state === "paused" && reason === "deletes";
             return (
               <li key={line.folderId} className="member-row">
                 <Icon name="sync" size={16} />
@@ -204,6 +211,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                     {mappingLine(repo, status.branch, line.path, line.name)}
                   </span>
                   <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
+                  {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
                   <span className="share-sub">
                     {"On GitHub: "}
                     <a href={onGitHubUrl(web, repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
@@ -223,8 +231,18 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                       Pause
                     </button>
                   ) : null}
+                  {removed ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("applyDeletes", () => applyDeletes(line.folderId), false, line.name)}>
+                      Put them in the Trash
+                    </button>
+                  ) : null}
+                  {removed || gone ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("putBack", () => putBack(line.folderId), false, line.name)}>
+                      Put them back on GitHub
+                    </button>
+                  ) : null}
                   {/* At Connecting too: a pass that stalled is started again by it, where Pause then Resume was the only way. */}
-                  {state === "marking" || state === "connected" || (state === "paused" && !mine) ? (
+                  {state === "marking" || state === "connected" || (state === "paused" && !mine && !answersOnly) ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("sync", () => syncNow(line.folderId), false, line.name)}>
                       Sync now
                     </button>

@@ -12,6 +12,7 @@ import {
   itemWords,
   moveWords,
   pausedWords,
+  removedLine,
   rootOf,
   syncBanner,
   trashWords,
@@ -138,6 +139,29 @@ describe("every reason", () => {
     expect(syncBanner(doc(item({ state: "refused", reason: "credential", detail: ["docs/keys/AGENTS.md"] })), root(), true)?.fact).toBe(
       "docs/keys/AGENTS.md looks like it holds a password or key, so none of this document goes to GitHub.",
     );
+  });
+});
+
+describe("the breaker, and a folder gone from GitHub", () => {
+  it("says each pause's fact and its fix, word for word", () => {
+    expect(pausedWords("path-gone", "acme/handbook", "Handbook", true, "main")).toBe(
+      "Paused. Its folder on GitHub is gone from main. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.",
+    );
+    expect(pausedWords("deletes", "acme/handbook", "Handbook", true, "main")).toBe(
+      "Paused. GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.",
+    );
+  });
+
+  it("says the same on a paused root's chip", () => {
+    for (const reason of ["path-gone", "deletes"]) {
+      expect(folderChips(root({ state: "paused", reason }), [], { quiet: false })[0].explanation, reason).toBe(pausedWords(reason, "acme/handbook", "Handbook", false, "main"));
+    }
+  });
+
+  it("says how many documents GitHub removed, from where, and in which commit", () => {
+    const head = "abcdef0123456789abcdef0123456789abcdef01";
+    expect(removedLine(6, "docs/handbook", head)).toBe("GitHub removed 6 documents from docs/handbook in abcdef0.");
+    expect(removedLine(55, "", head)).toBe("GitHub removed 55 documents from the whole repository in abcdef0.");
   });
 });
 

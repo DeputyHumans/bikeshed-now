@@ -199,7 +199,7 @@ async function ops(req: Request, res: Response): Promise<void> {
       res.status(200).json(await branchRules(ctx, body));
     } else if (body.op === "status") {
       res.status(200).json(await mappingStatus(ctx, body.folderId));
-    } else if (body.op === "pause" || body.op === "resume" || body.op === "remove" || body.op === "syncNow") {
+    } else if (body.op === "pause" || body.op === "resume" || body.op === "remove" || body.op === "syncNow" || body.op === "applyDeletes" || body.op === "putBack") {
       res.status(200).json(await manageMapping(ctx, body.op, body.folderId));
     } else if (body.op === "disconnect") {
       res.status(200).json(await disconnect(ctx, body.folderId));

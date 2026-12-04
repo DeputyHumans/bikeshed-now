@@ -174,7 +174,7 @@ describe("managing a connection", () => {
   });
 
   it("renders every pause line from sync.ts, for each reason the system gives", async () => {
-    for (const reason of ["by-owner", "flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "visibility", "trashed", "owner", "unknown"]) {
+    for (const reason of ["by-owner", "flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "visibility", "trashed", "owner", "path-gone", "deletes", "unknown"]) {
       cleanup();
       await manage(
         { ...STATUS, state: "paused", reason, mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason }] },
@@ -182,6 +182,50 @@ describe("managing a connection", () => {
       );
       expect(screen.getByText(pausedWords(reason, "acme/handbook", "Handbook", true, "main")), reason).toBeTruthy();
     }
+  });
+
+  describe("the breaker, and a folder gone from GitHub", () => {
+    const HEAD = "abcdef0123456789abcdef0123456789abcdef01";
+    const pausedLine = (reason: string, extra: Record<string, unknown> = {}) => ({ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason, ...extra });
+    const rowOf = (words: string) => screen.getByText(words).closest("li") as HTMLElement;
+
+    it("says what GitHub removed, and offers its two answers in place of Sync now, each sending its own op", async () => {
+      await manage({ ...STATUS, state: "paused", reason: "deletes", mappings: [pausedLine("deletes", { deletes: { count: 6, head: HEAD } })] }, root(HANDBOOK, "paused", "deletes"));
+      const row = rowOf(pausedWords("deletes", "acme/handbook", "Handbook", true, "main"));
+      expect(within(row).getByText("GitHub removed 6 documents from docs/handbook in abcdef0.")).toBeTruthy();
+      expect(within(row).queryByRole("button", { name: "Sync now" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
+      expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them in the Trash", "Put them back on GitHub", "Remove…"]);
+      fireEvent.click(rowButton("Handbook", "Put them in the Trash"));
+      await waitFor(() => expect(ops()).toEqual(["status", "applyDeletes", "status"]));
+      await waitFor(() => expect(rowButton("Handbook", "Put them back on GitHub").disabled).toBe(false));
+      fireEvent.click(rowButton("Handbook", "Put them back on GitHub"));
+      await waitFor(() => expect(ops()).toContain("putBack"));
+      expect(posted.filter((p) => p.op !== "status")).toEqual([
+        { op: "applyDeletes", folderId: "handbook" },
+        { op: "putBack", folderId: "handbook" },
+      ]);
+    });
+
+    it("keeps Sync now beside the answers while the connection's own pause is what the row says", async () => {
+      await manage(
+        { ...STATUS, state: "paused", reason: "archived", mappings: [pausedLine("archived", { deletes: { count: 6, head: HEAD } })] },
+        root(HANDBOOK, "paused", "archived"),
+      );
+      const row = rowOf(pausedWords("archived", "acme/handbook", "Handbook", true, "main"));
+      expect(within(row).getByText("GitHub removed 6 documents from docs/handbook in abcdef0.")).toBeTruthy();
+      expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them in the Trash", "Put them back on GitHub", "Sync now", "Remove…"]);
+    });
+
+    it("offers Put them back on GitHub beside a folder gone from GitHub, and Sync now, which checks it again", async () => {
+      await manage({ ...STATUS, state: "paused", reason: "path-gone", mappings: [pausedLine("path-gone")] }, root(HANDBOOK, "paused", "path-gone"));
+      const row = rowOf(pausedWords("path-gone", "acme/handbook", "Handbook", true, "main"));
+      expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them back on GitHub", "Sync now", "Remove…"]);
+      expect(within(row).queryByText(/GitHub removed/)).toBeNull();
+      fireEvent.click(rowButton("Handbook", "Put them back on GitHub"));
+      await waitFor(() => expect(ops()).toEqual(["status", "putBack", "status"]));
+      expect(posted[1]).toEqual({ op: "putBack", folderId: "handbook" });
+    });
   });
 
   it("says a 409's reason in the app's words, naming the row that was acted on, not the folder the dialog opened on", async () => {

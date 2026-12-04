@@ -7,7 +7,7 @@ const { randomBytes } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { Timestamp } = require("firebase-admin/firestore");
-const { useWorldEnv, world, md, html, gitSha, sha256, C, CONN, MIN, at, IN } = require("./github-world.js");
+const { useWorldEnv, world, md, html, gitSha, sha256, C, CONN, MIN, at, IN, folder } = require("./github-world.js");
 
 useWorldEnv();
 
@@ -549,22 +549,205 @@ test("a mapping with a document it couldn't take keeps the head it compares from
   assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["roadmap.md", "v2"]);
 });
 
-test("deletions over the breaker trash nothing", async () => {
+// --- The breaker, and a folder gone from GitHub ----------------------------------------
+
+const answer = (r) => ({ status: r.status, body: r.body });
+const ids = (n, from = 0) => Array.from({ length: n }, (_, i) => `d${String(from + i).padStart(2, "0")}`);
+const removing = (docs) => Object.fromEntries(docs.map((d) => [`docs/${d}.md`, null]));
+
+/** Ana's folder holding `n` documents, d00 onwards, sent once. */
+async function sentMany(n) {
   const w = world();
-  for (let i = 0; i < 8; i++) w.publish(`d${i}`, "hb", { title: `D${i}`, ...md(`# D${i}\n`) });
+  for (const d of ids(n)) w.publish(d, "hb", { title: d, ...md(`# ${d}\n`) });
   await w.pass();
-  w.push(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`docs/d${i}.md`, null])));
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  return w;
+}
+
+/** Eight documents, six of which GitHub removes: the mapping pauses `deletes`. */
+async function sixRemoved() {
+  const w = await sentMany(8);
+  w.push(removing(ids(6)));
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  return w;
+}
+
+test("six deletions pause the mapping deletes, trash nothing, and list what was removed", async () => {
+  const w = await sentMany(8);
+  const gone = ids(6);
+  // The same push edits d06, which still comes home: only the deletions wait.
+  w.push({ ...removing(gone), "docs/d06.md": "# d06, edited on GitHub\n" });
+  const head = w.head().sha;
+  await w.pass();
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason], ["paused", "deletes"]);
+  assert.deepEqual({ ...m.deletes, at: null }, { count: 6, head, at: null, items: gone.map((d) => ({ docId: d, path: `docs/${d}.md` })) });
+  assert.equal(typeof m.deletes.at?.toMillis, "function", "when it tripped");
+  for (const d of ids(8)) assert.equal(w.doc(d).trashed, undefined, d);
+  assert.equal(w.doc("d06").currentVersion, "v2", "GitHub's edit beside them came home");
+  assert.deepEqual([w.store.get("folders/hb").sync.state, w.store.get("folders/hb").sync.reason], ["paused", "deletes"], "the root says so");
+  // The send leaves the mapping alone: nothing goes back to GitHub, and the removed documents keep their last status, held for nothing.
+  assert.deepEqual(gitWrites(w), []);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")), ["docs/d06.md", "docs/d07.md"]);
+  for (const d of gone) assert.deepEqual(stateOf(w, d), ["synced", undefined, `docs/${d}.md`], d);
+  // Only its two ops clear it: a pass leaves it as it is.
+  const before = snapshot(w);
   w.clock += MIN;
   await w.pass();
-  for (let i = 0; i < 8; i++) assert.equal(w.doc(`d${i}`).trashed, undefined, `d${i}`);
-  // One alone goes through.
-  const v = world();
-  for (let i = 0; i < 8; i++) v.publish(`d${i}`, "hb", { title: `D${i}`, ...md(`# D${i}\n`) });
-  await v.pass();
-  v.push({ "docs/d0.md": null });
-  v.clock += MIN;
-  await v.pass();
-  assert.equal(v.doc("d0").trashed?.by, "u-ana");
+  assert.equal(snapshot(w), before);
+});
+
+test("one deletion in a mapping of two goes through", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null });
+  await w.pass();
+  assert.equal(w.doc("plan").trashed?.by, "u-ana");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").deletes], ["connected", undefined]);
+});
+
+test("Put them in the Trash lets the next pass trash up to the count, then clears", async () => {
+  const w = await sixRemoved();
+  assert.deepEqual(answer(await w.op({ op: "applyDeletes", folderId: "hb" })), { status: 200, body: { state: "connected" } });
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes, m.allowDeletes?.count], ["connected", undefined, undefined, 6]);
+  await w.drain();
+  for (const d of ids(6)) assert.equal(w.doc(d).trashed?.by, "u-ana", d);
+  for (const d of ids(2, 6)) assert.equal(w.doc(d).trashed, undefined, d);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").allowDeletes], ["connected", undefined], "spent, and cleared");
+  assert.deepEqual([w.store.get("folders/hb").sync.state, w.store.get("folders/hb").sync.reason], ["connected", undefined]);
+});
+
+test("a push removing more after Apply trips again", async () => {
+  const w = await sixRemoved();
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  w.push(removing(["d06"]));
+  const head = w.head().sha;
+  await w.drain();
+  for (const d of ids(8)) assert.equal(w.doc(d).trashed, undefined, d);
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.head, m.allowDeletes], ["paused", "deletes", 7, head, undefined]);
+});
+
+test("Put them in the Trash holds across the loops a large removal takes", async () => {
+  const w = await sentMany(110);
+  const gone = ids(104);
+  w.push(removing(gone));
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes.count], ["deletes", 104]);
+  await w.op({ op: "applyDeletes", folderId: "hb" });
+  await w.drain();
+  for (const d of gone) assert.equal(w.doc(d).trashed?.by, "u-ana", d);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").allowDeletes], ["connected", undefined], "the loop after the first 100 didn't trip again");
+});
+
+test("a push removing more after Put back trips again, and puts nothing back", async () => {
+  const w = await sixRemoved();
+  await w.op({ op: "putBack", folderId: "hb" });
+  w.push(removing(["d06"]));
+  await w.drain();
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.putBack], ["paused", "deletes", 7, undefined]);
+  for (const d of ids(7)) assert.deepEqual(Object.keys(w.item(d).paths), [`docs/${d}.md`], `${d} keeps its record`);
+  for (const d of ids(8)) assert.equal(w.doc(d).trashed, undefined, d);
+  assert.deepEqual(gitWrites(w), [], "nothing was sent");
+});
+
+test("Put them back on GitHub sends every removed document again, and the pause clears", async () => {
+  const w = await sentMany(60);
+  const gone = ids(55);
+  w.push(removing(gone));
+  await w.pass();
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes.count, m.deletes.items.length], ["paused", "deletes", 55, 50], "it lists the first 50");
+  assert.deepEqual(m.deletes.items.at(-1), { docId: "d49", path: "docs/d49.md" });
+  assert.deepEqual(answer(await w.op({ op: "putBack", folderId: "hb" })), { status: 200, body: { state: "connected" } });
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").deletes, w.mapping("hb").putBack?.count], ["connected", undefined, 55]);
+  await w.drain();
+  const files = w.files();
+  for (const d of gone) assert.equal(files[`docs/${d}.md`], `# ${d}\n`, d);
+  for (const d of ids(60)) assert.equal(w.doc(d).trashed, undefined, d);
+  for (const d of gone) assert.deepEqual(stateOf(w, d), ["synced", undefined, `docs/${d}.md`], d);
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").putBack], ["connected", undefined, undefined]);
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), [], "the next pass sends nothing");
+  for (const d of ids(60)) assert.equal(w.doc(d).trashed, undefined, d);
+});
+
+for (const [label, gone, back] of [
+  [
+    "absent",
+    { "docs/plan.md": null, "docs/other.md": null },
+    (w) => {
+      const files = w.files();
+      assert.deepEqual([files["docs/plan.md"], files["docs/other.md"]], ["# Plan\n", "# Other\n"]);
+      assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+    },
+  ],
+  [
+    "now a file",
+    { "docs/plan.md": null, "docs/other.md": null, docs: "Not a folder any more.\n" },
+    // A file stands where the folder goes: nothing is written over it, and each document says so.
+    (w) => {
+      assert.equal(w.files().docs, "Not a folder any more.\n");
+      assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "taken-on-github"]);
+    },
+  ],
+]) {
+  test(`a mapping path gone while its records name files pauses path-gone, and Put back restores it: ${label}`, async () => {
+    const w = await sentPlan();
+    w.push(gone);
+    await w.pass();
+    assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "path-gone"]);
+    assert.deepEqual([w.store.get("folders/hb").sync.state, w.store.get("folders/hb").sync.reason], ["paused", "path-gone"], "the root says so");
+    assert.deepEqual([w.doc("plan").trashed, w.doc("other").trashed], [undefined, undefined], "nothing was removed here");
+    assert.deepEqual(gitWrites(w), []);
+    assert.equal(w.mapping("hb").deletes, undefined, "never read as deletions");
+    // Still gone a pass later: it stays as it is.
+    const before = snapshot(w);
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(snapshot(w), before);
+    assert.deepEqual(answer(await w.op({ op: "putBack", folderId: "hb" })), { status: 200, body: { state: "connected" } });
+    assert.deepEqual([w.item("plan").paths, w.item("other").paths], [{}, {}], "every record of the mapping lets go of its files");
+    await w.drain();
+    assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["connected", undefined]);
+    assert.deepEqual([w.doc("plan").trashed, w.doc("other").trashed], [undefined, undefined]);
+    back(w);
+  });
+}
+
+test("a mapping's folder put back on GitHub clears path-gone, and nothing was removed here", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/other.md": null });
+  await w.pass();
+  assert.equal(w.mapping("hb").reason, "path-gone");
+  w.push({ "docs/plan.md": "# Plan\n", "docs/other.md": "# Other\n" });
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["connected", undefined]);
+  assert.deepEqual([w.store.get("folders/hb").sync.state, w.store.get("folders/hb").sync.reason], ["connected", undefined]);
+  assert.deepEqual([w.doc("plan").trashed, w.doc("plan").currentVersion], [undefined, "v1"]);
+  assert.deepEqual(gitWrites(w), [], "both sides agree again");
+});
+
+test("a fresh mapping whose path doesn't exist yet is not path-gone", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  assert.ok(w.item("plan"), "Ana's folder has a record, so the branch is read");
+  assert.equal(Object.keys(w.files()).some((p) => p.startsWith("ben/")), false, "Ben's path isn't on the branch");
+  w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("ben-notes").state, w.mapping("ben-notes").reason], ["connected", undefined]);
+  assert.equal(w.files()["ben/ideas.md"], "# Ideas\n");
 });
 
 // --- What a version records -----------------------------------------------------------
@@ -800,6 +983,74 @@ test("a folder GitHub removed comes back whole when Bikeshed publishes a documen
   assert.equal(w.doc("deploy").currentVersion, "v2");
   assert.deepEqual([w.item("setup").version, w.item("deploy").version], ["v1", "v1"], "their records stay");
   assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
+});
+
+/** Ten documents and Guides holding `setup` and `deploy`, sent, with `also` run before; then GitHub removes Guides. */
+async function guidesGone(also = () => {}, opts = {}) {
+  const w = world(opts);
+  for (let i = 0; i < 10; i++) w.publish(`f${i}`, "hb", { title: `F${i}`, ...md(`# F${i}\n`) });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...md("# Deploy\n") });
+  also(w);
+  await w.pass();
+  w.push({ "docs/Guides/setup.md": null, "docs/Guides/deploy.md": null });
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  return w;
+}
+
+/** Run `fn` once, at the pass's first read of a tree: after ingest's listing, before anything is written. */
+function onceListed(w, fn) {
+  let fired = false;
+  w.tap({ before: (req, path) => { if (!fired && req.method === "GET" && path.includes("/git/trees/")) { fired = true; fn(); } } });
+  return () => fired;
+}
+
+test("a folder GitHub removed stays while Bikeshed moves a document into it during the loop", async () => {
+  const w = await guidesGone((v) => v.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") }));
+  const fired = onceListed(w, () => { w.store.get("docs/plan").folderId = "guides"; });
+  await w.pass();
+  assert.ok(fired());
+  assert.equal(w.store.get("folders/guides").trashed ?? null, null, "the folder stays");
+  assert.equal(w.doc("plan").trashed ?? null, null, "the document Bikeshed moved in stays");
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n", "and its file stays on GitHub");
+  // The next pass decides each on its own: GitHub's deletions take the two it removed, and the send moves the other.
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("setup").trashed?.by, w.doc("deploy").trashed?.by], ["u-ana", "u-ana"]);
+  assert.equal(w.doc("plan").trashed ?? null, null);
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan\n");
+});
+
+test("a folder GitHub removed stays while Bikeshed moves a folder into it during the loop", async () => {
+  const w = await guidesGone((v) => {
+    v.store.set("folders/archive", folder("archive", "Archive", "hb", ["hb"], "ana", { sync: IN("hb") }));
+    v.publish("old", "archive", { title: "Old", ...md("# Old\n") });
+  });
+  assert.equal(w.files()["docs/Archive/old.md"], "# Old\n");
+  const fired = onceListed(w, () => Object.assign(w.store.get("folders/archive"), { parentId: "guides", ancestors: ["hb", "guides"], depth: 2 }));
+  await w.pass();
+  assert.ok(fired());
+  assert.equal(w.store.get("folders/guides").trashed ?? null, null, "the folder stays");
+  assert.equal(w.store.get("folders/archive").trashed ?? null, null, "so does the folder Bikeshed moved in");
+  assert.equal(w.doc("old").trashed ?? null, null, "and what it holds");
+});
+
+test("a folder GitHub removed goes to the Trash without another mapping's root inside it, which stays where it is", async () => {
+  const w = await guidesGone(
+    (v) => {
+      v.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+      // Mappings never nest; were one ever inside another's folder, its tree is its own.
+      v.store.get("folders/ben-notes").parentId = "guides";
+    },
+    { maps: ["hb", "ben"] },
+  );
+  Object.assign(w.mapping("ben-notes"), { state: "paused", reason: "by-owner" });
+  await w.pass();
+  assert.equal(w.store.get("folders/guides").trashed?.by, "u-ana", "the folder GitHub removed goes");
+  assert.deepEqual([w.doc("setup").trashed?.by, w.doc("deploy").trashed?.by], ["u-ana", "u-ana"]);
+  assert.equal(w.store.get("folders/ben-notes").trashed ?? null, null, "the other mapping's root stays");
+  assert.equal(w.doc("ideas").trashed ?? null, null, "with everything in it");
 });
 
 test("what a loop kept of a document is dropped when GitHub's head moves on, so a rename after it is never read as a deletion", async () => {

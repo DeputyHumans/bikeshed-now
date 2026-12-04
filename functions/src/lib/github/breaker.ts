@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+// The breaker, and a folder gone from GitHub: when GitHub's deletions wait for whoever manages a mapping, and what their two answers do (SPEC §27).
+
+/**
+ * A push that would remove many of a mapping's documents at once trips the
+ * breaker (`trips`, lib/github/inbound.ts): nothing of it goes to the Trash,
+ * and the mapping pauses `deletes`, keeping how many, the head that removed
+ * them and the first 50 of them, in path order. Only its two ops end that
+ * pause (lib/github/mappings.ts). Put them in the Trash leaves `allowDeletes`,
+ * and the next pass trashes the deletions it plans while they are no more
+ * than its count, then clears it once none of them waits for a later loop.
+ * Put them back on GitHub leaves `putBack`, and the next pass, while they are
+ * no more than its count, lets each record of them go of its files, so the
+ * send adds them again, and clears it. More than either count asks again: the
+ * mapping trips once more.
+ *
+ * A mapping whose path on the branch is no longer a folder, gone or now a
+ * file, while its records name files beneath it, pauses `path-gone` instead,
+ * before anything of it is planned, so none of its documents is read as
+ * removed. Each pass reads its path again, and resumes it once the folder is
+ * back; Put them back on GitHub lets every record of it go of its files. A
+ * path no record names files beneath, a fresh mapping's, is neither.
+ */
+
+import type { DocumentData, Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { trips } from "./inbound";
+import { connectionRef, ours, type LeaseRun } from "./lease";
+import { LeaseLost, type ItemRecord, type Listed, type SendHooks } from "./send";
+
+/** The most removed documents a `deletes` pause lists. */
+export const DELETES_LISTED = 50;
+/** Records changed per transaction. */
+const CHUNK = 100;
+const DELETE = FieldValue.delete();
+
+/** What a pass does with a mapping's planned deletions: put them in the Trash, pause and ask, or put them back on GitHub. */
+export type Verdict = "trash" | "trip" | "putBack";
+
+/** The count a person's answer allowed, or null for none. */
+const countOf = (v: unknown): number | null => {
+  const count = (v as { count?: unknown } | null | undefined)?.count;
+  return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null;
+};
+
+/**
+ * The verdict on `count` planned deletions among `live` documents with a
+ * record: after Put them back on GitHub, put back while no more than its
+ * count; after Put them in the Trash, trashed while no more than its count;
+ * otherwise trashed unless the breaker trips. More than either count trips.
+ */
+export function verdict(count: number, live: number, mapping: DocumentData): Verdict {
+  const back = countOf(mapping.putBack);
+  if (back !== null) return count <= back ? "putBack" : "trip";
+  const allowed = countOf(mapping.allowDeletes);
+  if (allowed !== null) return count <= allowed ? "trash" : "trip";
+  return trips(count, live) ? "trip" : "trash";
+}
+
+/** A mapping's state on resuming: connected once its tree was marked, otherwise marking. */
+export const resumed = (m: DocumentData) => (m.marked === true ? "connected" : "marking");
+
+/** Change one mapping under the lease, as `decide` says; LeaseLost when the pass no longer holds it. */
+async function settleUnderLease(p: LeaseRun, hooks: SendHooks, root: string, decide: (m: DocumentData) => Record<string, unknown> | null): Promise<DocumentData | null> {
+  let held = true;
+  const after = (await hooks.settleMapping(root, (m, c) => {
+    held = ours(p, c.lease);
+    return held ? decide(m) : null;
+  })) as DocumentData | null;
+  if (!held) throw new LeaseLost();
+  return after;
+}
+
+/** The breaker tripped: the mapping pauses `deletes`, any answer it had is spent, and it lists the first of them. */
+export async function tripBreaker(
+  p: LeaseRun,
+  hooks: SendHooks,
+  root: string,
+  deletes: { count: number; items: { docId: string; path: string }[] },
+  head: string,
+): Promise<void> {
+  const record = { count: deletes.count, head, at: Timestamp.fromMillis(p.now()), items: deletes.items.slice(0, DELETES_LISTED) };
+  await settleUnderLease(p, hooks, root, (m) =>
+    m.state === "connected" ? { state: "paused", reason: "deletes", deletes: record, allowDeletes: DELETE, putBack: DELETE, cursor: DELETE, walk: DELETE } : null,
+  );
+}
+
+/** An answer spent: the mapping's `allowDeletes` or `putBack` is cleared. */
+export async function spend(p: LeaseRun, hooks: SendHooks, root: string, field: "allowDeletes" | "putBack"): Promise<void> {
+  await settleUnderLease(p, hooks, root, (m) => (m[field] !== undefined ? { [field]: DELETE } : null));
+}
+
+/**
+ * Records let go of their files, so the send adds them again: Put them back
+ * on GitHub. Each keeps its version; one that is gone is left gone. Under the
+ * lease when a pass `p` writes it, each chunk checking it first; LeaseLost
+ * when it has lost it.
+ */
+export async function letGo(db: Firestore, connId: string, docIds: string[], p?: LeaseRun): Promise<void> {
+  const conn = connectionRef(db, connId);
+  for (let i = 0; i < docIds.length; i += CHUNK) {
+    const chunk = docIds.slice(i, i + CHUNK);
+    const kept = await db.runTransaction(async (tx) => {
+      if (p) {
+        const c = await tx.get(conn);
+        if (!c.exists || !ours(p, c.data()?.lease)) return false;
+      }
+      const snaps = await Promise.all(chunk.map((docId) => tx.get(conn.collection("items").doc(docId))));
+      for (const snap of snaps) if (snap.exists) tx.update(snap.ref, { paths: {}, moved: DELETE });
+      return true;
+    });
+    if (!kept) throw new LeaseLost();
+  }
+}
+
+/** The same, in what a loop listed, so the send that follows reads the records as they are now. */
+export function letGoListed(records: Map<string, ItemRecord>, docIds: Iterable<string>): void {
+  for (const docId of docIds) {
+    const rec = records.get(docId);
+    if (!rec) continue;
+    rec.paths = {};
+    delete rec.moved;
+  }
+}
+
+/** Whether a mapping's records name files beneath its path: only then is a path that isn't a folder gone. */
+function namesFiles(root: string, path: string, records: Map<string, ItemRecord>): boolean {
+  for (const rec of records.values()) {
+    if (rec.root !== root) continue;
+    if (Object.keys(rec.paths).some((p) => path === "" || p.startsWith(`${path}/`))) return true;
+  }
+  return false;
+}
+
+/**
+ * Each listed mapping's folder on the branch, settled under the lease: one
+ * gone while its records name files there pauses `path-gone`, and one paused
+ * so whose folder is back, or whose records name none, resumes. `folders` are
+ * the paths the read found folders, or null when the branch wasn't read. A
+ * mapping paused `path-gone` that this loop can't tell back is left out with
+ * the rest it pauses. Answers the roots this loop leaves out, each also taken
+ * out of `listed`.
+ */
+export async function settleGone(p: LeaseRun, hooks: SendHooks, mappings: [string, DocumentData][], listed: Listed, folders: ReadonlySet<string> | null): Promise<Set<string>> {
+  const out = new Set<string>();
+  const states = new Map(mappings);
+  for (const [root, path] of listed.roots) {
+    const m = states.get(root) ?? {};
+    const wasGone = m.state === "paused" && m.reason === "path-gone";
+    const names = namesFiles(root, path, listed.records);
+    // Unread, a folder whose records name files can't be told back: it stays as it is.
+    if (names && folders === null) {
+      if (wasGone) out.add(root);
+      continue;
+    }
+    const gone = names && !folders!.has(path);
+    if (gone) {
+      if (!wasGone) await settleUnderLease(p, hooks, root, (now) => (now.state === "connected" ? { state: "paused", reason: "path-gone", cursor: DELETE, walk: DELETE } : null));
+      out.add(root);
+    } else if (wasGone) {
+      const after = await settleUnderLease(p, hooks, root, (now) => (now.state === "paused" && now.reason === "path-gone" ? { state: resumed(now), reason: DELETE } : null));
+      if (after?.state !== "connected") out.add(root);
+    }
+  }
+  leaveOut(listed, out);
+  return out;
+}
+
+/** Roots this loop leaves out: the send neither lists nor sends them, and their records stay as they are. */
+export function leaveOut(listed: Listed, roots: ReadonlySet<string>): void {
+  if (roots.size === 0) return;
+  for (const root of roots) listed.roots.delete(root);
+  listed.listings = listed.listings.filter((l) => !roots.has(l.root));
+}

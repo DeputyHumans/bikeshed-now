@@ -40,7 +40,9 @@ export function rootOf(marker: { root: string } | undefined, folders: readonly F
  * own is the reconciler's to clear, and a pass checks it again on Sync now,
  * so where that button is beside the words (`act`), they end by saying to
  * choose it once the cause is put right (functions/src/lib/github/mappings.ts
- * `why`).
+ * `why`). A branch's rules, a folder gone from GitHub and many documents
+ * removed at once say what to do instead: the last ends only by one of the
+ * two answers the manage view offers in Sync now's place.
  */
 export function pauseWhy(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string | null {
   const then = act ? ", then choose Sync now" : "";
@@ -70,10 +72,18 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
       return `${name} is in the Trash. Restore it${then}.`;
     case "owner":
       return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right${act ? `${then};` : ","} or remove this folder's sync and connect it again yourself.`;
+    case "path-gone":
+      // Both clear without Sync now: a push putting it back, Put them back on GitHub, or a removal.
+      return `Its folder on GitHub is gone from ${branch || "the branch"}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.`;
+    case "deletes":
+      return "GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
     default:
       return null;
   }
 }
+
+/** What a `deletes` pause names in the manage view: how many documents GitHub removed, from where, and in which commit. */
+export const removedLine = (count: number, path: string, head: string) => `GitHub removed ${count} documents from ${pathWords(path)} in ${head.slice(0, 7)}.`;
 
 /** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
 export function pausedWords(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {

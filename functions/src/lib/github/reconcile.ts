@@ -20,7 +20,11 @@
  * marking or unmarking its tree in chunks. Then it brings home what GitHub
  * changed in documents both sides have (lib/github/ingest.ts), and sends
  * what the connected mappings hold to GitHub, in one commit for all of them
- * (lib/github/send.ts), holding what ingest couldn't take.
+ * (lib/github/send.ts), holding what ingest couldn't take. A mapping whose
+ * folder is gone from the branch pauses `path-gone`, and is read again by each
+ * pass until it is back; one whose push would remove many documents at once
+ * pauses `deletes` until whoever manages it answers (lib/github/breaker.ts).
+ * The send leaves both alone.
  * It stops starting work at 480 seconds, and a continuation kick carries on
  * where it stopped.
  *
@@ -64,9 +68,12 @@ export const BUDGET_MS = 480 * 1000;
 export const MAX_WALKS = 3;
 
 export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected" | "write-refused" | "tree-too-large" | "branch-gone" | "read-refused";
-export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner";
+export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner" | "path-gone" | "deletes";
 export type MappingState = "marking" | "connected" | "paused" | "removing";
-/** The reasons the reconciler gives a mapping, and so clears. `by-owner` is the owner's, and only Resume clears it. */
+/**
+ * The reasons the reconciler gives a mapping from what it checks first, and so clears. `by-owner` is the owner's, and only
+ * Resume clears it; `path-gone` is cleared by reading the branch (lib/github/breaker.ts), and `deletes` only by its two ops.
+ */
 const SYSTEM: readonly string[] = ["visibility", "trashed", "owner"];
 
 const DELETE = FieldValue.delete();
@@ -640,13 +647,14 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   }
   if (connPaused) return "done";
   if (past(p)) return "deadline";
-  // Every mapping connected now, one that finished marking in this loop included: one commit carries them all.
-  const connected: [string, DocumentData][] = [];
+  // Every mapping connected now, one that finished marking in this loop included: one commit carries them all. One whose folder
+  // was gone from GitHub is read again with them, and sent with them once it is back.
+  const sending: [string, DocumentData][] = [];
   for (const id of await mappingIds(db, connId)) {
     const m = (await mappingRef(db, connId, id).get()).data();
-    if (m?.state === "connected") connected.push([id, m]);
+    if (m?.state === "connected" || (m?.state === "paused" && m.reason === "path-gone")) sending.push([id, m]);
   }
-  if (connected.length === 0) {
+  if (sending.length === 0) {
     // A retry with no mapping left to send for: the pause sending made has nothing behind it, and each root shows its own state.
     if (sendPaused(conn) && (await clearSendPause(p, conn, sendHooks(p))) === "lost") return "lost";
     return "done";
@@ -654,12 +662,13 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   const now = (await connectionRef(db, connId).get()).data();
   if (!now) return "gone";
   // What GitHub changed comes home first (lib/github/ingest.ts); the send then records it, and holds what couldn't.
-  const send = { p, conn: now, mappings: connected, bucket: p.bucket, hooks: sendHooks(p) };
+  const send = { p, conn: now, mappings: sending, bucket: p.bucket, hooks: sendHooks(p) };
   const brought = await ingestConnection(send);
   if (brought.outcome !== "done") return brought.outcome;
   // Some of it waits for the next loop, which `dirty` asks for: nothing is sent until all of it has been taken.
   if (brought.waits) return "done";
-  return sendOutbound({ ...send, holds: brought.holds, ...(brought.listed ? { listed: brought.listed } : {}), ...(brought.read ? { read: brought.read } : {}) });
+  // A mapping ingest paused, for a folder gone from GitHub or a push that would remove many documents, is left alone.
+  return sendOutbound({ ...send, mappings: brought.mappings, holds: brought.holds, ...(brought.listed ? { listed: brought.listed } : {}), ...(brought.read ? { read: brought.read } : {}) });
 }
 
 // --- The pass ----------------------------------------------------------------------

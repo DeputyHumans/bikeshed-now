@@ -134,7 +134,8 @@ export async function restoreDocument(ctx: ManagementContext, asked: string): Pr
 /**
  * Walk a folder's subtree, parents before children, applying `folder` and
  * `doc`, each given the node's id, to each node in its own membership transaction, as recomputeSubtree
- * does. `descend` decides whether a folder's contents are visited at all.
+ * does. `descend` decides whether a folder's contents are visited at all, and
+ * `enter` whether a subfolder is, as its listing reads it.
  * Counts what each change actually changed, by id, so a transaction retried
  * is not counted twice and a node left as it was is not counted at all, and
  * decides `descend` from the record as its transaction left it, not a re-read.
@@ -146,6 +147,7 @@ async function walk(
   doc: (id: string) => Change,
   docEvents: (before: Data) => EventInput[],
   descend: (data: Data | undefined) => boolean,
+  enter: (folder: { id: string; data: Data }) => boolean = () => true,
 ): Promise<{ folders: number; documents: number }> {
   const changed = { folders: new Set<string>(), documents: new Set<string>() };
   const written = new Map<string, Data>();
@@ -172,7 +174,7 @@ async function walk(
     for (const d of docs.docs) {
       await persistDocMembership(db, d.ref, counted(changed.documents, d.id, doc(d.id)), (_m, before) => docEvents(before));
     }
-    for (const child of children.docs) queue.push(child.id);
+    for (const child of children.docs) if (enter({ id: child.id, data: child.data() })) queue.push(child.id);
   }
   return { folders: changed.folders.size, documents: changed.documents.size };
 }
@@ -182,28 +184,40 @@ async function walk(
  * people's documents too. Anything already in the Trash keeps its own batch,
  * so restoring this folder later does not bring it back.
  *
- * `unless` is a caller's judgement of each document inside, a sentence when
- * the folder must stay where it is: a sync pass that decided on what it read
- * earlier refuses a folder holding anything changed since (SPEC §27). It
- * judges every document inside once before anything is written, so a
- * refusal then writes nothing, and again in each document's own write, so no
+ * `unless` is a caller's judgement of each document inside, and
+ * `unlessFolder` of each folder inside that is not in the Trash, a sentence
+ * when the folder must stay where it is: a sync pass that decided on what it
+ * read earlier refuses a folder holding anything changed since (SPEC §27).
+ * Each judges everything inside once before anything is written, so a
+ * refusal then writes nothing, and again in each item's own write, so no
  * change between the two goes to the Trash: one refused there brings back
  * what already went, and the folder is left as it was. Either refusal, and a
- * folder already in the Trash, is 409 with `changed`.
+ * folder already in the Trash, is 409 with `changed`. A folder inside that
+ * `leave` names is no part of it: neither judged nor moved, it stays where it
+ * is with everything in it.
  */
 export async function trashFolder(
   ctx: ManagementContext,
   id: string,
-  { unless }: { unless?: (doc: { id: string; data: Data }) => string | null } = {},
+  {
+    unless,
+    unlessFolder,
+    leave = () => false,
+  }: {
+    unless?: (doc: { id: string; data: Data }) => string | null;
+    unlessFolder?: (folder: { id: string; data: Data }) => string | null;
+    leave?: (folder: { id: string; data: Data }) => boolean;
+  } = {},
 ): Promise<{ id: string; batch: string; folders: number; documents: number }> {
   const { data, maintainer } = await load(ctx, "folder", id, false, { trash: true });
   if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a folder to the Trash");
   }
-  if (unless) {
+  const judged = unless !== undefined || unlessFolder !== undefined;
+  if (judged) {
     // Never finished on a caller's judgement: whoever put it there may be part way.
     if (isTrashed(data)) throw new ManagementError(409, "it is in the Trash already", { changed: true });
-    const refused = await firstRefused(ctx.db, id, unless);
+    const refused = await firstRefused(ctx.db, id, { doc: unless, folder: unlessFolder, leave });
     if (refused) throw new ManagementError(409, refused, { changed: true });
   }
   // Already in the Trash: finish with its own batch. A walk that stopped part
@@ -212,9 +226,9 @@ export async function trashFolder(
   const along = { folderId: id, name: typeof data.name === "string" ? data.name : "Untitled folder" };
   const set = (withFolder: boolean): Change => (current) =>
     isTrashed(current) ? {} : { trashed: mark(ctx, batch, withFolder ? along : undefined) };
-  /** A document inside, judged where its own write reads it when a caller asked. */
-  const judgedSet = (docId: string): Change => (current, read) => {
-    const refused = unless?.({ id: docId, data: current });
+  /** An item inside, judged where its own write reads it when a caller asked: every document, and each folder not in the Trash. */
+  const judgedSet = (judge: ((item: { id: string; data: Data }) => string | null) | undefined, itemId: string, folder: boolean): Change => (current, read) => {
+    const refused = folder && isTrashed(current) ? null : judge?.({ id: itemId, data: current });
     if (refused) throw new ManagementError(409, refused, { changed: true });
     return set(true)(current, read);
   };
@@ -222,15 +236,16 @@ export async function trashFolder(
     const counts = await walk(
       ctx.db,
       id,
-      (folderId) => set(folderId !== id),
-      judgedSet,
+      (folderId) => (folderId === id ? set(false) : judgedSet(unlessFolder, folderId, true)),
+      (docId) => judgedSet(unless, docId, false),
       (before) => (isTrashed(before) ? [] : [event(ctx, "doc.trashed", { batch, with: along })]),
       // A subfolder already in the Trash took its contents with it then.
       (current) => batchOf(current) === batch,
+      (folder) => !leave(folder),
     );
     return { id, batch, ...counts };
   } catch (error) {
-    if (!(unless && error instanceof ManagementError && error.detail.changed === true)) throw error;
+    if (!(judged && error instanceof ManagementError && error.detail.changed === true)) throw error;
     // Something inside changed as the walk reached it: what already went comes back with the folder, as it was.
     await restoreFolder(ctx, id);
     throw error;
@@ -238,11 +253,20 @@ export async function trashFolder(
 }
 
 /**
- * The first sentence `unless` gives a document in a folder's subtree, as a
+ * The first sentence a judgement gives an item in a folder's subtree, as a
  * Trash walk would reach it, or null: every document of the folder and of
- * each folder beneath it that is not in the Trash on its own. Reads only.
+ * each folder beneath it that is not in the Trash on its own, each such
+ * folder too, and nothing in a folder `leave` names. Reads only.
  */
-async function firstRefused(db: Db, rootId: string, unless: (doc: { id: string; data: Data }) => string | null): Promise<string | null> {
+async function firstRefused(
+  db: Db,
+  rootId: string,
+  judge: {
+    doc?: (doc: { id: string; data: Data }) => string | null;
+    folder?: (folder: { id: string; data: Data }) => string | null;
+    leave: (folder: { id: string; data: Data }) => boolean;
+  },
+): Promise<string | null> {
   const queue = [rootId];
   const seen = new Set<string>();
   while (queue.length > 0) {
@@ -254,10 +278,16 @@ async function firstRefused(db: Db, rootId: string, unless: (doc: { id: string; 
       db.collection("folders").where("parentId", "==", at).get(),
     ]);
     for (const d of docs.docs) {
-      const refused = unless({ id: d.id, data: d.data() });
+      const refused = judge.doc?.({ id: d.id, data: d.data() });
       if (refused) return refused;
     }
-    for (const child of children.docs) if (!isTrashed(child.data())) queue.push(child.id);
+    for (const child of children.docs) {
+      const folder = { id: child.id, data: child.data() };
+      if (isTrashed(folder.data) || judge.leave(folder)) continue;
+      const refused = judge.folder?.(folder);
+      if (refused) return refused;
+      queue.push(child.id);
+    }
   }
   return null;
 }

@@ -54,6 +54,8 @@ export interface MappingLine {
   attention?: { docId: string; state: string; reason: string; path?: string; detail?: string[] }[];
   /** Exact, where `attention` holds at most 50. */
   attentionCount?: number;
+  /** While it is paused `deletes`: how many documents GitHub removed at once, and the head that removed them. */
+  deletes?: { count: number; head: string };
 }
 
 /**
@@ -231,6 +233,16 @@ export function removeMapping(folderId: string): Promise<{ state: SyncState; rea
 /** One more walk of a connected folder, or for a paused one, a pass that checks its pause again. */
 export function syncNow(folderId: string): Promise<{ state: SyncState; reason?: string }> {
   return op({ op: "syncNow", folderId }, MANAGING);
+}
+
+/** Put them in the Trash: ends a `deletes` pause, and the next pass trashes what GitHub removed, up to the count it saw. */
+export function applyDeletes(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "applyDeletes", folderId }, MANAGING);
+}
+
+/** Put them back on GitHub: ends a `deletes` or `path-gone` pause, and the next pass sends what GitHub removed again. */
+export function putBack(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "putBack", folderId }, MANAGING);
 }
 
 /** Every mapping of this connection that the caller manages, and nobody else's. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Managing a connection: its status for a reader, and pause, resume, remove, sync now and disconnect for whoever manages each folder's mapping (SPEC §27).
+// Managing a connection: its status for a reader, and pause, resume, remove, sync now, the breaker's two answers and disconnect for whoever manages each folder's mapping (SPEC §27).
 
 /**
  * Every op names a folder, and is about the mapping that folder lies in. Its
@@ -23,11 +23,12 @@ import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { canManageFolder, canReadFolder, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
+import { letGo, resumed } from "./breaker";
 import { kick } from "./kicks";
 import { markerOf } from "./marker";
 import { connectionRef, effectiveState, mappingRef, settleMapping, type MappingState } from "./reconcile";
 
-export type ManageOp = "pause" | "resume" | "remove" | "syncNow";
+export type ManageOp = "pause" | "resume" | "remove" | "syncNow" | "applyDeletes" | "putBack";
 const DELETE = FieldValue.delete();
 const notSynced = () => new ManagementError(404, "this folder isn't synced with GitHub");
 /** A pause the system made refuses Resume: the sentence is fixed, and `reason` says which pause it is, with no names in it. */
@@ -86,7 +87,8 @@ async function managedOn(ctx: ManagementContext, connId: string): Promise<{ id: 
  * `status`: the mapping's repository, branch and path, and its state, a
  * removal first, then the connection's pause, with the reason. Whoever
  * manages it also gets `owner` and every mapping of the connection they
- * manage, each with its capped `attention` list and the exact `attentionCount`; a mapping they neither connected nor own the folder of is never
+ * manage, each with its capped `attention` list and the exact `attentionCount`, and while one is paused `deletes`, how many documents GitHub
+ * removed and the head that removed them; a mapping they neither connected nor own the folder of is never
  * listed, since that folder may be private to someone else.
  */
 export async function mappingStatus(ctx: ManagementContext, folderId: unknown): Promise<Record<string, unknown>> {
@@ -97,8 +99,16 @@ export async function mappingStatus(ctx: ManagementContext, folderId: unknown): 
     folderId: m.id, name: folderName(m.folder), path: m.data.path, ...effectiveState(f.conn, m.data),
     attention: Array.isArray(m.data.attention) ? m.data.attention : [],
     attentionCount: typeof m.data.rollup?.count === "number" ? m.data.rollup.count : 0,
+    ...removedOf(m.data),
   }));
   return { ...out, owner: true, mappings };
+}
+
+/** While a mapping is paused `deletes`: how many documents GitHub removed, and the head that removed them. */
+function removedOf(m: DocumentData): { deletes?: { count: number; head: string } } {
+  const d = m.deletes as { count?: unknown; head?: unknown } | undefined;
+  if (m.state !== "paused" || m.reason !== "deletes" || typeof d?.count !== "number" || typeof d.head !== "string") return {};
+  return { deletes: { count: d.count, head: d.head } };
 }
 
 /** What each op writes on the mapping, read in its transaction; a refusal is a 409 whose `reason` is the code the app words. */
@@ -114,6 +124,17 @@ function decideFor(op: ManageOp, name: string) {
       if (state === "paused" && m.reason !== "by-owner") throw paused(m.reason);
       return state === "paused" ? { state: m.marked === true ? "connected" : "marking", reason: DELETE } : null;
     }
+    if (op === "applyDeletes" || op === "putBack") {
+      // The breaker's two answers, each only to the pause it asks: the count it saw goes with it, for the next pass to spend.
+      const removed = state === "paused" && m.reason === "deletes" ? (m.deletes as { count?: unknown } | undefined)?.count : undefined;
+      if (op === "putBack" && state === "paused" && m.reason === "path-gone") return { state: resumed(m), reason: DELETE };
+      if (typeof removed !== "number") return null;
+      const answer = { count: removed, at: Timestamp.now() };
+      return {
+        state: resumed(m), reason: DELETE, deletes: DELETE,
+        ...(op === "applyDeletes" ? { allowDeletes: answer, putBack: DELETE } : { putBack: answer, allowDeletes: DELETE }),
+      };
+    }
     // Sync now: a connected tree is walked once more, which the reconciler finds here, whichever pass holds the lease. A paused one
     // is only kicked: the pass checks its pause, and the connection's, again, so one whose cause was put right clears.
     return state === "connected" && m.walk == null ? { walk: { round: 1, changed: false } } : null;
@@ -125,17 +146,28 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
 }
 
 /**
- * `pause`, `resume`, `remove` and `syncNow`, for whoever manages the mapping.
- * Pause makes it `paused` with `by-owner`, which no pass clears. Resume
- * clears that, back to `connected` once marked or else `marking`, and refuses
- * a pause the system made, saying why. Remove makes it `removing`; the
- * reconciler then clears every marker and deletes the mapping. Sync now asks
- * for one more walk of a connected tree, and for a paused one, a pass that
- * checks its cause again. All but pause kick the reconciler. Answers the
+ * `pause`, `resume`, `remove`, `syncNow`, `applyDeletes` and `putBack`, for
+ * whoever manages the mapping. Pause makes it `paused` with `by-owner`, which
+ * no pass clears. Resume clears that, back to `connected` once marked or else
+ * `marking`, and refuses a pause the system made, saying why. Remove makes it
+ * `removing`; the reconciler then clears every marker and deletes the
+ * mapping. Sync now asks for one more walk of a connected tree, and for a
+ * paused one, a pass that checks its cause again. The breaker's answers end a
+ * `deletes` pause: Put them in the Trash (`applyDeletes`) leaves
+ * `allowDeletes`, and Put them back on GitHub (`putBack`) leaves `putBack`,
+ * each with the count it saw, for the next pass (lib/github/breaker.ts).
+ * Put back also ends a `path-gone` pause, every record of the mapping first
+ * letting go of its files, so the send adds them all again. Either does
+ * nothing to any other state. All but pause kick the reconciler. Answers the
  * mapping's state as `status` gives it.
  */
 export async function manageMapping(ctx: ManagementContext, op: ManageOp, folderId: unknown): Promise<{ state: string; reason?: string }> {
   const f = await ownMapping(ctx, folderId);
+  if (op === "putBack" && f.mapping.state === "paused" && f.mapping.reason === "path-gone") {
+    // Its folder is gone from GitHub: every record lets go of its files before it resumes, so nothing of it reads as removed.
+    const records = await connectionRef(ctx.db, f.connId).collection("items").where("root", "==", f.rootId).get();
+    await letGo(ctx.db, f.connId, records.docs.map((d) => d.id));
+  }
   const mapping = await settleMapping(ctx.db, f.connId, f.rootId, decideFor(op, folderName(f.root)));
   if (!mapping) throw notSynced();
   if (op !== "pause") await kickFor(ctx, f.connId, f.conn, op);
