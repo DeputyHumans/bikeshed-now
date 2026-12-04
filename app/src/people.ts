@@ -103,7 +103,9 @@ function request(uid: string, email: string) {
     .catch(() => null)
     .then((name) => {
       byUid.set(uid, name);
-      if (name) byEmail.set(email, name);
+      // Only under an address: one asked by uid alone has none, and the empty
+      // string would hand this name to everyone else asked that way.
+      if (name && email) byEmail.set(email, name);
       changed();
     });
 }

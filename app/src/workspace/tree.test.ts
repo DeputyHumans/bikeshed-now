@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   breadcrumbFor,
   buildTree,
+  docsAtSpaceRoot,
   docsInFolder,
   filterDocs,
   flattenTree,
@@ -206,10 +207,16 @@ describe("homeFrom", () => {
     expect(homeFrom(theirs("child", { kind: "template" }), FOLDERS, me)).toBe("/folder/child");
   });
 
-  it("leads to Recent for a document in a folder the reader was not given, which no folder page lists", () => {
-    expect(homeFrom(theirs("someone-elses"), FOLDERS, me)).toBe("/");
-    // Nor a folder page for one whose folders have not arrived yet.
-    expect(homeFrom(theirs("child"), [], me)).toBe("/");
+  it("opens its space's root for a document in a folder the reader was not given, which that root lists (ADR 0055)", () => {
+    expect(homeFrom(theirs("someone-elses"), FOLDERS, me)).toBe("/everything");
+    expect(homeFrom(theirs("someone-elses", { kind: "template" }), FOLDERS, me)).toBe("/templates");
+  });
+
+  it("opens a folder the reader filed it in when its home is not theirs to open, and its home when it is", () => {
+    expect(homeFrom(theirs("someone-elses", { placedIn: ["root-b"] }), FOLDERS, me)).toBe("/folder/root-b");
+    expect(homeFrom(theirs("child", { placedIn: ["root-b"] }), FOLDERS, me)).toBe("/folder/child");
+    // A filing in a folder they cannot open either leaves it at the root.
+    expect(homeFrom(theirs("someone-elses", { placedIn: ["elsewhere"] }), FOLDERS, me)).toBe("/everything");
   });
 
   it("leads to Recent for a document outside the reader's workspace: read through its link, or in the Trash", () => {
@@ -267,6 +274,18 @@ describe("documents", () => {
   it("scopes to a folder, with null meaning the root", () => {
     expect(docsInFolder(DOCS, null).map((d) => d.docId)).toEqual(["a", "c"]);
     expect(docsInFolder(DOCS, "root-a").map((d) => d.docId)).toEqual(["b"]);
+  });
+
+  it("lists a document in every folder it is filed in, and at the root only where no open folder holds it (ADR 0055)", () => {
+    const docs = [
+      document_("home", "root-a"),
+      document_("placed", "theirs", { placedIn: ["root-a"] }),
+      document_("shared", "theirs"),
+      document_("loose", null),
+      document_("placed-unseen", "theirs", { placedIn: ["elsewhere"] }),
+    ];
+    expect(docsInFolder(docs, "root-a").map((d) => d.docId)).toEqual(["home", "placed"]);
+    expect(docsAtSpaceRoot(docs, FOLDERS).map((d) => d.docId)).toEqual(["shared", "loose", "placed-unseen"]);
   });
 
   it("sorts by name case-insensitively", () => {

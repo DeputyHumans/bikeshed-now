@@ -3,7 +3,7 @@
 
 import { get, post } from "./api";
 import type { AccessChange, AccessState, Inheritance } from "./access";
-import type { InheritedGrant, InheritedReach } from "./types";
+import type { InheritedGrant, InheritedReach, Role } from "./types";
 import type { Space } from "./workspace/spaces";
 
 /**
@@ -60,6 +60,43 @@ export function moveItem(
   targetFolderId: string | null,
 ): Promise<{ ok: true }> {
   return organize({ kind, id, op: "move", targetFolderId });
+}
+
+/** Somebody whose access a filing changes: what they had and what they get. */
+export interface AccessShift {
+  email: string;
+  from: Role | null;
+  to: Role | null;
+}
+
+/** What filing a document did, or would do with `dryRun` (ADR 0055). */
+export interface FilingOutcome {
+  /** Its home moved, the caller's listing came, moved or went, or a listing was taken out. */
+  kind: "home" | "placed" | "unplaced";
+  /** Where it is now for the caller: its home for its owner, their listing otherwise. */
+  folder: string | null;
+  /** What that folder's people get through a listing; null for a home, and for one that gives nothing. */
+  role: Role | null;
+  gains: AccessShift[];
+  loses: AccessShift[];
+  dryRun: boolean;
+}
+
+/**
+ * Move a document: its owner moves its home, anyone else it is shared with
+ * files it in a folder of theirs (`role`, up to their own; "none" lists it
+ * only), and `removeFrom` takes it out of a folder they can edit. With
+ * `dryRun`, nothing changes and the answer says who would gain and lose access.
+ */
+export function fileDocument(
+  id: string,
+  request: { targetFolderId?: string | null; role?: Role | "none"; removeFrom?: string; dryRun?: boolean },
+): Promise<FilingOutcome> {
+  return post(
+    "/organize",
+    { kind: "doc", id, op: "move", ...request },
+    { forbidden: "You can't file that document there.", speaks: true },
+  );
 }
 
 export function renameItem(

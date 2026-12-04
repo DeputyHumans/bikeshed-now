@@ -6,18 +6,23 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { CARD_DELAY_MS, EXPLORER_CARD_ID, ExplorerCard } from "./ExplorerCard";
 import { Icon, type IconName } from "./Icon";
-import { Menu } from "./Menu";
+import { Menu, type MenuEntry } from "./Menu";
+import { MoveDialog } from "./MoveDialog";
 import { MoreItems } from "./MoreItems";
 import { RenameDialog } from "./RenameDialog";
+import { SharePanel } from "./SharePanel";
 import { useIncremental } from "../hooks/useIncremental";
-import { offersRename } from "../roles";
+import { offersRename, shareCapOf } from "../roles";
+import { personName } from "../people";
+import { visibilityStateOf } from "../visibility";
+import { readership } from "../templates";
 import { addressOf } from "../address";
 import { twinMarks, type TwinMark } from "../workspace/duplicates";
-import { buildTree, docsInFolder, filterDocs, sortDocs, type TreeNode } from "../workspace/tree";
+import { buildTree, docsAtSpaceRoot, docsInFolder, filterDocs, sortDocs, type TreeNode } from "../workspace/tree";
 import { recentRows } from "../workspace/recent";
 import { builtInFolders, NO_PLATFORM, withPlatform, type Platform } from "../workspace/platform";
 import { KINDS, kindOf, SPACE, type Kind } from "../workspace/spaces";
-import type { DocMeta, FolderMeta } from "../types";
+import type { DocMeta, FolderMeta, TeamMeta } from "../types";
 
 /** What the open sections are keyed by beside folder ids, which Firestore never makes with a colon. */
 export const RECENT_SECTION = "section:recent";
@@ -62,6 +67,7 @@ function DocLink({
   current,
   hover,
   twin,
+  entries,
   onRename,
 }: {
   doc: DocMeta;
@@ -70,7 +76,9 @@ function DocLink({
   hover: Hover;
   /** Another row in its list has its title: what tells this one apart. */
   twin?: TwinMark;
-  /** For whoever may rename it: the row's menu, and F2. */
+  /** The row's menu: Share and Move for everyone it is shared with, Rename for its editors (ADR 0055). */
+  entries: MenuEntry[];
+  /** For whoever may rename it: F2. */
   onRename?: () => void;
 }) {
   // No `title`: the card says the whole name where the row cannot, and two
@@ -109,12 +117,12 @@ function DocLink({
         ) : null}
         {twin?.address ? <span className="explorer-twin-id mono">{twin.address}</span> : null}
       </Link>
-      {onRename ? (
+      {entries.length > 0 ? (
         <span className="explorer-row-menu">
           <Menu
             fixed
             label={`Actions for ${doc.title}`}
-            entries={[{ id: "rename", label: "Rename…", onSelect: onRename }]}
+            entries={entries}
             trigger={(props) => (
               <button {...props} type="button" className="icon-btn" aria-label={`Actions for ${doc.title}`} aria-haspopup="menu">
                 <Icon name="more" size={14} />
@@ -175,6 +183,7 @@ export function ExplorerPanel({
   onFocused,
   edge = null,
   platform = NO_PLATFORM,
+  myUid = null,
 }: {
   id: string;
   /** The account's own, as the workspace's queries return them. */
@@ -199,11 +208,30 @@ export function ExplorerPanel({
   edge?: ReactNode;
   /** Built in, drawn under Templates and Design systems beside the account's own (SPEC §26). */
   platform?: Platform;
+  /** The signed-in account: which folder this person filed a document in, for Move (ADR 0055). */
+  myUid?: string | null;
 }) {
   const filter = useRef<HTMLInputElement | null>(null);
   const nav = useRef<HTMLElement | null>(null);
   /** The document whose Rename dialog is open. */
   const [renaming, setRenaming] = useState<DocMeta | null>(null);
+  const [sharing, setSharing] = useState<DocMeta | null>(null);
+  const [moving, setMoving] = useState<DocMeta | null>(null);
+  // A team's name, for Share's rows: read while the dialog is open, from a
+  // module the explorer does not otherwise load.
+  const [teams, setTeams] = useState<TeamMeta[]>([]);
+  useEffect(() => {
+    if (!sharing || !me) return;
+    let live = true;
+    let stop: (() => void) | null = null;
+    void import("../firestore").then((m) => {
+      if (live) stop = m.listMyTeams(me, setTeams, () => setTeams([]));
+    });
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [sharing, me]);
 
   // One card for the panel, for the row whose name does not fit.
   const [card, setCard] = useState<{ docId: string; doc: DocMeta; link: HTMLElement; rect: DOMRect } | null>(null);
@@ -280,12 +308,13 @@ export function ExplorerPanel({
   // of its space rather than nowhere: it was shared with you, its folder was
   // not (SPEC §13).
   const spaces = useMemo(() => {
-    const known = new Set(allFolders.map((f) => f.folderId));
+    // The one rule the Documents page lists its root by (ADR 0055).
+    const atRoot = docsAtSpaceRoot(allDocs, allFolders);
     const out = {} as Record<Kind, { tree: TreeNode[]; loose: DocMeta[] }>;
     for (const kind of KINDS) {
       out[kind] = {
         tree: buildTree(allFolders.filter((f) => kindOf(f) === kind)),
-        loose: sortDocs(allDocs.filter((d) => kindOf(d) === kind && (!d.folderId || !known.has(d.folderId))), "name"),
+        loose: sortDocs(atRoot.filter((d) => kindOf(d) === kind), "name"),
       };
     }
     return out;
@@ -318,17 +347,30 @@ export function ExplorerPanel({
   // the part drawn so far: two rows with one title are told apart within it.
   const docRows = (list: readonly DocMeta[], depth: number, among: readonly DocMeta[] = list) => {
     const twins = twinMarks(among);
-    return list.map((doc) => (
-      <DocLink
-        key={doc.docId}
-        doc={doc}
-        depth={depth}
-        current={doc.docId === currentDocId}
-        hover={hover}
-        twin={twins.get(doc.docId)}
-        onRename={offersRename(doc, me) ? () => setRenaming(doc) : undefined}
-      />
-    ));
+    return list.map((doc) => {
+      const rename = offersRename(doc, me) ? () => setRenaming(doc) : undefined;
+      // Where people find what was shared with them, so where they file it
+      // and see who has access. What is built in is managed from Built in.
+      const member = Boolean(me && (doc.ownerEmail === me || doc.members?.includes(me)));
+      const keptHere = member && !(doc.folderId && builtIn.has(doc.folderId));
+      const entries: MenuEntry[] = [
+        ...(keptHere && !doc.unpublished ? [{ id: "share", label: "Share…", onSelect: () => setSharing(doc) }] : []),
+        ...(keptHere ? [{ id: "move", label: doc.ownerEmail === me ? "Move…" : "Add to my folder…", onSelect: () => setMoving(doc) }] : []),
+        ...(rename ? [{ id: "rename", label: "Rename…", onSelect: rename }] : []),
+      ];
+      return (
+        <DocLink
+          key={doc.docId}
+          doc={doc}
+          depth={depth}
+          current={doc.docId === currentDocId}
+          hover={hover}
+          twin={twins.get(doc.docId)}
+          entries={entries}
+          onRename={rename}
+        />
+      );
+    });
   };
 
   // A space's folders sit a level below its root.
@@ -448,6 +490,59 @@ export function ExplorerPanel({
       ) : null}
       {/* On the page, not in the panel: a drawer is a layer of its own, and
           a dialog inside it would be drawn no higher than the drawer. */}
+      {sharing
+        ? createPortal(
+            <SharePanel
+              target={{
+                kind: "doc",
+                id: sharing.docId,
+                address: addressOf(sharing),
+                title: sharing.title,
+                ownerEmail: sharing.ownerEmail,
+                ownerUid: sharing.ownerUid,
+                viewers: sharing.viewers,
+                editors: sharing.editors,
+                suggesters: sharing.suggesters,
+                approvers: sharing.approvers,
+                members: sharing.members,
+                editorMembers: sharing.editorMembers,
+                approverMembers: sharing.approverMembers,
+                reshare: sharing.reshare,
+              }}
+              teams={teams}
+              isOwner={sharing.ownerEmail === me}
+              me={me}
+              visibility={visibilityStateOf(sharing)}
+              filed={readership(sharing.folderId ? allFolders.find((f) => f.folderId === sharing.folderId) : undefined, me)}
+              onClose={() => setSharing(null)}
+              onChanged={() => {}}
+            />,
+            document.body,
+          )
+        : null}
+      {moving
+        ? createPortal(
+            <MoveDialog
+              kind="doc"
+              id={moving.docId}
+              title={moving.title}
+              currentFolderId={
+                moving.ownerEmail === me
+                  ? (moving.folderId ?? null)
+                  : (moving.placements?.find((p) => p.byUid === myUid)?.folderId ?? null)
+              }
+              space={kindOf(moving)}
+              folders={folders}
+              filing={moving.ownerEmail !== me}
+              ownerName={personName({ uid: moving.ownerUid, email: moving.ownerEmail })}
+              me={me}
+              upTo={moving.ownerEmail === me ? null : ((cap) => (cap === null || cap === "owner" ? null : cap))(shareCapOf(moving, me))}
+              onClose={() => setMoving(null)}
+              onMoved={() => setMoving(null)}
+            />,
+            document.body,
+          )
+        : null}
       {renaming
         ? createPortal(
             <RenameDialog

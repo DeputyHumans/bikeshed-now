@@ -42,6 +42,10 @@
   padding-left: calc(var(--s-2) + var(--folder-depth, 0) * var(--folder-indent, 14px));
 }
 .folder-link:hover { background: var(--color-surface); }
+/* A folder drawn only to keep the tree's shape: one above a folder that can
+   take what is moved, which cannot itself (ADR 0055). */
+.folder-link:disabled { color: var(--color-ink-muted); cursor: default; }
+.folder-link:disabled:hover { background: none; }
 .folder-link[aria-current="page"] {
   background: var(--color-accent-soft);
   color: var(--color-accent-strong);

@@ -129,11 +129,11 @@ export function locationOf(
 
 /**
  * Where the wordmark goes from a document: to where the workspace lists it.
- * Its folder, when this account can open that folder; its space's root
- * (Documents, Templates or Design systems), when it is filed in none; and
- * Recent for the rest, which no folder page lists: a
- * document read through its link alone, one in the Trash, and one shared
- * without the folder it is in. "In the workspace" is what `listMyDocs` returns
+ * Its folder, when this account can open that folder, or else a folder it was
+ * filed in that they can open; its space's root (Documents, Templates or
+ * Design systems) when no folder of theirs holds it, which is where that root
+ * lists it; and Recent for the rest, which no page of theirs lists: a
+ * document read through its link alone, and one in the Trash. "In the workspace" is what `listMyDocs` returns
  * (`members`, and not in the Trash), and a folder can be opened when
  * `listMyFolders` returned it, which is also when the breadcrumb links it.
  *
@@ -142,7 +142,7 @@ export function locationOf(
  * that folder is listed to them (SPEC §26).
  */
 export function homeFrom(
-  meta: Pick<DocMeta, "members" | "folderId" | "trashed" | "kind"> | null | undefined,
+  meta: Pick<DocMeta, "members" | "folderId" | "placedIn" | "trashed" | "kind"> | null | undefined,
   folders: readonly FolderMeta[],
   me: string | null | undefined,
   builtIn: string | null = null,
@@ -150,9 +150,12 @@ export function homeFrom(
   const member = Boolean(meta && me && meta.members?.includes(me));
   if (!member && builtIn) return `/folder/${builtIn}`;
   if (!meta || !me || !member || isTrashed(meta)) return "/";
-  const folderId = meta.folderId ?? null;
-  if (!folderId) return SPACE[kindOf(meta)].root;
-  return folders.some((f) => f.folderId === folderId) ? `/folder/${folderId}` : "/";
+  // Where it is listed for this reader: its home, then a folder somebody
+  // filed it in, then its space's root, which lists what no folder they can
+  // open holds (ADR 0055).
+  const open = new Set(folders.map((f) => f.folderId));
+  const listed = holdersOf(meta).find((id) => open.has(id));
+  return listed ? `/folder/${listed}` : SPACE[kindOf(meta)].root;
 }
 
 /** Folders a given folder may legally move into: not itself, not its subtree. */
@@ -173,12 +176,33 @@ export const SORT_KEYS: readonly SortKey[] = ["recent", "name", "views", "lastVi
 
 export const isSortKey = (v: unknown): v is SortKey => SORT_KEYS.includes(v as SortKey);
 
-/** Documents directly inside a folder, or at the root when null. */
+/**
+ * Documents listed in a folder: those it is the home of, and those somebody
+ * filed there besides (`placedIn`, ADR 0055). With null, those filed in no
+ * folder at all; a space's root lists more than that (`docsAtSpaceRoot`).
+ */
 export function docsInFolder(
   docs: readonly DocMeta[],
   folderId: string | null,
 ): DocMeta[] {
-  return docs.filter((d) => (d.folderId ?? null) === folderId);
+  if (folderId === null) return docs.filter((d) => (d.folderId ?? null) === null);
+  return docs.filter((d) => d.folderId === folderId || (d.placedIn ?? []).includes(folderId));
+}
+
+/** The folders a document is listed in: its home first, then where people filed it. */
+export function holdersOf(doc: Pick<DocMeta, "folderId" | "placedIn">): string[] {
+  return [doc.folderId ?? null, ...(doc.placedIn ?? [])].filter((id): id is string => typeof id === "string" && id !== "");
+}
+
+/**
+ * What a space's root lists: every document no folder this reader can open
+ * holds, as its home or a filing. One rule for the Documents page and the
+ * explorer (ADR 0039, ADR 0055), so a document shared without its folder is
+ * at the root until its reader files it somewhere of theirs, and then only there.
+ */
+export function docsAtSpaceRoot(docs: readonly DocMeta[], folders: readonly FolderMeta[]): DocMeta[] {
+  const open = new Set(folders.map((f) => f.folderId));
+  return docs.filter((d) => !holdersOf(d).some((id) => open.has(id)));
 }
 
 function millis(value: { toMillis?: () => number } | null | undefined): number {

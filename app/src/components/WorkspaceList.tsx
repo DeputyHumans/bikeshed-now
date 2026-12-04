@@ -18,7 +18,7 @@ import { currentSummary, type SortKey } from "../workspace/tree";
 import { kindOf, SPACE } from "../workspace/spaces";
 import type { Layout } from "../workspace/prefs";
 import type { RecentRow } from "../workspace/recent";
-import { usePersonName } from "../people";
+import { givenName, usePeople, usePersonName } from "../people";
 import type { DocMeta, FolderMeta } from "../types";
 import type { Pick } from "../bundleInput";
 
@@ -344,6 +344,20 @@ export function FolderRow({
  * Why a document is on Recent: your read, or its new version and who made it,
  * marked when that version came after your read and was not yours.
  */
+/**
+ * A document somebody filed in this folder besides where its owner keeps it,
+ * and who: a name they gave, "you", or, with neither known, somebody (ADR 0055).
+ */
+export function AddedBy({ byUid, myUid }: { byUid: string; myUid: string | null }) {
+  usePeople(byUid === myUid ? [] : [{ uid: byUid, email: "" }]);
+  const who = byUid === myUid ? "you" : (givenName({ uid: byUid, email: "" }) ?? "someone");
+  return (
+    <span className="doc-card-stat" data-added-by="">
+      Added by {who}
+    </span>
+  );
+}
+
 export function RecentReason({ row, me }: { row: RecentRow; me: string }) {
   const latest = currentSummary(row.doc).latest;
   // Made from a template and not published: "new version" would be the template's copy.

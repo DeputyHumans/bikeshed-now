@@ -238,13 +238,44 @@ describe("a document's way to the Trash", () => {
     expect([item.disabled, item.title]).toEqual([true, "Only Ana can move this to the Trash."]);
   });
 
-  it("Move… is the owner's too, because moving a document changes who can read it", () => {
+  it("Move… is its owner's; anyone else it is shared with adds it to a folder of theirs, its home left alone (ADR 0055)", () => {
     mount();
     act(() => listeners.folders!([]));
     act(() => listeners.docs!([docMeta()]));
     fireEvent.click(screen.getByRole("button", { name: "Actions" }));
-    const item = screen.getByRole("menuitem", { name: "Move…" }) as HTMLButtonElement;
-    expect([item.disabled, item.title]).toEqual([true, "Only Ana can move this: moving it changes who can read it."]);
+    expect(screen.queryByRole("menuitem", { name: "Move…" })).toBeNull();
+    const item = screen.getByRole("menuitem", { name: "Add to my folder…" }) as HTMLButtonElement;
+    expect(item.disabled).toBe(false);
+  });
+});
+
+describe("where a document is listed (ADR 0055)", () => {
+  it("lists at the root a document shared without its folder, and not one filed in a folder I can open", () => {
+    mount();
+    act(() => listeners.folders!([folderMeta({ folderId: "mine", name: "Mine", ownerEmail: "me@example.com", members: ["me@example.com"] })]));
+    act(() =>
+      listeners.docs!([
+        docMeta({ docId: "loose", title: "Shared alone", folderId: "theirs-private" }),
+        docMeta({ docId: "filed", title: "Filed by me", folderId: "theirs-private", placedIn: ["mine"], placements: [{ folderId: "mine", byUid: "u1" }] }),
+      ]),
+    );
+    expect(screen.getByText("Shared alone")).toBeTruthy();
+    expect(screen.queryByText("Filed by me")).toBeNull();
+  });
+
+  it("lists in a folder what somebody filed there, saying who added it", () => {
+    mountAt("/folder/mine");
+    act(() => listeners.folders?.([folderMeta({ folderId: "mine", name: "Mine", ownerEmail: "me@example.com", members: ["me@example.com"] })]));
+    act(() =>
+      listeners.docs?.([
+        docMeta({ docId: "filed", title: "Filed by me", folderId: "theirs-private", placedIn: ["mine"], placements: [{ folderId: "mine", byUid: "u1" }] }),
+        docMeta({ docId: "home", title: "Kept here", folderId: "mine" }),
+      ]),
+    );
+    const filed = screen.getByText("Filed by me").closest("article, [role='row'], li, .doc-card") as HTMLElement;
+    expect(filed.textContent).toContain("Added by you");
+    const home = screen.getByText("Kept here").closest("article, [role='row'], li, .doc-card") as HTMLElement;
+    expect(home.textContent).not.toContain("Added by");
   });
 });
 
@@ -468,7 +499,8 @@ describe("filling in missing covers", () => {
     // Only the cards this view shows: a folder's documents, not the whole
     // workspace, and the account whose edit rights decide what may be stored.
     mount();
-    act(() => listeners.folders!([]));
+    // A folder this account can open, so what is filed there is listed there, not here.
+    act(() => listeners.folders!([folderMeta({ folderId: "f9", name: "Nine" })]));
     act(() =>
       listeners.docs!([docMeta({ docId: "here", folderId: null }), docMeta({ docId: "elsewhere", folderId: "f9" })]),
     );

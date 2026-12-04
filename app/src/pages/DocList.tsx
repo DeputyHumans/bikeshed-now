@@ -18,6 +18,7 @@ import { moveToTrash } from "../trashActions";
 import { forkDoc } from "../forks";
 import {
   currentSummary,
+  docsAtSpaceRoot,
   docsInFolder,
   filterDocs,
   filterFolders,
@@ -60,6 +61,7 @@ import {
   FolderRow,
   KindChip,
   LayoutToggle,
+  AddedBy,
   RecentReason,
   UNREADABLE_FOLDER,
   UnpublishedChip,
@@ -74,7 +76,7 @@ import { RenameDialog } from "../components/RenameDialog";
 import { ForkDialog } from "../components/ForkDialog";
 import { twinMarks } from "../workspace/duplicates";
 import { addressOf } from "../address";
-import { isDocEditor, offersRename, offersVersionUpload } from "../roles";
+import { isDocEditor, offersRename, offersVersionUpload, shareCapOf } from "../roles";
 import { CardSkeletons, RowSkeletons } from "../components/Spinner";
 import { coverUrl } from "../thumbs";
 import { useCoverBackfill } from "../hooks/useCoverBackfill";
@@ -93,7 +95,7 @@ import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
-import type { DocMeta, FolderMeta, Marking, TeamMeta, UserRecord } from "../types";
+import type { DocMeta, FolderMeta, Marking, Role, TeamMeta, UserRecord } from "../types";
 
 /** The kinds of page this one component serves: Recent, Shared with me, each space's root, a folder (SPEC §13, §26). */
 export type WorkspaceView = "recent" | SpaceView | "shared" | "folder";
@@ -389,6 +391,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     title: string;
     folderId: string | null;
     space: Kind;
+    /** A document shared with this account: filed in a folder of theirs, its home left alone (ADR 0055). */
+    filing?: { ownerName: string; upTo: Role | null };
   } | null>(null);
   /** The document a new version is being uploaded to, by id: read live from the list. */
   const [revising, setRevising] = useState<string | null>(null);
@@ -602,9 +606,11 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     if (search) return sortDocs(filterDocs(allDocs, search), sort);
     if (view === "recent") return recentShown.map((r) => r.doc);
     if (view === "shared") return sortDocs(docs.filter((d) => d.ownerEmail !== me && !(d.folderId && builtIn.has(d.folderId))), sort);
-    const here = docsInFolder(allDocs, folderId);
+    // A folder lists what is filed there, by anyone; a space's root, what no
+    // folder this account can open holds (ADR 0055).
+    const here = folderId ? docsInFolder(allDocs, folderId) : docsAtSpaceRoot(allDocs, allFolders);
     return sortDocs(rootKind ? here.filter((d) => kindOf(d) === rootKind) : here, sort);
-  }, [docs, allDocs, builtIn, folderId, search, sort, view, recentShown, me, rootKind]);
+  }, [docs, allDocs, allFolders, builtIn, folderId, search, sort, view, recentShown, me, rootKind]);
 
   // Recent and Shared with me list documents; shared folders are in the rail.
   const visibleFolders = useMemo(() => {
@@ -709,9 +715,16 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   // What is built in is nobody's to name: the catalogue says whose it is to nobody (SPEC §26).
   const ownerLabel = (item: { ownerUid: string | null; ownerEmail: string }, folder: string | null | undefined) =>
     isBuiltIn(folder) ? "Built in" : item.ownerEmail === emailLower ? "You" : nameOf(item);
-  /** On Recent, and not while a search is on: why each document is there. */
+  /**
+   * On Recent, and not while a search is on: why each document is there. In a
+   * folder, who added a document somebody filed there besides its home (ADR 0055).
+   */
   const reasonFor = (doc: DocMeta) => {
-    if (view !== "recent" || search) return undefined;
+    if (search) return undefined;
+    if (view !== "recent") {
+      const filing = folderId && doc.folderId !== folderId ? doc.placements?.find((p) => p.folderId === folderId) : undefined;
+      return filing ? <AddedBy byUid={filing.byUid} myUid={user?.uid ?? null} /> : undefined;
+    }
     const row = recentById.get(doc.docId);
     return row ? <RecentReason row={row} me={me} /> : undefined;
   };
@@ -789,20 +802,22 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         onSelect: () => setRenaming(doc.docId),
       },
       {
-        // Moving changes who can read it, so it is the owner's, as sharing
-        // is (SPEC §13).
+        // Its owner moves its home, which changes who can read it. Anyone
+        // else it is shared with files it in a folder of theirs, its home
+        // left where its owner keeps it (SPEC §13, ADR 0055).
         id: "move",
-        label: "Move…",
-        disabled: !owns,
-        reason: `Only ${nameOf(doc)} can move this: moving it changes who can read it.`,
-        onSelect: () =>
+        label: owns ? "Move…" : "Add to my folder…",
+        onSelect: () => {
+          const cap = shareCapOf(doc, me);
           setMoving({
             kind: "doc",
             id: doc.docId,
             title: doc.title,
-            folderId: doc.folderId ?? null,
+            folderId: owns ? (doc.folderId ?? null) : (doc.placements?.find((p) => p.byUid === user?.uid)?.folderId ?? null),
             space: kindOf(doc),
-          }),
+            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap } }),
+          });
+        },
       },
       // Only to the real editor set, as the server asks (SPEC §2); hidden
       // rather than disabled, as the viewer's menu does, since a reader was
@@ -1377,10 +1392,15 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           currentFolderId={moving.folderId}
           space={moving.space}
           folders={folders}
+          filing={Boolean(moving.filing)}
+          ownerName={moving.filing?.ownerName}
+          upTo={moving.filing?.upTo ?? null}
+          me={me}
           onClose={() => setMoving(null)}
           onMoved={(target) => {
             setMoving(null);
-            sayWhoCanReadNow(moving.kind, moving.title, target);
+            // A filing says where it went itself; a move says who its folder lets in.
+            if (!moving.filing) sayWhoCanReadNow(moving.kind, moving.title, target);
           }}
         />
       ) : null}
