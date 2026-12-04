@@ -994,16 +994,19 @@ class Run {
 
   /**
    * GitHub's deletion, as the Trash's own transaction reads the document: one
-   * Bikeshed changed since this pass read it, a newer version, a draft, or no
-   * longer live, stays where it is, held by nothing, so the send sees
-   * Bikeshed's change, and its mapping keeps the head it compared from. A
-   * listing of somebody else's is never put in the Trash.
+   * Bikeshed changed since this pass read it, a newer version, a draft, no
+   * longer live, or in another folder, which may be no synced folder at all,
+   * stays where it is, held by nothing, so the send sees Bikeshed's change,
+   * and its mapping keeps the head it compared from (ruling R67). A listing of
+   * somebody else's is never put in the Trash.
    */
   private async trash(a: Extract<InboundAction, { kind: "trash" }>): Promise<void> {
     const rec = this.mine.get(a.docId)!;
-    const listing = this.docs.get(a.docId)?.placed === true;
+    const listed = this.docs.get(a.docId);
     const changed = (cur: DocumentData) =>
-      listing || cur.currentVersion !== rec.version || (cur.draft !== undefined && cur.draft !== null) || isPurged(cur) || isUnpublished(cur) ? "it changed in Bikeshed since this pass read it" : null;
+      !listed || listed.placed || cur.folderId !== listed.folderId || cur.currentVersion !== rec.version || (cur.draft !== undefined && cur.draft !== null) || isPurged(cur) || isUnpublished(cur)
+        ? "it changed in Bikeshed since this pass read it"
+        : null;
     await guard(this.p);
     try {
       await trashDocument(this.ctxOf(rec.root), a.docId, { unless: changed });

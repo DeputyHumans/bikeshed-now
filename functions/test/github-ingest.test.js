@@ -1382,6 +1382,21 @@ test("a folder GitHub removed stays while Bikeshed moves a document into it duri
   assert.equal(w.files()["docs/Guides/plan.md"], "# Plan\n");
 });
 
+test("a document GitHub removed that its owner moves out of the folder during the loop is never put in the Trash", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null });
+  // Read in Handbook; by the time the Trash would take it, Ana has filed it outside every synced folder.
+  const fired = onceListed(w, () => { w.store.get("docs/plan").folderId = "plain"; });
+  await w.pass();
+  assert.ok(fired());
+  assert.deepEqual([w.doc("plan").trashed ?? null, w.doc("plan").folderId], [null, "plain"], "no longer the folder's to put in the Trash");
+  // The next pass finds it gone from the folder, and from GitHub, so nothing of it is left to say.
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").trashed ?? null, null);
+  assert.equal(w.item("plan"), undefined);
+});
+
 test("a folder GitHub removed stays while Bikeshed moves a folder into it during the loop", async () => {
   const w = await guidesGone((v) => {
     v.store.set("folders/archive", folder("archive", "Archive", "hb", ["hb"], "ana", { sync: IN("hb") }));
