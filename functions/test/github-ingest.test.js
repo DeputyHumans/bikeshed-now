@@ -973,6 +973,127 @@ test("a document renamed inside a folder GitHub puts back is followed, never rea
   assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/other.md", "docs/roadmap.md"], "nothing of it sent twice");
 });
 
+// --- An import is agreed with its version ----------------------------------------------
+
+/**
+ * A pass that dies once a write to `key` has landed: the transaction holding
+ * it completes, and every write after it fails, the lease's release included.
+ * The next pass takes the lease once it has run out.
+ */
+async function passDyingAfter(w, key) {
+  const { store } = w;
+  const own = { set: store.set, delete: store.delete, clear: store.clear };
+  let dead = false;
+  let landed = false;
+  let restoring = false;
+  const died = () => {
+    throw Object.assign(new Error("the pass died"), { code: 14 });
+  };
+  store.set = function (k, v) {
+    if (dead && !restoring) died();
+    const out = own.set.call(store, k, v);
+    // Once the write's whole transaction is in.
+    if (k === key && !restoring && !landed) {
+      landed = true;
+      queueMicrotask(() => {
+        dead = true;
+      });
+    }
+    return out;
+  };
+  store.delete = function (k) {
+    if (dead && !restoring) died();
+    return own.delete.call(store, k);
+  };
+  // A transaction refused part way puts the store back as it was: the fake's own bookkeeping, not a write.
+  store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => {
+      restoring = false;
+    });
+    return own.clear.call(store);
+  };
+  try {
+    await w.pass();
+  } catch (error) {
+    if (!dead) throw error;
+  } finally {
+    Object.assign(store, own);
+  }
+  assert.ok(landed, `${key} was written before the pass died`);
+  w.clock += require("../lib/lib/github/lease.js").LEASE_MS + MIN;
+}
+
+test("a rename with an edit whose pass dies once it is in is agreed with it, and never held as Bikeshed's change", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  await passDyingAfter(w, "docs/plan/versions/v2");
+  assert.equal(w.doc("plan").currentVersion, "v2", "the import landed before the pass died");
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
+  const rec = w.item("plan");
+  assert.deepEqual([rec.version, rec.path, rec.paths, rec.moved], ["v2", "docs/roadmap.md", { "docs/roadmap.md": gitSha("# Roadmap\n") }, undefined], "agreed with the version");
+  const head = w.head().sha;
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([gitWrites(w), w.head().sha], [[], head], "the next pass writes nothing to GitHub");
+});
+
+test("an edit and a rename the loop that trips the breaker took are agreed with them, so they are synced once it is answered", async () => {
+  const w = await sentMany(4);
+  w.push({ ...removing(ids(2)), "docs/d02.md": null, "docs/kept.md": "# d02, edited\n" }, { renames: { "docs/d02.md": "docs/kept.md" } });
+  await w.pass();
+  assert.equal(w.mapping("hb").reason, "deletes");
+  assert.deepEqual([w.doc("d02").fileName, w.doc("d02").currentVersion], ["kept.md", "v2"], "the tripping loop took them");
+  await w.op({ op: "putBack", folderId: "hb" });
+  await w.drain();
+  assert.deepEqual(stateOf(w, "d02"), ["synced", undefined, "docs/kept.md"]);
+  assert.equal(w.files()["docs/kept.md"], "# d02, edited\n", "GitHub keeps its bytes");
+  assert.deepEqual([w.item("d02").version, w.item("d02").moved], ["v2", undefined]);
+});
+
+test("GitHub's edit of a document Bikeshed moved comes in, and the send then moves it with GitHub's text", async () => {
+  const w = await sentPlan();
+  w.store.get("docs/plan").folderId = "guides";
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Guides/plan.md"]);
+  assert.deepEqual([w.files()["docs/Guides/plan.md"], w.files()["docs/plan.md"]], ["# Plan, edited on GitHub\n", undefined]);
+});
+
+test("a file GitHub adds to a directory document Bikeshed moved goes with it, and nothing of it is left behind", async () => {
+  const w = world();
+  w.publish("d", "hb", { title: "D", files: { "index.md": "# D\n", "index.html": "<p>D</p>", "notes.txt": "one\n" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  w.store.get("docs/d").folderId = "guides";
+  w.push({ "docs/d/x3.txt": "three\n" });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(versionOf(w, "d", "v2").files.slice().sort(), ["index.html", "index.md", "notes.txt", "x3.txt"]);
+  const theirs = Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort();
+  assert.deepEqual(theirs, ["docs/Guides/d/index.md", "docs/Guides/d/notes.txt", "docs/Guides/d/x3.txt"], "no copy at the old place");
+  assert.deepEqual(stateOf(w, "d"), ["synced", undefined, "docs/Guides/d"]);
+  assert.deepEqual(Object.keys(w.item("d").paths).sort(), theirs);
+});
+
+test("someone else's document GitHub edited and then renamed waits moved-on-github, even when the edit's pass died once it was in", async () => {
+  const w = world();
+  w.publish("bens", "hb", { title: "Bens", ...md("# Ben's\n"), by: "ben" });
+  const d = w.doc("bens");
+  Object.assign(d, { editorMembers: [...d.editorMembers, "ana@example.com"], members: [...d.members, "ana@example.com"] });
+  await w.pass();
+  w.push({ "docs/bens.md": "# Ben's, edited on GitHub\n" });
+  w.clock += MIN;
+  await passDyingAfter(w, "docs/bens/versions/v2");
+  w.push({ "docs/bens.md": null, "docs/ben-notes.md": "# Ben's, edited on GitHub\n" }, { renames: { "docs/bens.md": "docs/ben-notes.md" } });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "bens"), ["held", "moved-on-github", "docs/bens.md"]);
+  assert.deepEqual(w.doc("bens").sync.detail, ["docs/ben-notes.md"]);
+  assert.equal(w.item("bens").version, "v2", "its edit is agreed");
+});
+
 // --- What a version records -----------------------------------------------------------
 
 test("threads left on the base are counted on the new version", async () => {

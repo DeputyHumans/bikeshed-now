@@ -215,7 +215,7 @@ class Branch {
 }
 
 /** A version's path that is never a directory document's own file on GitHub: what every folder leaves out, and what a build writes. */
-function leftOut(rel: string, kind: InboundDoc["kind"]): boolean {
+export function leftOut(rel: string, kind: InboundDoc["kind"]): boolean {
   if (safeBundleRelPath(rel) === null || isLeftOut(rel) || rel.startsWith("_design/")) return true;
   return kind === "design" && (rel === "index.html" || rel.startsWith("exports/"));
 }

@@ -360,6 +360,8 @@ export async function reviseDocument(args: {
   versionFields?: VersionFields;
   /** Refused as stale when the document holds a draft as the version is minted, so it never replaces one (SPEC §27). */
   noDraft?: boolean;
+  /** Read and written in the transaction that makes the version current (SPEC §27); see `commitNewVersion`. */
+  alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
   const { docRef, baseVersion, extracted, overlay } = args;
   const docId = asDocId(docRef.id);
@@ -442,6 +444,7 @@ export async function reviseDocument(args: {
     ...(args.note ? { note: args.note } : {}),
     ...(args.versionFields ? { versionFields: args.versionFields } : {}),
     ...(args.noDraft ? { noDraft: true } : {}),
+    ...(args.alongside ? { alongside: args.alongside } : {}),
   });
   if (!("versionId" in committed)) return committed;
   const warnings = await agentsWarnings(docRef, compiled.files);
@@ -810,6 +813,9 @@ export interface UpdateResult {
  * It replaces the draft, so it is refused while anybody is in the editor, and
  * once it is current it drops what the draft left behind (SPEC §6a, §6b).
  */
+/** What a caller reads in the transaction that mints a version, answering what it writes there (`commitNewVersion`). */
+export type Alongside = (tx: admin.firestore.Transaction, versionId: string) => Promise<((tx: admin.firestore.Transaction) => void) | null>;
+
 export async function commitNewVersion(args: {
   db: Db;
   docRef: admin.firestore.DocumentReference;
@@ -829,6 +835,14 @@ export async function commitNewVersion(args: {
    * asks it, so every other update replaces a draft as it always has.
    */
   noDraft?: boolean;
+  /**
+   * Read in the transaction that makes the version current, after its own
+   * checks, and what it answers written there with the version: what GitHub
+   * sends and the record of its agreement land together or not at all, so no
+   * crash between them ever reads the import as Bikeshed's change (SPEC §27).
+   * What it throws refuses the version. No other caller asks it.
+   */
+  alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
   const docId = asDocId(docRef.id);
@@ -897,7 +911,10 @@ export async function commitNewVersion(args: {
       if (args.noDraft && cur.data()?.draft != null) throw new Error("DRAFTED");
       replacedDraft = cur.data()?.draft;
       retiredEpoch = String(cur.data()?.liveEpoch ?? "initial");
+      // Its reads come before any write, as a transaction's must.
+      const along = args.alongside ? await args.alongside(tx, versionId) : null;
       await mintVersion(tx);
+      along?.(tx);
       candidateMayHaveCommitted = true;
     });
   } catch (e) {

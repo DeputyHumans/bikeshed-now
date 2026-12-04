@@ -49,7 +49,12 @@
  *    `reviseDocument` with the files that differ and those GitHub removed,
  *    editors only, naming GitHub's head and the open threads it leaves on
  *    its base, and never over a draft saved since this pass read the
- *    document. Whatever refuses it holds it: someone in the editor
+ *    document. Its record, what it agrees with GitHub, is written in the
+ *    transaction that makes the version current, under the lease: GitHub's
+ *    place for it and each of its files there at GitHub's head, so a pass
+ *    that stops after it, a mapping the breaker pauses in the same loop or
+ *    a move Bikeshed made meanwhile never reads the import as Bikeshed's
+ *    change. Whatever refuses it holds it: someone in the editor
  *    `editing`, a pending suggestion `suggestion`, accepted suggestions in a
  *    draft `accepted`, its expiry `expired`, edit rights `no-access`, a
  *    version over Bikeshed's caps `too-large-on-github`, and anything else
@@ -73,9 +78,10 @@
  *    already; one with something left pins the head it compared from, so the
  *    send moving the connection's head loses nothing of it.
  *
- * The send that follows in the same loop finds the two sides equal and
- * records the agreement, so an import needs no write-ahead record of its own;
- * the holds go to it, and it holds each document for its reason. A send that
+ * The send that follows in the same loop finds an import already agreed, and
+ * sends only what Bikeshed changed besides, a move it made, with every file
+ * GitHub has of the document; the holds go to it, and it holds each document
+ * for its reason. A send that
  * meets another head than the one read here starts the loop over, so a
  * commit only ever lands on a head whose changes came home first. Nothing is
  * written to GitHub here, and no token, file or address is logged.
@@ -99,7 +105,7 @@ import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { IMPORTED_MODES, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { IMPORTED_MODES, leftOut, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { directoryForm } from "./names";
@@ -797,6 +803,8 @@ class Run {
     const d = this.docs.get(a.docId)!;
     const m = this.mapping(rec.root);
     const ref = docRef(this.db, asDocId(a.docId));
+    const itemRef = connectionRef(this.db, this.p.connId).collection("items").doc(a.docId);
+    let agreed: ItemRecord | null = null;
     await guard(this.p);
     const threads = (await ref.collection("versions").doc(a.baseVersion).collection("annotations").where("resolved", "==", false).count().get()).data().count;
     const result = await reviseDocument({
@@ -812,10 +820,25 @@ class Run {
       versionFields: { github: { commit: this.head.sha }, threadsLeftBehind: threads },
       // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced.
       noDraft: true,
+      // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change.
+      alongside: async (tx, versionId) => {
+        const c = await tx.get(connectionRef(this.db, this.p.connId));
+        if (!c.exists || !ours(this.p, c.data()?.lease)) throw new LeaseLost();
+        const item = await tx.get(itemRef);
+        if (!item.exists) return null;
+        agreed = this.agreement(a, rec, ready, versionId);
+        const record = agreed;
+        return (t) => t.set(itemRef, record);
+      },
     });
     if ("versionId" in result) {
       if (!result.deduped) this.wrote = this.p.worked = true;
       for (const f of ready.overlay) this.hashes.set(createHash("sha256").update(f.data).digest("hex"), { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) });
+      if (agreed) {
+        // Its place is settled: its record names where GitHub has it, so nothing of it is left for this loop's `moved`.
+        this.mine.set(a.docId, agreed);
+        this.untouched.add(a.docId);
+      }
       return;
     }
     const refusal = result as Record<string, unknown>;
@@ -835,6 +858,44 @@ class Run {
     if (reason === "invalid-on-github") console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId}`);
     this.hold(a.docId, { reason, detail, ...this.keepMoved(a.docId) });
     memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
+  }
+
+  /**
+   * The record an import agrees, as the send would write it on finding the
+   * two sides equal: GitHub's place for the document, and each file of the
+   * new version GitHub holds there with its git SHA, at GitHub's head. A
+   * document Bikeshed moved keeps GitHub's place, so the send moves every
+   * file GitHub has of it, one GitHub added included.
+   */
+  private agreement(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, ready: { overlay: { rel: string; data: Buffer }[]; remove: string[] }, versionId: string): ItemRecord {
+    const v = this.versions.get(a.docId) ?? {};
+    const shape = shapeOfRecord(rec);
+    const page = pageOf(v);
+    const place = this.placeOfRevise(a, rec, shape, page);
+    const gone = new Set(ready.remove);
+    const rels = new Set<string>([...(Array.isArray(v.files) ? (v.files as string[]) : [page]), ...ready.overlay.map((f) => f.rel)]);
+    const paths: Record<string, string> = {};
+    for (const rel of [...rels].sort(byString)) {
+      if (gone.has(rel) || isRendering(rel, v) || leftOut(rel, kindOf(this.docs.get(a.docId)?.data ?? {}))) continue;
+      if (shape === "file" && rel !== page) continue;
+      const at = shape === "file" ? place : join(place, rel);
+      const e = this.read.github.get(at);
+      if (imported(e)) paths[at] = e.sha;
+    }
+    const shas = new Set(Object.values(paths));
+    const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([, g]) => shas.has(g.gitSha)));
+    for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
+    return { root: rec.root, path: place, paths, version: versionId, commit: this.head.sha, at: Timestamp.fromMillis(this.p.now()), gitOf };
+  }
+
+  /** Where GitHub has a document a revise brings home: where this loop moved it, where its changed files are, or of the places its record names, the one its page is at. */
+  private placeOfRevise(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, shape: "file" | "directory", page: string): string {
+    const moved = this.movedWant.get(a.docId);
+    if (moved !== undefined) return moved;
+    const f = a.put[0];
+    if (f) return shape === "file" ? f.repoPath : f.repoPath.slice(0, f.repoPath.length - f.rel.length - 1);
+    for (const at of [rec.moved, pathOf(rec)]) if (at !== undefined && imported(this.entries.all.get(shape === "file" ? at : join(at, page)))) return at;
+    return pathOf(rec);
   }
 
   /**
