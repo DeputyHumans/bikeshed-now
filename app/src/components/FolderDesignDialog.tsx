@@ -4,7 +4,7 @@
 import { useState } from "react";
 
 import { ConflictError } from "../api";
-import { designUnreadable, restyle, reviewHeld, sentence, setFolderDesign } from "../designs";
+import { designUnreadable, restyle, reviewHeld, selfStyled, sentence, setFolderDesign } from "../designs";
 import { isExpired } from "../expiry";
 import { isDocEditor } from "../roles";
 import { designBinding, type DesignRef } from "../templates";
@@ -112,8 +112,8 @@ function whyNot(error: unknown, design: DesignRef): string {
     const held = reviewHeld(Number(error.detail.unresolvedCount) || 0, Number(error.detail.pendingSuggestions) || 0);
     if (held) return held;
     if (typeof error.detail.currentVersion === "string") return "a new version came out while this ran";
-    if (/sets its own styles/.test(error.message)) return "it sets its own styles";
   }
+  if (selfStyled(error)) return "it sets its own styles";
   return sentence(error instanceof Error ? error.message : String(error));
 }
 

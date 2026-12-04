@@ -105,14 +105,33 @@ test("a folder's design dresses what is published into it and its subfolders; a 
   assert.equal(atRoot.design, undefined, "a document filed nowhere with a design gets none");
 });
 
-test("a page that sets its own styles refuses a design it was asked for, and passes over its folder's", async () => {
-  const w = await withAcme();
-  await w.call("set_folder_design", { folder: "clients", design: "acme" });
-  const html = "<!doctype html><html><head><title>Own</title><style>body{color:red}</style></head><body><h1>Own</h1></body></html>";
-  await assert.rejects(w.call("publish_document", { title: "Own", content: html, format: "html", design: "acme" }), /sets its own styles/);
-  const passed = await w.call("publish_document", { title: "Own", content: html, format: "html", folder: "clients" });
-  assert.equal(passed.design, undefined);
-  assert.match(passed.designPassedOver, /sets its own styles/);
+test("a page that sets its own styles refuses a design it was asked for, and passes over its folder's, pointing whoever asked to the guide", async () => {
+  const previous = process.env.BIKESHED_PUBLIC_ORIGIN;
+  process.env.BIKESHED_PUBLIC_ORIGIN = "https://example.test";
+  try {
+    const guide = /sets its own styles, so no design can dress it until it is design-aware: .+ as https:\/\/example\.test\/skills\/bs-design\/references\/design-aware\.md says$/;
+    const w = await withAcme();
+    await w.call("set_folder_design", { folder: "clients", design: "acme" });
+    const html = "<!doctype html><html><head><title>Own</title><style>body{color:red}</style></head><body><h1>Own</h1></body></html>";
+    await assert.rejects(w.call("publish_document", { title: "Own", content: html, format: "html", design: "acme" }), guide);
+    const passed = await w.call("publish_document", { title: "Own", content: html, format: "html", folder: "clients" });
+    assert.equal(passed.design, undefined);
+    assert.match(passed.designPassedOver, guide);
+    // A restyle of it is refused the same way.
+    await assert.rejects(w.call("update_document", { id: passed.docId, design: "acme" }), guide);
+  } finally {
+    if (previous === undefined) delete process.env.BIKESHED_PUBLIC_ORIGIN;
+    else process.env.BIKESHED_PUBLIC_ORIGIN = previous;
+  }
+});
+
+test("a refusal to dress a page says why in a reason a client can act on, not only in words", () => {
+  const { wearRefusal } = require("../lib/lib/design/apply.js");
+  const page = (html) => ({ format: "html", entry: "index.html", files: [{ rel: "index.html", data: Buffer.from(html) }] });
+  assert.equal(wearRefusal("document", page("<style>body{color:red}</style><h1>Own</h1>")).reason, "self-styled");
+  assert.equal(wearRefusal("design", page("<h1>A design</h1>")).reason, "design-system");
+  assert.equal(wearRefusal("document", page('<link rel="stylesheet" href="_design/design.css"><h1>Aware</h1>')), null);
+  assert.equal(wearRefusal("document", { format: "markdown", entry: "index.html", files: [] }), null);
 });
 
 test("a design the caller cannot read is refused as if it did not exist", async () => {
@@ -207,6 +226,7 @@ test("instructions for agents are read by readers, written by editors, and an un
   const { withFakeAdmin, invoke } = require("./fakes.js");
   const w = await withAcme();
   const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  const own = await w.call("publish_document", { title: "Own", format: "html", content: "<!doctype html><html><head><title>Own</title><style>body{color:red}</style></head><body><h1>Own</h1></body></html>" });
   const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true }, x: { uid: STRANGER.uid, email: STRANGER.emailLower, email_verified: true } };
   const design = (who, body) =>
     withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: `__session=${who}` }, body: { docId: made.docId, ...body } })));
@@ -243,6 +263,7 @@ test("a preview shows a document in a design, or a design with an unsaved edit, 
   const { withFakeAdmin, invoke } = require("./fakes.js");
   const w = await withAcme();
   const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO });
+  const own = await w.call("publish_document", { title: "Own", format: "html", content: "<!doctype html><html><head><title>Own</title><style>body{color:red}</style></head><body><h1>Own</h1></body></html>" });
   const sessions = { o: { uid: OWNER.uid, email: OWNER.emailLower, email_verified: true }, x: { uid: STRANGER.uid, email: STRANGER.emailLower, email_verified: true } };
   const design = (who, body) =>
     withStorage(w.bucket, () => withFakeAdmin({ db: w.db, sessions }, () => invoke(createDoc, { path: "/design", headers: { cookie: `__session=${who}` }, body })));
@@ -257,6 +278,11 @@ test("a preview shows a document in a design, or a design with an unsaved edit, 
   assert.doesNotMatch(plain.body.html, /_design/, "no design is a choice for Markdown");
   assert.equal((await design("x", { op: "preview", docId: made.docId, design: null })).status, 404, "a stranger is shown nothing of the document");
   assert.equal((await design("o", { op: "preview", docId: made.docId, design: "nope" })).status, 404, "a design the caller cannot read is as absent");
+  // A page that sets its own styles is refused with a reason the app acts on: it offers the agent that makes it design-aware.
+  const refused = await design("o", { op: "preview", docId: own.docId, design: "acme" });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.reason, "self-styled");
+  assert.match(refused.body.error, /sets its own styles/);
 
   const source = await design("o", { op: "file", docId: "acme", path: "DESIGN.md" });
   const edited = source.body.html.replace("#1A4D8F", "#0F3D78");

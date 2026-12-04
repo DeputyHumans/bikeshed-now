@@ -3,7 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentHandoff } from "./handoff";
-import { AGENTS_RULE } from "./rule";
 import { handOver, opener, openedWords } from "./send";
 import { appOf, type AgentAppId } from "./targets";
 
@@ -25,36 +24,35 @@ beforeEach(() => {
 
 describe("handing a prompt to an app", () => {
   it("copies the whole prompt before it opens the link, so a missing app still leaves it to paste", async () => {
-    const outcome = await handOver(app("claude-code-cli"), "do it", { origin: ORIGIN, keyed: false });
+    const outcome = await handOver(app("claude-code-cli"), "do it", { keyed: false });
     expect(order).toEqual(["copy do it", "open claude-cli://open?q=do%20it"]);
     expect(outcome).toEqual({ kind: "opened", app: app("claude-code-cli"), copied: true });
   });
 
-  it("copies Grok Bot the whole prompt, and opens it with the lean one", async () => {
+  it("copies Grok Bot the whole prompt, and opens it with the same words: none is told less (ADR 0056)", async () => {
     const text = agentHandoff({ origin: ORIGIN, item: { id: "d1", title: "Plan", kind: "document" }, role: "reader" });
-    await handOver(app("grok-bot"), text, { origin: ORIGIN, keyed: false });
+    await handOver(app("grok-bot"), text, { keyed: false });
     expect(writeText).toHaveBeenCalledWith(text);
-    expect(text).toContain(AGENTS_RULE);
     const opened = vi.mocked(opener.open).mock.calls[0][0];
-    expect(decodeURIComponent(opened)).not.toContain(AGENTS_RULE);
+    expect(new URL(opened).searchParams.get("text")).toBe(text);
   });
 
   it("copies, and opens nothing, when the prompt is too long for the link", async () => {
-    const outcome = await handOver(app("claude-code-cli"), "x".repeat(5_001), { origin: ORIGIN, keyed: false });
+    const outcome = await handOver(app("claude-code-cli"), "x".repeat(5_001), { keyed: false });
     expect(opener.open).not.toHaveBeenCalled();
     expect(outcome).toEqual({ kind: "refused", app: app("claude-code-cli"), why: "too-long", copied: true });
   });
 
   it("copies, and opens no web address, when a link key is in the prompt; an app on this computer still opens", async () => {
-    expect(await handOver(app("grok"), "keyed", { origin: ORIGIN, keyed: true })).toMatchObject({ kind: "refused", why: "keyed", copied: true });
+    expect(await handOver(app("grok"), "keyed", { keyed: true })).toMatchObject({ kind: "refused", why: "keyed", copied: true });
     expect(opener.open).not.toHaveBeenCalled();
-    expect(await handOver(app("claude"), "keyed", { origin: ORIGIN, keyed: true })).toMatchObject({ kind: "opened" });
+    expect(await handOver(app("claude"), "keyed", { keyed: true })).toMatchObject({ kind: "opened" });
     expect(opener.open).toHaveBeenCalledWith("claude://claude.ai/new?q=keyed", "app");
   });
 
   it("still opens the app where the clipboard refuses, and says only that it is opening", async () => {
     writeText.mockRejectedValue(new Error("not focused"));
-    const outcome = await handOver(app("codex"), "go", { origin: ORIGIN, keyed: false });
+    const outcome = await handOver(app("codex"), "go", { keyed: false });
     expect(outcome).toEqual({ kind: "opened", app: app("codex"), copied: false });
     expect(opener.open).toHaveBeenCalledWith("codex://new?prompt=go", "app");
   });
@@ -82,8 +80,8 @@ describe("how a link is opened", () => {
 
 describe("what the toast says", () => {
   it.each([
-    [{ kind: "opened", app: app("codex"), copied: true }, "Opening Codex. The prompt is on your clipboard too, if it doesn't open.", false],
-    [{ kind: "opened", app: app("codex"), copied: false }, "Opening Codex.", false],
+    [{ kind: "opened", app: app("codex"), copied: true }, "Opening ChatGPT. The prompt is on your clipboard too, if it doesn't open.", false],
+    [{ kind: "opened", app: app("codex"), copied: false }, "Opening ChatGPT.", false],
     [
       { kind: "opened", app: app("claude-code-cli"), copied: true },
       "Opening Claude Code. The prompt is on your clipboard too, if it doesn't open. If nothing opens, run claude in a terminal once: that lets links open it.",

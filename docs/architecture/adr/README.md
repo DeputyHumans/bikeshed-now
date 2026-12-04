@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Fifty-four decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
+Fifty-five decisions that a newcomer would otherwise re-argue in a pull request, each about thirty lines: what was decided, what it costs, and what would make it wrong. An ADR is cheap. Re-arguing a decision without one is not.
 
 They are **historical records, not documentation**. `docs/architecture/spec.md` is normative and wins over anything here. When a decision is reversed, the ADR is marked superseded rather than edited — the point is to preserve the reasoning that was actually available at the time.
 
@@ -51,17 +51,18 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0042](0042-a-markdown-documents-address-answers-its-markdown.md) | A Markdown document's `.md` address answers its own Markdown | Accepted |
 | [0043](0043-a-highlight-is-painted-not-wrapped.md) | A highlight is painted, not wrapped | Accepted |
 | [0044](0044-a-document-design-is-content.md) | A document's design is content | Accepted |
-| [0045](0045-a-template-is-a-document-of-its-own-kind.md) | A template is a document of its own kind | Accepted, amended by 0049 |
+| [0045](0045-a-template-is-a-document-of-its-own-kind.md) | A template is a document of its own kind | Accepted, amended by 0049, superseded in part by 0056 |
 | [0046](0046-built-ins-live-in-platform-folders.md) | Built-ins live in platform folders that superadmins keep | Accepted |
 | [0047](0047-artboards-download-as-images.md) | Artboards download as images | Accepted |
 | [0048](0048-a-documents-address-can-change-its-id-cannot.md) | A document's address can change; its id cannot | Amended by 0053 |
 | [0049](0049-a-templates-two-parts-are-tagged.md) | A template's two parts are tagged | Accepted |
-| [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted |
+| [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted, superseded in part by 0056 |
 | [0051](0051-mcp-answers-both-revisions-and-serves-its-skills.md) | MCP answers both revisions, and serves its skills | Accepted |
 | [0052](0052-a-save-changes-only-what-was-edited.md) | A save changes only what was edited | Accepted |
 | [0053](0053-a-synced-document-has-a-file-name.md) | A synced document has a file name, and nothing else renames it | Accepted; amended 2026-12-02 |
 | [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Accepted; amended 2026-12-02 |
 | [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Accepted |
+| [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted |
 
 ## Format
 

@@ -77,9 +77,9 @@ export type Opened =
  * first would take the focus a clipboard write needs. Then the link, unless the
  * prompt is too long for it or carries a link key a web address must not.
  */
-export async function handOver(app: AgentApp, text: string, { origin, keyed }: { origin: string; keyed: boolean }): Promise<Opened> {
+export async function handOver(app: AgentApp, text: string, { keyed }: { keyed: boolean }): Promise<Opened> {
   const copying = copyText(text);
-  const link = linkFor(app, text, { origin, keyed });
+  const link = linkFor(app, text, { keyed });
   if ("url" in link) opener.open(link.url, app.opens);
   const copied = await copying;
   return "url" in link ? { kind: "opened", app, copied } : { kind: "refused", app, why: link.refused, copied };
@@ -129,7 +129,7 @@ export function useHandoff(): HandoffControls {
         });
         return;
       }
-      void handOver(app, text, { origin: window.location.origin, keyed: Boolean(handoff.keyed) }).then((outcome) => {
+      void handOver(app, text, { keyed: Boolean(handoff.keyed) }).then((outcome) => {
         const { message, error } = openedWords(outcome);
         if (error) toast.error(message);
         else toast.show(message);

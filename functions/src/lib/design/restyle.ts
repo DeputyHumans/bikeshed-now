@@ -19,6 +19,7 @@ import {
   readDesign,
   resolveDesign,
   wearRefusal,
+  type WearRefusal,
   writeBinding,
   type DesignBinding,
   type DesignReason,
@@ -81,8 +82,8 @@ export async function designForNew(
   if (!pick.design) return { compiled, copies: [], binding: null, ...(linksMissing(compiled) ? { missing: DESIGN_MISSING } : {}) };
   const refusal = wearRefusal("document", compiled);
   if (refusal) {
-    if (pick.reason === "chosen") return { status: 409, error: refusal };
-    return { compiled, copies: [], binding: null, passedOver: refusal };
+    if (pick.reason === "chosen") return { status: 409, ...refusal };
+    return { compiled, copies: [], binding: null, passedOver: refusal.error };
   }
   return {
     compiled: dressBundle(compiled, listed(pick.design.files), { markdown: sourceText(compiled), title: input.title }),
@@ -97,7 +98,7 @@ export function bindingOf(design: DesignSource, reason: DesignReason): DesignBin
 
 export type RestyleResult =
   | (UpdateResult & { design: DesignBinding | null })
-  | { status: 409; error: string; unresolvedCount?: number; pendingSuggestions?: number }
+  | { status: 409; error: string; reason?: WearRefusal["reason"]; unresolvedCount?: number; pendingSuggestions?: number }
   | DesignRefusal
   | { error: string };
 
@@ -162,7 +163,7 @@ export async function restyleDocument(args: {
     if ("status" in d) return d;
     design = d;
     const refusal = wearRefusal(kindOf(data), base);
-    if (refusal) return { status: 409, error: refusal };
+    if (refusal) return { status: 409, ...refusal };
   } else if (format !== "markdown") {
     return { status: 409, error: "an HTML page's design can be changed but not taken off: its page links the design's stylesheet" };
   }

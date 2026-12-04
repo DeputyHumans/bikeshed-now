@@ -9,10 +9,9 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
-import { WATCH_EVERY } from "../agent/handoff";
-import { AGENTS_RULE } from "../agent/rule";
+import { agentInstructions } from "../agent/handoff";
 import { ToastProvider } from "../components/Toast";
-import { Landing, agentInstructions } from "./Landing";
+import { Landing } from "./Landing";
 import { coverUrl } from "../thumbs";
 import type { AuthGate } from "../auth";
 import appPackage from "../../package.json";
@@ -351,7 +350,7 @@ describe("the agent instructions", () => {
     expect(link.getAttribute("href")).toBe("/llms.txt");
   });
 
-  it("copies instructions that name the guide and both formats", async () => {
+  it("copies the instructions, which name the guide", async () => {
     const writeText = vi.fn();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -364,9 +363,8 @@ describe("the agent instructions", () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toBe(agentInstructions(window.location.origin));
     expect(copied).toContain("/llms.txt");
-    expect(copied).toContain("HTML");
-    expect(copied).toContain("Markdown");
     // The paste is the only always-on instruction a person gives their agent, so
     // it has to carry the two things the guide cannot make happen by itself:
     // installing the skills, and not publishing somewhere else instead.
@@ -413,12 +411,11 @@ describe("the agent instructions", () => {
     expect(text).not.toMatch(/access token/i);
   });
 
-  it("opens with watching what it publishes for comments, as every hand-off does", () => {
-    expect(agentInstructions("https://example.test").split("\n")[0]).toBe(WATCH_EVERY);
-  });
-
-  it("ends with the AGENTS.md rule, word for word, as every text an agent reads does", () => {
-    expect(agentInstructions("https://example.test").endsWith(`\n\n${AGENTS_RULE}`)).toBe(true);
+  it("says what to do with Bikeshed, then how to connect, and carries no rule: the channel it connects through delivers it (ADR 0056)", () => {
+    const text = agentInstructions("https://example.test");
+    expect(text.split("\n")[0]).toBe("Publish my write-ups for other people to Bikeshed at https://example.test, and answer the comments they leave.");
+    expect(text).toContain("watch each one for comments until I tell you to stop");
+    expect(text).not.toContain("AGENTS.md comes first");
   });
 });
 

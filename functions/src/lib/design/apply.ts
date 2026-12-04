@@ -4,7 +4,7 @@
 import { rememberDesign } from "../recent-designs";
 import * as admin from "firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
-import { bucketName } from "../../config";
+import { bucketName, publicOrigin } from "../../config";
 import { canEditFolder, type DocAclData, type FolderAclData } from "../acl";
 import { inHand, type NextFile } from "../blobs";
 import { kindOf } from "../folders";
@@ -40,7 +40,7 @@ export interface DesignBinding {
   reason: DesignReason;
 }
 
-export type DesignRefusal = { status: 400 | 403 | 404 | 409; error: string };
+export type DesignRefusal = { status: 400 | 403 | 404 | 409; error: string; reason?: WearRefusal["reason"] };
 
 /**
  * A design the caller may apply: one they can read, that is a design system,
@@ -141,14 +141,26 @@ export function dressBundle(
   return { ...compiled, files: [...files.filter((f) => f.rel !== compiled.entry), { rel: compiled.entry, data: Buffer.from(html, "utf8") }] };
 }
 
+/** Where a page that sets its own styles is sent: the procedure every deployment serves beside the bs-design skill (ADR 0056). */
+export const DESIGN_AWARE_PATH = "/skills/bs-design/references/design-aware.md";
+
+/** Why a page cannot wear a design: words for whoever asked, an agent or a person, and a reason a client can act on. */
+export interface WearRefusal {
+  error: string;
+  reason: "design-system" | "self-styled";
+}
+
 /** Whether a document's page can wear a design, and why not when it cannot (§25 "What can wear a design"). */
-export function wearRefusal(kind: string, compiled: CompiledBundle): string | null {
-  if (kind === "design") return "a design system is always shown in itself, so it wears no other design";
+export function wearRefusal(kind: string, compiled: CompiledBundle): WearRefusal | null {
+  if (kind === "design") return { reason: "design-system", error: "a design system is always shown in itself, so it wears no other design" };
   if (compiled.format === "markdown") return null;
   const entry = compiled.files.find((f) => f.rel === compiled.entry);
   const html = entry && inHand(entry) ? entry.data.toString("utf8") : null;
   if (html === null || !linksDesign(html)) {
-    return "this page sets its own styles, so a design cannot be applied to it. Have an agent make it design-aware: link _design/design.css and style it only through the design's custom properties (bs-design)";
+    return {
+      reason: "self-styled",
+      error: `this page sets its own styles, so no design can dress it until it is design-aware: it links _design/design.css and styles itself only through the design's custom properties, as ${publicOrigin()}${DESIGN_AWARE_PATH} says`,
+    };
   }
   return null;
 }

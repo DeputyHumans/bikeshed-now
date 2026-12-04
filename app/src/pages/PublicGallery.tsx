@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { makeFromTemplateHandoff, wearDesignHandoff } from "../agent/handoff";
+import { makeDocumentHandoff } from "../agent/handoff";
 import { AgentButton } from "../agent/AgentButton";
 import { Icon } from "../components/Icon";
 import { CardSkeletons } from "../components/Spinner";
@@ -77,8 +77,8 @@ function GalleryCard({ kind, item }: { kind: Kind; item: CatalogueItem }) {
   const tags = kind === "template" ? [templateShape(item), ...(item.design ? [item.design.title] : [])] : facets ? [facets.ground === "dark" ? "Dark" : "Light", facets.energy[0].toUpperCase() + facets.energy.slice(1)] : [];
   const handoff = {
     text: () => {
-      const origin = window.location.origin;
-      return kind === "template" ? makeFromTemplateHandoff({ origin, item }) : wearDesignHandoff({ origin, item });
+      const it = { id: item.id, title: item.title };
+      return makeDocumentHandoff({ origin: window.location.origin, ...(kind === "template" ? { template: it } : { design: it }) });
     },
   };
   const offerSignUp = () =>

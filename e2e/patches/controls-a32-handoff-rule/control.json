@@ -1,9 +1,9 @@
 {
-  "oracle": "A32.7 a hand-off ends with AGENTS_RULE",
-  "what": "agentHandoff leaves out the AGENTS.md rule, so an agent handed a document is not told to read its instructions first",
+  "oracle": "A32.7 a hand-off carries no AGENTS_RULE",
+  "what": "agentHandoff carries the AGENTS.md rule again, the 792 characters every channel already states, so the task is buried under it (ADR 0056)",
   "target": {
     "spec": "e2e/specs/functional/a32-templates-browser.spec.mjs",
-    "case": "A32.7 Send to your agent on a document the person can only read copies the order to watch it first, its address, a reader's instructions and the AGENTS.md rule word for word, and says it was copied",
+    "case": "A32.7 Send to your agent on a document the person can only read copies the order to watch it first, its address, a reader's instructions and how to connect, never the AGENTS.md rule, and says it was copied",
     "suite": "functional"
   },
   "stack": [],

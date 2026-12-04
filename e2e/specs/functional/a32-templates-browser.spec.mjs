@@ -54,9 +54,10 @@
  *   A32.7  Send to your agent on a document the person can only read copies
  *          text that opens with the order to watch that document, by its
  *          address, tells a reader's agent to answer what is waiting first
- *          and to reply and comment, and ends with AGENTS_RULE word for word
- *          (functions/src/lib/agentsRule.ts in the stack's tree); the toast
- *          says it was copied
+ *          and to reply and comment, and ends with the one line on
+ *          connecting; it carries no AGENTS_RULE, which the channel states
+ *          (functions/src/lib/agentsRule.ts in the stack's tree, ADR 0056);
+ *          the toast says it was copied
  *
  * When the stack does not answer: every case declares
  * inconclusiveOnCaseTimeout and inconclusiveOnRequestStall, and every client
@@ -73,7 +74,9 @@
  * computed as any document's, so the folder's member lists and reads it
  * before its first publish: A32.1 fails on its first oracle) and
  * controls-a32-decor (the editor puts a span of ours into the page it edits,
- * which the Markdown serializer keeps: A32.6 fails on the saved AGENTS.md).
+ * which the Markdown serializer keeps: A32.6 fails on the saved AGENTS.md) and
+ * controls-a32-handoff-rule (the hand-off carries the rule again: A32.7 fails
+ * on the hand-off text).
  */
 
 import assert from "node:assert/strict";
@@ -857,7 +860,7 @@ scenario("A32.6 instructions for agents added in the source editor are a new ver
 
 // --- A32.7 ----------------------------------------------------------------------
 
-scenario("A32.7 Send to your agent on a document the person can only read copies the order to watch it first, its address, a reader's instructions and the AGENTS.md rule word for word, and says it was copied", {
+scenario("A32.7 Send to your agent on a document the person can only read copies the order to watch it first, its address, a reader's instructions and how to connect, never the AGENTS.md rule, and says it was copied", {
   ...LOCAL,
   effects: ["email:POST /access"],
 }, async (ctx) => {
@@ -880,7 +883,7 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
   const toast = await r.waitForToast(COPIED, { since, timeout: 30 * SECOND });
   assert.equal(toast.text.trim(), COPIED, "the toast says it was copied");
 
-  ctx.step("what was copied: watching it first, by its address, a reader's instructions, and the rule, last and word for word");
+  ctx.step("what was copied: watching it first, by its address, a reader's instructions, how to connect last, and no rule");
   const copied = await r.page.evaluate(() => navigator.clipboard.readText());
   ctx.ev.json("copied", { text: copied });
   const paragraphs = copied.split("\n\n");
@@ -891,8 +894,8 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
       reader: copied.includes(READER_LINE),
       waitingFirst: copied.includes(WAITING_FIRST),
       edits: /update_document|suggest_edit/.test(copied),
-      endsWithRule: copied.endsWith(RULE),
-      lastParagraph: paragraphs[paragraphs.length - 1] === RULE,
+      carriesRule: copied.includes(RULE),
+      lastParagraph: paragraphs[paragraphs.length - 1],
     },
     {
       first: `Watch the Bikeshed document "${title}", at ${target.origin}/d/${doc.docId}, and answer each comment a person leaves as it arrives, until I tell you to stop.`,
@@ -900,8 +903,8 @@ scenario("A32.7 Send to your agent on a document the person can only read copies
       reader: true,
       waitingFirst: true,
       edits: false,
-      endsWithRule: true,
-      lastParagraph: true,
+      carriesRule: false,
+      lastParagraph: `If you can't see Bikeshed's tools, ask me to add ${target.origin}/mcp as a connector, or read ${target.origin}/llms.txt to connect.`,
     },
     `the hand-off text: ${JSON.stringify(copied)}`,
   );

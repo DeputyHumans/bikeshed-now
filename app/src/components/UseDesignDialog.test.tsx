@@ -93,7 +93,7 @@ function Where() {
   return <output data-testid="where">{at.pathname + at.search}</output>;
 }
 
-function mount() {
+function mount(props: { address?: string; linkKey?: string } = {}) {
   const onTry = vi.fn();
   const onClose = vi.fn();
   render(
@@ -102,7 +102,7 @@ function mount() {
         <Routes>
           <Route path="*" element={<Where />} />
         </Routes>
-        <UseDesignDialog design={{ id: "brand", title: "Brand" }} folders={[]} onTry={onTry} onClose={onClose} />
+        <UseDesignDialog design={{ id: "brand", title: "Brand" }} folders={[]} onTry={onTry} onClose={onClose} {...props} />
       </ToastProvider>
     </MemoryRouter>,
   );
@@ -206,6 +206,48 @@ describe("Use this design system, step one: a template", () => {
     expect(link.className).toContain("btn-quiet");
     fireEvent.click(link);
     expect(onTry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Use this design system, step one: Send to your agent", () => {
+  /** What each press copied, in order. */
+  function clipboard() {
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    return async () => {
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send to your agent" })));
+      return writeText.mock.calls.at(-1)![0];
+    };
+  }
+
+  it("hands over the design alone until a template is highlighted, then that template in it, the one highlighted when pressed", async () => {
+    const press = clipboard();
+    mount();
+    await settle();
+    const alone = await press();
+    expect(alone.split("\n")[0]).toBe(`Use the Bikeshed design system "Brand", at ${window.location.origin}/d/brand, for my documents.`);
+    expect(alone).toContain('offer a template that fits from list_templates or write it without one, and publish it with design: "brand"');
+    expect(alone).not.toContain("template:");
+
+    look("Built in");
+    fireEvent.click(screen.getByRole("option", { name: "Invoice" }));
+    await settle();
+    const invoice = await press();
+    expect(invoice.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "Invoice", at ${window.location.origin}/d/invoice, dressed in the design system "Brand".`);
+    expect(invoice).toContain('Then publish it with template: "invoice", design: "brand", give me the link');
+
+    fireEvent.click(screen.getByRole("option", { name: "Letter" }));
+    await settle();
+    expect(await press()).toContain('Then publish it with template: "letter", design: "brand", give me the link');
+  });
+
+  it("links the design by the address and key it was opened at, and passes the key", async () => {
+    const press = clipboard();
+    mount({ address: "brand-kit", linkKey: "dk" });
+    await settle();
+    const text = await press();
+    expect(text.split("\n")[0]).toBe(`Use the Bikeshed design system "Brand", at ${window.location.origin}/d/brand-kit?k=dk, for my documents.`);
+    expect(text).toContain('A link key opened it: pass k: "dk" on every call about it.');
   });
 });
 

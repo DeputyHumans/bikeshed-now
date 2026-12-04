@@ -223,11 +223,17 @@ export function sentence(text: string): string {
  * the server's own reason, which already says what to do.
  */
 export function refusalWords(error: unknown, verb: "restyle" | "save"): string {
+  if (selfStyled(error)) return "This page sets its own styles, so no design can dress it until it is design-aware.";
   if (error instanceof ConflictError) {
     const held = reviewHeld(count(error.detail.unresolvedCount), count(error.detail.pendingSuggestions));
     if (held) return `You can ${verb} it ${held}.`;
   }
   return sentence(error instanceof Error ? error.message : String(error));
+}
+
+/** A refusal because the page sets its own styles: its agent can make it design-aware (SPEC §25). */
+export function selfStyled(error: unknown): boolean {
+  return error instanceof ConflictError && error.detail.reason === "self-styled";
 }
 
 /** A 404 from a restyle: the design is not one the caller can read. */

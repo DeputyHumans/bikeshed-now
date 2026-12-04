@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The suggestion tools: proposing an edit and deciding one (SPEC §19, §22).
 
-import { AGENTS_RULE } from "../../lib/agentsRule";
+import { AGENTS_RULE_FOLLOW } from "../../lib/agentsRule";
 import { mutationVersion } from "../../lib/versions";
 import { canSuggest, isDocApprover } from "../../lib/acl";
 import { acceptSuggestion } from "../../lib/accept";
@@ -33,8 +33,8 @@ export const SUGGESTION_TOOLS: ToolDefinition[] = [
       "Propose replacing a passage of a document's current version with new text, for a person to accept or reject. " +
       "Quote the passage exactly as a reader sees it — no Markdown or HTML — within one paragraph. " +
       "An empty replacement proposes deleting it. If the passage occurs more than once, add a few words " +
-      "before it (prefix) or after it (suffix). The owner or an approver accepts or rejects it, in the app or with accept_suggestion and reject_suggestion. " +
-      "Until it is decided you may change it (revise_suggestion) or take it back (withdraw_suggestion)." + " " + AGENTS_RULE,
+      "before it (prefix) or after it (suffix). Until it is decided no new version can be published, and you may change it (revise_suggestion) or take it back (withdraw_suggestion). " +
+      AGENTS_RULE_FOLLOW,
     inputSchema: {
       type: "object",
       // `replacement` is required in practice but not listed: an empty string

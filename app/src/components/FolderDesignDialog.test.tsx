@@ -40,9 +40,12 @@ const BINDINGS: Record<string, unknown> = {
 };
 
 let posted: Array<Record<string, unknown>> = [];
+/** Documents whose page sets its own styles: their restyle is refused with its reason, in words of the server's that may change. */
+let selfStyled = new Set<string>();
 
 beforeEach(() => {
   posted = [];
+  selfStyled = new Set();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -54,6 +57,7 @@ beforeEach(() => {
       if (body.op === "folder") return new Response(JSON.stringify({ folderId: body.folderId, design: body.design ? { id: body.design, title: "Acme" } : null }), { status: 200 });
       if (body.op === "binding") return new Response(JSON.stringify(BINDINGS[String(body.docId)]), { status: 200 });
       if (body.op === "restyle") {
+        if (selfStyled.has(String(body.docId))) return new Response(JSON.stringify({ error: "words that may change", reason: "self-styled" }), { status: 409 });
         if (body.docId === "held") return new Response(JSON.stringify({ error: "restyling waits for the review", unresolvedCount: 3, pendingSuggestions: 0 }), { status: 409 });
         return new Response(JSON.stringify({ docId: body.docId, versionId: "v3", deduped: false }), { status: 200 });
       }
@@ -146,6 +150,16 @@ describe("Folder design…", () => {
       "COPYit isn't published yet",
       "HELDafter the review: 3 open threads",
     ]);
+  });
+
+  it("says a document that sets its own styles was skipped for that, by the refusal's reason, not its words", async () => {
+    selfStyled = new Set(["deck"]);
+    mount(DESIGNED, [DESIGNED, NORTH, OTHER]);
+    await settle();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Restyle the documents in it" })));
+    fireEvent.click(within(document.querySelector(".restyle-list")!).getByLabelText("DECK"));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Restyle 4 documents" })));
+    expect(rows(document.querySelector(".restyle-list")!)).toContain("DECKit sets its own styles");
   });
 
   it("chooses with the one picker: its own design selected and marked, and none of its own last, saying what that means", async () => {

@@ -29,7 +29,7 @@ import { GRAPHIC_MAX_BYTES, GRAPHICS_DIR, GRAPHICS_RULE, graphicProblem, logoCan
 import type { DesignSystemState, Finding } from "./types";
 
 /** Bumped when the bytes compiled from the same DESIGN.md change; recorded on every design version. */
-export const DESIGN_COMPILER_VERSION = 1;
+export const DESIGN_COMPILER_VERSION = 2;
 
 export const DESIGN_SOURCE = "DESIGN.md";
 export { DESIGN_DIR } from "../markdown/theme";

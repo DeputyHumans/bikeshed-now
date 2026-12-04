@@ -60,7 +60,7 @@ describe("choosing the agent", () => {
     agentChoice.set("codex");
     two();
     fireEvent.click(screen.getAllByRole("button", { name: "Choose your agent" })[1]);
-    expect(screen.getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: "ChatGPT" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Copy prompt" }));
     expect(writeText).toHaveBeenCalledWith("second");
     expect(opener.open).not.toHaveBeenCalled();

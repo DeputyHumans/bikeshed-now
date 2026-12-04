@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The folder tools: where a document is filed, and moving or renaming it (SPEC §13, §19).
 
-import { AGENTS_RULE } from "../../lib/agentsRule";
+import { AGENTS_RULE_ACCESS } from "../../lib/agentsRule";
 import {
   canEdit,
   canEditFolder,
@@ -148,7 +148,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "create_folder",
     description:
-      "Create a folder, optionally inside one you can already write to. Returns its id.",
+      "Create a folder, at your root or inside one you can edit. One made inside a shared folder is shared with that folder's people too. Returns its id.",
     inputSchema: {
       type: "object",
       required: ["name"],
@@ -185,10 +185,9 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "set_folder_design",
     description:
-      "Set the design system that documents filed in a folder of documents are dressed in, or clear it with design \"none\". " +
-      "Its subfolders inherit it, from the nearest folder that sets one, the way sharing is inherited, so a team sets its house style once where its documents live. " +
-      "A document published into it without a design of its own takes this one. Documents already in it keep their look: offer to restyle them with update_document design. " +
-      "Owners and editors of the folder; only a folder of documents carries a design." + " " + AGENTS_RULE,
+      "Set the design system that documents published into a folder of documents from now on are dressed in, or clear it with design \"none\"; " +
+      "its subfolders inherit it, from the nearest folder that sets one. Documents already in it keep their look: offer to restyle them with update_document design. " +
+      "For the folder's owners and editors.",
     inputSchema: {
       type: "object",
       required: ["folder", "design"],
@@ -209,8 +208,9 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
     description:
       "File a document in a folder. Its owner moves it there (OMIT `folder` for the root), which changes who can read it: that folder's people, link and public level. " +
       "Anyone else it is shared with files it in a folder of their own that they can edit: it stays where its owner keeps it and is listed there too (`placed: true`); OMIT `folder` to take your listing out. " +
-      "`role` is what that folder's people get, up to your own and only as an editor or approver; it defaults to your role, and \"none\" lists it only. Its link and public level never reach it, and nobody is emailed. " +
-      "`removeFrom` takes it out of a folder you can edit. `dryRun` says who would gain and lose access (`gains`, `loses`) and changes nothing: tell the person before anyone gains access. The result says where it is and who can read it (`access`).",
+      "Its link and public level never reach a listing, and nobody is emailed. `removeFrom` takes it out of a folder you can edit. " +
+      AGENTS_RULE_ACCESS + " Run `dryRun` first: it says who would gain and lose access (`gains`, `loses`) and changes nothing; tell your person before anyone gains it. " +
+      "The result says where it is and who can read it (`access`).",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -221,7 +221,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
           description:
             "Destination folder id, from list_folders. OMIT to move it to the workspace root, or, for a document you do not own, to take your listing out.",
         },
-        role: { type: "string", enum: [...ROLES, "none"], description: "For a document you do not own: what that folder's people get. Default: your own role if you may share it, otherwise none." },
+        role: { type: "string", enum: [...ROLES, "none"], description: "For a document you do not own: what that folder's people get, up to your own role and only as an editor or approver if you are one; \"none\" lists it only. Default: your own role if you may share it, otherwise none." },
         removeFrom: { type: "string", description: "Take its listing out of this folder instead: yours, or one in a folder you can edit." },
         dryRun: { type: "boolean", description: "Say who would gain and lose access, and change nothing." },
       },

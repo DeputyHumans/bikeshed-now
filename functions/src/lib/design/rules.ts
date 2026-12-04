@@ -76,6 +76,9 @@ const PAIRS: Array<[ColorRole, ColorRole, string]> = [
   ["on-band", "band", "text on the brand band"],
   ["on-secondary", "secondary", "text on secondary"],
   ["error", "surface", "error text"],
+  ["on-surface", "surface-variant", "text on the raised surface"],
+  ["on-surface-variant", "surface-variant", "secondary text on the raised surface"],
+  ["primary", "surface-variant", "links on the raised surface"],
 ];
 
 /** Every pair a template draws text with, in both schemes, at the ratio body text needs. */

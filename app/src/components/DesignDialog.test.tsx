@@ -283,7 +283,7 @@ describe("Design…", () => {
     expect(primary()!.disabled).toBe(true);
   });
 
-  it("offers a page that sets its own styles to its agent instead, and previews nothing", async () => {
+  it("offers a page that sets its own styles to its agent instead, with the task first and where the procedure is, and previews nothing", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     const { onClose } = mount({ format: "html", wearsDesign: false, binding: null });
@@ -294,9 +294,11 @@ describe("Design…", () => {
     expect(previews()).toEqual([]);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Have your agent make it design-aware" })));
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text).toContain('"Q3 plan"');
-    expect(text).toContain("design-aware");
-    expect(text).toContain("against version v4");
+    // The task leads, and the agent is sent to the procedure, not told to work it out (ADR 0056).
+    expect(text.split("\n")[0]).toMatch(/^Make the Bikeshed document "Q3 plan", at .+ \(id [^,]+, version v4\), design-aware, so that a design system can dress it\.$/);
+    expect(text).toContain(`Follow the steps at ${window.location.origin}/skills/bs-design/references/design-aware.md,`);
+    expect(text).toContain("Ask me which design it should wear, then publish your change with update_document against version v4");
+    expect(text).not.toContain("AGENTS.md comes first");
     expect(onClose).toHaveBeenCalled();
   });
 
