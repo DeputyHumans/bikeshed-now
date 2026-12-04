@@ -16,7 +16,11 @@ import { directoryForm, nameKey } from "./names";
  * is left at its own place, or the place its record keeps (`moved`) while
  * that place holds its files, whatever compare says now. Once its files have
  * left that place for its recorded one, the recorded place is where it is,
- * and the rename is over.
+ * and the rename is over. A directory document is renamed only when its page
+ * is among its renamed files, all of them to one new directory. No rename
+ * lands on a folder's directory, nor at, inside or around a path another
+ * record names: such a place is read as no rename at all, so a deletion stays
+ * one, behind the breaker.
  *
  * - **At its place, in place**: when Bikeshed has changed it too (a newer
  *   version, a saved draft, or the Trash), it is left to the send, which
@@ -37,12 +41,13 @@ import { directoryForm, nameKey } from "./names";
  *
  * A folder moves as one when nothing of it is left on GitHub, every file of
  * it compare names renamed went to one new directory keeping its place
- * inside, Bikeshed has no folder there yet, and all it holds is the mapping
- * owner's; its documents then move with it, and are revised or put in the
- * Trash by what they hold there. A folder goes to the Trash as one when
- * nothing of it is left on GitHub and every live document in it is the
- * owner's and gone. A directory document is renamed by the same rule as a
- * folder: the files compare names renamed all went to one new directory.
+ * inside, that directory is a place a rename may land on (no other folder's,
+ * nothing another record names), the folder and all it holds are the mapping
+ * owner's, and each of its documents is unchanged in Bikeshed, where its
+ * record says, with no rename waiting; its documents then move with it, and
+ * are revised or put in the Trash by what they hold there. A folder goes to
+ * the Trash as one when nothing of it is left on GitHub and every live
+ * document in it is the owner's and gone.
  *
  * Only files of mode 100644 and 100755 are a document's: a link or a
  * submodule is left alone. An LFS pointer is an ordinary blob until its bytes
@@ -260,13 +265,16 @@ const same = (r: Revise) => r.put.length === 0 && r.remove.length === 0;
 
 /**
  * Where compare says a document at `at` went: a one-file document's file
- * renamed, or the renamed files of a directory document, each keeping its
- * place inside, all to one new directory. Null when nothing of it is renamed,
- * or its renamed files part ways.
+ * renamed, or a directory document whose page is among its renamed files,
+ * every one of them keeping its place inside one new directory. Its files
+ * GitHub deleted on the way don't count against it: the revise removes them.
+ * Null when it isn't renamed, its page stayed or went, or its renamed files
+ * part ways.
  */
 function renamedFrom(at: string, doc: InboundDoc, rels: string[], renames: Map<string, string | null>): string | null {
   if (doc.shape === "file") return renames.get(at) ?? null;
   let target: string | null = null;
+  let page = false;
   for (const rel of rels) {
     const from = `${at}/${rel}`;
     if (!renames.has(from)) continue;
@@ -275,8 +283,9 @@ function renamedFrom(at: string, doc: InboundDoc, rels: string[], renames: Map<s
     const dir = to.slice(0, to.length - rel.length - 1);
     if (target !== null && target !== dir) return null;
     target = dir;
+    if (rel === doc.page) page = true;
   }
-  return target;
+  return page ? target : null;
 }
 
 export function planInbound(input: InboundInput): InboundPlan {
@@ -339,12 +348,38 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (roots.has(id)) return undefined;
     return input.mappings.find((m) => beneath(m.path, f.dir));
   };
-  /** Each folder's directory, by key; a directory two folders claim is neither's. */
-  const folderAt = new Map<string, string | null>();
-  for (const [id, f] of folders) {
-    const key = keyOf(f.dir);
-    folderAt.set(key, folderAt.has(key) ? null : id);
+  // What a place a rename lands on must not be: a folder's directory, or at, inside or around what another record names.
+  const add = (map: Map<string, Set<string>>, key: string, id: string) => (map.get(key) ?? map.set(key, new Set()).get(key)!).add(id);
+  const folderDirs = new Map<string, Set<string>>();
+  for (const [id, f] of folders) add(folderDirs, keyOf(f.dir), id);
+  const named = new Map<string, Set<string>>();
+  const mains = new Map<string, Set<string>>();
+  const around = new Map<string, Set<string>>();
+  for (const [docId, rec] of records) {
+    for (const p of [rec.path, ...Object.keys(rec.paths ?? {})]) {
+      if (typeof p !== "string" || p === "") continue;
+      const key = keyOf(p);
+      add(named, key, docId);
+      const parts = key.split("/");
+      for (let i = 1; i < parts.length; i++) add(around, parts.slice(0, i).join("/"), docId);
+    }
+    if (typeof rec.path === "string" && rec.path !== "") add(mains, keyOf(rec.path), docId);
   }
+  /**
+   * Whether a rename may not land at `place`, in any letter case: it is a
+   * folder's directory (but `folder`'s own), a path or directory another
+   * record names, a directory holding a path another record names, or inside
+   * another record's directory. `own` are the records moving there.
+   */
+  const refusedPlace = (place: string, own: ReadonlySet<string>, folder?: string): boolean => {
+    const key = keyOf(place);
+    const other = (ids: Set<string> | undefined) => !!ids && [...ids].some((id) => !own.has(id));
+    if ([...(folderDirs.get(key) ?? [])].some((id) => id !== folder)) return true;
+    if (other(named.get(key)) || other(around.get(key))) return true;
+    const parts = key.split("/");
+    for (let i = 1; i < parts.length; i++) if (other(mains.get(parts.slice(0, i).join("/")))) return true;
+    return false;
+  };
 
   // ── A folder moved whole ───────────────────────────────────────────────
   const folderTarget = new Map<string, string>();
@@ -373,16 +408,22 @@ export function planInbound(input: InboundInput): InboundPlan {
       }
     }
     if (parted || next === null || next === f.dir || !insideMapping(next)) continue;
-    // A new directory Bikeshed already has a folder for is a move into it, document by document.
-    const there = folderAt.get(keyOf(next));
-    if (there !== undefined && there !== id) continue;
+    // A new directory Bikeshed already has a folder for is a move into it, document by document; one another record
+    // holds is no folder of this one's.
+    const own = new Set([...records].filter(([, rec]) => beneath(f.dir, rec.path)).map(([docId]) => docId));
+    if (refusedPlace(next, own, id)) continue;
     // Everything in it is the mapping owner's, unchanged in Bikeshed and where its record says, and lands whole.
     const inside = new Set(subFolders.get(id) ?? []);
     const ownersOk = (subDocs.get(id) ?? []).every((d) => !docs.get(d)!.live || docs.get(d)!.ownerUid === m.ownerUid);
     let lands = 0;
     const whole = members.every(([, doc, rec]) => {
       if (!doc.live) return true;
-      if (!inside.has(doc.folder) || currentPath(doc) !== rec.path || bikeshedChanged(doc, rec) || rec.moved !== undefined) return false;
+      // One Bikeshed moved out of it, or within it, since its record is decided where Bikeshed has it.
+      if (!inside.has(doc.folder)) return false;
+      if (currentPath(doc) !== rec.path) return false;
+      // One Bikeshed changed, or whose rename already waits, is decided on its own.
+      if (bikeshedChanged(doc, rec)) return false;
+      if (rec.moved !== undefined) return false;
       const recorded = recordedFiles(doc, rec);
       const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch);
       if (at.files.size === 0 && at.blocked.length === 0) return true;
@@ -422,11 +463,14 @@ export function planInbound(input: InboundInput): InboundPlan {
       if (rec.moved !== undefined) places.push((rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved);
       if (gone && rn) places.push(renamedFrom(rec.path, doc, rels, rn));
     }
+    const self = new Set([docId]);
     let target: string | null = null;
     let there: Footprint | null = null;
     for (const place of places) {
-      // Back at its own place is no rename: compare may name the way home.
+      // Back at its own place is no rename: compare may name the way home. Nor is a place another folder or document
+      // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
       if (place === null || place === rec.path || !insideMapping(place)) continue;
+      if (place !== inFolder && refusedPlace(place, self)) continue;
       const at = footprintAt(doc, place, recorded, branch);
       if (at.files.size === 0 && at.blocked.length === 0) continue;
       [target, there] = [place, at];

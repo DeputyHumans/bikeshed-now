@@ -396,6 +396,166 @@ test("a folder renamed on GitHub is one moveFolder", () => {
   );
 });
 
+// ── A place a rename may not land on ────────────────────────────────────
+
+const deck = (fileName, extra = {}) => dirDoc(fileName, { page: "index.html", ...extra });
+const gone = (docId, path) => ({ R: { count: 1, items: [{ docId, path }] } });
+
+test("a directory document deleted while one of its files moved into another directory document is a deletion", () => {
+  check(
+    "deck A gone, its logo moved into deck B",
+    input({
+      docs: { a: deck("a.html"), b: deck("b.html") },
+      records: { a: rec("docs/a", { "docs/a/index.html": A, "docs/a/app.css": B, "docs/a/logo.png": C }), b: rec("docs/b", { "docs/b/index.html": D, "docs/b/app.css": E }) },
+      github: { "docs/b/index.html": D, "docs/b/app.css": E, "docs/b/logo.png": C },
+      renames: { R: [["docs/a/logo.png", "docs/b/logo.png"]] },
+    }),
+    plan({ actions: [revise("b", [["docs/b/logo.png", "logo.png", C]]), { kind: "trash", docId: "a" }], deletes: gone("a", "docs/a") }),
+  );
+});
+
+test("a page moved up into its folder's directory is no rename of its document", () => {
+  check(
+    "docs/notes/plan/index.md to docs/notes/index.md, the picture removed, the folder holding another document",
+    input({
+      docs: { p: dirDoc("plan.md", { folder: "N" }), o: doc({ folder: "N", fileName: "other.md" }) },
+      records: { p: rec("docs/notes/plan", { "docs/notes/plan/index.md": A, "docs/notes/plan/x.png": B }), o: rec("docs/notes/other.md", { "docs/notes/other.md": C }) },
+      github: { "docs/notes/index.md": A, "docs/notes/other.md": C },
+      renames: { R: [["docs/notes/plan/index.md", "docs/notes/index.md"]] },
+      folders: { N: folder("R", "notes", "docs/notes") },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "p" }], deletes: gone("p", "docs/notes/plan") }),
+  );
+});
+
+test("a directory document deleted while one of its files moved elsewhere is a deletion, not a page gone", () => {
+  check(
+    "deck A gone, its logo moved into docs/assets",
+    input({
+      docs: { a: deck("a.html") },
+      records: { a: rec("docs/a", { "docs/a/index.html": A, "docs/a/logo.png": C }) },
+      github: { "docs/assets/logo.png": C, "docs/assets/other.png": D },
+      renames: { R: [["docs/a/logo.png", "docs/assets/logo.png"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "a" }], deletes: gone("a", "docs/a") }),
+  );
+});
+
+test("a folder whose document moved into another directory document is not moved onto it", () => {
+  check(
+    "docs/old/a.md to docs/b/a.md, inside deck B",
+    input({
+      docs: { a: doc({ folder: "O", fileName: "a.md" }), b: deck("b.html") },
+      records: { a: rec("docs/old/a.md", { "docs/old/a.md": A }), b: rec("docs/b", { "docs/b/index.html": C, "docs/b/app.css": D }) },
+      github: { "docs/b/a.md": A, "docs/b/index.html": C, "docs/b/app.css": D },
+      renames: { R: [["docs/old/a.md", "docs/b/a.md"]] },
+      folders: { O: folder("R", "old", "docs/old") },
+    }),
+    plan({ actions: [revise("b", [["docs/b/a.md", "a.md", A]]), { kind: "trashFolder", folderId: "O" }], deletes: gone("a", "docs/old/a.md") }),
+  );
+});
+
+test("a rename onto a folder's directory is refused", () => {
+  check(
+    "docs/plan/ renamed whole to docs/empty/, an empty folder's directory",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", { "docs/plan/index.md": A, "docs/plan/a.png": B }) },
+      github: { "docs/empty/index.md": A, "docs/empty/a.png": B },
+      renames: { R: [["docs/plan/index.md", "docs/empty/index.md"], ["docs/plan/a.png", "docs/empty/a.png"]] },
+      folders: { E: folder("R", "empty", "docs/empty") },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: gone("d1", "docs/plan") }),
+  );
+});
+
+test("a rename onto a path another record names is refused, even one whose document is gone", () => {
+  check(
+    "docs/a.md renamed to docs/B.md, which a lingering record names as docs/b.md",
+    input({
+      docs: { a: doc({ fileName: "a.md" }) },
+      records: { a: rec("docs/a.md", { "docs/a.md": A }), x: rec("docs/b.md", { "docs/b.md": B }) },
+      github: { "docs/B.md": A },
+      renames: { R: [["docs/a.md", "docs/B.md"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "a" }], deletes: gone("a", "docs/a.md") }),
+  );
+});
+
+test("a rename onto a directory holding a path another record names is refused", () => {
+  check(
+    "docs/plan/ renamed to docs/x/, where a lingering record names docs/x/y.md",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", { "docs/plan/index.md": A, "docs/plan/a.png": B }), x: rec("docs/x/y.md", { "docs/x/y.md": C }) },
+      github: { "docs/x/index.md": A, "docs/x/a.png": B, "docs/x/y.md": C },
+      renames: { R: [["docs/plan/index.md", "docs/x/index.md"], ["docs/plan/a.png", "docs/x/a.png"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: gone("d1", "docs/plan") }),
+  );
+});
+
+// ── What keeps a folder from moving as one ──────────────────────────────
+
+/** docs/notes/ moved to docs/guides/ on GitHub, with two documents in it. */
+const notes = ({ docs, records = {}, folders = {} }) =>
+  input({
+    docs,
+    records: { a: rec("docs/notes/a.md", { "docs/notes/a.md": A }), b: rec("docs/notes/b.md", { "docs/notes/b.md": B }), ...records },
+    github: { "docs/guides/a.md": A, "docs/guides/b.md": B },
+    renames: { R: [["docs/notes/a.md", "docs/guides/a.md"], ["docs/notes/b.md", "docs/guides/b.md"]] },
+    folders: { F: folder("R", "notes", "docs/notes"), ...folders },
+  });
+const toGuides = (docId, fileName) => ({ kind: "move", docId, toDir: "docs/guides", fileName });
+
+test("a folder holding someone else's document never moves as one", () => {
+  check(
+    "Lee's document beside Dana's",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md" } } }),
+  );
+});
+
+test("a folder someone else owns never moves as one", () => {
+  check(
+    "Lee's folder holding Dana's documents",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, folders: { F: folder("R", "notes", "docs/notes", LEE) } }),
+    plan({ actions: [toGuides("a", "a.md"), toGuides("b", "b.md")] }),
+  );
+});
+
+test("a folder holding a document Bikeshed changed never moves as one", () => {
+  check(
+    "a draft on b",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", draft: true }) } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/guides/b.md" } } }),
+  );
+});
+
+test("a folder holding a document whose rename already waits never moves as one", () => {
+  check(
+    "a's record keeps GitHub's place from an earlier push",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, records: { a: rec("docs/notes/a.md", { "docs/notes/a.md": A }, { moved: "docs/guides/a.md" }) } }),
+    plan({ actions: [toGuides("a", "a.md"), toGuides("b", "b.md")] }),
+  );
+});
+
+test("a folder whose recorded document Bikeshed keeps in another folder at the same directory never moves as one", () => {
+  check(
+    "two folders claim docs/notes, a in one and b in the other",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "X", fileName: "b.md" }) }, folders: { X: folder("R", "notes", "docs/notes") } }),
+    plan({ actions: [toGuides("a", "a.md"), toGuides("b", "b.md")] }),
+  );
+});
+
+test("a folder holding a document Bikeshed moved within it since its record never moves as one", () => {
+  check(
+    "a moved into the subfolder sub in Bikeshed",
+    notes({ docs: { a: doc({ folder: "G", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, folders: { G: folder("F", "sub", "docs/notes/sub") } }),
+    plan({ actions: [toGuides("b", "b.md")], holds: { a: { reason: "changed-on-github", detail: ["docs/notes/a.md"], moved: "docs/guides/a.md" } } }),
+  );
+});
+
 test("a folder emptied of the owner's documents is one trashFolder", () => {
   check(
     "docs/old/ gone, with a subfolder",
