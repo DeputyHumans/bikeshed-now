@@ -1760,22 +1760,22 @@ test("a commit carries documents whose records hold at most 4,000 entries and 51
   const N = 41, F = 100;
   const deck = (i, rev) => {
     const files = { "index.html": `<!doctype html><title>Deck ${i}</title><p>rev ${rev}</p>\n` };
-    for (let j = 0; j < F - 1; j++) files[`assets/slide-image-${String(j).padStart(2, "0")}.svg`] = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${i}-${j} --></svg>\n`;
+    for (let j = 0; j < F - 1; j++) files[`assets/quarterly-review-slide-image-with-a-long-descriptive-name-number-${String(j).padStart(2, "0")}.svg`] = `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${i}-${j} --></svg>\n`;
     return { files, format: "html", entry: "index.html" };
   };
   for (let i = 0; i < N; i++) w.publish(`deck${String(i).padStart(2, "0")}`, "guides", { title: `Quarterly review deck number ${i}`, ...deck(i, 1) });
   for (let k = 0; k < 30 && (k === 0 || w.conn().dirty); k++) await w.pass();
   assert.equal(Object.keys(w.files()).length, 1 + N * F, "the first export landed");
   const exported = w.commits().length;
-  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries, whose paths of about 70 bytes weigh over 512 KiB long before 4,000:
-  // each deck's 100 weigh about 100 * (70 + 300), so 14 decks go at a time.
+  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries, whose paths of about 120 bytes weigh over 512 KiB long before 4,000:
+  // each deck's 100 weigh about 100 * (120 + 42), and its main path, so 31 decks go at a time.
   for (let i = 0; i < N; i++) w.publish(`deck${String(i).padStart(2, "0")}`, "guides", { ...deck(i, 2) });
   const pendings = [];
   w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
   for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
-  assert.equal(w.commits().length, exported + 3, "three commits, 14 decks, 14, then 13");
+  assert.equal(w.commits().length, exported + 2, "two commits, 31 decks then 10");
   const entries = pendings.map((p) => p.items.reduce((n, it) => n + Object.keys(it.paths).length, 0));
-  assert.deepEqual(entries, [1400, 1400, 1300]);
+  assert.deepEqual(entries, [3100, 1000]);
   for (const p of pendings) assert.ok(storedBytes(p) < 1024 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes`);
   assert.equal(Object.values(w.files()).filter((t) => t.includes("rev 2")).length, N);
 });
@@ -2075,7 +2075,7 @@ test("a document whose paths weigh over 768 KiB is refused paths-too-long: nothi
   await w.pass();
   const was = structuredClone(w.item("deep"));
   assert.ok(was);
-  // 2,000 files, each three folders of 120 bytes deep: 2,000 * (about 380 + 300) is over 768 KiB.
+  // 2,000 files, each three folders of 120 bytes deep: 2,000 * (about 380 + 42, and a SHA-256 key of 64 + 55) is over 768 KiB.
   const deep = ["a", "b", "c"].map((c) => c.repeat(120)).join("/");
   const files = {};
   for (let i = 0; i < 2000; i++) files[`${deep}/f${String(i).padStart(4, "0")}.txt`] = `${i}\n`;
@@ -2386,15 +2386,16 @@ test("a lasting refusal of the branch or a tree read pauses read-refused, tried 
 });
 
 test("the record estimate counts gitOf: a version stored under its own prefix, with as many long paths as the estimate admits, keeps its record inside Firestore's 1 MiB", async () => {
-  const { recordBytes, MAX_ITEM_RECORD_BYTES } = require("../lib/lib/github/send.js");
+  const { itemRecordBytes, MAX_ITEM_RECORD_BYTES } = require("../lib/lib/github/send.js");
   const w = world();
   // Each file's path in the version is 256 bytes, the most a version holds (§24), and gitOf keeps it by its Storage key, which holds that path too.
   const deep = ["a", "b", "c"].map((c) => c.repeat(60)).join("/");
   const rel = (i) => `${deep}/${"f".repeat(65)}${String(i).padStart(4, "0")}.txt`;
   assert.equal(Buffer.byteLength(rel(0)), 256);
   const paths = (n) => ["docs/big/index.html", ...Array.from({ length: n }, (_, i) => `docs/big/${rel(i)}`)];
+  const keys = (n) => ["docs/big/v1/index.html", ...Array.from({ length: n }, (_, i) => `docs/big/v1/${rel(i)}`)];
   let n = 1999;
-  while (recordBytes(paths(n)) > MAX_ITEM_RECORD_BYTES) n -= 1;
+  while (itemRecordBytes(paths(n), keys(n)) > MAX_ITEM_RECORD_BYTES) n -= 1;
   const files = { "index.html": "<!doctype html><title>Big</title>\n" };
   for (let i = 0; i < n; i++) files[rel(i)] = `${i}\n`;
   w.publish("big", "hb", { title: "Big", files, format: "html", entry: "index.html", legacy: true });
@@ -2402,11 +2403,45 @@ test("the record estimate counts gitOf: a version stored under its own prefix, w
   assert.deepEqual(stateOf(w, "big"), ["synced", undefined, "docs/big"], "admitted: at the threshold, not over it");
   const record = w.item("big");
   assert.deepEqual(Object.keys(record.paths).sort(), paths(n).sort(), "the paths the estimate was worked out on");
-  assert.ok(Object.keys(record.gitOf).every((k) => k.startsWith("docs/big/v1/")), "each file kept by its Storage key");
+  assert.deepEqual(Object.keys(record.gitOf).sort(), keys(n).sort(), "and the keys, each a Storage key");
   // What Firestore counts: the fields, the document's name (each part's bytes and one, and 16) and 32 more.
   const name = ["githubConnections", C, "items", "big"].reduce((s, part) => s + Buffer.byteLength(part) + 1, 16);
   const weight = storedBytes(record) + name + 32;
   assert.ok(weight < 1024 * 1024, `the record weighs ${weight} bytes, for ${n} files`);
+  assert.ok(weight - itemRecordBytes(paths(n), keys(n)) < 4096, "the estimate is the record but for its few other fields");
+});
+
+test("a document of 2,000 files with paths of 200 bytes, each kept by its SHA-256, is not refused paths-too-long", async () => {
+  const w = world();
+  const rel = (i) => `${"a".repeat(60)}/${"b".repeat(60)}/${"c".repeat(59)}-${String(i).padStart(4, "0")}.txt`;
+  assert.equal(Buffer.byteLength(`docs/wide/${rel(0)}`), 200);
+  const files = { "index.html": "<!doctype html><title>Wide</title>\n" };
+  for (let i = 0; i < 1999; i++) files[rel(i)] = `${i}\n`;
+  w.publish("wide", "hb", { title: "Wide", files, format: "html", entry: "index.html" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "wide"), ["synced", undefined, "docs/wide"]);
+  assert.equal(Object.keys(w.item("wide").paths).length, 2000);
+  assert.ok(storedBytes(w.item("wide")) < 1024 * 1024);
+});
+
+test("a commit's write-ahead record counts each document's main path, so documents of one file under long folder names keep it well inside 1 MiB", async () => {
+  const w = world();
+  // Seven folders of 250 bytes each under the root, and a hundred-character file name: paths of about 1,860 bytes, each twice in the record.
+  let parent = "hb";
+  const chain = ["hb"];
+  for (let d = 0; d < 7; d++) {
+    const id = `deep${d}`;
+    w.store.set(`folders/${id}`, folder(id, String.fromCharCode(97 + d).repeat(250), parent, chain.slice(), "ana", { sync: IN("hb") }));
+    chain.push(id);
+    parent = id;
+  }
+  for (let i = 0; i < 300; i++) w.publish(`n${String(i).padStart(3, "0")}`, parent, { title: `${"x".repeat(94)}-${String(i).padStart(4, "0")}`, ...md(`# ${i}\n`) });
+  const pendings = [];
+  w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
+  for (let k = 0; k < 10 && (k === 0 || w.conn().dirty); k++) await w.pass();
+  assert.equal(Object.keys(w.files()).length, 301, "all of them went");
+  for (const p of pendings) assert.ok(storedBytes(p) < 700 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes, for ${p.items.length} documents`);
+  assert.equal(pendings.length, 3, "137 documents a commit: each one's path and main path weigh about 2 * (1,860 + 42)");
 });
 
 test("a write-ahead record waits while the branch can't be read, and the pass that reads it again settles it", async () => {

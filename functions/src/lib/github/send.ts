@@ -155,37 +155,46 @@ const CONVENTIONAL_MS = 24 * 60 * 60 * 1000;
 export const MAX_COMMIT_RECORD_ENTRIES = 4000;
 /**
  * What the documents a commit carries may weigh between them in the write-ahead
- * record, by `recordBytes`: a path's entry holds the path itself, so long
- * folder names weigh as much as many files. A group larger than this goes alone.
+ * record, by `recordBytes` over their paths and each one's main path, which it
+ * names beside them: a path's entry holds the path itself, so long folder
+ * names weigh as much as many files. A group larger than this goes alone.
  */
 export const MAX_COMMIT_RECORD_BYTES = 512 * 1024;
-/** A document whose own record would weigh more than this, by `recordBytes`, is refused `paths-too-long`: its old record stays. */
+/**
+ * A document whose own record would weigh more than this, by
+ * `itemRecordBytes`, is refused `paths-too-long`: its old record stays. The
+ * rest of a record, its root, main path, version, commit and time, and its
+ * name in Firestore, comes to a few kilobytes at most, so this keeps every
+ * record well inside Firestore's 1 MiB.
+ */
 export const MAX_ITEM_RECORD_BYTES = 768 * 1024;
 /**
- * What an entry of a record weighs besides its path, as `storedBytes` counts
- * it, so that a record the estimate admits stays inside Firestore's 1 MiB.
- * An entry of `paths` is the path (its bytes and 1) and a git SHA (41). Its
- * entry of `gitOf` is a key and `{ gitSha, text }` (7 + 41 + 5 + 1 = 54). The
- * key is the file's SHA-256 (65), so a file weighs its path and
- * 1 + 41 + 65 + 54 = 161; or, for a version stored under its own prefix, the
- * file's Storage key: a prefix of at most 111 bytes
- * (`docs/<60-character id>/bundles/<uuid>/`), the file's path in the version,
- * at most 256 bytes (§24), and 1. Such a file weighs its path, its path in
- * the version and up to 1 + 41 + 112 + 54 = 208, which no constant covers
- * for every length, but 300 covers it at the threshold: per byte of
- * estimate, the heaviest record has files whose paths are 256 bytes, both on
- * the branch and in the version, which weigh 256 + 256 + 208 = 720 bytes for
- * every 256 + 300 = 556 estimated. So a record admitted at 768 KiB
- * (`MAX_ITEM_RECORD_BYTES`) weighs at most 786,432 × 720 ÷ 556 = 1,018,402
- * bytes, and the 30,174 of 1,048,576 left hold its other fields and its name.
+ * What an entry of `paths` weighs besides its path, in an item's record and in
+ * the write-ahead record alike, as `storedBytes` counts it: the path is a key,
+ * its bytes and 1, and its value a git SHA, 40 hex characters and 1, so 42.
  */
-const RECORD_ENTRY_OVERHEAD = 300;
-/** The estimated weight of a record that names these repository paths: each path's UTF-8 bytes plus `RECORD_ENTRY_OVERHEAD`. */
+const RECORD_ENTRY_OVERHEAD = 42;
+/** What an entry of `gitOf` weighs besides its key's bytes: the key's 1, and `{ gitSha, text }`, 7 + 41 + 5 + 1 = 54, so 55. */
+const GIT_OF_ENTRY_OVERHEAD = 55;
+/** The weight of the `paths` entries naming these repository paths: each path's UTF-8 bytes and `RECORD_ENTRY_OVERHEAD`. */
 export const recordBytes = (paths: Iterable<string>): number => {
   let n = 0;
   for (const p of paths) n += Buffer.byteLength(p) + RECORD_ENTRY_OVERHEAD;
   return n;
 };
+/**
+ * What an item's record weighs by `storedBytes` but for its few other fields
+ * and its name: its `paths`, and its `gitOf`, one entry for each key, each
+ * key's own bytes counted. A key is a file's SHA-256, 64 bytes, or, for a
+ * version stored under its own prefix, its Storage key, which holds up to
+ * 111 bytes of prefix (`docs/<60-character id>/bundles/<uuid>/`) and the 256
+ * of its path in the version (§24): too long and too varied to estimate.
+ */
+export function itemRecordBytes(paths: Iterable<string>, gitOfKeys: Iterable<string>): number {
+  let n = recordBytes(paths);
+  for (const k of gitOfKeys) n += Buffer.byteLength(k) + GIT_OF_ENTRY_OVERHEAD;
+  return n;
+}
 /** Writes per transaction: well inside what Firestore takes in one. */
 const RECORD_CHUNK = 200;
 /** What one transaction of records may weigh, by `storedBytes`: well inside Firestore's 10 MiB request. */
@@ -693,8 +702,10 @@ async function laidOut(
   const tooLarge: string[] = [];
   const planFiles: PlanFile[] = [];
   let refuse: PlanItem["refuse"] = c.folderName !== undefined ? { reason: "folder-name", detail: c.folderName } : undefined;
-  // One document's record is a whole path per file; past this it would not fit in the write-ahead record with anything else, nor in Firestore's megabyte.
-  if (!refuse && recordBytes(layout.paths.map((x) => x.repoPath)) > MAX_ITEM_RECORD_BYTES) refuse = { reason: "paths-too-long" };
+  // One document's record is a whole path per file and a key per file's bytes; past this it would not fit in the write-ahead record
+  // with anything else, nor in Firestore's megabyte. A file too large to send is kept by no key.
+  const keys = new Set(layout.paths.map(({ rel }) => byRel.get(rel)!).filter((f) => f.size === undefined || f.size <= MAX_FILE_BYTES).map(cacheKeyOf));
+  if (!refuse && itemRecordBytes(layout.paths.map((x) => x.repoPath), keys) > MAX_ITEM_RECORD_BYTES) refuse = { reason: "paths-too-long" };
   try {
     for (const { repoPath, rel } of layout.paths) {
       const f = byRel.get(rel)!;
@@ -836,8 +847,9 @@ function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
  * while the commit stays within 300 paths, 20 MiB of text that may go inline
  * and 200 MiB of blobs, every binary file and every text file over 512 KiB
  * counted, and a file the branch already has counting for nothing; and while
- * the records of the documents it carries hold 4,000 entries between them,
- * since the write-ahead record names every one.
+ * the records of the documents it carries hold 4,000 entries and 512 KiB
+ * between them, their main paths counted too, since the write-ahead record
+ * names every one.
  * The first group always goes, however large; whatever doesn't fit waits for
  * the next loop. A group with no writes needs no commit, and is
  * settled with this one.
@@ -868,6 +880,8 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
     const planned = plan.items[d];
     return planned && planned.state !== "held" && planned.state !== "refused" ? Object.keys(planned.paths) : [];
   };
+  /** Its main path, which the write-ahead record names beside them: as long as its file's own, for a document that is one file. */
+  const mainOf = (d: string): string[] => (pathsOf(d).length > 0 ? [plan.items[d].path] : []);
   const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
   let inline = 0;
   let blobBytes = 0;
@@ -881,7 +895,7 @@ function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
       const blob = sizes.reduce((n, x) => n + x.blob, 0);
       const groupPaths = group.flatMap(pathsOf);
       const entries = groupPaths.length;
-      const weight = recordBytes(groupPaths);
+      const weight = recordBytes(groupPaths) + recordBytes(group.flatMap(mainOf));
       // A budget a group adds nothing to never keeps it out, even behind a lone group larger than the budget.
       const full =
         loop.writes.length + writes.length > MAX_PATHS ||
