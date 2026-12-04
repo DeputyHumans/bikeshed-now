@@ -229,10 +229,9 @@ function publishDoc(w, M, id, folderId, who, dir, tok) {
   if (dir) M.dirDocs.add(id);
 }
 
-async function startWorld(seed) {
+async function startWorld() {
   const w = world({ maps: ["hb", "ben"] });
   const M = {
-    seed,
     ids: new Set(),
     dirDocs: new Set(),
     /** Every place each document has had on GitHub, so a rename is declared from each, as GitHub's similarity finds it. */
@@ -377,7 +376,8 @@ function generate(w, M, rnd) {
   const subDirs = [...ghDirs].flatMap(([r, set]) => [...set].filter((d) => d !== ROOTS[r].path));
   const paused = Object.keys(ROOTS).filter((r) => L.mappings[r].state === "paused");
   const pending = [...w.store.keys()].filter((k) => k.startsWith("githubKicks/") && !(w.handled ?? new Set()).has(k));
-  const tok = () => `t${M.seed}-${++M.n}`;
+  // Unique within the seed's own world, and naming nothing of the seed, so two seeds that draw the same steps hold the same list.
+  const tok = () => `t${++M.n}`;
   const hook = () => rnd() < 0.5;
   const dt = pick(rnd, [5, 30, 70, 180]) * 1000;
 
@@ -708,16 +708,21 @@ function holdStands(w, M, L, id, reason) {
       if (!rec?.moved) return "its record keeps no place GitHub moved it to";
       return files[rec.moved] !== undefined || Object.keys(files).some((p) => p.startsWith(`${rec.moved}/`)) ? null : "GitHub has nothing where it says it went";
     case "changed-on-github": {
-      // Changed on both sides: something of GitHub's change isn't in Bikeshed, and something of Bikeshed's isn't on GitHub.
+      // Changed on both sides, each judged against what its record agreed, and the two not since come to agree.
       if (!rec) return "it has no record";
       const e = L.gh.get(id);
+      const theirPaths = e ? Object.fromEntries(e.all.map((p) => [p, gitSha(files[p])])) : {};
+      const githubChanged = !e || e.loc !== rec.path || JSON.stringify(Object.entries(theirPaths).sort()) !== JSON.stringify(Object.entries(rec.paths).sort());
+      // A version GitHub's change made is no change of Bikeshed's: only one somebody made in Bikeshed counts.
+      let ownVersion = false;
+      for (let n = numberOf(rec.version) + 1; n <= numberOf(d.currentVersion); n++) if (versionAt(w, id, n)?.publishedBy?.channel !== "github") ownVersion = true;
+      const bikeshedChanged = ownVersion || d.draft != null || (place.layout !== undefined && place.layout !== rec.path);
+      if (!githubChanged) return "GitHub hasn't changed it since its record";
+      if (!bikeshedChanged) return "Bikeshed hasn't changed it since its record";
       const ours = sentFiles(w, id, w.store.get(`docs/${id}/versions/${d.currentVersion}`));
       const theirs = e ? Object.fromEntries(e.all.map((p) => [e.dir ? p.slice(e.loc.length + 1) : "index.md", files[p]])) : null;
       const same = theirs !== null && JSON.stringify(Object.entries(ours).sort()) === JSON.stringify(Object.entries(theirs).sort());
-      const githubMoved = e !== undefined && e.loc !== rec.path && e.loc !== place.layout;
-      const bikeshedMoved = place.layout !== undefined && place.layout !== rec.path && place.layout !== e?.loc;
-      if (!(!same || githubMoved)) return "Bikeshed already has all GitHub changed";
-      if (!(!same || d.draft != null || bikeshedMoved)) return "GitHub already has all Bikeshed changed";
+      if (same && e.loc === place.layout && d.draft == null) return "the two sides already agree";
       return null;
     }
     case "page-gone-on-github":
@@ -842,8 +847,22 @@ function checkEnd(w, M) {
   return out;
 }
 
-/** Everything Bikeshed holds but the kicks and the connection, which a pass's lease moves. */
-const snapshot = (w) => JSON.stringify([...w.store.entries()].filter(([p]) => !p.startsWith("githubKicks/") && p !== CONN).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+/**
+ * Everything Bikeshed holds but the kicks, and of the connection everything
+ * but what every pass writes on it: its lease, and when it last checked
+ * GitHub.
+ */
+const snapshot = (w) =>
+  JSON.stringify(
+    [...w.store.entries()]
+      .filter(([p]) => !p.startsWith("githubKicks/"))
+      .map(([p, v]) => {
+        if (p !== CONN) return [p, v];
+        const { lease, checkedAt, ...rest } = v;
+        return [p, rest];
+      })
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 const gitWrites = (w) => w.gh.requests.filter((r) => r.method !== "GET").length;
 
 /**
@@ -852,10 +871,20 @@ const gitWrites = (w) => w.gh.requests.filter((r) => r.method !== "GET").length;
  * step list instead of drawing one.
  */
 async function runSeed(seed, given) {
-  const { w, M } = await startWorld(seed);
-  const rnd = prng(seed);
   const steps = [];
   const fail = (what) => ({ seed, steps, failure: what });
+  try {
+    return await runSteps(seed, given, steps, fail);
+  } catch (error) {
+    // Thrown anywhere outside a step's own catch, the world's start and an answer included: the seed and its steps so far say where.
+    return fail(`threw after ${steps.length} steps: ${error?.stack ?? error}`);
+  }
+}
+
+/** The seed's own run, its steps recorded in `steps` as they are drawn, so a throw anywhere still names them. */
+async function runSteps(seed, given, steps, fail) {
+  const { w, M } = await startWorld();
+  const rnd = prng(seed);
   for (let i = 0; i < (given ? given.length : STEPS); i++) {
     const s = given ? given[i] : generate(w, M, rnd);
     steps.push(s);
@@ -937,14 +966,16 @@ async function quietly(fn) {
   }
 }
 
+/** Every seed's result, as the first test ran it: the second takes them rather than running every seed again. */
 const results = [];
+
+/** Run one seed quietly. Whatever it meets, it comes back named, with the steps it ran. */
+const runQuietly = (seed) => quietly(() => runSeed(seed)).catch((error) => ({ seed, steps: [], logs: [], failure: `threw: ${error?.stack ?? error}` }));
 
 test("200 seeded interleavings converge, and nothing is overwritten", async () => {
   const failures = [];
   for (let i = 0; i < SEEDS; i++) {
-    const seed = FIRST_SEED + i;
-    // Whatever a seed meets, it is named: a throw outside its steps fails it too.
-    const r = await quietly(() => runSeed(seed)).catch((error) => ({ seed, steps: [], failure: `threw: ${error?.stack ?? error}` }));
+    const r = await runQuietly(FIRST_SEED + i);
     results.push(r);
     if (r.failure) failures.push(r);
   }
@@ -953,13 +984,19 @@ test("200 seeded interleavings converge, and nothing is overwritten", async () =
     assert.fail(
       `${failures.length} of ${SEEDS} seeds failed (${failures.map((x) => x.seed).join(", ")}). First, seed ${f.seed}: ${f.failure}\n` +
         `steps: ${JSON.stringify(f.steps)}\n` +
-        `logs: ${f.logs.join("\n")}`,
+        `logs: ${(f.logs ?? []).join("\n")}`,
     );
   }
 });
 
-test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never runs a few lists many times", () => {
-  assert.equal(results.length, SEEDS, "every seed ran");
-  const distinct = new Set(results.map((r) => JSON.stringify(r.steps.filter((s) => !s.final).map(({ outcome, ...s }) => s)))).size;
+test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never runs a few lists many times", async () => {
+  // Run on its own, it draws every seed's list itself.
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (let i = 0; i < SEEDS; i++) lists.push(await runQuietly(FIRST_SEED + i));
+  }
+  // What each seed drew, and nothing of how it went: a step's outcome, and the answers given after the steps, are left out.
+  const distinct = new Set(lists.map((r) => JSON.stringify(r.steps.filter((s) => !s.final).map(({ outcome, ...s }) => s)))).size;
   assert.ok(distinct >= 190, `${distinct} distinct step lists of ${SEEDS}`);
 });
