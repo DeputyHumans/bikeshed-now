@@ -821,6 +821,41 @@ test("attention lists only items that aren't synced, at most 50 per mapping, in 
   assert.equal(plan.items.h59.state, "held", "an item past the cap still has its state");
 });
 
+// ── A hold ingest gives ─────────────────────────────────────────────────
+
+test("outbound keeps a hold it is given", () => {
+  const hold = { reason: "editing", detail: ["docs/plan.md"] };
+  // GitHub changed the file, which on its own holds it changed-on-github; the hold it is given says why ingest couldn't take it.
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { hold })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": B } },
+    writes: [],
+    items: { d1: { state: "held", reason: "editing", detail: ["docs/plan.md"], path: "docs/plan.md", paths: { "docs/plan.md": A }, version: "v1" } },
+  });
+  // Even with nothing to wait for on GitHub's side, a held item writes nothing and keeps its record.
+  const plan = check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": C }, { hold: { reason: "moved-on-github", detail: ["docs/x/plan.md"] } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "held", reason: "moved-on-github", detail: ["docs/x/plan.md"], paths: { "docs/plan.md": A }, version: "v1" } },
+  });
+  assert.deepEqual(plan.attention, [{ root: "R", docId: "d1", state: "held", reason: "moved-on-github", path: "docs/plan.md" }]);
+  // A refusal for the document's own reasons comes first.
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": C }, { hold, refuse: { reason: "credential", detail: "docs/plan.md" } })], records: { d1: rec({ "docs/plan.md": A }) }, github: { "docs/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "refused", reason: "credential", detail: ["docs/plan.md"] } },
+  });
+  // A name clash comes after: d2, held, would lose docs/b.md to d1's record in another case, but stays held, and d1 is untouched.
+  check({
+    input: {
+      items: [live("d1", "docs/B.md", { "docs/B.md": A }), live("d2", "docs/b.md", { "docs/b.md": C }, { hold: { reason: "page-gone-on-github", detail: ["docs/old/index.md"] } })],
+      records: { d1: rec({ "docs/B.md": A }) },
+      github: { "docs/B.md": A },
+    },
+    writes: [],
+    items: { d1: { state: "synced" }, d2: { state: "held", reason: "page-gone-on-github", detail: ["docs/old/index.md"], paths: {}, version: null } },
+  });
+});
+
 // ── The plan never reads anything but its input ──────────────────────────
 
 test("a live item with no layout is a caller's mistake, and plans nothing rather than deleting", () => {

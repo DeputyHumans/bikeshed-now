@@ -161,6 +161,27 @@ const table = [
     left: [["index.html", "rendered"], ["a:b.md", "name"], ["img.png", "name"]],
   },
   {
+    name: "a directory shape keeps a document a directory once its version holds only its page",
+    input: { ...base, shape: "directory", files: [f("index.md"), f("index.html")] },
+    directory: true,
+    paths: [["docs/plan/index.md", "index.md"]],
+    left: [["index.html", "rendered"]],
+  },
+  {
+    name: "a file shape changes nothing: a document that grows is a directory",
+    input: { ...base, shape: "file", files: [f("index.md"), f("index.html"), f("a.png")] },
+    directory: true,
+    paths: [["docs/plan/index.md", "index.md"], ["docs/plan/a.png", "a.png"]],
+    left: [["index.html", "rendered"]],
+  },
+  {
+    name: "a directory shape whose page cannot be held is still a directory, with nothing laid out",
+    input: { ...base, shape: "directory", sourceEntry: "a:b.md", files: [f("a:b.md"), f("index.html")] },
+    directory: true,
+    paths: [],
+    left: [["index.html", "rendered"], ["a:b.md", "name"]],
+  },
+  {
     name: "a trailing or doubled slash in dir makes no empty segment",
     input: { ...base, dir: "docs//sub/", files: [f("index.md"), f("index.html")] },
     directory: false,

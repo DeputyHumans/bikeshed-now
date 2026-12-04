@@ -8,8 +8,11 @@ import { directoryForm, isPortableName, nameKey } from "./names";
  * A document is one file in its folder, until it holds more than its page or
  * an AGENTS.md at its root, and then it is a directory of that name with the
  * version's own paths inside (ADR 0053). Templates and designs are always
- * directories. The function is pure: the caller says where the folder is, and
- * gets back the paths, and every file it is not sending with the reason.
+ * directories, and so is a document whose `shape` says it is one: once a
+ * directory on GitHub, it stays one, so a version that shrinks to its page
+ * never moves its file. The function is pure: the caller says where the
+ * folder is, and gets back the paths, and every file it is not sending with
+ * the reason.
  */
 
 export interface LayoutFile {
@@ -28,6 +31,8 @@ export interface LayoutInput {
   files: LayoutFile[];
   entry: string | null | undefined;
   sourceEntry: string | null | undefined;
+  /** How its record has it on GitHub (`inbound.ts`'s `shapeOf`): a directory stays one whatever its version holds. */
+  shape?: "file" | "directory";
 }
 
 /** Why a version's file is not sent: its rendering, something generated, something every folder leaves out, or a name that would break a clone. */
@@ -66,7 +71,7 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
   const pageFile = kept.find((file) => file.rel === page);
   if (pageFile && !portablePath(pageFile.rel)) {
     for (const file of kept) left.push({ rel: file.rel, why: "name" });
-    return { paths: [], directory: false, left };
+    return { paths: [], directory: input.shape === "directory", left };
   }
   const files: LayoutFile[] = [];
   const taken = new Set<string>();
@@ -90,6 +95,7 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
     else left.push({ rel: file.rel, why: "name" });
   }
   const directory =
+    input.shape === "directory" ||
     kind !== "document" ||
     files.length > 1 ||
     files.some((file) => file.rel === "AGENTS.md") ||

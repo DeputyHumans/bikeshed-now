@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a push changed in documents Bikeshed already syncs, decided from both sides and the record between them (SPEC §27).
+
+import { isLeftOut, safeBundleRelPath } from "../bundle";
+import { directoryForm, nameKey } from "./names";
+
+/**
+ * Ingest's plan compares the same three states the send's plan does, from
+ * the other side: what GitHub holds now, what each record last agreed, and
+ * what Bikeshed holds now. It is pure, like `outbound.ts`: no read, no clock,
+ * the same answer however its paths are spelled or its input ordered.
+ *
+ * Only a document with a record is decided here, and only when GitHub has
+ * changed it and Bikeshed has not (a newer version, a saved draft, or the
+ * Trash): a document both sides changed is left to the send, which holds it
+ * `changed-on-github` or finds the two already agree. What GitHub changed:
+ *
+ * - **Its files, in place**: a revise with exactly the files that differ and
+ *   the recorded files that are gone. A directory document whose page is gone
+ *   while other files remain is held `page-gone-on-github`, and one whose
+ *   recorded file became a link or a submodule is held `changed-on-github`.
+ * - **Gone from its place, and renamed** by GitHub's compare (`renames`, or a
+ *   `moved` its record keeps): renamed if only its name changed, moved
+ *   otherwise, and revised too if its files changed on the way. Someone
+ *   else's document waits for its owner, `moved-on-github`; one Bikeshed has
+ *   moved somewhere else since waits too, `changed-on-github` (one moved to
+ *   the same place on both sides only takes GitHub's edit, if any).
+ * - **Gone, and not renamed**: the Trash, or for someone else's document
+ *   `removed-on-github`. Both count towards the mapping's breaker.
+ *
+ * A folder moves as one when nothing of it is left on GitHub, every file of
+ * it compare names renamed went to one new directory keeping its place
+ * inside, Bikeshed has no folder there yet, and all it holds is the mapping
+ * owner's; its documents then move with it, and are revised or put in the
+ * Trash by what they hold there. A folder goes to the Trash as one when
+ * nothing of it is left on GitHub and every live document in it is the
+ * owner's and gone. A directory document is renamed by the same rule as a
+ * folder: the files compare names renamed all went to one new directory.
+ *
+ * Only files of mode 100644 and 100755 are a document's: a link or a
+ * submodule is left alone. An LFS pointer is an ordinary blob until its bytes
+ * are read, which ingest does, not this plan.
+ */
+
+export type InboundHold =
+  | "editing"
+  | "suggestion"
+  | "accepted"
+  | "expired"
+  | "no-access"
+  | "credential-on-github"
+  | "too-large-on-github"
+  | "lfs-on-github"
+  | "page-gone-on-github"
+  | "removed-on-github"
+  | "moved-on-github"
+  | "changed-on-github";
+
+/** What one branch entry is, as the tree listing gives it. */
+export interface InboundEntry {
+  sha: string;
+  mode: string;
+  type: "blob" | "commit";
+}
+
+/**
+ * A document as Bikeshed holds it now. `docs` holds every document in the
+ * mapped trees, with a record or not, live or not: a folder goes to the Trash
+ * as one only when nothing else is in it.
+ */
+export interface InboundDoc {
+  root: string;
+  folder: string;
+  ownerUid: string;
+  live: boolean;
+  currentVersion: string | null;
+  draft: boolean;
+  /** The version's path of the page: the file a one-file document is. */
+  page: string;
+  /** Its record's shape (`shapeOf`), which sticks: a directory stays a directory. */
+  shape: "file" | "directory";
+  fileName: string;
+  /** A design's `index.html`, `exports/` and `_design/` are written by its build, never its own files. Absent is a document. */
+  kind?: "document" | "template" | "design";
+}
+
+export interface InboundRecord {
+  root: string;
+  path: string;
+  paths: Record<string, string>;
+  version: string | null;
+  /** GitHub's new main path for a document whose rename waits. */
+  moved?: string;
+}
+
+export interface InboundInput {
+  mappings: { folderId: string; path: string; ownerUid: string; live: number }[];
+  docs: Record<string, InboundDoc>;
+  records: Record<string, InboundRecord>;
+  /** The mappings' entries, by repository path, case twins of a mapping's path included: a footprint takes its exact prefix only. */
+  github: Map<string, InboundEntry>;
+  /** Per mapping, the files compare names `renamed`, as `[from, to]`; null when compare can't be used. */
+  renames: Record<string, [string, string][] | null>;
+  /** Every folder in the mapped trees, each mapping's root included, with its directory on the branch. */
+  folders: Record<string, { parentId: string | null; name: string; dir: string; ownerUid: string }>;
+}
+
+export type InboundAction =
+  | { kind: "revise"; docId: string; put: { repoPath: string; rel: string; sha: string }[]; remove: string[]; baseVersion: string }
+  | { kind: "rename"; docId: string; fileName: string }
+  | { kind: "move"; docId: string; toDir: string; fileName: string }
+  | { kind: "moveFolder"; folderId: string; toDir: string; name: string }
+  | { kind: "trash"; docId: string }
+  | { kind: "trashFolder"; folderId: string };
+
+/** Why a document waits, what that names, and for a rename that waits, GitHub's new main path, which its record keeps as `moved`. */
+export interface InboundHoldEntry {
+  reason: InboundHold;
+  detail?: string[];
+  moved?: string;
+}
+
+export interface InboundPlan {
+  /** In the order ingest applies them: folder moves, moves, renames, revises, folders to the Trash, documents to the Trash. */
+  actions: InboundAction[];
+  holds: Record<string, InboundHoldEntry>;
+  /** Per mapping, the documents the Trash would take and those held `removed-on-github`, in path order. */
+  deletes: Record<string, { count: number; items: { docId: string; path: string }[] }>;
+}
+
+/** The only modes a document's file has on GitHub. */
+export const IMPORTED_MODES: readonly string[] = ["100644", "100755"];
+
+/** Whether a mapping's deletions are too many to take without asking: more than five, or two or more that are a fifth of its live documents. */
+export function trips(count: number, live: number): boolean {
+  return count > 5 || (count >= 2 && count * 5 >= live);
+}
+
+/** A record's shape: a file when its main path is one of its files, a directory otherwise. */
+export function shapeOf(record: { path: string; paths: Record<string, string> }): "file" | "directory" {
+  return Object.hasOwn(record.paths, record.path) ? "file" : "directory";
+}
+
+const ORDER: InboundAction["kind"][] = ["moveFolder", "move", "rename", "revise", "trashFolder", "trash"];
+
+/** Code-unit order, never the locale's, so a plan is the same on every machine. */
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const join = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+const baseOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+/** Strictly beneath a directory, the repository root `""` included. */
+const beneath = (dir: string, p: string) => (dir === "" ? p !== "" : p.startsWith(dir + "/"));
+const keyOf = (p: string) => p.split("/").map(nameKey).join("/");
+const imported = (e: InboundEntry) => e.type === "blob" && IMPORTED_MODES.includes(e.mode);
+
+/** A document's files by the path its version gives each, with where each is on the branch. */
+type Files = Map<string, { repoPath: string; sha: string }>;
+
+interface Revise {
+  put: { repoPath: string; rel: string; sha: string }[];
+  remove: string[];
+}
+
+type Decision =
+  | { kind: "none" }
+  | { kind: "hold"; hold: InboundHoldEntry }
+  | { kind: "trash" }
+  | { kind: "revise"; revise: Revise }
+  | { kind: "relocate"; target: string; revise: Revise | null };
+
+/** The branch's entries in path order, so what lies beneath a directory is one contiguous run. */
+class Branch {
+  private sorted: string[];
+  constructor(private entries: Map<string, InboundEntry>) {
+    this.sorted = [...entries.keys()].sort(byString);
+  }
+  get(path: string) {
+    return this.entries.get(path);
+  }
+  /** Every entry strictly beneath `dir`, by its exact spelling. */
+  beneath(dir: string): [string, InboundEntry][] {
+    const prefix = dir === "" ? "" : dir + "/";
+    let lo = 0;
+    let hi = this.sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.sorted[mid] < prefix) lo = mid + 1;
+      else hi = mid;
+    }
+    const out: [string, InboundEntry][] = [];
+    for (let i = lo; i < this.sorted.length && this.sorted[i].startsWith(prefix); i++) out.push([this.sorted[i], this.entries.get(this.sorted[i])!]);
+    return out;
+  }
+}
+
+/** A version's path that is never a directory document's own file on GitHub: what every folder leaves out, and what a build writes. */
+function leftOut(rel: string, kind: InboundDoc["kind"]): boolean {
+  if (safeBundleRelPath(rel) === null || isLeftOut(rel) || rel.startsWith("_design/")) return true;
+  return kind === "design" && (rel === "index.html" || rel.startsWith("exports/"));
+}
+
+/** The files a record names, by version path. */
+function recordedFiles(doc: InboundDoc, rec: InboundRecord): Files {
+  const out: Files = new Map();
+  if (doc.shape === "file") {
+    if (Object.hasOwn(rec.paths, rec.path)) out.set(doc.page, { repoPath: rec.path, sha: rec.paths[rec.path] });
+    return out;
+  }
+  for (const [p, sha] of Object.entries(rec.paths)) if (beneath(rec.path, p)) out.set(p.slice(rec.path.length + 1), { repoPath: p, sha });
+  return out;
+}
+
+/**
+ * A document's footprint at a main path: a one-file document's file there,
+ * or every file beneath a directory document's directory that is its. A
+ * recorded file that is now a link or a submodule is `blocked`.
+ */
+function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branch): { files: Files; blocked: string[] } {
+  const files: Files = new Map();
+  const blocked: string[] = [];
+  if (doc.shape === "file") {
+    const e = branch.get(at);
+    if (e && imported(e)) files.set(doc.page, { repoPath: at, sha: e.sha });
+    else if (e) blocked.push(at);
+    return { files, blocked };
+  }
+  for (const [p, e] of branch.beneath(at)) {
+    const rel = p.slice(at.length + 1);
+    if (!imported(e)) {
+      if (recorded.has(rel)) blocked.push(p);
+    } else if (!leftOut(rel, doc.kind)) {
+      files.set(rel, { repoPath: p, sha: e.sha });
+    }
+  }
+  return { files, blocked: blocked.sort(byString) };
+}
+
+/** What makes `recorded` into `now`, by version path. */
+function diff(now: Files, recorded: Files): Revise {
+  const put = [...now].filter(([rel, f]) => recorded.get(rel)?.sha !== f.sha).map(([rel, f]) => ({ repoPath: f.repoPath, rel, sha: f.sha }));
+  const remove = [...recorded.keys()].filter((rel) => !now.has(rel));
+  return { put: put.sort((a, b) => byString(a.repoPath, b.repoPath)), remove: remove.sort(byString) };
+}
+
+const same = (r: Revise) => r.put.length === 0 && r.remove.length === 0;
+
+/**
+ * Where compare says a document at `at` went: a one-file document's file
+ * renamed, or the renamed files of a directory document, each keeping its
+ * place inside, all to one new directory. Null when nothing of it is renamed,
+ * or its renamed files part ways.
+ */
+function renamedFrom(at: string, doc: InboundDoc, rels: string[], renames: Map<string, string | null>): string | null {
+  if (doc.shape === "file") return renames.get(at) ?? null;
+  let target: string | null = null;
+  for (const rel of rels) {
+    const from = `${at}/${rel}`;
+    if (!renames.has(from)) continue;
+    const to = renames.get(from);
+    if (to == null || !to.endsWith("/" + rel)) return null;
+    const dir = to.slice(0, to.length - rel.length - 1);
+    if (target !== null && target !== dir) return null;
+    target = dir;
+  }
+  return target;
+}
+
+export function planInbound(input: InboundInput): InboundPlan {
+  const branch = new Branch(input.github);
+  const mappings = new Map(input.mappings.map((m) => [m.folderId, m]));
+  const docs = new Map(Object.entries(input.docs ?? {}));
+  const records = new Map(Object.entries(input.records ?? {}));
+  const folders = new Map(Object.entries(input.folders ?? {}));
+  const insideMapping = (p: string) => input.mappings.some((m) => beneath(m.path, p));
+
+  // Compare's renames per mapping, from → to; a file named twice with two places is no rename at all.
+  const renames = new Map<string, Map<string, string | null> | null>();
+  for (const m of input.mappings) {
+    const list = Object.hasOwn(input.renames ?? {}, m.folderId) ? input.renames[m.folderId] : null;
+    if (!list) {
+      renames.set(m.folderId, null);
+      continue;
+    }
+    const map = new Map<string, string | null>();
+    for (const [from, to] of list) map.set(from, map.has(from) && map.get(from) !== to ? null : to);
+    renames.set(m.folderId, map);
+  }
+
+  /** Where Bikeshed has a document now, laid out as the send lays it out; undefined when its folder isn't known. */
+  const currentPath = (doc: InboundDoc): string | undefined => {
+    const f = folders.get(doc.folder);
+    if (!f) return undefined;
+    return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryForm(doc.fileName));
+  };
+  const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) => doc.currentVersion !== rec.version || doc.draft || !doc.live;
+
+  /** The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass. */
+  const decided: [string, InboundDoc, InboundRecord][] = [];
+  for (const [docId, rec] of records) {
+    const doc = docs.get(docId);
+    if (!doc || !mappings.has(rec.root)) continue;
+    if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
+    decided.push([docId, doc, rec]);
+  }
+  decided.sort(([a], [b]) => byString(a, b));
+
+  // Each folder's ancestors, itself first, and what lies in each folder's subtree.
+  const chain = (id: string): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (let at: string | null = id; at !== null && folders.has(at) && !seen.has(at); at = folders.get(at)!.parentId) {
+      seen.add(at);
+      out.push(at);
+    }
+    return out;
+  };
+  const subFolders = new Map<string, string[]>();
+  for (const id of folders.keys()) for (const a of chain(id)) (subFolders.get(a) ?? subFolders.set(a, []).get(a)!).push(id);
+  const subDocs = new Map<string, string[]>();
+  for (const [docId, doc] of docs) for (const a of chain(doc.folder)) (subDocs.get(a) ?? subDocs.set(a, []).get(a)!).push(docId);
+  const roots = new Set(input.mappings.map((m) => m.folderId));
+  /** A folder beneath a mapping's root, and that mapping. */
+  const mappingOfFolder = (id: string) => {
+    const f = folders.get(id)!;
+    if (roots.has(id)) return undefined;
+    return input.mappings.find((m) => beneath(m.path, f.dir));
+  };
+  /** Each folder's directory, by key; a directory two folders claim is neither's. */
+  const folderAt = new Map<string, string | null>();
+  for (const [id, f] of folders) {
+    const key = keyOf(f.dir);
+    folderAt.set(key, folderAt.has(key) ? null : id);
+  }
+
+  // ── A folder moved whole ───────────────────────────────────────────────
+  const folderTarget = new Map<string, string>();
+  /** The moved folders, by id, with their new directory. */
+  const movedFolders = new Map<string, string>();
+  for (const id of [...folders.keys()].sort(byString)) {
+    const f = folders.get(id)!;
+    const m = mappingOfFolder(id);
+    const rn = m ? renames.get(m.folderId) : null;
+    if (!m || !rn || f.ownerUid !== m.ownerUid) continue;
+    // Nothing of it is left on GitHub.
+    if (branch.beneath(f.dir).length > 0) continue;
+    const members = decided.filter(([, , rec]) => beneath(f.dir, rec.path));
+    if (members.length === 0) continue;
+    // Every renamed file of it went to one new directory, keeping its place inside.
+    let next: string | null = null;
+    let parted = false;
+    for (const [, , rec] of members) {
+      for (const p of Object.keys(rec.paths)) {
+        if (!rn.has(p)) continue;
+        const to = rn.get(p);
+        const tail = p.slice(f.dir.length);
+        if (to == null || !to.endsWith(tail) || to.length === tail.length) parted = true;
+        else if (next === null) next = to.slice(0, to.length - tail.length);
+        else if (next !== to.slice(0, to.length - tail.length)) parted = true;
+      }
+    }
+    if (parted || next === null || next === f.dir || !insideMapping(next)) continue;
+    // A new directory Bikeshed already has a folder for is a move into it, document by document.
+    const there = folderAt.get(keyOf(next));
+    if (there !== undefined && there !== id) continue;
+    // Everything in it is the mapping owner's, unchanged in Bikeshed and where its record says, and lands whole.
+    const inside = new Set(subFolders.get(id) ?? []);
+    const ownersOk = (subDocs.get(id) ?? []).every((d) => !docs.get(d)!.live || docs.get(d)!.ownerUid === m.ownerUid);
+    let lands = 0;
+    const whole = members.every(([, doc, rec]) => {
+      if (!doc.live) return true;
+      if (!inside.has(doc.folder) || currentPath(doc) !== rec.path || bikeshedChanged(doc, rec) || rec.moved !== undefined) return false;
+      const recorded = recordedFiles(doc, rec);
+      const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch);
+      if (at.files.size === 0 && at.blocked.length === 0) return true;
+      lands++;
+      return at.blocked.length === 0 && (doc.shape === "file" || at.files.has(doc.page));
+    });
+    if (ownersOk && whole && lands > 0) movedFolders.set(id, next);
+  }
+  // Only the outermost moves: a folder inside one that moves goes with it.
+  for (const [id, next] of [...movedFolders]) {
+    if (chain(id).slice(1).some((a) => movedFolders.has(a))) {
+      movedFolders.delete(id);
+      continue;
+    }
+    const dir = folders.get(id)!.dir;
+    for (const [docId, , rec] of decided) if (beneath(dir, rec.path)) folderTarget.set(docId, next + rec.path.slice(dir.length));
+  }
+
+  // ── Each document ──────────────────────────────────────────────────────
+  const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
+    const m = mappings.get(rec.root)!;
+    const recorded = recordedFiles(doc, rec);
+    const here = footprintAt(doc, rec.path, recorded, branch);
+    if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
+    if (bikeshedChanged(doc, rec) || rec.version === null) return { kind: "none" };
+    const inFolder = folderTarget.get(docId);
+    if (rec.moved === undefined && inFolder === undefined) {
+      if (here.blocked.length > 0) return { kind: "hold", hold: { reason: "changed-on-github", detail: here.blocked } };
+      if (here.files.size > 0) {
+        if (doc.shape === "directory" && !here.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(rec.path, doc.page)] } };
+        return { kind: "revise", revise: diff(here.files, recorded) };
+      }
+    }
+    // Gone from where its record says: renamed or moved, or deleted.
+    const rn = renames.get(rec.root);
+    const rels = [...recorded.keys()];
+    let target: string | null = inFolder ?? null;
+    if (target === null && rec.moved !== undefined) target = (rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved;
+    else if (target === null && rn) target = renamedFrom(rec.path, doc, rels, rn);
+    if (target !== null && !insideMapping(target)) target = null;
+    const there = target !== null ? footprintAt(doc, target, recorded, branch) : null;
+    if (target === null || !there || (there.files.size === 0 && there.blocked.length === 0)) {
+      return doc.ownerUid === m.ownerUid ? { kind: "trash" } : { kind: "hold", hold: { reason: "removed-on-github" } };
+    }
+    const current = currentPath(doc);
+    if (current !== rec.path && current !== target) {
+      // Moved on both sides, to different places: it waits, remembering GitHub's.
+      return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target } };
+    }
+    if (current !== target && doc.ownerUid !== m.ownerUid) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
+    if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "changed-on-github", detail: there.blocked, moved: target } };
+    if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target } };
+    const change = diff(there.files, recorded);
+    const revise = same(change) ? null : change;
+    if (current === target) return revise ? { kind: "revise", revise } : { kind: "none" };
+    return { kind: "relocate", target, revise };
+  };
+  const decisions = new Map<string, Decision>();
+  for (const [docId, doc, rec] of decided) decisions.set(docId, decide(docId, doc, rec));
+
+  // ── A folder gone whole ────────────────────────────────────────────────
+  const trashedFolders = new Set<string>();
+  for (const id of [...folders.keys()].sort(byString)) {
+    const f = folders.get(id)!;
+    const m = mappingOfFolder(id);
+    if (!m || branch.beneath(f.dir).length > 0) continue;
+    if (!(subFolders.get(id) ?? []).every((s) => folders.get(s)!.ownerUid === m.ownerUid)) continue;
+    const live = (subDocs.get(id) ?? []).filter((d) => docs.get(d)!.live);
+    if (live.length > 0 && live.every((d) => decisions.get(d)?.kind === "trash")) trashedFolders.add(id);
+  }
+  for (const id of [...trashedFolders]) if (chain(id).slice(1).some((a) => trashedFolders.has(a))) trashedFolders.delete(id);
+  const inTrashedFolder = (doc: InboundDoc) => chain(doc.folder).some((a) => trashedFolders.has(a));
+
+  // ── The plan ───────────────────────────────────────────────────────────
+  const actions: InboundAction[] = [];
+  const holds: Record<string, InboundHoldEntry> = {};
+  const deletes: InboundPlan["deletes"] = {};
+  for (const m of input.mappings) deletes[m.folderId] = { count: 0, items: [] };
+  const deleting = (docId: string, rec: InboundRecord) => deletes[rec.root].items.push({ docId, path: rec.path });
+
+  for (const [id, next] of movedFolders) actions.push({ kind: "moveFolder", folderId: id, toDir: dirOf(next), name: baseOf(next) });
+  for (const id of trashedFolders) actions.push({ kind: "trashFolder", folderId: id });
+  for (const [docId, doc, rec] of decided) {
+    const d = decisions.get(docId)!;
+    const baseVersion = rec.version as string;
+    if (d.kind === "hold") {
+      holds[docId] = d.hold;
+      if (d.hold.reason === "removed-on-github") deleting(docId, rec);
+    } else if (d.kind === "trash") {
+      if (!inTrashedFolder(doc)) actions.push({ kind: "trash", docId });
+      deleting(docId, rec);
+    } else if (d.kind === "revise") {
+      actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
+    } else if (d.kind === "relocate") {
+      if (!folderTarget.has(docId)) {
+        // A directory document's file name keeps its page's extension, so its directory is the one GitHub named.
+        const stem = directoryForm(doc.fileName);
+        const extension = doc.shape === "directory" && doc.fileName.startsWith(stem) ? doc.fileName.slice(stem.length) : "";
+        const fileName = baseOf(d.target) + extension;
+        if (dirOf(d.target) === dirOf(rec.path)) actions.push({ kind: "rename", docId, fileName });
+        else actions.push({ kind: "move", docId, toDir: dirOf(d.target), fileName });
+      }
+      if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
+    }
+  }
+
+  for (const d of Object.values(deletes)) {
+    d.count = d.items.length;
+    d.items.sort((a, b) => byString(a.path, b.path) || byString(a.docId, b.docId));
+  }
+  const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
+  actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
+  return { actions, holds, deletes };
+}

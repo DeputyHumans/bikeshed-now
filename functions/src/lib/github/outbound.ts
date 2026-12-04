@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a pass sends to GitHub, decided without ever overwriting a file there, and how each synced item stands (SPEC §27).
 
+import type { InboundHold } from "./inbound";
 import { nameKey } from "./names";
 
 /**
@@ -26,8 +27,12 @@ import { nameKey } from "./names";
  *   that stays still names.
  *
  * A refused item writes and deletes nothing, and so does a held one: what
- * their records name stays theirs on GitHub, untouched. A live item with no
- * file it can send is refused `name`, since sending nothing would delete it.
+ * their records name stays theirs on GitHub, untouched. An item ingest
+ * couldn't bring home comes with its `hold`, and is held for it whatever the
+ * plan would otherwise say, but for a refusal for its own reasons: it claims
+ * where it goes while it waits, as any held item does, and a name clash never
+ * takes the place of its reason. A live item with no file it can send is
+ * refused `name`, since sending nothing would delete it.
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -36,8 +41,8 @@ import { nameKey } from "./names";
  * naming the other (`settle` says who).
  */
 
-/** Why an item isn't synced. */
-export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name";
+/** Why an item isn't synced: the send's own reasons, and the holds ingest gives it. */
+export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name" | InboundHold;
 
 export type ItemState = "synced" | "held" | "refused" | "partial";
 
@@ -66,6 +71,8 @@ export interface PlanItem {
   refuse?: { reason: "credential" | "folder-name" | "paths-too-long"; detail?: string };
   /** The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new files don't need the place. */
   partial?: { reason: "too-large" | "name"; files: string[] };
+  /** Why ingest couldn't bring GitHub's change home: it is held with this reason, writes nothing, and keeps its record. */
+  hold?: { reason: InboundHold; detail?: string[] };
 }
 
 /** What was last agreed for an item: its files on GitHub, by repository path, and the version they are. */
@@ -371,6 +378,8 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   const entries = new Map<string, Entry>();
   /** Refusals the input decides, which nothing lifts. */
   const refused = new Map<string, Standing>();
+  /** Holds ingest gives, which come after a refusal and before anything the plan finds. */
+  const given = new Map<string, Standing>();
 
   const entry = (docId: string, item: PlanItem | undefined, wanted: Paths, left: Set<string>): Entry => {
     const recorded = mapOf(records.get(docId)?.paths);
@@ -393,6 +402,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
       // Nothing it can send, its page's own name included: sending nothing would delete it, so it waits as it is.
       refused.set(item.docId, { state: "refused", reason: "name", detail: [...(item.partial?.files ?? [])].sort(byString) });
     }
+    if (item.hold && !refused.has(item.docId)) given.set(item.docId, { state: "held", reason: item.hold.reason, detail: [...(item.hold.detail ?? [])] });
   }
   const orphans = [...records.keys()].filter((docId) => !entries.has(docId)).sort(byString);
   for (const docId of orphans) entries.set(docId, entry(docId, undefined, new Map(), new Set()));
@@ -410,6 +420,11 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
   for (const docId of order) {
     const e = get(docId);
     if (!e.item || refused.has(docId)) continue;
+    const hold = given.get(docId);
+    if (hold) {
+      held.set(docId, hold);
+      continue;
+    }
     const changed = [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
     if (changed.length > 0) {
       held.set(docId, { state: "held", reason: "changed-on-github", detail: changed.sort(byString) });
@@ -477,7 +492,7 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     const going = item.path ?? mainPathOf(files);
     const loser = lost.get(docId);
     const stands: Standing | undefined =
-      refused.get(docId) ?? (loser !== undefined ? { state: "refused", reason: "name-clash", detail: [loser] } : held.get(docId));
+      refused.get(docId) ?? given.get(docId) ?? (loser !== undefined ? { state: "refused", reason: "name-clash", detail: [loser] } : held.get(docId));
     if (stands) {
       const detail = stands.detail.length > 0 ? { detail: stands.detail } : {};
       const path = recordedPath(e, item.path) ?? going;
