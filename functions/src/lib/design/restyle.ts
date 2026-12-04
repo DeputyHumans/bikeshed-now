@@ -192,10 +192,17 @@ export async function restyleDocument(args: {
   });
   if (!("versionId" in committed)) return committed;
   const binding = design ? bindingOf(design, "chosen") : null;
-  if (!committed.deduped) await writeBinding(db, docId, binding);
+  // A design's new version may change nothing a page wears (only its own page or prose):
+  // the restyle then makes no version, and the page still wears that version now (§25).
+  if (!committed.deduped || !sameBinding(before, binding)) await writeBinding(db, docId, binding);
   // Applied, even when it was worn already: the person chose it (§25).
   if (binding) await rememberDesign(db, args.caller.uid, binding.id);
   return { ...committed, design: binding };
+}
+
+function sameBinding(a: DesignBinding | null | undefined, b: DesignBinding | null): boolean {
+  if (!a || !b) return !a && !b;
+  return a.id === b.id && a.version === b.version && a.reason === b.reason;
 }
 
 function listedOf(files: readonly NextFile[], rel: string): NextFile | undefined {

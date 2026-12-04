@@ -168,6 +168,26 @@ test("a restyle changes only the design, writes only what changed, and writes no
   assert.deepEqual(w.writes, [], "the same design twice writes nothing");
 });
 
+test("updating to a design's new version that changes nothing a page wears makes no version, and records that it wears it", async () => {
+  // A design republished with only its own page or prose changed: the offer to update must not stay forever.
+  const w = await withAcme();
+  const made = await w.call("publish_document", { title: "Q3 plan", content: MEMO, design: "acme" });
+  assert.equal(w.store.get(`bindings/${made.docId}`).design.version, "v1");
+  const next = await w.call("update_document", { id: "acme", content: `${ACME}\nOne more sentence about the design, which styles nothing.\n`, baseVersion: "v1" });
+  assert.equal(next.versionId, "v2");
+  const css = (v) => {
+    const r = w.store.get(`docs/acme/versions/${v}`);
+    return r.hashes[r.files.indexOf("_design/design.css")];
+  };
+  assert.equal(css("v2"), css("v1"), "the premise: the new version compiles to the same stylesheet");
+
+  const updated = await w.call("update_document", { id: made.docId, design: "acme" });
+  assert.equal(updated.deduped, true, "nothing the page wears changed, so no version is made");
+  assert.equal(w.store.get(`docs/${made.docId}`).currentVersion, "v1");
+  assert.deepEqual(updated.design, { id: "acme", version: "v2", title: "Acme", reason: "chosen" });
+  assert.deepEqual(w.store.get(`bindings/${made.docId}`).design, updated.design, "it wears the design's latest version now");
+});
+
 test("an agent reading a design system gets its DESIGN.md as written, not a reading of it", async () => {
   // The source of a design system is Markdown already; read as a page, it collapsed into one paragraph.
   const w = await withAcme();
