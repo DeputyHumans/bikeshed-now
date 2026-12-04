@@ -234,7 +234,7 @@ test("the poster: the ground, the logo, the name large, the purpose, buttons and
   assert.match(s, /<div class="hero fit-1 on-band">/, "a short name is set at the largest size, on the band");
   assert.match(s, /<h1>Acme<\/h1>/);
   assert.match(s, /<p class="lead">Calm, exact and warm\.<\/p>/, "the purpose's first sentence");
-  assert.match(s, /<div class="actions"><button type="button" class="btn solid">Send the invoice<\/button><button type="button" class="btn ghost">[^<]+<\/button><button type="button" class="chip">[^<]+<\/button><\/div>/, "a primary and a secondary button and a chip, the first saying the specimen's call to action");
+  assert.match(s, /<div class="actions"><button type="button" class="btn solid">Send the invoice<\/button><button type="button" class="btn ghost">See the prices<\/button><button type="button" class="chip">[^<]+<\/button><\/div>/, "a primary and a secondary button and a chip, each button saying what it does (D-54), the first the specimen's call to action");
   const palette = /<div class="palette" role="group" aria-label="[^"]+">([\s\S]*?)<\/div>/.exec(s);
   assert.ok(palette, "a palette strip, a named group");
   const swatches = [...palette[1].matchAll(/<span class="sw" tabindex="0" role="img" aria-label="([^"]+)" aria-describedby="([^"]+)" style="background-color:var\(--color-([a-z-]+)\)"><span class="tip" role="tooltip" id="([^"]+)">([^<]+)<\/span><\/span>/g)];
@@ -280,6 +280,8 @@ test("the page keeps a pattern off the words, an ornament off the rule, a drop c
   // A design whose calling card is its drop cap shows it on the poster's lead, and on the letter's opening.
   assert.match(css, /\.hero \.lead::first-letter \{ -webkit-initial-letter: var\(--initial-letter\); initial-letter: var\(--initial-letter\); \}/);
   assert.match(css, /\.letter \.opening::first-letter \{ -webkit-initial-letter: var\(--initial-letter\); initial-letter: var\(--initial-letter\); \}/);
+  // The poster's lead is clamped to two lines, so with a drop cap it keeps two lines' room and the capital is never cut off.
+  assert.match(css, /@container not style\(--initial-letter: normal\) \{ \.hero \.lead \{ min-height: 2\.7em; \}/);
   // By night a deep band on a deep page keeps its edge, in either way a reader asks for dark.
   assert.match(css, /\n#scheme-dark:checked ~ main \.hero:not\(\.paper\) \{ box-shadow: inset 0 0 0 1px /);
   assert.match(css, /@media \(prefers-color-scheme: dark\) \{ #scheme-auto:checked ~ main \.hero:not\(\.paper\) \{ box-shadow: inset 0 0 0 1px /);
@@ -533,6 +535,8 @@ test("the page's headlines balance their lines, so none ends on a word alone, wh
   const { html } = await preview({});
   const rule = /([^{}]+)\{ text-wrap: balance; \}/.exec(html.replace(/\/\*[\s\S]*?\*\//g, ""))?.[1].split(",").map((x) => x.trim()) ?? [];
   for (const sel of [".hero h1", ".site-hero .big", ".social .big", ".slide .big", ".typeset .display", ".typeset .headline", ".prose h2"]) assert.ok(rule.includes(sel), `${sel} balances its lines`);
+  // Running words, a tagline, a paragraph or a quote, never end on one short word (D-23).
+  assert.match(html, /\np, li, dd, blockquote, figcaption \{ text-wrap: pretty; \}/);
 });
 
 test("a specimen keeps its no-break spaces, so a date or a time holds together on the page; other runs of space collapse", async () => {
