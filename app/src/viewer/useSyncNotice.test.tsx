@@ -5,8 +5,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocMeta, FolderMeta } from "../types";
 
-const github = vi.hoisted(() => ({ available: vi.fn() }));
-vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), githubAvailability: github.available }));
+const github = vi.hoisted(() => ({ available: vi.fn(), nudge: vi.fn() }));
+vi.mock("../github", async (importOriginal) => ({ ...(await importOriginal<typeof import("../github")>()), githubAvailability: github.available, nudge: github.nudge }));
 
 import { useSyncNotice } from "./useSyncNotice";
 
@@ -29,6 +29,8 @@ const held = {
 const notice = (email: string) => renderHook(() => useSyncNotice(held, [ROOT], email));
 
 beforeEach(() => {
+  github.nudge.mockReset();
+  github.nudge.mockResolvedValue(undefined);
   github.available.mockReset();
   github.available.mockResolvedValue({ available: true, web: "https://git.test" });
 });
@@ -78,5 +80,32 @@ describe("a document in the Trash on the viewer", () => {
     expect(result.current.chip).toBeNull();
     expect(result.current.banner).toBeNull();
     expect(github.available).not.toHaveBeenCalled();
+  });
+});
+
+describe("opening a document asks for a pass over its connection", () => {
+  it("opening a synced document asks for a pass once, and an unsynced one asks nothing", () => {
+    const { rerender } = renderHook(({ meta }) => useSyncNotice(meta, [ROOT], "rae@example.com"), { initialProps: { meta: held } });
+    expect(github.nudge).toHaveBeenCalledTimes(1);
+    expect(github.nudge).toHaveBeenCalledWith("d1");
+    // The record changing under the reader is not another opening.
+    rerender({ meta: { ...held, title: "Plan, revised" } as DocMeta });
+    rerender({ meta: { ...held, sync: { ...held.sync!, state: "synced" } } as DocMeta });
+    expect(github.nudge).toHaveBeenCalledTimes(1);
+
+    github.nudge.mockClear();
+    const plain = { ...held, docId: "d2", sync: undefined } as unknown as DocMeta;
+    renderHook(() => useSyncNotice(plain, [ROOT], "rae@example.com"));
+    renderHook(() => useSyncNotice(null, [ROOT], "rae@example.com"));
+    expect(github.nudge).not.toHaveBeenCalled();
+  });
+
+  it("asks again for another document opened in the same view, and a refused nudge changes nothing", async () => {
+    github.nudge.mockRejectedValue(new Error("nope"));
+    const { rerender, result } = renderHook(({ meta }) => useSyncNotice(meta, [ROOT], "rae@example.com"), { initialProps: { meta: held } });
+    rerender({ meta: { ...held, docId: "d9" } as DocMeta });
+    await waitFor(() => expect(github.nudge).toHaveBeenCalledTimes(2));
+    expect(github.nudge).toHaveBeenLastCalledWith("d9");
+    expect(result.current.chip?.label).toBe("Waiting");
   });
 });

@@ -48,7 +48,9 @@ function millis(value: { toMillis?: () => number } | null | undefined): number |
 }
 
 /**
- * Whether the current version is known to be yours.
+ * Whether the current version is known to be yours. One a sync pass brought in
+ * from GitHub is nobody's in the browser, though it carries the address of the
+ * account that connected the folder, so it is never yours.
  *
  * Only while the summary names the head: in the moment between a publish and
  * its summary, `currentSummary` falls back to the record's own time and nobody
@@ -57,7 +59,7 @@ function millis(value: { toMillis?: () => number } | null | undefined): number |
  */
 function publishedBy(doc: DocMeta, me: string): boolean {
   const latest = currentSummary(doc).latest;
-  return !!latest && latest.byEmail === me;
+  return !!latest && latest.channel !== "github" && latest.byEmail === me;
 }
 
 /**

@@ -195,8 +195,21 @@ export interface SyncMarker {
 /** Where one document stands with GitHub, server-written beside its marker (SPEC §27). */
 export type ItemState = "synced" | "held" | "refused" | "partial";
 
-/** Why a document is held, refused or sent in part. */
+/** Why a document is held, refused or sent in part: what Bikeshed won't send, or what GitHub brought that waits (SPEC §27). */
 export type ItemReason =
+  | "editing"
+  | "suggestion"
+  | "accepted"
+  | "expired"
+  | "no-access"
+  | "credential-on-github"
+  | "too-large-on-github"
+  | "lfs-on-github"
+  | "link-on-github"
+  | "invalid-on-github"
+  | "page-gone-on-github"
+  | "removed-on-github"
+  | "moved-on-github"
   | "changed-on-github"
   | "taken-on-github"
   | "credential"

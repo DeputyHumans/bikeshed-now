@@ -23,6 +23,11 @@ function rootMarker(folder: Pick<FolderMeta, "folderId" | "sync"> | null | undef
   return sync && sync.isRoot === true && sync.conn && sync.root === folder.folderId ? sync : null;
 }
 
+/** The repository an item's root names, or null where the root isn't in the list or names none: a link to a commit needs it. */
+export function repoOf(sync: { root: string } | undefined, folders: readonly FolderMeta[]): string | null {
+  return rootMarker(rootOf(sync, folders))?.repo ?? null;
+}
+
 /** A mapping being disconnected, by its root's marker: it sends nothing more, so no sentence may promise that it will. */
 export function disconnecting(root: FolderMeta | null | undefined): boolean {
   return rootMarker(root)?.state === "removing";
@@ -72,6 +77,11 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
       return `${name} is in the Trash. Restore it${then}.`;
     case "owner":
       return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right${act ? `${then};` : ","} or remove this folder's sync and connect it again yourself.`;
+    case "branch-gone":
+      // The reconciler clears it when the branch is back, or the connection moves to another: Sync now is not what ends it.
+      return `${branch || "The branch"} is gone from ${repo}. Nothing was removed here. Put the branch back, or connect another branch.`;
+    case "read-refused":
+      return `GitHub refused to let Bikeshed read ${branch || "the branch"} in ${repo}. Check that Bikeshed's App can still read it${then}.`;
     case "path-gone":
       // Both clear without Sync now: a push putting it back, Put them back on GitHub, or a removal.
       return `Its folder on GitHub is gone from ${branch || "the branch"}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.`;
@@ -173,6 +183,19 @@ const NOT_AS_HERE = "It isn't on GitHub as it is here.";
 
 /** Every reason and every state the app words, so what a list from the server says is narrowed rather than cast. */
 const REASONS: Record<ItemReason, true> = {
+  editing: true,
+  suggestion: true,
+  accepted: true,
+  expired: true,
+  "no-access": true,
+  "credential-on-github": true,
+  "too-large-on-github": true,
+  "lfs-on-github": true,
+  "link-on-github": true,
+  "invalid-on-github": true,
+  "page-gone-on-github": true,
+  "removed-on-github": true,
+  "moved-on-github": true,
   "changed-on-github": true,
   "taken-on-github": true,
   credential: true,
@@ -197,7 +220,45 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
   const named = detail.length > 0 ? detail : sync.path ? [sync.path] : [];
   const files = listed(named);
   const many = named.length > 1;
+  // GitHub's change "to a.md", or just GitHub's change where the record names no file; and a file at the head of a sentence.
+  const to = file ? ` to ${file}` : "";
+  const aFile = file || "A file";
   switch (reason) {
+    case "editing":
+      return { fact: `Someone is editing it in Bikeshed, so GitHub's change${to} waits until they've finished.`, fix: "The change comes in once the editor is closed." };
+    case "suggestion":
+      return { fact: `A suggestion is waiting on it in Bikeshed, so GitHub's change${to} waits.`, fix: "Accept or reject the suggestion, and the change comes in." };
+    case "accepted":
+      return { fact: `Accepted suggestions are waiting in its draft, so GitHub's change${to} waits.`, fix: "Publish or discard the draft, and the change comes in." };
+    case "expired":
+      return { fact: `It has expired in Bikeshed, so GitHub's change${to} waits.`, fix: "Change or clear its expiry." };
+    case "no-access":
+      return { fact: `The person who connected this folder can't edit it, so GitHub's change${to} waits.`, fix: "Give them edit access, or move it out of this synced folder." };
+    case "credential-on-github":
+      return { fact: `${aFile} on GitHub looks like it holds a password or key, so Bikeshed won't take this change.`, fix: "Remove it from the file on GitHub." };
+    case "too-large-on-github":
+      return { fact: `${aFile} on GitHub is larger than Bikeshed takes, so this change waits.`, fix: "Make it smaller on GitHub." };
+    case "lfs-on-github":
+      return { fact: `${aFile} is in Git LFS on GitHub, which Bikeshed can't read, so this change waits.`, fix: "Keep it in the repository itself, not in LFS." };
+    case "link-on-github":
+      return { fact: `${aFile} on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.`, fix: "Make it an ordinary file on GitHub again." };
+    case "invalid-on-github":
+      return { fact: `Bikeshed can't take GitHub's change${to} as it stands, so it waits.`, fix: "Correct the file on GitHub, and the change comes in." };
+    case "page-gone-on-github":
+      return {
+        fact: file ? `Its page, ${file}, is gone from GitHub, but other files of it are still there.` : "Its page is gone from GitHub, but other files of it are still there.",
+        fix: "Put the page back on GitHub, or remove the rest there too.",
+      };
+    case "removed-on-github":
+      return {
+        fact: "It was removed from GitHub, and only its owner can put it in the Trash here.",
+        fix: "Its owner can put it in the Trash, or move it out of this synced folder to keep it.",
+      };
+    case "moved-on-github":
+      return {
+        fact: file ? `It was moved on GitHub to ${file}, and only its owner can move it here.` : "It was moved on GitHub, and only its owner can move it here.",
+        fix: "Its owner can move it to match, or it can be moved back on GitHub.",
+      };
     case "changed-on-github":
       return {
         fact: `${file || "A file"} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`,
@@ -314,7 +375,7 @@ const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` 
  * points at the file holding a secret; the banner and the manage view, for
  * the people who can fix it, still say where it is.
  */
-const chipFact = (sync: DocSync) => itemWords(sync.reason, sync.state, sync.reason === "credential" ? {} : sync).fact;
+const chipFact = (sync: DocSync) => itemWords(sync.reason, sync.state, sync.reason === "credential" || sync.reason === "credential-on-github" ? {} : sync).fact;
 
 /** A mapping's state as a chip, for the states that are not "connected". */
 function mappingChip(root: FolderMeta | null): ChipWords | null {

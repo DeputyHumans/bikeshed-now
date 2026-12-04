@@ -35,6 +35,22 @@ function doc(id: string, at: number | null, by: string | null = "ana@example.com
 
 const ids = (rows: { doc: DocMeta }[]) => rows.map((r) => r.doc.docId);
 
+describe("a version GitHub brought in", () => {
+  /** Stamped with the owner's address, as the sync pass acts as the account that connected the folder. */
+  const fromGitHub = (id: string, at: number, by: string) => {
+    const d = doc(id, at, by);
+    return { ...d, latest: { ...d.latest!, channel: "github" } } as DocMeta;
+  };
+
+  it("Recent counts a version from GitHub as new, even when the owner's address is on it", () => {
+    const rows = recentRows([fromGitHub("gh", NOW - HOUR, ME)], new Map([["gh", NOW - 3 * HOUR]]), ME, NOW);
+    expect(rows[0].isNew).toBe(true);
+    // Their own publish from the browser is still theirs.
+    expect(recentRows([doc("mine", NOW - HOUR, ME)], new Map([["mine", NOW - 3 * HOUR]]), ME, NOW)[0].isNew).toBe(false);
+    expect(filterRecent(rows, { ...NO_FILTERS, unread: true }, ME, true)).toHaveLength(1);
+  });
+});
+
 describe("recentRows", () => {
   it("merges what you read with what got a new version, newest event first, and says which put each there", () => {
     const docs = [

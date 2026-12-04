@@ -55,6 +55,12 @@ export function ViewerBanners(props: {
    */
   sync?: { fact: string; fix: string; link: string | null } | null;
 
+  /**
+   * A version brought in from GitHub replaced one with open comments, which stay on it (SPEC §27).
+   * `words` is the sentence and `version` the one they stayed on.
+   */
+  leftBehind?: { words: string; version: string; onOpen: () => void } | null;
+
   /** Anchors that no longer resolve against this version's text. */
   orphanedCount?: number;
 
@@ -211,6 +217,19 @@ export function ViewerBanners(props: {
             Open on GitHub ↗
           </a>
         ) : null}
+      </div>,
+    );
+  }
+
+  if (props.leftBehind) {
+    const { words, version, onOpen } = props.leftBehind;
+    rows.push(
+      <div key="left-behind" className="banner" role="status">
+        <Icon name="comment" size={15} />
+        <span>{words}</span>
+        <button type="button" className="btn btn-sm" onClick={onOpen}>
+          Open {version}
+        </button>
       </div>,
     );
   }

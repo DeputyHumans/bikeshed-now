@@ -820,3 +820,58 @@ for (const trackQueries of [true, false]) {
     assert.deepEqual(w.under("githubPaths/").map(([, d]) => d.folderId), ["guides"]);
   });
 }
+
+// --- The nudge: opening a synced document asks for a pass (SPEC §27) ---------------------------------------------------------
+
+const NUDGE_CONN = "c".repeat(64);
+const MARKED = { root: "handbook", conn: NUDGE_CONN };
+const nudgeDoc = (extra = {}) => ({ ...owned("ana"), docId: "pg-notes", folderId: "handbook", visibility: "private", currentVersion: "v1", sync: MARKED, ...extra });
+const nudgeSeed = (docs = {}) => ({
+  [`githubConnections/${NUDGE_CONN}`]: { repoId: 101, repoFullName: "ana-gh/notes", branch: "main", installationId: 7, state: "active", createdAt: at, claimsVersion: 1 },
+  "docs/pg-notes": nudgeDoc(),
+  ...docs,
+});
+const kicksOf = (w) => w.under("githubKicks/").map(([, d]) => d);
+const nudgeAt = (ms, fn) => {
+  const real = Date.now;
+  Date.now = () => ms;
+  return fn().finally(() => (Date.now = real));
+};
+
+test("the nudge writes one kick a minute per connection, and refuses a reader who can't read it", async () => {
+  const w = world({ seed: nudgeSeed({ "docs/pg-public": nudgeDoc({ docId: "pg-public", visibility: "public", ...owned("ben") }) }) });
+  const T = 600 * 60 * 1000;
+  const first = await nudgeAt(T + 1000, () => w.op({ op: "nudge", docId: "pg-notes" }));
+  assert.equal(first.status, 204);
+  assert.equal(first.headers["cache-control"], "private, no-store");
+  assert.equal(kicksOf(w).length, 1);
+  const k = w.store.get(`githubKicks/${kickId("nudge:600", NUDGE_CONN)}`);
+  assert.deepEqual({ conn: k.conn, source: k.source, ref: k.ref }, { conn: NUDGE_CONN, source: "open", ref: "pg-notes" });
+  // The same minute, from the same reader or another who can read it: still the one kick.
+  assert.equal((await nudgeAt(T + 59000, () => w.op({ op: "nudge", docId: "pg-notes" }))).status, 204);
+  assert.equal(kicksOf(w).length, 1);
+  // The next minute makes another.
+  assert.equal((await nudgeAt(T + 60000, () => w.op({ op: "nudge", docId: "pg-notes" }))).status, 204);
+  assert.equal(kicksOf(w).length, 2);
+
+  // Ben cannot read Ana's private document: a bare 404, and no kick.
+  const before = w.snapshot();
+  const refused = await nudgeAt(T + 200000, () => w.op({ op: "nudge", docId: "pg-notes" }, { as: "ben-id" }));
+  assert.deepEqual([refused.status, refused.body], [404, undefined]);
+  assert.equal(w.snapshot(), before);
+});
+
+test("the nudge answers 404, bare, for anything but a readable document that carries a marker whose connection exists", async () => {
+  const w = world({
+    seed: nudgeSeed({
+      "docs/pg-plain": nudgeDoc({ docId: "pg-plain", sync: undefined }),
+      "docs/pg-orphan": nudgeDoc({ docId: "pg-orphan", sync: { root: "handbook", conn: "d".repeat(64) } }),
+    }),
+  });
+  const before = w.snapshot();
+  for (const docId of ["pg-plain", "pg-orphan", "pg-missing", "", 7, null, "a/b"]) {
+    const r = await w.op({ op: "nudge", docId });
+    assert.deepEqual([r.status, r.body], [404, undefined], String(docId));
+  }
+  assert.equal(w.snapshot(), before, "nothing was written");
+});

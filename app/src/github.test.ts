@@ -12,6 +12,7 @@ import { postWithIdToken } from "./api";
 import {
   branchRules,
   connect,
+  commitUrl,
   connectionStatus,
   disconnect,
   finishConnect,
@@ -20,6 +21,7 @@ import {
   githubAvailability,
   goToGitHub,
   insideSyncedTree,
+  nudge,
   onGitHubUrl,
   pauseMapping,
   removeMapping,
@@ -278,5 +280,30 @@ describe("where a folder stands", () => {
   it("is neither without a marker", () => {
     expect(syncRootOf(folder({}))).toBeNull();
     expect(insideSyncedTree(folder({}))).toBe(false);
+  });
+});
+
+describe("a commit's address", () => {
+  it("is the web address, the repository and the full commit, and falls back to GitHub's own for an address that isn't a web one", () => {
+    const sha = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+    expect(commitUrl("https://git.test/", "acme/handbook", sha)).toBe(`https://git.test/acme/handbook/commit/${sha}`);
+    expect(commitUrl("javascript:alert(1)", "acme/handbook", sha)).toBe(`https://github.com/acme/handbook/commit/${sha}`);
+    expect(commitUrl("https://git.test", "acme/hand book", sha)).toBe(`https://git.test/acme/hand%20book/commit/${sha}`);
+  });
+});
+
+describe("the nudge", () => {
+  it("posts the document as the account on screen, whatever the answer, and never throws", async () => {
+    answer = () => new Response(null, { status: 204 });
+    await expect(nudge("d1")).resolves.toBeUndefined();
+    answer = () => new Response(null, { status: 404 });
+    await expect(nudge("d1")).resolves.toBeUndefined();
+    expect(sent.map((s) => [s.url, s.method, s.authorization, s.credentials, s.body])).toEqual(Array(2).fill(["/github", "POST", "Bearer id-token-u1", "omit", { op: "nudge", docId: "d1" }]));
+  });
+
+  it("asks nothing of someone with no token", async () => {
+    auth.currentUser = null;
+    await nudge("d1");
+    expect(sent).toEqual([]);
   });
 });

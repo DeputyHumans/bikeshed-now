@@ -206,6 +206,16 @@ const answer = (r) => ({ status: r.status, body: r.body });
 const tokenRequests = (w) => w.gh.requests.filter((r) => r.method === "POST" && r.path.startsWith("/app/installations/")).length;
 const repoReads = (w) => w.gh.requests.filter((r) => r.path === "/repositories/101").length;
 
+test("a kick from a reader opening a document is quiet like a document's: it skips the check of GitHub made under a minute ago, and a webhook's does not", async () => {
+  const w = world();
+  assert.equal((await w.pass({ kick: { source: "connect", ref: "101", type: "connect" } })).outcome, "done");
+  assert.equal(repoReads(w), 1);
+  assert.equal((await w.pass({ kick: { source: "open", ref: "d1", type: "open" } })).outcome, "done");
+  assert.equal(repoReads(w), 1, "the open kick asked GitHub nothing about the repository");
+  assert.equal((await w.pass({ kick: { source: "webhook", ref: "101", type: "push" } })).outcome, "done");
+  assert.equal(repoReads(w), 2, "a webhook's did");
+});
+
 // --- Marking --------------------------------------------------------------------
 
 test("marking a tree of three folders and five documents completes in one pass, never moving updatedAt", async () => {

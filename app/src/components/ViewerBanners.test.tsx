@@ -170,3 +170,20 @@ describe("the sync banner", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+describe("the comments banner for a version from GitHub", () => {
+  const LEFT = { words: "This version came from GitHub. 2 open comments stay on v2, where they were made.", version: "v2" };
+
+  test("says the words and opens the version they stayed on", () => {
+    const onOpen = vi.fn();
+    render(<ViewerBanners leftBehind={{ ...LEFT, onOpen }} />);
+    expect(screen.getByRole("status").textContent).toContain("This version came from GitHub. 2 open comments stay on v2, where they were made.");
+    fireEvent.click(screen.getByRole("button", { name: "Open v2" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  test("is not drawn without it", () => {
+    const { container } = render(<ViewerBanners />);
+    expect(container.textContent).toBe("");
+  });
+});

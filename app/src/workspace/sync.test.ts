@@ -108,6 +108,47 @@ describe("every reason", () => {
     expect(itemWords(reason, sync.state, sync)).toEqual({ fact, fix });
   });
 
+  const inbound: [ItemReason, DocSync, string, string][] = [
+    ["editing", item({ state: "held", detail: ["docs/a.md"] }), "Someone is editing it in Bikeshed, so GitHub's change to docs/a.md waits until they've finished.", "The change comes in once the editor is closed."],
+    ["suggestion", item({ state: "held", detail: ["docs/a.md"] }), "A suggestion is waiting on it in Bikeshed, so GitHub's change to docs/a.md waits.", "Accept or reject the suggestion, and the change comes in."],
+    ["accepted", item({ state: "held", detail: ["docs/a.md"] }), "Accepted suggestions are waiting in its draft, so GitHub's change to docs/a.md waits.", "Publish or discard the draft, and the change comes in."],
+    ["expired", item({ state: "held", detail: ["docs/a.md"] }), "It has expired in Bikeshed, so GitHub's change to docs/a.md waits.", "Change or clear its expiry."],
+    ["no-access", item({ state: "held", detail: ["docs/a.md"] }), "The person who connected this folder can't edit it, so GitHub's change to docs/a.md waits.", "Give them edit access, or move it out of this synced folder."],
+    ["credential-on-github", item({ state: "held", detail: [".env"] }), ".env on GitHub looks like it holds a password or key, so Bikeshed won't take this change.", "Remove it from the file on GitHub."],
+    ["too-large-on-github", item({ state: "held", detail: ["a.mp4"] }), "a.mp4 on GitHub is larger than Bikeshed takes, so this change waits.", "Make it smaller on GitHub."],
+    ["lfs-on-github", item({ state: "held", detail: ["a.psd"] }), "a.psd is in Git LFS on GitHub, which Bikeshed can't read, so this change waits.", "Keep it in the repository itself, not in LFS."],
+    ["link-on-github", item({ state: "held", detail: ["docs/a.md"] }), "docs/a.md on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.", "Make it an ordinary file on GitHub again."],
+    ["invalid-on-github", item({ state: "held", detail: ["docs/a.md"] }), "Bikeshed can't take GitHub's change to docs/a.md as it stands, so it waits.", "Correct the file on GitHub, and the change comes in."],
+    ["page-gone-on-github", item({ state: "held", detail: ["docs/a/index.md"] }), "Its page, docs/a/index.md, is gone from GitHub, but other files of it are still there.", "Put the page back on GitHub, or remove the rest there too."],
+    ["removed-on-github", item({ state: "held" }), "It was removed from GitHub, and only its owner can put it in the Trash here.", "Its owner can put it in the Trash, or move it out of this synced folder to keep it."],
+    ["moved-on-github", item({ state: "held", detail: ["docs/b.md"] }), "It was moved on GitHub to docs/b.md, and only its owner can move it here.", "Its owner can move it to match, or it can be moved back on GitHub."],
+  ];
+  it.each(inbound)("%s says its fact and its fix, word for word", (reason, sync, fact, fix) => {
+    expect(itemWords(reason, sync.state, sync)).toEqual({ fact, fix });
+  });
+
+  it("every new reason has its fact and fix, says something without a file, and is known to a manager's list", () => {
+    for (const [reason] of inbound) {
+      const bare = itemWords(reason, "held", item({ state: "held" }));
+      expect(bare.fact, reason).not.toBe("It isn't on GitHub as it is here.");
+      expect(bare.fact, reason).not.toContain("undefined");
+      expect(bare.fact, reason).not.toMatch(/ ,|\{file\}/);
+      expect(bare.fix, reason).not.toBe("");
+      expect(attentionFact({ state: "held", reason, detail: ["x.md"] }), reason).toBe(itemWords(reason, "held", { detail: ["x.md"] }).fact);
+    }
+  });
+
+  it("a chip never names the file of a credential GitHub holds, and the banner for those who can fix it does", () => {
+    const sync = item({ state: "held", reason: "credential-on-github", detail: ["docs/keys/AGENTS.md"] });
+    const chip = docChip(doc(sync), root(), loud)!;
+    expect(chip.explanation).toBe("A file on GitHub looks like it holds a password or key, so Bikeshed won't take this change.");
+    expect(chip.explanation).not.toContain("docs/keys");
+    expect(syncBanner(doc(sync), root(), true)).toMatchObject({
+      fact: "docs/keys/AGENTS.md on GitHub looks like it holds a password or key, so Bikeshed won't take this change.",
+      fix: "Remove it from the file on GitHub.",
+    });
+  });
+
   it("falls back to the document's path for the file, and says something for a reason it does not know", () => {
     expect(itemWords("credential", "refused", item({ path: "x/y.md" })).fact).toMatch(/^x\/y\.md looks like/);
     expect(itemWords(undefined, "held", item()).fact).toBe("It isn't on GitHub as it is here.");
@@ -152,8 +193,21 @@ describe("the breaker, and a folder gone from GitHub", () => {
     );
   });
 
+  it("says the connection's pauses, word for word", () => {
+    expect(pausedWords("branch-gone", "acme/handbook", "Handbook", true, "main")).toBe(
+      "Paused. main is gone from acme/handbook. Nothing was removed here. Put the branch back, or connect another branch.",
+    );
+    expect(pausedWords("read-refused", "acme/handbook", "Handbook", true, "main")).toBe(
+      "Paused. GitHub refused to let Bikeshed read main in acme/handbook. Check that Bikeshed's App can still read it, then choose Sync now.",
+    );
+    // Where Sync now is not beside the words, as on a chip, they stop short of it.
+    expect(pausedWords("read-refused", "acme/handbook", "Handbook", false, "main")).toBe(
+      "Paused. GitHub refused to let Bikeshed read main in acme/handbook. Check that Bikeshed's App can still read it.",
+    );
+  });
+
   it("says the same on a paused root's chip", () => {
-    for (const reason of ["path-gone", "deletes"]) {
+    for (const reason of ["path-gone", "deletes", "branch-gone", "read-refused"]) {
       expect(folderChips(root({ state: "paused", reason }), [], { quiet: false })[0].explanation, reason).toBe(pausedWords(reason, "acme/handbook", "Handbook", false, "main"));
     }
   });

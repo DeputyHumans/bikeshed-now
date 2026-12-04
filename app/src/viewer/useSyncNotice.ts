@@ -2,7 +2,7 @@
 // What the viewer says about where a document stands with GitHub, and to whom (SPEC §27).
 
 import { useEffect, useState } from "react";
-import { githubAvailability, onGitHubUrl } from "../github";
+import { githubAvailability, nudge, onGitHubUrl } from "../github";
 import { isDocEditor as isDocEditorOf } from "../roles";
 import { docChip, rootOf, syncBanner, type ChipWords } from "../workspace/sync";
 import type { DocMeta, FolderMeta } from "../types";
@@ -12,12 +12,21 @@ import type { DocMeta, FolderMeta } from "../types";
  * is the owner's and an editor's alone: a reader cannot act on it. That split
  * is decided here, from the record and the account, so no caller can widen it.
  * GitHub's web address is asked for only when there is a link to draw.
+ *
+ * Opening a document that carries a marker asks once for a pass over its
+ * connection, so what GitHub changed since is brought in even if no push
+ * was seen. Nothing else asks: a list, a card or a row never does (O3).
  */
 export function useSyncNotice(
   meta: DocMeta | null | undefined,
   folders: readonly FolderMeta[],
   emailLower: string,
 ): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null } | null } {
+  const docId = meta?.docId;
+  const synced = Boolean(meta?.sync?.conn);
+  useEffect(() => {
+    if (docId && synced) void nudge(docId);
+  }, [docId, synced]);
   const root = rootOf(meta?.sync, folders);
   const chip = meta ? docChip(meta, root, { quiet: false, viewer: true }) : null;
   const canFix = Boolean(meta) && (meta?.ownerEmail === emailLower || isDocEditorOf(meta, emailLower));

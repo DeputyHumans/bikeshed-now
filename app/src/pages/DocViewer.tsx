@@ -64,6 +64,7 @@ import { contentBase, readingSandboxed, readsDraft, type FrameMode } from "../vi
 import { EditToolbar } from "../wysiwyg/EditToolbar";
 import { ViewerToolbar } from "../components/ViewerToolbar";
 import { ViewerBanners } from "../components/ViewerBanners";
+import { useLeftBehind } from "../viewer/useLeftBehind";
 import { useSyncNotice } from "../viewer/useSyncNotice";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
@@ -101,7 +102,7 @@ import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
 import { useFirstPublishNotice } from "../viewer/firstPublish";
-import { itemAudience, rootOf } from "../workspace/sync";
+import { itemAudience, repoOf, rootOf } from "../workspace/sync";
 import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { DesignDialog } from "../components/DesignDialog";
@@ -364,6 +365,8 @@ export function DocViewer({
   // Where it stands with GitHub: a chip for every reader, with its fact. In the viewer a version
   // still on its way reads Syncing. Only the people who can fix it are told how (SPEC §27).
   const { chip: syncChip, banner: syncBannerShown } = useSyncNotice(doc.meta, trail.folders, emailLower);
+  // A version brought in from GitHub that replaced one with open comments: they stay where they were made.
+  const leftBehind = useLeftBehind(doc.versions, doc.currentVersion);
   const openShare = useCallback(() => setDialog("share"), []);
   /** Said once it is out: who can read it, and its status, which opens Share. */
   const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare, filedRoot);
@@ -1595,6 +1598,7 @@ export function DocViewer({
       ) : null}
       <ViewerBanners
         sync={syncBannerShown}
+        leftBehind={leftBehind ? { ...leftBehind, onOpen: () => navigate(`/d/${docId}/${leftBehind.version}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`) } : null}
         trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
         unpublished={
           unpublished && firstPublish
@@ -1870,6 +1874,8 @@ export function DocViewer({
           uses={isOwner && isTemplate ? (doc.meta?.stats?.uses ?? 0) : undefined}
           madeFrom={isOwner ? madeFrom : null}
           design={binding?.design ?? null}
+          githubRepo={repoOf(doc.meta?.sync, trail.folders)}
+          emailLower={emailLower}
           onClose={() => setDialog(null)}
         />
       ) : null}

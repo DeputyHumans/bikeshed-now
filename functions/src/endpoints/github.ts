@@ -14,7 +14,7 @@ import { NOT_OUR_PAGE, SIGN_IN, deciding, sameOrigin } from "../lib/decider";
 import { branchRules, connectFolders, finishCallback, returnAddress, shown, startConnect, verifiedFor } from "../lib/github/connect";
 import { webBase } from "../lib/github/client";
 import { githubAllowed, githubConfigured, secretValue } from "../lib/github/flag";
-import { disconnect, manageMapping, mappingStatus } from "../lib/github/mappings";
+import { disconnect, manageMapping, mappingStatus, nudge } from "../lib/github/mappings";
 import { connectionId } from "../lib/github/ids";
 import { kick } from "../lib/github/kicks";
 import { verifySignature } from "../lib/github/webhook";
@@ -201,6 +201,10 @@ async function ops(req: Request, res: Response): Promise<void> {
       res.status(200).json(await mappingStatus(ctx, body.folderId));
     } else if (body.op === "pause" || body.op === "resume" || body.op === "remove" || body.op === "syncNow" || body.op === "applyDeletes" || body.op === "putBack") {
       res.status(200).json(await manageMapping(ctx, body.op, body.folderId));
+    } else if (body.op === "nudge") {
+      // Bare either way: a reader who cannot read it, a document with no marker and a connection that is gone all look alike.
+      if (await nudge(ctx, body.docId)) res.status(204).end();
+      else res.status(404).end();
     } else if (body.op === "disconnect") {
       res.status(200).json(await disconnect(ctx, body.folderId));
     } else {

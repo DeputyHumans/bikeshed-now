@@ -213,6 +213,28 @@ export function onGitHubUrl(web: string, repoFullName: string, branch: string, p
   return `${webOf(web)}/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
 }
 
+/** Where a commit is on GitHub's website, `{web}/{repo}/commit/{sha}`, each part of the repository encoded. */
+export function commitUrl(web: string, repoFullName: string, sha: string): string {
+  const repo = repoFullName.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
+  return `${webOf(web)}/${repo}/commit/${encodeURIComponent(sha)}`;
+}
+
+/**
+ * Opening a synced document asks for a pass over its connection, so what
+ * GitHub changed since is there by the time the person looks again. Fire and
+ * forget: the answer is 204 or a bare 404 and either way nothing is shown, and
+ * a failure is the person's no concern. Only a document that carries a marker
+ * is ever asked about (functions/src/lib/github/mappings.ts `nudge`).
+ */
+export async function nudge(docId: string): Promise<void> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) await postWithIdToken<unknown>("/github", { op: "nudge", docId }, token, {});
+  } catch {
+    /* nothing to say: a 204 has no body to read, and a refusal changes nothing on screen */
+  }
+}
+
 export function connectionStatus(folderId: string): Promise<ConnectionStatus> {
   return op({ op: "status", folderId }, MANAGING);
 }

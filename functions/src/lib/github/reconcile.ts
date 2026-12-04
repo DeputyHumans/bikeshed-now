@@ -85,8 +85,11 @@ const DELETE = FieldValue.delete();
 const CONN_ID = /^[0-9a-f]{64}$/;
 /** A check of the connection this recent is not run again for a kick of the pass's own making. */
 export const CHECK_FRESH_MS = 60 * 1000;
-/** The kicks a pass's own marker writes, a person's edit and a continuation make, which never bring news of GitHub. */
-const QUIET_KICKS: readonly string[] = ["doc", "folder", "continue"];
+/**
+ * The kicks a pass's own marker writes, a person's edit and a continuation make, which never bring news of GitHub, and
+ * a reader opening a document, which asks for it (`open`, lib/github/mappings.ts `nudge`) without knowing there is any.
+ */
+const QUIET_KICKS: readonly string[] = ["doc", "folder", "continue", "open"];
 const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
 /** Paused by something sending met: a push refused, a write refused, a tree too large to read, a branch gone, or a read refused. */
 const sendPaused = (conn: DocumentData) => conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason);
@@ -687,7 +690,7 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
  */
 async function mopUp(db: Firestore, connId: string, source: string, ref: string): Promise<"gone" | "here"> {
   const connRef = connectionRef(db, connId);
-  const itemRef = source === "doc" ? docRef(db, asDocId(ref)) : db.collection("folders").doc(ref);
+  const itemRef = source === "doc" || source === "open" ? docRef(db, asDocId(ref)) : db.collection("folders").doc(ref);
   return db.runTransaction(async (tx) => {
     if ((await tx.get(connRef)).exists) return "here";
     const item = await tx.get(itemRef);
@@ -761,7 +764,7 @@ export async function runPass(db: Firestore, connId: string, deps: PassDeps = {}
   }
   if (!CONN_ID.test(connId)) return { outcome: "gone", loops: 0 };
   const kick = deps.kick;
-  if (kick && (kick.source === "doc" || kick.source === "folder") && isId(kick.ref)) {
+  if (kick && (kick.source === "doc" || kick.source === "open" || kick.source === "folder") && isId(kick.ref)) {
     if ((await mopUp(db, connId, kick.source, kick.ref)) === "gone") return { outcome: "gone", loops: 0 };
   }
   const before = (await connectionRef(db, connId).get()).data();

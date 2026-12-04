@@ -176,6 +176,35 @@ export async function manageMapping(ctx: ManagementContext, op: ManageOp, folder
   return effectiveState(f.conn, mapping);
 }
 
+/**
+ * `nudge`: a reader opened a document, and asks for a pass over the connection it syncs with, so what GitHub changed since
+ * is brought in even when no push was seen. For a document the caller can read that carries a marker whose connection
+ * exists, and for nothing else, which is a bare `false` that says nothing of why. One kick a minute per connection,
+ * whoever asks: its id holds the minute, and `create` keeps the first. Never a write to the document or the mapping.
+ */
+export async function nudge(ctx: ManagementContext, docId: unknown): Promise<boolean> {
+  let loaded: Awaited<ReturnType<typeof load<"document">>>;
+  try {
+    loaded = await load(ctx, "document", typeof docId === "string" ? docId : "", false);
+  } catch (error) {
+    if (error instanceof ManagementError) return false;
+    throw error;
+  }
+  const marker = markerOf(loaded.data);
+  if (!marker) return false;
+  const conn = await connectionRef(ctx.db, marker.conn).get();
+  if (!conn.exists) return false;
+  const now = Date.now();
+  await kick(ctx.db, `nudge:${Math.floor(now / 60000)}`, {
+    conn: marker.conn,
+    source: "open",
+    ref: loaded.id,
+    type: "open",
+    at: Timestamp.fromMillis(now),
+  });
+  return true;
+}
+
 /** `disconnect`: remove every mapping of this connection that the caller manages, and nobody else's. */
 export async function disconnect(ctx: ManagementContext, folderId: unknown): Promise<{ mappings: { folderId: string; state: string }[] }> {
   const f = await ownMapping(ctx, folderId);
