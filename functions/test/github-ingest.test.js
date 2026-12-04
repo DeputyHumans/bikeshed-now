@@ -742,6 +742,66 @@ test("a document Bikeshed published again while the pass read GitHub's files is 
   assert.equal(w.doc("plan").trashed, undefined);
 });
 
+/** Ana's folder with ten documents, `plan`, and Guides holding `setup` and `deploy`, sent; then GitHub removes Guides and edits `plan`. */
+async function guidesRemoved() {
+  const w = world();
+  for (let i = 0; i < 10; i++) w.publish(`f${i}`, "hb", { title: `F${i}`, ...md(`# F${i}\n`) });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...md("# Deploy\n") });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/Guides/")).sort(), ["docs/Guides/deploy.md", "docs/Guides/setup.md"]);
+  w.push({ "docs/Guides/setup.md": null, "docs/Guides/deploy.md": null, "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.clock += MIN;
+  return w;
+}
+
+test("a folder GitHub removed stays, with everything in it, while Bikeshed published a document in it during the loop", async () => {
+  const w = await guidesRemoved();
+  const sha = gitSha("# Plan, edited on GitHub\n");
+  w.tap({ before: (req, path) => { if (path.endsWith(`/git/blobs/${sha}`) && w.doc("deploy").currentVersion === "v1") w.publish("deploy", "guides", md("# Deploy, second\n")); } });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2", "the rest came in");
+  assert.equal(w.store.get("folders/guides").trashed ?? null, null, "the folder stays");
+  assert.equal(w.doc("deploy").trashed ?? null, null, "Bikeshed's newer version stays");
+  assert.equal(w.doc("setup").trashed ?? null, null, "and nothing else in it went");
+  assert.equal(w.doc("deploy").currentVersion, "v2");
+  assert.deepEqual([w.item("deploy").version, w.item("setup").version], ["v1", "v1"], "their records stay");
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
+  // The next pass decides each on its own: GitHub's deletion takes the one Bikeshed left alone, and the other waits.
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("deploy").trashed ?? null, null);
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.doc("setup").trashed?.by, "u-ana");
+  assert.equal(w.store.get("folders/guides").trashed ?? null, null);
+});
+
+test("a folder GitHub removed comes back whole when Bikeshed publishes a document in it while it goes to the Trash", async () => {
+  const w = await guidesRemoved();
+  // Published the moment the folder itself is written to the Trash: only the documents' own writes can see it.
+  const set = w.store.set.bind(w.store);
+  let fired = false;
+  w.store.set = (k, v) => {
+    set(k, v);
+    if (k === "folders/guides" && v?.trashed && !fired) {
+      fired = true;
+      // The document the walk reaches after `setup`, so `setup` has gone by then.
+      w.publish("deploy", "guides", md("# Deploy, second\n"));
+    }
+    return w.store;
+  };
+  await w.pass();
+  assert.ok(fired, "the folder's own Trash write was reached");
+  assert.deepEqual(eventsOf(w, "setup").map((e) => `${e.type} ${e.actor.channel}`), ["doc.trashed github", "doc.restored github"], "setup went, and came back");
+  assert.equal(w.store.get("folders/guides").trashed ?? null, null, "the folder is back");
+  assert.equal(w.doc("deploy").trashed ?? null, null, "Bikeshed's newer version stays");
+  assert.equal(w.doc("setup").trashed ?? null, null, "and what had already gone came back");
+  assert.equal(w.doc("deploy").currentVersion, "v2");
+  assert.deepEqual([w.item("setup").version, w.item("deploy").version], ["v1", "v1"], "their records stay");
+  assert.deepEqual(stateOf(w, "deploy").slice(0, 2), ["held", "changed-on-github"]);
+});
+
 test("what a loop kept of a document is dropped when GitHub's head moves on, so a rename after it is never read as a deletion", async () => {
   const w = await sentPlan();
   const pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 12345\n";

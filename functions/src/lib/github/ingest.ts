@@ -52,8 +52,9 @@
  *    `expired`, and for anything else `moved-on-github`, naming GitHub's
  *    place, logged. A folder GitHub names that Bikeshed lacks is made with
  *    GitHub's name. A document goes to the Trash only as the Trash's own
- *    transaction finds it, unchanged since this pass read it; one Bikeshed
- *    changed meanwhile stays, held by nothing, so the send sees the change.
+ *    transaction finds it, unchanged since this pass read it, and a folder
+ *    only while nothing inside it changed so; one Bikeshed changed meanwhile
+ *    stays, held by nothing, so the send sees the change.
  * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
  *    (`hashes`), so the send reads none of them back; GitHub's place on the
  *    record of a document whose rename waits (`moved`), written before a
@@ -788,16 +789,36 @@ class Run {
     }
   }
 
+  /**
+   * GitHub's removal of a folder, each document inside judged as the Trash's
+   * own writes read it: one this pass read live, still at its record's
+   * version with no draft and live; one it read in the Trash or unpublished,
+   * still so; and none it never read. Anything else is Bikeshed's change, so
+   * the folder stays where it is, held by nothing, the send sees the change,
+   * and its mapping keeps the head it compared from.
+   */
   private async trashFolder(a: Extract<InboundAction, { kind: "trashFolder" }>): Promise<void> {
     const f = this.folders.get(a.folderId)!;
+    const live = (d: DocumentData) => !isTrashed(d) && !isPurged(d) && !isUnpublished(d);
+    const drafted = (d: DocumentData) => d.draft !== undefined && d.draft !== null;
+    const changed = ({ id, data }: { id: string; data: DocumentData }) => {
+      const was = this.docs.get(id)?.data;
+      const rec = this.mine.get(id);
+      const same = !was
+        ? false
+        : live(was)
+          ? !!rec && live(data) && data.currentVersion === rec.version && !drafted(data)
+          : !live(data) && isTrashed(data) === isTrashed(was) && data.currentVersion === was.currentVersion;
+      return same ? null : "something in it changed in Bikeshed since this pass read it";
+    };
     await guard(this.p);
     try {
-      await trashFolder(this.ctxOf(f.root), a.folderId);
+      await trashFolder(this.ctxOf(f.root), a.folderId, { unless: changed });
       this.wrote = this.p.worked = true;
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       console.warn(`[github] ingest refused: ${this.p.connId} folder ${error.status}`);
-      this.unfinished.add(f.root);
+      this.wait(`folder:${a.folderId}`);
     }
   }
 
