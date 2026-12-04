@@ -2545,7 +2545,6 @@ test("a document moved in from a paused mapping waits for it, and moves once tha
   Object.assign(w.mapping("ben-notes"), { state: "paused", reason: "by-owner" });
   // Moved into Handbook as a move within one connection leaves it: its marker names Handbook, its status as it was.
   Object.assign(w.doc("ideas"), { folderId: "hb", sync: { ...w.doc("ideas").sync, root: "hb" } });
-  const status = JSON.stringify(w.doc("ideas").sync);
   const record = JSON.stringify(w.item("ideas"));
   w.clock += MIN;
   w.gh.requests.length = 0;
@@ -2553,7 +2552,9 @@ test("a document moved in from a paused mapping waits for it, and moves once tha
   // Its record is Ben's paused folder's, which this pass leaves alone, and so it is left alone too (ruling R65).
   assert.deepEqual(Object.keys(w.files()).filter((p) => p !== "README.md"), ["ben/ideas.md"], "nothing is written, nor removed");
   assert.equal(JSON.stringify(w.item("ideas")), record, "its record stays its old folder's");
-  assert.equal(JSON.stringify(w.doc("ideas").sync), status, "and its status says what it said, as every document of a paused folder's does");
+  // It says it waits for that folder, never that it is on GitHub where it syncs from now (ruling R70).
+  assert.deepEqual(stateOf(w, "ideas"), ["held", "folder-paused", "ben/ideas.md"]);
+  assert.deepEqual([w.doc("ideas").sync.detail, w.doc("ideas").sync.version], [["ben"], "v1"], "naming the paused folder by its path on the branch");
   assert.deepEqual(w.gh.requests.filter((r) => r.method !== "GET"), []);
   // Ben's folder is sent again: it moves, once.
   Object.assign(w.mapping("ben-notes"), { state: "connected" });
@@ -2572,7 +2573,7 @@ test("a document moved in from a paused mapping waits for it, and moves once tha
 
 const { persistDocMembership } = require("../lib/lib/folders.js");
 const { fileDocument } = require("../lib/lib/placements.js");
-const { trashDocument } = require("../lib/lib/trash.js");
+const { trashDocument, trashFolder, restoreFolder, restoreDocument } = require("../lib/lib/trash.js");
 const { setAccess, moveDocument } = require("../lib/lib/management.js");
 const { manageMapping } = require("../lib/lib/github/mappings.js");
 
@@ -3088,6 +3089,53 @@ test("a document whose sync home moved to another synced folder takes nothing of
   assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "ben/travel.md"]);
 });
 
+test("a document in a folder put in the Trash that GitHub edits keeps GitHub's edit and its record, and once restored settles as any conflict does", async () => {
+  const w = world();
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...md("# Deploy\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  // Guides goes to the Trash with what it holds, and Plan on its own; GitHub edits one of each before the next pass.
+  await w.run(() => trashFolder(ctxOf(w, "ana"), "guides"));
+  await w.run(() => trashDocument(ctxOf(w, "ana"), "plan"));
+  w.push({ "docs/Guides/setup.md": "# Setup, edited on GitHub\n", "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.clock += MIN;
+  await w.pass();
+  // The Trash is no departure: GitHub's edit is a conflict, which keeps its file and its record (ruling R69).
+  assert.equal(w.files()["docs/Guides/setup.md"], "# Setup, edited on GitHub\n", "GitHub keeps its edit");
+  assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n", "as it does for a document trashed on its own");
+  assert.equal(w.files()["docs/Guides/deploy.md"], undefined, "what GitHub left alone goes with the folder");
+  for (const id of ["setup", "plan"]) assert.deepEqual([w.item(id)?.version, w.item(id)?.paths], ["v1", { [`docs/${id === "setup" ? "Guides/" : ""}${id}.md`]: gitSha(`# ${id[0].toUpperCase()}${id.slice(1)}\n`) }], `${id}'s record stays`);
+  assert.equal(w.item("deploy"), undefined);
+  // Restored, each is unchanged in Bikeshed since its record, so GitHub's edit comes home and both are synced.
+  await w.run(() => restoreFolder(ctxOf(w, "ana"), "guides"));
+  await w.run(() => restoreDocument(ctxOf(w, "ana"), "plan"));
+  w.clock += MIN;
+  await w.pass();
+  for (const [id, path] of [["setup", "docs/Guides/setup.md"], ["plan", "docs/plan.md"]]) {
+    assert.equal(w.doc(id).currentVersion, "v2", `${id} took GitHub's edit`);
+    assert.deepEqual(stateOf(w, id), ["synced", undefined, path]);
+  }
+  assert.equal(w.files()["docs/Guides/deploy.md"], "# Deploy\n", "and what went with the folder is sent back");
+});
+
+test("a document its owner moves to another synced folder and puts in the Trash, which GitHub renames, is held as a conflict, keeping its record", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  await file(w, "travel", { folder: "ben-notes" }, "ben");
+  await w.run(() => trashDocument(ctxOf(w, "ben"), "travel"));
+  w.push({ "docs/Guides/travel.md": null, "docs/Guides/trip.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/Guides/trip.md" } });
+  w.clock += MIN;
+  await w.pass();
+  // In the Trash it has not left Handbook: GitHub's rename is a conflict, as for any document in the Trash (ruling R69).
+  assert.equal(w.files()["docs/Guides/trip.md"], "# Travel\n");
+  assert.deepEqual([w.item("travel")?.root, w.item("travel")?.path, w.item("travel")?.moved], ["hb", "docs/Guides/travel.md", "docs/Guides/trip.md"]);
+  assert.equal(w.files()["ben/travel.md"], undefined);
+});
+
 // --- A document whose record's folder is paused waits for it (ruling R65) ----------------------------------------------
 
 /**
@@ -3106,7 +3154,6 @@ async function trippedWhileMoving(w, { extra = [], listed = [], removed }) {
   assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
   await file(w, "travel", { folder: "ben-notes" }, "ben");
   w.push({ ...Object.fromEntries(removed.map((p) => [p, null])), "docs/Guides/travel.md": null, "docs/Moved/travel.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/Moved/travel.md" } });
-  const status = JSON.stringify(w.doc("travel").sync);
   // What it agreed, and, once ingest has read GitHub's rename, where GitHub put it.
   const record = JSON.stringify({ ...w.item("travel"), moved: "docs/Moved/travel.md" });
   w.clock += MIN;
@@ -3116,7 +3163,9 @@ async function trippedWhileMoving(w, { extra = [], listed = [], removed }) {
   assert.equal(w.files()["ben/travel.md"], undefined, "nothing written where it syncs from now");
   assert.equal(w.files()["docs/Moved/travel.md"], "# Travel\n", "nor removed where GitHub put it");
   assert.equal(JSON.stringify(w.item("travel")), record, "its record stays Handbook's, keeping where GitHub put it");
-  assert.equal(JSON.stringify(w.doc("travel").sync), JSON.stringify({ ...JSON.parse(status), root: "ben-notes" }), "and its status says what it said");
+  // It says it waits for Handbook, by its path on the branch (ruling R70).
+  assert.deepEqual(stateOf(w, "travel"), ["held", "folder-paused", "docs/Guides/travel.md"]);
+  assert.deepEqual([w.doc("travel").sync.detail, w.doc("travel").sync.version], [["docs"], "v1"]);
   // A later pass while it waits changes nothing of it either.
   w.clock += MIN;
   await w.pass();

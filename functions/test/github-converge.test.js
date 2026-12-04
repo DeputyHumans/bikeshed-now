@@ -26,7 +26,9 @@
  *
  * After each step: no version GitHub's change made replaced one GitHub never
  * had, or a draft, or a document in the Trash; nothing went to the Trash, or
- * out of the folder somebody listed it in, that GitHub still had; no two
+ * out of the folder somebody listed it in, that GitHub still had; a document
+ * in the Trash that GitHub changed keeps that copy and its record, a conflict
+ * and never a departure (ruling R69); no two
  * documents claim one path; Bikeshed moved a document's files on GitHub only
  * where Bikeshed had moved it, and wrote none of a document with nowhere to
  * sync from; a pass that leaves a mapping paused changed nothing of it; and
@@ -794,6 +796,10 @@ function holdStands(w, M, L, id, reason) {
   switch (reason) {
     case "editing":
       return M.open.has(id) ? null : "nobody is in the editor";
+    case "folder-paused":
+      // It waits for the paused folder its record is in, syncing from another now (rulings R65, R70).
+      if (!rec || rec.root === place.root) return "its record is in the folder it syncs from";
+      return w.mapping(rec.root)?.state === "paused" ? null : `${rec.root} is not paused`;
     case "removed-on-github":
       if (place.placed) return "a listing GitHub removed is taken out of its folder, never held so";
       if (!someoneElses) return "it is the mapping owner's own document";
@@ -865,6 +871,16 @@ function checkStep(w, M, s, before, after) {
     // Nothing went to the Trash in a pass that GitHub still had, nor out of the folder somebody listed it in.
     if (pass && !b.trashed && a.trashed && stillOnGithub(before, id)) out.push(`${id} went to the Trash while GitHub still had ${before.gh.get(id).all.join(", ")}`);
     if (pass && b.place?.placed && !a.listers.includes(b.place.by) && stillOnGithub(before, id)) out.push(`${id} was taken out of ${b.place.folderId} while GitHub still had ${before.gh.get(id).all.join(", ")}`);
+    // In the Trash, a file GitHub changed since its record, one it records holding other bytes, is a conflict and never a
+    // departure: that file and the record stay (ruling R69). A file GitHub added beside them is no change of what was agreed.
+    const rb = before.records.get(id);
+    const gbt = before.gh.get(id);
+    const changedFiles = rb && gbt ? Object.entries(rb.paths).filter(([p, sha]) => gbt.shas[p] !== undefined && gbt.shas[p] !== sha).map(([p]) => p) : [];
+    if (pass && b.trashed && a.trashed && changedFiles.length > 0) {
+      const kept = after.gh.get(id);
+      if (!changedFiles.every((p) => kept?.shas[p] === gbt.shas[p])) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet that went`);
+      if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet its record went`);
+    }
     // Bikeshed moves a document's files on GitHub only where Bikeshed had moved it.
     const gb = before.gh.get(id);
     const ga = after.gh.get(id);

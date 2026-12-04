@@ -359,7 +359,8 @@ export function planInbound(input: InboundInput): InboundPlan {
 
   /**
    * The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass, listed in
-   * that mapping's tree. One whose record is here but which is listed in no folder of it any more has left it.
+   * that mapping's tree, or in the Trash wherever it is listed. One whose record is here but which is listed in no folder of it
+   * any more has left it.
    */
   const decided: [string, InboundDoc, InboundRecord][] = [];
   const left: [string, InboundRecord][] = [];
@@ -367,7 +368,8 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (!mappings.has(rec.root)) continue;
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
     const doc = docs.get(docId);
-    if (doc && doc.root === rec.root) decided.push([docId, doc, rec]);
+    // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
+    if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
     else left.push([docId, rec]);
   }
   decided.sort(([a], [b]) => byString(a, b));

@@ -629,6 +629,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   const listedIn = new Map<string, string>();
   /** Listed documents a public repository may not hold: each stands held, and what it sent goes (ruling R47). */
   const withheld: { doc: ListedDoc; root: string }[] = [];
+  /** Listed documents whose record is a folder's this pass leaves alone: each waits for it (rulings R65, R70). */
+  const waiting: { doc: ListedDoc; root: string; rec: ItemRecord }[] = [];
   const isPublic = publicDoc(s);
   for (const { root, listing } of listings) {
     const refusals = folderNameRefusals(listing);
@@ -643,10 +645,13 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       }
       // In the Trash, deleted for ever, or a template's copy never published: not here, so gone.
       if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
-      // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record,
-      // its files there and its status as they were, until that folder is sent again (ruling R65).
+      // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record and
+      // its files there as they were, until that folder is sent again (ruling R65). It says it waits for that folder (ruling R70).
       const rec = records.get(d.id);
-      if (rec && rec.root !== root && !roots.has(rec.root)) continue;
+      if (rec && rec.root !== root && !roots.has(rec.root)) {
+        waiting.push({ doc: d, root, rec });
+        continue;
+      }
       seen.add(d.id);
       const versionId = d.data.currentVersion;
       const hold = d.placed && !(await isPublic(d.data));
@@ -657,11 +662,13 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
   }
   /**
    * A document listed in another tree than its record's, or in none, has left that tree: what its record names goes, wherever
-   * GitHub moved it, whatever GitHub did to it (ruling R64).
+   * GitHub moved it, whatever GitHub did to it (ruling R64). One in the Trash, put there itself or with its folder, or deleted, has
+   * not: GitHub's change to it is a conflict, which holds it, its record kept, for Restore to send it back (ruling R69).
    */
-  const leaving = (docId: string, listedRoot: string | undefined): Pick<PlanItem, "leaves" | "movedTo"> => {
+  const leaving = (docId: string, listedRoot: string | undefined, data: DocumentData | undefined): Pick<PlanItem, "leaves" | "movedTo"> => {
     const rec = records.get(docId);
     if (!rec || rec.root === listedRoot) return {};
+    if (!data || isTrashed(data) || isPurged(data) || isUnpublished(data)) return {};
     const movedTo = movedFiles(rec);
     return { leaves: true, ...(movedTo.length > 0 ? { movedTo } : {}) };
   };
@@ -721,15 +728,36 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (s.hooks.past()) return "deadline";
     const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, layout, records.get(c.doc.id), reader, hashes, s.p);
     if (!built) continue;
-    items.push(withHold({ ...built.item, ...leaving(c.doc.id, c.root) }, s.holds));
+    items.push(withHold({ ...built.item, ...leaving(c.doc.id, c.root, c.doc.data) }, s.holds));
     gathered.set(c.doc.id, built.live);
   }
 
+  // A document gone from every tree listed here is read, so its own record says whether it is in the Trash, put there with its
+  // folder perhaps, or left the tree (rulings R64, R69): only such a one costs a read.
+  const away = new Map<string, DocumentData | undefined>();
+  const unlisted = [...records].filter(([docId, rec]) => !seen.has(docId) && roots.has(rec.root) && !listed.has(docId)).map(([docId]) => docId);
+  for (let i = 0; i < unlisted.length; i += 100) {
+    const chunk = unlisted.slice(i, i + 100);
+    const snaps = await p.db.getAll(...chunk.map((id) => docRef(p.db, asDocId(id))));
+    snaps.forEach((snap, j) => away.set(chunk[j], snap.exists ? snap.data() : undefined));
+  }
   const gone = new Set<string>();
   for (const [docId, rec] of records) {
     if (seen.has(docId) || !roots.has(rec.root)) continue;
     gone.add(docId);
-    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leaving(docId, listedIn.get(docId)) }, s.holds));
+    const data = listed.get(docId) ?? away.get(docId);
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leaving(docId, listedIn.get(docId), data) }, s.holds));
+  }
+  // Each waits held, naming the paused folder by its path on the branch, which its status's path lies in already; its record
+  // stays as it was, and nothing of it is written or removed (ruling R70).
+  const pausedPath = new Map<string, string | undefined>();
+  for (const { doc: d, root, rec } of waiting) {
+    if (!pausedPath.has(rec.root)) {
+      const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(rec.root).get()).data()?.path;
+      pausedPath.set(rec.root, typeof path === "string" ? path : undefined);
+    }
+    const path = pausedPath.get(rec.root);
+    items.push({ docId: d.id, root, folder: d.folderId, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, hold: { reason: "folder-paused", ...(path ? { detail: [path] } : {}) } });
   }
   for (const { doc: d, root } of withheld) {
     const fileName = d.data.fileName;
@@ -1232,6 +1260,8 @@ const DETAILED: readonly string[] = [
   "name",
   "folder-name",
   "paths-too-long",
+  // The paused folder a document waits for, by its path on the branch (ruling R70).
+  "folder-paused",
   // What ingest's holds name (lib/github/ingest.ts): the files of GitHub's change, the one at fault, or GitHub's new place.
   "editing",
   "suggestion",

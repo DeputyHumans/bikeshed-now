@@ -50,8 +50,11 @@ import { nameKey } from "./names";
  * naming the other (`settle` says who).
  */
 
-/** Why an item isn't synced: the send's own reasons, and the holds ingest gives it. */
-export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name" | Withheld | InboundHold;
+/**
+ * Why an item isn't synced: the send's own reasons, and the holds ingest gives it. `folder-paused` is a document waiting for the
+ * paused folder its record is in, wherever it syncs from now (rulings R65, R70).
+ */
+export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name" | "folder-paused" | Withheld | InboundHold;
 
 /**
  * Why an item may not be on GitHub at all: `public-repo`, a document listed
@@ -93,8 +96,8 @@ export interface PlanItem {
   refuse?: { reason: "credential" | "folder-name" | "paths-too-long"; detail?: string };
   /** The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new files don't need the place. */
   partial?: { reason: "too-large" | "name"; files: string[] };
-  /** Why ingest couldn't bring GitHub's change home: it is held with this reason, writes nothing, and keeps its record. */
-  hold?: { reason: InboundHold; detail?: string[] };
+  /** Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes nothing, and keeps its record. */
+  hold?: { reason: InboundHold | "folder-paused"; detail?: string[] };
   /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
   withheld?: { reason: Withheld };
   /** It left the tree its record is in: what it recorded goes whatever GitHub did to it, GitHub's history keeping any edit (ruling R64). */
