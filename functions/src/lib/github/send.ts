@@ -342,7 +342,7 @@ interface Gathered {
   gone: Set<string>;
   /** Each connected mapping's path, by its root. */
   roots: Map<string, string>;
-  /** The mapping paths the branch is read beneath: each connected mapping's, and any other's a record of an item here lies under. */
+  /** The mapping paths the branch is read beneath: each mapping's this pass sends. */
   read: string[];
   /** Each folder beneath a connected root, by its parent, for the rollup. */
   parents: Map<string, string>;
@@ -643,6 +643,10 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       }
       // In the Trash, deleted for ever, or a template's copy never published: not here, so gone.
       if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record,
+      // its files there and its status as they were, until that folder is sent again (ruling R65).
+      const rec = records.get(d.id);
+      if (rec && rec.root !== root && !roots.has(rec.root)) continue;
       seen.add(d.id);
       const versionId = d.data.currentVersion;
       const hold = d.placed && !(await isPublic(d.data));
@@ -733,19 +737,9 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const movedTo = movedFiles(records.get(d.id));
     items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
   }
-  // A document moved in from another mapping's tree gives up its files there, which are seen, and deleted, only where that
-  // mapping's part of the branch is read too. No record outlives its mapping: a removal forgets them first.
-  const read = new Set(roots.values());
-  const elsewhere = new Set<string>();
-  for (const item of items) {
-    const rec = records.get(item.docId);
-    if (rec && !roots.has(rec.root)) elsewhere.add(rec.root);
-  }
-  for (const root of [...elsewhere].sort(byString)) {
-    const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(root).get()).data()?.path;
-    if (typeof path === "string") read.add(path);
-  }
-  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents, placed };
+  // Every item's record is a mapping's this pass sends, whose part of the branch is read already: one moved in from a mapping it
+  // leaves alone waits above (ruling R65). No record outlives its mapping: a removal forgets them first.
+  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed };
 }
 
 /**
