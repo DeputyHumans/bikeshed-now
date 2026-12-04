@@ -2803,3 +2803,27 @@ test("a document at home in a synced tree goes from there alone, even when a sta
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "ben/travel.md"], "one copy, from home");
   assert.equal(w.item("travel").root, "ben-notes");
 });
+
+// --- A sync home that moves asks for a pass where it was and where it is (ruling R54) ------------------------------
+
+/** Kicks written since `seen`, as connection, source, document and type. */
+const kicksSince = (w, seen) => [...w.store.entries()].filter(([p]) => p.startsWith("githubKicks/") && !seen.has(p)).map(([, k]) => [k.conn, k.source, k.ref, k.type]);
+const kickPaths = (w) => new Set([...w.store.keys()].filter((p) => p.startsWith("githubKicks/")));
+
+test("removing a placement's grant in Share kicks the connection it synced with, and the next pass removes the copy", async () => {
+  const w = world();
+  await bens(w, "travel");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  const seen = kickPaths(w);
+  // Share writes access.changed, which no trigger turns into a kick, and afterwards the document names no connection at all.
+  await w.run(() => setAccess(ctxOf(w, "ben"), "document", "travel", { remove: ["folder:guides"] }));
+  assert.equal(Object.hasOwn(w.doc("travel"), "sync"), false);
+  assert.deepEqual(kicksSince(w, seen), [[C, "doc", "travel", "sync.home"]], "the connection it synced with is asked, by the write that changed it");
+  w.handled = seen;
+  w.clock += MIN;
+  await w.drain();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and that pass takes its copy off GitHub");
+  assert.equal(w.item("travel"), undefined);
+});

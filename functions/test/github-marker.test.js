@@ -733,3 +733,39 @@ test("a walk's deadline among a folder's listed documents carries on from there,
   assert.equal(snapshot(w.store), snapshot(whole.store));
   for (const id of ["x1", "x2", "x3"]) assert.deepEqual(w.mark(`docs/${id}`), { root: "P", conn: C9, via: "P" });
 });
+
+test("an owner moving the home into another synced tree kicks both connections", async () => {
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    const kicks = (store) => [...store].filter(([p]) => p.startsWith("githubKicks/"));
+    // x is at home in Archive, outside every tree, and syncs with c1 through Contracts, where Dana listed it for its people.
+    const w = world({ "docs/x": doc("x", "Q", { placements: [listing("C", 1)], placedIn: ["C"], viewers: ["folder:C"], sync: { ...IN_R, via: "C" } }) });
+    assert.equal((await w.web({ kind: "doc", id: "x", op: "move", targetFolderId: "S" })).status, 200);
+    assert.deepEqual(w.mark("docs/x"), IN_S, "home wins: c2");
+    const made = kicks(w.store);
+    assert.deepEqual(made.map(([, k]) => [k.conn, k.source, k.ref, k.type]).sort(), [[C1, "doc", "x", "sync.home"], [C2, "doc", "x", "sync.home"]].sort(), "the one it left, and the one it went to");
+    // Run again under contention: the first attempt reads x, x changes before it commits, and the transaction runs once more.
+    const y = world({ "docs/x": doc("x", "Q", { placements: [listing("C", 1)], placedIn: ["C"], viewers: ["folder:C"], sync: { ...IN_R, via: "C" } }) });
+    const { persistDocMembership } = require("../lib/lib/folders.js");
+    let attempts = 0;
+    await withFakeAdmin({ db: y.db }, () => persistDocMembership(y.db, y.db.collection("docs").doc("x"), async (current) => {
+      attempts += 1;
+      if (attempts === 1) await y.db.collection("docs").doc("x").update({ poked: true });
+      return { folderId: "S" };
+    }));
+    assert.ok(attempts >= 2, "the transaction ran again");
+    assert.equal(kicks(y.store).length, 2, "and wrote one kick for each connection, not one for each attempt");
+    // A move that keeps where it syncs from asks for nothing here: the event's trigger does that.
+    const z = world();
+    assert.equal((await z.web({ kind: "doc", id: "d", op: "move", targetFolderId: "C" })).status, 200);
+    assert.equal(kicks(z.store).length, 0);
+    // And while sync is off nobody is asked, as the triggers ask nobody.
+    process.env.BIKESHED_GITHUB_SYNC = "off";
+    const off = world({ "docs/x": doc("x", "Q", { placements: [listing("C", 1)], placedIn: ["C"], viewers: ["folder:C"], sync: { ...IN_R, via: "C" } }) });
+    assert.equal((await off.web({ kind: "doc", id: "x", op: "move", targetFolderId: "S" })).status, 200);
+    assert.equal(kicks(off.store).length, 0);
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});

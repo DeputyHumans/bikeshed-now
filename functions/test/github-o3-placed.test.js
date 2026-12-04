@@ -87,3 +87,28 @@ test("a placement into an unsynced folder adds no Firestore operation", async ()
   );
   assert.deepEqual(out.get("docs/d").placedIn, []);
 });
+
+test("a placement into an unsynced folder writes no kick (O3)", async () => {
+  // With sync on, so the kick a moved sync home writes is in play: outside every tree there is none, and nothing more is paid.
+  const flag = process.env.BIKESHED_GITHUB_SYNC;
+  process.env.BIKESHED_GITHUB_SYNC = "everyone";
+  try {
+    const filed = await scenario("file someone else's document in a folder of one's own, giving its people access", async () => {}, async () => {
+      assert.equal((await post({ kind: "doc", id: "d", op: "move", targetFolderId: "dana-f", role: "editor" })).status, 200);
+    });
+    assert.deepEqual([...filed.keys()].filter((p) => p.startsWith("githubKicks/")), []);
+    // At home in a synced tree, listed outside every tree: its sync home stays where it was, so nothing is kicked here either.
+    const { db, store } = fakeFirestore({
+      ...seed(),
+      "folders/a": { ...seed()["folders/a"], sync: { root: "a", conn: "c".repeat(64), isRoot: true } },
+      "docs/d": { ...seed()["docs/d"], sync: { root: "a", conn: "c".repeat(64) } },
+    });
+    await withFakeAdmin({ db, sessions: { s: DANA } }, async () => {
+      assert.equal((await post({ kind: "doc", id: "d", op: "move", targetFolderId: "dana-f", role: "editor" })).status, 200);
+    });
+    assert.deepEqual(store.get("docs/d").sync, { root: "a", conn: "c".repeat(64) });
+    assert.deepEqual([...store.keys()].filter((p) => p.startsWith("githubKicks/")), []);
+  } finally {
+    if (flag === undefined) delete process.env.BIKESHED_GITHUB_SYNC; else process.env.BIKESHED_GITHUB_SYNC = flag;
+  }
+});

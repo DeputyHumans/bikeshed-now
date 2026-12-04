@@ -134,6 +134,34 @@ export function viaOf(data: unknown): string | null {
   return markerOf(data) && filled(via) ? via : null;
 }
 
+/** Where a document syncs from, as its marker says: its root, its connection, and the listing's folder when it is one. */
+type SyncFrom = { root: string; conn: string; via: string | null } | null;
+
+const syncFrom = (data: unknown): SyncFrom => {
+  const m = markerOf(data);
+  return m ? { root: m.root, conn: m.conn, via: viaOf(data) } : null;
+};
+
+/**
+ * The connections to ask for a pass when merging `patch`, what `syncHome`
+ * gave, onto `existing` moves a document's sync home: its root, connection
+ * or `via` differs after the write (ruling R54). The one it left and the one
+ * it went to, once each. None when it stays where it was, and none for a
+ * document with no marker before or after, which costs nothing more (O3).
+ */
+export function syncHomeMoved(existing: unknown, patch: Record<string, unknown>): string[] {
+  const was = syncFrom(existing);
+  let now: SyncFrom = was;
+  if (patch.sync instanceof FieldValue) now = null;
+  else if (patch.sync && typeof patch.sync === "object") {
+    const s = patch.sync as Record<string, unknown>;
+    const via = filled(s.via) ? s.via : s.via instanceof FieldValue ? null : was?.via ?? null;
+    now = filled(s.root) && filled(s.conn) ? { root: s.root, conn: s.conn, via } : null;
+  }
+  if (was?.root === now?.root && was?.conn === now?.conn && was?.via === now?.via) return [];
+  return [...new Set([was?.conn, now?.conn].filter(filled))];
+}
+
 /**
  * The folders a document is listed in by other people whose listing gives
  * access there, a `folder:` grant naming it, with when each was listed (ms):

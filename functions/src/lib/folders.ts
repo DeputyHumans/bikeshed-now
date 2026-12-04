@@ -26,7 +26,7 @@
 import { addEvent, type EventInput } from "./events";
 import { randomBytes } from "crypto";
 import * as admin from "firebase-admin";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
   emptyGrants,
   folderIdOf,
@@ -48,7 +48,9 @@ import { syncPresenceAccess } from "./presence";
 import { syncPublicProjection } from "./publicdoc";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
-import { grantingListings, inheritedMarker, markerOf, syncHome, type Granting, type SyncMarker } from "./github/marker";
+import { grantingListings, inheritedMarker, markerOf, syncHome, syncHomeMoved, type Granting, type SyncMarker } from "./github/marker";
+import { kickRecord } from "./github/kicks";
+import { githubSync } from "../config";
 
 type Db = admin.firestore.Firestore;
 
@@ -715,7 +717,17 @@ export async function persistDocMembership(
     const before = snap.data() || {};
     const { patch, data, home, granting, previous, next } = await membershipChange(db, tx, before, change);
     // Its sync home's marker, from the folders this transaction already read: its home's, else a listing's (SPEC §27, ruling R45).
-    tx.set(docRef, { ...patch, ...next, ...syncHome(docRef.id, home, granting, data), ...stampOf(opts) }, { merge: true });
+    const marker = syncHome(docRef.id, home, granting, data);
+    tx.set(docRef, { ...patch, ...next, ...marker, ...stampOf(opts) }, { merge: true });
+    // A request that moves its sync home asks the repository it left and the one it went to for a pass, here: once this
+    // commits, nothing says where it was, and no trigger could find that connection (ruling R54). One id per request, so a
+    // transaction run again writes the same kick; none at all while sync is off, or for a document no tree holds (O3).
+    if (receipt && githubSync() !== "off") {
+      for (const conn of syncHomeMoved(before, marker)) {
+        const kick = kickRecord(db, `sync-home:${docRef.id}:${receipt.id}`, { conn, source: "doc", ref: docRef.id, type: "sync.home", at: Timestamp.now() });
+        tx.set(kick.ref, kick.data);
+      }
+    }
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
     return next;
