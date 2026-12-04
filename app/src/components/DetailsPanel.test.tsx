@@ -60,6 +60,17 @@ describe("a document's details", () => {
     expect(rows[1]).not.toContain("agent");
   });
 
+  it("say GitHub, never agent, for a version a sync pass brought in, with GitHub's own words as the title", () => {
+    const via = "GitHub, pushed by @dana-k (1a2b3c4)";
+    const fromGithub = { ...META, latest: { ...META.latest, channel: "github", via, origin: "upload" } } as unknown as DocMeta;
+    const versions = [VERSIONS[0], { ...VERSIONS[1], publishedBy: { channel: "github", via }, origin: "upload" }] as unknown as DocVersion[];
+    const dialog = open({ meta: fromGithub, versions });
+    const chips = within(dialog).getAllByRole("button", { name: "GitHub" });
+    expect(chips).toHaveLength(2);
+    for (const chip of chips) expect(chip.getAttribute("title")).toBe(via);
+    expect(within(dialog).queryByRole("button", { name: "agent" })).toBeNull();
+  });
+
   it("say when the current version was published, falling back as the card does for a document not summarized yet", () => {
     const unsummarized = { ...META, latest: undefined } as unknown as DocMeta;
     const dialog = open({ meta: unsummarized, versions: VERSIONS });

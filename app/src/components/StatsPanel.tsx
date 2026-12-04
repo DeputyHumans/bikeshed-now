@@ -35,6 +35,7 @@ const ICON: Record<string, IconName> = {
   "version.published": "upload",
   "version.withdrawn": "doc",
   "doc.renamed": "edit",
+  "file.renamed": "edit",
   "doc.moved": "folder",
   "doc.addressed": "link",
   "doc.visibility": "globe",
@@ -77,7 +78,7 @@ function ActivityRow({ item, docId }: { item: ActivityItem; docId: string }) {
       {/* A person by their short name; a moved address is about addresses, and says them. */}
       <span>{item.by && subjectOf(item) === item.by && item.reason !== "address-moved" ? <Person email={item.by} /> : subjectOf(item)}</span>
       <span>{describeActivity(item)}</span>
-      <ViaBadge via={via} title={`Done through ${via}, not by a person in the browser`} />
+      <ViaBadge via={via} channel={item.channel} title={`Done through ${via}, not by a person in the browser`} />
       {item.version ? (
         <span className="caption">
           <Link to={`/d/${docId}/${item.version}`}>{item.version}</Link>

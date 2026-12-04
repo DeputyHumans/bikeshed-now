@@ -18,9 +18,10 @@ export interface Actor {
    * SERVER-DERIVED, from the credential, never the endpoint (ADR 0023). A
    * Bearer token cannot claim to be "web", the CLI reads "cli" wherever it
    * acts, an app connected by signing in reads "app", and firestore.rules pins
-   * "web" on the direct client write path.
+   * "web" on the direct client write path. A change a sync pass brought in
+   * from GitHub reads "github", as the synced folder's owner (SPEC §27).
    */
-  channel: "web" | "cli" | "mcp" | "api" | "app" | "operator" | "system";
+  channel: "web" | "cli" | "mcp" | "api" | "app" | "operator" | "system" | "github";
   /** Which personal access token or app grant, when the channel is not "web". */
   tokenId?: string;
   /** SERVER-DERIVED. The credential in words, as it was when it acted (provenance.ts). */
@@ -583,7 +584,11 @@ export interface DocVersion {
   /** How the content arrived, apart from who sent it; absent on a version published before it was stored. */
   origin?: "upload" | "edit" | "fork";
   /** The older single field, derived from `origin` and the channel since `origin` exists. */
-  publishedVia?: "cli" | "upload" | "editor" | "mcp" | "api" | "app" | "operator" | "fork" | "duplicate";
+  publishedVia?: "cli" | "upload" | "editor" | "mcp" | "api" | "app" | "operator" | "github" | "fork" | "duplicate";
+  /** SERVER-ONLY. The commit a version brought in from GitHub came from, as the full SHA (SPEC §27). */
+  github?: { commit: string };
+  /** SERVER-ONLY. How many open threads stayed on the version this one replaced, for one brought in from GitHub (SPEC §27). */
+  threadsLeftBehind?: number;
   publishedByEmail?: string;
   publishedBy?: Actor;
   /** Words in its entry, counted by the version trigger for its reading time; absent until counted. */

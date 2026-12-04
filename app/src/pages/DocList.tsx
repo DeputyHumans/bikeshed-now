@@ -250,7 +250,7 @@ function DocCard({
 /** The card's line about its current version, from the record's summary of it. */
 function CardUpdated({ doc }: { doc: DocMeta }) {
   const s = currentSummary(doc);
-  return <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} />;
+  return <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} channel={s.latest?.channel} />;
 }
 
 /**

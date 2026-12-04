@@ -6,7 +6,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { randomBytes } from "crypto";
 import type { Principal } from "./auth";
 import type { Actor } from "./actor";
-import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isTeamMember, visibilityOf, expiryMs, isTrashed, isPurged, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
+import { isUnpublished, canManageSharing, canManageFolder, canRead, canReadFolder, canEditFolder, isDocEditor, isTeamMember, visibilityOf, expiryMs, isTrashed, isPurged, frozenWrite, opensEditingToAnyAccount, TRASHED_WRITE, type DocAclData, type FolderAclData } from "./acl";
 import { applyAccessDelta, grantsOf, invalidPrincipals, normalizePrincipal, parseAccessDelta, parseExpiry, teamIdOf, type Role } from "./access";
 import { filedIn, inheritedGrants, inheritedReach, folderAudience } from "./audience";
 import { kindOf, membershipOf, persistFolderMembership, persistDocMembership, recomputeSubtree, resolveFolderTarget, slugify, wouldCycle, type Membership } from "./folders";
@@ -402,7 +402,59 @@ async function refuseIncoming(db: Firestore, id: string, name: string, parentId:
   refuseNameProblems(problems);
 }
 
-export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}) {
+/**
+ * A name as it came from GitHub (SPEC §27, N2): kept exactly, untrimmed and
+ * however it reads on another computer, so long as it is one name, not a
+ * path, and fits in one: at most 255 bytes.
+ */
+function untypedName(raw: unknown, what: string): string {
+  const name = typeof raw === "string" ? raw : "";
+  if (name === "" || name.includes("/") || name.includes("\0") || Buffer.byteLength(name, "utf8") > 255) {
+    bad(`${what} from GitHub must be one name of at most 255 bytes`);
+  }
+  return name;
+}
+
+/**
+ * Rename a document's file, its name in its folder and on GitHub (SPEC §27,
+ * ADR 0053): metadata, so it mints no version, waits for nobody in the editor
+ * and leaves trust as it was. Whoever may edit the document may, unless it is
+ * in the Trash or expired, as for its title. Nothing else in its folder may
+ * hold the name or its directory form in any case (N5). A name somebody typed
+ * must work on every computer; one from GitHub is kept as it came (N2, N6).
+ * The name and its `file.renamed` event, for editors, are one batch. The name
+ * it already has changes nothing.
+ */
+export async function renameFile(ctx: ManagementContext, docId: string, fileName: string, { typed }: { typed: boolean }): Promise<void> {
+  const { ref, data } = await load(ctx, "document", docId, false);
+  if (!isDocEditor(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
+  const frozen = frozenWrite(data as DocAclData, Date.now());
+  if (frozen) {
+    const { error, ...detail } = frozen;
+    throw new ManagementError(409, error, detail);
+  }
+  const name = typed ? (typeof fileName === "string" ? fileName.trim() : "") : untypedName(fileName, "a file's name");
+  if (typed) {
+    if (name === "" || name.includes("/")) bad("a file's name is required, and is one name, not a path");
+    const problem = portabilityProblem(name);
+    if (problem) throw new ManagementError(409, `${problem} ${PORTABLE}`);
+  }
+  const from = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
+  if (from === name) return;
+  if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, name, data.folderId, ref.id);
+  const batch = ctx.db.batch();
+  batch.update(ref, { fileName: name });
+  addEvent(batch, ref, { type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: name } });
+  await batch.commit();
+}
+
+/**
+ * Rename or move a folder. A name somebody typed is trimmed, at most 120
+ * characters, and inside a synced tree must work on every computer; with
+ * `typed: false`, a name from GitHub is kept as it came (N2). Either way,
+ * nothing beside it may have it in any case (N5).
+ */
+export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}, { typed = true }: { typed?: boolean } = {}) {
   const { ref, data, maintainer } = await load(ctx, "folder", id, false);
   if (!maintainer && !canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
   // Moving a folder is sharing everything in it: its new parent's members,
@@ -413,11 +465,11 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
   }
   refuseTrashed("folder", data);
   if (op === "rename") {
-    const name = typeof args.name === "string" ? args.name.trim() : "";
-    if (!name || name.length > 120) bad("folder name is required (up to 120 characters)");
+    const name = typed ? (typeof args.name === "string" ? args.name.trim() : "") : untypedName(args.name, "a folder's name");
+    if (typed && (!name || name.length > 120)) bad("folder name is required (up to 120 characters)");
     // Its own marker, read already, says it is inside a synced tree, so a rename outside every tree reads
     // nothing more. A mapped folder's own name is no name in the repository: its path is the mapping's (SPEC §27).
-    if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id });
+    if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id, typed });
     await ref.set({ name, slug: slugify(name), updatedAt: stamp() }, { merge: true });
   } else {
     // A folder moves within its own space: its kind was set at its space's root (§26).

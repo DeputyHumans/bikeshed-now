@@ -5,7 +5,7 @@
  import { emptyGrants } from "./access";
  import type { Actor } from "./actor";
 +import { e2eRaceGate } from "./e2eRaceGate";
- import { publishedViaOf } from "./versions";
+ import { publishedViaOf, versionFieldsOf, type VersionFields } from "./versions";
  import { type BundleFile, type ListedFile } from "./hash";
  import {
 @@ -794,6 +795,8 @@

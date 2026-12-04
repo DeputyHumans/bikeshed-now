@@ -26,7 +26,7 @@ import type { DocMeta, DocVersion, PublicDoc } from "../types";
 
 const ORIGIN: Record<string, string> = { upload: "uploaded", edit: "published from the editor", fork: "made as a fork" };
 
-function Who({ uid, email, via }: { uid?: string | null; email: string | null | undefined; via: string | null }) {
+function Who({ uid, email, via, channel }: { uid?: string | null; email: string | null | undefined; via: string | null; channel?: string | null }) {
   if (!email && !via) return null;
   return (
     <>
@@ -37,7 +37,7 @@ function Who({ uid, email, via }: { uid?: string | null; email: string | null | 
         </>
       ) : null}
       {via ? " " : ""}
-      <ViaBadge via={via} title={`Published through ${via}, not by a person in the browser`} />
+      <ViaBadge via={via} channel={channel} title={`Published through ${via}, not by a person in the browser`} />
     </>
   );
 }
@@ -117,7 +117,7 @@ export function DetailsPanel({
           {latest ? (
             <>
               {` (${latest.version})`}
-              <Who email={latest.byEmail} via={viaOf(latest)} />
+              <Who email={latest.byEmail} via={viaOf(latest)} channel={latest.channel} />
             </>
           ) : null}
         </dd>
@@ -191,7 +191,7 @@ export function DetailsPanel({
                   </span>
                   <span className="details-how">
                     {how ?? "published"}
-                    <Who uid={v.publishedBy?.uid} email={v.publishedByEmail} via={viaOf(v.publishedBy)} />
+                    <Who uid={v.publishedBy?.uid} email={v.publishedByEmail} via={viaOf(v.publishedBy)} channel={v.publishedBy?.channel} />
                   </span>
                   {length ? <span className="caption">{length}</span> : null}
                   <span className="activity-when">{formatTimestamp(v.publishedAt)}</span>

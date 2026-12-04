@@ -13,6 +13,7 @@ import type { DocMeta, FolderMeta } from "../types";
 import { liveReach } from "../visibility";
 import { currentSummary, locationOf } from "../workspace/tree";
 import { kindOf } from "../workspace/spaces";
+import { badgeWord } from "./ViaBadge";
 import { BuiltInChip, UNREADABLE_FOLDER, VisibilityChip } from "./WorkspaceList";
 
 /** The card's id, which the row it describes names in `aria-describedby`. */
@@ -106,7 +107,7 @@ export function ExplorerCard({
         {reading ? <span>{reading}</span> : null}
         {reading && s.at != null ? <span aria-hidden="true">·</span> : null}
         {s.at != null ? <span title={formatTimestamp(s.at)}>Updated {formatRelative(s.at)}</span> : null}
-        {via ? <span className="chip badge-automated">agent</span> : null}
+        {via ? <span className="chip badge-automated">{badgeWord(s.latest?.channel)}</span> : null}
       </p>
       <p className="explorer-card-line">
         {views === 0 ? "Not read by anyone yet" : `Read ${views === 1 ? "once" : `${views} times`}`}

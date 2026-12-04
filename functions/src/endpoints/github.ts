@@ -23,6 +23,10 @@ import { verifySignature } from "../lib/github/webhook";
 const MAX_DELIVERY_BYTES = 2 * 1024 * 1024;
 /** The most values Firestore takes in one `in` query. */
 const IN_MAX = 30;
+/** A push's head, as git names a commit. */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** A login as GitHub gives one: letters, digits and hyphens, at most 39, and a bot's `[bot]` after them. */
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
 
 /**
  * The repository ids an installation event brings to an installation, each
@@ -71,8 +75,10 @@ const header = (req: Request, name: string): string | undefined => {
  * creates an installation or adds repositories to it also those on each
  * repository it brings: installing the App again makes a new installation
  * that no connection knows yet, and its event is what starts the pass that
- * finds it (lib/github/reconcile.ts). Nothing of the payload is stored or
- * logged.
+ * finds it (lib/github/reconcile.ts). A push to a connected branch also
+ * keeps, as its connection's `lastPush`, who pushed and the head they pushed,
+ * so what a pass brings in from that head can say who pushed it (SPEC §27).
+ * Nothing else of the payload is stored, and nothing of it is logged.
  */
 async function webhook(req: Request, res: Response): Promise<void> {
   if (rejectMethod(req, res, ["POST"])) return;
@@ -99,7 +105,7 @@ async function webhook(req: Request, res: Response): Promise<void> {
     res.status(202).end();
     return;
   }
-  let payload: { ref?: unknown; action?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
+  let payload: { ref?: unknown; after?: unknown; sender?: { login?: unknown }; action?: unknown; repository?: { id?: unknown }; installation?: { id?: unknown }; repositories?: unknown; repositories_added?: unknown };
   try {
     payload = JSON.parse(raw.toString("utf8"));
   } catch {
@@ -114,7 +120,12 @@ async function webhook(req: Request, res: Response): Promise<void> {
     if (branch !== "" && (typeof repoId === "number" || typeof repoId === "string")) {
       const id = connectionId(repoId, branch);
       const one = await db().collection("githubConnections").doc(id).get();
-      if (one.exists) conns.push({ id, repoId: one.data()?.repoId ?? repoId });
+      if (one.exists) {
+        conns.push({ id, repoId: one.data()?.repoId ?? repoId });
+        const after = typeof payload.after === "string" && FULL_SHA.test(payload.after) ? payload.after : null;
+        const login = typeof payload.sender?.login === "string" && LOGIN.test(payload.sender.login) ? payload.sender.login : null;
+        if (after !== null) await one.ref.update({ lastPush: { login, after, at: Timestamp.now() } });
+      }
     }
   } else {
     const [field, value] = event === "repository" ? (["repoId", repoId] as const) : (["installationId", installationId] as const);

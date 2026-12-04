@@ -58,7 +58,9 @@ export type EventType =
   | "doc.trashed"
   | "doc.restored"
   | "access.changed"
-  | "fork.created";
+  | "fork.created"
+  /** A document's file name, its name in its folder and on GitHub, changed (SPEC §27, ADR 0053). */
+  | "file.renamed";
 
 /** Who may read an event: every reader, the document's editors, or its owner alone. */
 export type EventAudience = "readers" | "editors" | "owner";

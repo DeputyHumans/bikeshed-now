@@ -29,7 +29,7 @@ import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES, bucketName } fro
 import { isStageable, storeStaged, type StagedFile, type StagingBucket } from "./staging";
 import { emptyGrants } from "./access";
 import type { Actor } from "./actor";
-import { publishedViaOf } from "./versions";
+import { publishedViaOf, versionFieldsOf, type VersionFields } from "./versions";
 import { type BundleFile, type ListedFile } from "./hash";
 import {
   assertNotWithdrawing,
@@ -349,10 +349,19 @@ export async function reviseDocument(args: {
   k?: string | null;
   editorsOnly?: boolean;
   note?: string;
+  /**
+   * Paths of the base version to leave out, with an overlay only (SPEC §27):
+   * what GitHub removed from a document. A path the version does not hold is
+   * no matter; the page is refused, since a version is never without it.
+   */
+  remove?: string[];
+  /** Recorded on the version when one is minted, and on nothing when the update is the head again (SPEC §27). */
+  versionFields?: VersionFields;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
   const { docRef, baseVersion, extracted, overlay } = args;
   const docId = asDocId(docRef.id);
   if (!extracted === !overlay) throw new Error("reviseDocument takes a bundle or an overlay");
+  if (args.remove?.length && !overlay) throw new Error("reviseDocument removes files from an overlay only");
   const snap = baseVersion ? await docRef.collection("versions").doc(baseVersion).get() : null;
   const v = snap?.exists ? snap.data() ?? {} : null;
   const entry = typeof v?.entry === "string" ? safeBundleRelPath(v.entry) : null;
@@ -378,6 +387,13 @@ export async function reviseDocument(args: {
   let compiled: CompiledBundle | { error: string };
   let placed: Array<{ sent: string; at: string; added?: true }> | undefined;
   if (overlay) {
+    if (args.remove?.length) {
+      // The page, and for Markdown the rendering made from it, go only with the document.
+      const page = [pagePath(base), base.entry].find((rel) => args.remove!.includes(rel));
+      if (page) return { error: `${page} is the page, and a version can't go without its page` };
+      const gone = new Set(args.remove);
+      base.files = base.files.filter((f) => !gone.has(f.rel));
+    }
     let files = overlay.files;
     if (overlay.byName) {
       const resolved = resolveLoose(base.files.map((f) => f.rel), files, base);
@@ -424,6 +440,7 @@ export async function reviseDocument(args: {
     editorsOnly: args.editorsOnly,
     baseVersion,
     ...(args.note ? { note: args.note } : {}),
+    ...(args.versionFields ? { versionFields: args.versionFields } : {}),
   });
   if (!("versionId" in committed)) return committed;
   const warnings = await agentsWarnings(docRef, compiled.files);
@@ -773,6 +790,8 @@ export async function commitNewVersion(args: {
   editorsOnly?: boolean;
   baseVersion: string | null;
   note?: string;
+  /** Written on the version this mints, never on a deduplicated one (SPEC §27). */
+  versionFields?: VersionFields;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
   const docId = asDocId(docRef.id);
@@ -892,6 +911,7 @@ export async function commitNewVersion(args: {
       ...(compiled.design ? { design: compiled.design } : {}),
       ...(compiled.description ? { description: compiled.description } : {}),
       ...(args.note ? { note: args.note } : {}),
+      ...versionFieldsOf(args.versionFields),
       ...stored,
       parentVersion: args.baseVersion,
       origin: "upload",

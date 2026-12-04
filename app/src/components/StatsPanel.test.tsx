@@ -102,6 +102,23 @@ describe("the Activity feed", () => {
     expect(how(0)).toBeNull();
   });
 
+  it("says GitHub, never agent, for what a sync pass brought in, with GitHub's own words as the title", async () => {
+    const via = "GitHub, pushed by @dana-k (1a2b3c4)";
+    fetchActivity.mockImplementation(async () => ({
+      items: [
+        { id: "g2", type: "file.renamed", at: at(8), by: "own@example.com", channel: "github", via, automated: true, from: "guide.md", to: "Field Guide.md" },
+        { id: "g1", type: "version.published", at: at(7), by: "own@example.com", channel: "github", via, automated: true, version: "v3", origin: "upload" },
+      ],
+      next: null,
+    }));
+    await open();
+    expect(rows()).toEqual([expect.stringContaining("renamed its file to Field Guide.md"), expect.stringContaining("uploaded a version")]);
+    for (const row of [0, 1]) expect(how(row)).toBe(via);
+    const feed = [...document.querySelectorAll("ul.activity-feed")].at(-1) as HTMLElement;
+    expect(within(feed).getAllByRole("button", { name: "GitHub" })).toHaveLength(2);
+    expect(within(feed).queryByRole("button", { name: "agent" })).toBeNull();
+  });
+
   it("shows earlier activity on request, from where the last page ended", async () => {
     await open();
     await act(async () => {

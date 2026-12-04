@@ -246,7 +246,7 @@ export function DocRow({
 }) {
   const cover = showCover ? coverUrl(doc.docId, doc.thumb) : null;
   const s = currentSummary(doc);
-  const updated = <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} />;
+  const updated = <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} channel={s.latest?.channel} />;
   const views = doc.stats?.views ?? 0;
   return (
     <div role="row" className="doc-row">
@@ -383,7 +383,7 @@ export function RecentReason({ row, me }: { row: RecentRow; me: string }) {
         </span>
       )}
       {row.why === "updated" ? (
-        <ViaBadge via={via} title={`Published through ${via}, not by a person in the browser`} />
+        <ViaBadge via={via} channel={latest?.channel} title={`Published through ${via}, not by a person in the browser`} />
       ) : null}
       {row.isNew ? <span className="chip chip-accent recent-new">New since you read it</span> : null}
     </>

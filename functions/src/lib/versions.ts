@@ -25,6 +25,32 @@ export function publishedViaOf(origin: VersionOrigin, actor: Pick<Actor, "channe
 }
 
 /**
+ * What a version brought in from GitHub records beside its own fields (SPEC
+ * §27): the commit it came from, as the full SHA, and how many open threads
+ * stayed on the version it replaced. Only the server writes them, when the
+ * version is minted.
+ */
+export interface VersionFields {
+  github?: { commit: string };
+  threadsLeftBehind?: number;
+}
+
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * Those two, in their shapes and nothing else, so nothing a caller passes can
+ * stand in for a field the record owns. No threads left behind is no field.
+ */
+export function versionFieldsOf(fields: VersionFields | undefined): VersionFields {
+  const commit = fields?.github?.commit;
+  const left = fields?.threadsLeftBehind;
+  return {
+    ...(typeof commit === "string" && FULL_SHA.test(commit) ? { github: { commit } } : {}),
+    ...(typeof left === "number" && Number.isSafeInteger(left) && left > 0 ? { threadsLeftBehind: left } : {}),
+  };
+}
+
+/**
  * How a version arrived, read back: `origin`, or for one written before it was
  * stored, the single field's answer. "duplicate" is the older name of a fork,
  * on copies made before lineage was recorded.

@@ -12,6 +12,8 @@ const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
 const { toolByName } = require("../lib/mcp/tools.js");
 const { organize, createFolder } = require("../lib/index.js");
+const { organizeFolder, renameFile } = require("../lib/lib/management.js");
+const { githubActor } = require("../lib/lib/actor.js");
 const { seedFileName, isPortableName, portabilityProblem, directoryForm, folderNameProblems, renameFirst } = require("../lib/lib/github/names.js");
 
 const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations };
@@ -449,6 +451,110 @@ test("a document with a file name moving into a synced folder is refused when a 
   }
   // Outside every tree, a namesake is no matter.
   assert.equal((await w.post(organize, { kind: "doc", id: "loose-notes", op: "move", targetFolderId: "plain" })).status, 200);
+});
+
+// --- A rename made on GitHub (N1, N2, N5, N7) --------------------------------
+
+const PUSHED = "GitHub, pushed by @dana-k (1a2b3c4)";
+/** GitHub acting as Handbook's owner, as a pass that takes changes in will (SPEC §27). */
+const asGithub = (w, who = owner) => ({
+  db: w.ops.db,
+  caller: { uid: who.uid, emailLower: who.email, channel: "github", tokenId: "github:hb" },
+  actor: githubActor({ ownerUid: who.uid, ownerEmail: who.email }, "hb", PUSHED),
+});
+const refusal = (e) => ({ status: e.status, error: e.message });
+
+test("renameFile writes fileName and logs file.renamed, mints no version, and keeps trust", async () => {
+  const w = world({
+    ...SEED,
+    "docs/hb-guide": { ...SEED["docs/hb-guide"], trusted: true },
+    "docs/hb-guide/trust/u-reader": { at, by: "u-reader" },
+  });
+  const before = w.store.get("docs/hb-guide");
+  await w.ops.reset();
+  await renameFile(asGithub(w), "hb-guide", "Field Guide.md", { typed: false });
+  const after = w.store.get("docs/hb-guide");
+  assert.equal(after.fileName, "Field Guide.md");
+  assert.deepEqual({ ...after, fileName: before.fileName }, before, "nothing else on the record changes: not its version, its trust or when it was updated");
+  assert.equal(w.store.has("docs/hb-guide/versions/v2"), false, "no version");
+  assert.ok(w.store.has("docs/hb-guide/trust/u-reader"), "a reader's own trust stays");
+  const events = [...w.store.entries()].filter(([p]) => p.startsWith("docs/hb-guide/events/")).map(([, e]) => e);
+  assert.equal(events.length, 1);
+  assert.deepEqual({ ...events[0], at: undefined }, {
+    at: undefined, type: "file.renamed", audience: "editors",
+    actor: { uid: owner.uid, channel: "github", tokenId: "github:hb", via: PUSHED },
+    data: { from: "guide.md", to: "Field Guide.md" },
+  });
+  const counts = w.ops.counts();
+  assert.deepEqual([counts.batches, counts.transactions, counts.writes], [1, 0, 2], "the name and its event, in one batch");
+
+  // The name it already has changes nothing and logs nothing.
+  await renameFile(asGithub(w), "hb-guide", "Field Guide.md", { typed: false });
+  assert.equal([...w.store.keys()].filter((p) => p.startsWith("docs/hb-guide/events/")).length, 1);
+  // A change of case alone is a rename, and nothing else is in the way of it.
+  await renameFile(asGithub(w), "hb-guide", "field guide.md", { typed: false });
+  assert.equal(w.store.get("docs/hb-guide").fileName, "field guide.md");
+});
+
+test("renameFile refuses a clash, naming the other", async () => {
+  const rows = [
+    ["hb-kit", "GUIDE.md", DOC_BY_DOC("guide.md")],
+    ["hb-kit", "guide", DOC_BY_DOC("guide.md")],
+    ["hb-kit", "notes.md", DOC_BY_FOLDER("Notes")],
+    ["hb-guide", "Reports", DOC_BY_FOLDER("Reports")],
+  ];
+  for (const [id, name, error] of rows) {
+    const w = world();
+    const before = w.snapshot();
+    await assert.rejects(renameFile(asGithub(w), id, name, { typed: false }), (e) => (assert.deepEqual(refusal(e), { status: 409, error }, `${id} → ${name}`), true));
+    assert.equal(w.snapshot(), before, `${id} → ${name}: nothing written`);
+  }
+  // A document in the Trash, or one never sent, is not in the way.
+  const w = world();
+  await renameFile(asGithub(w), "hb-kit", "archive.md", { typed: false });
+  await renameFile(asGithub(w), "hb-guide", "hb-draft.md", { typed: false });
+  assert.deepEqual([w.store.get("docs/hb-kit").fileName, w.store.get("docs/hb-guide").fileName], ["archive.md", "hb-draft.md"]);
+});
+
+test("renameFile keeps a name from GitHub as it came, refuses one typed that won't work everywhere, and is an editor's", async () => {
+  const w = world();
+  await renameFile(asGithub(w), "hb-guide", "What?.md", { typed: false });
+  assert.equal(w.store.get("docs/hb-guide").fileName, "What?.md", "kept exactly");
+  const v = world();
+  const before = v.snapshot();
+  await assert.rejects(renameFile(asGithub(v), "hb-guide", "What?.md", { typed: true }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: UNPORTABLE("A name can't contain “?”.") }), true));
+  await assert.rejects(renameFile(asGithub(v), "hb-guide", "a/b.md", { typed: false }), { status: 400 });
+  await assert.rejects(renameFile(asGithub(v), "hb-guide", "", { typed: false }), { status: 400 });
+  assert.equal(v.snapshot(), before, "nothing written");
+
+  // An editor may; a reader may not; anybody else finds nothing there.
+  const editor = { uid: "u-ed", email: "ed@example.com" };
+  const reader = { uid: "u-re", email: "re@example.com" };
+  const shared = { editors: [editor.email], editorMembers: [owner.email, editor.email], viewers: [reader.email], members: [owner.email, editor.email, reader.email] };
+  const u = world({ ...SEED, "docs/hb-guide": { ...SEED["docs/hb-guide"], ...shared } });
+  await renameFile(asGithub(u, editor), "hb-guide", "by-an-editor.md", { typed: false });
+  assert.equal(u.store.get("docs/hb-guide").fileName, "by-an-editor.md");
+  await assert.rejects(renameFile(asGithub(u, reader), "hb-guide", "by-a-reader.md", { typed: false }), { status: 403 });
+  await assert.rejects(renameFile(asGithub(u, { uid: "u-x", email: "x@example.com" }), "hb-guide", "by-nobody.md", { typed: false }), { status: 404 });
+  // In the Trash, it is frozen as for every write.
+  await assert.rejects(renameFile(asGithub(world()), "hb-gone", "back.md", { typed: false }), { status: 409 });
+});
+
+test("organizeFolder with typed false keeps a folder's name from GitHub as it came, and still refuses a namesake", async () => {
+  const ctx = (w) => asGithub(w);
+  for (const name of ["Q1:Q2", "Notes ", "x".repeat(150)]) {
+    const w = world();
+    await organizeFolder(ctx(w), "reports", "rename", { name }, { typed: false });
+    assert.equal(w.store.get("folders/reports").name, name, JSON.stringify(name));
+  }
+  const typed = world();
+  await assert.rejects(organizeFolder(ctx(typed), "reports", "rename", { name: "Q1:Q2" }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: UNPORTABLE("A name can't contain “:”.") }), true));
+  await assert.rejects(organizeFolder(ctx(typed), "reports", "rename", { name: "x".repeat(150) }), { status: 400 });
+  await organizeFolder(ctx(typed), "reports", "rename", { name: " Trimmed " });
+  assert.equal(typed.store.get("folders/reports").name, "Trimmed", "a typed name is trimmed, as ever");
+  const clash = world();
+  await assert.rejects(organizeFolder(ctx(clash), "reports", "rename", { name: "notes" }, { typed: false }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: CLASH("Notes") }), true));
+  await assert.rejects(organizeFolder(ctx(clash), "reports", "rename", { name: "a/b" }, { typed: false }), { status: 400 });
 });
 
 /**

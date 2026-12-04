@@ -17,6 +17,9 @@ const {
   decodeCursor,
 } = require("../lib/lib/events.js");
 
+const { renameFile } = require("../lib/lib/management.js");
+const { githubActor } = require("../lib/lib/actor.js");
+
 const tool = (name) => TOOLS.find((t) => t.name === name);
 
 const OWNER = { uid: "u-owner", emailLower: "owner@example.com" };
@@ -338,6 +341,27 @@ test("a date that made a document private reads as the date's doing, to its edit
   );
   const reader = await w.call("get_changes", VIEWER, { since: cursor }, "tv");
   assert.deepEqual(reader.events.filter((e) => e.type === "doc.expired"), [], "it says what level it had, as doc.visibility does");
+});
+
+test("a file renamed on GitHub reads as GitHub's doing, from one name to the other, to its editors only", async () => {
+  const w = world();
+  const { cursor } = await w.call("get_document", OWNER, {});
+  const via = "GitHub, pushed by @dana-k (1a2b3c4)";
+  const ctx = { db: w.db, caller: { ...OWNER, channel: "github", tokenId: "github:f1" }, actor: githubActor({ ownerUid: OWNER.uid, ownerEmail: OWNER.emailLower }, "f1", via) };
+  await withFakeAdmin({ db: w.db }, () => renameFile(ctx, "d1", "memo.md", { typed: false }));
+  await withFakeAdmin({ db: w.db }, () => renameFile(ctx, "d1", "Memo notes.md", { typed: false }));
+  const owner = await w.call("get_changes", OWNER, { since: cursor });
+  // Two writes in one instant may sort either way, so they are compared by name.
+  const renamed = owner.events.filter((e) => e.type === "file.renamed").sort((a, b) => (a.to < b.to ? -1 : 1));
+  assert.deepEqual(
+    renamed.map((e) => [e.by, e.channel, e.via, e.automated, e.from, e.to]),
+    [
+      [OWNER.emailLower, "github", via, true, "memo.md", "Memo notes.md"],
+      [OWNER.emailLower, "github", via, true, null, "memo.md"],
+    ],
+  );
+  const reader = await w.call("get_changes", VIEWER, { since: cursor }, "tv");
+  assert.deepEqual(reader.events.filter((e) => e.type === "file.renamed"), [], "a file's name is its editors' business, as an address is");
 });
 
 test("needsReply names a thread a person spoke last in, and not one an agent or a note ended", async () => {

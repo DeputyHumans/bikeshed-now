@@ -64,6 +64,41 @@ test("a good push to a connected branch writes exactly one kick, and a redeliver
   assert.equal(w.kicks().length, 2);
 });
 
+test("a push webhook keeps its sender and head as lastPush, and no other event does", async () => {
+  // Who pushed which head, for the words on what a pass brings in from it
+  // (SPEC §27): the authenticated sender, never a commit's email.
+  const head = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+  const w = world();
+  const pushed = (extra) => ({ ...push(101, "refs/heads/main"), ...extra });
+  await w.send("push", pushed({ after: head, sender: { login: "dana-k", email: "dana@example.com" }, head_commit: { author: { email: "x@example.com" } } }));
+  const conn = () => w.store.get(`githubConnections/${CONN}`);
+  assert.deepEqual(Object.keys(conn().lastPush).sort(), ["after", "at", "login"]);
+  assert.deepEqual([conn().lastPush.login, conn().lastPush.after], ["dana-k", head]);
+  assert.equal(typeof conn().lastPush.at.toMillis(), "number");
+  assert.equal(conn().state, "active", "the rest of the connection is left as it was");
+
+  // A later push replaces it; one with no sender keeps the head and names nobody.
+  const next = "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e";
+  await w.send("push", pushed({ after: next }), { delivery: "d-2" });
+  assert.deepEqual([conn().lastPush.login, conn().lastPush.after], [null, next]);
+  // A login that is not one GitHub gives names nobody, and a head that is not a SHA is kept from nothing.
+  await w.send("push", pushed({ after: head, sender: { login: "bad login\n" } }), { delivery: "d-3" });
+  assert.deepEqual([conn().lastPush.login, conn().lastPush.after], [null, head]);
+  await w.send("push", pushed({ after: "not-a-sha", sender: { login: "dana-k" } }), { delivery: "d-4" });
+  assert.deepEqual([conn().lastPush.login, conn().lastPush.after], [null, head], "no lastPush without a head");
+  await w.send("push", pushed({ after: next, sender: { login: "github-actions[bot]" } }), { delivery: "d-5" });
+  assert.equal(conn().lastPush.login, "github-actions[bot]", "a bot pushes as itself");
+
+  // Nothing else writes one: another branch, an installation, a repository change.
+  const v = world();
+  await v.send("push", { ...push(101, "refs/heads/other"), after: head, sender: { login: "dana-k" } });
+  await v.send("installation", { action: "created", installation: { id: 7 }, sender: { login: "dana-k" }, after: head });
+  await v.send("repository", { action: "renamed", repository: { id: 101 }, sender: { login: "dana-k" }, after: head }, { delivery: "d-6" });
+  await v.send("pull_request", { action: "opened", repository: { id: 101 }, sender: { login: "dana-k" }, after: head }, { delivery: "d-7" });
+  for (const [path, value] of v.store.entries()) if (path.startsWith("githubConnections/")) assert.equal(value.lastPush, undefined, path);
+  assert.ok(v.kicks().length >= 2, "the installation and repository events still kick");
+});
+
 test("a push to an unconnected branch, a tag, or an unknown repository writes nothing", async () => {
   const w = world();
   for (const p of [push(101, "refs/heads/other"), push(101, "refs/tags/v1"), push(999, "refs/heads/main"), push(101, "refs/heads/")]) {

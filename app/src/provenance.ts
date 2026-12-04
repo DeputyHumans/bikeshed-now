@@ -14,6 +14,7 @@ const OLD_CHANNEL_WORDS: Record<string, string> = {
   app: "a connected app",
   operator: "an operator script",
   system: "its end date",
+  github: "GitHub",
 };
 
 export interface Acted {
