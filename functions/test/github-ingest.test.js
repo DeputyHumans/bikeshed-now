@@ -829,6 +829,22 @@ for (const [label, gone, back] of [
   });
 }
 
+test("Put them back on GitHub for a gone folder that is back on GitHub before the pass lets nothing go, and GitHub's edit comes in", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/other.md": null });
+  await w.pass();
+  assert.equal(w.mapping("hb").reason, "path-gone");
+  await w.op({ op: "putBack", folderId: "hb" });
+  // Before the pass, someone puts the folder back on GitHub, one of its files edited.
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n", "docs/other.md": "# Other\n" });
+  await w.drain();
+  assert.equal(w.doc("plan").currentVersion, "v2", "GitHub's edit came in");
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
+  assert.deepEqual([stateOf(w, "plan"), stateOf(w, "other")], [["synced", undefined, "docs/plan.md"], ["synced", undefined, "docs/other.md"]], "nothing is held taken-on-github");
+  assert.deepEqual([Object.keys(w.item("plan").paths), Object.keys(w.item("other").paths)], [["docs/plan.md"], ["docs/other.md"]], "no record let go of its files");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").putBack], ["connected", undefined, undefined], "the answer is spent");
+});
+
 test("a mapping's folder put back on GitHub clears path-gone, and nothing was removed here", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": null, "docs/other.md": null });

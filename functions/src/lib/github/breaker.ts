@@ -23,10 +23,12 @@
  * before anything of it is planned, so none of its documents is read as
  * removed. Each pass reads its path again, and resumes it once the folder is
  * back. Put them back on GitHub resumes it too, leaving `putBack` with
- * `every`, and the next pass, before it decides anything, lets every record
- * of it go of its files, so the send adds them all again. A path no record
- * names files beneath, a fresh mapping's, is neither. Records are only ever
- * written under the lease, so no op races a pass's own writes to them.
+ * `every`, and the next pass that reads the branch, while the folder is still
+ * gone there, lets every record of it go of its files before it decides
+ * anything, so the send adds them all again. A folder back on GitHub by then
+ * lets nothing go, and comes home as it is now. A path no record names files
+ * beneath, a fresh mapping's, is neither. Records are only ever written under
+ * the lease, so no op races a pass's own writes to them.
  */
 
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
@@ -135,17 +137,33 @@ export function letGoListed(records: Map<string, ItemRecord>, docIds: Iterable<s
 }
 
 /**
- * Put them back on GitHub for a folder gone from GitHub: each listed mapping
- * whose `putBack` says `every` has every record of it let go of its files,
- * under the lease, and the answer spent. Done before anything is decided, so
- * the folder no longer reads as gone, and the send adds it all again.
+ * Put them back on GitHub for a folder gone from GitHub, for each listed
+ * mapping whose `putBack` says `every`, as the branch read now finds it
+ * (`folders`, null when it couldn't be read): while the folder is still gone,
+ * every record of it lets go of its files, under the lease, so the send adds
+ * them all again. Back on GitHub by now, or with no record naming a file
+ * there, nothing is let go, and the folder comes home as it is. Either way
+ * the answer is spent; unread, it waits for a pass that can read the branch.
+ * Done before anything is decided, so a folder put back no longer reads as
+ * gone.
  */
-export async function putBackEvery(p: LeaseRun & { db: Firestore; connId: string }, hooks: SendHooks, mappings: [string, DocumentData][], listed: Listed): Promise<void> {
+export async function putBackEvery(
+  p: LeaseRun & { db: Firestore; connId: string },
+  hooks: SendHooks,
+  mappings: [string, DocumentData][],
+  listed: Listed,
+  folders: ReadonlySet<string> | null,
+): Promise<void> {
   for (const [root, m] of mappings) {
-    if (!listed.roots.has(root) || (m.putBack as { every?: unknown } | undefined)?.every !== true) continue;
-    const docIds = [...listed.records].filter(([, rec]) => rec.root === root).map(([docId]) => docId);
-    await letGo(p.db, p.connId, docIds, p);
-    letGoListed(listed.records, docIds);
+    const path = listed.roots.get(root);
+    if (path === undefined || (m.putBack as { every?: unknown } | undefined)?.every !== true) continue;
+    const names = namesFiles(root, path, listed.records);
+    if (names && folders === null) continue;
+    if (names && !folders!.has(path)) {
+      const docIds = [...listed.records].filter(([, rec]) => rec.root === root).map(([docId]) => docId);
+      await letGo(p.db, p.connId, docIds, p);
+      letGoListed(listed.records, docIds);
+    }
     await spend(p, hooks, root, "putBack");
   }
 }

@@ -233,11 +233,11 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   const { roots, records } = listed;
   /** What the send serves: what is still listed once a folder gone from GitHub or a trip has left its mapping out. */
   const serving = () => s.mappings.filter(([id]) => roots.has(id));
-  // Put them back on GitHub for a folder gone from GitHub: its records let go of their files before anything is decided.
-  await putBackEvery(s.p, s.hooks, s.mappings, listed);
   // Only documents both sides have come home in this stage: with no record in a connected tree, GitHub is not asked.
   const mine = new Map([...records].filter(([, r]) => roots.has(r.root) && (Object.keys(r.paths).length > 0 || r.moved !== undefined)));
   if (mine.size === 0) {
+    // No record names a file: a folder put back from GitHub has nothing to let go.
+    await putBackEvery(s.p, s.hooks, s.mappings, listed, null);
     await settleGone(s.p, s.hooks, s.mappings, listed, null);
     return { holds: {}, outcome: "done", listed, mappings: serving() };
   }
@@ -253,9 +253,11 @@ async function ingest(s: IngestPass): Promise<Ingested> {
     return { holds: {}, outcome: "done", listed, mappings: serving() };
   }
   const read: BranchRead = { paths, ...branch };
+  // Put them back on GitHub for a folder still gone from GitHub: its records let go of their files before anything is decided.
+  await putBackEvery(s.p, s.hooks, s.mappings, listed, branch.folders);
   // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed.
   await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
-  for (const [docId, r] of mine) if (!roots.has(r.root)) mine.delete(docId);
+  for (const [docId, r] of mine) if (!roots.has(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
   const run = new Run(s, api, listed, mine, read);
   return { ...(await run.go()), mappings: serving() };
 }
