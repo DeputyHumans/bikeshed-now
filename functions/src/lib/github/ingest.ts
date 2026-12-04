@@ -611,9 +611,21 @@ class Run {
    * again from a head that moved, and the second what GitHub renamed of a file
    * Bikeshed's own commit made after ingest read the head. Null when neither
    * can say: no base yet, history rewritten, or too many files.
+   *
+   * A record agreed at another head than those, an import whose pass died
+   * before its mapping finished that head, is compared from the head it
+   * agrees too, when GitHub no longer holds what it agreed: a compare from an
+   * older head names the path GitHub renamed first, never the one the record
+   * agrees, so a later rename of that one would read as a removal. It is a
+   * head this mapping read, written with the import (rulings R42, R43). Such a
+   * compare only adds renames to what the mapping's own bases say.
    */
   private async renames(): Promise<Record<string, [string, string][] | null>> {
     const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][] }>>();
+    const compare = (base: string) => {
+      if (!asked.has(base)) asked.set(base, compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
+      return asked.get(base)!;
+    };
     const out: Record<string, [string, string][] | null> = {};
     for (const root of this.listed.roots.keys()) {
       const bases = [...new Set([this.mappingData.get(root)?.seenSha, this.s.conn.headSha].filter((b): b is string => typeof b === "string" && b !== ""))];
@@ -628,13 +640,24 @@ class Run {
           usable = true;
           continue;
         }
-        if (!asked.has(base)) asked.set(base, compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
-        const c = await asked.get(base)!;
+        const c = await compare(base);
         if (!c.usable) continue;
         usable = true;
         found.push(...c.renames);
       }
-      out[root] = usable ? found : null;
+      if (!usable) {
+        out[root] = null;
+        continue;
+      }
+      const agreedAt = new Set<string>();
+      for (const rec of this.mine.values()) {
+        if (rec.root === root && typeof rec.commit === "string" && rec.commit !== this.head.sha && !bases.includes(rec.commit) && !this.entries.agrees(rec)) agreedAt.add(rec.commit);
+      }
+      for (const base of [...agreedAt].sort(byString)) {
+        const c = await compare(base);
+        if (c.usable) found.push(...c.renames);
+      }
+      out[root] = found;
     }
     return out;
   }

@@ -1040,6 +1040,22 @@ test("a rename with an edit whose pass dies once it is in is agreed with it, and
   assert.deepEqual([gitWrites(w), w.head().sha], [[], head], "the next pass writes nothing to GitHub");
 });
 
+test("a rename GitHub makes after a pass died once it had taken the rename before is followed, never read as a removal", async () => {
+  // Seed 20261217 of the fuzz: the import's record agrees GitHub's head, which neither the mapping's compare nor the connection
+  // had reached when the pass died, so a compare from either names the first path, never the one its record agrees.
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  await passDyingAfter(w, "docs/plan/versions/v2");
+  assert.deepEqual([w.doc("plan").currentVersion, w.item("plan").path], ["v2", "docs/roadmap.md"], "the import landed, and its record with it");
+  assert.notEqual(w.mapping("hb").seenSha, w.head().sha, "but the mapping never finished that head");
+  w.push({ "docs/roadmap.md": null, "docs/final.md": "# Roadmap\n" }, { renames: { "docs/roadmap.md": "docs/final.md" } });
+  await w.pass();
+  assert.equal(w.doc("plan").trashed, undefined, "renamed, not removed");
+  assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["final.md", "v2"]);
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/final.md"]);
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")).sort(), ["docs/final.md", "docs/other.md"]);
+});
+
 test("an edit and a rename the loop that trips the breaker took are agreed with them, so they are synced once it is answered", async () => {
   const w = await sentMany(4);
   w.push({ ...removing(ids(2)), "docs/d02.md": null, "docs/kept.md": "# d02, edited\n" }, { renames: { "docs/d02.md": "docs/kept.md" } });
