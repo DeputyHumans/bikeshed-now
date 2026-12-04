@@ -51,7 +51,7 @@ export const MODERN_PROTOCOL_VERSION = "2026-07-28";
  * client that follows the specification retries on 2025-06-18 (ADR 0051).
  */
 export const SUPPORTED_VERSIONS: readonly string[] = [MODERN_PROTOCOL_VERSION, PROTOCOL_VERSION];
-export const SERVER_INFO = { name: "bikeshed", version: "0.51.2" };
+export const SERVER_INFO = { name: "bikeshed", version: "0.51.3" };
 
 /**
  * What a client injects into the model's context on connect.

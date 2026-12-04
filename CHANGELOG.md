@@ -8,7 +8,7 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
-## Unreleased
+## 0.51.3 — 2026-12-04
 
 - **Updating a document to its design's latest version works when that version looks the same on it.** A design republished with only its own page or prose changed was offered to every document wearing it as an update, and pressing Update said "Nothing changed: it already wears that design." while the offer stayed, because a restyle that made no version never recorded the version it now wore. A restyle that makes no version now still records the design's latest version as worn, says "Up to date with <design>: its latest version looks the same here, so no new version was made.", and the viewer asks again what the document wears, so the offer goes without a reload. Over MCP and the CLI, `update_document` with `design` records it the same way.
 
