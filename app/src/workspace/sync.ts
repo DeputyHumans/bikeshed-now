@@ -62,7 +62,8 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
     case "write-refused":
       return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
     case "tree-too-large":
-      return `The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files${then}.`;
+      // A synced folder's own part of the branch is read whole; the rest of the branch, however large, never is.
+      return `A folder synced with ${branch || "the branch"} holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder${then}.`;
     case "visibility":
       return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
     case "trashed":

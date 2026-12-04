@@ -229,7 +229,7 @@ describe("managing a connection", () => {
       "Paused. GitHub refused Bikeshed's write to acme/handbook. Check that Bikeshed's App can still write to it, then choose Sync now.",
     );
     expect(pausedWords("tree-too-large", "acme/handbook", "Handbook")).toBe(
-      "Paused. The branch holds more files than Bikeshed can read at once. Connect a branch with fewer files, then choose Sync now.",
+      "Paused. A folder synced with the branch holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder, then choose Sync now.",
     );
   });
 
