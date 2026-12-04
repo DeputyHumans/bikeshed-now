@@ -36,6 +36,11 @@ type Writer = admin.firestore.WriteBatch | admin.firestore.Transaction;
  *   removed, because a grant is to an address (ADR 0004).
  */
 
+/**
+ * Every event the log records, and nothing else: the e2e harness reads this
+ * union as written, so it holds string literals alone. `file.renamed` is a
+ * document's file name, its name in its folder and on GitHub (SPEC §27, ADR 0053).
+ */
 export type EventType =
   | "version.published"
   | "version.withdrawn"
@@ -59,7 +64,6 @@ export type EventType =
   | "doc.restored"
   | "access.changed"
   | "fork.created"
-  /** A document's file name, its name in its folder and on GitHub, changed (SPEC §27, ADR 0053). */
   | "file.renamed";
 
 /** Who may read an event: every reader, the document's editors, or its owner alone. */
