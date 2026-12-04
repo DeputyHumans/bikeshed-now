@@ -1,11 +1,11 @@
---- a/functions/src/mcp/tools/folders.ts
-+++ b/functions/src/mcp/tools/folders.ts
-@@ -233,7 +233,7 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
-       }
-       refuseIfFrozen(data);
- 
--      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, kindOf(data));
-+      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller);
-       if (!target.ok) throw new Error(target.error);
-       // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
-       if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {
+--- a/functions/src/lib/management.ts
++++ b/functions/src/lib/management.ts
+@@ -408,7 +408,7 @@ export async function moveDocument(
+     const { error, ...detail } = frozen;
+     throw new ManagementError(409, error, detail);
+   }
+-  const target = await resolveFolderTarget(ctx.db, folderId, ctx.caller, kindOf(data));
++  const target = await resolveFolderTarget(ctx.db, folderId, ctx.caller);
+   if (!target.ok) throw new ManagementError(target.status, target.error);
+   // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
+   if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {

@@ -5,18 +5,16 @@ import { AGENTS_RULE } from "../../lib/agentsRule";
 import {
   canEdit,
   canEditFolder,
-  canManageSharing,
   canReadFolder,
   isTrashed,
   type FolderAclData,
 } from "../../lib/acl";
 import { listReach } from "../../lib/reach";
-import { isPlatformRoot, maintainsPlatform } from "../../lib/platform";
+import { isPlatformRoot } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
-import { eventActor } from "../../lib/events";
-import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
+import { createFolderRecord, kindOf, kindOfSpace, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
-import { refuseDocumentNamesake, refuseSyncedName } from "../../lib/management";
+import { moveDocument, refuseSyncedName } from "../../lib/management";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { changeAddress, isAddressRefusal, TAKEN, type AddressState, type ClaimBucket } from "../../lib/address";
@@ -225,39 +223,11 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
       const { id, ref, data } = await loadDoc(ctx, str(args, "id"));
       // Moving a document changes who can read it: the destination folder's
       // members become its members, and its link and public level reach it.
-      // So it is the owner's, as sharing is: an editor who could file the
-      // owner's document into their own folder could then share or publish
-      // that folder (SPEC §13, §19).
-      if (!canManageSharing(data, ctx.caller.emailLower) && !(await maintainsPlatform(ctx.db, ctx.caller.emailLower, data.folderId))) {
-        throw new Error("only its owner can move that document: moving it changes who can read it");
-      }
-      refuseIfFrozen(data);
-
-      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, kindOf(data));
-      if (!target.ok) throw new Error(target.error);
-      // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
-      if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {
-        await refuseDocumentNamesake(ctx.db, data.fileName, target.id, ref.id);
-      }
-
-      // persistDocMembership, not a bare field write: a document's effective
-      // membership is its own grants unioned with its folder's, so moving it
-      // between folders changes who can read it. The presence mirror and the
-      // public projection are recomputed in the same call, which is the whole
-      // reason that helper exists.
-      const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
-      await persistDocMembership(
-        ctx.db,
-        ref,
-        () => ({ folderId: target.id }),
-        () =>
-          fromFolder === target.id
-            ? []
-            : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }],
-      );
+      // So it is the owner's, as sharing is (moveDocument, SPEC §13, §19).
+      const moved = await moveDocument(ctx, id, args.folder, { loaded: { ref, data } });
       // `folder` stays the id, as before: an installed CLI prints it.
       return withReaderAddress(
-        { id, folder: target.id, ...(await whereAndWho(ctx, id)) },
+        { id, folder: moved.folderId, ...(await whereAndWho(ctx, id)) },
         { id, data },
       );
     },

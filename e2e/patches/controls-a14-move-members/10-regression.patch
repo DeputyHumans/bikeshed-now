@@ -1,9 +1,9 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -589,6 +589,7 @@
-           ? []
-           : [{ type: "doc.moved", audience: "editors", actor: eventActor(actorFrom(caller, req)), data: { from: fromFolder, to: target.id } }],
-     );
+@@ -922,6 +922,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
+       res.status(error.status).json({ ...error.detail, error: error.message });
+       return;
+     }
 +    await ref.set({ members: data.members }, { merge: true });
      res.status(200).json({ ok: true });
      return;

@@ -11,6 +11,7 @@ const { computeMembership, recomputeSubtree } = require("../lib/lib/folders.js")
 const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
 const http = require("../lib/index.js");
+const { moveDocument, ONLY_OWNER_MOVES } = require("../lib/lib/management.js");
 const saved = { presence: presence.syncPresenceAccess, mail: notify.sendInvitations, origin: process.env.BIKESHED_PUBLIC_ORIGIN };
 let mirrors, invitations;
 beforeEach(() => {
@@ -189,6 +190,24 @@ test("only a document's owner moves it: an editor cannot file it into their own 
   assert.equal(r.status, 403);
   assert.match(r.body.error, /Only its owner can move this/);
   assert.equal(w.store.get("docs/doc").folderId ?? null, null);
+});
+
+test("moveDocument is what /organize and move_document do, owner-only, for any caller that has not read the document itself", async () => {
+  // A sync pass moves a document as its folder's owner, through the same gates (SPEC §27).
+  const w = world();
+  const as = (email, channel = "github") => ({ db: w.db, caller: { uid: email === owner ? "u-owner" : `u-${email}`, emailLower: email, channel }, actor: { uid: email === owner ? "u-owner" : `u-${email}`, email, channel, tokenId: "github:parent", via: "GitHub (1a2b3c4)" } });
+  await assert.rejects(moveDocument(as(editor), "doc", "grandchild"), { status: 403, message: ONLY_OWNER_MOVES });
+  await assert.rejects(moveDocument(as(editor), "doc", "grandchild", { notOwner: "in the browser's words" }), { status: 403, message: "in the browser's words" });
+  await assert.rejects(moveDocument(as("stranger@example.com"), "doc", "grandchild"), { status: 404 });
+  await assert.rejects(moveDocument(as(owner), "doc", "nowhere"), { status: 404, message: "destination folder not found" });
+  assert.equal(w.store.get("docs/doc").folderId, "child", "no refused move changed anything");
+  assert.deepEqual(await moveDocument(as(owner), "doc", "grandchild"), { folderId: "grandchild" });
+  assert.equal(w.store.get("docs/doc").folderId, "grandchild");
+  const moved = [...w.store.entries()].filter(([p, e]) => p.startsWith("docs/doc/events/") && e.type === "doc.moved").map(([, e]) => e);
+  assert.deepEqual(moved.map((e) => [e.audience, e.actor.channel, e.actor.via, e.data]), [["editors", "github", "GitHub (1a2b3c4)", { from: "child", to: "grandchild" }]]);
+  assert.deepEqual(await moveDocument(as(owner), "doc", undefined), { folderId: null }, "no folder is its space's root");
+  const expired = world({ "docs/doc": { ...w.store.get("docs/doc"), expiresAt: Timestamp.fromMillis(Date.now() - 1000) } });
+  await assert.rejects(moveDocument({ ...as(owner), db: expired.db }, "doc", "child"), { status: 409, detail: { expired: true }, message: /expired/ });
 });
 
 test("HTTP preserves full-form settings and access response contracts through shared handlers", async () => {

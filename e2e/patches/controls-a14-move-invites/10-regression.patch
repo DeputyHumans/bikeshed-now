@@ -1,24 +1,15 @@
---- a/functions/src/endpoints/workspace.ts
-+++ b/functions/src/endpoints/workspace.ts
-@@ -2,7 +2,7 @@
- // The workspace: suggestions, upload, folders, organizing and forking (SPEC §2, §13, §21, §22).
+--- a/functions/src/lib/management.ts
++++ b/functions/src/lib/management.ts
+@@ -429,6 +429,12 @@ export async function moveDocument(
+         ? []
+         : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }],
+   );
++  if (target.id) {
++    const { sendInvitations } = await import("../email/notify");
++    await sendInvitations(ctx.caller.emailLower,
++      (target.membership?.members ?? []).filter((email) => email !== ctx.caller.emailLower).map((email) => ({ email, role: "viewer" as const })),
++      { title: "Moved document", kind: "document", url: `${publicOrigin()}/d/${ref.id}` });
++  }
+   return { folderId: target.id };
+ }
  
- import { onRequest, type Request } from "firebase-functions/v2/https";
--import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated } from "../config";
-+import { MAX_BUNDLE_BYTES, MAX_MEDIA_FILE_BYTES, UPLOAD_CHUNK_BYTES, isEmulated, publicOrigin } from "../config";
- import { resourceOrigin } from "../oauth/metadata";
- import { checkSessionRequest, openSession, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
- import { blobKey } from "../lib/storage";
-@@ -754,6 +754,12 @@
-           ? []
-           : [{ type: "doc.moved", audience: "editors", actor: eventActor(actorFrom(caller, req)), data: { from: fromFolder, to: target.id } }],
-     );
-+    if (target.id) {
-+      const { sendInvitations } = await import("../email/notify");
-+      await sendInvitations(caller.emailLower,
-+        (target.membership?.members ?? []).filter((email) => email !== caller.emailLower).map((email) => ({ email, role: "viewer" as const })),
-+        { title: "Moved document", kind: "document", url: `${publicOrigin()}/d/${id}` });
-+    }
-     res.status(200).json({ ok: true });
-     return;
-   }

@@ -371,6 +371,68 @@ export async function refuseDocumentNamesake(db: Firestore, fileName: string, fo
   if (other) throw clash("document", other);
 }
 
+/** What an agent is told when it moves a document it does not own; POST /organize says it in the browser's words. */
+export const ONLY_OWNER_MOVES = "only its owner can move that document: moving it changes who can read it";
+
+/**
+ * Move a document into a folder, or with no folder out to its space's root:
+ * what POST /organize and `move_document` both do (SPEC §13, §19). Moving is
+ * sharing, not editing: filing a document into a folder makes that folder's
+ * members its members, and its link and public level reach it, so it is the
+ * owner's alone, as setAccess is, and a superadmin's for a built-in. An
+ * editor who could file the owner's private document into their own folder
+ * could then share or publish that folder, and become an approver of it
+ * besides. A frozen document stays where it
+ * is; a folder of another space refuses it; and a document with a file name
+ * going into a synced folder is refused when anything there has its name
+ * (SPEC §27). Its membership, presence mirror and public projection are
+ * recomputed together, and `doc.moved` is logged for editors when its folder
+ * changed.
+ *
+ * `loaded` is the document as the caller already read it for its own gate,
+ * so it is not read twice; without it, it is read here, and a caller who can
+ * neither read nor manage it finds nothing. `notOwner` is the words a
+ * non-owner is refused in. Answers the folder it went to, null for the root.
+ */
+export async function moveDocument(
+  ctx: ManagementContext,
+  docId: string,
+  folderId: unknown,
+  { loaded, notOwner = ONLY_OWNER_MOVES }: { loaded?: { ref: DocumentReference; data: DocumentData }; notOwner?: string } = {},
+): Promise<{ folderId: string | null }> {
+  const { ref, data } = loaded ?? (await load(ctx, "document", docId, false));
+  if (!canManageSharing(data as DocAclData, ctx.caller.emailLower) && !(await maintainsPlatform(ctx.db, ctx.caller.emailLower, data.folderId))) {
+    throw new ManagementError(403, notOwner);
+  }
+  const frozen = frozenWrite(data as DocAclData, Date.now());
+  if (frozen) {
+    const { error, ...detail } = frozen;
+    throw new ManagementError(409, error, detail);
+  }
+  const target = await resolveFolderTarget(ctx.db, folderId, ctx.caller, kindOf(data));
+  if (!target.ok) throw new ManagementError(target.status, target.error);
+  // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
+  if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {
+    await refuseDocumentNamesake(ctx.db, data.fileName, target.id, ref.id);
+  }
+  // persistDocMembership, not a bare field write: a document's effective
+  // membership is its own grants unioned with its folder's, so moving it
+  // between folders changes who can read it. The presence mirror and the
+  // public projection are recomputed in the same call, which is the whole
+  // reason that helper exists.
+  const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
+  await persistDocMembership(
+    ctx.db,
+    ref,
+    () => ({ folderId: target.id }),
+    () =>
+      fromFolder === target.id
+        ? []
+        : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }],
+  );
+  return { folderId: target.id };
+}
+
 /** The folders beneath `id` that are not in the Trash, as `folderNameProblems` takes them: one query, on `ancestors`. */
 export async function foldersBeneath(db: Firestore, id: string): Promise<NamedFolder[]> {
   const held = await db.collection("folders").where("ancestors", "array-contains", id).get();
