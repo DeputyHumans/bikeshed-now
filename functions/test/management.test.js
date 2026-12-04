@@ -107,6 +107,20 @@ test("a sharer who removes themselves is answered from what was written, not ref
   assert.equal(w.store.get("docs/solo").members.includes(editor), false);
 });
 
+test("past its date who has access is its owner's alone to read and to change: anyone else is answered as for an absent id", async () => {
+  const w = world({ "docs/doc": owned({ title: "Plan", currentVersion: "v1", visibility: "private", expiresAt: Timestamp.fromMillis(1) }) });
+  const attempt = async (tool, args, email) => {
+    try { await w.run(tool, { id: "doc", ...args }, email); return "allowed"; } catch (e) { return `${e.status} ${e.message}`; }
+  };
+  const before = JSON.stringify(w.store.get("docs/doc"));
+  for (const email of [editor, viewer]) {
+    assert.equal(await attempt("get_document_access", {}, email), `404 no document with id "doc"`);
+    assert.equal(await attempt("set_document_access", { remove: [viewer] }, email), `404 no document with id "doc"`);
+  }
+  assert.equal(JSON.stringify(w.store.get("docs/doc")), before);
+  assert.equal(await attempt("set_document_access", { remove: [viewer] }), "allowed", "its owner's settings, which an expiry does not freeze");
+});
+
 test("direct roles replace, inherited access remains, owners survive and invitations are idempotent", async () => {
   const w = world();
   await recomputeSubtree(w.db, "parent");

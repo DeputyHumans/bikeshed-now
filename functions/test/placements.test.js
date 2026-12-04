@@ -7,6 +7,7 @@ const { Timestamp } = require("firebase-admin/firestore");
 const { fakeFirestore, withFakeAdmin, invoke } = require("./fakes.js");
 const { emptyGrants } = require("../lib/lib/access.js");
 const { computeMembership } = require("../lib/lib/folders.js");
+const { EXPIRED_WRITE } = require("../lib/lib/acl.js");
 const { MAX_PLACEMENTS, MAX_GRANTING, forgetFolder } = require("../lib/lib/placements.js");
 const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
@@ -141,6 +142,38 @@ test("not its home, not a built-in folder, not a built-in, and never for a stran
   const r = await inTree.move("ed", { targetFolderId: "ed-f" });
   assert.equal(r.status, 409);
   assert.match(r.body.error, /built-in stays where its keepers file it/);
+});
+
+test("somebody who reads it by its link or open editing is told they cannot file it, and nothing is written (§1.4b)", async () => {
+  const w = world({}, { visibility: "public", publicEdit: true });
+  const before = JSON.stringify(w.doc());
+  for (const body of [{ targetFolderId: "ed-f" }, {}, { removeFrom: "ed-f" }]) {
+    const r = await w.move("stranger", body);
+    assert.equal(r.status, 403, JSON.stringify(body));
+    assert.equal(r.body.error, "only the people it is shared with can file it in their folders");
+  }
+  assert.equal(JSON.stringify(w.doc()), before);
+});
+
+test("past its date it is refused to everyone it is shared with as every write is: 409, saying why", async () => {
+  const w = world({}, { expiresAt: Timestamp.fromMillis(1) });
+  const before = JSON.stringify(w.doc());
+  for (const [who, folder] of [["rita", "rita-f"], ["ed", "ed-f"]]) {
+    const r = await w.move(who, { targetFolderId: folder });
+    assert.equal(r.status, 409, `${who}: ${JSON.stringify(r.body)}`);
+    assert.deepEqual(r.body, { error: EXPIRED_WRITE, expired: true });
+  }
+  assert.equal(JSON.stringify(w.doc()), before);
+});
+
+test("taking out a listing that is not there answers what is so and writes nothing", async () => {
+  const w = world();
+  const before = JSON.stringify(w.doc());
+  const r = await w.move("rita", {});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual({ kind: r.body.kind, folder: r.body.folder, gains: r.body.gains, loses: r.body.loses }, { kind: "unplaced", folder: null, gains: [], loses: [] });
+  assert.equal(JSON.stringify(w.doc()), before);
+  assert.deepEqual([...w.store.keys()].filter((k) => k.startsWith("docs/doc/")), [], "no event, no acl entry");
 });
 
 test("a folder they cannot edit is refused as resolveFolderTarget refuses it", async () => {

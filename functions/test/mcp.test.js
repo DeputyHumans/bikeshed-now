@@ -640,12 +640,15 @@ test("open editing lets a stranger edit, never file it: only the people it is sh
   // account could file someone's document into its own folder and read its
   // member list and statistics. Its owner moves its home, and only the people
   // it is shared with by name, team or folder file it in their own folders
-  // (SPEC §13, ADR 0055): an open editor is told it is not there.
+  // (SPEC §13, ADR 0055). An open editor reads it, so is told why (§1.4b),
+  // and nothing is written.
   const db = unlistedDb({ doc: { visibility: "public", linkToken: undefined, publicEdit: true } });
+  const before = JSON.stringify(await db.collection("docs").doc("memo").get().then((s) => s.data()));
   await assert.rejects(
     toolByName("move_document").run({ db, caller: STRANGER }, { id: "memo", folder: "mine" }),
-    { message: 'no document with id "memo"' },
+    { message: "only the people it is shared with can file it in their folders" },
   );
+  assert.equal(JSON.stringify(await db.collection("docs").doc("memo").get().then((s) => s.data())), before);
 });
 
 test("the key is an optional argument on every tool that reads one document", () => {

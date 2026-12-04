@@ -6,7 +6,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
   canEditFolder,
   canManageSharing,
-  frozenForReader,
+  canRead,
   frozenWrite,
   isPurged,
   memberRole,
@@ -30,6 +30,7 @@ import {
 import { ManagementError, said, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
+import { linkProofFor } from "./linkgrant";
 
 type DocRef = admin.firestore.DocumentReference;
 type Data = admin.firestore.DocumentData;
@@ -192,15 +193,18 @@ export async function fileDocument(
   const dryRun = request.dryRun === true;
   const owner = canManageSharing(data as DocAclData, emailLower) || (await maintainsPlatform(ctx.db, emailLower, data.folderId));
 
-  if (!owner) {
-    // Its people, and only them: a link or open editing gives nobody a place
-    // to put it. A frozen document is its owner's alone, as reading it is.
-    if (memberRole(data as DocAclData, uid, emailLower) === null) throw new ManagementError(404, `no document with id "${found.id}"`);
-    if (frozenForReader(data as DocAclData, ctx.caller)) throw new ManagementError(404, `no document with id "${found.id}"`);
-  } else {
-    const frozen = frozenWrite(data as DocAclData, Date.now());
-    if (frozen) throw new ManagementError(409, frozen.error, "trashed" in frozen ? { trashed: true } : { expired: true }, true);
+  // Its people, and only them: a link or open editing gives nobody a place
+  // to put it. Somebody who reads it is told so; anybody else is answered as
+  // for an absent id (§1.4b).
+  if (!owner && memberRole(data as DocAclData, uid, emailLower) === null) {
+    if (canRead(data as DocAclData, ctx.caller, await linkProofFor(ref, data as DocAclData, ctx.caller, null))) {
+      throw said("only the people it is shared with can file it in their folders");
+    }
+    throw new ManagementError(404, `no document with id "${found.id}"`);
   }
+  // Frozen for everyone, its owner included, as every other write is (§4).
+  const frozen = frozenWrite(data as DocAclData, Date.now());
+  if (frozen) throw new ManagementError(409, frozen.error, "trashed" in frozen ? { trashed: true } : { expired: true }, true);
 
   if (request.removeFrom !== undefined) return unplace(ctx, found, request.removeFrom, dryRun);
 
@@ -234,6 +238,12 @@ export async function fileDocument(
   }
   if ((await platformRootOf(ctx.db, typeof data.folderId === "string" ? data.folderId : null)) !== null) {
     throw new ManagementError(409, "a built-in stays where its keepers file it", {}, true);
+  }
+
+  // Out of a folder of theirs it is in none of: so it is already, and
+  // nothing is written (a write would stamp it and recompute its people).
+  if (target.id === null && !storedPlacements(data).some((p) => p.byUid === uid)) {
+    return { kind: "unplaced", folder: null, role: null, gains: [], loses: [], dryRun };
   }
 
   const asked = parseRole(request.role);
