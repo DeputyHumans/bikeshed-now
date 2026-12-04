@@ -2995,7 +2995,7 @@ test("a placed document GitHub moved, held moved-on-github, that stops being pub
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")), [], "neither place holds it");
-  assert.equal(w.commits()[0].message, "Remove docs/Guides/trip.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/trip.md\n\n- docs/Guides/trip.md: removed (added to Guides by Dana R)", "the line names the file that went");
   assert.equal(w.item("travel"), undefined);
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
 });
@@ -3051,5 +3051,71 @@ test("Travel's home folder going private while Travel sits in a public repositor
   await w.run(() => setFolderVisibility(ctxOf(w, "ben"), "bens", { visibility: "private" }));
   const fresh = kicksSince(w, seen);
   assert.ok(fresh.length > 0 && fresh.every(([conn, , ref, type]) => conn === C && ref === "bens" && type === "sync.home"), JSON.stringify(fresh));
+  assert.equal(await afterKicks(w, seen), undefined);
+});
+
+// --- Fix round 3: R61 for a folder's date applied, a lost acknowledgement, and a recompute cut short ------------------
+
+/** Travel at home in Ben's folder, public until `until` only through `through` (Ben's folder or a folder above it), and on GitHub. */
+async function publicUntil(w, through, until) {
+  const reachOf = (id) => [{ folderId: id, visibility: "public", expiresAt: until }];
+  if (through !== "bens") w.store.set(`folders/${through}`, folder(through, "Shelf", null, [], "ben", { visibility: "public", expiresAt: Timestamp.fromMillis(until), reach: reachOf(through) }));
+  w.store.set("folders/bens", folder("bens", "Ben's", through === "bens" ? null : through, through === "bens" ? [] : [through], "ben", {
+    reach: reachOf(through),
+    ...(through === "bens" ? { visibility: "public", expiresAt: Timestamp.fromMillis(until) } : {}),
+  }));
+  const seen = await publicTravel(w);
+  // Its own setting private, so only the folder's reach makes it public.
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n", "public through the folder, it stays");
+  void seen;
+  return kickPaths(w);
+}
+
+for (const [label, through] of [["its home folder's", "bens"], ["a public folder above its home's", "shelf"]]) {
+  test(`a placed document leaves a public repository when the hourly job applies ${label} date`, async () => {
+    const w = world();
+    // The date has passed by the time the job runs, by the clock a recompute reads as well as by the pass's: the world's clock
+    // starts two hours back, and the date is a minute ago.
+    const now = Date.now();
+    w.clock = now - 120 * MIN;
+    const seen = await publicUntil(w, through, now - MIN);
+    const { expireFolder } = require("../lib/lib/expire.js");
+    assert.equal(await w.run(() => expireFolder(w.db, through, now)), "expired");
+    const fresh = kicksSince(w, seen);
+    assert.deepEqual([...new Set(fresh.map(([conn, source, , type]) => `${conn} ${source} ${type}`))], [`${C} folder sync.home`], "its connection, and only it, is asked");
+    assert.equal(await afterKicks(w, seen), undefined, "and the next pass takes it out of the public repository");
+    assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+  });
+}
+
+test("a home folder made private keeps its kick when the transaction's answer is lost and it runs again", async () => {
+  const w = world();
+  const seen = await publicTravel(w, {}, { homePublic: true });
+  /** Every transaction commits, its answer is lost, and it runs again on what it committed. */
+  const lossy = (db) => new Proxy(db, {
+    get(t, key) {
+      if (key === "runTransaction") return async (fn, o) => { await t.runTransaction(fn, o); return t.runTransaction(fn, o); };
+      const v = Reflect.get(t, key);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const { setFolderVisibility } = require("../lib/lib/management.js");
+  await w.run(() => setFolderVisibility({ ...ctxOf(w, "ben"), db: lossy(w.db) }, "bens", { visibility: "private" }));
+  assert.ok(kicksSince(w, seen).some(([conn]) => conn === C), "the run again saw nothing change, and the first run's finding is kept");
+  assert.equal(await afterKicks(w, seen), undefined);
+});
+
+test("a home folder made private asks for its listed documents before any document's recompute can cut it short", async () => {
+  const w = world();
+  // A record that is gone sits in Ben's folder ahead of Travel: recomputing it throws.
+  w.store.set("folders/bens", folder("bens", "Ben's", null, [], "ben"));
+  w.store.set("docs/aa-gone", { docId: "aa-gone", folderId: "bens", ownerUid: "u-ben", ownerEmail: "ben@example.com", purgedAt: at });
+  const seen = await publicTravel(w, {}, { homePublic: true });
+  const { setFolderVisibility } = require("../lib/lib/management.js");
+  await assert.rejects(w.run(() => setFolderVisibility(ctxOf(w, "ben"), "bens", { visibility: "private" })), /no longer exists/);
+  assert.ok(kicksSince(w, seen).some(([conn]) => conn === C), "Travel's connection was asked before the cascade stopped");
   assert.equal(await afterKicks(w, seen), undefined);
 });

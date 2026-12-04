@@ -50,7 +50,6 @@ import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
 import { freshReceiptId, readReceipt, recordReceipt, clearReceipt } from "./transaction-receipts";
 import { grantingListings, inheritedMarker, markerOf, syncHome, syncHomeMoved, viaOf, type Granting, type SyncMarker } from "./github/marker";
 import { kickRecord, Moved } from "./github/kicks";
-import { openedReach } from "./acl";
 import { githubSync } from "../config";
 
 type Db = admin.firestore.Firestore;
@@ -535,8 +534,11 @@ export async function persistFolderMembership(
   ref: admin.firestore.DocumentReference,
   change?: Change,
   opts: RecomputeOptions = {},
-): Promise<{ data: admin.firestore.DocumentData; before: Membership; membership: Membership; grants: RoleGrants; reach?: ReachEntry[] } | null> {
+): Promise<{ data: admin.firestore.DocumentData; before: Membership; membership: Membership; grants: RoleGrants; publicMoved?: boolean } | null> {
   const receipt = change ? freshReceiptId() : null;
+  // Whether any attempt changed the public entries of its reach: one run again after its commit's answer was lost sees none
+  // change, and must not forget what the first saw (rulings R61, R62).
+  let publicMoved = false;
   let originalData: admin.firestore.DocumentData | undefined;
   type Result = { before: Membership; membership: Membership; grants: RoleGrants };
   const result = await db.runTransaction(async (tx) => {
@@ -566,15 +568,26 @@ export async function persistFolderMembership(
     const ancestors = parentId ? [...parentAncestors, parentId] : [];
     // The sync marker is derived beside `reach`, from the same parent: a move carries it with no read of its own (SPEC §27).
     const reach = computeReach(ref.id, next as FolderAclData, parentData ? reachOf(parentData) : []);
+    if (publicEntries(data.reach) !== publicEntries(reach)) publicMoved = true;
     tx.set(ref, { ...patch, ...membership, ancestors, depth: ancestors.length, reach, ...inheritedMarker(ref.id, parentData, next), ...stampOf(opts) }, { merge: true });
     if (receipt) {
       originalData = data; // request-local only: never persist a document snapshot in its receipt
       recordReceipt(tx, ref, snap, receipt, { before, membership, grants });
     }
-    return { data, before, membership, grants, reach };
+    return { data, before, membership, grants };
   });
   if (receipt) await clearReceipt(ref, receipt);
-  return result;
+  return result && { ...result, publicMoved };
+}
+
+/**
+ * A reach's public entries as stored, each with its end, whether or not it has
+ * passed: a folder made private, or its date applied by the hourly job, or a
+ * folder above it doing either, changes them, judged by no clock, so an entry
+ * that ended a minute before the job ran still counts as the change it is.
+ */
+function publicEntries(reach: unknown): string {
+  return reachOf({ reach } as FolderAclData).filter((e) => e.visibility === "public").map((e) => `${e.folderId}:${e.expiresAt ?? "never"}`).sort().join("|");
 }
 
 /**
@@ -634,6 +647,10 @@ export async function recomputeSubtree(
     // The traversal only discovers ids. Each write rereads its current node,
     // parent and teams, so an older traversal cannot restore revoked access.
     const docs = await db.collection("docs").where("folderId", "==", folderId).get();
+    // A folder whose reach turned public or stopped being so changes whether each document at home here may be in a public
+    // repository: one syncing through somebody else's listing asks its connection for a pass, before any document here is
+    // recomputed, so one that throws cannot lose it (ruling R61).
+    if (result.publicMoved) await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
     for (const doc of docs.docs) await persistDocMembership(db, doc.ref, undefined, undefined, opts);
     // And every document filed here by someone else that gives this folder's
     // people access (SPEC §13, ADR 0055). Its home is elsewhere, so its own
@@ -643,19 +660,11 @@ export async function recomputeSubtree(
       if (home.has(id)) continue;
       await persistDocMembership(db, docRefOf(db, asDocId(id)), undefined, undefined, opts);
     }
-    // A folder that turned public or stopped being public changes whether each document at home here may be in a public
-    // repository: one syncing through somebody else's listing asks its connection for a pass (ruling R61).
-    if (publicReach(result.data) !== publicReach({ reach: result.reach ?? result.data.reach })) {
-      await moved.add(docs.docs.flatMap((d) => (viaOf(d.data()) !== null ? [String(markerOf(d.data())?.conn)] : [])));
-    }
     const children = await db.collection("folders").where("parentId", "==", folderId).get();
     for (const child of children.docs) queue.push(child.id);
   }
   if (owned) await moved.finish();
 }
-
-/** Anyone at all can read what a folder holds through its reach now: a public entry, its own or a folder's above it, that has not ended. */
-const publicReach = (data: { reach?: unknown } | null | undefined): boolean => openedReach(data as FolderAclData, null, Date.now()).some((e) => e.visibility === "public");
 
 /**
  * A change to one document and its effective sets before and after it, read

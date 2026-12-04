@@ -1072,7 +1072,10 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
       lines.push({ docId, path: planned.path, what: "added", ...who(publisher) });
     } else if (!live || Object.keys(planned.paths).length === 0) {
       const trashedBy = (g.listed.get(docId)?.trashed as { by?: unknown } | undefined)?.by;
-      lines.push({ docId, path: planned.path, what: "removed", ...who(trashedBy) });
+      // The file that went: its own path, or where GitHub had moved it, which its record named (ruling R60).
+      const went = loop.writes.filter((w) => w.gitSha === null && w.owners.includes(docId)).map((w) => w.repoPath);
+      const path = went.length === 0 || went.some((p) => p === planned.path || p.startsWith(`${planned.path}/`)) ? planned.path : mainPath(went);
+      lines.push({ docId, path, what: "removed", ...who(trashedBy) });
     } else {
       const was = old!.path ?? mainPath(hadPaths);
       const newVersion = old!.version !== planned.version;
