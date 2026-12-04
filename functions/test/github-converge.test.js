@@ -5,10 +5,14 @@
  * Each seed builds the same world: one connection holding two mappings, Ana's
  * Handbook at `docs` and Ben's notes at `ben`, so a commit for one moves the
  * head under the other. Ana's folder also holds a document of Ben's that she
- * edits, so a removal or a rename GitHub makes of it waits for its owner. It
- * then runs 20 steps drawn from a seeded generator, each chosen among what the
- * world allows at that moment: an edit, a new document, a draft, the Trash, a
- * restore, a move or the editor in Bikeshed; an edit, a rename, a move or a
+ * edits, so a removal or a rename GitHub makes of it waits for its owner. Sam
+ * keeps three documents outside every tree, shared with both, and Ben can
+ * edit Ana's Guides, so Ana and Ben each list them in folders of their own or
+ * in Guides, giving those folders' people a role or nobody anything
+ * (ADR 0055). It then runs 20 steps drawn from a seeded generator, each
+ * chosen among what the world allows at that moment: an edit, a new
+ * document, a draft, the Trash, a restore, a move, a listing added, moved or
+ * taken out, or the editor in Bikeshed; an edit, a rename, a move or a
  * removal on GitHub, of a document, a directory or a mapping's whole folder;
  * either answer to the breaker; and a pass, a kick, a duplicated or dropped
  * kick, or a pass that dies after a chosen write. Each standing pause is then
@@ -21,20 +25,32 @@
  * whether GitHub ever had it.
  *
  * After each step: no version GitHub's change made replaced one GitHub never
- * had, or a draft, or a document in the Trash; nothing went to the Trash that
- * GitHub still had; no two documents claim one path; Bikeshed moved a
- * document's files on GitHub only where Bikeshed had moved it; a pass that
- * leaves a mapping paused changed nothing of it; and many deletions went to
- * the Trash only on Put them in the Trash, about the folder as GitHub had it.
- * At the end: every live document is synced, with the same files on both
- * sides, or held for a reason that still holds, and one more pass writes
- * nothing to either side.
+ * had, or a draft, or a document in the Trash; nothing went to the Trash, or
+ * out of the folder somebody listed it in, that GitHub still had; no two
+ * documents claim one path; Bikeshed moved a document's files on GitHub only
+ * where Bikeshed had moved it, and wrote none of a document with nowhere to
+ * sync from; a pass that leaves a mapping paused changed nothing of it; and
+ * many deletions, listings taken out among them, went only on Put them in the
+ * Trash, about the folder as GitHub had it. At the end: every live document
+ * is synced, with the same files on both sides, a listed one at its listing's
+ * path, or held for a reason that still holds; one with nowhere to sync from
+ * is not on GitHub at all, whatever GitHub did to it (ruling R64); no
+ * document is on GitHub twice; and one more pass writes nothing to either
+ * side.
+ *
+ * Where a document syncs from is worked out here from its records alone, as
+ * ruling R45 says it: its home folder when that is in a live tree, otherwise
+ * the oldest listing in one whose folder its grants name. A copy of a
+ * directory document is a place holding its page: its other files somewhere
+ * without it are files no page shows, never a second copy (ruling R68). A
+ * hold that names a place reads the place its record keeps for GitHub's
+ * rename, `moved`, when there is one.
  */
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { useWorldEnv, world, gitSha, C, CONN, MIN, at, IN, folder } = require("./github-world.js");
+const { useWorldEnv, world, gitSha, C, CONN, MIN, at, IN, folder, account } = require("./github-world.js");
 
 useWorldEnv();
 
@@ -48,6 +64,8 @@ const lib = {
   lease: () => require("../lib/lib/github/lease.js"),
   inbound: () => require("../lib/lib/github/inbound.js"),
   names: () => require("../lib/lib/github/names.js"),
+  placements: () => require("../lib/lib/placements.js"),
+  folders: () => require("../lib/lib/folders.js"),
 };
 
 const SEEDS = 200;
@@ -67,8 +85,11 @@ function prng(seed) {
 
 /** The two mappings: each root folder, its path on the branch, and whose it is. */
 const ROOTS = { hb: { path: "docs", who: "ana" }, "ben-notes": { path: "ben", who: "ben" } };
-const PEOPLE = { ana: { uid: "u-ana", email: "ana@example.com" }, ben: { uid: "u-ben", email: "ben@example.com" } };
-const whoOf = (uid) => (uid === "u-ben" ? "ben" : "ana");
+const PEOPLE = { ana: { uid: "u-ana", email: "ana@example.com" }, ben: { uid: "u-ben", email: "ben@example.com" }, sam: { uid: "u-sam", email: "sam@example.com" } };
+const whoOf = (uid) => Object.keys(PEOPLE).find((k) => PEOPLE[k].uid === uid) ?? "ana";
+/** Sam's documents, each shared with Ana and Ben, and Ben's in Ana's folder, which Ana may list: who may list each. */
+const LISTERS = { s1: ["ana", "ben"], s2: ["ana", "ben"], s3: ["ana", "ben"], bd: ["ana"] };
+const ROLES = ["editor", "suggester", "viewer", "none"];
 
 const dirOf = (p) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 const baseOf = (p) => p.slice(p.lastIndexOf("/") + 1);
@@ -90,18 +111,22 @@ function scanGithub(w, M) {
     const aux = /^aux (\S+) /.exec(t);
     const id = page?.[1] ?? aux?.[1];
     if (!id || !M.ids.has(id)) continue;
-    const e = out.get(id) ?? { id, page: undefined, aux: [], all: [] };
-    if (page) e.page = p;
-    else e.aux.push(p);
+    const e = out.get(id) ?? { id, page: undefined, pages: [], aux: [], all: [], shas: {} };
+    if (page) {
+      e.page = p;
+      e.pages.push(p);
+    } else e.aux.push(p);
     e.all.push(p);
+    e.shas[p] = gitSha(t);
     out.set(id, e);
   }
   for (const e of out.values()) {
     e.dir = M.dirDocs.has(e.id);
     e.loc = e.dir ? dirOf(e.page ?? e.aux[0]) : e.page ?? e.aux[0];
     e.root = rootOfPath(e.loc);
-    // Every place GitHub holds it: more than one is a document written twice.
-    e.places = new Set(e.dir ? e.all.map(dirOf) : e.all);
+    // Every place GitHub holds a copy of it, its page: more than one is a document written twice. A directory document's other
+    // files without its page are no copy of it (ruling R68).
+    e.places = new Set(e.dir ? e.pages.map(dirOf) : e.all);
   }
   return out;
 }
@@ -117,14 +142,31 @@ function folderPlace(w, id, seen = new Set()) {
   return up && { root: up.root, dir: `${up.dir}/${f.name}` };
 }
 
-/** Where Bikeshed has a document: its mapping, folder and main path; a directory document stays one, as decided at its making. */
+const msOf = (t) => (typeof t?.toMillis === "function" ? t.toMillis() : 0);
+
+/**
+ * Where Bikeshed has a document, the place it syncs from: its mapping, folder
+ * and main path; a directory document stays one, as decided at its making.
+ * Its home folder, when that is in a live tree; otherwise the oldest listing
+ * in one whose folder its grants give a role, the lower folder id first when
+ * two are as old, and `by` who made it (ruling R45). Undefined when neither.
+ */
 function placeOf(w, M, id) {
   const d = w.doc(id);
   if (!d || d.trashed || typeof d.folderId !== "string") return undefined;
-  const f = folderPlace(w, d.folderId);
-  if (!f) return undefined;
+  let folderId = d.folderId;
+  let f = folderPlace(w, folderId);
+  let by;
+  if (!f) {
+    const granted = new Set(["viewers", "suggesters", "editors", "approvers"].flatMap((k) => d[k] ?? []).filter((x) => x.startsWith("folder:")).map((x) => x.slice("folder:".length)));
+    const [oldest] = (d.placements ?? [])
+      .filter((x) => granted.has(x.folderId) && folderPlace(w, x.folderId))
+      .sort((x, y) => msOf(x.at) - msOf(y.at) || (x.folderId < y.folderId ? -1 : x.folderId > y.folderId ? 1 : 0));
+    if (!oldest) return undefined;
+    [folderId, f, by] = [oldest.folderId, folderPlace(w, oldest.folderId), oldest.byUid];
+  }
   const layout = typeof d.fileName === "string" && d.fileName !== "" ? `${f.dir}/${M.dirDocs.has(id) ? lib.names().directoryForm(d.fileName) : d.fileName}` : undefined;
-  return { root: f.root, folderId: d.folderId, dir: f.dir, layout };
+  return { root: f.root, folderId, dir: f.dir, layout, ...(by ? { placed: true, by } : {}) };
 }
 
 /** The SHA the fake GitHub names a top-level directory by, as ingest reads it: what is under it. */
@@ -177,6 +219,7 @@ function look(w, M) {
       owner: d.ownerUid,
       sync: d.sync ? JSON.stringify([d.sync.state ?? null, d.sync.reason ?? null]) : "none",
       place: placeOf(w, M, id),
+      listers: (d.placements ?? []).map((x) => x.byUid),
     });
   }
   const folders = new Map();
@@ -261,6 +304,22 @@ async function startWorld() {
   publishDoc(w, M, "bn", "ben-notes", "ben", false, "s0");
   publishDoc(w, M, "bm", "ben-notes", "ben", true, "s0");
   publishDoc(w, M, "ba", "arch", "ben", false, "s0");
+  // Ben can edit Ana's Guides, so a listing there may be his and not hers.
+  const guides = w.store.get("folders/guides");
+  for (const key of ["members", "suggesterMembers", "editorMembers"]) guides[key] = [...guides[key], "ben@example.com"].sort();
+  guides.editors = ["ben@example.com"];
+  // Sam's three documents, outside every tree: Ana edits s1 and s3 and only reads s2, and Ben edits all three. Ana lists s1 in
+  // Guides with Editor, and Ben lists s2 there with Viewer, so GitHub's edit of s2 waits for edit rights.
+  w.users["u-sam"] = account("sam");
+  w.store.set("folders/sams", folder("sams", "Sam's", null, [], "sam"));
+  const shares = { s1: { editors: ["ana@example.com", "ben@example.com"] }, s2: { editors: ["ben@example.com"], viewers: ["ana@example.com"] }, s3: { editors: ["ana@example.com", "ben@example.com"] } };
+  for (const [id, share] of Object.entries(shares)) {
+    publishDoc(w, M, id, "sams", "sam", id === "s3", "s0");
+    Object.assign(w.doc(id), share);
+    await w.run(() => lib.folders().persistDocMembership(w.db, w.db.collection("docs").doc(id)));
+  }
+  await w.run(() => fileAs(w, "ana", "s1", { folder: "guides", role: "editor" }));
+  await w.run(() => fileAs(w, "ben", "s2", { folder: "guides", role: "viewer" }));
   await w.pass();
   w.clock += MIN;
   remember(w, M);
@@ -277,6 +336,18 @@ const ctxOf = (w, who) => ({
   caller: { uid: PEOPLE[who].uid, emailLower: PEOPLE[who].email, channel: "web" },
   actor: { uid: PEOPLE[who].uid, email: PEOPLE[who].email, channel: "web" },
 });
+
+/** File `id` as `who` does from the Move dialog. */
+const fileAs = (w, who, id, request) => lib.placements().fileDocument(ctxOf(w, who), { id, ref: w.db.collection("docs").doc(id), data: w.doc(id) }, request);
+
+/** Whether `folderId` is `top` or beneath it, by its parents. */
+function within(w, folderId, top, seen = new Set()) {
+  if (folderId === top) return true;
+  const f = w.store.get(`folders/${folderId}`);
+  if (!f || typeof f.parentId !== "string" || seen.has(folderId)) return false;
+  seen.add(folderId);
+  return within(w, f.parentId, top, seen);
+}
 
 /** A refusal Bikeshed gives a person is no failure here: the step did nothing. */
 async function asPerson(w, fn) {
@@ -440,6 +511,17 @@ function generate(w, M, rnd) {
       const d = L.docs.get(id);
       const into = [...L.folders].filter(([fid, f]) => !f.trashed && f.place?.root === d.place.root && fid !== d.place.folderId).map(([fid]) => fid);
       return { k: "bs-move", id, folder: pick(rnd, into) };
+    }],
+    // A listing: added, or moved, in a live folder of the lister's own or in Guides, giving that folder's people a role or nothing; or taken out.
+    [3, Object.keys(LISTERS).some((id) => L.docs.get(id) && !L.docs.get(id).trashed), () => {
+      const id = pick(rnd, Object.keys(LISTERS).filter((x) => L.docs.get(x) && !L.docs.get(x).trashed));
+      const who = pick(rnd, LISTERS[id]);
+      const into = [...L.folders].filter(([fid, f]) => !f.trashed && f.place && (f.place.root === (who === "ana" ? "hb" : "ben-notes") || within(w, fid, "guides"))).map(([fid]) => fid);
+      return { k: "bs-place", id, who, folder: pick(rnd, into), role: pick(rnd, ROLES) };
+    }],
+    [2, Object.keys(LISTERS).some((id) => L.docs.get(id)?.listers.length > 0), () => {
+      const id = pick(rnd, Object.keys(LISTERS).filter((x) => L.docs.get(x)?.listers.length > 0));
+      return { k: "bs-unplace", id, folder: pick(rnd, w.doc(id).placements.map((x) => x.folderId)) };
     }],
     [2, live.some((id) => !M.open.has(id)), () => ({ k: "bs-editor-open", id: pick(rnd, live.filter((id) => !M.open.has(id))) })],
     [3, M.open.size > 0, () => ({ k: "bs-editor-close", id: pick(rnd, [...M.open]) })],
@@ -618,6 +700,19 @@ async function exec(w, M, s) {
       const r = await asPerson(w, () => lib.management().moveDocument(ctxOf(w, whoOf(d.ownerUid)), s.id, s.folder));
       return r?.refused ? "refused" : "done";
     }
+    case "bs-place": {
+      const d = w.doc(s.id);
+      if (!d || d.trashed || !folderPlace(w, s.folder)) return "skip";
+      const r = await asPerson(w, () => fileAs(w, s.who, s.id, { folder: s.folder, role: s.role }));
+      return r?.refused ? "refused" : "done";
+    }
+    case "bs-unplace": {
+      const d = w.doc(s.id);
+      const listing = (d?.placements ?? []).find((x) => x.folderId === s.folder);
+      if (!listing) return "skip";
+      const r = await asPerson(w, () => fileAs(w, whoOf(listing.byUid), s.id, { removeFrom: s.folder }));
+      return r?.refused ? "refused" : "done";
+    }
     case "bs-editor-open": {
       const d = w.doc(s.id);
       if (!d) return "skip";
@@ -700,11 +795,13 @@ function holdStands(w, M, L, id, reason) {
     case "editing":
       return M.open.has(id) ? null : "nobody is in the editor";
     case "removed-on-github":
+      if (place.placed) return "a listing GitHub removed is taken out of its folder, never held so";
       if (!someoneElses) return "it is the mapping owner's own document";
       if (!rec) return "it has no record";
       return Object.keys(rec.paths).some((p) => files[p] !== undefined) ? "GitHub still has its files" : null;
     case "moved-on-github":
-      if (!someoneElses) return "it is the mapping owner's own document";
+      // A listing waits so when somebody else made it, or when Bikeshed refused to move it where GitHub did.
+      if (!someoneElses && !place.placed) return "it is the mapping owner's own document";
       if (!rec?.moved) return "its record keeps no place GitHub moved it to";
       return files[rec.moved] !== undefined || Object.keys(files).some((p) => p.startsWith(`${rec.moved}/`)) ? null : "GitHub has nothing where it says it went";
     case "changed-on-github": {
@@ -725,10 +822,13 @@ function holdStands(w, M, L, id, reason) {
       if (same && e.loc === place.layout && d.draft == null) return "the two sides already agree";
       return null;
     }
-    case "page-gone-on-github":
+    case "page-gone-on-github": {
       if (!M.dirDocs.has(id) || !rec) return "it is no directory document with a record";
-      if (files[`${rec.path}/index.md`] !== undefined) return "its page is on GitHub";
-      return Object.keys(files).some((p) => p.startsWith(`${rec.path}/`)) ? null : "nothing of it is left on GitHub";
+      // Where GitHub has it: the place its record keeps for GitHub's rename, when there is one (ruling R68).
+      const at = rec.moved ?? rec.path;
+      if (files[`${at}/index.md`] !== undefined) return "its page is on GitHub";
+      return Object.keys(files).some((p) => p.startsWith(`${at}/`)) ? null : "nothing of it is left on GitHub";
+    }
     case "taken-on-github": {
       // Something else stands where it goes: a file no record names, and none of its own, which is GitHub's copy of it.
       const owned = new Set([...L.records.values()].flatMap((r) => Object.keys(r.paths ?? {})));
@@ -762,14 +862,17 @@ function checkStep(w, M, s, before, after) {
       if (b.draft && a.draft) out.push(`${id} v${n} from GitHub came in over a draft`);
       if (b.trashed) out.push(`${id} v${n} from GitHub came in while it was in the Trash`);
     }
-    // Nothing went to the Trash in a pass that GitHub still had.
+    // Nothing went to the Trash in a pass that GitHub still had, nor out of the folder somebody listed it in.
     if (pass && !b.trashed && a.trashed && stillOnGithub(before, id)) out.push(`${id} went to the Trash while GitHub still had ${before.gh.get(id).all.join(", ")}`);
+    if (pass && b.place?.placed && !a.listers.includes(b.place.by) && stillOnGithub(before, id)) out.push(`${id} was taken out of ${b.place.folderId} while GitHub still had ${before.gh.get(id).all.join(", ")}`);
     // Bikeshed moves a document's files on GitHub only where Bikeshed had moved it.
     const gb = before.gh.get(id);
     const ga = after.gh.get(id);
     if (pass && gb && ga && gb.loc !== ga.loc && b.place?.layout === gb.loc) out.push(`${id} moved on GitHub from ${gb.loc} to ${ga.loc}, though Bikeshed had it at ${gb.loc}`);
     // Nor does it write a document to GitHub where GitHub already has it somewhere else.
     if (pass && ga && ga.places.size > 1 && (gb?.places.size ?? 0) < ga.places.size) out.push(`${id} is on GitHub twice now, at ${[...ga.places].join(" and ")}`);
+    // Nor any of a document with nowhere to sync from: no home in a tree, and no listing that gives anybody a role there.
+    if (pass && !a.place && ga && ga.all.some((p) => gb?.shas[p] !== ga.shas[p])) out.push(`${id} has nowhere to sync from, yet GitHub was given ${ga.all.filter((p) => gb?.shas[p] !== ga.shas[p]).join(", ")}`);
   }
   if (pass) {
     for (const [id, a] of after.folders) {
@@ -807,8 +910,14 @@ function checkStep(w, M, s, before, after) {
         }
         if (before.trees[r] !== after.trees[r] && before.mappings[r].state === "paused") out.push(`${r}'s folder on GitHub changed while it was paused`);
       }
-      // Many deletions go to the Trash only on Put them in the Trash, given about the folder as GitHub had it, and no more than it counted.
-      const gone = [...after.docs].filter(([id, a]) => a.trashed && !before.docs.get(id)?.trashed && before.docs.get(id)?.place?.root === r).map(([id]) => id);
+      // Many deletions go to the Trash, or listings out of their folders, only on Put them in the Trash, given about the folder as GitHub
+      // had it, and no more than it counted.
+      const gone = [...after.docs]
+        .filter(([id, a]) => {
+          const b = before.docs.get(id);
+          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r);
+        })
+        .map(([id]) => id);
       const live = Math.max(liveWithRecord(before, r), liveWithRecord(after, r) + gone.length);
       if (gone.length >= 2 && lib.inbound().trips(gone.length, live)) {
         const answer = M.answers.get(r);
@@ -835,6 +944,8 @@ function checkEnd(w, M) {
       const v = w.store.get(`docs/${id}/versions/${doc.currentVersion}`);
       const want = sentFiles(w, id, v);
       const p = String(doc.sync.path);
+      // A listed document syncs at its listing's path, through that listing.
+      if (d.place.placed && (p !== d.place.layout || doc.sync.via !== d.place.folderId)) out.push(`${id} is synced at ${p} through ${doc.sync.via}, but its listing is at ${d.place.layout} in ${d.place.folderId}`);
       const have = files[p] !== undefined ? { [v.sourceEntry ?? "index.md"]: files[p] } : Object.fromEntries(Object.entries(files).filter(([f]) => f.startsWith(`${p}/`)).map(([f, t]) => [f.slice(p.length + 1), t]));
       if (JSON.stringify(Object.entries(want).sort()) !== JSON.stringify(Object.entries(have).sort())) out.push(`${id} is synced at ${p} but the two sides differ: Bikeshed ${JSON.stringify(want)}, GitHub ${JSON.stringify(have)}`);
     } else if (state === "held") {
@@ -843,6 +954,13 @@ function checkEnd(w, M) {
     } else {
       out.push(`${id} ends ${state ?? "with no status"} ${doc.sync?.reason ?? ""}`);
     }
+  }
+  for (const [id, d] of L.docs) {
+    // No document is on GitHub twice.
+    const e = L.gh.get(id);
+    if (e && e.places.size > 1) out.push(`${id} is on GitHub twice, at ${[...e.places].join(" and ")}`);
+    // One with nowhere to sync from is not on GitHub, whatever GitHub did to it, its history keeping any edit (ruling R64).
+    if (!d.trashed && !d.place && e && e.places.size > 0) out.push(`${id} has nowhere to sync from, yet GitHub has it at ${e.all.join(", ")}${L.records.get(id) ? "" : ", with no record"}`);
   }
   return out;
 }
