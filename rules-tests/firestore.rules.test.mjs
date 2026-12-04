@@ -489,6 +489,20 @@ describe("firestore rules", () => {
     await assertFails(setDoc(doc(db, "docs/private-doc/acl/e2"), { at: new Date() }));
   });
 
+  // Filing someone else's document and who may share it are the server's to
+  // write, checked there against the caller's role (SPEC §13, ADR 0055): a
+  // member writing either field directly would skip every cap.
+  it("a member never writes where a document is filed by others, or whether its editors share it", async () => {
+    for (const who of [OWNER, EDITOR, VIEWER]) {
+      const db = verified(env, who).firestore();
+      const ref = doc(db, "docs/private-doc");
+      await assertFails(updateDoc(ref, { placements: [{ folderId: "f1", byUid: who.uid, at: new Date() }] }));
+      await assertFails(updateDoc(ref, { placedIn: ["f1"] }));
+      await assertFails(updateDoc(ref, { reshare: false }));
+      await assertFails(updateDoc(ref, { viewers: [VIEWER.email, "folder:f1"] }));
+    }
+  });
+
   it("a brand-new collection is denied by default", async () => {
     // Guards against a rules suite going vacuous: if the catch-all ever
     // loosened, this is what notices.

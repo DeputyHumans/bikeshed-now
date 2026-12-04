@@ -3,7 +3,7 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetNames, knowName, nameFromEmail, personName, setProfileReader, shortName, usePeople, usePersonName } from "./people";
+import { forgetNames, givenName, knowName, nameFromEmail, personName, setProfileReader, shortName, usePeople, usePersonName } from "./people";
 
 beforeEach(() => {
   forgetNames();
@@ -118,6 +118,20 @@ describe("usePeople", () => {
     const threw = renderHook(() => usePersonName({ uid: "u2", email: "bo.chen@example.com" }));
     await act(async () => {});
     expect(threw.result.current).toBe("Bo C");
+  });
+
+  it("never gives a person known by uid alone the name another one's profile answered", async () => {
+    // An "Added by" mark knows the filer's uid and no address (ADR 0055).
+    setProfileReader(async (uid: string) => (uid === "u1" ? { name: "Ana Lima", chosen: false } : null));
+    const { result } = renderHook(() => {
+      usePeople([
+        { uid: "u1", email: "" },
+        { uid: "u2", email: "" },
+      ]);
+      return [givenName({ uid: "u1", email: "" }), givenName({ uid: "u2", email: "" })];
+    });
+    await waitFor(() => expect(result.current[0]).toBe("Ana L"));
+    expect(result.current[1]).toBeNull();
   });
 
   it("asks again after the account changes, because the last one's answers are not this one's", async () => {

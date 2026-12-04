@@ -37,9 +37,12 @@ type Writer = admin.firestore.WriteBatch | admin.firestore.Transaction;
  */
 
 /**
- * Every event the log records, and nothing else: the e2e harness reads this
- * union as written, so it holds string literals alone. `file.renamed` is a
- * document's file name, its name in its folder and on GitHub (SPEC §27, ADR 0053).
+ * What happened, as dotted literals and nothing else: the e2e log reader
+ * parses this union from the source (e2e/lib/changes.mjs), so it holds no
+ * comment. `doc.placed` is somebody other than its owner listing it in a
+ * folder of theirs, moving that listing, or taking it out (ADR 0055).
+ * `file.renamed` is a document's file name, its name in its folder and on
+ * GitHub (SPEC §27, ADR 0053).
  */
 export type EventType =
   | "version.published"
@@ -57,6 +60,7 @@ export type EventType =
   | "doc.expiry"
   | "doc.expired"
   | "doc.moved"
+  | "doc.placed"
   | "doc.addressed"
   | "doc.visibility"
   | "doc.trust"

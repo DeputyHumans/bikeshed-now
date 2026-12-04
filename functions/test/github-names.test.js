@@ -600,6 +600,8 @@ test("a document moving outside every tree, or never sent, costs exactly what it
 /**
  * Outside every synced tree, names that would be refused inside one are taken,
  * and each path costs what it cost at 75c5fc9d, before these checks (O2, O3).
+ * A folder's move costs four reads more since 0.50.0, which asks which
+ * documents filed there by other people give its people access (ADR 0055).
  * The world is the O3 test's shape: a, holding a1 and a2, and b.
  */
 test("outside every synced tree the same names are taken, at exactly the cost they had before", async () => {
@@ -612,7 +614,7 @@ test("outside every synced tree the same names are taken, at exactly the cost th
     ["create A1 beside a1", (w) => w.post(createFolder, { name: "A1", parentId: "a" }), { reads: 1, writes: 1, transactions: 0, batches: 0 }],
     ["create CON in a", (w) => w.post(createFolder, { name: "CON", parentId: "a" }), { reads: 1, writes: 1, transactions: 0, batches: 0 }],
     ["create Q1:Q2 at the root", (w) => w.post(createFolder, { name: "Q1:Q2" }), { reads: 0, writes: 1, transactions: 0, batches: 0 }],
-    ["move a1 into b", (w) => w.post(organize, { kind: "folder", id: "a1", op: "move", targetFolderId: "b" }), { reads: 11, writes: 2, transactions: 1, batches: 0 }],
+    ["move a1 into b", (w) => w.post(organize, { kind: "folder", id: "a1", op: "move", targetFolderId: "b" }), { reads: 15, writes: 2, transactions: 1, batches: 0 }],
     ["an agent creates A1 beside a1", (w) => w.tool("create_folder", { name: "A1", parent: "a" }), { reads: 1, writes: 1, transactions: 0, batches: 0 }],
     ["an agent renames a1 to A2", (w) => w.tool("rename_folder", { id: "a1", name: "A2" }), { reads: 5, writes: 1, transactions: 0, batches: 0 }],
   ];

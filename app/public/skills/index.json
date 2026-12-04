@@ -3,13 +3,13 @@
   "skills": [
     {
       "name": "bs-comment",
-      "description": "Use when a Bikeshed document has just been published, to watch it for comments and answer them, and when reading review comments on one and revising it, or raising a point on a passage of one — each comment arrives with the exact passage it is anchored to, so you can rewrite that passage and reply in the thread without fetching and diffing the whole document, and a new comment is anchored the same way. Includes discovering previous versions, reading their archived content and feedback, and guarding writes against a newer published version.",
+      "description": "Use when a Bikeshed document has just been published or updated, to watch it for comments and answer each as it arrives, and when reading review comments on one and revising it, or raising a point on a passage of one — each comment arrives with the exact passage it is anchored to, so you can rewrite that passage and reply in the thread without fetching and diffing the whole document, and a new comment is anchored the same way. Includes discovering previous versions, reading their archived content and feedback, and guarding writes against a newer published version.",
       "path": "skills/bs-comment/SKILL.md",
       "archive": "skills/bs-comment.zip"
     },
     {
       "name": "bs-design",
-      "description": "Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing one; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.",
+      "description": "Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing or reviewing one; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.",
       "path": "skills/bs-design/SKILL.md",
       "archive": "skills/bs-design.zip"
     },

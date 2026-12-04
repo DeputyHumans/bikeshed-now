@@ -18,7 +18,7 @@ import { currentSummary, type SortKey } from "../workspace/tree";
 import { kindOf, SPACE } from "../workspace/spaces";
 import type { Layout } from "../workspace/prefs";
 import type { RecentRow } from "../workspace/recent";
-import { usePersonName } from "../people";
+import { givenName, usePeople, usePersonName } from "../people";
 import type { DocMeta, FolderMeta } from "../types";
 import { SyncChip } from "./SyncChip";
 import type { ChipWords } from "../workspace/sync";
@@ -219,6 +219,7 @@ export function DocRow({
   location,
   owner,
   reason,
+  addedBy,
   showKind = false,
   builtIn = false,
   twinAddress = null,
@@ -237,6 +238,12 @@ export function DocRow({
   owner: string;
   /** On Recent: why it is there, in place of owner, update and reads. */
   reason?: ReactNode;
+  /**
+   * In a folder: who filed it there besides its home (ADR 0055). Beside, never
+   * in place of, owner, update and reads, so the row keeps every column: under
+   * the owner, or under the update where the owner's column is not shown.
+   */
+  addedBy?: ReactNode;
   /** True in a list that mixes documents, templates and design systems. */
   showKind?: boolean;
   /** Filed in a platform folder (SPEC §26). */
@@ -276,8 +283,20 @@ export function DocRow({
         <span role="cell" data-col="why">{reason}</span>
       ) : (
         <>
-          <span role="cell" data-col="owner" title={builtIn ? undefined : doc.ownerEmail}>{owner}</span>
-          <span role="cell" data-col="updated">{updated}</span>
+          <span role="cell" data-col="owner" title={builtIn ? undefined : doc.ownerEmail}>
+            {addedBy ? (
+              <>
+                <span>{owner}</span>
+                {addedBy}
+              </>
+            ) : (
+              owner
+            )}
+          </span>
+          <span role="cell" data-col="updated">
+            {updated}
+            {addedBy}
+          </span>
           <span role="cell" data-col="reads" className="numeric" title={`Read ${views === 1 ? "once" : `${views} times`} by people`}>
             {views}
           </span>
@@ -289,6 +308,7 @@ export function DocRow({
       <span role="cell" data-col="summary">
         {location !== undefined ? <span className="doc-card-stat">{location}</span> : null}
         {reason ?? updated}
+        {addedBy}
       </span>
       <RowMenu label={doc.title} entries={menu} />
     </div>
@@ -356,6 +376,20 @@ export function FolderRow({
  * Why a document is on Recent: your read, or its new version and who made it,
  * marked when that version came after your read and was not yours.
  */
+/**
+ * A document somebody filed in this folder besides where its owner keeps it,
+ * and who: a name they gave, "you", or, with neither known, somebody (ADR 0055).
+ */
+export function AddedBy({ byUid, myUid }: { byUid: string; myUid: string | null }) {
+  usePeople(byUid === myUid ? [] : [{ uid: byUid, email: "" }]);
+  const who = byUid === myUid ? "you" : (givenName({ uid: byUid, email: "" }) ?? "someone");
+  return (
+    <span className="doc-card-stat" data-added-by="">
+      Added by {who}
+    </span>
+  );
+}
+
 export function RecentReason({ row, me }: { row: RecentRow; me: string }) {
   const latest = currentSummary(row.doc).latest;
   // Made from a template and not published: "new version" would be the template's copy.

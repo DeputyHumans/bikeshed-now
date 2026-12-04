@@ -1,13 +1,13 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Saltmarsh Marine Lab",
-  "tagline": "Guided rock-pool walks on the estuary shore, at low tide from April to September.",
+  "tagline": "Guided rock pooling on the estuary shore, April to September.",
   "headline": "Low tide is at 9:40 on Saturday. Bring boots.",
   "paragraph": "We meet at the slipway by the lab at 9:15 and walk out as the water drops. Your guide carries the trays, the hand lenses and the species sheet; you bring boots that can get wet. Whatever we lift goes back under the rock it came from.",
-  "quote": "Lift a rock slowly, look under it, and put it back the way it was.",
+  "quote": "Pick a crab up from behind, a finger and thumb either side of its shell, and it cannot reach you.",
   "figure": "$96.00",
   "figureLabel": "Walk for four, due June 12",
-  "cta": "Book a low-tide walk",
+  "cta": "Book a walk",
   "items": [
     { "label": "Low-tide walk, 2 adults", "amount": "$44.00" },
     { "label": "Low-tide walk, 2 children", "amount": "$22.00" },

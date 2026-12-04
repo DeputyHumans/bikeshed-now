@@ -338,6 +338,7 @@ Orchard writes as a cider maker writes to the people it works with every season:
 
 ## Decisions
 
+- Waives D-83: the ground is the flesh of a cut apple, a cream with a breath of green, from the fruit the Purpose is about; the red stays on the apple's cheek, in the primary.
 - The display face is Vollkorn, renamed Bikeshed Orchard Display, at 600 for titles and headings and 700 for figures, because the Purpose is a working cider maker's papers and Vollkorn is a sturdy, warm book serif that reads as made for use rather than for show; its old-style figures are made lining in the build so an amount, a date or a keg count stands on the line wherever data appears (D-28).
 - The text face is Overpass, renamed Bikeshed Orchard Text, because its letters come from painted road signs and a picker reading a start time or a publican checking a keg count reads at arm's length, often outdoors; it is open and plain without being one of the faces every interface uses (D-21), and the pair is new in the catalogue (D-08).
 - The paper is the cream of a cut apple's flesh with a breath of green in it (`#f2f1e2`) and the ink a warm near-black like wet bark, so a page reads as the inside of the fruit the documents are about and still prints as plain white (D-13).

@@ -19,14 +19,10 @@
       "notes": "Counted from the tills' ‘advice given’ button at all three centres, March 1 to May 31, 2026. It undercounts, because nobody presses it on a busy Saturday. Ask the room for one question from last spring that took more than five minutes to answer."
     },
     {
-      "type": "figures",
+      "type": "points",
       "id": "goals",
       "title": "On the wall by 13:00",
-      "figures": [
-        { "value": "7", "label": "maps of real customers' springs", "note": "one from each pair" },
-        { "value": "3", "label": "service ideas, chosen and priced", "note": "from every card written today" },
-        { "value": "3", "label": "pilots, each on one page", "note": "the owners pick one by February 5" }
-      ],
+      "points": ["Seven maps of real customers' springs, one from each pair", "Three service ideas, chosen and priced from every card written today", "Three pilots, each on one page, for the owners to pick one by February 5"],
       "notes": "These are the morning's outputs and nothing else. If they are on the wall at one o'clock, the morning worked, even if we argued. Anything else that comes up goes on the orange sheet for later."
     },
     {

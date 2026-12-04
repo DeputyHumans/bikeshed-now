@@ -25,7 +25,7 @@ For Halcyra's team and Chris Novak: what support finished this week, with eviden
 
 ## Blocked
 
-- **The help desk trial** on December 14 waits on the decision due December 11; a yes or no by then unblocks it.
+- **The help desk trial** on December 14 waits on ask 1 below.
 
 ## Asks
 

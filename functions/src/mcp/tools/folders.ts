@@ -13,8 +13,10 @@ import { listReach } from "../../lib/reach";
 import { isPlatformRoot } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
 import { createFolderRecord, kindOf, kindOfSpace, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
+import { fileDocument } from "../../lib/placements";
+import { ROLES } from "../../lib/access";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
-import { moveDocument, refuseSyncedName } from "../../lib/management";
+import { refuseSyncedName } from "../../lib/management";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
 import { changeAddress, isAddressRefusal, TAKEN, type AddressState, type ClaimBucket } from "../../lib/address";
@@ -205,8 +207,10 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "move_document",
     description:
-      "Move a document you own into a folder. OMIT `folder` to move it out to the workspace root. " +
-      "Moving it changes who can read it, so only its owner may, and the result says who can now (`access`).",
+      "File a document in a folder. Its owner moves it there (OMIT `folder` for the root), which changes who can read it: that folder's people, link and public level. " +
+      "Anyone else it is shared with files it in a folder of their own that they can edit: it stays where its owner keeps it and is listed there too (`placed: true`); OMIT `folder` to take your listing out. " +
+      "`role` is what that folder's people get, up to your own and only as an editor or approver; it defaults to your role, and \"none\" lists it only. Its link and public level never reach it, and nobody is emailed. " +
+      "`removeFrom` takes it out of a folder you can edit. `dryRun` says who would gain and lose access (`gains`, `loses`) and changes nothing: tell the person before anyone gains access. The result says where it is and who can read it (`access`).",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -215,21 +219,26 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         folder: {
           type: "string",
           description:
-            "Destination folder id, from list_folders. OMIT this argument to move the document to the workspace root.",
+            "Destination folder id, from list_folders. OMIT to move it to the workspace root, or, for a document you do not own, to take your listing out.",
         },
+        role: { type: "string", enum: [...ROLES, "none"], description: "For a document you do not own: what that folder's people get. Default: your own role if you may share it, otherwise none." },
+        removeFrom: { type: "string", description: "Take its listing out of this folder instead: yours, or one in a folder you can edit." },
+        dryRun: { type: "boolean", description: "Say who would gain and lose access, and change nothing." },
       },
     },
     async run(ctx, args) {
       const { id, ref, data } = await loadDoc(ctx, str(args, "id"));
-      // Moving a document changes who can read it: the destination folder's
-      // members become its members, and its link and public level reach it.
-      // So it is the owner's, as sharing is (moveDocument, SPEC §13, §19).
-      const moved = await moveDocument(ctx, id, args.folder, { loaded: { ref, data } });
-      // `folder` stays the id, as before: an installed CLI prints it.
-      return withReaderAddress(
-        { id, folder: moved.folderId, ...(await whereAndWho(ctx, id)) },
-        { id, data },
-      );
+      const outcome = await fileDocument(ctx, { id, ref, data }, {
+        folder: args.folder,
+        role: args.role,
+        removeFrom: args.removeFrom,
+        dryRun: args.dryRun === true,
+      });
+      // `folder` stays as it was for an owner's move, the home: an installed
+      // CLI prints it. For a listing it is the folder it is listed in now.
+      const answer = { id, ...outcome, placed: outcome.kind !== "home" };
+      if (outcome.dryRun) return answer;
+      return withReaderAddress({ ...answer, ...(await whereAndWho(ctx, id)) }, { id, data });
     },
   },
 

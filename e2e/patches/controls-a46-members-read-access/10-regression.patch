@@ -1,0 +1,11 @@
+--- a/functions/src/lib/management.ts
++++ b/functions/src/lib/management.ts
+@@ -115,7 +115,7 @@
+  * and what they themselves may change (SPEC §2); a folder's stays its owner's.
+  */
+ export async function getAccess(ctx: ManagementContext, kind: ResourceKind, asked: string) {
+-  const { id, data, maintainer } = await load(ctx, kind, asked, kind === "folder", { member: kind === "document" });
++  const { id, data, maintainer } = await load(ctx, kind, asked, true, { member: kind === "document" });
+   return accessAnswer(ctx, kind, id, data, maintainer);
+ }
+ 

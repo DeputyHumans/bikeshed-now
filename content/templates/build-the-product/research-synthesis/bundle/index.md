@@ -66,7 +66,7 @@ Each boat carries eight bikes, and the crew count them at the gangway. None of t
 
 > [P12, on asking the crew for the ramp and waiting while it was fetched: their words, verbatim]
 
-Both said the crew were helpful, and both said they never know before they arrive whether the ramp will be out. Two people are too few to say how widely this is felt, and too many to ignore.
+Both said the crew were helpful, and both said they never know before they arrive whether the ramp will be out. Two people are too few to say how widely this is felt.
 
 ### Where people disagreed
 

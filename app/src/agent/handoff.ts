@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What "Send to your agent" hands an agent: the item, what this person may do with it, how to connect, and the rule (SPEC §19, §26).
+// What "Send to your agent" hands an agent: watch for comments first, then the item, what this person may do with it, how to connect, and the rule (SPEC §19, §26).
 
 import { AGENTS_RULE } from "./rule";
 import { canSuggestDoc, isDocEditor } from "../roles";
@@ -7,11 +7,16 @@ import type { Kind } from "../workspace/spaces";
 
 /**
  * One module writes every hand-off, so the wording cannot drift between the
- * toolbar, the cards, the Use panel and the landing. What an agent is told to
- * do follows from what its person may do: an owner's or editor's agent
- * revises and answers threads, a suggester's proposes, a reader's reads and
- * comments. A template or a design points at its brief instead, because what
- * an agent does with one is make something from it.
+ * toolbar, the cards, the Use panel and the landing.
+ *
+ * Every hand-off opens with watching for comments (SPEC §26 "What it says"):
+ * the open item's, on the toolbar and a card's menu, with that item; every
+ * other one with what the agent publishes or updates. Its agent answers the
+ * threads already waiting first, then each new comment, in the way its person
+ * may: an owner's or editor's agent replies, revises and resolves, a
+ * suggester's replies and proposes, a reader's replies and raises its own
+ * points. On a template or a design system, making something from it is the
+ * open item's second task, and the Use panel's and a template card's only one.
  *
  * Built from the live origin, never a literal host, for the reason
  * `agentInstructions` on the landing is.
@@ -44,6 +49,21 @@ export interface HandoffItem {
 
 const NOUN: Record<Kind, string> = { document: "document", template: "template", design: "design system" };
 
+/** How every hand-off but the open item's begins: the standing order to watch what the agent publishes or updates. */
+export const WATCH_EVERY =
+  "Watch every Bikeshed document you publish or update, and answer each comment a person leaves as it arrives, until I tell you to stop.";
+
+/** How the open item's hand-off begins: watch this one, named and linked. */
+export function watchItem(kind: Kind, title: string, link: string): string {
+  return `Watch the Bikeshed ${NOUN[kind]} "${title}", at ${link}, and answer each comment a person leaves as it arrives, until I tell you to stop.`;
+}
+
+/** How an agent reads the open item: its AGENTS.md first, and the cursor it watches from. */
+const READ = "Read it with get_document, which gives you a cursor, and follow its AGENTS.md.";
+
+/** What it answers first, and then. */
+const WAITING = "First answer the threads awaiting a reply, then what get_changes brings from that cursor";
+
 /** What the lines below follow, in every hand-off. */
 export const CONNECT_HEADING = "To connect to Bikeshed:";
 
@@ -65,66 +85,74 @@ function linkTo(origin: string, item: Pick<HandoffItem, "id" | "address" | "link
   return `${origin}/d/${item.address || item.id}${suffix}${keyed(item)}`;
 }
 
-function whatToDo(origin: string, item: HandoffItem, role: HandoffRole): string[] {
-  const brief = linkTo(origin, item, ".md");
-  const mayEdit = role === "owner" || role === "editor";
+/** How this person's agent answers what it watches on the open item. */
+function answering(item: HandoffItem, role: HandoffRole): string[] {
   const against = item.version ? ` against version ${item.version}` : "";
-  if (item.kind === "template") {
+  if (role === "owner" || role === "editor") {
+    const leftAlone =
+      item.kind === "template"
+        ? " Documents already made from it don't change."
+        : item.kind === "design"
+          ? " Documents already wearing it change only when someone restyles them."
+          : "";
     return [
-      `Read its brief at ${brief}, ask me what it needs, then publish with its template (template: "${item.id}").`,
-      ...(mayEdit
-        ? [`You may also change the template itself, with update_document${against}. Documents already made from it don't change.`]
-        : []),
-    ];
-  }
-  if (item.kind === "design") {
-    return [
-      `Read it at ${brief}; dress documents in it with design: ${item.id}.`,
-      ...(mayEdit
-        ? [`You may also revise it, with update_document${against}. Documents already wearing it change only when someone restyles them.`]
-        : []),
-    ];
-  }
-  if (mayEdit) {
-    return [
-      "You can edit it. Read it with get_document, which gives you its AGENTS.md first, and follow its AGENTS.md.",
-      `Revise it with update_document${against}, and answer its comment threads with get_comments and reply_to_comment.`,
+      `You can edit it. ${READ}`,
+      `${WAITING}: reply_to_comment, revise with update_document${against} or say why not, and resolve_thread what you dealt with.${leftAlone}`,
     ];
   }
   if (role === "suggester") {
     return [
-      "You can suggest changes to it, not make them. Read it with get_document, and follow its AGENTS.md.",
-      "Propose each change with suggest_edit, for a person to accept or reject, and answer its threads with reply_to_comment.",
+      `You can suggest changes to it, not make them. ${READ}`,
+      `${WAITING}: reply_to_comment, and propose each change with suggest_edit, for a person to accept or reject.`,
     ];
   }
-  return [
-    "You can read it and comment on it. Read it with get_document, and follow its AGENTS.md.",
-    "Raise each point with add_comment, on the passage it is about.",
-  ];
+  return [`You can read it and comment on it. ${READ}`, `${WAITING}, with reply_to_comment, and raise your own points with add_comment, on the passage each is about.`];
 }
 
-/** The text "Send to your agent" copies or shares. */
+/** Making something from a template or a design system, as a use of it or as the open item's second task. */
+function useLine(origin: string, item: HandoffItem, alsoWatch: boolean): string {
+  const brief = linkTo(origin, item, ".md");
+  if (item.kind === "template") {
+    return alsoWatch
+      ? `To make a document from it, read its brief at ${brief}, ask me what it needs, then publish with its template (template: "${item.id}"), and watch that document too.`
+      : `Read its brief at ${brief}, ask me what it needs, then publish with its template (template: "${item.id}").`;
+  }
+  return alsoWatch
+    ? `To dress documents in it, read it at ${brief} and use design: ${item.id}, and watch each one you publish or restyle too.`
+    : `Read it at ${brief}; dress documents in it with design: ${item.id}.`;
+}
+
+/**
+ * The text "Send to your agent" copies or shares. `use` is the Use panel's and
+ * a template card's: making something from a template or a design system is
+ * the task, and watching what it publishes leads. Otherwise the item is the
+ * open one, on the toolbar or a card's menu, and watching it leads.
+ */
 export function agentHandoff({
   origin,
   item,
   role,
+  use = false,
 }: {
   origin: string;
   item: HandoffItem;
   role: HandoffRole;
+  use?: boolean;
 }): string {
   const version = item.version ? `, version ${item.version}` : "";
-  return [
-    `This is a Bikeshed ${NOUN[item.kind]}, "${item.title}", at ${linkTo(origin, item)}`,
-    `Its id is ${item.id}${version}.${item.linkKey ? ` A link key opened it: pass k: "${item.linkKey}" on every call.` : ""}`,
-    "",
-    ...whatToDo(origin, item, role),
-    "",
-    CONNECT_HEADING,
-    ...connectLines(origin),
-    "",
-    AGENTS_RULE,
-  ].join("\n");
+  const idLine = `Its id is ${item.id}${version}.${item.linkKey ? ` A link key opened it: pass k: "${item.linkKey}" on every call.` : ""}`;
+  const making = item.kind !== "document";
+  const lines =
+    use && making
+      ? [WATCH_EVERY, `This is a Bikeshed ${NOUN[item.kind]}, "${item.title}", at ${linkTo(origin, item)}`, idLine, "", useLine(origin, item, false)]
+      : [
+          watchItem(item.kind, item.title, linkTo(origin, item)),
+          idLine,
+          "",
+          ...answering(item, role),
+          ...(making ? [useLine(origin, item, true)] : []),
+        ];
+  return [...lines, "", CONNECT_HEADING, ...connectLines(origin), "", AGENTS_RULE].join("\n");
 }
 
 /**
@@ -135,9 +163,10 @@ export function agentHandoff({
 export function designAwareHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
   const against = item.version ? ` against version ${item.version}` : "";
   return [
-    `Make the Bikeshed ${NOUN[item.kind]} "${item.title}", at ${linkTo(origin, item)} (id ${item.id}${item.version ? `, version ${item.version}` : ""}), design-aware, so that a design can dress it.`,
-    `${item.linkKey ? `A link key opened it: pass k: "${item.linkKey}" on every call. ` : ""}Follow the bs-design skill's "Make the page design-aware": link _design/design.css and style the page only through the design's custom properties. Keep every word, section and id as it is.`,
-    `Publish it as a new version with update_document${against}, then ask me which design it should wear.`,
+    WATCH_EVERY,
+    `Make the Bikeshed ${NOUN[item.kind]} "${item.title}", at ${linkTo(origin, item)} (id ${item.id}${item.version ? `, version ${item.version}` : ""}), design-aware.`,
+    `${item.linkKey ? `A link key opened it: pass k: "${item.linkKey}" on every call. ` : ""}Follow the bs-design skill's "Make the page design-aware": link _design/design.css, style the page only through the design's custom properties, and keep every word, section and id.`,
+    `Publish it with update_document${against}, then ask me which design it should wear.`,
     "",
     CONNECT_HEADING,
     ...connectLines(origin),
@@ -149,6 +178,7 @@ export function designAwareHandoff({ origin, item }: { origin: string; item: Han
 /** "Have your agent make a general template from it": the bs-design skill's customised template, from this document. */
 export function templateFromHandoff({ origin, item }: { origin: string; item: HandoffItem }): string {
   return [
+    WATCH_EVERY,
     `Make a general template from the Bikeshed document "${item.title}", at ${linkTo(origin, item)} (id ${item.id}${item.version ? `, version ${item.version}` : ""}).`,
     "Use the bs-design skill's template-from-a-document workflow, customised: replace every real person, figure, address and quote with realistic made-up content, make the page design-aware, write its AGENTS.md and description, then publish it as a template and ask me who should see it.",
     "",
@@ -165,6 +195,7 @@ export function templateFromHandoff({ origin, item }: { origin: string; item: Ha
  */
 export function makeFromTemplateHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "address" | "title"> }): string {
   return [
+    WATCH_EVERY,
     `Make me a document from the Bikeshed template "${item.title}", at ${linkTo(origin, item)} (id ${item.id}).`,
     `Read it with get_document and follow its instructions for agents: ask me what they say to ask first, never invent a figure, name or quote, then publish it with publish_document and template: "${item.id}", and give me the link.`,
     "",
@@ -178,6 +209,7 @@ export function makeFromTemplateHandoff({ origin, item }: { origin: string; item
 /** "Use with your agent" on a public gallery's design system: dress what it makes for me in it (SPEC §25). */
 export function wearDesignHandoff({ origin, item }: { origin: string; item: Pick<HandoffItem, "id" | "address" | "title"> }): string {
   return [
+    WATCH_EVERY,
     `Dress my Bikeshed documents in the design system "${item.title}", at ${linkTo(origin, item)} (id ${item.id}).`,
     `For a new document, publish it with publish_document and design: "${item.id}"; for one I already have, restyle it with update_document and design: "${item.id}". Tell me which documents you changed, with their links.`,
     "",

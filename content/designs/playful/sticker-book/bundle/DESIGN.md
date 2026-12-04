@@ -147,7 +147,7 @@ motion:
     timingFunction: cubic-bezier(0.2, 0, 0, 1)
   surface-enter:
     duration: 300ms
-    timingFunction: cubic-bezier(0.2, 0.9, 0.3, 1.2)
+    timingFunction: cubic-bezier(0.2, 0.9, 0.3, 1)
   surface-exit:
     duration: 180ms
     timingFunction: cubic-bezier(0.4, 0, 1, 1)
@@ -300,7 +300,7 @@ The **pattern** is four stickers pressed along the top right of every cover: a m
 
 ## Motion & Micro-interaction
 
-A sheet, a card or a slide arrives once with `--motion-enter`: from a touch larger and turned half a degree, pressed flat in 300 ms with a slight give at the end, the way a sticker settles under a thumb. Nothing moves after that (`--motion-ambient` is `none`).
+A sheet, a card or a slide arrives once with `--motion-enter`: from a touch larger and turned half a degree, pressed flat in 300 ms, slowing as it settles, the way a sticker settles under a thumb. Nothing moves after that (`--motion-ambient` is `none`).
 
 Interface feedback uses the motion tokens: a state change in 140 ms, a surface entering in 300 ms, one leaving in 180 ms. Print shows everything at rest, and a reader who asks for reduced motion sees no entrance at all.
 

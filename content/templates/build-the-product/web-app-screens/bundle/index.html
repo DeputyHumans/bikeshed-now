@@ -11,6 +11,10 @@
   /* Paper: each screen on a page of its own, at its own size, so nothing is scaled or cut. */
   @page { size: 1440px 900px; margin: 0; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -157,7 +161,7 @@
   .card-head h3 { font-size: 16px; line-height: 24px; }
   .card-body { padding: 0 18px 16px; }
 
-  .stage { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border: 1px solid var(--color-outline); border-radius: var(--radius-sm); font-size: 12px; line-height: 18px; white-space: nowrap; }
+  .stage { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--color-outline); border-radius: var(--radius-sm); font-size: 12px; line-height: 18px; white-space: nowrap; }
   .stage::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--color-primary); }
   .stage-install { border-color: var(--color-primary); color: var(--color-primary); font-weight: var(--font-weight-title-md); }
 
@@ -225,7 +229,7 @@
   .ph {
     display: grid; place-items: center; height: 96px; padding: 8px;
     border: 1px dashed var(--color-neutral); border-radius: var(--radius-md);
-    background: var(--color-surface-variant); color: var(--color-on-surface-variant);
+    color: var(--color-on-surface-variant);
     font-size: 12px; line-height: 16px; text-align: center;
   }
   .log { padding: 0; list-style: none; }
@@ -266,9 +270,6 @@
 
   /* 5 Empty state */
   .empty { display: grid; justify-items: center; gap: 12px; max-width: 520px; margin: 56px auto 0; text-align: center; }
-  .empty svg.art { width: 200px; height: 148px; fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .empty svg.art .paper { fill: var(--color-surface-variant); stroke: var(--color-neutral); }
-  .empty svg.art .grid-line { stroke: var(--color-outline); stroke-width: 1; }
   .empty h3 { font-size: 20px; line-height: 28px; }
   .empty .actions { margin-top: 8px; }
   .empty .hint { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-outline); }
@@ -277,6 +278,10 @@
   @media screen and (max-width: 520px) {
     .intro, .notes { padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
     .boards { padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
+  }
+  /* A phone: the desk is plain, so no ornament in it lands under the intro's words (D-51) */
+  @media screen and (max-width: 560px) {
+    body { background: var(--color-surface-variant); }
   }
 
   /* Paper: only the screens, each one page at its own size */
@@ -627,15 +632,6 @@
           <div class="actions"><span class="btn btn-primary">Log a claim</span></div>
         </div>
         <div class="empty">
-          <svg class="art" viewBox="0 0 200 148" role="img" aria-label="A blank claim form beside a rooftop panel">
-            <rect class="paper" x="56" y="10" width="88" height="116" rx="4"/>
-            <path class="grid-line" d="M68 34h64M68 48h64M68 62h40M68 76h56M68 90h32"/>
-            <path d="M16 132l40-34h40"/>
-            <path d="M24 126l26-22M36 126l24-20M48 126l22-18"/>
-            <rect x="120" y="92" width="64" height="40" rx="3" transform="rotate(-8 152 112)"/>
-            <path d="M126 104l52-7M131 116l52-7M141 92l5 37M158 90l5 37" />
-            <path d="M8 138h184"/>
-          </svg>
           <h3>No warranty claims yet</h3>
           <p class="muted">When a customer reports a fault on a finished system, log it here with photos. Brightrow keeps it with the job, sends it to the panel or inverter maker, and reminds you until it is closed.</p>
           <div class="actions"><span class="btn btn-primary">Log a claim</span><span class="btn">Import past claims from a spreadsheet</span></div>

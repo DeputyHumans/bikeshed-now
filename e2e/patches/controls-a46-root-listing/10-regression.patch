@@ -1,0 +1,11 @@
+--- a/app/src/pages/DocList.tsx
++++ b/app/src/pages/DocList.tsx
+@@ -608,7 +608,7 @@
+     if (view === "shared") return sortDocs(docs.filter((d) => d.ownerEmail !== me && !(d.folderId && builtIn.has(d.folderId))), sort);
+     // A folder lists what is filed there, by anyone; a space's root, what no
+     // folder this account can open holds (ADR 0055).
+-    const here = folderId ? docsInFolder(allDocs, folderId) : docsAtSpaceRoot(allDocs, allFolders);
++    const here = folderId ? docsInFolder(allDocs, folderId) : docsInFolder(allDocs, null);
+     return sortDocs(rootKind ? here.filter((d) => kindOf(d) === rootKind) : here, sort);
+   }, [docs, allDocs, allFolders, builtIn, folderId, search, sort, view, recentShown, me, rootKind]);
+ 

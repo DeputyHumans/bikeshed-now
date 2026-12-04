@@ -40,7 +40,7 @@ Offer the last two only if this deployment's address is exactly `https://bikeshe
 
 **3. Get connected.** If you can already call `publish_document`, you are. If not, a person connects you, by signing in. That is deliberate: nothing an agent can do on its own produces a credential. Below.
 
-**4. Publish something, and hand back the address.** The worked loop is further down. What you give back is the `url` in the result — `https://<deployment>/d/<id>` — every time, with where you filed it and who can read it there, because a new document is private until somebody shares it, and filing it in a folder shares it with that folder's people. Open the link too, when the person can see the browser it would open in. Then watch it for comments.
+**4. Publish something, and hand back the address.** The worked loop is further down. What you give back is the `url` in the result — `https://<deployment>/d/<id>` — every time, with where you filed it and who can read it there, because a new document is private until somebody shares it, and filing it in a folder shares it with that folder's people. Open the link too, when the person can see the browser it would open in. Then watch it for comments, without asking, as you will every document you update.
 
 ## What this is for
 
@@ -93,6 +93,8 @@ What every account starts with is in the **Built in** folders: templates by job 
 **Speaker notes.** Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
 
 **A design changes nothing already made.** A document keeps its look until it is restyled: `update_document` with `design` alone (`bikeshed restyle <id> <design>`), a new version with only its design changed, which waits until the review's threads are resolved. `set_folder_design` (`bikeshed folder-design <folder> <design>`) dresses everything published into a folder from then on, its subfolders too; offer to restyle what is already there.
+
+**How a design reaches a document.** Bikeshed copies the design's compiled files into the document, at `_design/`: `_design/design.css`, its fonts and its graphics. A Markdown page links the stylesheet by itself; an HTML page wears a design only when it links `_design/design.css` and styles itself through the design's custom properties (`bs-design`). Every update keeps those files, and only a restyle changes them, so you never write, edit or send anything under `_design/`, and you need not have it to publish: a folder you send without it keeps the document's design ("What every update keeps", under "What you can publish").
 
 **Making templates and design systems** is `bs-design`'s job: a design system from a repository, a page or a website, and a template from a document, as it is or made general. Its design rules (`/skills/bs-design/references/design-rules.md`) are what every built-in design is held to: read them before making or reviewing one, and before building a page that has no template and no design.
 
@@ -170,7 +172,7 @@ If your harness does register servers from a config file, most expand `${VAR}` i
 | `get_folder` | Who can read one folder, by email, the teams it is shared with, and any link or public level that opens it further (`throughFolders`). With `k`, a folder shared with you by link lists what it holds |
 | `create_folder` | Create one, optionally inside another; `space` puts one at the root of Templates or Design systems |
 | `set_folder_design` | The design system a folder of documents dresses new documents in, inherited by its subfolders, or none |
-| `move_document` | File a document you own into a folder, or back out to the root; says who can read it now |
+| `move_document` | Move a document you own into a folder or back to the root, or file one shared with you in a folder of yours; `dryRun` says who would gain access |
 | `rename_document` | Change a document's title; its address stays |
 | `get_comments` | Unresolved feedback, oldest first, each with its anchored quote and whether a person awaits a reply; `version` reads an earlier version's |
 | `get_changes` | What happened since a cursor: comments, threads, suggestions, versions, and changes to the document itself. `since` is required |
@@ -220,7 +222,8 @@ bikeshed open <id>
 bikeshed folders
 bikeshed folder <id|link>
 bikeshed mkdir <name> [--parent <id>] [--space templates|designs]
-bikeshed mv <id> <folder|root>
+bikeshed mv <id> <folder|root> [--role viewer|suggester|editor|approver|none] [--dry-run]
+bikeshed mv <id> --from <folder>
 bikeshed rename <id> <title>
 
 bikeshed templates [query] [--space templates|designs] [--facets ground:dark,hue:blue] [--in recent|team|yours|builtin|builtin:<folder>|all [--cursor …]]
@@ -318,7 +321,7 @@ bikeshed update storage-migration proposal.md
 
 **Hand it back, and open it where it will be seen.** Give the `url` with the folder it is in and who can read it there, from the result's `filedIn` and `access` rather than from memory. On the person's own machine, with them present, open it too: `bikeshed open <link>`, or your harness's browser tool. In a cloud container, over SSH, in CI or on a schedule, never open it: nobody would see that browser. In a chat app, give it as a clickable link.
 
-**Then watch it.** Say you will check for comments until they tell you to stop, or until an hour passes with nothing new, and do, if your harness can run something in the background or on a schedule. If nothing will wake you up, say "When you've commented, tell me to check" instead.
+**Then watch it.** After you publish or update a document, watch it for comments without asking, until your person tells you to stop, your session ends, or the document can no longer be read. Answer every comment a person leaves as soon as it arrives: reply in its thread, revise the passage it is about or say why you will not, resolve what you dealt with, then publish once. Watching is `get_changes` from the cursor you hold, or `bikeshed changes` with `--since` and `--wait` from a shell, run again with the cursor it prints whenever it times out; it is not `--watch`, which republishes a file on every save. Where nothing can wake you, as in a chat app, say "When you've commented, tell me to check", and never say you are watching when you are not.
 - **Hold the cursor** the publish returned, or `get_document`'s for a document you did not publish. Each check is `get_changes` with that cursor, and you replace it with the one `get_changes` returns, never with another result's. If you lose it, `since: "last"`.
 - **Answer the threads in `needsReply`,** then publish once, passing `update_document` the `baseVersion` you revised, so you never overwrite what a person saved in the app.
 - **From a shell,** `bikeshed changes <id> --since <cursor> --wait` keeps checking until something happens, and prints the cursor for next time. `bikeshed update <id> <file> --base <version>` refuses a stale base.
@@ -420,6 +423,10 @@ bikeshed mv storage-migration root            # back out to the workspace root
 
 Moving a document **into** a folder shares it with everyone that folder is shared with; moving it **out** takes that access away. So if you are not certain the sharing is wanted, ask before you move it. Placing a document when you publish it (`--folder`, or `publish_document`'s `folder`) has the same effect and costs one call instead of two.
 
+Only its owner moves a document's home. **Anyone it is shared with can file it in a folder of their own** instead, one they can edit: `move_document` with that `folder`, or `bikeshed mv <id> <folder>`. It stays where its owner keeps it and is listed in both (`placed: true`). Each person has one filing per document: filing it again moves theirs, and `root` (omit `folder`) takes it out. `removeFrom` (`--from <folder>`) takes it out of a folder they can edit.
+
+A filing gives that folder's people access only when your person is its editor or approver and its owner allows re-sharing. `role` sets it: by default their own role, `none` to list it only, and each person never more than their role in that folder. The folder's link and public level never reach it, and nobody is emailed. So **run it with `dryRun` first**, tell the person who would gain access (`gains`), and ask before anyone does, unless they already named who should.
+
 Nobody is emailed when a document lands in a folder: the person hears who can now read it from you or not at all. `list_folders` counts each folder's readers and `get_folder` names them. So file a new document at the root, or in a folder only the person can read, or in one they named for it; anywhere else, ask first, naming who will be able to read it. Then say where it went, from the result's `access`. A folder you made inside a shared folder is shared too. And do not tidy: moving a document somebody else filed changes who can read it.
 
 A `…` in a path is a folder you cannot see: access flows downward, so a grant on a child says nothing about its parent. A folder listed without `canWrite` is one you may read and may not file into.
@@ -439,9 +446,11 @@ Anything else is refused. A version may be 500 MB and 2,000 files, each path at 
 - **Only `files`**, through `update_document`, replaces each file at its path or adds it, and keeps everything else, the page included. Changing a document's files takes being one of its editors, not open editing.
 - **Several files, or one that is not a page**, through `bikeshed update <id> <files…>` (0.24.0 or later), each replace the file of the same name, wherever it is, or are added; a path such as `img/chart.png` names exactly one, and `site/img/chart.png`, from the folder above, still replaces `img/chart.png`. A name two files share is refused with both paths. The output says where each file went, and marks each one that was added.
 - **One `.md` or `.html` file**, through `bikeshed update` or `update_document` with `content`, replaces the entry. Every file beside it is kept, so you can revise a bundle's text and its images and stylesheets stay where they were.
-- **A folder or a `.zip`**, through `bikeshed update`, replaces the whole bundle. A file it leaves out is gone from the new version. This takes somebody the document is shared with as an editor, not open editing.
+- **A folder or a `.zip`**, through `bikeshed update`, replaces every other file: one it leaves out is gone from the new version. It keeps the document's `AGENTS.md` and its `_design/` when it holds none of them. This takes somebody the document is shared with as an editor, not open editing.
 
 Each answer counts the files `changed`, `unchanged` and `removed` against the version it replaced.
+
+**What every update keeps.** Every update keeps what you do not send, so send only what changed: a page replaces the page, and files replace or add the files at their paths. A folder or a `.zip` replaces every other file, but keeps the document's `AGENTS.md` and its design when it holds none of them. The design is the `_design/` folder Bikeshed lays into a document it dresses, its stylesheet, fonts and graphics: never write, edit or send it, because only a restyle changes it. No update removes an `AGENTS.md`; send a new one to change it.
 
 An update cannot switch a document between Markdown and HTML. Publish a new document for that.
 
@@ -498,9 +507,37 @@ It renders server-side into a self-contained HTML document with sections, a prin
 
 Use HTML when you need something Markdown cannot express: a slide deck, an inline diagram, a layout. Put a `<title>`, a `<meta name="description">` and an absolute `og:image` in its head: they become the link preview when the document is shared, and the `<title>` is its default title. Declare `<meta charset="utf-8">`: HTML is served without a charset, and a browser left to guess may garble anything outside ASCII.
 
+### Slide decks
+
+A deck is two or more slides, each a `<section class="slide">` with a `data-title`, most of them headed by an `h1`, `h2` or `h3`, written into the HTML as siblings of one parent in the order they are shown. Put nothing on the page but the slides and their speaker notes: an introduction, a word to the presenter, sources and any other words that are not on a slide go in the speaker notes of the slide they belong to, the first slide's for what comes before the deck, so that a reader can hide them and presenting and printing to PDF leave them out. Bikeshed gives a deck its slide list, All slides, arrow keys and slide links only when its slides fill the reader's window, either each a whole window tall or all one landscape shape, 16:9 say, as wide as the window lets it be: `width: min(100%, calc((100vh - 4rem) * 16 / 9))` with `aspect-ratio: 16 / 9` does it on a page with 2rem of padding. It measures the slides once, as the document opens, so never give a slide a width or height in pixels or a `max-width`: a 1280 by 720 slide is too small to count on a large screen, and the deck then gets none of them. Size what is inside a slide from the slide, never in pixels, so that it keeps its composition at every size: give the slide `container-type: size`, and set the type, spacing and pictures of the elements inside it in `cqh`, a hundredth of the slide's height. Let the page itself scroll from slide to slide, with no scroll box of the deck's own and no script that builds, hides, scales or moves the slides: scripts stay off until somebody trusts the document.
+
+A deck that passes gets a slide list beside it, **All slides** (or `o`), the arrow keys, Page Up and Page Down, Home and End, links to a slide (`#slide=5`, or `#` and its `id`), comments that open on their slide, and readers who can follow each other from slide to slide. **Present** fills the screen with the deck and leaves the notes out.
+
+Put the title page on the first slide, what the audience should know before the talk in the first slide's notes, a figure's source in the notes of the slide that shows it, and an appendix on slides of its own at the end. Keep the slides siblings, with no wrapper around each; set a slide's own padding and type on a body inside it, since `cqh` on the slide itself measures the box around it; and never mark anything inside a slide `data-artboard`, or the mock-ups become the deck. A deck that fills the window, sizes its type from the slide and prints one 16:9 page to a slide:
+
+```html
+<style>
+  body { margin: 0; }
+  .deck { padding: 2rem; }
+  .slide, .speaker-notes { width: min(100%, calc((100vh - 4rem) * 16 / 9)); margin: 0 auto 1rem; }
+  .slide { container-type: size; aspect-ratio: 16 / 9; overflow: hidden; }
+  .slide-body { height: 100%; padding: 7cqh 10cqh; font-size: 4.6cqh; }
+  .slide h1 { font-size: 11cqh; } .slide h2 { font-size: 7.6cqh; }
+  @page { size: 13.333in 7.5in; margin: 0; }
+  @media print { .deck { padding: 0; } .slide { width: 13.333in; height: 7.5in; aspect-ratio: auto; margin: 0; } .slide ~ .slide { break-before: page; } }
+</style>
+<main class="deck">
+  <section class="slide" id="cover" data-title="Q3 review"><div class="slide-body"><h1>…</h1></div></section>
+  <aside class="speaker-notes"><p>Before the talk: …</p></aside>
+  <section class="slide" id="numbers" data-title="The numbers"><div class="slide-body"><h2>…</h2></div></section>
+</main>
+```
+
+Bikeshed also reads decks made elsewhere: elements with the class `slide`, at least half of them with a heading; `<section>`s carrying `data-title`; three or more sibling `<section>`s that share a class or all carry an `id`; and Marp's output. Slides are read in document order and named by their `data-title`, else their first `h1`–`h3`. Converting one, keep its markup and bring its sizes and its loose words in line with the paragraph above.
+
 ### Posts, ads and screens are artboards
 
-Mark each with `data-artboard="<width>x<height>"` in CSS pixels, an `x` or a `×`, each side 16 to 4096, and name it with `data-title` (else its first heading names it): `<div data-artboard="1080x1350" data-title="Launch, portrait post">`. Two or more page in the viewer like slides, in document order, before any other slide rule; one inside another is the outer one's content. ⋮ → **Download images…** gives each as a PNG of exactly that size, or twice it, and several as one zip, whatever size the reader's window shows it at. Size the type in pixels relative to the artboard, never to the window. Keep inside each platform's safe zone: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, and a tall story's top 14 per cent and bottom 20 per cent clear. Design rule D-62 has the numbers for phone and web app screens.
+Mark each with `data-artboard="<width>x<height>"` in CSS pixels, an `x` or a `×`, each side 16 to 4096, and name it with `data-title` (else its first heading names it): `<div data-artboard="1080x1350" data-title="Launch, portrait post">`. Two or more are read as slides, in document order, before any other slide rule, and page in the viewer like slides only when each fits the reader's window as a slide must, which at their exact size they seldom do and need not: they are made to be downloaded. One inside another is the outer one's content. ⋮ → **Download images…** gives each as a PNG of exactly that size, or twice it, and several as one zip, whatever size the reader's window shows it at. Size the type in pixels relative to the artboard, never to the window. Keep inside each platform's safe zone: text at least 32 px for every 1080 px of width, nothing that matters in the outer 5 per cent, and a tall story's top 14 per cent and bottom 20 per cent clear. Design rule D-62 has the numbers for phone and web app screens.
 
 ### Scripts run only if somebody vouches for them
 
@@ -561,7 +598,7 @@ bikeshed access document proposal
 bikeshed access folder folder-id
 ```
 
-Over MCP: `get_document_access` and `get_folder_access`, with `id`. These are owner-only and return complete `direct` grants, `inherited` grants with their source folders, and `effective` membership by role. The owner is permanent. Document results include `visibility`, `publicEdit`, `expiresAt` and the usable `url`, with the key for an unlisted document. No document source is fetched.
+Over MCP: `get_document_access` and `get_folder_access`, with `id`. A document's is open to anyone it is shared with by name, team or folder, a folder's to its owner. They return complete `direct` grants, `inherited` grants with their source folders, and `effective` membership by role. The owner is permanent. Document results include `visibility`, `publicEdit`, `expiresAt`, the usable `url` (with the key for an unlisted document), `placements` (folders other people filed it in, by whom, and what that folder's people get), `reshare`, and `may`: what your person may change. No document source is fetched.
 
 ## Grant, revoke, or change a role
 
@@ -572,6 +609,8 @@ bikeshed access document proposal --remove reader@example.com
 ```
 
 Over MCP: `set_document_access` or `set_folder_access`, with `id` and `add: [{principal, role}]` and/or `remove: [principal]`. CLI lists are comma separated; additions require `--role`. Roles are `viewer`, `suggester`, `editor` and `approver`. Adding an existing principal replaces its direct role. Removing a direct grant does not remove access inherited from a folder or team; change that source when authorized. Team references use existing team ids; team administration is not available through these tools.
+
+Its owner changes any grant. Its editors and approvers may too while its owner lets them (`reshare`): any grant but the owner's, at or below their own role, and never its visibility, link, expiry or open editing. Read `may.share` and `may.upTo` before you offer. A `folder:<id>` grant comes from someone filing the document in their folder (`bs-folder`): change or remove it like any grant, never add one. Its owner turns re-sharing off with `reshare: false` (`bikeshed access document <id> --reshare off`).
 
 Newly effective readers receive the same invitation as a grant in the web app, when email is enabled. Repeating a grant or changing a role sends no additional invitation. Read the result back and report the actual resulting access, including any inheritance that still permits a removed principal to read.
 
@@ -597,7 +636,7 @@ Folder rename, move and the Trash are covered by `bs-folder`.
 
 ### Manage folders
 
-`rename_folder` and `bikeshed rename-folder <id> <name>` rename a folder. `move_folder` and `bikeshed move-folder <id> <folder|root>` move one (MCP omits `parent` for root). Both require edit rights; moving also requires edit rights on the destination.
+`rename_folder` and `bikeshed rename-folder <id> <name>` rename a folder. `move_folder` and `bikeshed move-folder <id> <folder|root>` move one (MCP omits `parent` for root). Renaming requires edit rights; moving requires being its owner and edit rights on the destination.
 
 ### The Trash
 

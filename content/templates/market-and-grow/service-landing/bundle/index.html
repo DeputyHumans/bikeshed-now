@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
   @page { size: letter; margin: 0.6in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -165,7 +169,6 @@
     padding: var(--spacing-lg);
     border: 1px dashed var(--color-on-surface-variant);
     border-radius: var(--radius-md);
-    background: var(--color-surface-variant);
     color: var(--color-on-surface-variant);
     text-align: center;
     font: var(--type-body-sm);
@@ -369,7 +372,7 @@
 
   <div class="wrap">
     <div class="book" id="book">
-      <h2>Book a call about your next deadline</h2>
+      <h2>Talk to us before you start writing</h2>
       <p>Thirty minutes, free, by phone or video. Tell us the funder and the deadline, and we will tell you plainly whether we can help and what it would cost.</p>
       <p>It helps to have ready:</p>
       <ul>

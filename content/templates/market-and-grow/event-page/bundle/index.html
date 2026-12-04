@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
   @page { size: letter; margin: 0.6in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -127,7 +131,6 @@
   .outcomes li { max-width: 36em; }
   .outcomes li + li { margin-top: var(--spacing-sm); }
   .handout { margin-top: var(--spacing-md); }
-  .for-whom { padding-inline-start: var(--spacing-lg); border-inline-start: 2px solid var(--color-primary); }
   .for-whom p + h3, .for-whom p + p { margin-top: var(--spacing-md); }
   .for-whom h3 + p { margin-top: var(--spacing-xs); }
 
@@ -170,7 +173,6 @@
     padding: var(--spacing-xs);
     border: 1px dashed var(--color-on-surface-variant);
     border-radius: var(--radius-sm);
-    background: var(--color-surface-variant);
     color: var(--color-on-surface-variant);
     text-align: center;
     font: var(--type-label-sm);
@@ -185,10 +187,8 @@
     gap: var(--spacing-lg) var(--spacing-xl);
     align-items: start;
     padding: var(--spacing-lg);
-    border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
     border-radius: var(--radius-md);
-    background: var(--surface-raised, var(--color-surface));
-    box-shadow: var(--shadow-1, none);
+    background: var(--color-surface-variant);
   }
   .register ul { padding-inline-start: 1.1em; }
   .register li + li { margin-top: var(--spacing-xs); }
@@ -206,7 +206,6 @@
     .cover h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
     .kind { margin-top: var(--spacing-lg); }
     .facts { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-sm); }
-    .for-whom { padding-inline-start: var(--spacing-md); }
     .button, .cover .button { width: 100%; justify-content: center; }
     .agenda thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .agenda tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--spacing-md); padding-block: var(--spacing-sm); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
@@ -232,7 +231,7 @@
     .button, .cover .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); text-decoration: underline; }
     a[href^="http"]::after { content: " (" attr(href) ")"; font: var(--type-body-sm); overflow-wrap: anywhere; }
     .part { padding-block: 14pt; }
-    .register { box-shadow: none; padding: 12pt; }
+    .register { padding: 12pt; border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); background: none; }
     h2, h3, caption { break-after: avoid; }
     .agenda tr, .zones div, .speakers li, .register, .for-whom { break-inside: avoid; }
     .note, .label { font-size: max(var(--text-body-sm), 9pt); }
@@ -337,7 +336,7 @@
     <div class="wrap">
       <div class="register">
         <div>
-          <h2>Register</h2>
+          <h2>Your place</h2>
           <ul>
             <li>The joining link arrives by email on Wednesday, February 10.</li>
             <li>Live captions during the session. The recording, with a transcript and the slides, follows within two working days to everyone who registers, whether they came or not.</li>

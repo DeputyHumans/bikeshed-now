@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.7in; } */
   @page { size: letter; margin: 0.7in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -25,12 +29,11 @@
   a:hover { text-decoration-thickness: 2px; }
   :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-  /* The issue: one column, framed in the design's double hairline, as a letter on a card */
+  /* The issue: one column, raised off the desk as a letter on a card */
   .issue {
     width: min(100% - 2 * var(--spacing-md), 42rem);
     margin: var(--spacing-xl) auto;
     padding: var(--spacing-xl) calc(var(--spacing-xl) + var(--spacing-sm));
-    border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
     border-radius: var(--radius-md);
     background: var(--surface-raised, var(--color-surface));
     box-shadow: var(--shadow-1, none);
@@ -106,7 +109,6 @@
     margin-block: var(--spacing-lg);
     padding: var(--spacing-lg);
     border: 1px dashed var(--color-on-surface-variant);
-    background: var(--color-surface-variant);
     color: var(--color-on-surface-variant);
     text-align: center;
     font: var(--type-body-sm);
@@ -154,7 +156,7 @@
   /* Paper: the letter on the page, framed, in the light */
   @media print {
     body { background: none; }
-    .issue { width: auto; margin: 0; padding: 0.4in 0.5in; box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .issue { width: auto; margin: 0; padding: 0.4in 0.5in; border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); background: none; box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
     .item, .shorts { margin-top: 18pt; }
     .placeholder { aspect-ratio: auto; min-height: 2in; }
     a[href^="http"]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }

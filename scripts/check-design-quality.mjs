@@ -13,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCopy, checkDesign, checkDistinct, readerText } from "./lib/design-quality.mjs";
+import { checkCopy, checkDesign, checkDistinct, checkTemplate, readerText } from "./lib/design-quality.mjs";
 import { catalogueCategories } from "./lib/catalogue-tree.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -59,7 +59,9 @@ export function run({ only = null } = {}) {
     const manifest = JSON.parse(read(join(it.dir, "manifest.json")) ?? "{}");
     const entry = join(it.bundle, manifest.entry ?? "index.html");
     const format = entry.endsWith(".md") ? "markdown" : "html";
-    for (const f of checkCopy(readerText(read(entry), format))) findings.push({ item: it.name, ...f });
+    const source = read(entry);
+    for (const f of checkCopy(readerText(source, format))) findings.push({ item: it.name, ...f });
+    for (const f of checkTemplate(source, format)) findings.push({ item: it.name, ...f });
   }
   for (const f of findings) if (!rules.has(f.rule)) throw new Error(`check-design-quality cites ${f.rule}, which design-rules.md does not define`);
   if (!only) return findings;

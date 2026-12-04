@@ -279,6 +279,8 @@ export function DocViewer({
   const reduceMotion = usePrefersReducedMotion();
 
   const isOwner = doc.meta?.ownerEmail === emailLower;
+  // Shared with them by name, team or folder: who opens Share as a member, never a link holder or an open editor (SPEC §2).
+  const isMember = Boolean(emailLower && doc.meta?.members?.includes(emailLower));
   const isDocEditor = isDocEditorOf(doc.meta, emailLower);
   // Open editing widens WHO, never to anyone: a signed-in account is still
   // required, on every document, whatever its owner chose.
@@ -1337,19 +1339,20 @@ export function DocViewer({
         // Not reachable while editing: the editor's toolbar replaces this menu.
         entries.push({ id: "upload-version", label: "Upload a new version…", onSelect: () => openUpload(null) });
       }
+      // One entry for who has access AND who can see it: they were two, and
+      // the second was found only by reading this menu. Everyone it is shared
+      // with opens it; what they may change there is the dialog's to say (SPEC §2).
+      if ((isOwner || isMember) && !trashed) {
+        entries.push({
+          id: "share",
+          label: "Share…",
+          disabled: unpublished,
+          reason: "Publish it first: until then only you can see it.",
+          onSelect: () => setDialog("share"),
+        });
+      }
       if (isOwner && !trashed) {
-        entries.push(
-          // One entry for who has access AND who can see it: they were two,
-          // and the second was found only by reading this menu.
-          {
-            id: "share",
-            label: "Share…",
-            disabled: unpublished,
-            reason: "Publish it first: until then only you can see it.",
-            onSelect: () => setDialog("share"),
-          },
-          { id: "marking", label: "Marking on exports…", onSelect: () => setDialog("marking") },
-        );
+        entries.push({ id: "marking", label: "Marking on exports…", onSelect: () => setDialog("marking") });
       }
       if (isOwner) {
         entries.push(
@@ -1537,7 +1540,8 @@ export function DocViewer({
           onToggleComments={throughFolder ? undefined : () => setCommentsOpen((v) => !v)}
           // A design system's page is made from its files, so Edit opens them, for its editors (SPEC §25).
           canEdit={canEdit && (kind !== "design" || isDocEditor)}
-          canShare={isOwner && !trashed && !unpublished}
+          // Share for everyone it is shared with, Fork in ⋮ for them; Fork in this slot for everyone else (SPEC §21).
+          canShare={(isOwner || isMember) && !trashed && !unpublished}
           onShare={() => setDialog("share")}
           // A copy is its owner's alone until published: nothing to fork yet (SPEC §26).
           onFork={unpublished ? undefined : fork}
@@ -1811,14 +1815,19 @@ export function DocViewer({
             address,
             title: doc.title,
             ownerEmail: doc.meta.ownerEmail,
+            ownerUid: doc.meta.ownerUid,
             viewers: doc.meta.viewers,
             editors: doc.meta.editors,
             suggesters: doc.meta.suggesters,
             approvers: doc.meta.approvers,
             members: doc.meta.members,
+            editorMembers: doc.meta.editorMembers,
+            approverMembers: doc.meta.approverMembers,
+            reshare: doc.meta.reshare,
           }}
           teams={teams}
           isOwner={isOwner}
+          me={emailLower ?? undefined}
           visibility={visibilityStateOf(doc.meta)}
           filed={readership(filedIn, emailLower)}
           github={itemAudience(doc.meta.sync ?? filedIn?.sync, folders)}

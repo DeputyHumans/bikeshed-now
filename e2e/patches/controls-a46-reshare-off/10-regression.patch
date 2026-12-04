@@ -1,0 +1,11 @@
+--- a/functions/src/lib/acl.ts
++++ b/functions/src/lib/acl.ts
+@@ -308,7 +308,7 @@
+  * chose (2026-12-03); only an explicit `false` keeps sharing to its owner.
+  */
+ export function reshareOn(doc: DocAclData | null | undefined): boolean {
+-  return doc?.reshare !== false;
++  return doc ? true : true;
+ }
+ 
+ /**

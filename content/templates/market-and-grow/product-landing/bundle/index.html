@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
   @page { size: letter; margin: 0.6in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -60,7 +64,6 @@
     font: var(--type-title-md);
     letter-spacing: var(--tracking-title-md);
     text-decoration: none;
-    box-shadow: var(--shadow-1, none);
   }
   .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 
@@ -134,7 +137,6 @@
     padding: var(--spacing-lg);
     border: 2px dashed var(--color-on-surface-variant);
     border-radius: var(--radius-lg);
-    background: var(--color-surface-variant);
     color: var(--color-on-surface-variant);
     text-align: center;
     font: var(--type-body-sm);
@@ -174,8 +176,7 @@
   .bill {
     padding: var(--spacing-lg);
     border-radius: var(--radius-lg);
-    background: var(--surface-raised, var(--color-surface-variant));
-    box-shadow: var(--shadow-2, none);
+    background: var(--color-surface-variant);
   }
   .rates { width: 100%; border-collapse: collapse; }
   .rates caption {
@@ -247,6 +248,8 @@
     .amount { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
     .bill, .next { padding: var(--spacing-md); }
     .button { width: 100%; justify-content: center; }
+    /* A part's rule is 40 px above its heading here, so what follows the heading sits closer (D-88) */
+    .does, .faq { margin-top: var(--spacing-md); }
   }
 
   /* Paper: the light page, the band as a rule, every link with its address */
@@ -259,10 +262,10 @@
     .hero .brand-logo { background-image: var(--logo, none); }
     .hero a, .next a { color: var(--color-on-surface); }
     .hero h1 { margin-top: 18pt; font: var(--type-display-sm); }
-    .button, .hero .button, .next .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); box-shadow: none; text-decoration: underline; }
+    .button, .hero .button, .next .button { display: inline; min-height: 0; padding: 0; background: none; color: var(--color-on-surface); text-decoration: underline; }
     a[href^="http"]::after { content: " (" attr(href) ")"; font: var(--type-body-sm); overflow-wrap: anywhere; }
     .part { padding-block: 18pt; }
-    .bill { box-shadow: none; border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .bill { border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); background: none; }
     .shot { position: static; aspect-ratio: auto; min-height: 2in; }
     .faq { columns: 2; }
     h2, h3, dt, .kicker { break-after: avoid; }

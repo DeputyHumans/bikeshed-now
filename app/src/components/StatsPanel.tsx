@@ -37,6 +37,7 @@ const ICON: Record<string, IconName> = {
   "doc.renamed": "edit",
   "file.renamed": "edit",
   "doc.moved": "folder",
+  "doc.placed": "folder",
   "doc.addressed": "link",
   "doc.visibility": "globe",
   "doc.expiry": "clock",

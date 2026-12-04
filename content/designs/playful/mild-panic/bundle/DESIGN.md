@@ -141,7 +141,7 @@ motion:
     timingFunction: cubic-bezier(0.2, 0, 0, 1)
   surface-enter:
     duration: 260ms
-    timingFunction: cubic-bezier(0.34, 1.56, 0.64, 1)
+    timingFunction: cubic-bezier(0.2, 0.8, 0.2, 1)
   surface-exit:
     duration: 160ms
     timingFunction: cubic-bezier(0.4, 0, 1, 1)
@@ -290,7 +290,7 @@ The **pattern** is the panic: three exclamation marks of three sizes leaning dif
 
 ## Motion & Micro-interaction
 
-A card, a slide or a section arrives with one small jolt (`--motion-enter`): from 6 px below and a degree off true to its place in 260 ms, on an ease that overshoots a touch and settles. Nothing loops, wobbles or flashes after that (`--motion-ambient` is `none`): a run sheet is read while things are already moving.
+A card, a slide or a section arrives with one small jolt (`--motion-enter`): from 6 px below and a degree off true to its place in 260 ms, on an ease that slows into place and stops. Nothing loops, wobbles or flashes after that (`--motion-ambient` is `none`): a run sheet is read while things are already moving.
 
 Interface feedback uses the motion tokens: a state change in 120 ms, a surface entering in 260 ms, one leaving in 160 ms. Print shows everything at rest, and a reader who asks for reduced motion sees no jolt at all.
 
@@ -351,7 +351,7 @@ Mild Panic writes like a good production manager with ten minutes to doors: chee
 - `--shadow-1` to `--shadow-3` come from one light in the marker ink by day; by night a faint edge and a step of lightness instead (D-41, D-17).
 - `--rule-weight` is 1.5 px, a marker line rather than a hairline, so a printed run sheet's rows survive a photocopier; `--rule-style` stays solid.
 - `--ornament` is `none`: a mark under every title would be one more bar under a heading, and the panic already has its corner.
-- `--motion-enter` is one 260 ms jolt with a small overshoot (motion 1), and `--motion-ambient` is `none`: nothing in a document may keep moving (D-42, D-43).
+- `--motion-enter` is one 260 ms jolt that stops without overshooting (motion 1, D-91), and `--motion-ambient` is `none`: nothing in a document may keep moving (D-42, D-43).
 - `--logo`, `--logo-dark` and `--logo-on-primary` give the truss and its lamp in marker ink with a yellow lens on the page, all ink on the yellow cover, and near-white with a yellow lens on the night cover and the dark page. Truss is the material every event is hung from, and a stage lamp swinging a few degrees on its cable is as much panic as a mark should hold. Three wide bays keep the truss a beam rather than a zigzag at 24 px, and the lamp in its yoke keeps it from reading as a pendant light or a bell (D-45).
 - Rejected: a hazard-tape design, black and yellow diagonal stripes framing every page. Unmistakable, but it reads as danger rather than a deadline, and stripes under a run sheet would fight every line of it.
 - Rejected: a dark, neon "show day" design, a black ground with glowing type in several colours. Exciting in the venue, but it fails a printed call sheet, and a tired crew member at dawn needs a white page.

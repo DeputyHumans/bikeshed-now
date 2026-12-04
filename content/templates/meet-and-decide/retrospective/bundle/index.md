@@ -21,7 +21,6 @@ For Selvara's payments team, and for the next retrospective, which opens by chec
 
 - The new checkout ran at 10 per cent of customers for two weeks with no rise in failed payments.
 - Pairing on the gift card timeout found its cause in a day.
-- Reviews were faster, as above.
 
 ## What did not
 

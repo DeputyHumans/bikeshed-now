@@ -437,8 +437,8 @@ test("every way to change a document records an event, or says why it need not",
     accept_suggestion: "recordThreadEvent", reject_suggestion: "recordThreadEvent", resolve_thread: "recordThreadEvent",
     reopen_thread: "recordThreadEvent", add_comment: "recordCommentEvent", reply_to_comment: "recordCommentEvent",
   };
-  const RECORDS = { set_document_access: "access.changed", set_document_visibility: "doc.visibility, doc.expiry", setAccess: "access.changed", organize: "doc.renamed, doc.moved, doc.trashed, doc.restored", delete_folder: "doc.trashed", trash_document: "doc.trashed", restore_from_trash: "doc.restored", forkDoc: "fork.created", trustDoc: "doc.trust",
-    setVisibility: "doc.visibility, doc.expiry", fork_document: "fork.created", move_document: "doc.moved", rename_document: "doc.renamed",
+  const RECORDS = { set_document_access: "access.changed", set_document_visibility: "doc.visibility, doc.expiry", setAccess: "access.changed", organize: "doc.renamed, doc.moved, doc.placed, doc.trashed, doc.restored", delete_folder: "doc.trashed", trash_document: "doc.trashed", restore_from_trash: "doc.restored", forkDoc: "fork.created", trustDoc: "doc.trust",
+    setVisibility: "doc.visibility, doc.expiry", fork_document: "fork.created", move_document: "doc.moved, doc.placed", rename_document: "doc.renamed",
     applyExpiries: "doc.expired" };
   return import("../../scripts/lib/endpoints.mjs").then(({ ENDPOINTS: rows, SCHEDULED }) => {
     for (const name of [...new Set(rows.map((r) => r.fn)), ...SCHEDULED, ...TOOL_NAMES]) {

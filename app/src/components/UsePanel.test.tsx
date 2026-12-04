@@ -14,6 +14,7 @@ vi.mock("../firestore", () => ({
   getPublicDoc: vi.fn(async () => null),
 }));
 
+import { WATCH_EVERY } from "../agent/handoff";
 import { getVersion } from "../firestore";
 import { UsePanel } from "./UsePanel";
 import { ToastProvider } from "./Toast";
@@ -279,6 +280,19 @@ describe("the Use panel", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use this template" })));
     expect(used()[0].body).toEqual({ op: "use", templateId: "cv", title: "CV", folderId: null, design: "brand" });
     expect(screen.getByTestId("where").textContent).toBe("/d/dana-kim-cv?edit=1");
+  });
+
+  it("hands its agent the making of a document, led by watching what it publishes, never changing the template, even to its owner", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    mount({ target: { id: "cv", title: "CV", mine: true } });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Send to your agent" }));
+    expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
+    const text = (writeText.mock.calls[0] as unknown as [string])[0];
+    expect(text.split("\n")[0]).toBe(WATCH_EVERY);
+    expect(text).toContain(`${window.location.origin}/d/cv.md, ask me what it needs, then publish with its template (template: "cv").`);
+    expect(text).not.toMatch(/Watch the Bikeshed template|update_document/);
   });
 
   it("has no Back where nothing came before it", async () => {

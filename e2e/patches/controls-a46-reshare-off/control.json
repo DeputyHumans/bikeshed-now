@@ -1,0 +1,13 @@
+{
+  "oracle": "A46.3 the owner turns off \"Editors and approvers can share it\": the editor's Share is read-only and their POST /access is refused",
+  "what": "the owner's switch off is ignored",
+  "target": {
+    "spec": "e2e/specs/functional/a46-people-and-folders.spec.mjs",
+    "case": "A46.3 the owner turns off \"Editors and approvers can share it\": the editor's Share is read-only and their POST /access is refused",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "the editor's grant"
+  }
+}

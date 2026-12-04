@@ -53,6 +53,8 @@ export function grantsOf(record: object | null | undefined): RoleGrants {
 /** The access fields of a document record that the checks below read. */
 export interface RoleRecord {
   ownerEmail?: string;
+  /** Whether its editors and approvers may share it: absent means they may (ADR 0055). */
+  reshare?: boolean;
   editors?: string[];
   approvers?: string[];
   editorMembers?: string[];
@@ -164,4 +166,80 @@ export function offersSuggest(r: {
     r.shownVersion === r.headVersion &&
     !r.expired
   );
+}
+
+// --- Who may change who has access (SPEC §2, ADR 0017, ADR 0055) ----------
+
+/**
+ * Who is changing the grants: its owner, or an editor or approver while its
+ * owner lets them. Mirrors `shareCap` in acl.ts, which decides; this decides
+ * only what the share dialog offers.
+ */
+export type ShareCap = "owner" | "approver" | "editor";
+
+/** The rank of a role on the ladder, lowest first. */
+export const roleRank = (role: Role): number => ROLES.indexOf(role);
+
+/** A grant as the server stores it: a team's or a folder's id keeps its case, an address is lowercased. */
+export function normalizePrincipal(principal: string): string {
+  const p = String(principal ?? "").trim();
+  return p.startsWith("team:") || p.startsWith("folder:") ? p : p.toLowerCase();
+}
+
+/** The role this principal holds directly, or null. */
+function grantedRole(grants: RoleGrants, principal: string): Role | null {
+  const p = normalizePrincipal(principal);
+  for (const role of ROLES) {
+    if ((grants[GRANT_LIST[role]] ?? []).map(normalizePrincipal).includes(p)) return role;
+  }
+  return null;
+}
+
+/** The share dialog's words for a role, lowercased mid-sentence, as the server says them. */
+const ROLE_WORDS: Record<Role, string> = {
+  viewer: "can read",
+  suggester: "can suggest",
+  editor: "can edit",
+  approver: "can approve",
+};
+
+/** What this person may share it up to, or null: the owner anything, an editor or approver up to their own role while its owner lets them. */
+export function shareCapOf(record: RoleRecord | null | undefined, emailLower: string): ShareCap | null {
+  if (!record || !emailLower) return null;
+  if (record.ownerEmail === emailLower) return "owner";
+  if (record.reshare === false) return null;
+  if (isApprover(record, emailLower)) return "approver";
+  if (isDocEditor(record, emailLower)) return "editor";
+  return null;
+}
+
+/**
+ * Why this change to the grants would be refused, or null when it would not:
+ * the server's `checkShareDelta` again, held to the same golden cases
+ * (`functions/test/fixtures/share-caps.json`), never to the server itself.
+ * The owner's own entry is passed over; nobody adds a folder here, because a
+ * folder is given access by filing the document in it.
+ */
+export function shareRefusal(
+  current: RoleGrants,
+  ownerEmail: string,
+  change: { add?: { principal: string; role: Role }[]; remove?: string[] },
+  cap: ShareCap,
+): string | null {
+  const owner = String(ownerEmail ?? "").trim().toLowerCase();
+  const within = (role: Role | null) => cap === "owner" || role === null || roleRank(role) <= roleRank(cap);
+  for (const { principal, role } of change.add ?? []) {
+    const p = normalizePrincipal(principal);
+    if (p === owner) continue;
+    const held = grantedRole(current, p);
+    if (p.startsWith("folder:") && held === null) return "a folder is given access by filing the document in it, not here";
+    if (!within(role)) return `you can give access only up to your own: ${ROLE_WORDS[cap as Role]}`;
+    if (!within(held)) return `you cannot change the access of someone who can do more than you: ${p}`;
+  }
+  for (const raw of change.remove ?? []) {
+    const p = normalizePrincipal(raw);
+    if (p === owner) continue;
+    if (!within(grantedRole(current, p))) return `you cannot remove someone who can do more than you: ${p}`;
+  }
+  return null;
 }

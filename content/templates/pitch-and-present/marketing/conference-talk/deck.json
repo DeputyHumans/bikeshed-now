@@ -6,29 +6,26 @@
       "type": "title",
       "id": "opening",
       "kicker": "Furniture retail conference · Denver · April 21, 2027",
-      "title": "Why do one in nine sofas come back?",
+      "title": "Why one in nine of our sofas came back",
       "subtitle": "What 2,840 returns told us, once we stopped reading the form",
       "presenter": "Aiyana Moreau, head of customer operations, Fennimore & Daughters",
       "notes": "Open with the question and nothing else. Ask the room to raise a hand if more than one in ten of their large items comes back. Most hands go up, and that is the room's reason to listen for the next twenty minutes."
     },
     {
-      "type": "figures",
+      "type": "figure",
       "id": "the-cost",
-      "title": "Every returned sofa costs us more than we made selling it",
-      "figures": [
-        { "value": "2,840", "label": "sofas came back in 2026", "note": "of 25,560 delivered" },
-        { "value": "$436", "label": "average cost of one return", "note": "collection, cleaning, resale discount" },
-        { "value": "$1.24M", "label": "the year's returns, all in", "note": "2,840 × $436 = $1,238,240" }
-      ],
-      "notes": "From our own delivery and returns records for 2026. 2,840 of 25,560 is 11.1%, one in nine. Our average margin on a sofa is $390, so a return costs more than the sale made. That is why two of us spent eleven weeks on this."
+      "value": "$436",
+      "label": "to take back a sofa we made $390 selling",
+      "note": "The average cost of one return in 2026, all in: collection, cleaning and the resale discount.",
+      "notes": "From our own delivery and returns records for 2026. 2,840 of the 25,560 sofas we delivered came back: 11.1%, one in nine. At $436 each, the year's returns cost $1,238,240. Our average margin on a sofa is $390, so a return costs more than the sale made. That is why two of us spent eleven weeks on this."
     },
     {
       "type": "chart",
       "id": "what-the-form-said",
-      "title": "Asked why, most customers said they had changed their mind",
+      "title": "Asked why, customers most often said they had changed their mind",
       "categories": ["Changed mind", "Colour", "Too big", "Comfort", "Damaged"],
       "series": [{ "label": "Reason ticked on the return form, 2026", "values": [1164, 653, 398, 341, 284] }],
-      "takeaway": "41% said they had changed their mind, which is not a reason anyone can fix.",
+      "takeaway": "That was 41% of returns, and it is not a reason anyone can fix.",
       "notes": "The five boxes on our return form, as customers ticked them, for all 2,840 returns: 1,164 is 41%, 653 is 23%, 398 is 14%, 341 is 12% and 284 is 10%. For three years we treated this chart as the answer, and spent our effort on colour swatches."
     },
     {
@@ -48,7 +45,6 @@
     {
       "type": "statement",
       "id": "the-turn",
-      "kicker": "The turn",
       "text": "37% of the sofas that came back never got through the front door.",
       "support": "The form had no box for it, so customers ticked ‘changed my mind’.",
       "notes": "1,051 of 2,840 returns, 37%. In the drivers' notes and photographs these sofas stopped at a door, a turning stair, a lift or the corner of a hall, and the customer sent them back from the doorstep. Pause here, and let the room do the arithmetic for their own business."
@@ -71,16 +67,16 @@
     {
       "type": "chart",
       "id": "where-they-stopped",
-      "title": "Most of them stuck on a turning stair, not a narrow door",
+      "title": "More of them stuck on a turning stair than at the front door",
       "categories": ["Stair turn", "Front door", "Lift", "Hall corner"],
       "series": [{ "label": "Returns that would not fit the way in, by where they stopped", "values": [448, 302, 167, 134] }],
-      "takeaway": "Customers measure the room. Nobody measures the turn of the stair.",
-      "notes": "Of the 1,051 that would not fit: 448 stopped at a turning stair, 302 at the front door, 167 at a lift and 134 at a corner in a hall. A sofa that clears a door straight on can still jam where a stair turns, because it has to be tipped on end, and its diagonal is what matters there."
+      "takeaway": "A sofa that clears the door can still jam where the stair turns.",
+      "notes": "Of the 1,051 that would not fit: 448 stopped at a turning stair, 302 at the front door, 167 at a lift and 134 at a corner in a hall. On a turn the sofa has to be tipped on end, so what matters there is its diagonal."
     },
     {
       "type": "columns",
       "id": "what-we-changed",
-      "title": "In January we started asking about the way in, not the room",
+      "title": "In January we started asking customers to measure the way in",
       "left": {
         "heading": "At checkout",
         "points": ["Two measurements: door and stair", "A drawing of where to measure", "A warning if it will not fit"]
@@ -106,7 +102,7 @@
       "type": "points",
       "id": "takeaways",
       "title": "Three things I would tell anyone who delivers furniture",
-      "points": ["A return form only finds the reasons it lists", "The people at the door know why. Read their notes", "Ask about the way in, not the room"],
+      "points": ["A return form only finds the reasons it lists", "The people at the door know why. Read their notes", "Measure the way in as well as the room"],
       "notes": "Say each one and stop. If there is time for one more story, tell the one about the stair."
     },
     {

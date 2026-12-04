@@ -1,0 +1,13 @@
+{
+  "oracle": "A46.4 someone it is shared with adds it to a folder of theirs from its card: previewed, filed with the role chosen, gone from their root, \"Added by you\" in their folder, read by that folder's person, nobody emailed, and still its owner's folder's",
+  "what": "the picker offers folders that can only be read",
+  "target": {
+    "spec": "e2e/specs/functional/a46-people-and-folders.spec.mjs",
+    "case": "A46.4 someone it is shared with adds it to a folder of theirs from its card: previewed, filed with the role chosen, gone from their root, \"Added by you\" in their folder, read by that folder's person, nobody emailed, and still its owner's folder's",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "a folder the filer can only read is not offered"
+  }
+}

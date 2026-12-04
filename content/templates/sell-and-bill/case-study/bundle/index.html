@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -83,15 +87,12 @@
     color: var(--color-on-surface-variant);
   }
 
-  /* At a glance: a raised panel */
+  /* At a glance: a panel set apart by its ground alone (D-35), with no pattern under the facts a reader came for */
   #at-a-glance {
     margin-top: var(--spacing-lg);
     padding: var(--spacing-md) var(--spacing-lg);
-    border-top: 3px solid var(--color-primary);
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    /* No pattern under the figures a reader came for. */
+    border-radius: var(--radius-md);
     background: var(--color-surface-variant);
-    box-shadow: var(--shadow-1, none);
   }
   #at-a-glance h2 { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); text-transform: none; color: var(--color-on-surface-variant); }
   .glance {
@@ -168,7 +169,6 @@
     isolation: isolate;
     background: var(--gradient-brand, var(--color-band));
     color: var(--color-on-band);
-    box-shadow: var(--shadow-2, none);
   }
   /* The design's pattern beside the words, faded out before it reaches them. */
   #work-with-us::before {
@@ -207,6 +207,9 @@
     .quote blockquote { font: var(--type-title-lg); font-weight: var(--font-weight-body-lg); padding-left: var(--spacing-md); }
     .quote figcaption { padding-left: calc(var(--spacing-md) + 4px); }
     #at-a-glance, #work-with-us { padding: var(--spacing-md); }
+    /* The chart scrolls sideways rather than shrink its labels under 12 px (D-23) */
+    .chart-box { overflow-x: auto; }
+    .chart-box .chart { min-width: 520px; }
   }
 
   /* Paper: the sheet runs over pages, each with the sheet's margins; headings stay with what follows */
@@ -232,7 +235,7 @@
   <header id="headline">
     <span class="brand-logo" role="img" aria-label="Fernhill Studio logo"></span>
     <p class="kicker">Case study · Fernhill Studio</p>
-    <h1>Larkspur Coffee Co. took 38% more online orders after its new brand and website</h1>
+    <h1>Larkspur Coffee Co. took [percentage] more online orders after its new brand and website</h1>
     <p class="lede">Four cafés that looked like four businesses now look like one, and customers order before they arrive.</p>
   </header>
 
@@ -269,23 +272,24 @@
     <p>February to April 2027, the first three months of ordering ahead, against the same three months of 2026.</p>
     <ul class="results">
       <li class="result">
-        <span class="figure">+38%</span>
-        <span class="what">online orders: 4,830, up from 3,500</span>
+        <span class="figure">[Change]</span>
+        <span class="what">online orders: [number after], up from [number before]</span>
         <span class="note">February to April, 2027 against 2026. Source: Larkspur's till reports.</span>
       </li>
       <li class="result">
-        <span class="figure">$16.10</span>
-        <span class="what">average online order, up from $14.20</span>
+        <span class="figure">[Amount]</span>
+        <span class="what">average online order, up from [amount before]</span>
         <span class="note">February to April, 2027 against 2026. Source: Larkspur's till reports.</span>
       </li>
       <li class="result">
-        <span class="figure">980</span>
-        <span class="what">bags of coffee sold online, up from 610</span>
+        <span class="figure">[Number]</span>
+        <span class="what">bags of coffee sold online, up from [number before]</span>
         <span class="note">February to April, 2027 against 2026. Source: Larkspur's till reports.</span>
       </li>
     </ul>
     <figure>
-      <svg class="chart" viewBox="0 0 520 250" role="img" aria-label="Online orders by month. February: 1,060 in 2026 and 1,450 in 2027. March: 1,190 in 2026 and 1,620 in 2027. April: 1,250 in 2026 and 1,760 in 2027.">
+      <div class="chart-box">
+      <svg class="chart" viewBox="0 0 520 250" role="img" aria-label="[Online orders by month, February to April, in 2026 and in 2027: each value as the customer approved it]">
         <rect class="bar-before" x="330" y="10" width="14" height="14"></rect>
         <text x="350" y="22">2026</text>
         <rect class="bar" x="410" y="10" width="14" height="14"></rect>
@@ -297,16 +301,17 @@
         <rect class="bar" x="282" y="65" width="54" height="135"></rect>
         <rect class="bar-before" x="370" y="95.8" width="54" height="104.2"></rect>
         <rect class="bar" x="432" y="53.3" width="54" height="146.7"></rect>
-        <text class="value" x="97" y="104" text-anchor="middle">1,060</text>
-        <text class="value" x="159" y="71" text-anchor="middle">1,450</text>
-        <text class="value" x="247" y="93" text-anchor="middle">1,190</text>
-        <text class="value" x="309" y="57" text-anchor="middle">1,620</text>
-        <text class="value" x="397" y="88" text-anchor="middle">1,250</text>
-        <text class="value" x="459" y="45" text-anchor="middle">1,760</text>
+        <text class="value" x="97" y="104" text-anchor="middle">[value]</text>
+        <text class="value" x="159" y="71" text-anchor="middle">[value]</text>
+        <text class="value" x="247" y="93" text-anchor="middle">[value]</text>
+        <text class="value" x="309" y="57" text-anchor="middle">[value]</text>
+        <text class="value" x="397" y="88" text-anchor="middle">[value]</text>
+        <text class="value" x="459" y="45" text-anchor="middle">[value]</text>
         <text x="128" y="224" text-anchor="middle">February</text>
         <text x="278" y="224" text-anchor="middle">March</text>
         <text x="428" y="224" text-anchor="middle">April</text>
       </svg>
+      </div>
       <figcaption class="note">Online orders by month, all four cafés. Source: Larkspur's till reports.</figcaption>
     </figure>
   </section>
@@ -316,11 +321,11 @@
     <span class="ornament" aria-hidden="true"></span>
     <figure class="quote">
       <blockquote>
-        <p>We used to look like four different cafés. Now people recognise us from across the street, and more of them order before they get to the counter.</p>
+        <p>[Their words about the change, exactly as they said them, with their permission]</p>
       </blockquote>
       <figcaption>
         <span class="who">Priya Shah, operations director, Larkspur Coffee Co.</span>
-        <span class="note">Figures and quotation approved for publication by Priya Shah on May 20, 2027.</span>
+        <span class="note">[Who approved the figures and the quotation for publication, and on what date]</span>
       </figcaption>
     </figure>
   </section>

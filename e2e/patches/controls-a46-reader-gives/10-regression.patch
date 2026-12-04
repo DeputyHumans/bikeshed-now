@@ -1,0 +1,11 @@
+--- a/functions/src/lib/placements.ts
++++ b/functions/src/lib/placements.ts
+@@ -258,7 +258,7 @@
+     }
+     // A listing's grant goes with it, whoever gave or changed it since.
+     let grants = mine ? withoutPrincipal(grantsOf(current), folderRef(mine.folderId)) : grantsOf(current);
+-    const cap = shareCap(current as DocAclData, uid, emailLower);
++    const cap = shareCap(current as DocAclData, uid, emailLower) ?? "viewer";
+     gave = target.id === null ? null : asked === undefined ? (cap === "owner" ? null : cap) : asked;
+     if (gave !== null && target.id !== null) {
+       if (cap === null) {

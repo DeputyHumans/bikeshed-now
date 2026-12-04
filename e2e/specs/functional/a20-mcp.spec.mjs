@@ -200,7 +200,6 @@ const CANNOT_EDIT = "you cannot edit that document";
 const CANNOT_EDIT_BUT_SUGGEST = "you cannot edit that document, but you can suggest an edit to it with suggest_edit; its owner or an approver accepts or rejects it";
 const CANNOT_COMMIT = "you cannot publish that document's draft";
 const CANNOT_RENAME = "you cannot rename that document";
-const CANNOT_MOVE = "only its owner can move that document: moving it changes who can read it";
 const CANNOT_SUGGEST = "you cannot suggest edits to that document";
 const NOT_APPROVER = "only the owner or an approver can accept or reject a suggestion";
 const NO_DRAFT = "There is no draft to publish.";
@@ -949,17 +948,18 @@ scenario("A20.2.move_document files a document into a folder saying who can now 
   const f = await folder(o, fname);
 
   const into = await ok(o, "move_document", { id: d.id, folder: f });
-  assert.deepEqual(into, { id: d.id, folder: f, filedIn: { id: f, path: fname }, access: audienceOf(o.email, v.email), address: d.id, url: url(d.id) }, "move_document into the folder");
+  assert.deepEqual(into, { id: d.id, kind: "home", role: null, gains: [], loses: [], dryRun: false, placed: false, folder: f, filedIn: { id: f, path: fname }, access: audienceOf(o.email, v.email), address: d.id, url: url(d.id) }, "move_document into the folder");
   const row = (await ok(o, "list_documents", {})).documents.find((r) => r.id === d.id);
   assert.deepEqual(row?.filedIn, { id: f, path: fname }, "list_documents says where it is filed");
 
   ctx.step("no folder: back to the workspace root");
   const back = await ok(o, "move_document", { id: d.id });
-  assert.deepEqual(back, { id: d.id, folder: null, filedIn: null, access: audienceOf(o.email, v.email), address: d.id, url: url(d.id) }, "move_document with no folder");
+  assert.deepEqual(back, { id: d.id, kind: "home", role: null, gains: [], loses: [], dryRun: false, placed: false, folder: null, filedIn: null, access: audienceOf(o.email, v.email), address: d.id, url: url(d.id) }, "move_document with no folder");
   assert.equal((await readDoc(target, `docs/${d.id}`))?.folderId ?? null, null, "the record is at the root");
 
-  ctx.step("refused: a viewer, and a folder of somebody else's");
-  await refused(v, "move_document", { id: d.id, folder: f }, CANNOT_MOVE, "viewer");
+  ctx.step("refused: a viewer filing it in its owner's folder, and a folder of somebody else's");
+  // A viewer files it only in a folder of their own they can edit (ADR 0055).
+  await refused(v, "move_document", { id: d.id, folder: f }, FOLDER_ABSENT, "a viewer, into its owner's folder, as absent");
   const theirs = await folder(other, `A20 theirs ${tag()}`);
   await refused(o, "move_document", { id: d.id, folder: theirs }, FOLDER_ABSENT, "somebody else's folder, as absent");
   assert.equal((await readDoc(target, `docs/${d.id}`))?.folderId ?? null, null, "still at the root");

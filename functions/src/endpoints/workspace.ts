@@ -8,7 +8,7 @@ import { checkSessionRequest, openSession, readStaged, type StagedFile, type Sta
 import { blobKey } from "../lib/storage";
 import { PublishRefusal } from "../lib/publish";
 import type { ListedFile } from "../lib/hash";
-import { getAccess, setAccess as changeAccess, ManagementError, moveDocument, organizeFolder, refuseSyncedName } from "../lib/management";
+import { getAccess, setAccess as changeAccess, organizeFolder, refuseSyncedName } from "../lib/management";
 import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import {
   canEdit,
@@ -62,7 +62,8 @@ import {
   strParam,
 } from "../lib/http";
 import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
-import { managementFailure, MOVE_IS_SHARING } from "./sharing";
+import { managementFailure } from "./sharing";
+import { fileDocument } from "../lib/placements";
 import { changeAddress, docRef as docRefOf, isAddressRefusal, refusalResponse, resolveDoc, retireAddress, type ClaimBucket, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
@@ -824,6 +825,9 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     id?: unknown;
     op?: unknown;
     targetFolderId?: unknown;
+    role?: unknown;
+    removeFrom?: unknown;
+    dryRun?: unknown;
     name?: unknown;
     address?: unknown;
     retire?: unknown;
@@ -874,6 +878,26 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
+  // Filing comes before the edit checks below: a reader files a document
+  // shared with them in a folder of their own, and its owner's move is its
+  // owner's whatever else they may do (SPEC §13, ADR 0055).
+  if (kind === "doc" && op === "move") {
+    const found = await resolveDoc(db(), id);
+    if (!found) {
+      res.status(404).end();
+      return;
+    }
+    try {
+      const outcome = await fileDocument(
+        { db: db(), caller, actor: actorFrom(caller, req) },
+        { id: found.id, ref: found.ref, data: found.snap.data() ?? {} },
+        { folder: body?.targetFolderId, role: body?.role, removeFrom: body?.removeFrom, dryRun: body?.dryRun === true },
+      );
+      res.status(200).json({ ok: true, ...outcome });
+    } catch (error) { managementFailure(error, res); }
+    return;
+  }
+
   if (kind === "doc") {
     const found = await resolveDoc(db(), id);
     if (!found) {
@@ -911,18 +935,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
       res.status(200).json({ ok: true });
       return;
     }
-
-    // Moving is SHARING, not editing, so it is the owner's alone, and an
-    // editor who got this far is refused in the browser's words (moveDocument,
-    // SPEC §13, §19). Every refusal past the edit check above says why.
-    try {
-      await moveDocument({ db: db(), caller, actor: actorFrom(caller, req) }, ref.id, body?.targetFolderId, { loaded: { ref, data }, notOwner: MOVE_IS_SHARING });
-    } catch (error) {
-      if (!(error instanceof ManagementError)) throw error;
-      res.status(error.status).json({ ...error.detail, error: error.message });
-      return;
-    }
-    res.status(200).json({ ok: true });
+    badRequest(res, "invalid kind/id/op");
     return;
   }
 

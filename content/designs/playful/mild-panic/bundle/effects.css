@@ -38,7 +38,7 @@
   /* No ornament: the panic lives in the cover's corner and on the figure, never as one more mark under a title */
   --ornament: none;
 
-  --motion-enter: bs-jolt 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --motion-enter: bs-jolt 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --motion-ambient: none;
 }
 

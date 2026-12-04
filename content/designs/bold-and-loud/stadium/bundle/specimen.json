@@ -1,10 +1,10 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Northside Sunday League",
-  "tagline": "Sunday football for twelve teams in three divisions, on the Northside playing fields.",
+  "tagline": "Amateur eleven-a-side football on the Northside playing fields.",
   "headline": "Spring season kicks off Sunday, March 7",
-  "paragraph": "Twelve teams, three divisions and ten rounds, every Sunday from March 7 to May 9. Kick-offs are at 10:00 and 12:30 on pitches 1 to 4. Team fees are due before round 1, and every player needs a registration card to take the pitch.",
-  "quote": "The referee's call stands. Questions go to the clubhouse, not the touchline.",
+  "paragraph": "Twelve teams in three divisions play ten rounds, the last on May 9. Kick-offs are at 10:00 and 12:30 on pitches 1 to 4. Team fees are due before round 1, and every player needs a registration card to take the pitch.",
+  "quote": "The referee's call stands. Take any questions to the clubhouse after the final whistle.",
   "figure": "$1,180.00",
   "figureLabel": "Team fee, spring season, due March 1",
   "cta": "Pay the team fee",

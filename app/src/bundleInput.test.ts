@@ -99,6 +99,16 @@ describe("planning the next version", () => {
     const plan = planVersion(folder("site", ["index.html", "style.css"]), BASE);
     expect(plan).toMatchObject({ action: "bundle", drops: ["img/chart.png"] });
   });
+
+  it("a folder drops neither the document's AGENTS.md nor its design when it brings neither, as the server keeps both", () => {
+    const dressed: BaseFiles = { ...BASE, files: [...BASE.files, "AGENTS.md", "_design/design.css", "_design/fonts/A.woff2"] };
+    expect(planVersion(folder("site", ["index.html", "style.css"]), dressed)).toMatchObject({ action: "bundle", drops: ["img/chart.png"] });
+  });
+
+  it("a folder that brings a design of its own drops the design files it leaves out", () => {
+    const dressed: BaseFiles = { ...BASE, files: [...BASE.files, "AGENTS.md", "_design/design.css", "_design/fonts/A.woff2"] };
+    expect(planVersion(folder("site", ["index.html", "style.css", "img/chart.png", "_design/design.css"]), dressed)).toMatchObject({ action: "bundle", drops: ["_design/fonts/A.woff2"] });
+  });
 });
 
 describe("reading a pick", () => {

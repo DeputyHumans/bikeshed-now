@@ -10,6 +10,10 @@
 <style>
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in 0 0.7in; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0.6in 0 0.7in; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   /* Every page numbers itself at its foot */
   @page {
     @bottom-center {
@@ -117,7 +121,6 @@
     letter-spacing: var(--tracking-headline-md);
     text-transform: var(--display-case, none);
   }
-  .part { display: block; margin-bottom: var(--spacing-xs); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); }
   section > p { max-width: 38em; }
   section > p + p, section > p + table, section > table + p, section > p + ol, section > ol + p { margin-top: var(--spacing-md); }
 
@@ -127,7 +130,6 @@
     padding: var(--spacing-md) var(--spacing-lg);
     border-radius: var(--radius-md);
     background: var(--color-surface-variant);
-    box-shadow: var(--shadow-1, none);
   }
   #in-short h2 { margin-bottom: var(--spacing-sm); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
   .short { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
@@ -262,7 +264,6 @@
     .standfirst { font: var(--type-body-md); }
     .goals blockquote { font: var(--type-title-md); font-family: var(--font-body); font-weight: var(--font-weight-body-lg); font-style: italic; }
     h2 { font: var(--type-title-lg); break-after: avoid; }
-    .part { break-after: avoid; }
     section { padding-top: 0.8em; }
     .break { margin-top: 0.8em; height: 0.9rem; }
     .facts { padding: 0.8em 0; }
@@ -312,7 +313,6 @@
     </section>
 
     <section id="their-goals">
-      <span class="part">Part 1</span>
       <h2>Their goals for 2027, in their words</h2>
       <ol class="goals">
         <li>
@@ -341,7 +341,6 @@
     <span class="break" aria-hidden="true"></span>
 
     <section id="people">
-      <span class="part">Part 2</span>
       <h2>Who decides, and who advises</h2>
       <p>Each person by their part in a decision about us, and what they have told us matters to them. Nothing here is our opinion of anyone.</p>
       <table class="stack people">
@@ -392,7 +391,6 @@
     <span class="break" aria-hidden="true"></span>
 
     <section id="today">
-      <span class="part">Part 3</span>
       <h2>Where we are today</h2>
       <p>Wren Valley moved its payroll to Tallyrun in March 2024 and added mileage claims in March 2026. The contract renews for two years on March 31, 2027, at the prices below unless both sides agree others.</p>
       <table class="stack contract">
@@ -418,7 +416,6 @@
     <span class="break" aria-hidden="true"></span>
 
     <section id="opportunities">
-      <span class="part">Part 4</span>
       <h2>Opportunities, sized honestly</h2>
       <p>Each size is the list price for a year, before any discount, for the people Wren Valley had in October 2026. They are ceilings, not a forecast, so they are not added up. Only the first has a date the customer gave us.</p>
       <table class="stack opps">
@@ -451,7 +448,6 @@
     <span class="break" aria-hidden="true"></span>
 
     <section id="risks">
-      <span class="part">Part 5</span>
       <h2>Risks</h2>
       <ol class="risks">
         <li><span class="what">A new finance director reviews every supplier before renewal.</span> She has not met us, and our contract is one of Wren Valley's larger ones. <span class="response">What we do: meet her on January 14 with a year of figures, before any price is discussed.</span></li>
@@ -464,7 +460,6 @@
     <span class="break" aria-hidden="true"></span>
 
     <section id="next-90-days">
-      <span class="part">Part 6</span>
       <h2>The next 90 days</h2>
       <p>December 1, 2026 to February 28, 2027. Reviewed again in the first week of March.</p>
       <table class="stack">

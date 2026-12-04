@@ -1,12 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 3 240 30" width="240" height="30">
   <!-- SPDX-License-Identifier: Apache-2.0
-       Broadside's ornament: a manicule on a long arm, as a fingerpost or a handbill points the way, cut in one ink, the cobalt,
-       with a keyline of newsprint round every piece, so it reads on the red band and on the newsprint page alike. -->
+       Broadside's ornament: a printer's fist on a long arm, as a fingerpost or a handbill points the way: the index finger out,
+       the thumb laid along it, the other three fingers curled under and a turned-back cuff at the wrist. It is cut in one ink, the cobalt,
+       with a keyline of newsprint round every piece and a newsprint line between the fingers, so it reads on the red band and on the newsprint page alike. -->
   <g fill="#172ec0" stroke="#f5f0e6" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
-    <path d="M5 11L148 12.5L148 22.5L5 24Z"/>
-    <path d="M153 8L163 8L163 27L153 27Z"/>
-    <path d="M168 11.5C172 8.5 178 6.5 184 6.6C188 6.7 190.5 7.8 192 9.2L229 9.2C232.6 9.2 235 10.8 235 13C235 15.2 232.6 16.8 229 16.8L193 17.2L192.6 27.4C189 28.8 182 29.3 175.5 28.9C172.5 28.7 170 28 168 27.2Z"/>
-    <path d="M195.5 18.6L206 18.6C207.5 18.6 208.6 19.6 208.6 20.8C208.6 22 207.5 23 206 23L195.5 23Z"/>
-    <path d="M195.5 24.4L203.4 24.4C204.8 24.4 205.8 25.3 205.8 26.4C205.8 27.5 204.8 28.4 203.4 28.4L195.5 28.4Z"/>
+    <path d="M5 12.5H150V22.5H5Z"/>
+    <path d="M160 10.5C163 8 169 6 176 6H204C207.6 6 209.6 7.3 209.6 9C209.6 9.9 209.1 10.4 208.3 10.6H231C234.4 10.6 236.5 12 236.5 13.8C236.5 15.6 234.4 17 231 17H215.2A2.15 2.15 0 0 1 215.2 21.3H211.4A2.1 2.1 0 0 1 211.4 25.5H206.8A2 2 0 0 1 206.8 29.5H180C172 29.5 166 28 160 25.5Z"/>
   </g>
+  <g fill="none" stroke="#f5f0e6" stroke-width="1.4" stroke-linecap="round">
+    <path d="M176.5 11.6C186 10.8 199 10.6 208.3 10.6"/>
+    <path d="M196 17H215.5"/>
+    <path d="M195.6 21.3H212"/>
+    <path d="M196 25.5H207.5"/>
+    <path d="M196.2 17.3C195 21 195 25.4 196.4 29.2"/>
+  </g>
+  <g fill="#172ec0" stroke="#f5f0e6" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+    <path d="M151 7H164V28H151Z"/>
+  </g>
+  <path d="M156 8.5V26.5" fill="none" stroke="#f5f0e6" stroke-width="1.4" stroke-linecap="round"/>
 </svg>

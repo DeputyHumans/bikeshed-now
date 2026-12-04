@@ -15,12 +15,15 @@ const { organize, createFolder, createDoc } = require("../lib/index.js");
 
 // What each request path made at 0f868a44, the last commit before any sync code.
 // These are measurements, not derivations: a change here is a change in what
-// an unconnected deployment pays, and has to be argued for.
+// an unconnected deployment pays, and has to be argued for. A folder's move
+// was measured again at 4a63d8f2 (0.50.1), with no sync code either: its
+// recompute asks, for each folder, which documents filed there by other
+// people give its people access, four queries a folder (ADR 0055).
 const EXPECTED = {
   "publish a new document into a folder": { reads: 11, writes: 3, transactions: 1, batches: 1 },
   "save a draft, then commit it": { reads: 10, writes: 5, transactions: 2, batches: 0 },
   "move a document into a folder": { reads: 8, writes: 5, transactions: 2, batches: 0 },
-  "move a folder holding a folder and two documents": { reads: 25, writes: 7, transactions: 6, batches: 0 },
+  "move a folder holding a folder and two documents": { reads: 33, writes: 7, transactions: 6, batches: 0 },
   "rename a document": { reads: 4, writes: 5, transactions: 2, batches: 0 },
   "trash a document, then restore it": { reads: 15, writes: 10, transactions: 4, batches: 0 },
   "create a folder": { reads: 1, writes: 1, transactions: 0, batches: 0 },

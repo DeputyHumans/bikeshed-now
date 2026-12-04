@@ -9,7 +9,7 @@ import { ROLES } from "../lib/access";
 const id = { type: "string", description: "The document or folder id." };
 const delta = {
   add: { type: "array", items: { type: "object", required: ["principal", "role"], properties: {
-    principal: { type: "string", description: "An email address or team:<id>." }, role: { type: "string", enum: [...ROLES] },
+    principal: { type: "string", description: "An email address, team:<id>, or the folder:<id> of a folder it is filed in (to change or remove, never add)." }, role: { type: "string", enum: [...ROLES] },
   } } },
   remove: { type: "array", items: { type: "string" }, description: "Direct principals to remove; inherited grants remain until changed at their source." },
 };
@@ -18,14 +18,14 @@ const value = (args: Record<string, unknown>, key: string) => typeof args[key] =
 export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   {
     name: "get_document_access",
-    description: "Owner-only: inspect this document's complete direct and inherited grants and effective membership. Document results include visibility, open editing, expiry and sharing URL, and `inheritedReach`: every folder above whose link or public level lets people beyond its members read it. No source bytes.",
+    description: "Who owns this document and who has access, for anyone it is shared with by name, team or folder: its direct and inherited grants, effective membership, visibility, open editing, expiry and sharing URL, `inheritedReach` (every folder above whose link or public level lets people beyond its members read it), `placements` (folders other people filed it in, by whom, and what their people get there), `reshare` (whether its editors and approvers may share it), and `may`: what you may change. No source bytes.",
     inputSchema: { type: "object", required: ["id"], properties: { id } },
     run: (ctx, args) => getAccess(ctx, "document", value(args, "id")),
   },
   {
     name: "set_document_access",
-    description: "Owner-only: grant, revoke or change direct roles on this document. Newly effective readers receive invitations when email is enabled; repeated grants do not resend. Inherited grants must be changed at their source. Returns resulting access.",
-    inputSchema: { type: "object", required: ["id"], properties: { id, ...delta } },
+    description: "Grant, revoke or change direct roles on this document. Its owner changes any grant; its editors and approvers, while `reshare` is on, any grant but the owner's, up to their own role (see `may` in get_document_access). Ask your person before you give anyone access. Newly effective readers receive invitations when email is enabled; repeated grants do not resend. Inherited grants must be changed at their source; a folder's people are given access by filing it there with move_document. `reshare`, its owner's alone, false keeps sharing to the owner. Returns resulting access.",
+    inputSchema: { type: "object", required: ["id"], properties: { id, ...delta, reshare: { type: "boolean", description: "Its owner's: whether its editors and approvers may share it. On unless turned off." } } },
     run: (ctx, args) => setAccess(ctx, "document", value(args, "id"), args),
   },
   {

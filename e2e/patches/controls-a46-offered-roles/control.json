@@ -1,0 +1,13 @@
+{
+  "oracle": "A46.2 an editor shares in the dialog up to their own role, invited from their address; giving approve and removing the approver are refused in the cap's words",
+  "what": "the add field offers Can approve to an editor",
+  "target": {
+    "spec": "e2e/specs/functional/a46-people-and-folders.spec.mjs",
+    "case": "A46.2 an editor shares in the dialog up to their own role, invited from their address; giving approve and removing the approver are refused in the cap's words",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "an editor is offered roles up to their own"
+  }
+}

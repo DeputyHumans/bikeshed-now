@@ -33,6 +33,8 @@ export interface DocAclData {
   folderId?: unknown;
   /** Set while it is in the Trash (SPEC §4): `{ at, by, batch, with? }`. */
   trashed?: unknown;
+  /** `false` when its owner keeps sharing to themselves; absent means its editors and approvers may share it (SPEC §2). */
+  reshare?: unknown;
 }
 
 function includesEmail(list: unknown, emailLower: string): boolean {
@@ -298,6 +300,53 @@ export function canRead(
   proof: LinkProof = NO_PROOF,
 ): boolean {
   return readBasis(doc, caller, proof) !== null;
+}
+
+/**
+ * May its editors and approvers share it (SPEC §2, ADR 0017)? Absent means
+ * yes, so every document made before the setting existed is on, as its owner
+ * chose (2026-12-03); only an explicit `false` keeps sharing to its owner.
+ */
+export function reshareOn(doc: DocAclData | null | undefined): boolean {
+  return doc?.reshare !== false;
+}
+
+/**
+ * The role this caller holds as a member, or null when they are not one.
+ *
+ * Membership only: never open editing, a link or a folder's reach, which let
+ * somebody read or edit without being anybody the document was given to.
+ */
+export type MemberRole = "owner" | "approver" | "editor" | "suggester" | "viewer";
+
+export function memberRole(
+  doc: DocAclData | undefined | null,
+  uid: string,
+  emailLower: string,
+): MemberRole | null {
+  if (!doc) return null;
+  if (canManageSharing(doc, emailLower) || (doc.ownerUid != null && uid === doc.ownerUid)) return "owner";
+  if (isTrashed(doc)) return null;
+  if (isDocApprover(doc, uid, emailLower)) return "approver";
+  if (isDocEditor(doc, uid, emailLower)) return "editor";
+  if (includesEmail(doc.suggesters, emailLower) || includesEmail(doc.suggesterMembers, emailLower)) return "suggester";
+  return includesEmail(doc.members, emailLower) ? "viewer" : null;
+}
+
+/**
+ * Who may change who has access, and up to which role (SPEC §2): the owner
+ * every grant; an editor or approver, while the owner lets them, every grant
+ * but the owner's up to their own role. Null for everyone else.
+ */
+export function shareCap(
+  doc: DocAclData | undefined | null,
+  uid: string,
+  emailLower: string,
+): "owner" | "editor" | "approver" | null {
+  const role = memberRole(doc, uid, emailLower);
+  if (role === "owner") return "owner";
+  if ((role === "editor" || role === "approver") && reshareOn(doc)) return role;
+  return null;
 }
 
 /** Owner-only: the gate for sharing, trust, visibility and marking changes. */

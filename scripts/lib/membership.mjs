@@ -24,6 +24,9 @@ export function normalizeEmail(email) {
 
 export const TEAM_PREFIX = "team:";
 
+/** A grant to the people of a folder this document is filed in by someone else. Must equal FOLDER_PREFIX in access.ts. */
+export const FOLDER_PREFIX = "folder:";
+
 /** Every grantable role, lowest first. Must equal ROLES in access.ts. */
 export const ROLES = ["viewer", "suggester", "editor", "approver"];
 
@@ -81,10 +84,44 @@ export function teamIdOf(principal) {
   return isTeamRef(principal) ? String(principal).slice(TEAM_PREFIX.length) : null;
 }
 
+export function isFolderRef(principal) {
+  return String(principal ?? "").startsWith(FOLDER_PREFIX);
+}
+
+export function folderIdOf(principal) {
+  return isFolderRef(principal) ? String(principal).slice(FOLDER_PREFIX.length) : null;
+}
+
+const SETS = ["members", "suggesterMembers", "editorMembers", "approverMembers"];
+
+/**
+ * What a `folder:` grant at each role adds to each rung: the lower of a
+ * person's role in the folder and the role granted. Must agree with
+ * folderRungs in functions/src/lib/folders.ts.
+ */
+function folderRungs(grants, folders) {
+  const out = { members: [], suggesterMembers: [], editorMembers: [], approverMembers: [] };
+  ROLES.forEach((granted, rank) => {
+    for (const principal of grants[GRANT_LIST[granted]] ?? []) {
+      const id = folderIdOf(principal);
+      const folder = id ? (folders.get?.(id) ?? folders[id]) : undefined;
+      if (!folder) continue;
+      const atOrAbove = (from) => SETS.slice(from).flatMap((k) => folder[k] ?? []);
+      if (rank >= 3) out.approverMembers.push(...atOrAbove(3));
+      if (rank >= 2) out.editorMembers.push(...atOrAbove(2));
+      if (rank >= 1) out.suggesterMembers.push(...atOrAbove(1));
+      out.members.push(...atOrAbove(0));
+    }
+  });
+  return out;
+}
+
 /** Expand a grant list into the emails it names, using a teamId -> emails map. */
 function expand(principals, teams) {
   const out = [];
   for (const principal of principals ?? []) {
+    // A folder's people come in rung by rung, never as an address.
+    if (isFolderRef(principal)) continue;
     if (isTeamRef(principal)) {
       const id = teamIdOf(principal);
       // A grant naming a deleted team expands to nothing, so it denies rather
@@ -107,7 +144,7 @@ function expand(principals, teams) {
  * a role would otherwise write that role's people out of every derived set —
  * a silent revocation, which is the defect ADR 0006 records.
  */
-export function computeMembership(ownerEmail, grants, parent = null, teams = new Map(), trashed = false) {
+export function computeMembership(ownerEmail, grants, parent = null, teams = new Map(), trashed = false, folders = new Map()) {
   for (const role of ROLES) {
     if (!Array.isArray(grants?.[GRANT_LIST[role]])) {
       throw new Error(`computeMembership: grants.${GRANT_LIST[role]} is missing`);
@@ -119,13 +156,14 @@ export function computeMembership(ownerEmail, grants, parent = null, teams = new
     const alone = owner ? [owner] : [];
     return { members: alone, suggesterMembers: [...alone], editorMembers: [...alone], approverMembers: [...alone] };
   }
-  const rung = (above, own, inherited) =>
-    new Set([...above, ...expand(own, teams), ...(inherited ?? [])]);
+  const rung = (above, own, inherited, filed) =>
+    new Set([...above, ...expand(own, teams), ...(inherited ?? []), ...filed]);
+  const placed = folderRungs(grants, folders);
 
-  const approverSet = rung(owner ? [owner] : [], grants.approvers, parent?.approverMembers);
-  const editorSet = rung(approverSet, grants.editors, parent?.editorMembers);
-  const suggesterSet = rung(editorSet, grants.suggesters, parent?.suggesterMembers);
-  const memberSet = rung(suggesterSet, grants.viewers, parent?.members);
+  const approverSet = rung(owner ? [owner] : [], grants.approvers, parent?.approverMembers, placed.approverMembers);
+  const editorSet = rung(approverSet, grants.editors, parent?.editorMembers, placed.editorMembers);
+  const suggesterSet = rung(editorSet, grants.suggesters, parent?.suggesterMembers, placed.suggesterMembers);
+  const memberSet = rung(suggesterSet, grants.viewers, parent?.members, placed.members);
   return {
     members: [...memberSet].sort(),
     suggesterMembers: [...suggesterSet].sort(),
@@ -157,6 +195,27 @@ export async function loadTeamIndex(db, ...lists) {
     if (!snap.exists) continue;
     const members = snap.data()?.members;
     index.set(id, Array.isArray(members) ? members.map(normalizeEmail) : []);
+  }
+  return index;
+}
+
+/**
+ * The effective sets of every folder these grant lists name as `folder:{id}`.
+ * A missing folder, and one in the Trash, gives nothing (SPEC §4, §13).
+ */
+export async function loadFolderIndex(db, ...lists) {
+  const ids = new Set();
+  for (const list of lists) {
+    for (const p of list ?? []) {
+      const id = folderIdOf(p);
+      if (id) ids.add(id);
+    }
+  }
+  const index = new Map();
+  for (const id of ids) {
+    const snap = await db.collection("folders").doc(id).get();
+    if (!snap.exists || isTrashed(snap.data())) continue;
+    index.set(id, membershipOf(snap.data()));
   }
   return index;
 }

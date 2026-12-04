@@ -201,7 +201,8 @@ ${fitCss}
 @container not style(--shadow-2: none) { .card { border-color: transparent; } }
 .card p { margin: 0; }
 .hero .lead::first-letter { -webkit-initial-letter: var(--initial-letter); initial-letter: var(--initial-letter); }
-@container not style(--initial-letter: normal) { .hero .lead::first-letter { margin-inline-end: 0.08em; font-family: var(--font-display-lg); } .hero.paper .lead::first-letter { color: var(--color-primary); } }
+/* A drop cap spans two lines, so the clamped lede keeps two lines' room and never cuts the capital off (D-64). */
+@container not style(--initial-letter: normal) { .hero .lead { min-height: 2.7em; } .hero .lead::first-letter { margin-inline-end: 0.08em; font-family: var(--font-display-lg); } .hero.paper .lead::first-letter { color: var(--color-primary); } }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 20px; border-radius: var(--radius-md); font: var(--type-label-lg); text-align: center; }
 .btn.solid { background-color: var(--color-primary); color: var(--color-on-primary); }
 .btn.ghost { color: var(--color-primary); box-shadow: inset 0 0 0 2px currentColor; }
@@ -268,6 +269,8 @@ ${fitCss}
 .prose table th { background: var(--color-surface-variant); }
 .prose pre { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-surface-variant); overflow-x: auto; }
 ${SCENES_CSS}
+/* Running words never end on one short word alone (D-23); a headline's own rule below balances it instead. */
+p, li, dd, blockquote, figcaption { text-wrap: pretty; }
 /* A headline evens its lines without adding one, so none ends on a word alone, whatever the face. */
 .hero h1, .site-hero .big, .site-quote p, .social .big, .story .big, .link-art .big, .ad-square .big, .mail-band .big, .slide .big, .typeset .display, .typeset .headline, .prose h2 { text-wrap: balance; }
 /* States. A layer of the control's own ink lies over its ground, a little when pointed at and more when pressed, which also presses it in by a pixel; a design whose ink would read under AA through it has the layer turned the other way, in its states' style. */
@@ -701,7 +704,7 @@ function poster(c: CompiledDesign, name: string, purpose: string | null): string
     const id = `poster-colour-${i + 1}`;
     return `<span class="sw" tabindex="0" role="img" aria-label="${escapeAttr(`Colour ${i + 1} of ${SWATCH_ROLES.length}`)}" aria-describedby="${id}" style="background-color:var(--color-${r})">${tip(id, plain)}</span>`;
   }).join("")}</div>`;
-  const words = `<div class="words">${opening}<h1>${escapeText(name)}</h1>${lead ? leadLine(posterLead(lead)) : ""}<div class="actions"><button type="button" class="btn solid">${escapeText(s.cta)}</button><button type="button" class="btn ghost">More details</button><button type="button" class="chip">New</button></div>${palette}</div>`;
+  const words = `<div class="words">${opening}<h1>${escapeText(name)}</h1>${lead ? leadLine(posterLead(lead)) : ""}<div class="actions"><button type="button" class="btn solid">${escapeText(s.cta)}</button><button type="button" class="btn ghost">See the prices</button><button type="button" class="chip">New</button></div>${palette}</div>`;
   const showcase = [
     `<div class="showcase" role="img" aria-label="${escapeAttr(`A slide and a social post in ${name}`)}">`,
     `<div class="frame shot-slide"><div class="slide"><div><p class="num">01</p><p class="big">${escapeText(s.business)}</p></div><div class="card"><p class="label">${escapeText(s.figureLabel)}</p><p class="figure">${escapeText(s.figure)}</p></div></div></div>`,

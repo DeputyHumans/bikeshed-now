@@ -68,11 +68,13 @@ Attribute a clash to a speaker only when the earlier notes plainly give the posi
 
 ## 4. How to rate a finding
 
+On the page each severity has a drawn mark beside its word, so it never rests on colour alone: a filled disc for Major, a half-filled disc for Moderate and a ring for Minor.
+
 | Severity | Means |
 |---|---|
-| 🔴 **Major** | It could lead to a materially wrong decision, or it moves responsibility for something that matters: a figure made to mean what it cannot, a claim the decision rests on with nothing behind it, the very question being decided dodged. |
-| 🟡 **Moderate** | It should change how much weight the person gives a point: a cause asserted without support, a hedge that hides where the speaker stands, terms used for authority rather than meaning, evidence chosen to suit. |
-| 🟢 **Minor** | It matters only when it adds up: puffery, a mild exaggeration, stock phrases. |
+| **Major** | It could lead to a materially wrong decision, or it moves responsibility for something that matters: a figure made to mean what it cannot, a claim the decision rests on with nothing behind it, the very question being decided dodged. |
+| **Moderate** | It should change how much weight the person gives a point: a cause asserted without support, a hedge that hides where the speaker stands, terms used for authority rather than meaning, evidence chosen to suit. |
+| **Minor** | It matters only when it adds up: puffery, a mild exaggeration, stock phrases. |
 
 - **Compelled:** a finding from an answer the speaker was pushed into (section 2) drops one step, Major to Moderate or Moderate to Minor, and carries the label.
 - **Doubtful words:** a finding that rests on a word that may have been misheard is Minor at most, and says so.

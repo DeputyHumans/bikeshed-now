@@ -227,3 +227,30 @@ test("both implementations parse a team reference identically", async () => {
     assert.equal(esm.teamIdOf(raw), teamIdOf(raw), raw);
   }
 });
+
+// Pinned to answers written by hand, never to each other: two twins that both
+// lost the cap, or both let `folder:x` through as an address, would agree.
+test("both give a folder's people what a `folder:` grant gives them (folder-grant-vectors.json)", async () => {
+  const esm = await import("../../scripts/lib/membership.mjs");
+  const vectors = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures", "folder-grant-vectors.json"), "utf8"));
+  const folders = new Map(Object.entries(vectors.folders));
+  for (const c of vectors.cases) {
+    const teams = new Map(Object.entries(c.teams ?? {}));
+    const parent = c.parent ?? null;
+    for (const [twin, impl] of [["functions", cjs], ["scripts", esm]]) {
+      const got = impl.computeMembership(vectors.owner, c.grants, parent, teams, c.trashed === true, folders);
+      assert.deepEqual(got, c.want, `${twin}: ${c.name}`);
+      for (const set of Object.values(got)) assert.ok(!set.some((p) => p.startsWith("folder:")), `${twin}: no folder reference is an address: ${c.name}`);
+    }
+  }
+});
+
+test("both implementations parse a folder reference identically, keeping its case", async () => {
+  const esm = await import("../../scripts/lib/membership.mjs");
+  const { isFolderRef, folderIdOf } = require("../lib/lib/access.js");
+  for (const raw of ["folder:AbC_1", "folder:", "a@example.com", "folders:abc", "team:x"]) {
+    assert.equal(esm.isFolderRef(raw), isFolderRef(raw), raw);
+    assert.equal(esm.folderIdOf(raw), folderIdOf(raw), raw);
+  }
+  assert.equal(folderIdOf("folder:AbC_1"), "AbC_1");
+});

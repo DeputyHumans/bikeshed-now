@@ -76,7 +76,7 @@ export function TemplateCard({
         <AgentButton
           className="btn btn-sm"
           ariaLabel={(name) => `Send ${item.title} to ${name ?? "your agent"}`}
-          handoff={{ text: () => agentHandoff({ origin: window.location.origin, item: { id: item.id, title: item.title, kind: item.kind }, role: "reader" }) }}
+          handoff={{ text: () => agentHandoff({ origin: window.location.origin, item: { id: item.id, title: item.title, kind: item.kind }, role: "reader", use: true }) }}
         />
       </div>
     </div>

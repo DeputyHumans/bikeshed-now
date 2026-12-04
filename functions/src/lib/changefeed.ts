@@ -61,7 +61,7 @@ export async function describeEvents(
   const emailOf = memo(async (uid: string) => String((await read(`users/${uid}`)).data()?.email ?? "") || null);
   const folderIds = events.flatMap((e) => {
     const d = e.data().data as { from?: unknown; to?: unknown } | undefined;
-    return e.data().type === "doc.moved" ? [d?.from, d?.to].filter((x): x is string => typeof x === "string") : [];
+    return e.data().type === "doc.moved" || e.data().type === "doc.placed" ? [d?.from, d?.to].filter((x): x is string => typeof x === "string") : [];
   });
   // Every record the events name, read at once, beside the folders: the loop
   // below then finds each in the memo rather than waiting on them one after
@@ -133,10 +133,13 @@ export async function describeEvents(
       }
       case "version.withdrawn":
         break;
-      case "doc.moved": {
-        const d = (v.data ?? {}) as { from?: string | null; to?: string | null };
+      case "doc.moved":
+      case "doc.placed": {
+        const d = (v.data ?? {}) as { from?: string | null; to?: string | null; role?: string | null };
         item.from = d.from ? paths.get(d.from) ?? { id: d.from, path: "…" } : null;
         item.to = d.to ? paths.get(d.to) ?? { id: d.to, path: "…" } : null;
+        // What a listing gives that folder's people; null when it lists it only.
+        if (v.type === "doc.placed") item.role = typeof d.role === "string" ? d.role : null;
         item.by = actor?.uid ? await emailOf(actor.uid) : null;
         break;
       }

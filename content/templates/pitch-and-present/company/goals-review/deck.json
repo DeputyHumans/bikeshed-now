@@ -67,7 +67,7 @@
     {
       "type": "chart",
       "id": "turnaround",
-      "title": "Turnaround fell from 5.8 days to 3.4: close, not there.",
+      "title": "Turnaround fell from 5.8 days to 3.4, against a target of 3.",
       "kind": "bar",
       "categories": [
         "June",
@@ -218,7 +218,7 @@
     {
       "type": "close",
       "id": "close",
-      "ask": "Next review January 12, 2029. Bring the evidence, not the adjectives.",
+      "ask": "Next review January 12, 2029: bring the evidence for each score.",
       "contact": "Questions to Rafael Mendes, rafael@copperleaf.example.com",
       "notes": "Send the scored sheet to the whole team the same day, with this deck."
     }

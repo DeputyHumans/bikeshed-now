@@ -39,6 +39,10 @@ export const MAX_MEDIA_FILE_BYTES = 200 * 1024 * 1024;
 /** A document in all, its media included. */
 export const MAX_VERSION_BYTES = 500 * 1024 * 1024;
 
+/** Where a document's design is laid in, and its instructions for agents: what a folder keeps of the version it replaces. */
+const DESIGN_DIR = "_design";
+const AGENTS_FILE = "AGENTS.md";
+
 const STAGEABLE = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "mp4", "m4v", "webm", "mov", "ogv", "mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac"]);
 
 /** A picture, film or recording, which may go up on its own (`lib/staging.ts isStageable`). */
@@ -271,7 +275,11 @@ function asBundle(pick: Pick, base: BaseFiles | null): Plan {
     problems.push(`This document is ${kind}, so its next version has to be ${kind} too.`);
   }
   const kept = new Set(paths);
-  const drops = base ? base.files.filter((p) => !kept.has(p) && !(base.format === "markdown" && p === base.entry)) : [];
+  // The server keeps the document's design and its AGENTS.md when the folder
+  // brings none of either (`reviseDocument`, SPEC §24), so neither is dropped.
+  const bringsDesign = paths.some((p) => p.startsWith(`${DESIGN_DIR}/`));
+  const keeps = (p: string) => p === AGENTS_FILE || (p.startsWith(`${DESIGN_DIR}/`) && !bringsDesign);
+  const drops = base ? base.files.filter((p) => !kept.has(p) && !keeps(p) && !(base.format === "markdown" && p === base.entry)) : [];
   return { action: "bundle", name: pick.folder ?? "files", files, entry, bytes, problems, drops };
 }
 

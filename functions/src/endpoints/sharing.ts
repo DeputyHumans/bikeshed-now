@@ -30,14 +30,22 @@ export function asArray(v: unknown): string[] {
   return Array.isArray(v) ? (v as string[]) : [];
 }
 
-/** Errors shared by HTTP and MCP, with no resource existence disclosure. */
+/**
+ * Errors shared by HTTP and MCP, with no resource existence disclosure. A 404
+ * or 403 says nothing unless it `speaks`: a member told why they may not
+ * change who has access (SPEC §2), or a folder they asked to file into that
+ * is not theirs to see or use, which names nothing they did not send.
+ */
 export function managementFailure(error: unknown, res: import("express").Response): void {
-  if (error instanceof ManagementError && (error.status === 404 || error.status === 403)) { res.status(error.status).end(); return; }
+  if (error instanceof ManagementError && (error.status === 404 || error.status === 403) && !error.speaks) { res.status(error.status).end(); return; }
   if (error instanceof ManagementError) { res.status(error.status).json({ ...error.detail, error: error.message }); return; }
   throw error;
 }
 
-/** GET inherited grants; POST a direct grant delta (SPEC §2, §13). */
+/**
+ * GET who has access, for any member; POST a grant delta, or the owner's
+ * `reshare` switch (SPEC §2, §13).
+ */
 export const setAccess = onRequest(MAILING, async (req, res) => {
   noStore(res);
   if (rejectMethod(req, res, ["GET", "POST"])) return;
@@ -48,7 +56,12 @@ export const setAccess = onRequest(MAILING, async (req, res) => {
   const ctx = { db: db(), caller, actor: actorFrom(caller, req) };
   try {
     const result = req.method === "GET" ? await getAccess(ctx, "document", id) : await changeAccess(ctx, "document", id, body);
-    res.status(200).json(req.method === "GET" ? { inherited: result.inherited, inheritedReach: result.inheritedReach } : { ...result.direct, members: result.effective.members });
+    // A document's answer carries who may do what there; a folder's does not.
+    const doc = result as typeof result & { reshare?: boolean; placements?: unknown; may?: unknown };
+    const shared = doc.may ? { reshare: doc.reshare, placements: doc.placements, may: doc.may } : {};
+    res.status(200).json(req.method === "GET"
+      ? { owner: result.owner, direct: result.direct, inherited: result.inherited, inheritedReach: result.inheritedReach, ...shared }
+      : { ...result.direct, members: result.effective.members, ...shared });
   } catch (error) { managementFailure(error, res); }
 });
 
@@ -169,10 +182,6 @@ export const trustDoc = onRequest(PLAIN, async (req, res) => {
   await syncPublicProjection(db(), docId);
   res.status(200).json({ trusted });
 });
-
-/** Why only an owner may move a document or folder: it changes who can read it. */
-export const MOVE_IS_SHARING =
-  "Only its owner can move this: moving it into or out of a folder changes who can read it.";
 
 /** What a token is told when it tries to lift the sandbox: restoring it is still allowed. */
 const TRUST_FROM_BROWSER_ONLY =

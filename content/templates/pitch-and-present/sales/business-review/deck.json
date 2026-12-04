@@ -27,8 +27,7 @@
     {
       "type": "points",
       "id": "goals",
-      "kicker": "Agreed on January 12",
-      "title": "In January we agreed four goals for this quarter.",
+      "title": "On January 12 we agreed four goals for this quarter.",
       "points": [
         "Deliveries on time 98% of the time or better",
         "Linen not returned under 1.5% of pieces",
@@ -112,7 +111,6 @@
     {
       "type": "points",
       "id": "decisions",
-      "kicker": "Decisions",
       "title": "Three things we need you to decide.",
       "points": [
         "RFID for the other three hotels: $14,250, by April 21",

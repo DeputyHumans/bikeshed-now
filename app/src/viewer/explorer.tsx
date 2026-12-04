@@ -255,6 +255,7 @@ export function ExplorerShell({
             focusWanted={focusWanted}
             onFocused={focused}
             platform={platform}
+            myUid={uid}
             edge={
               column ? (
                 <ExplorerResize

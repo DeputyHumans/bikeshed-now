@@ -3,7 +3,7 @@
   "what": "POST /commit changes the document head before refusing a viewer with 403",
   "target": {
     "spec": "e2e/specs/functional/a02-matrix-http.spec.mjs",
-    "case": "A2.V a viewer: reads and forks 200, /unlock 404, every edit and owner-only operation 403"
+    "case": "A2.V a viewer: reads, forks and their own filing 200, /unlock 404, every edit and owner-only operation 403"
   },
   "expect": {
     "message": "V\u00d7c11 POST /commit: refused 403, yet stored: docs/<id> fields [^;]*currentVersion"

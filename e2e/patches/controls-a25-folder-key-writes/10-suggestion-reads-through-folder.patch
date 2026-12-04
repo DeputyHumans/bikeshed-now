@@ -1,6 +1,6 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -12,7 +12,6 @@ import { getAccess, setAccess as changeAccess, ManagementError, moveDocument, or
+@@ -12,7 +12,6 @@
  import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
  import {
    canEdit,
@@ -8,7 +8,7 @@
    canSuggest,
    frozenWrite,
    isDocApprover,
-@@ -21,6 +20,7 @@ import {
+@@ -21,6 +20,7 @@
    UNPUBLISHED_WRITE,
    type DocAclData,
  } from "../lib/acl";
@@ -16,7 +16,7 @@
  import { actorFrom, resolveCaller } from "../lib/actor";
  import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish";
  import { compileUpload, designResult } from "../lib/design/bundle";
-@@ -134,7 +134,8 @@ export const manageSuggestion = onRequest(PLAIN, async (req, res) => {
+@@ -135,7 +135,8 @@
      draft?: { baseVersion?: unknown } | null;
    };
    const proof = await linkProofFor(ref, data, caller, typeof body.k === "string" ? body.k : null);

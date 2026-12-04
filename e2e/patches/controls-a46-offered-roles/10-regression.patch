@@ -1,0 +1,11 @@
+--- a/app/src/components/share/AddPeople.tsx
++++ b/app/src/components/share/AddPeople.tsx
+@@ -39,7 +39,7 @@
+   const toast = useToast();
+   const [input, setInput] = useState("");
+   const [role, setRole] = useState<Role>("viewer");
+-  const offered = ROLES.filter((r) => roleRank(r) <= roleRank(upTo));
++  const offered = ROLES.filter((r) => roleRank(r) <= roleRank(upTo) || r === "approver");
+ 
+   /**
+    * Teams are entered BY NAME and stored as `team:{id}`.

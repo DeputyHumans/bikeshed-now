@@ -1,0 +1,10 @@
+--- a/functions/src/lib/access.ts
++++ b/functions/src/lib/access.ts
+@@ -202,7 +202,6 @@
+   for (const raw of delta.remove) {
+     const p = normalizePrincipal(raw);
+     if (p === owner) continue;
+-    if (!within(grantedRole(current, p))) return `you cannot remove someone who can do more than you: ${p}`;
+   }
+   return null;
+ }

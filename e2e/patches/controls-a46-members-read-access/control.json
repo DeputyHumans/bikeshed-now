@@ -1,0 +1,13 @@
+{
+  "oracle": "A46.1 a reader opens Share and sees the owner first and everyone else, read-only, under a line naming who can change it; POST /access refuses them in those words",
+  "what": "GET /access stays its owner's",
+  "target": {
+    "spec": "e2e/specs/functional/a46-people-and-folders.spec.mjs",
+    "case": "A46.1 a reader opens Share and sees the owner first and everyone else, read-only, under a line naming who can change it; POST /access refuses them in those words",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "^GET /access as the reader"
+  }
+}

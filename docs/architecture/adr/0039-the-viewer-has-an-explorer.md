@@ -1,6 +1,6 @@
 # 0039 — The viewer has an explorer, above the keyed viewer and remembered on the account
 
-**Status** Accepted, amended by [0041](0041-view-choices-are-kept-on-the-account.md) (every view choice is now on the account, copied into the browser) · **Spec** §4, §7, §13 · **Builds on** [0027](0027-a-reader-lists-their-own-reading.md) (Recent)
+**Status** Accepted, amended by [0041](0041-view-choices-are-kept-on-the-account.md) (every view choice is now on the account, copied into the browser), and by [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) (a space's root lists what no folder the reader can open holds, as the Documents page does, and a row's menu holds Share and Move) · **Spec** §4, §7, §13 · **Builds on** [0027](0027-a-reader-lists-their-own-reading.md) (Recent)
 
 ## Context
 

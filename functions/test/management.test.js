@@ -47,18 +47,79 @@ function world(extra = {}) {
 
 test("management owner gates deny editors, viewers and strangers without changes", async () => {
   const w = world();
+  // What stays its owner's: a folder's access, a document's level, deleting.
   const cases = [
-    ["get_document_access", { id: "doc" }], ["set_document_access", { id: "doc", remove: [viewer] }],
     ["get_folder_access", { id: "child" }], ["set_folder_access", { id: "child", remove: [viewer] }],
     ["set_document_visibility", { id: "doc", visibility: "public" }], ["delete_folder", { id: "child" }],
+    ["set_document_access", { id: "doc", reshare: false }],
   ];
   const results = [];
   for (const email of [editor, viewer, "stranger@example.com"]) for (const [tool, args] of cases) {
     try { await w.run(tool, args, email); results.push("allowed"); } catch (e) { results.push(e.status); }
   }
-  assert.deepEqual({ results, mail: invitations.length, folder: w.store.has("folders/child"), visibility: w.store.get("docs/doc").visibility }, {
-    results: [...Array(12).fill(403), ...Array(6).fill(404)], mail: 0, folder: true, visibility: "private",
+  assert.deepEqual({ results, mail: invitations.length, folder: w.store.has("folders/child"), visibility: w.store.get("docs/doc").visibility, reshare: w.store.get("docs/doc").reshare }, {
+    results: [...Array(10).fill(403), ...Array(5).fill(404)], mail: 0, folder: true, visibility: "private", reshare: undefined,
   });
+});
+
+test("a document's members read who has access, and only its sharers change it, up to their own role", async () => {
+  const w = world();
+  const read = async (email) => (await w.run("get_document_access", { id: "doc" }, email));
+  const attempt = async (args, email) => {
+    try { await w.run("set_document_access", { id: "doc", ...args }, email); return "allowed"; } catch (e) { return `${e.status}${e.speaks ? " said" : ""}`; }
+  };
+  // A viewer reads the owner and the people, and is told they change nothing.
+  const asViewer = await read(viewer);
+  assert.equal(asViewer.owner, owner);
+  assert.deepEqual(asViewer.direct.editors, [editor]);
+  assert.deepEqual(asViewer.may, { role: "viewer", share: false, upTo: null, general: false });
+  assert.equal(await attempt({ add: [{ principal: "ann@example.com", role: "viewer" }] }, viewer), "403 said");
+  // An editor shares up to editing, and never touches what is above it.
+  assert.deepEqual((await read(editor)).may, { role: "editor", share: true, upTo: "editor", general: false });
+  assert.equal(await attempt({ add: [{ principal: "ann@example.com", role: "approver" }] }, editor), "403 said");
+  assert.equal(await attempt({ add: [{ principal: "ann@example.com", role: "editor" }] }, editor), "allowed");
+  assert.deepEqual(invitations.at(-1)[0], editor, "the invitation comes from the person who shared it");
+  await w.run("set_document_access", { id: "doc", add: [{ principal: "apr@example.com", role: "approver" }] });
+  assert.equal(await attempt({ remove: ["apr@example.com"] }, editor), "403 said");
+  assert.equal(await attempt({ add: [{ principal: "apr@example.com", role: "viewer" }] }, editor), "403 said");
+  // Anyone's access but the owner's, including another editor's.
+  assert.equal(await attempt({ remove: ["ann@example.com", viewer] }, editor), "allowed");
+  assert.deepEqual(w.store.get("docs/doc").viewers, []);
+  // A folder is given access by filing the document in it, never here.
+  assert.equal(await attempt({ add: [{ principal: "folder:child", role: "viewer" }] }, editor), "403 said");
+  assert.equal(await attempt({ add: [{ principal: "folder:child", role: "viewer" }] }), "403 said");
+  // Its owner keeps sharing to themselves: the editor is told so, and can still read.
+  assert.equal(await attempt({ reshare: false }), "allowed");
+  assert.equal(w.store.get("docs/doc").reshare, false);
+  assert.equal(await attempt({ add: [{ principal: "bo@example.com", role: "viewer" }] }, editor), "403 said");
+  assert.deepEqual((await read(editor)).may, { role: "editor", share: false, upTo: null, general: false });
+  const acl = [...w.store.entries()].filter(([k]) => k.startsWith("docs/doc/acl/")).map(([, v]) => v);
+  assert.ok(acl.some((e) => e.reshare && e.reshare.from === true && e.reshare.to === false), "the switch is on the record");
+  // A stranger learns nothing.
+  assert.equal(await attempt({ add: [{ principal: "bo@example.com", role: "viewer" }] }, "stranger@example.com"), "404");
+});
+
+test("a sharer who removes themselves is answered from what was written, not refused after it", async () => {
+  // Filed nowhere, so nothing else keeps them in.
+  const w = world({ "docs/solo": owned({ title: "Solo", currentVersion: "v1", visibility: "private" }) });
+  const out = await w.run("set_document_access", { id: "solo", remove: [editor] }, editor);
+  assert.deepEqual(out.direct.editors, []);
+  assert.deepEqual(out.may, { role: null, share: false, upTo: null, general: false });
+  assert.equal(w.store.get("docs/solo").members.includes(editor), false);
+});
+
+test("past its date who has access is its owner's alone to read and to change: anyone else is answered as for an absent id", async () => {
+  const w = world({ "docs/doc": owned({ title: "Plan", currentVersion: "v1", visibility: "private", expiresAt: Timestamp.fromMillis(1) }) });
+  const attempt = async (tool, args, email) => {
+    try { await w.run(tool, { id: "doc", ...args }, email); return "allowed"; } catch (e) { return `${e.status} ${e.message}`; }
+  };
+  const before = JSON.stringify(w.store.get("docs/doc"));
+  for (const email of [editor, viewer]) {
+    assert.equal(await attempt("get_document_access", {}, email), `404 no document with id "doc"`);
+    assert.equal(await attempt("set_document_access", { remove: [viewer] }, email), `404 no document with id "doc"`);
+  }
+  assert.equal(JSON.stringify(w.store.get("docs/doc")), before);
+  assert.equal(await attempt("set_document_access", { remove: [viewer] }), "allowed", "its owner's settings, which an expiry does not freeze");
 });
 
 test("direct roles replace, inherited access remains, owners survive and invitations are idempotent", async () => {
@@ -174,22 +235,23 @@ test("folder editors rename; only the owner moves, and cycles and read-only dest
   assert.deepEqual({ name: renamed.name, codes, parent: moved.parent, descendants: w.store.get("folders/grandchild").ancestors, mail: invitations.length }, { name: "Reviews", codes: [403, 403, 403, 400], parent: null, descendants: ["child"], mail: 0 });
 });
 
-test("only a document's owner moves it: an editor cannot file it into their own folder", async () => {
+test("an editor's move files it in their own folder: its home stays, and that folder's level never reaches it", async () => {
   const w = world({
-    "folders/editors-own": { ownerUid: "u-editor", ownerEmail: editor, ...emptyGrants(), ...computeMembership(editor, emptyGrants(), null, new Map()), name: "Mine", parentId: null, visibility: "public" },
+    "folders/editors-own": { ownerUid: "u-editor", ownerEmail: editor, ...emptyGrants(), viewers: ["pal@example.com"], ...computeMembership(editor, { ...emptyGrants(), viewers: ["pal@example.com"] }, null, new Map()), name: "Mine", parentId: null, visibility: "public" },
   });
-  await assert.rejects(w.run("move_document", { id: "doc", folder: "editors-own" }, editor), /only its owner can move/);
-  await assert.rejects(w.run("move_document", { id: "doc" }, editor), /only its owner can move/);
-  assert.equal(w.store.get("docs/doc").folderId, "child", "the document stays where its owner filed it");
-  const moved = await w.run("move_document", { id: "doc" }, owner);
-  assert.equal(w.store.get("docs/doc").folderId ?? null, null, `the owner may: ${JSON.stringify(moved)}`);
-
-  // And through HTTP, which the browser uses.
   const sessions = { editor: { uid: "u-editor", email: editor, email_verified: true } };
   const r = await withFakeAdmin({ db: w.db, sessions }, () => invoke(http.organize, { headers: { cookie: "__session=editor" }, body: { kind: "doc", id: "doc", op: "move", targetFolderId: "editors-own" } }));
-  assert.equal(r.status, 403);
-  assert.match(r.body.error, /Only its owner can move this/);
-  assert.equal(w.store.get("docs/doc").folderId ?? null, null);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual({ kind: r.body.kind, folder: r.body.folder, role: r.body.role, gains: r.body.gains }, { kind: "placed", folder: "editors-own", role: "editor", gains: [{ email: "pal@example.com", from: null, to: "viewer" }] });
+  const doc = w.store.get("docs/doc");
+  assert.equal(doc.folderId, "child", "the document stays where its owner filed it");
+  assert.deepEqual(doc.placedIn, ["editors-own"]);
+  assert.deepEqual(doc.editors, ["folder:editors-own", editor].sort());
+  assert.equal(doc.visibility, "private");
+  assert.equal(w.store.has("public/doc"), false, "a public folder it is listed in does not make it public");
+  // And its owner's move is still its home's.
+  const moved = await w.run("move_document", { id: "doc" }, owner);
+  assert.equal(w.store.get("docs/doc").folderId ?? null, null, `the owner may: ${JSON.stringify(moved)}`);
 });
 
 test("moveDocument is what /organize and move_document do, owner-only, for any caller that has not read the document itself", async () => {
@@ -208,6 +270,30 @@ test("moveDocument is what /organize and move_document do, owner-only, for any c
   assert.deepEqual(await moveDocument(as(owner), "doc", undefined), { folderId: null }, "no folder is its space's root");
   const expired = world({ "docs/doc": { ...w.store.get("docs/doc"), expiresAt: Timestamp.fromMillis(Date.now() - 1000) } });
   await assert.rejects(moveDocument({ ...as(owner), db: expired.db }, "doc", "child"), { status: 409, detail: { expired: true }, message: /expired/ });
+});
+
+test("a home move, a sync pass's too, keeps other people's listings, takes out only the one its new home holds, and adds none", async () => {
+  // GitHub moves a document's home and nothing else (SPEC §27); its owner moving
+  // it into a folder that lists it drops that listing, whoever moves it (ADR 0055).
+  const at = Timestamp.fromMillis(1);
+  const placements = [{ folderId: "editors-own", byUid: "u-editor", at }, { folderId: "grandchild", byUid: "u-pal", at }];
+  const base = world();
+  const w = world({ "docs/doc": { ...base.store.get("docs/doc"), placements, placedIn: ["editors-own", "grandchild"], editors: [editor, "folder:editors-own"].sort(), viewers: [viewer, "folder:grandchild"].sort() } });
+  const as = { db: w.db, caller: { uid: "u-owner", emailLower: owner, channel: "github" }, actor: { uid: "u-owner", email: owner, channel: "github", tokenId: "github:parent", via: "GitHub (1a2b3c4)" } };
+  const listings = () => (w.store.get("docs/doc").placements ?? []).map((p) => `${p.folderId}:${p.byUid}`);
+  const events = (type) => [...w.store.entries()].filter(([p, e]) => p.startsWith("docs/doc/events/") && e.type === type).map(([, e]) => e.data);
+
+  assert.deepEqual(await moveDocument(as, "doc", "parent"), { folderId: "parent" });
+  assert.deepEqual(listings(), ["editors-own:u-editor", "grandchild:u-pal"], "a move elsewhere leaves every listing as it was");
+  assert.deepEqual(await moveDocument(as, "doc", "grandchild"), { folderId: "grandchild" });
+  const doc = w.store.get("docs/doc");
+  assert.equal(doc.folderId, "grandchild");
+  assert.deepEqual(listings(), ["editors-own:u-editor"], "only the listing its home now holds is taken out");
+  assert.deepEqual(doc.placedIn, ["editors-own"]);
+  assert.deepEqual(doc.viewers, [viewer], "with that listing's grant");
+  assert.deepEqual(doc.editors, [editor, "folder:editors-own"].sort(), "and every other grant kept");
+  assert.deepEqual(events("doc.moved").map((d) => `${d.from}>${d.to}`).sort(), ["child>parent", "parent>grandchild"], "each home move is logged");
+  assert.deepEqual(events("doc.placed"), [], "a home move is never a filing");
 });
 
 test("HTTP preserves full-form settings and access response contracts through shared handlers", async () => {
@@ -241,4 +327,70 @@ test("HTTP management refusals use identical empty 404s for unreadable and absen
     }
   }
   assert.deepEqual(results, Array.from({ length: 12 }, () => ({ status: 404, body: undefined })));
+});
+
+// A document filed in Bob's folder by Bob, granting that folder's people
+// reading (ADR 0055), and another only listed there, granting nothing.
+function filedWorld() {
+  const bob = "bob@example.com";
+  const bobsGrants = { ...emptyGrants(), viewers: ["carl@example.com"] };
+  const bobs = { ownerUid: `u-${bob}`, ownerEmail: bob, name: "Bob's", parentId: null, ...bobsGrants, ...computeMembership(bob, bobsGrants, null, new Map()) };
+  const placedGrants = { ...emptyGrants(), viewers: ["folder:Bobs"] };
+  const placed = {
+    ownerUid: "u-owner", ownerEmail: owner, title: "Placed", currentVersion: "v1", visibility: "private", folderId: null,
+    placements: [{ folderId: "Bobs", byUid: `u-${bob}` }], placedIn: ["Bobs"],
+    ...placedGrants, ...computeMembership(owner, placedGrants, null, new Map(), false, new Map([["Bobs", bobs]])),
+  };
+  const listed = { ...owned({ title: "Listed", currentVersion: "v1", visibility: "private", folderId: null }), placements: [{ folderId: "Bobs", byUid: `u-${bob}` }], placedIn: ["Bobs"] };
+  const w = world({ "folders/Bobs": bobs, "docs/placed": placed, "docs/listed": listed });
+  return { w, bob };
+}
+
+test("a folder's change reaches the documents that grant it, and leaves those only listed there untouched", async () => {
+  const { w, bob } = filedWorld();
+  assert.ok(w.store.get("docs/placed").members.includes("carl@example.com"));
+  const listedBefore = JSON.stringify(w.store.get("docs/listed"));
+  await w.run("set_folder_access", { id: "Bobs", add: [{ principal: "dan@example.com", role: "editor" }] }, bob);
+  // Dan edits the folder; the grant is reading, so Dan reads the document and no more.
+  const placed = w.store.get("docs/placed");
+  assert.deepEqual({ reads: placed.members.includes("dan@example.com"), edits: placed.editorMembers.includes("dan@example.com") }, { reads: true, edits: false });
+  assert.equal(JSON.stringify(w.store.get("docs/listed")), listedBefore, "a document only listed there is not rewritten");
+  await w.run("set_folder_access", { id: "Bobs", remove: ["carl@example.com"] }, bob);
+  assert.equal(w.store.get("docs/placed").members.includes("carl@example.com"), false);
+  // Bob is the folder's owner, so its people include him: he reads it through his own filing.
+  assert.ok(w.store.get("docs/placed").members.includes(bob));
+});
+
+test("a change to the document's own grants keeps what its folder grant gives, and a trashed folder gives nothing", async () => {
+  const { w } = filedWorld();
+  await w.run("set_document_access", { id: "placed", add: [{ principal: "new@example.com", role: "viewer" }] });
+  assert.ok(w.store.get("docs/placed").members.includes("carl@example.com"), "the owner's share keeps the folder's people");
+  w.store.set("folders/Bobs", { ...w.store.get("folders/Bobs"), trashed: { at: Timestamp.fromMillis(1), byUid: "u-bob@example.com" } });
+  await w.run("set_document_access", { id: "placed", remove: ["new@example.com"] });
+  assert.equal(w.store.get("docs/placed").members.includes("carl@example.com"), false, "a folder in the Trash gives nothing");
+  assert.deepEqual(w.store.get("docs/placed").viewers, ["folder:Bobs"], "its grant is kept for Restore");
+});
+
+test("an agent files a document it does not own as its person would: placed, previewed, and listed back", async () => {
+  const w = world({
+    "folders/editors-own": { ownerUid: `u-${editor}`, ownerEmail: editor, ...emptyGrants(), viewers: ["pal@example.com"], ...computeMembership(editor, { ...emptyGrants(), viewers: ["pal@example.com"] }, null, new Map()), name: "Mine", parentId: null, ancestors: [] },
+  });
+  const before = JSON.stringify(w.store.get("docs/doc"));
+  const preview = await w.run("move_document", { id: "doc", folder: "editors-own", dryRun: true }, editor);
+  assert.deepEqual({ dryRun: preview.dryRun, placed: preview.placed, gains: preview.gains.map((g) => g.email) }, { dryRun: true, placed: true, gains: ["pal@example.com"] });
+  assert.equal(JSON.stringify(w.store.get("docs/doc")), before, "a dry run changes nothing");
+  const done = await w.run("move_document", { id: "doc", folder: "editors-own", role: "viewer" }, editor);
+  assert.deepEqual({ placed: done.placed, folder: done.folder, role: done.role, home: w.store.get("docs/doc").folderId }, { placed: true, folder: "editors-own", role: "viewer", home: "child" });
+  const listed = (await w.run("list_documents", {}, editor)).documents.find((d) => d.id === "doc");
+  assert.deepEqual(listed.alsoIn, [{ id: "editors-own", path: "Mine" }]);
+  // Its owner sees where, by whom; a reader of it who cannot open that folder is told no path.
+  const asOwner = await w.run("get_document_access", { id: "doc" });
+  assert.deepEqual(asOwner.placements.map((p) => [p.folderId, p.path, p.role, p.canRemove]), [["editors-own", "…", "viewer", false]]);
+  const asViewer = (await w.run("list_documents", {}, viewer)).documents.find((d) => d.id === "doc");
+  assert.equal(asViewer.alsoIn, undefined, "a folder the reader cannot open is not named to them");
+  // A reader may list it in a folder of their own, never give access through it.
+  w.store.set("folders/viewers-own", { ownerUid: `u-${viewer}`, ownerEmail: viewer, ...emptyGrants(), ...computeMembership(viewer, emptyGrants(), null, new Map()), name: "Reading", parentId: null, ancestors: [] });
+  await assert.rejects(w.run("move_document", { id: "doc", folder: "viewers-own", role: "viewer" }, viewer), /^Error: only its owner, editors and approvers can give people access/);
+  const listedOnly = await w.run("move_document", { id: "doc", folder: "viewers-own" }, viewer);
+  assert.deepEqual({ placed: listedOnly.placed, role: listedOnly.role }, { placed: true, role: null });
 });

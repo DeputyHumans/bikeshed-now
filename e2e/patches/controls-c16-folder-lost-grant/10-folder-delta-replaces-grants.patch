@@ -1,7 +1,7 @@
 --- a/functions/src/lib/management.ts
 +++ b/functions/src/lib/management.ts
-@@ -81,3 +81,3 @@
-     const oldGrants = grantsOf(current);
+@@ -221,3 +221,3 @@
+     if (refused) throw said(refused);
 -    next = applyAccessDelta(oldGrants, String(current.ownerEmail), delta);
 +    next = applyAccessDelta(kind === "folder" ? { viewers: [], suggesters: [], editors: [], approvers: [] } : oldGrants, String(current.ownerEmail), delta);
-     changed = JSON.stringify(oldGrants) !== JSON.stringify(next);
+     reshareFrom = reshareOn(current as DocAclData);

@@ -10,6 +10,10 @@
 <style>
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.55in 0 0.7in; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0.55in 0 0.7in; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   /* Every printed page carries its number, so a signed copy can be checked for a missing page */
   @page {
     @bottom-center {
@@ -136,17 +140,17 @@
     font-weight: var(--font-weight-title-lg);
     color: var(--color-on-surface);
   }
+  /* A note set apart: its stripe is the one way it is separated (D-35) */
   .process {
-    padding: var(--spacing-md);
+    padding: var(--spacing-xs) 0 var(--spacing-xs) var(--spacing-md);
     border-left: calc(var(--rule-weight, 1px) * 3) var(--rule-style, solid) var(--color-primary);
-    background: var(--color-surface-variant);
   }
 
   .money-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--spacing-xl);
-    margin-top: var(--spacing-md);
+    margin-top: var(--spacing-xl);
   }
   .money-grid h3 {
     margin: 0 0 var(--spacing-xs);
@@ -217,7 +221,7 @@
     .money-grid h3 { break-after: avoid; }
     section { padding-top: 0.9em; }
     section li + li { margin-top: 0.1em; }
-    .process { padding: 0.5em 0.8em; }
+    .process { padding: 0.2em 0 0.2em 0.8em; }
     .facts { margin-top: 0.8em; padding: 0.5em 0; gap: 0.5em 1.2em; }
     th, td { padding: 0.3em 0.5em; }
     thead { display: table-header-group; }
@@ -229,7 +233,8 @@
     .sign dd { padding-top: 0.7em; }
     .sign dd.signature { padding-top: 1.8em; }
     tr, .process, .sign, .facts, section li, .contact { break-inside: avoid; }
-    .money-grid { gap: 1.6em; }
+    /* On paper the fee tables sit closer, so the statement does not run to another page */
+    .money-grid { gap: 1.6em; margin-top: var(--spacing-md); }
     #signatures { break-inside: avoid; }
   }
 </style>

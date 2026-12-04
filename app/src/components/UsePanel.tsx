@@ -235,6 +235,7 @@ export function UsePanel({
                   origin: window.location.origin,
                   item: { id: target.id, address: target.address, title: target.title, kind: "template", version: preview.head?.version, linkKey: target.linkKey },
                   role,
+                  use: true,
                 }),
               keyed: Boolean(target.linkKey),
             }}

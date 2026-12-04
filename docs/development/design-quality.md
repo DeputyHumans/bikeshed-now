@@ -26,21 +26,24 @@ Each rule is `D-NN`, labelled **Do**, **Avoid** or **Never**. A built-in may bre
 | Rules | What is read |
 |---|---|
 | D-01 to D-05, D-78 | the blocks above, and the Decisions section |
-| D-13, D-17 | the light and dark ground and ink, in OKLCH |
+| D-13, D-17, D-83 | the light and dark ground and ink, in OKLCH, and a warm cream ground's hue against the primary's |
 | D-67 | every ink on every ground it sits on, light and dark, `on-band` on `band` and `on-primary` on `primary` among them, against 4.5:1, or 7:1 for a design that declares AAA |
-| D-15, D-16 | each gradient's saturated stops, and each wide shadow in a saturated colour, in `effects.css` |
+| D-15, D-16, D-90 | each gradient's saturated stops, each wide shadow in a saturated colour, and each unblurred offset of 4 px or more that the Calling card does not claim, in `effects.css` |
 | D-20 to D-25 | families and weights, the text face's italic and bold in `fonts/fonts.css`, the upstream face from `fonts/OFL.txt`, body size and leading, small text, the stated scale ratio, display size, tracking and leading |
+| D-85 | `headline-md` against `body-md`: two of size, weight and upstream face apart |
+| D-38 | every `rounded` token short of a pill, against 32 px |
 | D-30 | the bytes of `fonts/*.woff2` |
-| D-42 to D-44 | `--motion-enter` and `--motion-ambient`, and the end frame of every `@keyframes` |
+| D-42 to D-44, D-91 | `--motion-enter` and `--motion-ambient`, the end frame of every `@keyframes`, and every `cubic-bezier()` in a motion property or a front-matter `timingFunction` that overshoots |
 | D-45 | the three logo properties |
 | D-53 to D-56 | the words a reader sees: `specimen.json`, and each template's page without its head, styles, scripts and code |
+| D-23, D-84, D-86, D-87, D-94 | each template's styles and markup: an HTML page that does not balance its headings or wrap its paragraphs pretty (the Markdown theme does both for a Markdown page), words filled through `background-clip: text`, capitals on paragraphs, list items, quotes and cells, justified text outside print, and heading levels that skip. A template has no Decisions, so these are fixed, never waived |
 | D-08 | across all designs: no shared display and text pair, no two closer than 0.08 in OKLab on primary plus ground by day or by night, no two bands closer than 0.05, no repeated calling card |
 
 `tools/design-quality.test.mjs` breaks each rule once against a fixture that keeps them all, and holds that every id the check cites is defined in the rules, with each Never labelled as one.
 
 ## What a render decides
 
-Some rules cannot be checked from files: an accent's share of the screen (D-14), the focal point (D-32), the blank-label check (D-09) and the scored review (D-80). A built-in is reviewed by someone who did not make it. The reviewer works from renders of:
+Some rules cannot be checked from files: an accent's share of the screen (D-14), the focal point (D-32), the blank-label check (D-09), the scored review (D-80), and most of the list of tells (D-95), such as a stripe down one side of a card, a heading nearer the block above, words against an edge or a picture under a wash. A built-in is reviewed by someone who did not make it. The reviewer works from renders of:
 - the design's page at 1440 × 900 and 390 × 844, light and dark;
 - an invoice, a CV, a deck, an artboard and the Markdown reference worn in the design, on screen and in print.
 

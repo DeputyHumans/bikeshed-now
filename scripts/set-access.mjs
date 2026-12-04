@@ -71,12 +71,15 @@ never removable.`;
 
   getProjectId(values.project);
 
-  const add = splitList(values.add).map((p) =>
-    p.startsWith("team:") ? p : normalizeEmail(p),
-  );
-  const remove = splitList(values.remove).map((p) =>
-    p.startsWith("team:") ? p : normalizeEmail(p),
-  );
+  // A team's or a folder's id keeps its case: Firestore ids are case-sensitive.
+  const keepsCase = (p) => p.startsWith("team:") || p.startsWith("folder:");
+  const add = splitList(values.add).map((p) => (keepsCase(p) ? p : normalizeEmail(p)));
+  const remove = splitList(values.remove).map((p) => (keepsCase(p) ? p : normalizeEmail(p)));
+  // A folder's people are given access by filing the document in that folder,
+  // which lists it there too (ADR 0055); an operator can only take it away.
+  if (add.some((p) => p.startsWith("folder:"))) {
+    fail("--add cannot name a folder: file the document in it from the app or an agent; --remove folder:<id> takes that access away");
+  }
   // Validate up front, with no credentials: a bad address fails fast and
   // non-zero rather than after a partial write.
   assertUsableEmails(add.filter((p) => !p.startsWith("team:")));

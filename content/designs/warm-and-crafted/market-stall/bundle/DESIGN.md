@@ -352,6 +352,7 @@ Market Stall writes like the market manager's Friday email: friendly, practical 
 ## Decisions
 
 - Ground: pale butcher paper `#f1ebdf`, because the Purpose is a market's paperwork and the board's own colour belongs to covers; the paper is light enough to print, and kraft is kept for panels where it reads as tags and wrapping.
+- Waives D-83: the ground is pale butcher paper, the wrapping on a market stall's counter, so its warmth is the paper's; the board green and the chalk carry the colour.
 - Type pair: Caveat Brush for display and Cabin for text, because the Purpose is boards read from the aisle: brush lettering is what a stallholder writes on a board, and Cabin is a sturdy, open sans that holds at 15 px on a phone in the sun.
 - Accent: board green `#1c5154`, the one colour with jobs (links, the main action, badges and the price that matters), because the chalkboard is the market's sign; a blue-green as painted boards are, deep enough to read as type and apart from the moss and forest greens of the family's other designs.
 - Second colour: tomato `#9f422b`, for a second action and "today only", because it is the red on every market table; it sits apart from the board in hue and lightness so a chart's bars stay apart.

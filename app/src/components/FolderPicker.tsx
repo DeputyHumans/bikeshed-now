@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sentence } from "../designs";
 import { createFolder } from "../folders";
+import { isDocEditor } from "../roles";
 import { buildTree, flattenTree, validMoveTargets } from "../workspace/tree";
 import { kindOf, SPACE, type Kind } from "../workspace/spaces";
 import { Icon } from "./Icon";
@@ -79,6 +80,8 @@ export function FolderPicker({
   moving,
   label = "Destination",
   allowCreate = false,
+  editableBy,
+  rootLabel,
 }: {
   space: Kind;
   folders: readonly FolderMeta[];
@@ -88,15 +91,28 @@ export function FolderPicker({
   moving?: string;
   label?: string;
   allowCreate?: boolean;
+  /**
+   * Only folders this address can edit, which are the only ones anything can
+   * be put in: offering one that can only be read, and refusing it after, is
+   * the unreliability this picker exists to avoid. A folder above one of them
+   * is still drawn, greyed, so the tree keeps its shape.
+   */
+  editableBy?: string;
+  /** What the root row says, when it is not the space's own name. */
+  rootLabel?: string;
 }) {
   const candidates = useMemo(() => {
     const own = folders.filter((f) => kindOf(f) === space);
-    const allowed = moving ? validMoveTargets(moving, own) : own;
+    const movable = moving ? validMoveTargets(moving, own) : own;
+    const allowed = editableBy === undefined ? movable : movable.filter((f) => isDocEditor(f, editableBy));
     const allowedIds = new Set(allowed.map((f) => f.folderId));
-    return flattenTree(buildTree(own), new Set(own.map((f) => f.folderId))).filter((node) =>
-      allowedIds.has(node.folder.folderId),
-    );
-  }, [moving, folders, space]);
+    // Drawn: every allowed folder and the folders above it, those greyed.
+    const drawn = new Set(allowedIds);
+    if (editableBy !== undefined) for (const f of allowed) for (const above of f.ancestors) drawn.add(above);
+    return flattenTree(buildTree(own), new Set(own.map((f) => f.folderId)))
+      .filter((node) => drawn.has(node.folder.folderId))
+      .map((node) => ({ ...node, usable: allowedIds.has(node.folder.folderId) }));
+  }, [moving, folders, space, editableBy]);
 
   return (
     <>
@@ -110,7 +126,7 @@ export function FolderPicker({
             aria-current={value === null ? "page" : undefined}
             onClick={() => onChange(null)}
           >
-            {SPACE[space].name} (no folder)
+            {rootLabel ?? `${SPACE[space].name} (no folder)`}
           </button>
         </li>
         {candidates.map((node) => (
@@ -121,6 +137,9 @@ export function FolderPicker({
               role="option"
               aria-selected={value === node.folder.folderId}
               aria-current={value === node.folder.folderId ? "page" : undefined}
+              aria-disabled={node.usable ? undefined : true}
+              disabled={!node.usable}
+              title={node.usable ? undefined : "You can't put anything in this folder: you can only read it."}
               style={{ ["--folder-depth" as string]: node.depth }}
               onClick={() => onChange(node.folder.folderId)}
             >

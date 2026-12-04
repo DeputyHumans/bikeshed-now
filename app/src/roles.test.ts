@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the interface reads off a record before offering anything (SPEC §13).
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { grantsOf, isDocEditor, offersRename, offersSuggest, offersVersionUpload, ROLES } from "./roles";
+import { grantsOf, isDocEditor, offersRename, offersSuggest, offersVersionUpload, ROLES, shareCapOf, shareRefusal, type ShareCap } from "./roles";
+import type { Role } from "./types";
 
 describe("grantsOf", () => {
   test("reads every role's list, and an absent or malformed one as empty", () => {
@@ -136,5 +139,26 @@ describe("offersRename", () => {
     expect(offersRename({ ...record, expiresAt: 3_000 }, "owner@example.com", 2_000)).toBe(true);
     expect(offersRename({ ...record, trashed: { at: null, by: "owner@example.com", batch: "b1" } }, "owner@example.com")).toBe(false);
     expect(offersRename({ ...record, trashed: null }, "owner@example.com")).toBe(true);
+  });
+});
+
+describe("who may change which grant: the server's golden cases, held here too", () => {
+  // The same file the server's checkShareDelta is held to. Each side answers
+  // the hand-written `refused`, never the other side, so the two cannot drift
+  // together (SPEC §2, ADR 0055).
+  const file = join(__dirname, "..", "..", "functions", "test", "fixtures", "share-caps.json");
+  const golden = JSON.parse(readFileSync(file, "utf8")) as {
+    owner: string;
+    current: Record<string, string[]>;
+    cases: { name: string; cap: ShareCap; add: { principal: string; role: Role }[]; remove: string[]; refused: string | null }[];
+  };
+  test.each(golden.cases)("$name", ({ cap, add, remove, refused }) => {
+    expect(shareRefusal(grantsOf(golden.current), golden.owner, { add, remove }, cap)).toBe(refused);
+  });
+
+  test("who may share it at all: its owner, and its editors and approvers unless its owner said no", () => {
+    const record = { ownerEmail: "o@example.com", editors: ["e@example.com"], approverMembers: ["a@example.com"], viewers: ["v@example.com"], suggesterMembers: ["s@example.com"] };
+    expect(["o@example.com", "a@example.com", "e@example.com", "s@example.com", "v@example.com", ""].map((m) => shareCapOf(record, m))).toEqual(["owner", "approver", "editor", null, null, null]);
+    expect(["o@example.com", "a@example.com", "e@example.com"].map((m) => shareCapOf({ ...record, reshare: false }, m))).toEqual(["owner", null, null]);
   });
 });

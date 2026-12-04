@@ -328,6 +328,7 @@ Topstitch writes like the person who measured you: friendly, practical and preci
 
 ## Decisions
 
+- Waives D-83: the ground is unbleached ecru, the undyed cotton the jeans are cut from, so its warmth is the cloth's; the indigo stays in the band and the ink.
 - The calling card is copper topstitching on every rule, `--rule-style: dashed` at 2 px with copper in the outline colour: every seam on a pair of jeans is topstitched, so a document whose rows, totals and edges are stitched is plainly from a jeans workshop (Purpose). Dashed is the one rule style no other design uses, and at 2 px in copper it reads as thread, never as a perforation.
 - The invoice and the fitting record carry the card through their rules, which they read from `--rule-weight` and `--rule-style`, and through the cutting table's selvedge in `--gradient-surface`, so a sheet is stitched even where no cover is drawn.
 - The ground is unbleached ecru `#f3ebdf`, the back of the cloth and the paper patterns on the wall, so a printed fitting record looks like it came from the cutting table (Purpose).

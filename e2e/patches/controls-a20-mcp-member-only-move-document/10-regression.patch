@@ -1,9 +1,22 @@
 --- a/functions/src/mcp/tools/folders.ts
 +++ b/functions/src/mcp/tools/folders.ts
-@@ -220,5 +220,5 @@
+@@ -224,7 +224,7 @@
+       },
      },
      async run(ctx, args) {
 -      const { id, ref, data } = await loadDoc(ctx, str(args, "id"));
 +      const { id, ref, data } = await loadDoc(ctx, str(args, "id"), str(args, "k"));
-       // Moving a document changes who can read it: the destination folder's
-       // members become its members, and its link and public level reach it.
+       const outcome = await fileDocument(ctx, { id, ref, data }, {
+         folder: args.folder,
+         role: args.role,
+--- a/functions/src/lib/placements.ts
++++ b/functions/src/lib/placements.ts
+@@ -196,7 +196,7 @@
+   // Its people, and only them: a link or open editing gives nobody a place
+   // to put it. Somebody who reads it is told so; anybody else is answered as
+   // for an absent id (§1.4b).
+-  if (!owner && memberRole(data as DocAclData, uid, emailLower) === null) {
++  if (!owner && memberRole(data as DocAclData, uid, emailLower) === null && Date.now() < 0) {
+     if (canRead(data as DocAclData, ctx.caller, await linkProofFor(ref, data as DocAclData, ctx.caller, null))) {
+       throw said("only the people it is shared with can file it in their folders");
+     }

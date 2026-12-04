@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -78,7 +82,8 @@
   .talks p { margin-top: var(--spacing-xs); }
   .talks ul { margin-top: var(--spacing-xs); padding-left: 1.1em; }
 
-  .side > section + section { margin-top: var(--spacing-lg); }
+  /* Each heading sits nearer what follows it than what came before (D-88) */
+  .side > section + section { margin-top: var(--spacing-xl); }
   .bio p + p { margin-top: var(--spacing-xs); }
   .words { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
   .past { padding: 0; list-style: none; }

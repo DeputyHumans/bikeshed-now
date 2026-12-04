@@ -8,6 +8,7 @@ import { batchOf, isPurged, isTrashed, trashedAtMs } from "./acl";
 import { FORKS } from "./fork";
 import { kindOf, persistDocMembership, persistFolderMembership, recomputeSubtree, type Kind } from "./folders";
 import { platformFolders } from "./platform";
+import { forgetFolder } from "./placements";
 import { clearPresence } from "./presence";
 import { asDocId } from "./address";
 
@@ -229,6 +230,9 @@ export async function purgeFolder(db: Db, id: string, scope: PurgeScope = {}): P
     });
     if (!gone) continue;
     for (const collection of await folder.listCollections()) await db.recursiveDelete(collection);
+    // Other people's documents filed in it are listed elsewhere still, and
+    // never in a folder that is not there (ADR 0055).
+    await forgetFolder(db, folder.id);
     counts.folders += 1;
   }
   return counts;

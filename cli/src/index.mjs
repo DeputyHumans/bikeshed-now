@@ -121,7 +121,14 @@ Organising
                                        with a folder's link, what the link opens
   bikeshed mkdir <name> [--parent <id>]  create a folder (--space templates or
                                        designs for one in those spaces)
-  bikeshed mv <id> <folder|root>       move a document
+  bikeshed mv <id> <folder|root>       move a document you own; one shared with
+                                       you is filed in your folder and stays
+                                       where its owner keeps it (root takes
+                                       your filing out)
+    --role <role|none>                 what that folder's people get, up to
+                                       your own; none lists it only
+    --dry-run                          say who would gain and lose access
+  bikeshed mv <id> --from <folder>     take it out of a folder you can edit
   bikeshed rename <id> <title>         change a document's title
   bikeshed rename <id> --address <new> give it another address, the part of
                                        its link after /d/ (its owner's alone);
@@ -163,9 +170,12 @@ Templates and designs
                                        too; those already in it keep theirs
 
 Management
-  bikeshed access <document|folder> <id>  inspect direct and inherited permissions
+  bikeshed access <document|folder> <id>  who owns it and who has access, and
+                                       what you may change
     --add <principals> --role <role>    grant/change roles (emails or team:<id>, comma-separated)
     --remove <principals>              revoke direct grants; inherited access remains
+    --reshare on|off                   a document's owner: whether its editors
+                                       and approvers may share it
   bikeshed visibility <id> [private|unlisted|public]
     --public-edit true|false            change open editing
     --expires <ISO timestamp|none>      set or clear expiry; omitted settings stay unchanged
@@ -1227,11 +1237,24 @@ async function folder(flags, [ref]) {
   });
 }
 
-/** Complete owner-visible grants, including why a removed direct grant may still read. */
+/** What a role lets someone do, in the app's words. */
+const ROLE_WORDS = { viewer: "can read", suggester: "can suggest", editor: "can edit", approver: "can approve" };
+
+/** Complete grants, including why a removed direct grant may still read, and what the caller may change. */
 function printManagedAccess(result) {
   console.log(`${result.kind} ${result.id} — owner: ${result.owner}`);
+  if (result.may) {
+    const you = result.may.role === "owner" ? "you own it" : result.may.role ? `you ${ROLE_WORDS[result.may.role]}` : "you have no access now";
+    const share = result.may.role === "owner" ? "" : result.may.share ? `; you may share it, up to ${ROLE_WORDS[result.may.upTo]}` : "; you cannot change who has access";
+    console.log(`${you}${share}`);
+    console.log(`editors and approvers can share it: ${result.reshare === false ? "no" : "yes"}`);
+  }
   for (const [role, people] of Object.entries(result.direct)) console.log(`${role}: ${people.join(", ") || "none"}`);
   for (const grant of result.inherited) console.log(`inherited ${grant.role}: ${grant.principal} via ${grant.path}`);
+  for (const p of result.placements ?? []) {
+    const gives = p.role ? `its people ${ROLE_WORDS[p.role]} (${p.people.length})` : "listed only";
+    console.log(`filed in ${p.path === "…" ? "a folder you cannot open" : p.path} (folder:${p.folderId}) by ${p.by ?? "someone"}: ${gives}`);
+  }
   for (const [role, people] of Object.entries(result.effective)) console.log(`${role}: ${people.join(", ") || "none"}`);
   for (const r of result.inheritedReach ?? []) {
     console.log(`readable by ${r.visibility === "public" ? "anyone" : "anyone with the folder's link"} through ${r.path}${r.expiresAt === null ? "" : `, until ${new Date(r.expiresAt).toISOString()}`}`);
@@ -1249,7 +1272,7 @@ function printVisibility(result) {
 }
 
 async function access(flags, [kind, ref, ...rest]) {
-  if (!["document", "folder"].includes(kind) || !ref || rest.length) fail("usage: bikeshed access <document|folder> <id> [--add <principals> --role <role>] [--remove <principals>]");
+  if (!["document", "folder"].includes(kind) || !ref || rest.length) fail("usage: bikeshed access <document|folder> <id> [--add <principals> --role <role>] [--remove <principals>] [--reshare on|off]");
   const args = { id: kind === "document" ? docArgs(ref).id : ref };
   const list = raw => {
     if (typeof raw !== "string" || !raw.trim()) fail("principal list must not be empty");
@@ -1262,8 +1285,13 @@ async function access(flags, [kind, ref, ...rest]) {
     args.add = list(flags.add).map(principal => ({ principal, role: flags.role }));
   } else if (flags.role !== undefined) fail("--role requires --add");
   if (flags.remove !== undefined) args.remove = list(flags.remove);
+  if (flags.reshare !== undefined) {
+    if (kind !== "document") fail("--reshare is a document's setting");
+    if (!["on", "off"].includes(flags.reshare)) fail("--reshare must be on or off");
+    args.reshare = flags.reshare === "on";
+  }
   const { origin, token } = resolveAuth(flags);
-  const result = await callTool(origin, token, `${args.add || args.remove ? "set" : "get"}_${kind}_access`, args);
+  const result = await callTool(origin, token, `${args.add || args.remove || args.reshare !== undefined ? "set" : "get"}_${kind}_access`, args);
   out(flags.json, result, () => printManagedAccess(result));
 }
 
@@ -1628,7 +1656,7 @@ async function folderDesign(flags, [ref, design, ...rest]) {
   });
 }
 
-async function mv(flags, [id, dest]) {
+async function mv(flags, [id, dest, ...rest]) {
   /**
    * The destination is REQUIRED, and the workspace root has to be spelled.
    *
@@ -1636,18 +1664,41 @@ async function mv(flags, [id, dest]) {
    * has no way to send an empty one. A positional argument does: leaving it off
    * is something a person does by accident, and "bikeshed mv report" silently
    * pulling a document out of the folder it was filed in is not a mistake the
-   * interface should make easy.
+   * interface should make easy. `--from` names the folder to take it out of
+   * instead, and then there is no destination.
    */
-  if (!id || !dest) fail("usage: bikeshed mv <id> <folder|root>");
+  const usage = "usage: bikeshed mv <id> <folder|root> [--role viewer|suggester|editor|approver|none] [--dry-run], or bikeshed mv <id> --from <folder>";
+  if (!id || rest.length) fail(usage);
+  if (flags.from !== undefined) {
+    if (typeof flags.from !== "string" || !flags.from || dest !== undefined || flags.role !== undefined) fail(usage);
+  } else if (!dest) fail(usage);
+  if (flags.role !== undefined && !["viewer", "suggester", "editor", "approver", "none"].includes(flags.role)) {
+    fail("--role must be viewer, suggester, editor, approver or none");
+  }
   const { origin, token } = resolveAuth(flags);
-  // Moving is an editor's act, and a link's key only lets somebody read, so
-  // only the id goes along.
+  // Filing is done by the people a document is shared with, and a link's key
+  // only lets somebody read, so only the id goes along.
   const doc = docArgs(id).id;
-  const args = dest === "root" ? { id: doc } : { id: doc, folder: dest };
+  const args = flags.from !== undefined ? { id: doc, removeFrom: flags.from } : dest === "root" ? { id: doc } : { id: doc, folder: dest };
+  if (flags.role !== undefined) args.role = flags.role;
+  if (flags["dry-run"]) args.dryRun = true;
   const result = await callTool(origin, token, "move_document", args);
-  out(flags.json, result, () =>
-    console.log(result.folder ? `moved ${doc} into ${result.folder}` : `moved ${doc} to the root`),
-  );
+  out(flags.json, result, () => printFiling(doc, result, flags.from));
+}
+
+/** What a move did, or would do: its home for its owner, a filing for anyone else, and who gains and loses access. */
+function printFiling(doc, r, from) {
+  const would = (done, maybe) => (r.dryRun ? maybe : done);
+  if (!r.placed) {
+    console.log(r.folder ? `${would("moved", "would move")} ${doc} into ${r.folder}` : `${would("moved", "would move")} ${doc} to the root`);
+  } else if (r.kind === "unplaced") {
+    console.log(`${would("took", "would take")} ${doc} out of ${from ?? "your folders"}`);
+  } else {
+    console.log(`${would("filed", "would file")} ${doc} in ${r.folder}; it stays where its owner keeps it`);
+    console.log(r.role ? `that folder's people ${ROLE_WORDS[r.role]}, each no more than they can there` : "it gives nobody new access");
+  }
+  for (const g of r.gains ?? []) console.log(`  + ${g.email} ${ROLE_WORDS[g.to]}`);
+  for (const l of r.loses ?? []) console.log(`  - ${l.email} ${l.to ? ROLE_WORDS[l.to] : "loses access"}`);
 }
 
 /**
@@ -1856,6 +1907,9 @@ const ONLY_WITH = {
   file: ["get"],
   address: ["rename"],
   note: ["suggest", "revise", "publish", "update", "commit", "restyle"],
+  from: ["mv"],
+  "dry-run": ["mv"],
+  reshare: ["access"],
 };
 
 /** Commands that reach a deployment without authenticating as anybody. */
@@ -1869,6 +1923,9 @@ const NO_TOKEN = new Set(["login", "logout", "open", "skills"]);
  * something else and exit 0.
  */
 const OPTIONS = {
+  from: { type: "string" },
+  "dry-run": { type: "boolean" },
+  reshare: { type: "string" },
   add: { type: "string" },
   remove: { type: "string" },
   role: { type: "string" },

@@ -55,7 +55,7 @@ negatives:
     text: "no exclamation marks in an inspection report, a price card or an invoice"
 ---
 
-Apiary writes the way a beekeeper writes up a hive record for the grower the hives are working for: the hive and where it stands, the date it was opened, what was found, and what happens next. Warmth comes from knowing the hives and the orchards, not from adjectives about bees.
+Apiary writes the way a beekeeper writes up a hive record for the grower the hives are working for: the hive and where it stands, the date it was opened, what was found, and what happens next. It is warm because it knows each hive and each orchard by name.
 
 ## Each trait, on and off the voice
 

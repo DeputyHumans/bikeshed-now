@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
+import { WATCH_EVERY } from "../agent/handoff";
 import { AGENTS_RULE } from "../agent/rule";
 import { ToastProvider } from "../components/Toast";
 import { Landing, agentInstructions } from "./Landing";
@@ -410,6 +411,10 @@ describe("the agent instructions", () => {
     expect(text).toContain("as a connector");
     expect(text).not.toMatch(/mint/i);
     expect(text).not.toMatch(/access token/i);
+  });
+
+  it("opens with watching what it publishes for comments, as every hand-off does", () => {
+    expect(agentInstructions("https://example.test").split("\n")[0]).toBe(WATCH_EVERY);
   });
 
   it("ends with the AGENTS.md rule, word for word, as every text an agent reads does", () => {

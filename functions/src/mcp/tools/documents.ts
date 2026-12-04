@@ -4,7 +4,7 @@
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE } from "../../lib/agentsRule";
-import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT } from "../../lib/conventions";
+import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -25,7 +25,7 @@ import {
   type DocAclData,
 } from "../../lib/acl";
 import { readBinding } from "../../lib/design/apply";
-import { filedIn } from "../../lib/audience";
+import { filedIn, listedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
 import { decodeAgentFiles, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
 import { BAD_DOC_ID, isValidDocId, kindOf, resolveFolderTarget, slugify, SPACE_NAME } from "../../lib/folders";
@@ -145,8 +145,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         versions.map((v) => [v.ref.parent.parent!.id, v.data()?.format === "markdown" ? "markdown" : "html"]),
       );
       const paths = await filedIn(ctx.db, ctx.caller, page.map((d) => d.data().folderId));
+      // Where other people filed it, among folders the caller can open (SPEC §13).
+      const listings = await Promise.all(page.map((d) => listedIn(ctx.db, ctx.caller, Array.isArray(d.data().placedIn) ? d.data().placedIn : [])));
 
-      const rows = page.map((d) => {
+      const rows = page.map((d, i) => {
         const v = d.data();
         return {
           id: d.id,
@@ -169,6 +171,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           forks: typeof v.stats?.forks === "number" ? v.stats.forks : 0,
           // Where it lives, which is also who else can read it; null at the root.
           filedIn: (typeof v.folderId === "string" && paths.get(v.folderId)) || null,
+          ...(listings[i].length > 0 ? { alsoIn: listings[i] } : {}),
           updatedAt: (v.updatedAt as admin.firestore.Timestamp)?.toDate?.().toISOString(),
         };
       });
@@ -457,6 +460,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (offset === 0) await recordApiRead(ctx, ref, versionId);
       const folderId = typeof data.folderId === "string" ? data.folderId : null;
       const paths = await filedIn(ctx.db, ctx.caller, [folderId]);
+      const alsoIn = await listedIn(ctx.db, ctx.caller, Array.isArray(data.placedIn) ? data.placedIn : []);
 
       return {
         id: id,
@@ -479,6 +483,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         ...(viaFolder ? { viaFolder: true } : {}),
         forked: data.forked === true,
         filedIn: (folderId && paths.get(folderId)) || null,
+        ...(alsoIn.length > 0 ? { alsoIn } : {}),
         // Where get_changes starts, for watching a document you did not
         // publish. Saved as "last" only if this credential has none for it.
         // Not for a folder's reader: get_changes reads threads, which are not theirs.
@@ -505,7 +510,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "Create a new document from content you supply. Markdown is rendered server-side; HTML is stored as authored. " +
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
-      "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`." + " " + AGENTS_RULE,
+      SLIDES_CONVENTION_SHORT + " " +
+      "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`. " +
+      "Its `cursor` is where get_changes starts. " +
+      WATCH_CONVENTION_SHORT + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["title"],
@@ -750,13 +758,16 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     name: "update_document",
     description:
       "Publish a new version of an existing document. Identical content is a no-op, so this is safe to retry. " +
-      "Send `content` to replace the page, `files` to replace or add files beside it at their paths, or both; every other file is kept, so send only what changed. " +
+      "Send `content` to replace the page, `files` to replace or add files beside it at their paths, or both. " +
+      UPDATE_CONVENTION_SHORT + " " +
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
+      SLIDES_CONVENTION_SHORT + " " +
       "Pass the `baseVersion` you read and revised: if somebody has published since, the update is refused and names the current version, " +
       "instead of replacing their work. `threadsLeftBehind` counts the open threads that stay on the version this replaces. " +
       'An HTML document takes HTML: revise what get_document returns with as: "source", never its Markdown reading. ' +
-      "Refused while somebody has the document open in the editor." + " " + AGENTS_RULE,
+      "Refused while somebody has the document open in the editor. " +
+      WATCH_CONVENTION_SHORT + " " + AGENTS_RULE,
     inputSchema: {
       type: "object",
       required: ["id"],

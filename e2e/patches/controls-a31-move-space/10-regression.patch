@@ -1,11 +1,19 @@
---- a/functions/src/lib/management.ts
-+++ b/functions/src/lib/management.ts
-@@ -408,7 +408,7 @@ export async function moveDocument(
-     const { error, ...detail } = frozen;
-     throw new ManagementError(409, error, detail);
-   }
--  const target = await resolveFolderTarget(ctx.db, folderId, ctx.caller, kindOf(data));
-+  const target = await resolveFolderTarget(ctx.db, folderId, ctx.caller);
-   if (!target.ok) throw new ManagementError(target.status, target.error);
-   // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
-   if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {
+--- a/functions/src/lib/placements.ts
++++ b/functions/src/lib/placements.ts
+@@ -20,7 +20,6 @@
+ import { eventActor, type EventInput } from "./events";
+ import {
+   findGrantsForFolder,
+-  kindOf,
+   persistDocMembership,
+   previewDocMembership,
+   resolveFolderTarget,
+@@ -204,7 +203,7 @@
+ 
+   if (request.removeFrom !== undefined) return unplace(ctx, found, request.removeFrom, dryRun);
+ 
+-  const target = await resolveFolderTarget(ctx.db, request.folder, ctx.caller, kindOf(data));
++  const target = await resolveFolderTarget(ctx.db, request.folder, ctx.caller);
+   if (!target.ok) throw new ManagementError(target.status, target.error, {}, true);
+ 
+   if (owner) {

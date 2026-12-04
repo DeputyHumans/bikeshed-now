@@ -17,6 +17,8 @@ for (const who of ['o', 'e']) for (const op of ['rename', 'move']) {
     const before = new Map(store);
     await withFakeAdmin({ db, sessions }, async () => {
       const response = await invoke(organize, { headers: { cookie: `__session=${who}` }, body: { kind: 'doc', id: 'd', op, name: 'Changed', targetFolderId: 'f' } });
+      // An editor's move files it as anyone it is shared with does (ADR 0055),
+      // and is refused as every write is, its owner's included (SPEC §4).
       assert.equal(response.status, 409);
       assert.equal(response.body.error, expiredError);
     });

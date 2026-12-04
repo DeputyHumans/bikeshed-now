@@ -347,6 +347,7 @@ Two Ink writes like the order sheet and the note on the studio door: what to sen
 
 ## Decisions
 
+- Waives D-83: the ground is the uncoated off-white stock a two-ink studio prints on, named in the Purpose as what comes off the drum; the two inks stay pink and blue on it.
 - The ground is an uncoated off-white `#f7f3ec` and the ink a blue-black `#1c1e28`, because the readers meet these documents as printed sheets and posters (Purpose), and a warm, toothy paper is what two flat inks are printed on.
 - The two inks are fluorescent pink and federal blue, the commonest pair a two-ink studio runs, and the pink sits at hue 352, cool enough to keep clear of the catalogue's reds; the deep pink `#c4007c` is the accent because only the ink's deepest shade carries text at 4.5:1 on the paper, and the band keeps the true fluorescent `#ff48b0` where it carries no small text.
 - The third colour is the overprint violet `#3a2a6e`, because a two-ink print has exactly one more colour, the one the inks make together; the three step down in lightness so they part as bars and in greyscale (D-19).

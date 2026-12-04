@@ -155,22 +155,27 @@ function row(text) {
  * the one action that lifts the date (§17) — so O-exp gets 200 and E-exp gets the
  * 403 any member gets; c10 is an edit path that checks expiry, 409.
  *
- * c14 is the owner's alone since 0.32.0: moving a document changes who can
- * read it, so an editor or approver gets the 403 sharing gives them (SPEC §13).
+ * c14 moves the home for its owner alone (0.32.0). Since 0.50.0 anyone it
+ * is shared with files it in folders of their own, and to the root takes their
+ * own listing out: here they have none, so 200 and nothing written (SPEC §2,
+ * §13). Who reads it by a link or open editing gets the 403 §1.4b gives a
+ * reader (G, PE, PEU).
  *
- * E-exp×c15 is pinned as the source answers it, 403: refusal() decides by
- * canRead, which ignores expiry. §1.4b read literally ("403 only to a caller
- * who may READ") would say 404 to an editor who may no longer read, but §17
- * keeps the row, its title and its comments visible to members, so the 403
- * tells them nothing they do not see. Reported as a SPEC question, not a defect.
+ * c15a is a removal of nobody, so 200 for every sharer since 0.50.0: an
+ * editor or approver changes grants up to their own role (SPEC §2 POST
+ * /access). On an expired document who has access is its owner's alone, to
+ * read and to change, so E-exp gets the absent answer, as §1.4b says to a
+ * member who may no longer read it. c15v, c15t and c15m stay its owner's:
+ * E-exp gets the 403 any member gets, refusal() deciding by canRead, which
+ * ignores expiry.
  */
 const MATRIX = Object.freeze({
   //            c1  c2  c3  c4  c5  c9  c10 c11 c12 c13 c14 c15a c15v c15t c15m c16
   O: row("     200 200 404 200 200 200 200 200 200 200 200 200  200  200  200  200"),
-  V: row("     200 200 404 200 200 403 403 403 403 403 403 403  403  403  403  403"),
-  S: row("     200 200 404 200 200 403 403 403 403 403 403 403  403  403  403  403"),
-  E: row("     200 200 404 200 200 200 200 200 200 200 403 403  403  403  403  200"),
-  A: row("     200 200 404 200 200 200 200 200 200 200 403 403  403  403  403  200"),
+  V: row("     200 200 404 200 200 403 403 403 403 403 200 403  403  403  403  403"),
+  S: row("     200 200 404 200 200 403 403 403 403 403 200 403  403  403  403  403"),
+  E: row("     200 200 404 200 200 200 200 200 200 200 200 200  403  403  403  200"),
+  A: row("     200 200 404 200 200 200 200 200 200 200 200 200  403  403  403  200"),
   X: row("     404 404 404 404 404 404 404 404 404 404 404 404  404  404  404  404"),
   AN: row("    404 404 404 404 401 401 401 401 401 401 401 401  401  401  401  401"),
   LK: row("    200 200 200 200 401 401 401 401 401 401 401 401  401  401  401  401"),
@@ -178,7 +183,7 @@ const MATRIX = Object.freeze({
   G: row("     200 200 200 200 200 403 403 403 403 403 403 403  403  403  403  403"),
   PE: row("    200 200 200 200 200 200 200 200 403 200 403 403  403  403  403  403"),
   PEU: row("   200 200 200 200 200 200 200 200 403 200 403 403  403  403  403  403"),
-  "E-exp": row("404 404 404 404 404 409 409 409 409 409 409 403  403  403  403  409"),
+  "E-exp": row("404 404 404 404 404 409 409 409 409 409 409 404  403  403  403  409"),
   "O-exp": row("200 200 404 200 200 409 409 409 409 409 409 200  200  200  200  200"),
 });
 
@@ -612,8 +617,15 @@ async function sendRow(ctx, key, { actor, d }, cols) {
     } else if (r.status === 409 && r.json?.error !== EXPIRED_WRITE) {
       bad.push(`${cell}: 409 but not the expired-write message: ${JSON.stringify(r.json?.error)}`);
     }
-    // A 200 may have made a version; its summary must land before the next cell's baseline.
-    if (r.status === 200) await summarized(d.id);
+    // A 200 may have made a version; its summary must land before the next
+    // cell's baseline. A head an earlier refusal moved never summarizes, so
+    // that refusal is what fails the row, not the wait it broke.
+    if (r.status === 200) {
+      await summarized(d.id).catch((err) => {
+        if (bad.length) assertCells(key, bad);
+        throw err;
+      });
+    }
     const next = await stateOf(d.id);
     if (r.status !== 200) {
       const stored = changes(state, next);
@@ -660,9 +672,9 @@ function assertCells(key, bad) {
 
 const ROW_NAMES = Object.freeze({
   O: "A2.O the owner of a private document: everything but /unlock answers 200",
-  V: "A2.V a viewer: reads and forks 200, /unlock 404, every edit and owner-only operation 403",
+  V: "A2.V a viewer: reads, forks and their own filing 200, /unlock 404, every edit and owner-only operation 403",
   S: "A2.S a suggester: as a viewer on c1–c5 and c9–c16",
-  E: "A2.E an editor: reads, edits, upload, rename and /thumb 200; moving and owner-only operations 403",
+  E: "A2.E an editor: reads, edits, upload, rename, their own filing, sharing and /thumb 200; owner-only operations 403",
   A: "A2.A an approver: as an editor on c1–c5 and c9–c16",
   X: "A2.X a signed-in stranger: every operation 404, byte-equal to an absent id's",
   AN: "A2.AN anonymous on a private document: reads 404, mutations 401, each equal to an absent id's",
@@ -671,7 +683,7 @@ const ROW_NAMES = Object.freeze({
   G: "A2.G a link-grant holder without the key: reads and forks 200, edits 403",
   PE: "A2.PE a non-member on a public open-editing document: edits 200; upload, move, owner-only and /thumb 403",
   PEU: "A2.PEU a link-grant holder on an unlisted open-editing document: edits 200; upload and move 403",
-  "E-exp": "A2.E-exp the editor of an expired document: reads 404 as for an absent id, edits 409, owner-only 403",
+  "E-exp": "A2.E-exp the editor of an expired document: reads and who has access 404 as for an absent id, edits 409, owner-only 403",
   "O-exp": "A2.O-exp the owner of an expired document: reads 200, edits 409, settings and /thumb 200",
 });
 
@@ -767,7 +779,7 @@ const CANNOT_EDIT = "you cannot edit that document";
 const CANNOT_EDIT_BUT_SUGGEST = "you cannot edit that document, but you can suggest an edit to it with suggest_edit; its owner or an approver accepts or rejects it";
 const CANNOT_COMMIT = "you cannot publish that document's draft";
 const CANNOT_RENAME = "you cannot rename that document";
-const CANNOT_MOVE = "only its owner can move that document: moving it changes who can read it";
+const CANNOT_FILE = "only the people it is shared with can file it in their folders";
 const CANNOT_SUGGEST = "you cannot suggest edits to that document";
 const NOT_APPROVER = "only the owner or an approver can accept or reject a suggestion";
 const absentMsg = (id) => `no document with id "${id}"`;
@@ -801,14 +813,14 @@ scenario("A2.mcp-roles a viewer, suggester, editor, stranger, grant holder and o
   const [vM, sM, eM, xM] = await Promise.all([[vS, "viewer"], [sS, "suggester"], [eS, "editor"], [xS, "stranger"]].map(([s, n]) => mcpFor(ctx, s, n)));
 
   await probeTools(vM, "viewer", d.id, [
-    ["update_document", CANNOT_EDIT], ["commit_draft", CANNOT_COMMIT], ["rename_document", CANNOT_RENAME], ["move_document", CANNOT_MOVE],
+    ["update_document", CANNOT_EDIT], ["commit_draft", CANNOT_COMMIT], ["rename_document", CANNOT_RENAME],
     ["suggest_edit", CANNOT_SUGGEST], ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER],
   ], bad, log);
   await probeTools(sM, "suggester", d.id, [
-    ["update_document", CANNOT_EDIT_BUT_SUGGEST], ["commit_draft", CANNOT_COMMIT], ["rename_document", CANNOT_RENAME], ["move_document", CANNOT_MOVE],
+    ["update_document", CANNOT_EDIT_BUT_SUGGEST], ["commit_draft", CANNOT_COMMIT], ["rename_document", CANNOT_RENAME],
     ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER],
   ], bad, log);
-  await probeTools(eM, "editor", d.id, [["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER], ["move_document", CANNOT_MOVE]], bad, log);
+  await probeTools(eM, "editor", d.id, [["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER]], bad, log);
 
   ctx.step("the stranger gets, from every tool, exactly what an absent id gets");
   const strangerTools = ["get_document", "fork_document", "get_lineage", "update_document", "commit_draft", "rename_document", "move_document",
@@ -823,7 +835,7 @@ scenario("A2.mcp-roles a viewer, suggester, editor, stranger, grant holder and o
   const g = await grantHolder("grantee", du, ku);
   const gM = await mcpFor(ctx, g.session, "grantee");
   await probeTools(gM, "grantee", du.id, [
-    ["update_document", CANNOT_EDIT], ["commit_draft", CANNOT_COMMIT], ["rename_document", CANNOT_RENAME], ["move_document", CANNOT_MOVE],
+    ["update_document", CANNOT_EDIT], ["commit_draft", CANNOT_COMMIT], ["rename_document", CANNOT_RENAME], ["move_document", CANNOT_FILE],
     ["suggest_edit", CANNOT_SUGGEST], ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER],
   ], bad, log);
 
@@ -831,13 +843,13 @@ scenario("A2.mcp-roles a viewer, suggester, editor, stranger, grant holder and o
   await setVisibility(o3, dp, "public", { publicEdit: true });
   const [peA] = await cast(target, ["openeditor"]);
   const peM = await mcpFor(ctx, await signIn(peA), "openeditor");
-  await probeTools(peM, "open editor (public)", dp.id, [["move_document", CANNOT_MOVE], ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER]], bad, log);
+  await probeTools(peM, "open editor (public)", dp.id, [["move_document", CANNOT_FILE], ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER]], bad, log);
 
   const { owner: o4, d: dq } = await ownDoc(ctx, "mcp-open-unlisted");
   const kq4 = precondition(await setVisibility(o4, dq, "unlisted", { publicEdit: true }), "link token");
   const peu = await grantHolder("openeditor", dq, kq4);
   const peuM = await mcpFor(ctx, peu.session, "openeditor-unlisted");
-  await probeTools(peuM, "open editor (unlisted, grant)", dq.id, [["move_document", CANNOT_MOVE], ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER]], bad, log);
+  await probeTools(peuM, "open editor (unlisted, grant)", dq.id, [["move_document", CANNOT_FILE], ["accept_suggestion", NOT_APPROVER], ["reject_suggestion", NOT_APPROVER]], bad, log);
 
   ctx.ev.json("mcp-refusals", log);
   assert.equal(bad.length, 0, `MCP role refusals: ${bad.length} differ\n  ${bad.join("\n  ")}`);

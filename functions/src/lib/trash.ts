@@ -7,10 +7,11 @@ import { randomBytes } from "crypto";
 import { TRASH_RETENTION_MS } from "../config";
 import { batchOf, canManageSharing, canManageFolder, isTrashed, trashedAtMs, type DocAclData, type FolderAclData } from "./acl";
 import { eventActor, type EventInput } from "./events";
-import { kindOf, persistDocMembership, persistFolderMembership, SPACE_NAME, type Change } from "./folders";
+import { findGrantsForFolder, kindOf, persistDocMembership, persistFolderMembership, SPACE_NAME, type Change } from "./folders";
 import { load, ManagementError, type ManagementContext } from "./management";
 import { isSuperadmin, platformFolders, platformTrash } from "./platform";
 import { ownTrash } from "./purge";
+import { asDocId, docRef as docRefOf } from "./address";
 
 type Db = admin.firestore.Firestore;
 type Data = admin.firestore.DocumentData;
@@ -167,12 +168,21 @@ async function walk(
     const ref = db.collection("folders").doc(id);
     const result = await persistFolderMembership(db, ref, counted(changed.folders, id, folder(id)));
     if (!result || !descend(written.get(id))) continue;
-    const [docs, children] = await Promise.all([
+    const [docs, children, granting] = await Promise.all([
       db.collection("docs").where("folderId", "==", id).get(),
       db.collection("folders").where("parentId", "==", id).get(),
+      findGrantsForFolder(db, id),
     ]);
     for (const d of docs.docs) {
       await persistDocMembership(db, d.ref, counted(changed.documents, d.id, doc(d.id)), (_m, before) => docEvents(before));
+    }
+    // Documents somebody else filed here, giving this folder's people access:
+    // a folder in the Trash gives nothing, and one restored gives it again
+    // (ADR 0055). They are not in the Trash themselves, so neither counted
+    // nor changed but for who can read them.
+    const home = new Set(docs.docs.map((d) => d.id));
+    for (const docId of granting) {
+      if (!home.has(docId)) await persistDocMembership(db, docRefOf(db, asDocId(docId)));
     }
     for (const child of children.docs) if (enter({ id: child.id, data: child.data() })) queue.push(child.id);
   }

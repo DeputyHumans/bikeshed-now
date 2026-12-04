@@ -1,6 +1,6 @@
 # 0040 — A person is shown by a short name, looked up by uid
 
-**Status** Accepted · Amended by [0054](0054-a-folder-can-be-kept-in-step-with-github.md), 2026-12-02: a commit names people by the name they chose, and no address enters git · **Spec** §4, §7, §16, §17 · **Builds on** [0004](0004-email-keyed-acl.md) (the address is the identity), [0023](0023-attribution-names-the-credential.md) (attribution)
+**Status** Accepted · Amended by [0054](0054-a-folder-can-be-kept-in-step-with-github.md), 2026-12-02: a commit names people by the name they chose, and no address enters git · Amended by [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md): in Share a name sits beside the address, which is the identity being given access, and never replaces it · **Spec** §4, §7, §16, §17 · **Builds on** [0004](0004-email-keyed-acl.md) (the address is the identity), [0023](0023-attribution-names-the-credential.md) (attribution)
 
 ## Context
 

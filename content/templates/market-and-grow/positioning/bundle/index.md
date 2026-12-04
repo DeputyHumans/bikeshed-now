@@ -29,9 +29,9 @@ For Tamarind's founders, its two sellers and the agency writing the new website,
 | What is different | Why it matters to them |
 |---|---|
 | Reads shifts and tips straight from the till | Nobody exports or types anything, so the manager gets the hours back |
-| Applies the house's own pooling rules, by hours, role or both | The split is the one staff already agreed to, not a new one |
-| Shows each person how their share was worked out, on their pay slip | Questions are answered on the slip, not at the bar after close |
-| Pays tips and wages in one run | One pay day, one record, one file for the accountant |
+| Applies the house's own pooling rules, by hours, role or both | The split is the one staff already agreed to |
+| Shows each person how their share was worked out, on their pay slip | Each person can check their share without asking the manager |
+| Pays tips and wages in one run | Nothing to reconcile between the tip sheet and payroll |
 
 ## The proof we still need
 

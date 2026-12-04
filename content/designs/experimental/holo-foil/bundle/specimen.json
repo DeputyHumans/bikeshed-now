@@ -1,13 +1,13 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Foilstack Trading Cards",
-  "tagline": "Trading card sets with a foil in every pack, for collectors and the shops that stock them.",
+  "tagline": "A small publisher of collectable sets for players and collectors.",
   "headline": "Series 3 has 180 cards, and 24 of them are foil",
-  "paragraph": "Series 3 ships to shops on May 16. Each box holds 24 packs of 8 cards, with one foil card in every pack and a numbered foil parallel in about one box in twelve. Shops can pre-order boxes and cases until April 25 and pay the balance on delivery.",
-  "quote": "Every card in the set is on this sheet, numbered 001 to 180, with its foil parallels marked beside it.",
+  "paragraph": "Series 3 ships to shops on May 16. Each box holds 24 packs of 8 cards, with one foil card in every pack and a numbered foil parallel in about one box in twelve. Shops order boxes and cases by April 25 and pay the balance on delivery.",
+  "quote": "Packs are sealed at the printer, and nobody here opens one before you do.",
   "figure": "$4,860.00",
   "figureLabel": "Pre-order, Series 3, due April 25",
-  "cta": "Pre-order Series 3",
+  "cta": "Pre-order a case",
   "items": [
     {
       "label": "Booster boxes, 30 at $132",

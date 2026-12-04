@@ -8,6 +8,10 @@
 <meta name="description" content="For the board, quarterly: the quarter against plan, wins and misses with their causes, cash and runway, next quarter's goals, and the decisions needed.">
 <link rel="stylesheet" href="_design/design.css">
 <style>
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body {
@@ -20,7 +24,9 @@
   h1, h2, h3, p, ul, ol, dl, dd, figure, table { margin: 0; }
   a { color: var(--color-primary); text-underline-offset: 2px; }
 
-  /* The deck: sibling 16:9 slides, each as tall as the window allows */
+  /* The deck: sibling 16:9 slides, each as tall as the window allows. Every size inside a slide is a multiple of
+     --u, a hundredth of the slide's height, so the composition is the same at any size; on a 720 px slide, and on
+     paper, it is the design's own scale. A container cannot size itself by its own units, so the slide's layout is its body's. */
   .deck {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -29,83 +35,91 @@
     counter-reset: slide;
   }
   .deck > .slide {
+    --u: 1cqh;
+    container-type: size;
     position: relative;
     width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9));
     aspect-ratio: 16 / 9;
     margin: 0 auto;
-    padding: var(--spacing-xl) calc(var(--spacing-xl) * 1.5);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: var(--spacing-lg);
     background: var(--surface-raised, var(--color-surface));
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-1, none);
-    font-size: calc(var(--text-body-lg) * 1.05);
     counter-increment: slide;
+  }
+  .slide-body {
+    height: 100%;
+    padding: calc(4.44 * var(--u)) calc(6.67 * var(--u));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(3.33 * var(--u));
+    font-size: calc(2.77 * var(--u));
   }
   .deck > .slide::after {
     content: counter(slide);
     position: absolute;
-    right: var(--spacing-lg);
-    bottom: var(--spacing-md);
+    right: calc(3.33 * var(--u));
+    bottom: calc(2.22 * var(--u));
     font: var(--type-label-md);
+    font-size: calc(1.8 * var(--u));
     color: var(--color-on-surface-variant);
     font-variant-numeric: lining-nums tabular-nums;
   }
 
   /* The design's logo: large on the cover, a small mark at the foot of every other slide.
-     A design without one leaves both empty, and browsers that read style queries drop the slot. */
+     A design without one leaves both empty, and browsers that read style queries drop the slot.
+     The cover's ::before is its pattern, so the mark leaves it alone rather than cancelling it. */
   .brand-logo {
     display: block;
-    width: 14rem;
+    width: calc(31.1 * var(--u));
     max-width: 60%;
-    height: 3.5rem;
+    height: calc(7.78 * var(--u));
     background: var(--logo, none) left center / contain no-repeat;
   }
-  .deck > .slide::before {
+  .deck > .slide:not(#cover)::before {
     content: "";
     position: absolute;
-    left: calc(var(--spacing-xl) * 1.5);
-    bottom: var(--spacing-md);
-    width: 6rem;
-    height: 1.25rem;
+    left: calc(6.67 * var(--u));
+    bottom: calc(2.22 * var(--u));
+    width: calc(13.33 * var(--u));
+    height: calc(2.78 * var(--u));
     background: var(--logo, none) left bottom / contain no-repeat;
   }
-  .deck > #cover::before { content: none; }
   @media screen and (prefers-color-scheme: dark) {
-    .brand-logo, .deck > .slide::before { background-image: var(--logo-dark, var(--logo, none)); }
+    .brand-logo, .deck > .slide:not(#cover)::before { background-image: var(--logo-dark, var(--logo, none)); }
   }
   @container style(--logo: none) {
     .brand-logo { display: none; }
   }
 
-  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
-  h1 { font: var(--type-display-lg); font-size: calc(var(--text-display-lg) * 1.5); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); }
-  h2 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); text-transform: var(--display-case, none); max-width: 26em; }
-  h3 { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
-  .lede { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); font-weight: var(--font-weight-body-lg); color: var(--color-on-surface-variant); max-width: 30em; }
+  /* A kicker sits close over its heading, as one with it (D-88) */
+  hgroup { display: grid; gap: calc(0.56 * var(--u)); }
+  .kicker { font: var(--type-label-lg); font-size: calc(2.08 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
+  h1 { font: var(--type-display-lg); font-size: calc(10.6 * var(--u)); letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); }
+  h2 { font: var(--type-display-sm); font-size: calc(4.86 * var(--u)); letter-spacing: var(--tracking-display-sm); text-transform: var(--display-case, none); max-width: 26em; }
+  h3 { font: var(--type-title-lg); font-size: calc(2.85 * var(--u)); letter-spacing: var(--tracking-title-lg); }
+  .lede { font: var(--type-headline-md); font-size: calc(3.4 * var(--u)); letter-spacing: var(--tracking-headline-md); font-weight: var(--font-weight-body-lg); color: var(--color-on-surface-variant); max-width: 30em; }
   .muted { color: var(--color-on-surface-variant); }
-  .source { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
+  .source { font: var(--type-body-sm); font-size: calc(2.08 * var(--u)); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
   .num { text-align: right; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-  .points { padding-left: 1.2em; display: grid; gap: var(--spacing-sm); max-width: 40em; }
+  .points { padding-left: 1.2em; display: grid; gap: calc(1.11 * var(--u)); max-width: 40em; }
   .points li::marker { color: var(--color-primary); }
   ol.points { font-variant-numeric: lining-nums tabular-nums; }
 
-  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-lg); }
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(3.33 * var(--u)); }
   .cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A card is set apart by its ground alone (D-35) */
   .card {
-    padding: var(--spacing-md) var(--spacing-lg);
-    border-top: 3px solid var(--color-primary);
+    padding: calc(2.22 * var(--u)) calc(3.33 * var(--u));
     background: var(--color-surface-variant);
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    box-shadow: var(--shadow-1, none);
+    border-radius: var(--radius-md);
     backdrop-filter: var(--backdrop, none);
   }
-  .card p + p, .card h3 + p { margin-top: var(--spacing-xs); }
+  .card p + p, .card h3 + p { margin-top: calc(0.56 * var(--u)); }
   .stat {
     display: block;
     font: var(--type-display-md);
+    font-size: calc(5.83 * var(--u));
     letter-spacing: var(--tracking-display-md);
     color: var(--color-primary);
     font-variant-numeric: lining-nums tabular-nums;
@@ -113,33 +127,34 @@
   }
 
   /* Cover */
+  #cover .slide-body { justify-content: flex-end; }
   #cover {
-    justify-content: flex-end;
-    border-left: 8px solid var(--color-primary);
     position: relative;
     isolation: isolate;
     background: var(--surface-raised, var(--color-surface));
   }
-  /* The design's pattern beside the words, faded out before it reaches them. */
+  /* The design's pattern beside the words, faded out before it reaches them. A design draws its pattern from a
+     tile's top right corner, so the cover hangs it there, as the deck kit's title slide does. */
   #cover::before {
     content: "";
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: var(--pattern, none);
+    background: var(--pattern, none) right top;
     -webkit-mask-image: linear-gradient(100deg, transparent 0 45%, black 85%); mask-image: linear-gradient(100deg, transparent 0 45%, black 85%);
     pointer-events: none;
   }
   #cover .brand-logo { margin-bottom: auto; }
-  #metrics { gap: var(--spacing-sm); }
-  .presenter { margin-top: var(--spacing-md); }
+  #metrics .slide-body { gap: calc(1.11 * var(--u)); }
+  .presenter { margin-top: calc(2.22 * var(--u)); }
 
   /* Tables */
   table { width: 100%; border-collapse: collapse; font-size: inherit; }
-  caption { caption-side: bottom; padding-top: var(--spacing-sm); text-align: left; font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
-  th, td { padding: var(--spacing-xs) var(--spacing-md); border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); text-align: left; vertical-align: top; }
+  /* A table's note sits under its scroller, so a phone never cuts it off with the table */
+  .cols .table-note { margin-top: calc(1.11 * var(--u)); }
+  th, td { padding: calc(0.56 * var(--u)) calc(2.22 * var(--u)); border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); text-align: left; vertical-align: top; }
   th:first-child, td:first-child { padding-left: 0; }
-  thead th { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); border-bottom: 2px solid var(--color-on-surface); }
+  thead th { font: var(--type-label-md); font-size: calc(1.8 * var(--u)); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); border-bottom: 2px solid var(--color-on-surface); }
   thead th.num { text-align: right; }
   tbody th { font-weight: var(--font-weight-title-sm); }
   .below { color: var(--color-error); }
@@ -149,53 +164,53 @@
   .chart .bar { fill: var(--color-primary); }
   .chart text { font: var(--type-label-lg); fill: var(--color-on-surface-variant); }
   .chart .value { fill: var(--color-on-surface); font-variant-numeric: lining-nums tabular-nums; }
-  figcaption { margin-top: var(--spacing-sm); }
+  figcaption { margin-top: calc(1.11 * var(--u)); }
 
   /* Decisions: a question, the options, a recommendation, and room for the answer */
-  .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-lg); }
+  .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(3.33 * var(--u)); }
+  /* Each option a hairline box; the tag, not the box, marks the recommendation (D-35) */
   .option {
-    padding: var(--spacing-md) var(--spacing-lg);
-    border: 1px solid var(--color-outline);
+    padding: calc(2.22 * var(--u)) calc(3.33 * var(--u));
+    border: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline);
     border-radius: var(--radius-md);
-    background: var(--surface-raised, transparent);
-    box-shadow: var(--shadow-1, none);
   }
-  .option.recommended { box-shadow: var(--shadow-2, none); }
-  .option.recommended { border: 2px solid var(--color-primary); }
-  .option h3 { margin-bottom: var(--spacing-xs); }
-  .option ul { padding-left: 1.1em; display: grid; gap: var(--spacing-xs); }
+  .option h3 { margin-bottom: calc(0.56 * var(--u)); }
+  .option ul { padding-left: 1.1em; display: grid; gap: calc(0.56 * var(--u)); }
   .tag {
     display: inline-block;
-    margin-left: var(--spacing-xs);
-    padding: 0 var(--spacing-xs);
+    margin-left: calc(0.56 * var(--u));
+    /* Twice as tall as its words in every design, with no border to help (D-89) */
+    padding: 0.4em calc(1.11 * var(--u));
     border-radius: var(--radius-sm);
-    background: var(--gradient-brand, var(--color-band));
+    background: var(--color-band);
     color: var(--color-on-band);
     font: var(--type-label-sm);
+    font-size: calc(1.67 * var(--u));
     letter-spacing: var(--tracking-label-sm);
     vertical-align: 0.15em;
   }
+  /* A state with its words: the stripe is the one way it is set apart (D-35) */
   .decided {
-    padding: var(--spacing-sm) var(--spacing-md);
+    padding: calc(0.56 * var(--u)) 0 calc(0.56 * var(--u)) calc(2.22 * var(--u));
     border-left: 4px solid var(--color-on-surface-variant);
-    background: var(--color-surface-variant);
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   }
 
   /* Motion, on screen only: each slide's content enters as it comes into view, and the cover's background drifts */
   @media screen and (prefers-reduced-motion: no-preference) {
-    .deck > .slide > * { animation: var(--motion-enter, none); }
+    .slide-body > * { animation: var(--motion-enter, none); }
     #cover { animation: var(--motion-ambient, none); }
     /* Tied to the scroll, nothing waits hidden below the fold: only what is entering fades. */
     @supports (animation-timeline: view()) {
-      .deck > .slide > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
+      .slide-body > * { animation-timeline: view(); animation-range: entry 0% entry 90%; animation-fill-mode: none; }
     }
   }
 
   @media screen and (max-width: 760px) {
     .deck { padding: var(--spacing-sm); gap: var(--spacing-sm); }
-    .deck > .slide { width: 100%; padding: var(--spacing-lg) var(--spacing-md) calc(var(--spacing-xl) + var(--spacing-sm)); justify-content: flex-start; font: var(--type-body-md); }
-    .deck > .slide::before { left: var(--spacing-md); }
+    /* On a phone a slide reflows at the design's own scale instead of shrinking to a picture: a fixed unit, and the box grows with its words. */
+    .deck > .slide { --u: 7.2px; container-type: normal; width: 100%; }
+    .slide-body { height: auto; padding: var(--spacing-lg) var(--spacing-md) calc(var(--spacing-xl) + var(--spacing-sm)); justify-content: flex-start; font: var(--type-body-md); }
+    .deck > .slide:not(#cover)::before { left: var(--spacing-md); }
     h1 { font: var(--type-display-sm); }
     h2 { font: var(--type-headline-sm); }
     h3 { font: var(--type-title-md); }
@@ -204,6 +219,9 @@
     .cols, .cols.two, .options { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); }
     th, td { padding: var(--spacing-xs) var(--spacing-sm); }
     .wide-table { overflow-x: auto; }
+    /* A chart scrolls sideways rather than shrink its labels under 12 px (D-23) */
+    .chart-box { overflow-x: auto; }
+    .chart-box .chart { min-width: 480px; }
   }
 
   /* Print: each slide is one 16:9 page, 13.333 by 7.5 inches, edge to edge */
@@ -213,7 +231,7 @@
     body { background: none; }
     a { color: inherit; text-decoration: none; }
     /* Body text on paper is never under 9pt, whatever the design's smallest body size */
-    .source, caption { font-size: max(var(--text-body-sm), 9pt); }
+    .source { font-size: max(var(--text-body-sm), 9pt); }
     .deck { display: block; padding: 0; }
     .deck > .slide {
       width: 13.333in;
@@ -234,214 +252,241 @@
 <body>
 <main class="deck">
 
-  <section id="cover" class="slide">
-    <span class="brand-logo" role="img" aria-label="Aisle Nine logo"></span>
-    <p class="kicker">Board review · Q3 2026</p>
-    <h1>Aisle Nine</h1>
-    <p class="lede">July to September 2026, sent on Monday, October 12 for the board meeting on Thursday, October 15.</p>
-    <p class="presenter muted">Ana Ruiz, co-founder and CEO · <a href="mailto:ana@example.com">ana@example.com</a></p>
-  </section>
-
-  <section id="agenda" class="slide">
-    <p class="kicker">Agenda</p>
-    <h2>Read before Thursday, so the meeting is spent on two decisions.</h2>
-    <ol class="points">
-      <li>The quarter in three numbers, and metrics against plan (10 minutes)</li>
-      <li>Wins, and misses with their causes (10 minutes)</li>
-      <li>Cash, runway and next quarter's goals (10 minutes)</li>
-      <li>Two decisions: when to open the seed round, and the price for groups of stores (40 minutes)</li>
-    </ol>
-    <p class="muted">Questions before the meeting: comment on the passage they are about, and we answer there by Wednesday evening.</p>
-  </section>
-
-  <section id="three-numbers" class="slide">
-    <p class="kicker">The quarter in three numbers</p>
-    <h2>Revenue and stores came in above plan; pilots converted below it.</h2>
-    <div class="cols">
-      <div class="card"><span class="stat">$9,300</span><p>monthly recurring revenue in September, against a plan of $9,000</p></div>
-      <div class="card"><span class="stat">31</span><p>paying stores on September 30, against a plan of 30</p></div>
-      <div class="card"><span class="stat">23.0</span><p>months of runway: $1,335,000 in cash at September's burn of $58,000</p></div>
-    </div>
-    <p class="source">From our billing system and bank statements, read on October 1, 2026.</p>
-  </section>
-
-  <section id="metrics" class="slide">
-    <p class="kicker">Metrics against plan</p>
-    <h2>Six of eight metrics met plan; conversion and hiring did not.</h2>
-    <div class="wide-table">
-      <table>
-        <thead>
-          <tr><th scope="col">Metric</th><th scope="col" class="num">Plan</th><th scope="col" class="num">Actual</th><th scope="col" class="num">Difference</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Monthly recurring revenue, September</th><td class="num">$9,000</td><td class="num">$9,300</td><td class="num">+$300 (+3.3%)</td></tr>
-          <tr><th scope="row">Paying stores, September 30</th><td class="num">30</td><td class="num">31</td><td class="num">+1</td></tr>
-          <tr><th scope="row">New paying stores in the quarter</th><td class="num">16</td><td class="num">17</td><td class="num">+1</td></tr>
-          <tr><th scope="row">Pilots converted (17 of 25)</th><td class="num">75%</td><td class="num">68%</td><td class="num below">−7 points</td></tr>
-          <tr><th scope="row">Gross margin</th><td class="num">80%</td><td class="num">81%</td><td class="num">+1 point</td></tr>
-          <tr><th scope="row">Stores lost</th><td class="num">1 or fewer</td><td class="num">0</td><td class="num">Met</td></tr>
-          <tr><th scope="row">Net burn in the quarter</th><td class="num">$180,000</td><td class="num">$165,000</td><td class="num">−$15,000</td></tr>
-          <tr><th scope="row">People, September 30</th><td class="num">6</td><td class="num">5</td><td class="num below">−1</td></tr>
-        </tbody>
-        <caption>Definitions are unchanged from Q2, and listed in the appendix.</caption>
-      </table>
+  <section id="cover" class="slide" data-title="Aisle Nine: board review, Q3 2026">
+    <div class="slide-body">
+      <span class="brand-logo" role="img" aria-label="Aisle Nine logo"></span>
+      <hgroup>
+        <p class="kicker">Board review · Q3 2026</p>
+        <h1>Aisle Nine</h1>
+      </hgroup>
+      <p class="lede">July to September 2026, sent on Monday, October 12 for the board meeting on Thursday, October 15.</p>
+      <p class="presenter muted">Ana Ruiz, co-founder and CEO · <a href="mailto:ana@example.com">ana@example.com</a></p>
     </div>
   </section>
 
-  <section id="wins" class="slide">
-    <p class="kicker">Wins</p>
-    <h2>The first wholesaler took orders directly, and no store left.</h2>
-    <ul class="points">
-      <li><strong>Green Valley Produce took orders by API</strong> from July 20. 11 of our stores now send their produce order to it with one approval.</li>
-      <li><strong>17 new paying stores,</strong> one more than plan, every one from a pilot.</li>
-      <li><strong>21% less fresh waste</strong> at the median store after 90 days, across the 14 stores that had reached 90 days by September 30.</li>
-      <li><strong>No store lost</strong> since the first paid month in June.</li>
-    </ul>
-  </section>
-
-  <section id="misses" class="slide">
-    <p class="kicker">Misses</p>
-    <h2>Two misses, each with a cause we have already acted on.</h2>
-    <div class="wide-table">
-      <table>
-        <thead>
-          <tr><th scope="col">Miss</th><th scope="col">Cause</th><th scope="col">What we are doing</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Pilots converted at 68%, against 75%</th>
-            <td>5 of the 8 pilots that did not convert use a till we could read only once a night, so their forecasts ran a day behind.</td>
-            <td>A new connector reads that till every hour, from October 19. We are rerunning those five pilots.</td>
-          </tr>
-          <tr>
-            <th scope="row">The second engineer was not hired</th>
-            <td>Our first offer was declined in August, and we restarted the search in September.</td>
-            <td>An offer has been accepted; the engineer starts on November 9.</td>
-          </tr>
-        </tbody>
-      </table>
+  <section id="agenda" class="slide" data-title="Read before Thursday, so the meeting is spent on two decisions.">
+    <div class="slide-body">
+      <h2>Read before Thursday, so the meeting is spent on two decisions.</h2>
+      <ol class="points">
+        <li>The quarter in three numbers, and metrics against plan (10 minutes)</li>
+        <li>Wins, and misses with their causes (10 minutes)</li>
+        <li>Cash, runway and next quarter's goals (10 minutes)</li>
+        <li>Two decisions: when to open the seed round, and the price for groups of stores (40 minutes)</li>
+      </ol>
+      <p class="muted">Questions before the meeting: comment on the passage they are about, and we answer there by Wednesday evening.</p>
     </div>
   </section>
 
-  <section id="cash" class="slide">
-    <p class="kicker">Cash and runway</p>
-    <h2>$1,335,000 in the bank on September 30: 23.0 months at September's burn.</h2>
-    <div class="cols two">
+  <section id="three-numbers" class="slide" data-title="Revenue and stores came in above plan; pilots converted below it.">
+    <div class="slide-body">
+      <h2>Revenue and stores came in above plan; pilots converted below it.</h2>
+      <div class="cols">
+        <div class="card"><span class="stat">$9,300</span><p>monthly recurring revenue in September, against a plan of $9,000</p></div>
+        <div class="card"><span class="stat">31</span><p>paying stores on September 30, against a plan of 30</p></div>
+        <div class="card"><span class="stat">23.0</span><p>months of runway: $1,335,000 in cash at September's burn of $58,000</p></div>
+      </div>
+      <p class="source">From our billing system and bank statements, read on October 1, 2026.</p>
+    </div>
+  </section>
+
+  <section id="metrics" class="slide" data-title="Six of eight metrics met plan; conversion and hiring did not.">
+    <div class="slide-body">
+      <h2>Six of eight metrics met plan; conversion and hiring did not.</h2>
+      <div class="wide-table">
+        <table aria-describedby="metrics-note">
+          <thead>
+            <tr><th scope="col">Metric</th><th scope="col" class="num">Plan</th><th scope="col" class="num">Actual</th><th scope="col" class="num">Difference</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Monthly recurring revenue, September</th><td class="num">$9,000</td><td class="num">$9,300</td><td class="num">+$300 (+3.3%)</td></tr>
+            <tr><th scope="row">Paying stores, September 30</th><td class="num">30</td><td class="num">31</td><td class="num">+1</td></tr>
+            <tr><th scope="row">New paying stores in the quarter</th><td class="num">16</td><td class="num">17</td><td class="num">+1</td></tr>
+            <tr><th scope="row">Pilots converted (17 of 25)</th><td class="num">75%</td><td class="num">68%</td><td class="num below">−7 points</td></tr>
+            <tr><th scope="row">Gross margin</th><td class="num">80%</td><td class="num">81%</td><td class="num">+1 point</td></tr>
+            <tr><th scope="row">Stores lost</th><td class="num">1 or fewer</td><td class="num">0</td><td class="num">Met</td></tr>
+            <tr><th scope="row">Net burn in the quarter</th><td class="num">$180,000</td><td class="num">$165,000</td><td class="num">−$15,000</td></tr>
+            <tr><th scope="row">People, September 30</th><td class="num">6</td><td class="num">5</td><td class="num below">−1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source table-note" id="metrics-note">Definitions are unchanged from Q2, and listed in the appendix.</p>
+    </div>
+  </section>
+
+  <section id="wins" class="slide" data-title="The first wholesaler took orders directly, and no store left.">
+    <div class="slide-body">
+      <h2>The first wholesaler took orders directly, and no store left.</h2>
+      <ul class="points">
+        <li><strong>Green Valley Produce took orders by API</strong> from July 20. 11 of our stores now send their produce order to it with one approval.</li>
+        <li><strong>17 new paying stores,</strong> one more than plan, every one from a pilot.</li>
+        <li><strong>21% less fresh waste</strong> at the median store after 90 days, across the 14 stores that had reached 90 days by September 30.</li>
+        <li><strong>No store lost</strong> since the first paid month in June.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="misses" class="slide" data-title="Two misses, each with a cause we have already acted on.">
+    <div class="slide-body">
+      <h2>Two misses, each with a cause we have already acted on.</h2>
       <div class="wide-table">
         <table>
           <thead>
-            <tr><th scope="col">Month</th><th scope="col" class="num">Revenue</th><th scope="col" class="num">Net burn</th><th scope="col" class="num">Cash at end</th></tr>
+            <tr><th scope="col">Miss</th><th scope="col">Cause</th><th scope="col">What we are doing</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">July</th><td class="num">$5,700</td><td class="num">$52,000</td><td class="num">$1,448,000</td></tr>
-            <tr><th scope="row">August</th><td class="num">$7,500</td><td class="num">$55,000</td><td class="num">$1,393,000</td></tr>
-            <tr><th scope="row">September</th><td class="num">$9,300</td><td class="num">$58,000</td><td class="num">$1,335,000</td></tr>
+            <tr>
+              <th scope="row">Pilots converted at 68%, against 75%</th>
+              <td>5 of the 8 pilots that did not convert use a till we could read only once a night, so their forecasts ran a day behind.</td>
+              <td>A new connector reads that till every hour, from October 19. We are rerunning those five pilots.</td>
+            </tr>
+            <tr>
+              <th scope="row">The second engineer was not hired</th>
+              <td>Our first offer was declined in August, and we restarted the search in September.</td>
+              <td>An offer has been accepted; the engineer starts on November 9.</td>
+            </tr>
           </tbody>
-          <caption>Cash was $1,500,000 on June 30. Runway is cash divided by the month's net burn.</caption>
         </table>
       </div>
-      <figure>
-        <svg class="chart" viewBox="0 0 480 176" role="img" aria-label="Spending in Q3 2026 by area: people $135,000 (72%), sales and travel $18,750 (10%), cloud and data $15,000 (8%), everything else $18,750 (10%).">
-          <text x="0" y="29">People</text>
-          <rect class="bar" x="150" y="10" width="216" height="28"></rect>
-          <text class="value" x="374" y="29">$135,000</text>
-          <text x="0" y="73">Sales and travel</text>
-          <rect class="bar" x="150" y="54" width="30" height="28"></rect>
-          <text class="value" x="188" y="73">$18,750</text>
-          <text x="0" y="117">Cloud and data</text>
-          <rect class="bar" x="150" y="98" width="24" height="28"></rect>
-          <text class="value" x="182" y="117">$15,000</text>
-          <text x="0" y="161">Everything else</text>
-          <rect class="bar" x="150" y="142" width="30" height="28"></rect>
-          <text class="value" x="188" y="161">$18,750</text>
-        </svg>
-        <figcaption class="source">Where the money went in Q3: $187,500 spent, 72% of it on people. Spending less revenue is the quarter's net burn of $165,000.</figcaption>
-      </figure>
     </div>
   </section>
 
-  <section id="next-quarter" class="slide">
-    <p class="kicker">Next quarter's goals</p>
-    <h2>Q4: 60 stores, a second wholesaler, and the seed round open.</h2>
-    <div class="wide-table">
-      <table>
-        <thead>
-          <tr><th scope="col">Goal</th><th scope="col">Measure, by December 31</th><th scope="col">Owner</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Grow paying stores</th><td>60 paying stores, from 31</td><td>Lee Park</td></tr>
-          <tr><th scope="row">A second wholesaler</th><td>Ordering by API live by November 30</td><td>Sam Okafor</td></tr>
-          <tr><th scope="row">Convert pilots again</th><td>75% of pilots ending in the quarter convert</td><td>Lee Park</td></tr>
-          <tr><th scope="row">Raise the seed round</th><td>$2.5M round open, with a first close in view</td><td>Ana Ruiz</td></tr>
-        </tbody>
-      </table>
+  <section id="cash" class="slide" data-title="$1,335,000 in the bank on September&nbsp;30: 23.0 months at September's burn.">
+    <div class="slide-body">
+      <h2>$1,335,000 in the bank on September&nbsp;30: 23.0 months at September's burn.</h2>
+      <div class="cols two">
+        <div>
+          <div class="wide-table">
+            <table aria-describedby="cash-note">
+              <thead>
+                <tr><th scope="col">Month</th><th scope="col" class="num">Revenue</th><th scope="col" class="num">Net burn</th><th scope="col" class="num">Cash at end</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">July</th><td class="num">$5,700</td><td class="num">$52,000</td><td class="num">$1,448,000</td></tr>
+                <tr><th scope="row">August</th><td class="num">$7,500</td><td class="num">$55,000</td><td class="num">$1,393,000</td></tr>
+                <tr><th scope="row">September</th><td class="num">$9,300</td><td class="num">$58,000</td><td class="num">$1,335,000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="source table-note" id="cash-note">Cash was $1,500,000 on June 30. Runway is cash divided by the month's net burn.</p>
+        </div>
+        <figure>
+          <div class="chart-box">
+          <svg class="chart" viewBox="0 0 480 176" role="img" aria-label="Spending in Q3 2026 by area: people $135,000 (72%), sales and travel $18,750 (10%), cloud and data $15,000 (8%), everything else $18,750 (10%).">
+            <text x="0" y="29">People</text>
+            <rect class="bar" x="150" y="10" width="216" height="28"></rect>
+            <text class="value" x="374" y="29">$135,000</text>
+            <text x="0" y="73">Sales and travel</text>
+            <rect class="bar" x="150" y="54" width="30" height="28"></rect>
+            <text class="value" x="188" y="73">$18,750</text>
+            <text x="0" y="117">Cloud and data</text>
+            <rect class="bar" x="150" y="98" width="24" height="28"></rect>
+            <text class="value" x="182" y="117">$15,000</text>
+            <text x="0" y="161">Everything else</text>
+            <rect class="bar" x="150" y="142" width="30" height="28"></rect>
+            <text class="value" x="188" y="161">$18,750</text>
+          </svg>
+          </div>
+          <figcaption class="source">Where the money went in Q3: $187,500 spent, 72% of it on people. Spending less revenue is the quarter's net burn of $165,000.</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
-  <section id="decision-round" class="slide">
-    <p class="kicker">Decision 1 of 2</p>
-    <h2>Do we open the $2.5M seed round on December 7, or wait until January?</h2>
-    <div class="options">
-      <div class="option recommended" id="decision-round-a">
-        <h3>A. Open on December 7 <span class="tag">Recommended</span></h3>
-        <ul>
-          <li>Two investors have asked to see the deck this year.</li>
-          <li>We would show October's and November's numbers as well as Q3's.</li>
-          <li>Against: December is short, and a first close may slip into January.</li>
-        </ul>
-      </div>
-      <div class="option" id="decision-round-b">
-        <h3>B. Open in January</h3>
-        <ul>
-          <li>We would show the full Q4, with the 60-store goal met or missed.</li>
-          <li>Runway of 23 months means we can wait.</li>
-          <li>Against: the two interested investors may move on.</li>
-        </ul>
+  <section id="next-quarter" class="slide" data-title="Q4: 60 stores, a second wholesaler, and the seed round open.">
+    <div class="slide-body">
+      <h2>Q4: 60 stores, a second wholesaler, and the seed round open.</h2>
+      <div class="wide-table">
+        <table>
+          <thead>
+            <tr><th scope="col">Goal</th><th scope="col">Measure, by December 31</th><th scope="col">Owner</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Grow paying stores</th><td>60 paying stores, from 31</td><td>Lee Park</td></tr>
+            <tr><th scope="row">A second wholesaler</th><td>Ordering by API live by November 30</td><td>Sam Okafor</td></tr>
+            <tr><th scope="row">Convert pilots again</th><td>75% of pilots ending in the quarter convert</td><td>Lee Park</td></tr>
+            <tr><th scope="row">Raise the seed round</th><td>$2.5M round open, with a first close in view</td><td>Ana Ruiz</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
-    <p class="decided"><strong>The board's decision:</strong> <span class="muted">to be recorded here after the meeting on October 15.</span></p>
   </section>
 
-  <section id="decision-group-price" class="slide">
-    <p class="kicker">Decision 2 of 2</p>
-    <h2>Do we offer the five-store price of $260 to groups of three stores or more?</h2>
-    <div class="options">
-      <div class="option recommended" id="decision-group-price-a">
-        <h3>A. Keep it at five stores <span class="tag">Recommended</span></h3>
-        <ul>
-          <li>Keeps $300 a store from the four groups of three or four stores now in pilots.</li>
-          <li>We revisit it with Q4's conversion data in January.</li>
-          <li>Against: one of those groups says the price is its main objection.</li>
-        </ul>
+  <section id="decision-round" class="slide" data-title="Do we open the $2.5M seed round on December&nbsp;7, or wait until January?">
+    <div class="slide-body">
+      <hgroup>
+        <p class="kicker">Decision 1 of 2</p>
+        <h2>Do we open the $2.5M seed round on December&nbsp;7, or wait until January?</h2>
+      </hgroup>
+      <div class="options">
+        <div class="option recommended" id="decision-round-a">
+          <h3>A. Open on December&nbsp;7 <span class="tag">Recommended</span></h3>
+          <ul>
+            <li>Two investors have asked to see the deck this year.</li>
+            <li>We would show October's and November's numbers as well as Q3's.</li>
+            <li>Against: December is short, and a first close may slip into January.</li>
+          </ul>
+        </div>
+        <div class="option" id="decision-round-b">
+          <h3>B. Open in January</h3>
+          <ul>
+            <li>We would show the full Q4, with the 60-store goal met or missed.</li>
+            <li>Runway of 23 months means we can wait.</li>
+            <li>Against: the two interested investors may move on.</li>
+          </ul>
+        </div>
       </div>
-      <div class="option" id="decision-group-price-b">
-        <h3>B. Lower it to three stores</h3>
-        <ul>
-          <li>May help convert the four groups, 13 stores between them.</li>
-          <li>Costs $40 a store each month: $520 a month if all 13 stores join.</li>
-          <li>Against: it is hard to raise a price once it is lowered.</li>
-        </ul>
-      </div>
+      <p class="decided"><strong>The board's decision:</strong> <span class="muted">to be recorded here after the meeting on October 15.</span></p>
     </div>
-    <p class="decided"><strong>The board's decision:</strong> <span class="muted">to be recorded here after the meeting on October 15.</span></p>
   </section>
 
-  <section id="appendix" class="slide">
-    <p class="kicker">Appendix</p>
-    <h2>Definitions and sources, unchanged from Q2.</h2>
-    <div class="wide-table">
-      <table>
-        <thead>
-          <tr><th scope="col">Metric</th><th scope="col">Definition</th><th scope="col">Source</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Monthly recurring revenue</th><td>Paying stores times their monthly price, on the month's last day</td><td>Billing system</td></tr>
-          <tr><th scope="row">Paying store</th><td>A store on a paid plan on the day measured</td><td>Billing system</td></tr>
-          <tr><th scope="row">Pilot conversion</th><td>Pilots that became paying stores, of the pilots that ended in the period</td><td>Sales records</td></tr>
-          <tr><th scope="row">Waste reduction</th><td>Spoiled fresh items by cost, against the same weeks a year earlier</td><td>Store data</td></tr>
-          <tr><th scope="row">Net burn</th><td>Cash out less cash in, excluding financing</td><td>Bank statements</td></tr>
-        </tbody>
-      </table>
+  <section id="decision-group-price" class="slide" data-title="Do we offer the five-store price of $260 to groups of three stores or more?">
+    <div class="slide-body">
+      <hgroup>
+        <p class="kicker">Decision 2 of 2</p>
+        <h2>Do we offer the five-store price of $260 to groups of three stores or more?</h2>
+      </hgroup>
+      <div class="options">
+        <div class="option recommended" id="decision-group-price-a">
+          <h3>A. Keep it at five stores <span class="tag">Recommended</span></h3>
+          <ul>
+            <li>Keeps $300 a store from the four groups of three or four stores now in pilots.</li>
+            <li>We revisit it with Q4's conversion data in January.</li>
+            <li>Against: one of those groups says the price is its main objection.</li>
+          </ul>
+        </div>
+        <div class="option" id="decision-group-price-b">
+          <h3>B. Lower it to three stores</h3>
+          <ul>
+            <li>May help convert the four groups, 13 stores between them.</li>
+            <li>Costs $40 a store each month: $520 a month if all 13 stores join.</li>
+            <li>Against: it is hard to raise a price once it is lowered.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="decided"><strong>The board's decision:</strong> <span class="muted">to be recorded here after the meeting on October 15.</span></p>
+    </div>
+  </section>
+
+  <section id="appendix" class="slide" data-title="Definitions and sources, unchanged from Q2.">
+    <div class="slide-body">
+      <hgroup>
+        <p class="kicker">Appendix</p>
+        <h2>Definitions and sources, unchanged from Q2.</h2>
+      </hgroup>
+      <div class="wide-table">
+        <table>
+          <thead>
+            <tr><th scope="col">Metric</th><th scope="col">Definition</th><th scope="col">Source</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Monthly recurring revenue</th><td>Paying stores times their monthly price, on the month's last day</td><td>Billing system</td></tr>
+            <tr><th scope="row">Paying store</th><td>A store on a paid plan on the day measured</td><td>Billing system</td></tr>
+            <tr><th scope="row">Pilot conversion</th><td>Pilots that became paying stores, of the pilots that ended in the period</td><td>Sales records</td></tr>
+            <tr><th scope="row">Waste reduction</th><td>Spoiled fresh items by cost, against the same weeks a year earlier</td><td>Store data</td></tr>
+            <tr><th scope="row">Net burn</th><td>Cash out less cash in, excluding financing</td><td>Bank statements</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 

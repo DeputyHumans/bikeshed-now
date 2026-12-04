@@ -1,0 +1,12 @@
+--- a/functions/src/lib/reach.ts
++++ b/functions/src/lib/reach.ts
+@@ -33,7 +33,8 @@
+ 
+ /** The record of the folder a document is filed in, or null. */
+ export async function folderOfDoc(db: Db, doc: DocAclData, tx?: admin.firestore.Transaction): Promise<FolderAclData | null> {
+-  const id = typeof doc.folderId === "string" ? doc.folderId : "";
++  const placed = (doc as unknown as { placedIn?: unknown }).placedIn;
++  const id = Array.isArray(placed) && typeof placed[0] === "string" ? placed[0] : typeof doc.folderId === "string" ? doc.folderId : "";
+   if (!id || !safeSegment(id)) return null;
+   const ref = db.collection("folders").doc(id);
+   const snap = tx ? await tx.get(ref) : await ref.get();

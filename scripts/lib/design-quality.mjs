@@ -15,22 +15,22 @@
  */
 
 /** Every rule id this file can report, for the test that holds them to the reference. */
-export const RULES_CITED = Object.freeze(["D-01", "D-02", "D-03", "D-04", "D-05", "D-08", "D-13", "D-15", "D-16", "D-17", "D-20", "D-21", "D-22", "D-23", "D-24", "D-25", "D-30", "D-42", "D-43", "D-44", "D-45", "D-53", "D-54", "D-55", "D-56", "D-67", "D-78"]);
+export const RULES_CITED = Object.freeze(["D-01", "D-02", "D-03", "D-04", "D-05", "D-08", "D-13", "D-15", "D-16", "D-17", "D-20", "D-21", "D-22", "D-23", "D-24", "D-25", "D-30", "D-38", "D-42", "D-43", "D-44", "D-45", "D-53", "D-54", "D-55", "D-56", "D-67", "D-78", "D-83", "D-84", "D-85", "D-86", "D-87", "D-90", "D-91", "D-94"]);
 
 /** Rules that are Never: a waiver does not silence them. */
-export const NEVER = Object.freeze(new Set(["D-43", "D-44", "D-56", "D-67"]));
+export const NEVER = Object.freeze(new Set(["D-43", "D-44", "D-56", "D-67", "D-94"]));
 
 /** Words that choose nothing on their own (D-02). */
 export const EMPTY_DIRECTION_WORDS = Object.freeze(["clean", "modern", "professional", "sleek", "minimal", "elegant"]);
 
 /** Faces every interface already uses, as a design's text face (D-21). */
-export const OVERUSED_TEXT_FACES = Object.freeze(["Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Nunito", "Nunito Sans", "Raleway", "Source Sans 3", "Source Sans Pro", "Noto Sans", "Arial", "Helvetica"]);
+export const OVERUSED_TEXT_FACES = Object.freeze(["Inter", "Geist", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Nunito", "Nunito Sans", "Raleway", "Source Sans 3", "Source Sans Pro", "Noto Sans", "Arial", "Helvetica"]);
 
 /** Display faces every launch page wore in the same season (D-22). */
 export const SEASONAL_DISPLAY_FACES = Object.freeze(["Playfair Display", "Bebas Neue", "Space Grotesk", "Fraunces", "Syne", "Clash Display", "Unbounded"]);
 
 /** Empty words in sample copy (D-53). */
-export const EMPTY_WORDS = Object.freeze(["seamless", "seamlessly", "robust", "cutting-edge", "next-generation", "world-class", "best-in-class", "revolutionary", "game-changing", "empower", "empowers", "unlock", "unlocks", "supercharge", "elevate", "elevates", "synergy", "synergies"]);
+export const EMPTY_WORDS = Object.freeze(["seamless", "seamlessly", "robust", "cutting-edge", "next-generation", "world-class", "best-in-class", "revolutionary", "game-changing", "empower", "empowers", "unlock", "unlocks", "supercharge", "elevate", "elevates", "synergy", "synergies", "enterprise-grade"]);
 
 /** Buttons and links that do not say what happens (D-54). */
 export const VAGUE_ACTIONS = Object.freeze(["learn more", "get started", "click here", "submit", "discover"]);
@@ -43,6 +43,9 @@ export const STANCES = Object.freeze(["quiet", "marked", "bold", "immersed"]);
 
 /** Most fonts one design may ship, in bytes (D-30). */
 export const FONT_BUDGET_BYTES = 160 * 1024;
+
+/** The largest corner radius short of a pill, in px (D-38). */
+export const MAX_RADIUS_PX = 32;
 
 /** How far apart two designs' primary and ground must be, summed, in OKLab, by day and by night (D-08). */
 export const MIN_DESIGN_DISTANCE = 0.08;
@@ -125,7 +128,7 @@ function hueGap(a, b) {
  */
 export function readFrontMatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(text));
-  const out = { colors: {}, dark: {}, typography: {} };
+  const out = { colors: {}, dark: {}, typography: {}, rounded: {} };
   if (!m) return out;
   const path = [];
   for (const raw of m[1].split(/\r?\n/)) {
@@ -144,6 +147,7 @@ export function readFrontMatter(text) {
     if (path[0] === "colors" && depth === 1) out.colors[key] = v;
     else if (path[0] === "colors" && path[1] === "dark" && depth === 2) out.dark[key] = v;
     else if (path[0] === "typography" && depth === 2) (out.typography[path[1]] ??= {})[key] = v;
+    else if (path[0] === "rounded" && depth === 1) out.rounded[key] = v;
   }
   return out;
 }
@@ -290,6 +294,22 @@ function blurs(value) {
   });
 }
 
+/** The offset, in px, of each shadow in a shadow list that has no blur and is not inset (a hard copy of the box), or none. */
+function hardOffsets(value) {
+  return topLevel(value)
+    .filter((s) => !/\binset\b/i.test(s))
+    .map((s) => [...s.matchAll(/(?:^|\s)(-?\d*\.?\d+)(px|rem|em)?(?=\s|$)/g)].map((m) => Number(m[1]) * (m[2] === "rem" || m[2] === "em" ? 16 : 1)))
+    .filter((l) => l.length >= 2 && (l[2] ?? 0) === 0)
+    .map((l) => Math.max(Math.abs(l[0]), Math.abs(l[1])));
+}
+
+/** Each `cubic-bezier()` in a text whose curve passes its end and comes back: a second or fourth value outside 0 to 1. */
+export function overshoots(text) {
+  return [...String(text ?? "").matchAll(/cubic-bezier\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)/gi)]
+    .filter((m) => [Number(m[2]), Number(m[4])].some((y) => y < 0 || y > 1))
+    .map((m) => m[0]);
+}
+
 /** An animation shorthand's first duration in ms and its iteration count (Infinity for `infinite`). */
 export function animationRun(value) {
   const v = String(value);
@@ -361,6 +381,13 @@ export function checkDesign(files) {
   if (ground && ink && !(tinted(ink) && ink.L >= 0.15 && ink.L <= 0.28 && (immersed || (tinted(ground) && ground.L >= 0.94 && ground.L <= 0.99)))) {
     find("D-13", `ground ${fm.colors.surface} (L ${ground.L.toFixed(3)}, C ${ground.C.toFixed(3)}) and ink ${fm.colors["on-surface"]} (L ${ink.L.toFixed(3)}, C ${ink.C.toFixed(3)}): want a tinted ground at L 0.94–0.99 and ink at L 0.15–0.28, chroma 0.004–0.02`);
   }
+  // A warm cream ground under a palette of other hues is the paper nobody chose (D-83); a tint toward the primary, or toward a band of real colour, is the palette's own.
+  const primary = oklch(fm.colors.primary);
+  const band = fm.colors.band ? oklch(fm.colors.band) : null;
+  const near = (c) => c && c.C >= 0.04 && hueGap(ground.h, c.h) <= 60;
+  if (!immersed && ground && primary && ground.C >= 0.01 && ground.h >= 50 && ground.h <= 110 && !near(primary) && !near(band)) {
+    find("D-83", `ground ${fm.colors.surface} is a warm cream (hue ${Math.round(ground.h)}°, C ${ground.C.toFixed(3)}) under a primary ${Math.round(hueGap(ground.h, primary.h))}° of hue away${band ? ` and a band ${Math.round(hueGap(ground.h, band.h))}° away` : ""}`);
+  }
   const darkGround = oklch(fm.dark.surface);
   const darkInk = oklch(fm.dark["on-surface"]);
   if (darkGround && darkInk && !(darkGround.L >= 0.14 && darkGround.L <= 0.24 && darkInk.L >= 0.9 && darkInk.L <= 0.96)) {
@@ -389,6 +416,13 @@ export function checkDesign(files) {
     if (!/^--(glow|shadow)/.test(name) || /^\s*none\s*$/i.test(value)) continue;
     const saturated = coloursIn(value, fm.colors).some((c) => (oklch(c)?.C ?? 0) > 0.08);
     if (saturated && blurs(value).some((n) => n > 12)) find("D-16", `${name} is a wide shadow in a saturated colour: glow`);
+  }
+  // A hard offset is the calling card's or nobody's (D-90): the card names its kind of property when it carries one.
+  for (const [name, value] of Object.entries(fx)) {
+    if (!/^--(shadow-\d+|glow)$/.test(name)) continue;
+    if ((b.callingCard ?? "").includes(name.startsWith("--glow") ? "--glow" : "--shadow-")) continue;
+    const far = Math.max(0, ...hardOffsets(value));
+    if (far >= 4) find("D-90", `${name} is a hard offset shadow, unblurred and ${far}px out`);
   }
 
   // Type (D-20 to D-25, D-30).
@@ -452,7 +486,26 @@ export function checkDesign(files) {
   }
   if ((files.fontBytes ?? 0) > FONT_BUDGET_BYTES) find("D-30", `${Math.round(files.fontBytes / 1024)} KB of fonts, over ${FONT_BUDGET_BYTES / 1024} KB`);
 
-  // Motion (D-42 to D-44).
+  // The order of type (D-85): a heading differs from body text in two of size, weight and family.
+  const head = fm.typography["headline-md"];
+  if (head && body) {
+    const weight = (w) => ({ normal: 400, bold: 700 })[String(w ?? "400").trim()] ?? Number(w);
+    const [hs, bs] = [px(head.fontSize), px(body.fontSize)];
+    const cues = { size: hs !== null && bs !== null && hs >= bs * 1.2 - Math.max(1, bs * 1.2 * 0.03), weight: Math.abs(weight(head.fontWeight) - weight(body.fontWeight)) >= 200, family: faceOf("headline-md") !== faceOf("body-md") };
+    if (Object.values(cues).filter(Boolean).length < 2) find("D-85", `headline-md differs from body-md only in ${Object.keys(cues).filter((k) => cues[k]).join(" and ") || "nothing"}`);
+  }
+
+  // Corners (D-38): nothing short of a pill rounder than MAX_RADIUS_PX.
+  for (const [key, value] of Object.entries(fm.rounded)) {
+    const r = px(value);
+    if (key !== "full" && r !== null && r < 999 && r > MAX_RADIUS_PX) find("D-38", `rounded.${key} is ${r}px, over ${MAX_RADIUS_PX}px`);
+  }
+
+  // Motion (D-42 to D-44, D-91).
+  const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
+  const motionText = [frontMatter.replace(/^(?!\s*timingFunction:).*$/gm, ""), ...Object.entries(fx).filter(([n]) => n.startsWith("--motion")).map(([, v]) => v)].join("\n");
+  const bouncy = [...new Set(overshoots(motionText))];
+  if (bouncy.length) find("D-91", `easing that overshoots: ${bouncy.join(", ")}`);
   const enter = fx["--motion-enter"];
   if (enter && !/^\s*none\s*$/i.test(enter) && animationRun(enter).ms > 700) find("D-42", `--motion-enter runs ${animationRun(enter).ms}ms, over the 700ms a page or slide may take`);
   for (const name of ["--motion-ambient", "--motion-enter"]) {
@@ -513,6 +566,62 @@ export function checkCopy(text) {
   if (dashes) findings.push({ rule: "D-55", message: `${dashes} em dash${dashes === 1 ? "" : "es"}` });
   const placeholder = ANNOUNCED_PLACEHOLDERS.exec(s);
   if (placeholder) findings.push({ rule: "D-56", message: `"${placeholder[0]}" announces itself as a placeholder` });
+  return findings;
+}
+
+/** Each style rule of a stylesheet: {selector, body, within}, `within` the at-rule preludes around it. */
+export function cssRules(css) {
+  const text = String(css ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const out = [];
+  const stack = [];
+  let buf = "";
+  for (const ch of text) {
+    if (ch === "{") {
+      stack.push(buf.trim());
+      buf = "";
+    } else if (ch === "}") {
+      const prelude = stack.pop();
+      if (prelude !== undefined && !prelude.startsWith("@")) out.push({ selector: prelude, body: buf, within: [...stack] });
+      buf = "";
+    } else buf += ch;
+  }
+  return out;
+}
+
+/** Elements that hold running text, whose capitals D-86 refuses. */
+const RUNNING_TEXT = /(^|[\s>+~])(p|li|blockquote|td|dd)(?=$|[.#:[\s])/i;
+
+/**
+ * Findings in a template's page that its markup and styles decide: words
+ * filled with a gradient (D-84), running text in capitals (D-86), justified
+ * text outside print (D-87), heading levels that skip (D-94), and an HTML page
+ * whose headings do not balance or whose paragraphs may end on one word (D-23). A template
+ * has no Decisions, so each is fixed, never waived.
+ */
+export function checkTemplate(source, format) {
+  const s = String(source ?? "");
+  const findings = [];
+  const html = format === "markdown" ? s.replace(/```[\s\S]*?```/g, "") : s;
+  const css = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+  const inline = [...html.matchAll(/\sstyle\s*=\s*"([^"]*)"/gi)].map((m) => m[1]);
+  const rules = cssRules(css);
+  const decls = [...rules.map((r) => r.body), ...inline];
+  if (decls.some((d) => /(^|[;\s])(-webkit-)?background-clip\s*:\s*text\b/i.test(d))) findings.push({ rule: "D-84", message: "words filled through background-clip: text" });
+  const caps = rules.filter((r) => /text-transform\s*:\s*uppercase/i.test(r.body) && r.selector.split(",").some((sel) => RUNNING_TEXT.test(sel.trim().split(/\s*[>+~]\s*|\s+/).pop() ?? "")));
+  if (caps.length) findings.push({ rule: "D-86", message: `running text in capitals: ${caps.map((r) => r.selector.replace(/\s+/g, " ")).join("; ")}` });
+  const justified = [...rules.filter((r) => /text-align\s*:\s*justify/i.test(r.body) && !(r.within.some((w) => /^@media\b[^]*\bprint\b/i.test(w)) && /hyphens\s*:\s*auto/i.test(r.body))).map((r) => r.selector), ...inline.filter((d) => /text-align\s*:\s*justify/i.test(d)).map(() => "an inline style")];
+  if (justified.length) findings.push({ rule: "D-87", message: `justified text outside print, or without hyphens: ${justified.join("; ")}` });
+  const body = format === "markdown" ? html.replace(/<!--[\s\S]*?-->/g, "") : html.replace(/<head[\s\S]*?<\/head>/i, "").replace(/<(style|script|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, "");
+  const levels = format === "markdown" ? [...body.matchAll(/^(#{1,6})\s|<h([1-6])\b/gim)].map((m) => (m[1] ? m[1].length : Number(m[2]))) : [...body.matchAll(/<h([1-6])\b/gi)].map((m) => Number(m[1]));
+  const skips = [];
+  for (let i = 1; i < levels.length; i++) if (levels[i] > levels[i - 1] + 1) skips.push(`h${levels[i - 1]} to h${levels[i]}`);
+  if (skips.length) findings.push({ rule: "D-94", message: `heading levels skip: ${[...new Set(skips)].join(", ")}` });
+  if (format !== "markdown") {
+    // The Markdown theme wraps for reading itself; an HTML page says so in its own styles (D-23).
+    const wraps = (value, element) => rules.some((r) => new RegExp(`text-wrap\\s*:\\s*${value}\\b`, "i").test(r.body) && r.selector.split(",").some((sel) => element.test(sel.trim().split(/\s*[>+~]\s*|\s+/).pop() ?? "")));
+    const missing = [!wraps("balance", /^h[1-6]\b/i) && "headings set to text-wrap: balance", !wraps("pretty", /^p\b/i) && "paragraphs set to text-wrap: pretty"].filter(Boolean);
+    if (missing.length) findings.push({ rule: "D-23", message: `no ${missing.join(" and no ")}` });
+  }
   return findings;
 }
 

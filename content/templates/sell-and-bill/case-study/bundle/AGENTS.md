@@ -9,7 +9,7 @@
 - **Write each part so:** the headline states the result in the customer's approved numbers; every figure carries its period and source beside it; a chart's bars and its `aria-label` hold the same values; the quotation is exactly what they said, attributed, with the date they approved it; no superlatives.
 - **Paper:** US Letter, as many pages as it needs, each with the same margins. For A4, replace the line after the `Paper:` comment with `@page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; }`.
 - **Before publishing:** list for the person every number and the quotation, so they can confirm the customer approved each.
-- **Replace every example detail:** Fernhill Studio, Larkspur Coffee Co., Priya Shah, the figures and the chart.
+- **Replace every example detail:** Fernhill Studio, Larkspur Coffee Co., Priya Shah and the chart. The headline's figure, the results, the chart's values, the quotation and its approval line are bracketed slots: fill each only with what the customer approved, and delete a slot nothing approved fills.
 - **Offer next:** an announcement of the case study, with the same approved facts.
 
 </making-a-document>

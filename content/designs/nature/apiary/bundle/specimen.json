@@ -1,13 +1,13 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Clover Hollow Apiary",
-  "tagline": "Honey from 24 hives at the farm gate, and hives for hire when the orchards bloom.",
+  "tagline": "Honey at the farm gate, and bees hired out to fruit growers.",
   "headline": "Twelve hives go into the Sutton orchard for the apple bloom",
-  "paragraph": "We move 12 hives into the Sutton orchard on April 28, after dark, when the bees are home. They stand in four groups of three along the windbreak and stay through the bloom. We open every hive once a week and leave the report in the grower's box. The hives come out by May 20.",
+  "paragraph": "On April 28, after dark, when the bees are home, we close the entrances and move them in. They stand in four groups of three along the windbreak and stay until petal fall. We open every hive once a week and leave the report in the grower's box. The hives come out by May 20.",
   "quote": "Hive 7, May 6: queen seen, brood on six frames, stores good, temper calm. Second box added. No sign of swarming.",
   "figure": "$1,140.00",
-  "figureLabel": "12 hives for the apple bloom, due May 31",
-  "cta": "Book hives for next bloom",
+  "figureLabel": "Pollination invoice, due May 31",
+  "cta": "Book for next spring",
   "items": [
     { "label": "Pollination rental, 12 hives at $85", "amount": "$1,020.00" },
     { "label": "Moving in and out, 2 night trips", "amount": "$90.00" },

@@ -1,10 +1,10 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -922,6 +922,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
-       res.status(error.status).json({ ...error.detail, error: error.message });
-       return;
-     }
-+    await ref.set({ members: data.members }, { merge: true });
-     res.status(200).json({ ok: true });
+@@ -883,6 +883,7 @@
+         { id: found.id, ref: found.ref, data: found.snap.data() ?? {} },
+         { folder: body?.targetFolderId, role: body?.role, removeFrom: body?.removeFrom, dryRun: body?.dryRun === true },
+       );
++      await found.ref.set({ members: found.snap.data()?.members }, { merge: true });
+       res.status(200).json({ ok: true, ...outcome });
+     } catch (error) { managementFailure(error, res); }
      return;
-   }

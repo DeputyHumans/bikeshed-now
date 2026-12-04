@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.7in; } */
   @page { size: letter; margin: 0.7in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -41,7 +45,7 @@
     letter-spacing: var(--tracking-title-lg);
   }
   .body > h2 { margin-top: var(--spacing-lg); }
-  .body > h2 + p { margin-top: var(--spacing-xs); }
+  .body > h2 + * { margin-top: var(--spacing-xs); }
   .note {
     font: var(--type-body-sm);
     letter-spacing: var(--tracking-body-sm);
@@ -86,7 +90,8 @@
     vertical-align: bottom;
   }
   .prices thead th { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
-  .prices td, .prices thead th + th { padding-inline-start: var(--spacing-md); text-align: end; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  .prices td, .prices thead th + th { padding-inline-start: var(--spacing-md); text-align: end; font-variant-numeric: lining-nums tabular-nums; }
+  .prices td { white-space: nowrap; }
   .prices .new { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); color: var(--color-primary); font-variant-numeric: lining-nums tabular-nums; }
 
   .button {
@@ -100,6 +105,7 @@
     font: var(--type-title-md);
     letter-spacing: var(--tracking-title-md);
     text-decoration: none;
+    text-wrap: balance;
   }
   .button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
   .why { padding-inline-start: 1.1em; }
@@ -116,11 +122,11 @@
   }
 
   @media screen and (max-width: 560px) {
-    .mail { width: auto; margin: var(--spacing-sm); }
+    .mail { width: auto; margin: var(--spacing-md); }
     .band { padding: var(--spacing-lg) var(--spacing-md); }
     .band h1 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); }
     .body { padding: var(--spacing-md) var(--spacing-md) var(--spacing-lg); }
-    .button { width: 100%; justify-content: center; }
+    .button { width: 100%; justify-content: center; text-align: center; }
   }
 
   /* Paper: the letter on the page, the band kept as a header */

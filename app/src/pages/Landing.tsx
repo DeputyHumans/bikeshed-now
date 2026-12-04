@@ -4,6 +4,7 @@
 import { Link, useNavigate } from "react-router-dom";
 
 import { AgentButton } from "../agent/AgentButton";
+import { WATCH_EVERY } from "../agent/handoff";
 import { AGENTS_RULE } from "../agent/rule";
 import { Icon } from "../components/Icon";
 import { TemplateCard, useCatalogue } from "../components/TemplateGallery";
@@ -48,6 +49,8 @@ function GitHubMark() {
  */
 export function agentInstructions(origin: string): string {
   return [
+    // Watching what it publishes leads, as on every hand-off (SPEC §26 "What it says").
+    WATCH_EVERY,
     `Publish to Bikeshed at ${origin}.`,
     `Read ${origin}/llms.txt first — that is the complete guide. Follow its`,
     "Start here: install the skills it points at before doing anything else.",

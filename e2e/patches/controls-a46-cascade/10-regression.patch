@@ -1,0 +1,11 @@
+--- a/functions/src/lib/folders.ts
++++ b/functions/src/lib/folders.ts
+@@ -514,7 +514,7 @@
+ export async function findGrantsForFolder(db: Db, folderId: string): Promise<string[]> {
+   const ref = folderRef(folderId);
+   const snaps = await Promise.all(ROLES.map((role) => db.collection("docs").where(GRANT_LIST[role], "array-contains", ref).get()));
+-  return [...new Set(snaps.flatMap((s) => s.docs.map((d) => d.id)))];
++  return [...new Set(snaps.flatMap((s) => s.docs.map((d) => d.id)))].slice(0, 0);
+ }
+ 
+ /** Recompute one folder and its own grant delta against current dependencies. */

@@ -634,17 +634,21 @@ test("the link's key, or a current grant, opens an unlisted document to an agent
   });
 });
 
-test("open editing lets a stranger edit, never move: moving makes the mover a member", async () => {
-  // Filing a document into a folder unions that folder's members into the
-  // document's. With open editing as the gate, any account could file someone's
-  // document into its own folder and read its member list and statistics.
-  // Moving is the owner's alone now, so an open editor is refused like any
-  // editor (SPEC §13).
+test("open editing lets a stranger edit, never file it: only the people it is shared with file it", async () => {
+  // Filing a document into a folder lists it there, and an editor's filing
+  // gives that folder's people access. With open editing as the gate, any
+  // account could file someone's document into its own folder and read its
+  // member list and statistics. Its owner moves its home, and only the people
+  // it is shared with by name, team or folder file it in their own folders
+  // (SPEC §13, ADR 0055). An open editor reads it, so is told why (§1.4b),
+  // and nothing is written.
   const db = unlistedDb({ doc: { visibility: "public", linkToken: undefined, publicEdit: true } });
+  const before = JSON.stringify(await db.collection("docs").doc("memo").get().then((s) => s.data()));
   await assert.rejects(
     toolByName("move_document").run({ db, caller: STRANGER }, { id: "memo", folder: "mine" }),
-    { message: "only its owner can move that document: moving it changes who can read it" },
+    { message: "only the people it is shared with can file it in their folders" },
   );
+  assert.equal(JSON.stringify(await db.collection("docs").doc("memo").get().then((s) => s.data())), before);
 });
 
 test("the key is an optional argument on every tool that reads one document", () => {

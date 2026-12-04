@@ -68,6 +68,7 @@ import { CARD_DELAY_MS, EXPLORER_CARD_ID } from "../components/ExplorerCard";
 import { Icon } from "../components/Icon";
 import { personName } from "../people";
 import { cacheKey, forgetViewChoices } from "../workspace/prefs";
+import { ToastProvider } from "../components/Toast";
 
 function docMeta(overrides: Partial<DocMeta>): DocMeta {
   return {
@@ -125,19 +126,22 @@ function Viewer({ editing = false }: { editing?: boolean }) {
 
 function mount({ editing = false, at = "/d/here" }: { editing?: boolean; at?: string } = {}) {
   state.firstOpen = undefined;
+  // As main.tsx mounts the app: inside the toasts, which a row's dialogs use.
   return render(
-    <MemoryRouter initialEntries={[at]}>
-      <Routes>
-        <Route
-          path="/d/:docId"
-          element={
-            <Shell>
-              <Viewer editing={editing} />
-            </Shell>
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter initialEntries={[at]}>
+        <Routes>
+          <Route
+            path="/d/:docId"
+            element={
+              <Shell>
+                <Viewer editing={editing} />
+              </Shell>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
   );
 }
 
@@ -274,19 +278,22 @@ describe("while the reader edits", () => {
     const { rerender } = mount();
     await answer({ explorerOpen: true });
     expect(panel()).not.toBeNull();
+    // The same tree mount() renders, so a rerender keeps it mounted.
     const tree = (editing: boolean) => (
-      <MemoryRouter initialEntries={["/d/here"]}>
-        <Routes>
-          <Route
-            path="/d/:docId"
-            element={
-              <Shell>
-                <Viewer editing={editing} />
-              </Shell>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/d/here"]}>
+          <Routes>
+            <Route
+              path="/d/:docId"
+              element={
+                <Shell>
+                  <Viewer editing={editing} />
+                </Shell>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     );
     act(() => {
       state.folders!(FOLDERS);
@@ -349,6 +356,20 @@ describe("what it lists", () => {
     const nav = await open([docMeta({ docId: "here", title: "Their memo", folderId: "f-unseen", ownerEmail: "ana@example.com" })]);
     const tree = within(nav).getByRole("list", { name: "Documents" }).querySelectorAll("a");
     expect([...tree].map((a) => a.textContent)).toEqual(["Their memo"]);
+  });
+
+  it("a document filed in a folder of yours in that folder, not at the top as well (ADR 0055)", async () => {
+    const nav = await open(
+      [docMeta({ docId: "filed", title: "Their memo", folderId: "f-unseen", ownerEmail: "ana@example.com", placedIn: ["f-mine"], placements: [{ folderId: "f-mine", byUid: "u-me" }] })],
+      [folder("f-mine", "Mine")],
+    );
+    fireEvent.click(within(nav).getByRole("button", { name: "Documents" }));
+    const top = () => [...within(nav).getByRole("list", { name: "Documents" }).querySelectorAll("a")].map((a) => a.textContent);
+    // Open, with its folder closed: nothing loose at the top.
+    expect(within(nav).getByRole("button", { name: "Mine" }).getAttribute("aria-expanded")).toBe("false");
+    expect(top()).toEqual([]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Mine" }));
+    expect(top()).toEqual(["Their memo"]);
   });
 
   it("Shared with me: what other people own", async () => {
@@ -1064,8 +1085,11 @@ describe("renaming from a row (SPEC §13)", () => {
     const nav = await open(DOCS);
     expect(within(nav).getByRole("button", { name: "Actions for Launch plan" })).toBeTruthy();
     expect(within(nav).getByRole("button", { name: "Actions for Budget" })).toBeTruthy();
-    // A reader is offered nothing they would be refused.
-    expect(within(nav).queryByRole("button", { name: "Actions for Their memo" })).toBeNull();
+    // A reader is offered what they may do there, and nothing they would be
+    // refused: who has access, and filing it in a folder of theirs (ADR 0055).
+    fireEvent.click(within(nav).getByRole("button", { name: "Actions for Their memo" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Share…", "Add to my folder…"]);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Share…" }), { key: "Escape" });
 
     fireEvent.click(within(nav).getByRole("button", { name: "Actions for Launch plan" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
@@ -1081,6 +1105,14 @@ describe("renaming from a row (SPEC §13)", () => {
     // The row follows the record, which the workspace query delivers live.
     act(() => state.docs!([{ ...DOCS[0], title: "Launch plan, second half" }, DOCS[1], DOCS[2]]));
     expect(within(nav).getByRole("link", { name: "Launch plan, second half" })).toBeTruthy();
+  });
+
+  it("files a document shared with you from its row, saying its home stays its owner's (ADR 0055)", async () => {
+    const nav = await open(DOCS);
+    fireEvent.click(within(nav).getByRole("button", { name: "Actions for Their memo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add to my folder…" }));
+    const dialog = screen.getByRole("dialog", { name: "Add “Their memo” to a folder" });
+    expect(within(dialog).getByText(/stays where .* keeps it, and is listed in your folder too/)).toBeTruthy();
   });
 
   it("opens the same dialog on F2 from a focused row, and only on a row its reader may rename", async () => {

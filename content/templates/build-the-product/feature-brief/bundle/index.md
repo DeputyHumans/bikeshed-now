@@ -32,11 +32,13 @@ If the evidence shows late deliveries are rare, or that calls take little time, 
 
 ## What success looks like
 
-| Measure | Today | Target | By |
-|---|---|---|---|
-| "Where is my delivery" calls at pilot bakeries | [October count, from the phone logs] | Half of today | March 31, 2027 |
-| Cafés at pilot bakeries that turn the text on | None: it does not exist | 6 in 10 | March 31, 2027 |
-| Texts that arrive after the van does | Not measured | Fewer than 1 in 20 | March 31, 2027 |
+Each target is for Wednesday, March 31, 2027.
+
+| Measure | Today | Target |
+|---|---|---|
+| "Where is my delivery" calls at pilot bakeries | [October count, from the phone logs] | Half of today |
+| Cafés at pilot bakeries that turn the text on | None: it does not exist | 6 in 10 |
+| Texts that arrive after the van does | Not measured | Fewer than 1 in 20 |
 
 We will know from the bakeries' phone logs, from the setting each café chooses, and from the driver's "delivered" time against the text's sent time.
 

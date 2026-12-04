@@ -5,7 +5,7 @@
     {
       "type": "title",
       "id": "opening",
-      "kicker": "Spring launch · Chicago · March 9, 2027",
+      "kicker": "Chicago · March 9, 2027",
       "title": "Larchmere spring launch",
       "subtitle": "One new thing for independent jewellers, and it starts at the counter.",
       "presenter": "Noor Haddad, founder",
@@ -102,7 +102,7 @@
         {
           "name": "With Larchmere Counter",
           "price": "Included",
-          "period": "in every Counter plan",
+          "period": "in every plan",
           "points": ["Unlimited intakes", "Texts and email to customers", "Records kept for seven years"]
         },
         {

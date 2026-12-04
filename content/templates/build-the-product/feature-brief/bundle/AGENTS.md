@@ -9,7 +9,7 @@
 - **Write each part so:**
   - The problem describes what happens to people today, then lists its evidence, and says what result would stop the work.
   - Who it is for names each group and what they need, including anyone the feature touches who does not ask for it.
-  - Every success measure has today's figure (or "Not measured"), a target, a date, and how it will be counted.
+  - Every success measure has today's figure (or "Not measured"), a target, and how it will be counted; the date the targets are for is said once above the table (a By column only when the dates differ).
   - The smallest version is something that could ship in weeks, with its limits stated.
   - Each line of What is out says why.
   - Each risk says what is done about it.

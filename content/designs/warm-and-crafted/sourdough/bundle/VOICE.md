@@ -54,7 +54,7 @@ negatives:
     text: "never 'a selection of' or 'assorted' where a number belongs"
 ---
 
-Sourdough writes the way a good baker talks to a café owner over the counter: friendly, quick, and precise about how many, how much and by when. The warmth is in the care taken with the detail, not in adjectives about dough.
+Sourdough writes the way a good baker talks to a café owner over the counter: friendly, quick, and precise about how many, how much and by when. It is kind by being precise, so the café never has to ring back to ask.
 
 ## Each trait, on and off
 

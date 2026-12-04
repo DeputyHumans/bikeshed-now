@@ -10,6 +10,10 @@
 <style>
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0.6in 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   /* Each printed page numbers itself at its foot */
   @page {
     @bottom-center {
@@ -94,8 +98,6 @@
     grid-template-columns: 13rem minmax(0, 1fr);
     border: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface);
     border-radius: var(--radius-md);
-    background: var(--color-surface-variant);
-    box-shadow: var(--shadow-2, none);
   }
   .verdict-mark {
     padding: var(--spacing-lg) var(--spacing-md);
@@ -116,11 +118,15 @@
   .plain li::marker { color: var(--color-neutral); }
 
   /* Severity: a mark, a word and a fill, never colour alone */
+  /* The marks are drawn, so they look the same on every system and print: a filled disc, a half-filled one and a ring */
+  .mark { display: inline-block; box-sizing: border-box; width: 0.72em; height: 0.72em; border: 0.12em solid currentColor; border-radius: 50%; vertical-align: -0.04em; }
+  .mark-major { border-width: 0.36em; }
+  .mark-moderate { border-left-width: 0.36em; }
   .sev, .tag {
     display: inline-flex;
     align-items: center;
     gap: var(--spacing-xs);
-    padding: 0.1em var(--spacing-sm);
+    padding: 0.35em var(--spacing-sm);
     border: 2px solid var(--color-on-surface);
     border-radius: var(--radius-sm);
     font: var(--type-label-md);
@@ -149,18 +155,13 @@
     padding: var(--spacing-md) var(--spacing-lg) var(--spacing-lg);
     border: var(--rule-weight, 2px) var(--rule-style, solid) var(--color-on-surface);
     border-radius: var(--radius-lg);
-    background: var(--surface-raised, var(--color-surface));
-    box-shadow: var(--shadow-1, none);
   }
   .finding-tags { display: flex; flex-wrap: wrap; gap: var(--spacing-xs) var(--spacing-sm); align-items: center; }
   .finding h3 { margin-top: var(--spacing-sm); font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
   .speaker { margin-top: var(--spacing-xs); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
   .said { display: grid; gap: var(--spacing-xs); margin-top: var(--spacing-md); padding: 0 0 0 var(--spacing-md); list-style: none; border-left: 4px solid var(--color-primary); }
   .said q { font-style: italic; }
-  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-md); margin-top: var(--spacing-md); }
-  .pair > div { padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md); }
-  .pair .wrong { border: 1px solid var(--color-outline); }
-  .pair .charitable { background: var(--color-surface-variant); }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-lg); margin-top: var(--spacing-md); }
   .pair h4 { margin-bottom: var(--spacing-xs); color: var(--color-on-surface); }
   .settle { margin-top: var(--spacing-md); }
   .settle .label { margin-right: var(--spacing-xs); color: var(--color-on-surface); }
@@ -168,7 +169,6 @@
   /* What held up */
   .held { display: grid; gap: var(--spacing-md); padding: 0; list-style: none; }
   .held li { padding-left: var(--spacing-md); border-left: 4px solid var(--color-tertiary); }
-  .held-mark { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-tertiary); }
   .held q { font-style: italic; }
   .held .why { display: block; margin-top: var(--spacing-xs); }
 
@@ -186,7 +186,6 @@
   @media screen and (max-width: 640px) {
     h1 { font: var(--type-display-sm); letter-spacing: var(--tracking-display-sm); }
     h2 { font: var(--type-headline-sm); letter-spacing: var(--tracking-headline-sm); }
-    section { margin-top: var(--spacing-lg); }
     .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .facts dd + dt { margin-top: var(--spacing-xs); }
     #verdict { grid-template-columns: minmax(0, 1fr); }
@@ -257,22 +256,22 @@
         <tr>
           <th scope="col">Speaker</th>
           <th scope="col" class="num">Claims audited</th>
-          <th scope="col" class="num"><span aria-hidden="true">🔴</span> Major</th>
-          <th scope="col" class="num"><span aria-hidden="true">🟡</span> Moderate</th>
-          <th scope="col" class="num"><span aria-hidden="true">🟢</span> Minor</th>
+          <th scope="col" class="num"><span class="mark mark-major" aria-hidden="true"></span> Major</th>
+          <th scope="col" class="num"><span class="mark mark-moderate" aria-hidden="true"></span> Moderate</th>
+          <th scope="col" class="num"><span class="mark mark-minor" aria-hidden="true"></span> Minor</th>
           <th scope="col" class="num">Held up</th>
           <th scope="col">Rating</th>
         </tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Amara Nwosu</th><td class="num" data-label="Claims">8</td><td class="num" data-label="🔴 Major">1</td><td class="num" data-label="🟡 Moderate">4</td><td class="num" data-label="🟢 Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating rating-high">High</span></td></tr>
-        <tr><th scope="row">Joon-ho Park</th><td class="num" data-label="Claims">3</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">1</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
-        <tr><th scope="row">Lukas Becker</th><td class="num" data-label="Claims">2</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
-        <tr><th scope="row">Rahul Iyer</th><td class="num" data-label="Claims">2</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
-        <tr><th scope="row">Sofia Marchetti (you)</th><td class="num" data-label="Claims">2</td><td class="num" data-label="🔴 Major">0</td><td class="num" data-label="🟡 Moderate">0</td><td class="num" data-label="🟢 Minor">1</td><td class="num" data-label="Held up">0</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Amara Nwosu</th><td class="num" data-label="Claims">8</td><td class="num" data-label="Major">1</td><td class="num" data-label="Moderate">4</td><td class="num" data-label="Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating rating-high">High</span></td></tr>
+        <tr><th scope="row">Joon-ho Park</th><td class="num" data-label="Claims">3</td><td class="num" data-label="Major">0</td><td class="num" data-label="Moderate">0</td><td class="num" data-label="Minor">1</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Lukas Becker</th><td class="num" data-label="Claims">2</td><td class="num" data-label="Major">0</td><td class="num" data-label="Moderate">0</td><td class="num" data-label="Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Rahul Iyer</th><td class="num" data-label="Claims">2</td><td class="num" data-label="Major">0</td><td class="num" data-label="Moderate">0</td><td class="num" data-label="Minor">0</td><td class="num" data-label="Held up">1</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
+        <tr><th scope="row">Sofia Marchetti (you)</th><td class="num" data-label="Claims">2</td><td class="num" data-label="Major">0</td><td class="num" data-label="Moderate">0</td><td class="num" data-label="Minor">1</td><td class="num" data-label="Held up">0</td><td data-label="Rating"><span class="rating">Low</span></td></tr>
       </tbody>
     </table>
-    <p class="note">Amara's fourth Moderate is the changed measure, under Against earlier meetings. Joon-ho's Minor is compelled and counted at its lowered severity. A rating describes what was said in this meeting, never the speaker.</p>
+    <p class="note">Amara's fourth Moderate is the changed measure, under Against earlier meetings. Joon-ho's Minor is compelled and counted at its lowered severity.</p>
   </section>
 
   <section id="findings" aria-labelledby="findings-title">
@@ -280,7 +279,7 @@
     <ol class="findings">
 
       <li class="finding" id="finding-1">
-        <div class="finding-tags"><span class="sev sev-major"><span aria-hidden="true">🔴</span> Major</span><span class="tag">Numbers</span></div>
+        <div class="finding-tags"><span class="sev sev-major"><span class="mark mark-major" aria-hidden="true"></span> Major</span><span class="tag">Numbers</span></div>
         <h3>A 212 percent return, with no base, used to justify doubling the budget</h3>
         <p class="speaker">Amara Nwosu</p>
         <ul class="said">
@@ -300,7 +299,7 @@
       </li>
 
       <li class="finding" id="finding-2">
-        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Persuasion</span></div>
+        <div class="finding-tags"><span class="sev sev-moderate"><span class="mark mark-moderate" aria-hidden="true"></span> Moderate</span><span class="tag">Persuasion</span></div>
         <h3>A deadline for today, with nothing to show for it</h3>
         <p class="speaker">Amara Nwosu</p>
         <ul class="said">
@@ -320,7 +319,7 @@
       </li>
 
       <li class="finding" id="finding-3">
-        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Argument</span></div>
+        <div class="finding-tags"><span class="sev sev-moderate"><span class="mark mark-moderate" aria-hidden="true"></span> Moderate</span><span class="tag">Argument</span></div>
         <h3>Who paused the October campaign went unanswered, twice</h3>
         <p class="speaker">Amara Nwosu, asked by Lukas Becker</p>
         <ul class="said">
@@ -343,7 +342,7 @@
       </li>
 
       <li class="finding" id="finding-4">
-        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Persuasion</span></div>
+        <div class="finding-tags"><span class="sev sev-moderate"><span class="mark mark-moderate" aria-hidden="true"></span> Moderate</span><span class="tag">Persuasion</span></div>
         <h3>The whole industry, with nobody in it named</h3>
         <p class="speaker">Amara Nwosu</p>
         <ul class="said">
@@ -363,7 +362,7 @@
       </li>
 
       <li class="finding" id="finding-5">
-        <div class="finding-tags"><span class="sev sev-minor"><span aria-hidden="true">🟢</span> Minor</span><span class="tag tag-compelled">Compelled</span><span class="tag">Numbers</span></div>
+        <div class="finding-tags"><span class="sev sev-minor"><span class="mark mark-minor" aria-hidden="true"></span> Minor</span><span class="tag tag-compelled">Compelled</span><span class="tag">Numbers</span></div>
         <h3>An estimate made on the spot, lowered because it was asked for</h3>
         <p class="speaker">Joon-ho Park, asked by Lukas Becker</p>
         <ul class="said">
@@ -397,7 +396,7 @@
     <p>Compared with Sofia's notes of the planning meeting on October 14, 2026: positions and promises only, never wording.</p>
     <ol class="findings">
       <li class="finding" id="earlier-1">
-        <div class="finding-tags"><span class="sev sev-moderate"><span aria-hidden="true">🟡</span> Moderate</span><span class="tag">Consistency</span></div>
+        <div class="finding-tags"><span class="sev sev-moderate"><span class="mark mark-moderate" aria-hidden="true"></span> Moderate</span><span class="tag">Consistency</span></div>
         <h3>The measure of success changed without a word</h3>
         <p class="speaker">Amara Nwosu</p>
         <ul class="said">
@@ -428,10 +427,10 @@
   <section id="held-up" aria-labelledby="held-up-title">
     <h2 id="held-up-title">What held up</h2>
     <ul class="held">
-      <li><span class="held-mark">Held up</span> <span class="ts">[00:16:02]</span> <span class="who">Rahul Iyer:</span> <q>From our order system, not the platform: 1,140 first orders from social in Q3, against 1,310 in Q2.</q> <span class="why note">A sourced figure, with the quarter it is compared against, though it cut against the proposal.</span></li>
-      <li><span class="held-mark">Held up</span> <span class="ts">[00:17:05]</span> <span class="who">Amara Nwosu:</span> <q>Fair. The 212 is the platform's number, not yours.</q> <span class="why note">A plain concession under challenge, on the meeting's central figure.</span></li>
-      <li><span class="held-mark">Held up</span> <span class="ts">[00:21:15]</span> <span class="who">Joon-ho Park:</span> <q>I don't know yet. I'd need to check the attribution window first.</q> <span class="why note">An honest “I don’t know”, with what it would take to know.</span></li>
-      <li><span class="held-mark">Held up</span> <span class="ts">[00:24:30]</span> <span class="who">Lukas Becker:</span> <q>I'm not against more spend. I want to see it against our own order data.</q> <span class="why note">A position, and the condition that would change it.</span></li>
+      <li><span class="ts">[00:16:02]</span> <span class="who">Rahul Iyer:</span> <q>From our order system, not the platform: 1,140 first orders from social in Q3, against 1,310 in Q2.</q> <span class="why note">A sourced figure, with the quarter it is compared against, though it cut against the proposal.</span></li>
+      <li><span class="ts">[00:17:05]</span> <span class="who">Amara Nwosu:</span> <q>Fair. The 212 is the platform's number, not yours.</q> <span class="why note">A plain concession under challenge, on the meeting's central figure.</span></li>
+      <li><span class="ts">[00:21:15]</span> <span class="who">Joon-ho Park:</span> <q>I don't know yet. I'd need to check the attribution window first.</q> <span class="why note">An honest “I don’t know”, with what it would take to know.</span></li>
+      <li><span class="ts">[00:24:30]</span> <span class="who">Lukas Becker:</span> <q>I'm not against more spend. I want to see it against our own order data.</q> <span class="why note">A position, and the condition that would change it.</span></li>
     </ul>
   </section>
 

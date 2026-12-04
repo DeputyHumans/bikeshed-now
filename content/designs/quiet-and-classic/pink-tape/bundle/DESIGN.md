@@ -338,6 +338,7 @@ Pink Tape writes like a careful solicitor writing to a client who is not a lawye
 - EB Garamond's figures are lining and tabular by default and its proportional and old-style forms are kept, so a fee table lines up and a date in a paragraph sits at capital height (D-28).
 - Body at 19 px because EB Garamond is small on its body; at 1.55 leading and a 64-character measure a two-page letter reads without effort (D-23).
 - Paper corners of 1 to 4 px: laid paper is cut square (D-38).
+- Waives D-83: the ground is the cream laid paper of a brief, the first thing the Purpose says a client should sense; the tape's mauve is the ink, not the paper.
 - `--shadow-1` to `--shadow-3` fall from one window in warm black at low opacity by day, and are hairlines or nothing by night (D-17, D-41). `--surface-raised` is a sheet a shade lighter than the paper.
 - `--ornament` is `none`: the page draws its own rule under the title, and the tape in the corner is the card.
 - `--motion-enter` and `--motion-ambient` are `none`: papers do not move (Temperament, D-43).

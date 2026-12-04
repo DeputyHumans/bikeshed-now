@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -96,7 +100,7 @@
   tr.week-start > * { border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
   .date { white-space: nowrap; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); font-variant-numeric: lining-nums tabular-nums; }
   .id { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-primary); white-space: nowrap; }
-  .from { color: var(--color-on-surface-variant); }
+  .from { color: var(--color-on-surface-variant); white-space: nowrap; }
   .owner, .c-channel { white-space: nowrap; }
   /* Status is a word first; the mark beside it only repeats it */
   .status { white-space: nowrap; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); }
@@ -145,6 +149,7 @@
     .reuse thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .reuse, .reuse tbody, .reuse tr, .reuse th, .reuse td { display: block; }
     .reuse tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    .reuse tbody tr:first-child { padding-top: 0; }
     .reuse th, .reuse td, .reuse td:first-child, .reuse td:last-child { padding: 0; border: 0; }
     .reuse td[data-label]::before { content: attr(data-label) ": "; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
   }

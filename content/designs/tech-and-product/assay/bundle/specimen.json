@@ -1,10 +1,10 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Halden Assay Services",
-  "tagline": "Cell-based and binding assays for small research teams, reported plate by plate.",
+  "tagline": "Cell-based and binding assays for small research teams, with the raw data in every report.",
   "headline": "Your dose-response study, plate by plate",
   "paragraph": "We ran your three compounds in triplicate across eleven concentrations, from 10 µM down in threefold steps. Every plate carried its own controls. This report gives each compound's curve and its IC50 with a 95% confidence interval, and the raw plate maps are in the appendix.",
-  "quote": "Every plate carries its own controls, so every curve can be checked against them.",
+  "quote": "Send each compound dissolved in DMSO at 10 mM, and tell us if any of them is sensitive to light.",
   "figure": "$4,860.00",
   "figureLabel": "Study HAS-0417, due April 30",
   "cta": "Request a study quotation",

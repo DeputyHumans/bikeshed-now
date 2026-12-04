@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every text an agent reads states how a page carries its files, how speaker notes are written, that a design system or template is portable and how a template writes its placeholders, word for word (SPEC §6, §25, §26).
+// Every text an agent reads states how a page carries its files, how speaker notes are written, how a deck is marked up and sized, that a design system or template is portable, how a template writes its placeholders, what an update keeps and that an agent watches what it publishes, word for word (SPEC §6, §19, §24, §25, §26).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,9 +7,10 @@ const { readFileSync, readdirSync, existsSync, statSync } = require("node:fs");
 const { join, relative } = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR } = require("../lib/lib/conventions.js");
+const { FILES_CONVENTION, FILES_CONVENTION_SHORT, NOTES_CONVENTION, PLACEHOLDER_CONVENTION, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION, SLIDES_CONVENTION_SHORT, SPEAKER_NOTES_SELECTOR, UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION, WATCH_CONVENTION_SHORT } = require("../lib/lib/conventions.js");
 const { designBrief } = require("../lib/lib/brief.js");
 const { TOOLS } = require("../lib/mcp/tools.js");
+const { INSTRUCTIONS } = require("../lib/mcp/server.js");
 
 const ROOT = join(__dirname, "..", "..");
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -83,6 +84,103 @@ test("every template whose page carries speaker notes says how they are written 
     const agents = join(page, "..", "AGENTS.md");
     assert.ok(existsSync(join(ROOT, agents)), `${relative(ROOT, join(ROOT, agents))} is missing`);
     assert.ok(says(read(agents), NOTES_CONVENTION), `${agents} does not state the speaker notes convention`);
+  }
+});
+
+const SLIDES_IN = [...NOTES_IN, "docs/development/authoring-bundles.md"];
+
+/** A template's page is a deck when an element in it carries the class token `slide`. */
+const isDeckPage = (html) => /\bclass="(?:[^"]*\s)?slide(?:\s[^"]*)?"/.test(html);
+const deckPages = () => walk("content/templates").filter((p) => /\/bundle\/[^/]+\.html$/.test(p) && isDeckPage(read(p)));
+
+const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+/** The elements of a page's body as a tree, enough to say what sits where: a tag walker, not a parser. */
+function bodyTree(html) {
+  const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)[1].replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, "");
+  const root = { name: "body", attrs: "", children: [] };
+  const stack = [root];
+  for (const m of body.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g)) {
+    const top = stack[stack.length - 1];
+    if (m[4] !== undefined) {
+      if (m[4].trim()) top.children.push({ text: m[4].trim() });
+    } else if (m[1]) {
+      const at = stack.map((e) => e.name).lastIndexOf(m[2].toLowerCase());
+      if (at > 0) stack.length = at;
+    } else {
+      const el = { name: m[2].toLowerCase(), attrs: m[3], children: [] };
+      top.children.push(el);
+      if (!VOID.has(el.name) && !m[3].trim().endsWith("/")) stack.push(el);
+    }
+  }
+  return root;
+}
+const classes = (el) => (/\bclass="([^"]*)"/.exec(el.attrs ?? "")?.[1] ?? "").split(/\s+/);
+const has = (el, pred) => el.children?.some((c) => pred(c) || has(c, pred));
+
+test("the deck rule is one paragraph, and the short form says it in one sentence", () => {
+  assert.match(SLIDES_CONVENTION, /^A deck is two or more slides, each a <section class="slide">/);
+  assert.equal(SLIDES_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [SLIDES_CONVENTION, SLIDES_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+});
+
+test("every agent-facing text states how a deck is marked up and sized, word for word", () => {
+  for (const rel of SLIDES_IN) assert.ok(says(read(rel), SLIDES_CONVENTION), `${rel} does not state the deck rule`);
+  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(SLIDES_CONVENTION)), "the developer guide");
+  // Negative control: a text about comments never states it.
+  assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), SLIDES_CONVENTION), false);
+});
+
+test("every template whose page is a deck states the deck rule in its AGENTS.md", () => {
+  const decks = deckPages();
+  assert.ok(decks.length >= 21, `${decks.length} deck templates`);
+  for (const page of decks) {
+    const agents = relative(ROOT, join(ROOT, page, "..", "AGENTS.md"));
+    assert.ok(existsSync(join(ROOT, agents)), `${agents} is missing`);
+    assert.ok(says(read(agents), SLIDES_CONVENTION), `${agents} does not state the deck rule`);
+  }
+});
+
+test("every built-in deck keeps the rule it states: nothing but its slides and their speaker notes, each slide titled and most headed", () => {
+  for (const page of deckPages()) {
+    const body = bodyTree(read(page));
+    // Down from the body, one element at a time, to the parent of the slides.
+    let parent = body;
+    for (;;) {
+      assert.deepEqual(parent.children.filter((c) => c.text).map((c) => c.text), [], `${page}: words outside the slides in <${parent.name}>`);
+      if (parent.children.some((c) => classes(c).includes("slide"))) break;
+      assert.equal(parent.children.length, 1, `${page}: <${parent.name}> holds more than the deck`);
+      parent = parent.children[0];
+    }
+    let slides = 0;
+    let headed = 0;
+    for (const el of parent.children) {
+      const kind = classes(el).includes("slide") ? "slide" : el.name === "aside" && classes(el).includes("speaker-notes") ? "notes" : null;
+      assert.ok(kind, `${page}: <${el.name} ${el.attrs.trim()}> sits beside the slides; only slides and their speaker notes may`);
+      if (kind !== "slide") continue;
+      slides += 1;
+      assert.match(el.attrs, /\bdata-title="[^"]+"/, `${page}: a slide without a data-title: <${el.name} ${el.attrs.trim()}>`);
+      if (has(el, (c) => /^h[1-3]$/.test(c.name ?? ""))) headed += 1;
+    }
+    assert.ok(slides >= 2, `${page}: ${slides} slides`);
+    // The viewer reads a run of .slide as a deck only when at least half carry a heading (app/src/viewer/deck.ts).
+    assert.ok(headed * 2 > slides, `${page}: ${headed} of ${slides} slides have a heading`);
+  }
+});
+
+test("the tools that publish say the deck rule in one sentence", () => {
+  for (const name of ["publish_document", "update_document"]) {
+    assert.ok(TOOLS.find((t) => t.name === name).description.includes(SLIDES_CONVENTION_SHORT), `${name}'s description`);
+  }
+  // Negative control: a tool that publishes nothing does not need it.
+  assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(SLIDES_CONVENTION_SHORT), false);
+});
+
+test("no text promises that artboards always page like slides", () => {
+  // At their exact size they seldom fill the window, and the viewer pages only what does.
+  const promises = [/Two or more page (?:in the viewer )?(?:like|as) slides/, /pages through two or more as slides/, /two or more pages through them like slides/, /so they page and show in the rail like slides/];
+  for (const rel of [...SLIDES_IN, "content/docs-developers/bundle/index.html", "content/docs/bundle/index.html", "docs/architecture/spec.md"]) {
+    const text = rel.endsWith(".html") ? words(read(rel)) : plain(read(rel));
+    for (const re of promises) assert.doesNotMatch(text, re, `${rel} still promises artboards page like slides`);
   }
 });
 
@@ -172,4 +270,33 @@ test("no built-in's Markdown writes a placeholder in angle brackets", () => {
     }
   }
   assert.deepEqual(found, []);
+});
+
+const UPDATE_IN = ["docs/agents/agent-guide.md", "app/public/llms.txt", "claude-plugin/skills/bs-publish/SKILL.md", "app/public/skills/bs-publish/SKILL.md"];
+const WATCH_IN = [...UPDATE_IN, "claude-plugin/skills/bs-comment/SKILL.md", "app/public/skills/bs-comment/SKILL.md"];
+
+test("every text an agent publishes by says what an update keeps, word for word, and update_document and a design's brief say it in one sentence", () => {
+  assert.equal(UPDATE_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [UPDATE_CONVENTION, UPDATE_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  for (const rel of UPDATE_IN) assert.ok(says(read(rel), UPDATE_CONVENTION), `${rel} does not say what an update keeps`);
+  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(UPDATE_CONVENTION)), "the developer guide");
+  assert.ok(TOOLS.find((t) => t.name === "update_document").description.includes(UPDATE_CONVENTION_SHORT), "update_document's description");
+  assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(UPDATE_CONVENTION_SHORT), "a design's brief");
+  // Negative control: a skill about sharing has no business saying it.
+  assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), UPDATE_CONVENTION), false);
+});
+
+test("every text an agent publishes or answers comments by says to watch what it publishes or updates, word for word, and the connection and the tools that publish say it in one sentence", () => {
+  assert.equal(WATCH_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  for (const p of [WATCH_CONVENTION, WATCH_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
+  assert.doesNotMatch(WATCH_CONVENTION, /an hour/, "watching stops when the person says so or the session ends, never on a timer");
+  for (const rel of WATCH_IN) assert.ok(says(read(rel), WATCH_CONVENTION), `${rel} does not say to watch`);
+  assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(WATCH_CONVENTION)), "the developer guide");
+  assert.ok(INSTRUCTIONS.includes(WATCH_CONVENTION_SHORT), "the instructions a connection gives, which may be all an agent reads");
+  for (const name of ["publish_document", "update_document"]) {
+    assert.ok(TOOLS.find((t) => t.name === name).description.includes(WATCH_CONVENTION_SHORT), `${name}'s description`);
+  }
+  // Negative controls: a skill about sharing, and a tool that publishes nothing.
+  assert.equal(says(read("claude-plugin/skills/bs-share/SKILL.md"), WATCH_CONVENTION), false);
+  assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(WATCH_CONVENTION_SHORT), false);
 });
