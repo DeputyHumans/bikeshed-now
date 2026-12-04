@@ -171,12 +171,22 @@ test("a skill's references are served, stamped and packed beside its SKILL.md", 
   const design = readSkills().find((s) => s.name === "bs-design");
   assert.ok(design?.references.some((r) => r.rel === "references/design-rules.md"), "bs-design has its design rules");
   const archive = skillArchives().find((a) => a.name === "bs-design");
-  assert.deepEqual(archive.entries, ["bs-design/", "bs-design/SKILL.md", "bs-design/references/", "bs-design/references/design-rules.md"]);
+  assert.deepEqual(archive.entries, [
+    "bs-design/",
+    "bs-design/SKILL.md",
+    "bs-design/references/",
+    "bs-design/references/design-aware.md",
+    "bs-design/references/design-rules.md",
+    "bs-design/references/templates.md",
+  ]);
   const { base, dist } = fakeDist();
   stampDist(dist, "https://h.example");
   const entries = readStoredZip(readFileSync(join(dist, archive.path)));
   assert.deepEqual(entries.map((e) => e.name), archive.entries);
-  assert.ok(entries[3].data.equals(readFileSync(join(dist, "skills", "bs-design", "references", "design-rules.md"))));
+  for (const rel of ["design-aware.md", "design-rules.md", "templates.md"]) {
+    const packed = entries.find((e) => e.name === `bs-design/references/${rel}`);
+    assert.ok(packed.data.equals(readFileSync(join(dist, "skills", "bs-design", "references", rel))), `${rel} is packed as served`);
+  }
   assert.equal(checkDist(dist, { BIKESHED_PUBLIC_ORIGIN: "https://h.example" }, ROOT).ok, true);
   // A reference left out of the archive is what the check refuses.
   writeFileSync(join(dist, archive.path), storedZip(entries.slice(0, 2)));

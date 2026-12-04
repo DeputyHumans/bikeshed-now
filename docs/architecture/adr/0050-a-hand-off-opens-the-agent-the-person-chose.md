@@ -1,6 +1,6 @@
 # 0050 — A hand-off opens the agent the person chose
 
-**Status** Accepted · **Spec** §13, §19, §26
+**Status** Accepted, superseded in part by [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md), which gives Grok Bot the same words as every app and ends its lean prompt · **Spec** §13, §19, §26
 
 ## Context
 

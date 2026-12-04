@@ -4,7 +4,8 @@
 /**
  * Every surface an agent reads states this, word for word: the agent guide,
  * the MCP server's instructions, every tool that creates or changes anything,
- * get_document, every skill, every hand-off text and the CLI's help.
+ * get_document, every skill and the CLI's help. A hand-off text does not: it
+ * says its task, and the agent acts through one of these (ADR 0056).
  * functions/test/agents-rule.test.js finds it in each, ignoring Markdown's
  * emphasis and code marks, and fails when a new write tool or skill lacks it.
  * Change it here and the test names every surface that must follow.

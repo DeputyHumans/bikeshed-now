@@ -47,7 +47,12 @@ test("skills/list has every skill in the tree, each with a complete list of its 
     for (const file of entry.resources) assert.match(file.digest, /^sha256:[0-9a-f]{64}$/, `${file.uri} digest`);
     assert.deepEqual((await call("skills/get", { uri: entry.uri })).result.skill, entry, `${skill.name}: skills/get gives the listed entry`);
   }
-  assert.equal(result.skills.find((s) => s.frontmatter.name === "bs-design").resources.length, 2, "bs-design carries its reference");
+  // Its rules, and the two procedures a hand-off and a refusal send an agent to by address (ADR 0056).
+  assert.deepEqual(
+    result.skills.find((s) => s.frontmatter.name === "bs-design").resources.map((r) => r.uri).sort(),
+    ["skill://bs-design/SKILL.md", "skill://bs-design/references/design-aware.md", "skill://bs-design/references/design-rules.md", "skill://bs-design/references/templates.md"],
+    "bs-design carries its references",
+  );
   assert.equal("nextCursor" in result, false);
 });
 

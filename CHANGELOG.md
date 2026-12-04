@@ -8,6 +8,24 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Changed
+
+- **Send to your agent says the job first, and sends your agent to the steps.** "Have your agent make it design-aware" handed over about 1,750 characters, a quarter of them the job. It never said what design-aware means, and it sent the agent to a part of the design skill that doesn't exist. The nearest real part makes a general template, and its first step replaces a document's real people and figures with made-up ones. Every hand-off now opens with its job and names the item once, with its link, id and version. It says only what the page knows: your role, the link key, what you chose. Where the job has steps, it links them. It ends with watching what your agent changes, and one line on connecting. The AGENTS.md rule, the deck and notes conventions and the connection guide come with the channel your agent works through, not the paste ([ADR 0056](docs/architecture/adr/0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md)). On a typical document, the design-aware hand-off went from 1,759 to 715 characters, Make a template's from 1,778 to 674, the Use panel's from 1,637 to 604 and the toolbar's from 1,733 to 730. The open item's still opens with watching, because that is its job.
+- **Grok Bot gets the same prompt as every other app.** It used to get a shortened copy without the rule. Every hand-off with one task now fits its 1,000 characters with a title of up to 100 characters. A longer one is copied whole and nothing is opened, as an open template's two tasks already were.
+- **The design skill's procedures have addresses of their own.** `bs-design` gains `references/design-aware.md`, the steps to make a page design-aware with every custom property a design defines, and `references/templates.md`, making a template from a document or from scratch. Both are served at `/skills/bs-design/references/…` and over MCP. A template made from a document now turns every quote, result or claim into a bracketed slot rather than an invented one (D-73).
+- **A design's brief links the design-aware steps** and says that a restyle waits for open threads and undecided suggestions. It names the latest `bikeshed-now`, not a pinned release.
+
+### Added
+
+- **Use this design system hands the job to your agent too.** With no template picked, your agent asks what the document is for and uses the design. With one picked, it makes that template in the design. The Use panel's hand-off now carries the design, title and folder you chose there.
+- **Try it on a document offers your agent a page that sets its own styles.** Where it used to show the server's refusal word for word with no way forward, it now says why in plain words and offers "Have your agent make it design-aware", which names the design you were trying.
+
+### Fixed
+
+- **An agent refused for a page that sets its own styles is told what to do.** The refusal told it to "have an agent" do the work, although it was that agent. It now says what design-aware means and links the steps, and its 409 carries `reason: "self-styled"`, which the app reads instead of matching the words.
+
 ## 0.50.1 — 2026-12-04
 
 ### Fixed

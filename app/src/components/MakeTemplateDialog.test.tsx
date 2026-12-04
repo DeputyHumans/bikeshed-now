@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MakeTemplateDialog } from "./MakeTemplateDialog";
 import { ToastProvider } from "./Toast";
-import { AGENTS_RULE } from "../agent/rule";
 import type { FolderMeta } from "../types";
 // Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
 vi.mock("../agent/choice", () => import("../agent/choiceStub"));
@@ -71,16 +70,16 @@ describe("Make a template from this", () => {
     expect(posted).toEqual([{ op: "create", docId: "q3-plan", asTemplate: true }]);
   });
 
-  it("hands the general template to the agent, with the rule", async () => {
+  it("hands the general template to the agent: the procedure's address, and this document's", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     const { onClose } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Send to your agent" }));
     expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text).toContain("bs-design skill's template-from-a-document workflow, customised");
-    expect(text).toContain(`${window.location.origin}/d/q3-plan`);
-    expect(text.endsWith(AGENTS_RULE)).toBe(true);
+    expect(text.split("\n")[0]).toMatch(new RegExp(`^Make a general template from the Bikeshed document ".+", at ${window.location.origin}/d/q3-plan `));
+    expect(text).toContain(`${window.location.origin}/skills/bs-design/references/templates.md`);
+    expect(text).not.toContain("AGENTS.md comes first");
     expect(onClose).toHaveBeenCalled();
     expect(posted).toEqual([]);
   });

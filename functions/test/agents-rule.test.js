@@ -82,14 +82,10 @@ test("a template's and a design's brief state it", () => {
   assert.match(discovery, /designBrief\(/);
 });
 
-test("the app's copy of the rule is the same words, and every text it hands an agent carries it", () => {
-  const source = read("app/src/agent/rule.ts");
-  const literal = source.slice(source.indexOf("export const AGENTS_RULE ="), source.indexOf(";", source.indexOf("export const AGENTS_RULE =")));
-  const joined = [...literal.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).join("");
-  assert.equal(joined, AGENTS_RULE);
-  for (const rel of ["app/src/pages/Landing.tsx", "app/src/agent/handoff.ts"]) {
-    assert.ok(existsSync(join(ROOT, rel)), `${rel} is missing`);
-    assert.match(read(rel), /\bAGENTS_RULE\b/, `${rel} does not use AGENTS_RULE`);
+test("the app keeps no copy of the rule: a hand-off says its task, and the channel the agent works through states the rule (ADR 0056)", () => {
+  assert.equal(existsSync(join(ROOT, "app/src/agent/rule.ts")), false, "app/src/agent/rule.ts is back");
+  for (const rel of ["app/src/pages/Landing.tsx", "app/src/agent/handoff.ts", "app/src/agent/targets.ts"]) {
+    assert.doesNotMatch(read(rel), /\bAGENTS_RULE\b|AGENTS\.md comes first/, `${rel} carries the rule`);
   }
 });
 

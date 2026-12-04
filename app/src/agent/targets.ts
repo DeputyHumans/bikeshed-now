@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The agents a hand-off can open with its prompt filled in, each by the link its maker documents, defined once (SPEC §26, ADR 0050).
 
-import { AGENTS_RULE } from "./rule";
-import { CONNECT_HEADING, connectLines } from "./handoff";
-
 /**
  * Only a link whose maker documents that it FILLS IN a prompt and never sends
  * it is here: a hand-off tells an agent what it may do with somebody's
@@ -47,8 +44,6 @@ export interface AgentApp {
   maxPrompt?: number;
   /** The longest link we send it: its maker's limit, or a conservative one where none is stated. */
   maxLink?: number;
-  /** Its link holds too little for the AGENTS.md rule: it gets the lean prompt. */
-  lean?: true;
   /** Said once it is opened, when opening it can quietly fail for a reason the person can fix. */
   hint?: string;
 }
@@ -108,8 +103,9 @@ export const AGENT_APPS: readonly AgentApp[] = [
   { id: "grok", label: "Grok", name: "Grok", opens: "tab", build: (p) => `https://grok.com/?q=${p}`, maxLink: LINK_LIMIT },
   // docs.x.ai/grok-bot/deep-links: "up to 1,000 characters … it isn't sent until
   // you send it … Line breaks become spaces." Without an id it opens the
-  // person's primary Bot.
-  { id: "grok-bot", label: "Grok Bot", name: "Grok Bot", opens: "app", build: (p) => `grokbot://app/v1/prompt?text=${p}`, maxPrompt: 1_000, lean: true },
+  // person's primary Bot. Every hand-off but an open template's or design's,
+  // with its two tasks, fits at the longest (ADR 0056).
+  { id: "grok-bot", label: "Grok Bot", name: "Grok Bot", opens: "app", build: (p) => `grokbot://app/v1/prompt?text=${p}`, maxPrompt: 1_000 },
 ];
 
 const BY_ID = new Map(AGENT_APPS.map((app) => [app.id, app]));
@@ -123,33 +119,16 @@ export function isAgentChoice(value: unknown): value is AgentChoice {
   return value === "copy" || (typeof value === "string" && BY_ID.has(value as AgentAppId));
 }
 
-const fold = (text: string) => text.replace(/\s*\n\s*/g, " ").replace(/ {2,}/g, " ").trim();
-
-/**
- * The prompt for a link that holds too little for the whole of it: no AGENTS.md
- * rule, and of how to connect only the guide, which says the rest. A document's
- * hand-off still says to read it with get_document and follow its AGENTS.md,
- * and get_document hands the agent the rule with it. On one line, as its app
- * would make it anyway (SPEC §26 "The rule", ADR 0050).
- */
-export function leanPrompt(text: string, origin: string): string {
-  const [, connector, shell] = connectLines(origin);
-  let lean = fold(text.replace(AGENTS_RULE, ""));
-  for (const sentence of [CONNECT_HEADING, connector, shell]) lean = lean.replace(sentence, "");
-  return fold(lean);
-}
-
 export type Refusal = "too-long" | "keyed";
 
 /**
  * The link that opens `app` with `text`, or why there is none: longer than its
  * link holds, or carrying a link key that a web address must not.
  */
-export function linkFor(app: AgentApp, text: string, { origin, keyed }: { origin: string; keyed: boolean }): { url: string } | { refused: Refusal } {
+export function linkFor(app: AgentApp, text: string, { keyed }: { keyed: boolean }): { url: string } | { refused: Refusal } {
   if (keyed && app.opens === "tab") return { refused: "keyed" };
-  const prompt = app.lean ? leanPrompt(text, origin) : text;
-  if (app.maxPrompt !== undefined && prompt.length > app.maxPrompt) return { refused: "too-long" };
-  const url = app.build(enc(prompt));
+  if (app.maxPrompt !== undefined && text.length > app.maxPrompt) return { refused: "too-long" };
+  const url = app.build(enc(text));
   if (app.maxLink !== undefined && url.length > app.maxLink) return { refused: "too-long" };
   return { url };
 }

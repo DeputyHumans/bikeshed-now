@@ -4,7 +4,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { previewDesign, refusalWords, restyle } from "../designs";
+import { AgentButton } from "../agent/AgentButton";
+import { designAwareHandoff } from "../agent/handoff";
+import { addressOf } from "../address";
+import { previewDesign, refusalWords, restyle, selfStyled } from "../designs";
 import { listMyDocs } from "../firestore";
 import { isDocEditor } from "../roles";
 import type { DocMeta } from "../types";
@@ -28,14 +31,15 @@ export function documentsToTry(docs: readonly DocMeta[], emailLower: string): Do
  * From a design system's page: its signed-in readers choose one of their
  * recent documents and see it wearing this design before they use it. Using
  * it is a restyle of that document's current version, as Design… makes, and
- * the server decides; a page that sets its own styles is refused in words.
+ * the server decides; a page that sets its own styles is refused in words,
+ * and offered to its agent to make design-aware, then dress in this one.
  */
 export function TryDesignDialog({ design, emailLower, onClose }: { design: { id: string; title: string }; emailLower: string; onClose: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
   const [all, setAll] = useState<DocMeta[] | null>(null);
   const [chosen, setChosen] = useState<DocMeta | null>(null);
-  const [preview, setPreview] = useState<{ docId: string; html?: string; error?: string } | null>(null);
+  const [preview, setPreview] = useState<{ docId: string; html?: string; error?: string; selfStyled?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -48,7 +52,7 @@ export function TryDesignDialog({ design, emailLower, onClose }: { design: { id:
     setRefused(null);
     previewDesign(chosen.docId, design.id).then(
       (got) => live && setPreview({ docId: chosen.docId, html: got.html }),
-      (e) => live && setPreview({ docId: chosen.docId, error: refusalWords(e, "restyle") }),
+      (e) => live && setPreview({ docId: chosen.docId, error: refusalWords(e, "restyle"), selfStyled: selfStyled(e) }),
     );
     return () => {
       live = false;
@@ -80,12 +84,29 @@ export function TryDesignDialog({ design, emailLower, onClose }: { design: { id:
       className="modal-design"
       onClose={onClose}
       footer={
-        <div className="design-foot">
-          <button type="button" className="btn btn-primary" disabled={!chosen || busy || !!shown?.error} aria-busy={busy} onClick={() => void apply()}>
-            {chosen ? `Use ${design.title} on “${chosen.title}”` : "Choose a document"}
-          </button>
-          <p className="design-consequence">{chosen ? <span>Publishes a new version of it; its readers see the new look.</span> : <span>Choose one of your documents to see it here.</span>}</p>
-        </div>
+        chosen && shown?.selfStyled ? (
+          // A page that sets its own styles: its agent makes it design-aware, then dresses it in this design.
+          <AgentButton
+            className="btn btn-primary"
+            handoff={{
+              text: () =>
+                designAwareHandoff({
+                  origin: window.location.origin,
+                  item: { id: chosen.docId, address: addressOf(chosen), title: chosen.title, kind: "document", version: chosen.currentVersion },
+                  design,
+                }),
+            }}
+            words={(name) => `Have ${name ?? "your agent"} make it design-aware`}
+            onSent={onClose}
+          />
+        ) : (
+          <div className="design-foot">
+            <button type="button" className="btn btn-primary" disabled={!chosen || busy || !!shown?.error} aria-busy={busy} onClick={() => void apply()}>
+              {chosen ? `Use ${design.title} on “${chosen.title}”` : "Choose a document"}
+            </button>
+            <p className="design-consequence">{chosen ? <span>Publishes a new version of it; its readers see the new look.</span> : <span>Choose one of your documents to see it here.</span>}</p>
+          </div>
+        )
       }
     >
       <Stage title={chosen?.title ?? design.title} html={shown?.html} error={shown?.error} waiting={!chosen} />

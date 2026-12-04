@@ -1,11 +1,18 @@
 ---
 name: bs-design
-description: Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing or reviewing one; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.
+description: Use when making a Bikeshed design system, a DESIGN.md, from a repository, an HTML page or bundle, a Bikeshed document or a website; when changing or reviewing one; when making an HTML page design-aware so a design system can dress it; or when making a Bikeshed template from a document, as it is or made general, or a new one from scratch, or improving one from the comments of the people using it.
 ---
 
 # Design systems and templates on Bikeshed
 
-A **design system** is a `DESIGN.md` (the format of google-labs-code/design.md) with tokens in its front matter, published into Design systems: Bikeshed compiles it, writes its page, and dresses documents in it. A **template** is a document to start from, published into Templates. Read `https://<deployment>/llms.txt`, "Starting a new document", first; this is the long form of making them. The built-in ones, at `https://<deployment>/designs` and `https://<deployment>/templates`, are worked examples held to the rules below.
+A **design system** is a `DESIGN.md` (the format of google-labs-code/design.md) with tokens in its front matter, published into Design systems: Bikeshed compiles it, writes its page, and dresses documents in it. A **template** is a document to start from, published into Templates. The built-in ones, at `https://<deployment>/designs` and `https://<deployment>/templates`, are worked examples held to the rules below.
+
+| Job | Where |
+|---|---|
+| Make a design system, or change one | below, 1 and 2 |
+| Make an HTML page design-aware, so a design can dress it | https://<deployment>/skills/bs-design/references/design-aware.md |
+| Make a template, from a document or from scratch | https://<deployment>/skills/bs-design/references/templates.md |
+| Improve a template from its comments | below, 5 |
 
 ## AGENTS.md comes first
 
@@ -50,28 +57,9 @@ The source is a repository, an HTML page or bundle, a Bikeshed document (`get_do
 
 Read its `AGENTS.md` and DESIGN.md (`get_document`), change what was asked, check the result's `checks`, and publish a new version with a `note` saying what changed ("Accent darkened for contrast"). Documents already wearing it keep their look; their owners are offered a restyle. Then read it against the list of tells (D-95) and tell your person what you saw, each with its rule id, offering to fix it. Change nothing you were not asked to: a choice their brand makes, or that its Decisions gives a reason for, is theirs, so name it as a choice, not as a fault.
 
-## 3. A template from a document
+## 3. A template from a document, or 4. from scratch
 
-**As it is**: copy it into Templates (in the browser, ⋮ → Make a template from this → Copy it as a template). Warn your person first: its words, names and numbers go to everyone who uses it.
-
-**Made general**, the better template:
-
-1. Replace every real person, figure, address and quote with realistic made-up content: `example.com` addresses, invented names, numbers that add up. Nothing of the source's people may remain; check before you publish.
-2. Make the page design-aware: an HTML page links `_design/design.css` and styles itself only through the design's custom properties (`var(--color-primary)`, `font: var(--type-body-md)`, `var(--radius-md)`, `var(--spacing-lg)`, and the effects: `background: var(--gradient-brand)` for a band, `var(--surface-raised)` and `var(--shadow-2)` for a card, a logo slot drawn with `var(--logo)`); a Markdown page always is. A page meant for paper is a Letter sheet whose padding is its margin: `@page { size: letter; margin: 0 }`, the sheet with `box-decoration-break: clone` so a continuation page keeps its margin, headings `break-after: avoid`, rows and cards `break-inside: avoid`, and no fixed print font size, because the design sets its type in points for print. A deck prints one 16:9 page per slide: `@page { size: 13.333in 7.5in; margin: 0 }`. Give every section an `id`. Remove every script and anything fetched from another site. Never ship a `_design/` folder yourself: Bikeshed lays the design's stylesheet, fonts and graphics in there when it dresses the page, every update keeps them, and only a restyle changes them.
-3. Write its `AGENTS.md` in its two parts, and its description: an HTML page's `<meta name="description">`, a Markdown page's first paragraph, saying whose review it serves.
-4. Check it in two designs and in print: publish it, then `bikeshed restyle <id> <design>` or look at it in the browser's Design… menu.
-5. Publish it as a template, `kind: "template"` (`bikeshed publish page.md --as-template`), in a fitting folder of Templates, and ask your person who should be able to use it.
-
-## 4. A new template from scratch
-
-Ask whose review it serves, the decision or moment it is for, its sections, its length, print or screen, page, deck or artboards. Then build it to the same bar: realistic made-up content with more entries than most people need, so editing means deleting; ids on every section; table headers and alt text; styled only through the design's custom properties, so it works in every design, light and dark; clean on A4 and Letter; readable at 320 px; no scripts and nothing from another site; and an `AGENTS.md` in two parts.
-
-- **Nothing invented that should be the person's.** No testimonials, reviews, customer names or logos, awards or user counts: a quote or a screenshot is a bracketed place for theirs, `[A customer's words, with their permission]`, `[Screenshot: the inbox after the first import]`.
-- **A band** (a cover, a hero, a title slide) is `var(--gradient-brand, var(--color-band))` with its words in `var(--color-on-band)`, never `on-primary`. Never put `var(--pattern)` under words a reader came for.
-- **A deck** is 16:9 sibling slides, one idea each, printed one to a 13.333 × 7.5 in page, with speaker notes after each slide. A deck is two or more slides, each a `<section class="slide">` with a `data-title`, most of them headed by an `h1`, `h2` or `h3`, written into the HTML as siblings of one parent in the order they are shown. Put nothing on the page but the slides and their speaker notes: an introduction, a word to the presenter, sources and any other words that are not on a slide go in the speaker notes of the slide they belong to, the first slide's for what comes before the deck, so that a reader can hide them and presenting and printing to PDF leave them out. Bikeshed gives a deck its slide list, All slides, arrow keys and slide links only when its slides fill the reader's window, either each a whole window tall or all one landscape shape, 16:9 say, as wide as the window lets it be: `width: min(100%, calc((100vh - 4rem) * 16 / 9))` with `aspect-ratio: 16 / 9` does it on a page with 2rem of padding. It measures the slides once, as the document opens, so never give a slide a width or height in pixels or a `max-width`: a 1280 by 720 slide is too small to count on a large screen, and the deck then gets none of them. Size what is inside a slide from the slide, never in pixels, so that it keeps its composition at every size: give the slide `container-type: size`, and set the type, spacing and pictures of the elements inside it in `cqh`, a hundredth of the slide's height. Let the page itself scroll from slide to slide, with no scroll box of the deck's own and no script that builds, hides, scales or moves the slides: scripts stay off until somebody trusts the document. Speaker notes are an `<aside class="speaker-notes">` straight after the slide they belong to, as its sibling rather than inside it, holding plain paragraphs. In Markdown, write the same aside as one block of HTML, `<aside class="speaker-notes"><p>…</p></aside>`, on lines of its own after the part it belongs to. Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. An `aside.notes` inside a slide, as decks made elsewhere write them, counts too.
-- **Posts, ads and screens** are artboards, each `data-artboard="WxH"` with a `data-title`, at a platform's size and inside its safe zone (`bs-publish`, "Posts, ads and screens"). Its making part tells the agent never to change a size, and tells the person to download the images from ⋮ → Download images.
-- **A method.** When making the document takes more than a short making part can hold (how to read a transcript, what counts as evidence, how findings are rated), write it in a `METHOD.md` beside the page and make the making part send the agent there. It stays with the template: a document made from it gets no copy.
-- **An email copy.** A newsletter's making part may offer, on request, an email-safe `email.html` beside the page, with the design's values written inline, because an email client reads no linked stylesheet.
+Both are in https://<deployment>/skills/bs-design/references/templates.md: the bar every template meets, a template from a document as it is or made general, and a new one from scratch, its decks, artboards, method and email copy included.
 
 ## 5. Improve a template from its comments
 
@@ -79,4 +67,4 @@ Read the comments of the people using it (`get_comments`), change what they aske
 
 ## Every workflow ends the same way
 
-The link, what you checked and what you did not, the tells you saw and left alone, and the one decision left for your person: who should be able to use it.
+The link, what you checked and what you did not, the tells you saw and left alone, and, for a design system or template you made, the one decision left for your person: who should be able to use it.

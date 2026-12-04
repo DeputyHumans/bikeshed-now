@@ -461,8 +461,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const locked = builtInHere && !keeps;
 
   const openUse = useCallback(
-    (item: { id: string; address?: string; title: string; mine: boolean; design?: CatalogueItem["design"] }) =>
-      setUsing({ id: item.id, address: item.address, title: item.title, design: item.design, mine: item.mine }),
+    (item: { id: string; address?: string; title: string; design?: CatalogueItem["design"] }) =>
+      setUsing({ id: item.id, address: item.address, title: item.title, design: item.design }),
     [],
   );
 
@@ -778,14 +778,13 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   });
 
   const docMenu = (doc: DocMeta): MenuEntry[] => {
-    const isOwner = doc.ownerEmail === emailLower;
     const owns = manages(doc, doc.folderId);
     const kind = kindOf(doc);
     // Until its first publish a copy is its owner's alone: no sharing, no forks (SPEC §26).
     const unpublished = Boolean(doc.unpublished);
     const entries: MenuEntry[] = [
       ...(kind === "template"
-        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, address: addressOf(doc), title: doc.title, mine: isOwner }) }]
+        ? [{ id: "use", label: "Use this template", onSelect: () => openUse({ id: doc.docId, address: addressOf(doc), title: doc.title }) }]
         : []),
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
       ...handoffEntries(agent, handoffOf(doc), { onPickAnother: () => setAgentFor(handoffOf(doc)) }),
