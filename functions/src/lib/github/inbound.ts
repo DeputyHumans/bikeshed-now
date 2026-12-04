@@ -40,6 +40,15 @@ import { directoryForm, nameKey } from "./names";
  *   doesn't: only its owner can put it in the Trash. One Bikeshed has changed
  *   too is left to the send.
  *
+ * A document somebody other than its owner listed in a folder here, its home
+ * elsewhere (`placedBy`, ADR 0055), is only ever that listing to this plan:
+ * its home is never moved and it is never put in the Trash. Gone from GitHub,
+ * it is taken out of that folder (`unplace`), which counts towards the
+ * breaker as the Trash does. Renamed where it is, its file is renamed, as
+ * anybody who can edit it may. Moved to another directory, the listing moves
+ * (`place`) only when the mapping's owner made it, and the document isn't
+ * theirs; otherwise it waits `moved-on-github`, for whoever made it.
+ *
  * A folder moves as one when nothing of it is left on GitHub, every file of
  * it compare names renamed went to one new directory keeping its place
  * inside, that directory is a place a rename may land on (no other folder's,
@@ -48,7 +57,10 @@ import { directoryForm, nameKey } from "./names";
  * record says, with no rename waiting; its documents then move with it, and
  * are revised or put in the Trash by what they hold there. A folder goes to
  * the Trash as one when nothing of it is left on GitHub and every live
- * document in it is the owner's and gone.
+ * document in it is the owner's and gone. A document listed in it by somebody
+ * else is no one's to keep it from either: its listing names the folder, so
+ * it goes with it, moved or to the Trash, and its home stays where it is; in
+ * the Trash, the listing stays, and comes back with the folder (ruling R49).
  *
  * Only files of mode 100644 and 100755 are a document's: a link or a
  * submodule is left alone. An LFS pointer is an ordinary blob until its bytes
@@ -97,6 +109,8 @@ export interface InboundDoc {
   fileName: string;
   /** A design's `index.html`, `exports/` and `_design/` are written by its build, never its own files. Absent is a document. */
   kind?: "document" | "template" | "design";
+  /** Listed in `folder` by somebody other than its owner, its home elsewhere (ADR 0055): who listed it there. Absent at home. */
+  placedBy?: string;
 }
 
 export interface InboundRecord {
@@ -124,8 +138,12 @@ export type InboundAction =
   | { kind: "revise"; docId: string; put: { repoPath: string; rel: string; sha: string }[]; remove: string[]; baseVersion: string }
   | { kind: "rename"; docId: string; fileName: string }
   | { kind: "move"; docId: string; toDir: string; fileName: string }
+  /** A listing the mapping's owner made, moved to another folder: the listing moves, its home stays. */
+  | { kind: "place"; docId: string; toDir: string; fileName: string }
   | { kind: "moveFolder"; folderId: string; toDir: string; name: string }
   | { kind: "trash"; docId: string }
+  /** A listing gone from GitHub: taken out of its folder, never put in the Trash. */
+  | { kind: "unplace"; docId: string }
   | { kind: "trashFolder"; folderId: string };
 
 /** Why a document waits, what that names, and for a rename that waits, GitHub's new main path, which its record keeps as `moved`. */
@@ -136,10 +154,10 @@ export interface InboundHoldEntry {
 }
 
 export interface InboundPlan {
-  /** In the order ingest applies them: folder moves, moves, renames, revises, folders to the Trash, documents to the Trash. */
+  /** In the order ingest applies them: folder moves, moves and listings moved, renames, revises, folders to the Trash, documents to the Trash, then listings taken out. */
   actions: InboundAction[];
   holds: Record<string, InboundHoldEntry>;
-  /** Per mapping, the documents the Trash would take, in path order: what the breaker weighs. */
+  /** Per mapping, the documents the Trash would take or their folders lose, in path order: what the breaker weighs. */
   deletes: Record<string, { count: number; items: { docId: string; path: string }[] }>;
 }
 
@@ -156,7 +174,7 @@ export function shapeOf(record: { path: string; paths: Record<string, string> })
   return Object.hasOwn(record.paths, record.path) ? "file" : "directory";
 }
 
-const ORDER: InboundAction["kind"][] = ["moveFolder", "move", "rename", "revise", "trashFolder", "trash"];
+const ORDER: InboundAction["kind"][] = ["moveFolder", "move", "place", "rename", "revise", "trashFolder", "trash", "unplace"];
 
 /** Code-unit order, never the locale's, so a plan is the same on every machine. */
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -186,6 +204,7 @@ type Decision =
   | { kind: "none" }
   | { kind: "hold"; hold: InboundHoldEntry }
   | { kind: "trash" }
+  | { kind: "unplace" }
   | { kind: "revise"; revise: Revise }
   | { kind: "relocate"; target: string; revise: Revise | null };
 
@@ -318,6 +337,14 @@ export function planInbound(input: InboundInput): InboundPlan {
     return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryForm(doc.fileName));
   };
   const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) => doc.currentVersion !== rec.version || doc.draft || !doc.live;
+  /**
+   * Whether the mapping's owner may follow GitHub's rename of a document from
+   * `from` to `to`: one of their own at home; or a listing, renamed where it
+   * is, as anybody who can edit it may, or moved when the listing is theirs
+   * and the document isn't, so that only the listing ever moves.
+   */
+  const mayFollow = (doc: InboundDoc, ownerUid: string, from: string, to: string) =>
+    doc.placedBy === undefined ? doc.ownerUid === ownerUid : dirOf(to) === dirOf(from) || (doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
 
   /** The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass. */
   const decided: [string, InboundDoc, InboundRecord][] = [];
@@ -416,7 +443,11 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (refusedPlace(next, own, id)) continue;
     // Everything in it is the mapping owner's, unchanged in Bikeshed and where its record says, and lands whole.
     const inside = new Set(subFolders.get(id) ?? []);
-    const ownersOk = (subDocs.get(id) ?? []).every((d) => !docs.get(d)!.live || docs.get(d)!.ownerUid === m.ownerUid);
+    // A listing of somebody else's document goes with the folder it names, its home where it is.
+    const ownersOk = (subDocs.get(id) ?? []).every((d) => {
+      const x = docs.get(d)!;
+      return !x.live || x.ownerUid === m.ownerUid || x.placedBy !== undefined;
+    });
     let lands = 0;
     const whole = members.every(([, doc, rec]) => {
       if (!doc.live) return true;
@@ -486,6 +517,8 @@ export function planInbound(input: InboundInput): InboundPlan {
         if (doc.shape === "directory" && !here.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(rec.path, doc.page)] } };
         return { kind: "revise", revise: diff(here.files, recorded) };
       }
+      // A listing is taken out of its folder: its home, and the document, are no part of it.
+      if (doc.placedBy !== undefined) return { kind: "unplace" };
       return doc.ownerUid === m.ownerUid ? { kind: "trash" } : { kind: "hold", hold: { reason: "removed-on-github" } };
     }
     const current = currentPath(doc);
@@ -493,7 +526,8 @@ export function planInbound(input: InboundInput): InboundPlan {
       // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place.
       return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target } };
     }
-    if (current !== target && doc.ownerUid !== m.ownerUid) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
+    // Where its folder went, it went with it; anywhere else, only as far as the mapping's owner may follow.
+    if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, rec.path, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
     if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target } };
     if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target } };
     const change = diff(there.files, recorded);
@@ -512,7 +546,9 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (!m || branch.beneath(f.dir).length > 0) continue;
     if (!(subFolders.get(id) ?? []).every((s) => folders.get(s)!.ownerUid === m.ownerUid)) continue;
     const live = (subDocs.get(id) ?? []).filter((d) => docs.get(d)!.live);
-    if (live.length > 0 && live.every((d) => decisions.get(d)?.kind === "trash")) trashedFolders.add(id);
+    // A listing gone too goes with it, as a document of the owner's does (ruling R49).
+    const goes = (d: string) => decisions.get(d)?.kind === "trash" || decisions.get(d)?.kind === "unplace";
+    if (live.length > 0 && live.every(goes)) trashedFolders.add(id);
   }
   for (const id of [...trashedFolders]) if (chain(id).slice(1).some((a) => trashedFolders.has(a))) trashedFolders.delete(id);
   const inTrashedFolder = (doc: InboundDoc) => chain(doc.folder).some((a) => trashedFolders.has(a));
@@ -531,8 +567,8 @@ export function planInbound(input: InboundInput): InboundPlan {
     const baseVersion = rec.version as string;
     if (d.kind === "hold") {
       holds[docId] = d.hold;
-    } else if (d.kind === "trash") {
-      if (!inTrashedFolder(doc)) actions.push({ kind: "trash", docId });
+    } else if (d.kind === "trash" || d.kind === "unplace") {
+      if (!inTrashedFolder(doc)) actions.push({ kind: d.kind, docId });
       deleting(docId, rec);
     } else if (d.kind === "revise") {
       actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
@@ -543,7 +579,7 @@ export function planInbound(input: InboundInput): InboundPlan {
         const extension = doc.shape === "directory" && doc.fileName.startsWith(stem) ? doc.fileName.slice(stem.length) : "";
         const fileName = baseOf(d.target) + extension;
         if (dirOf(d.target) === dirOf(rec.path)) actions.push({ kind: "rename", docId, fileName });
-        else actions.push({ kind: "move", docId, toDir: dirOf(d.target), fileName });
+        else actions.push({ kind: doc.placedBy !== undefined ? "place" : "move", docId, toDir: dirOf(d.target), fileName });
       }
       if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, baseVersion });
     }

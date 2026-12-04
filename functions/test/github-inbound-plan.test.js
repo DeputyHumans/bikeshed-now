@@ -600,6 +600,81 @@ test("a folder holding another's document is trashed document by document", () =
   );
 });
 
+// ── A document somebody else listed here (ADR 0055, decision 3, rulings R45–R49) ──────────────
+
+test("a listing gone from GitHub is taken out of its folder, whoever made it, never put in the Trash, and counts for the breaker", () => {
+  check(
+    "Lee's document Dana listed, and Dana's own document Lee listed, both gone",
+    input({
+      docs: { p1: doc({ ownerUid: LEE, placedBy: DANA, fileName: "a.md" }), p2: doc({ placedBy: LEE, fileName: "b.md" }), d3: doc({ fileName: "c.md" }) },
+      records: { p1: rec("docs/a.md", { "docs/a.md": A }), p2: rec("docs/b.md", { "docs/b.md": B }), d3: rec("docs/c.md", { "docs/c.md": C }) },
+      github: { "docs/c.md": C },
+    }),
+    plan({
+      actions: [{ kind: "unplace", docId: "p1" }, { kind: "unplace", docId: "p2" }],
+      deletes: { R: { count: 2, items: [{ docId: "p1", path: "docs/a.md" }, { docId: "p2", path: "docs/b.md" }] } },
+    }),
+  );
+  check(
+    "one Bikeshed changed too is left to the send",
+    input({ docs: { p1: doc({ ownerUid: LEE, placedBy: DANA, currentVersion: "v2" }) }, records: { p1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: {} }),
+    plan(),
+  );
+});
+
+test("a listing GitHub renamed is renamed where it is, and moved only when the mapping's owner made it and the document isn't hers", () => {
+  check(
+    "four listings, renamed or moved on GitHub",
+    input({
+      docs: {
+        p1: doc({ ownerUid: LEE, placedBy: DANA, fileName: "a.md" }),
+        p2: doc({ ownerUid: LEE, placedBy: LEE, fileName: "b.md" }),
+        p3: doc({ ownerUid: LEE, placedBy: LEE, fileName: "c.md" }),
+        p4: doc({ placedBy: DANA, fileName: "d.md" }),
+      },
+      records: { p1: rec("docs/a.md", { "docs/a.md": A }), p2: rec("docs/b.md", { "docs/b.md": B }), p3: rec("docs/c.md", { "docs/c.md": C }), p4: rec("docs/d.md", { "docs/d.md": D }) },
+      github: { "docs/x/a2.md": A, "docs/x/b.md": B, "docs/c2.md": C, "docs/x/d.md": D },
+      renames: { R: [["docs/a.md", "docs/x/a2.md"], ["docs/b.md", "docs/x/b.md"], ["docs/c.md", "docs/c2.md"], ["docs/d.md", "docs/x/d.md"]] },
+    }),
+    plan({
+      // Dana's listing of Lee's document moves; Lee's waits for Lee; a name is anybody's who may edit it; and a document of her own is
+      // only ever moved home by its owner, never through a listing.
+      actions: [{ kind: "place", docId: "p1", toDir: "docs/x", fileName: "a2.md" }, { kind: "rename", docId: "p3", fileName: "c2.md" }],
+      holds: {
+        p2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" },
+        p4: { reason: "moved-on-github", detail: ["docs/x/d.md"], moved: "docs/x/d.md" },
+      },
+    }),
+  );
+});
+
+test("a folder holding a listing of somebody else's document moves and goes to the Trash as one, where their document at home keeps it", () => {
+  check(
+    "Lee's document Lee listed in docs/notes/, beside Dana's, the folder renamed",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE, placedBy: LEE }) } }),
+    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "docs", name: "guides" }] }),
+  );
+  check(
+    "the same with Lee's document at home there",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md" } } }),
+  );
+  const gone = (b) =>
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md", ownerUid: LEE, ...b }) },
+      records: { d1: rec("docs/old/a.md", { "docs/old/a.md": A }), d2: rec("docs/old/b.md", { "docs/old/b.md": B }) },
+      github: {},
+      folders: { F: folder("R", "old", "docs/old") },
+    });
+  const both = { R: { count: 2, items: [{ docId: "d1", path: "docs/old/a.md" }, { docId: "d2", path: "docs/old/b.md" }] } };
+  check("Lee's listing in docs/old/, both gone: the folder goes, the listing with it, both counted", gone({ placedBy: LEE }), plan({ actions: [{ kind: "trashFolder", folderId: "F" }], deletes: both }));
+  check(
+    "Lee's document at home in docs/old/: only its owner can put it in the Trash",
+    gone({}),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], holds: { d2: { reason: "removed-on-github" } }, deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/old/a.md" }] } } }),
+  );
+});
+
 test("a symlink and a submodule are left alone, and an LFS pointer is a blob the read judges", () => {
   // Only a pointer's bytes say it is one, and the plan has none: ingest reads the blob it is told to put and leaves a pointer alone.
   check(
@@ -683,7 +758,7 @@ function substance(p, map = (x) => x) {
   const action = (a) => {
     if (a.kind === "revise") return { ...a, put: a.put.map((f) => ({ repoPath: map(f.repoPath), rel: map(f.rel), sha: f.sha })).sort((x, y) => (x.repoPath < y.repoPath ? -1 : 1)), remove: sorted(a.remove.map(map)) };
     if (a.kind === "rename") return { ...a, fileName: map(a.fileName) };
-    if (a.kind === "move") return { ...a, toDir: map(a.toDir), fileName: map(a.fileName) };
+    if (a.kind === "move" || a.kind === "place") return { ...a, toDir: map(a.toDir), fileName: map(a.fileName) };
     if (a.kind === "moveFolder") return { ...a, toDir: map(a.toDir), name: map(a.name) };
     return a;
   };

@@ -2984,18 +2984,18 @@ test("a placed document GitHub moved, held moved-on-github, that stops being pub
   await file(w, "travel", { folder: "guides", role: "editor" });
   await w.pass();
   assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
-  // Someone renames it on GitHub: it is Ben's, so the move waits for him, and its record keeps GitHub's place.
-  w.push({ "docs/Guides/travel.md": null, "docs/Guides/trip.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/Guides/trip.md" } });
+  // Someone moves it out of Guides on GitHub: Dana's listing, not Ana's, so the move waits for Dana, and its record keeps GitHub's place.
+  w.push({ "docs/Guides/travel.md": null, "docs/travel.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/travel.md" } });
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "moved-on-github"]);
-  assert.equal(w.item("travel").moved, "docs/Guides/trip.md");
+  assert.equal(w.item("travel").moved, "docs/travel.md");
   // Ben makes it private: its file goes from where GitHub has it, which its record names (ruling R60).
   w.doc("travel").visibility = "private";
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/")), [], "neither place holds it");
-  assert.equal(w.commits()[0].message, "Remove docs/Guides/trip.md\n\n- docs/Guides/trip.md: removed (added to Guides by Dana R)", "the line names the file that went");
+  assert.equal(w.commits()[0].message, "Remove docs/travel.md\n\n- docs/travel.md: removed (added to Guides by Dana R)", "the line names the file that went");
   assert.equal(w.item("travel"), undefined);
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
 });

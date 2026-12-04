@@ -15,7 +15,7 @@ import {
   type DocAclData,
   type FolderAclData,
 } from "./acl";
-import { folderRef, GRANT_LIST, grantsOf, isFolderRef, ROLES, roleRank, ROLE_WORDS, withoutPrincipal, type Role, type RoleGrants } from "./access";
+import { folderRef, GRANT_LIST, grantedRole, grantsOf, isFolderRef, ROLES, roleRank, ROLE_WORDS, withoutPrincipal, type Role, type RoleGrants } from "./access";
 import { placementFields, storedPlacements } from "./audience";
 import { eventActor, type EventInput } from "./events";
 import {
@@ -81,6 +81,16 @@ export interface FileRequest {
   removeFrom?: unknown;
   /** Say what would change, and change nothing. */
   dryRun?: boolean;
+}
+
+/**
+ * How a sync pass files a listing GitHub moved (SPEC §27): the caller's own,
+ * from `movedFrom`. It moves only while it is still there, and keeps its age,
+ * so it stays the listing the document syncs through, as a role changed in
+ * place does (ruling R59); a document's home is never moved so.
+ */
+export interface Following {
+  movedFrom: string;
 }
 
 export interface FileOutcome {
@@ -177,6 +187,7 @@ export async function fileDocument(
   ctx: ManagementContext,
   found: { id: string; ref: DocRef; data: Data },
   request: FileRequest,
+  following?: Following,
 ): Promise<FileOutcome> {
   const { ref, data } = found;
   const { uid, emailLower } = ctx.caller;
@@ -202,6 +213,7 @@ export async function fileDocument(
   if (!target.ok) throw new ManagementError(target.status, target.error, {}, true);
 
   if (owner) {
+    if (following) throw new ManagementError(409, "its owner keeps it at home: only a listing follows GitHub", {}, true);
     if (request.role !== undefined) throw new ManagementError(400, "`role` is for filing someone else's document: its owner shares it in Share", {}, true);
     // Its home moves as every home move does, a sync pass's too: its
     // synced folder's names and marker, and a listing there taken out
@@ -229,7 +241,7 @@ export async function fileDocument(
     return { kind: "unplaced", folder: null, role: null, gains: [], loses: [], dryRun };
   }
 
-  const asked = parseRole(request.role);
+  let asked = parseRole(request.role);
   let from: string | null = null;
   let gave: Role | null = null;
   const change: Change = async (current, read) => {
@@ -240,6 +252,11 @@ export async function fileDocument(
     }
     const placements = storedPlacements(current);
     const mine = placements.find((p) => p.byUid === uid) ?? null;
+    if (following) {
+      if (mine?.folderId !== following.movedFrom) throw new ManagementError(409, "its listing is not where GitHub moved it from any more", {}, true);
+      // It keeps the role it gives there, as it stands now.
+      asked = grantedRole(grantsOf(current), folderRef(following.movedFrom));
+    }
     from = mine?.folderId ?? null;
     const there = target.id === null ? null : placements.find((p) => p.folderId === target.id) ?? null;
     if (there && there.byUid !== uid) {
@@ -266,8 +283,12 @@ export async function fileDocument(
       grants = { ...grants, [GRANT_LIST[gave]]: [...grants[GRANT_LIST[gave]], folderRef(target.id)].sort() };
     }
     // Filed again where it is listed already, with another role: the same listing, as old as it was. Its age decides which
-    // listing it syncs through (SPEC §27, ruling R59), and a role is not a new filing.
-    const next = target.id === null ? others : mine?.folderId === target.id ? placements : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
+    // listing it syncs through (SPEC §27, ruling R59), and a role is not a new filing. Nor is following GitHub's move of it.
+    const next =
+      target.id === null ? others
+      : mine?.folderId === target.id ? placements
+      : following && mine ? [...others, { ...mine, folderId: target.id }]
+      : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
     return { ...placementFields(next), ...grants };
   };
   const shifts = await apply(
