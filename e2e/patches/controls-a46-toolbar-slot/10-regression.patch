@@ -1,0 +1,11 @@
+--- a/app/src/pages/DocViewer.tsx
++++ b/app/src/pages/DocViewer.tsx
+@@ -1534,7 +1534,7 @@
+           // A design system's page is made from its files, so Edit opens them, for its editors (SPEC §25).
+           canEdit={canEdit && (kind !== "design" || isDocEditor)}
+           // Share for everyone it is shared with, Fork in ⋮ for them; Fork in this slot for everyone else (SPEC §21).
+-          canShare={(isOwner || isMember) && !trashed && !unpublished}
++          canShare={isOwner && !trashed && !unpublished}
+           onShare={() => setDialog("share")}
+           // A copy is its owner's alone until published: nothing to fork yet (SPEC §26).
+           onFork={unpublished ? undefined : fork}

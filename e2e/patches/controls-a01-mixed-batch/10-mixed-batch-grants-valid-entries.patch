@@ -1,11 +1,19 @@
 --- a/functions/src/lib/management.ts
 +++ b/functions/src/lib/management.ts
-@@ -110,3 +110,3 @@
+@@ -204,7 +204,7 @@
+   // folder's people, by being filed there (ADR 0055).
+   if (kind === "folder" && delta.add.some((a) => isFolderRef(normalizePrincipal(a.principal)))) bad("a folder is shared with people and teams");
    const invalid = invalidPrincipals(delta);
 -  if (invalid.length) bad(`not a valid recipient: ${invalid.join(", ")}`);
 +  delta.add = delta.add.filter(a => !invalid.includes(a.principal));
+   const sharing = delta.add.length > 0 || delta.remove.length > 0;
+   if (sharing && !owner && shareCap(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower) === null) throw notASharer(data);
    await refuseStrangersTeams(ctx, data, delta.add.map((a) => a.principal));
-@@ -115,2 +115,3 @@
-   }
+@@ -258,6 +258,7 @@
+   // Answered from the record as written, without asking again whether the
+   // caller may read it: a sharer who removed themselves has done what they
+   // asked, and a 404 after the change committed would say otherwise.
 +  if (invalid.length) bad(`not a valid recipient: ${invalid.join(", ")}`);
-   return getAccess(ctx, kind, id);
+   return accessAnswer(ctx, kind, id, (await ref.get()).data() ?? data, maintainer);
+ }
+ 

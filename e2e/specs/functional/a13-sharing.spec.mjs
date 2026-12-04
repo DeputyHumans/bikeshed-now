@@ -526,7 +526,7 @@ scenario("A13.4 inherited grants: listed after the document's own, nearest folde
   const o = await signedInAt(ctx, "owner", O, docId);
   const dialog = await openShare(o, title);
   const rows = await inheritedRows(dialog, want.length, "the share dialog");
-  assert.deepEqual(rows[0], { name: O.account.email, subs: [OWNER_SUB], via: null, role: null, select: false, buttons: [], controls: 0 }, "the owner's row");
+  assert.deepEqual(rows[0], { name: `${O.account.email} (you)`, subs: [OWNER_SUB], via: null, role: null, select: false, buttons: [], controls: 0 }, "the owner's row");
   assert.deepEqual(
     rows.slice(1, 3).map((r) => ({ name: r.name, role: r.role, select: r.select, buttons: r.buttons, via: r.via })),
     [
@@ -610,7 +610,7 @@ scenario("A13.4 a folder above that the owner cannot open is shown as \"a folder
   const dialog = await openShare(o, title);
   const rows = (await inheritedRows(dialog, 2, "the share dialog")).filter((r) => r.via);
   assert.deepEqual(rows.map((r) => ({ name: r.name, via: r.via, controls: r.controls })), [
-    { name: O.account.email, via: `via …/${mid}`, controls: 0 },
+    { name: `${O.account.email} (you)`, via: `via …/${mid}`, controls: 0 },
     { name: reader, via: HIDDEN_VIA, controls: 0 },
   ]);
   assert.ok(!(await dialog.textContent()).includes(top), "the dialog never names the folder the owner cannot open");
@@ -793,7 +793,7 @@ scenario("A13.7 the owner cannot be removed or written into a role, and the dial
     const r = await shareRows(dialog);
     return r.length === 2 ? r : false;
   }, { timeout: 20_000, stableSamples: 3, message: "two rows" });
-  assert.deepEqual(rows[0], { name: O.account.email, subs: [OWNER_SUB], via: null, role: null, select: false, buttons: [], controls: 0 }, "the owner's row");
+  assert.deepEqual(rows[0], { name: `${O.account.email} (you)`, subs: [OWNER_SUB], via: null, role: null, select: false, buttons: [], controls: 0 }, "the owner's row");
   assert.deepEqual({ name: rows[1].name, role: rows[1].role, buttons: rows[1].buttons }, { name: V.account.email, role: "viewer", buttons: [`Remove ${V.account.email}`] }, "the viewer's row");
   assert.equal(await dialog.getByRole("button", { name: `Remove ${O.account.email}` }).count(), 0, "nothing in the dialog removes the owner");
   assert.equal(await dialog.getByLabel(`Access for ${O.account.email}`).count(), 0, "nothing in the dialog sets the owner's role");

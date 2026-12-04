@@ -9,16 +9,15 @@
  import { resourceOrigin } from "../oauth/metadata";
  import { checkSessionRequest, openSession, readStaged, type StagedFile, type StagingBucket } from "../lib/staging";
  import { blobKey } from "../lib/storage";
-@@ -754,6 +754,12 @@
-           ? []
-           : [{ type: "doc.moved", audience: "editors", actor: eventActor(actorFrom(caller, req)), data: { from: fromFolder, to: target.id } }],
-     );
-+    if (target.id) {
-+      const { sendInvitations } = await import("../email/notify");
-+      await sendInvitations(caller.emailLower,
-+        (target.membership?.members ?? []).filter((email) => email !== caller.emailLower).map((email) => ({ email, role: "viewer" as const })),
-+        { title: "Moved document", kind: "document", url: `${publicOrigin()}/d/${id}` });
-+    }
-     res.status(200).json({ ok: true });
+@@ -883,6 +883,11 @@
+         { id: found.id, ref: found.ref, data: found.snap.data() ?? {} },
+         { folder: body?.targetFolderId, role: body?.role, removeFrom: body?.removeFrom, dryRun: body?.dryRun === true },
+       );
++      if (!outcome.dryRun && outcome.gains.length > 0) {
++        const { sendInvitations } = await import("../email/notify");
++        await sendInvitations(caller.emailLower, outcome.gains.map((g) => ({ email: g.email, role: "viewer" as const })),
++          { title: "Moved document", kind: "document", url: `${publicOrigin()}/d/${found.id}` });
++      }
+       res.status(200).json({ ok: true, ...outcome });
+     } catch (error) { managementFailure(error, res); }
      return;
-   }

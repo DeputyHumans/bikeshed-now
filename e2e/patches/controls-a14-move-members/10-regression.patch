@@ -1,10 +1,10 @@
 --- a/functions/src/endpoints/workspace.ts
 +++ b/functions/src/endpoints/workspace.ts
-@@ -589,6 +589,7 @@
-           ? []
-           : [{ type: "doc.moved", audience: "editors", actor: eventActor(actorFrom(caller, req)), data: { from: fromFolder, to: target.id } }],
-     );
-+    await ref.set({ members: data.members }, { merge: true });
-     res.status(200).json({ ok: true });
+@@ -883,6 +883,7 @@
+         { id: found.id, ref: found.ref, data: found.snap.data() ?? {} },
+         { folder: body?.targetFolderId, role: body?.role, removeFrom: body?.removeFrom, dryRun: body?.dryRun === true },
+       );
++      await found.ref.set({ members: found.snap.data()?.members }, { merge: true });
+       res.status(200).json({ ok: true, ...outcome });
+     } catch (error) { managementFailure(error, res); }
      return;
-   }

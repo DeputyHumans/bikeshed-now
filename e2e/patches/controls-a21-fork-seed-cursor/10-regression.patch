@@ -1,10 +1,10 @@
 --- a/functions/src/mcp/tools/documents.ts
 +++ b/functions/src/mcp/tools/documents.ts
 @@ -28,2 +28,3 @@
- import { filedIn } from "../../lib/audience";
+ import { filedIn, listedIn } from "../../lib/audience";
 +import { encodeCursor, headCursor } from "../../lib/events";
  import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
-@@ -696,3 +697,3 @@
+@@ -709,3 +710,3 @@
            ...(await whereAndWho(ctx, out.docId)),
 -          cursor: await startingCursor(ctx, docRef(ctx.db, out.docId), "always"),
 +          cursor: encodeCursor(await headCursor(docRef(ctx.db, out.docId))),

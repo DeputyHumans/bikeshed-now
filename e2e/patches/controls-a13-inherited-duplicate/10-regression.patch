@@ -1,9 +1,11 @@
---- a/app/src/components/SharePanel.tsx
-+++ b/app/src/components/SharePanel.tsx
-@@ -403,5 +403,5 @@
-               />
-             ))}
--            {inherited.map((grant) => (
-+            {inherited.filter((grant) => !principals.some(({ principal }) => principal === grant.principal)).map((grant) => (
-               <InheritedRow
-                 key={`${grant.folderId}:${grant.principal}`}
+--- a/app/src/components/share/PeopleList.tsx
++++ b/app/src/components/share/PeopleList.tsx
+@@ -323,7 +323,7 @@
+             onRemove={() => onChange({ remove: [principal] })}
+           />
+         ))}
+-        {inherited.map((grant) => (
++        {inherited.filter((grant) => !principals.some(({ principal }) => principal === grant.principal)).map((grant) => (
+           <InheritedRow key={`${grant.folderId}:${grant.principal}`} grant={grant} teams={teams} me={me} />
+         ))}
+       </ul>

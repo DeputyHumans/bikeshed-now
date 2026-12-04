@@ -1,0 +1,13 @@
+{
+  "oracle": "A46.5 filed in a public folder, a private document stays private: the folder's listing leaves it out and an anonymous read is the absent id's 404",
+  "what": "a filing carries the folder's reach",
+  "target": {
+    "spec": "e2e/specs/functional/a46-people-and-folders.spec.mjs",
+    "case": "A46.5 filed in a public folder, a private document stays private: the folder's listing leaves it out and an anonymous read is the absent id's 404",
+    "suite": "functional"
+  },
+  "stack": [],
+  "expect": {
+    "message": "an anonymous read of the filed document"
+  }
+}

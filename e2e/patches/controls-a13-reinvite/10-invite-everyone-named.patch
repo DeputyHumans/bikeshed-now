@@ -1,8 +1,8 @@
 --- a/functions/src/lib/management.ts
 +++ b/functions/src/lib/management.ts
-@@ -95,7 +95,7 @@
-     added: after.members.filter(e => !before.members.includes(e)),
+@@ -246,7 +246,7 @@
      removed: before.members.filter(e => !after.members.includes(e)), ...next,
+     ...(reshare !== undefined && reshare !== reshareFrom ? { reshare: { from: reshareFrom, to: reshare } } : {}),
    });
 -  const invitees = after.members.filter(e => !before.members.includes(e) && e !== ctx.caller.emailLower)
 +  const invitees = after.members.filter(e => (!before.members.includes(e) || delta.add.some(a => a.principal.toLowerCase() === e)) && e !== ctx.caller.emailLower)

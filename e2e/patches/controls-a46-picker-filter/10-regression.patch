@@ -1,0 +1,11 @@
+--- a/app/src/components/FolderPicker.tsx
++++ b/app/src/components/FolderPicker.tsx
+@@ -104,7 +104,7 @@
+   const candidates = useMemo(() => {
+     const own = folders.filter((f) => kindOf(f) === space);
+     const movable = moving ? validMoveTargets(moving, own) : own;
+-    const allowed = editableBy === undefined ? movable : movable.filter((f) => isDocEditor(f, editableBy));
++    const allowed = movable;
+     const allowedIds = new Set(allowed.map((f) => f.folderId));
+     // Drawn: every allowed folder and the folders above it, those greyed.
+     const drawn = new Set(allowedIds);

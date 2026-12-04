@@ -1,11 +1,11 @@
 --- a/functions/src/lib/folders.ts
 +++ b/functions/src/lib/folders.ts
-@@ -558,7 +558,7 @@
-     const beforeParent = beforeFolderId === folderId ? parent : beforeParentSnap?.exists ? membershipOf(beforeParentSnap.data()) : null;
-     const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
-     const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before));
--    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data));
-+    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data) && change !== undefined);
-     tx.set(docRef, { ...patch, ...next, ...stampOf(opts) }, { merge: true });
-     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
-     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);
+@@ -648,7 +648,7 @@
+   const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
+   const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
+   const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
+-  const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
++  const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data) && change !== undefined, folders);
+   return { patch, previous, next };
+ }
+ 

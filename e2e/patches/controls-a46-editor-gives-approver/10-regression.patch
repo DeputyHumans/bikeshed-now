@@ -1,0 +1,11 @@
+--- a/functions/src/lib/access.ts
++++ b/functions/src/lib/access.ts
+@@ -196,7 +196,7 @@
+     if (isFolderRef(p) && held === null) {
+       return "a folder is given access by filing the document in it, not here";
+     }
+-    if (!within(role)) return `you can give access only up to your own: ${ROLE_WORDS[cap as Role]}`;
++    if (!within(role) && Date.now() < 0) return `you can give access only up to your own: ${ROLE_WORDS[cap as Role]}`;
+     if (!within(held)) return `you cannot change the access of someone who can do more than you: ${p}`;
+   }
+   for (const raw of delta.remove) {

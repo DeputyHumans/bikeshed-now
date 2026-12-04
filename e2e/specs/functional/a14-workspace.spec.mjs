@@ -1736,12 +1736,14 @@ scenario("A14.9 Recent, at /, lists what the reader read and what got a new vers
   await filter("New since I read").click();
   await order([ids.C, ids.R, ids.H], "both filters off again");
 
-  ctx.step("the rail marks Recent alone; Documents, at /everything, holds the two at the top and not the one in the folder the viewer cannot open");
+  // Documents lists what no folder the reader can open holds (ADR 0055), so
+  // the one filed in a folder the viewer was not given is there too.
+  ctx.step("the rail marks Recent alone; Documents, at /everything, holds the two at the top and the one in the folder the viewer cannot open");
   const rail = u.page.getByRole("navigation", { name: "Folders" });
   assert.deepEqual(await rail.locator('[aria-current="page"]').allTextContents(), ["Recent"], "the rail on Recent");
   await rail.getByRole("button", { name: "Documents", exact: true }).click();
   await u.page.waitForURL((url) => url.pathname === EVERYTHING, { timeout: PAGE_LOAD_MS });
-  await waitDocCards(u.page, [ids.R, ids.C], { what: "Documents" });
+  await waitDocCards(u.page, [ids.R, ids.C, ids.H], { what: "Documents" });
   assert.deepEqual(await rail.locator('[aria-current="page"]').allTextContents(), ["Documents"], "the rail on Documents");
 
   ctx.step("Shared with me, at /shared, lists all three in rows, each saying where it is filed");

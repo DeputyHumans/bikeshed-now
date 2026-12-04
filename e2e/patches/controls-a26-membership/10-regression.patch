@@ -1,7 +1,7 @@
 --- a/functions/src/lib/folders.ts
 +++ b/functions/src/lib/folders.ts
-@@ -102,7 +102,7 @@
-   trashed = false,
+@@ -160,7 +160,7 @@
+   folders: FolderIndex = EMPTY_FOLDER_INDEX,
  ): Membership {
    const owner = normalizeEmail(ownerEmail);
 -  if (trashed) {

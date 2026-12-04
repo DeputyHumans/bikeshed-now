@@ -1,7 +1,7 @@
 --- a/functions/src/mcp/tools/folders.ts
 +++ b/functions/src/mcp/tools/folders.ts
-@@ -164,7 +164,7 @@
-       "Moving it changes who can read it, so only its owner may, and the result says who can now (`access`).",
+@@ -210,7 +210,7 @@
+       "`removeFrom` takes it out of a folder you can edit. `dryRun` says who would gain and lose access (`gains`, `loses`) and changes nothing: tell the person before anyone gains access. The result says where it is and who can read it (`access`).",
      inputSchema: {
        type: "object",
 -      required: ["id"],

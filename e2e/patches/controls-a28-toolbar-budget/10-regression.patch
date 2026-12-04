@@ -1,9 +1,9 @@
 --- a/app/src/components/ViewerToolbar.tsx
 +++ b/app/src/components/ViewerToolbar.tsx
-@@ -190,7 +190,7 @@
-   const wide = useMediaQuery("(min-width: 601px)");
-   const navigate = useNavigate();
+@@ -273,7 +273,7 @@
    const toast = useToast();
+   const agent = useHandoff();
+   const [choosingAgent, setChoosingAgent] = useState(false);
 -  const slots = wide ? 6 : roomy ? 4 : 3;
 +  const slots = 7;
    const { row, menu } = phoneActions({
@@ -11,7 +11,7 @@
      canEdit,
 --- a/app/src/styles/viewer.css
 +++ b/app/src/styles/viewer.css
-@@ -633,7 +633,7 @@
+@@ -888,7 +888,7 @@
    }
    .viewer-action { flex: none; }
    /* Takes what the actions leave, so the row can never run off the screen. */
