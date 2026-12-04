@@ -234,10 +234,16 @@ export function SharePanel({
   };
 
   const switchReshare = async (on: boolean) => {
+    // The box shows the choice at once and holds still while it saves: a box
+    // that waits for the server looks as if the click missed. A refusal puts
+    // it back as it was.
+    const was = reshare;
+    setReshareState(on);
     setBusy(true);
     try {
       took(await setReshare(target.id, on));
     } catch (e) {
+      setReshareState(was);
       toast.error((e as Error).message);
     } finally {
       setBusy(false);

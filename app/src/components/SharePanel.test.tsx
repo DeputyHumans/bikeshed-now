@@ -613,6 +613,20 @@ describe("everyone it is shared with opens Share (SPEC §2, ADR 0055)", () => {
     await waitFor(() => expect(screen.getByText(/Only you change who has access/)).toBeTruthy());
   });
 
+  test("the switch shows its owner's choice at once, holds still while it saves, and goes back if the save is refused", async () => {
+    let refuse: (e: Error) => void = () => {};
+    setReshare.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    renderShare({ visibility: PRIVATE, me: "owner@example.com" });
+    const box = screen.getByRole("checkbox", { name: /Editors and approvers can share it/ }) as HTMLInputElement;
+    fireEvent.click(box);
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(true);
+    expect(screen.getByText(/Only you change who has access/)).toBeTruthy();
+    refuse(new Error("You can't change that."));
+    await waitFor(() => expect(box.checked).toBe(true));
+    expect(box.disabled).toBe(false);
+  });
+
   test("the folders other people filed it in are listed apart, with who added it and what their people get", async () => {
     readAccess.mockResolvedValueOnce({
       grants: [],
