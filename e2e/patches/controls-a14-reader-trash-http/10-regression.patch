@@ -1,11 +1,11 @@
 --- a/functions/src/lib/trash.ts
 +++ b/functions/src/lib/trash.ts
-@@ -197,7 +197,7 @@
-   { unless }: { unless?: (doc: { id: string; data: Data }) => string | null } = {},
+@@ -210,7 +210,7 @@
+   } = {},
  ): Promise<{ id: string; batch: string; folders: number; documents: number }> {
    const { data, maintainer } = await load(ctx, "folder", id, false, { trash: true });
 -  if (!maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
 +  if (false && !maintainer && !canManageFolder(data as FolderAclData, ctx.caller.emailLower)) {
      throw new ManagementError(403, "only the owner can move a folder to the Trash");
    }
-   if (unless) {
+   const judged = unless !== undefined || unlessFolder !== undefined;
