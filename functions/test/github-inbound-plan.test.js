@@ -305,6 +305,72 @@ test("a recorded moved keeps its hold whatever compare says now", () => {
   );
 });
 
+test("a rename that meets a draft is held with moved, and comes in as a move once the draft is gone, with compare unusable", () => {
+  const records = { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }), d3: rec("docs/c.md", { "docs/c.md": C }) };
+  const github = { "docs/archive/plan.md": D, "docs/archive/b.md": B, "docs/archive/c.md": C };
+  check(
+    "renamed on GitHub while Bikeshed has a draft, a newer version, and the document in the Trash",
+    input({
+      docs: { d1: doc({ draft: true }), d2: doc({ fileName: "b.md", currentVersion: "v2" }), d3: doc({ fileName: "c.md", live: false }) },
+      records,
+      github,
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"], ["docs/b.md", "docs/archive/b.md"], ["docs/c.md", "docs/archive/c.md"]] },
+    }),
+    plan({
+      holds: {
+        d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md" },
+        d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md" },
+        d3: { reason: "changed-on-github", detail: ["docs/c.md"], moved: "docs/archive/c.md" },
+      },
+    }),
+  );
+  const moved = (id, path) => ({ ...records[id], moved: path });
+  check(
+    "the draft gone and the Trash left, compare unusable: the recorded moved comes in as a move, with GitHub's edit; the newer version still waits",
+    input({
+      docs: { d1: doc(), d2: doc({ fileName: "b.md", currentVersion: "v2" }), d3: doc({ fileName: "c.md" }) },
+      records: { d1: moved("d1", "docs/archive/plan.md"), d2: moved("d2", "docs/archive/b.md"), d3: moved("d3", "docs/archive/c.md") },
+      github,
+      renames: { R: null },
+    }),
+    plan({
+      actions: [
+        { kind: "move", docId: "d1", toDir: "docs/archive", fileName: "plan.md" },
+        { kind: "move", docId: "d3", toDir: "docs/archive", fileName: "c.md" },
+        revise("d1", [["docs/archive/plan.md", "index.md", D]]),
+      ],
+      holds: { d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md" } },
+    }),
+  );
+});
+
+test("a recorded moved whose files went back to the recorded path ends the hold with no move", () => {
+  check(
+    "Lee's document back and edited, Dana's back as agreed, and one back while Bikeshed has a draft",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "b.md" }), d2: doc({ fileName: "c.md" }), d3: doc({ fileName: "e.md", draft: true }) },
+      records: {
+        d1: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }),
+        d2: rec("docs/c.md", { "docs/c.md": C }, { moved: "docs/x/c.md" }),
+        d3: rec("docs/e.md", { "docs/e.md": E }, { moved: "docs/x/e.md" }),
+      },
+      github: { "docs/b.md": D, "docs/c.md": C, "docs/e.md": A },
+      renames: { R: [["docs/x/b.md", "docs/b.md"], ["docs/x/c.md", "docs/c.md"], ["docs/x/e.md", "docs/e.md"]] },
+    }),
+    plan({ actions: [revise("d1", [["docs/b.md", "index.md", D]])] }),
+  );
+  check(
+    "the same with compare unusable: Lee's document is revised where it is, never read as removed",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "b.md" }), d2: doc({ fileName: "c.md" }) },
+      records: { d1: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }), d2: rec("docs/c.md", { "docs/c.md": C }, { moved: "docs/x/c.md" }) },
+      github: { "docs/b.md": D, "docs/c.md": E },
+      renames: { R: null },
+    }),
+    plan({ actions: [revise("d1", [["docs/b.md", "index.md", D]]), revise("d2", [["docs/c.md", "index.md", E]])] }),
+  );
+});
+
 test("a folder renamed on GitHub is one moveFolder", () => {
   check(
     "docs/notes/ to docs/guides/, with a subfolder and an edit inside",
@@ -399,7 +465,7 @@ test("a recorded file turned into a symlink or a submodule holds the document an
       records: { d1: rec("docs/plan", PLAN_DIR), d2: rec("docs/x.md", { "docs/x.md": A }) },
       github: { ...PLAN_DIR, "docs/plan/index.md": D, "docs/plan/a.png": link(E), "docs/x.md": submodule(E) },
     }),
-    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan/a.png"] }, d2: { reason: "changed-on-github", detail: ["docs/x.md"] } } }),
+    plan({ holds: { d1: { reason: "link-on-github", detail: ["docs/plan/a.png"] }, d2: { reason: "link-on-github", detail: ["docs/x.md"] } } }),
   );
 });
 

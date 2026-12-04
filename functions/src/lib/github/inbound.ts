@@ -11,22 +11,29 @@ import { directoryForm, nameKey } from "./names";
  * the same answer however its paths are spelled or its input ordered.
  *
  * Only a document with a record is decided here, and only when GitHub has
- * changed it and Bikeshed has not (a newer version, a saved draft, or the
- * Trash): a document both sides changed is left to the send, which holds it
- * `changed-on-github` or finds the two already agree. What GitHub changed:
+ * changed it. Where GitHub has it is the first question: at its recorded
+ * place, or renamed. A rename is one compare names (`renames`) once nothing
+ * is left at its own place, or the place its record keeps (`moved`) while
+ * that place holds its files, whatever compare says now. Once its files have
+ * left that place for its recorded one, the recorded place is where it is,
+ * and the rename is over.
  *
- * - **Its files, in place**: a revise with exactly the files that differ and
- *   the recorded files that are gone. A directory document whose page is gone
- *   while other files remain is held `page-gone-on-github`, and one whose
- *   recorded file became a link or a submodule is held `changed-on-github`.
- * - **Gone from its place, and renamed** by GitHub's compare (`renames`, or a
- *   `moved` its record keeps): renamed if only its name changed, moved
- *   otherwise, and revised too if its files changed on the way. Someone
- *   else's document waits for its owner, `moved-on-github`; one Bikeshed has
- *   moved somewhere else since waits too, `changed-on-github` (one moved to
- *   the same place on both sides only takes GitHub's edit, if any).
+ * - **At its place, in place**: when Bikeshed has changed it too (a newer
+ *   version, a saved draft, or the Trash), it is left to the send, which
+ *   holds it `changed-on-github` or finds the two already agree. Otherwise a
+ *   revise with exactly the files that differ and the recorded files that are
+ *   gone. A directory document whose page is gone while other files remain is
+ *   held `page-gone-on-github`, and one whose recorded file became a link or a
+ *   submodule `link-on-github`.
+ * - **Renamed**: renamed if only its name changed, moved otherwise, and
+ *   revised too if its files changed on the way. It waits instead, keeping
+ *   GitHub's place as `moved`, while there is a reason: `changed-on-github`
+ *   while Bikeshed has changed it, or has moved it somewhere else since (one
+ *   moved to the same place on both sides only takes GitHub's edit, if any),
+ *   and `moved-on-github` while it is someone else's.
  * - **Gone, and not renamed**: the Trash, or for someone else's document
- *   `removed-on-github`. Both count towards the mapping's breaker.
+ *   `removed-on-github`. Both count towards the mapping's breaker. One
+ *   Bikeshed has changed too is left to the send.
  *
  * A folder moves as one when nothing of it is left on GitHub, every file of
  * it compare names renamed went to one new directory keeping its place
@@ -51,6 +58,7 @@ export type InboundHold =
   | "credential-on-github"
   | "too-large-on-github"
   | "lfs-on-github"
+  | "link-on-github"
   | "page-gone-on-github"
   | "removed-on-github"
   | "moved-on-github"
@@ -89,7 +97,7 @@ export interface InboundRecord {
   path: string;
   paths: Record<string, string>;
   version: string | null;
-  /** GitHub's new main path for a document whose rename waits. */
+  /** GitHub's new main path for a document whose rename waits: GitHub's rename, while that path holds its files, whatever compare says now. */
   moved?: string;
 }
 
@@ -161,6 +169,12 @@ interface Revise {
   remove: string[];
 }
 
+/** A document's files at one place, and the recorded files that are now a link or a submodule there. */
+interface Footprint {
+  files: Files;
+  blocked: string[];
+}
+
 type Decision =
   | { kind: "none" }
   | { kind: "hold"; hold: InboundHoldEntry }
@@ -215,7 +229,7 @@ function recordedFiles(doc: InboundDoc, rec: InboundRecord): Files {
  * or every file beneath a directory document's directory that is its. A
  * recorded file that is now a link or a submodule is `blocked`.
  */
-function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branch): { files: Files; blocked: string[] } {
+function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branch): Footprint {
   const files: Files = new Map();
   const blocked: string[] = [];
   if (doc.shape === "file") {
@@ -392,34 +406,49 @@ export function planInbound(input: InboundInput): InboundPlan {
     const m = mappings.get(rec.root)!;
     const recorded = recordedFiles(doc, rec);
     const here = footprintAt(doc, rec.path, recorded, branch);
+    // Just what was agreed, where it was agreed: nothing to bring home, and any rename that waited is over.
     if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
-    if (bikeshedChanged(doc, rec) || rec.version === null) return { kind: "none" };
+    if (rec.version === null) return { kind: "none" };
+    const changed = bikeshedChanged(doc, rec);
+    const gone = here.files.size === 0 && here.blocked.length === 0;
+    // Where GitHub has it: where its folder went, the place its record keeps, or a rename compare names once nothing is
+    // left at its own place; each only while that place holds its files.
+    const rn = renames.get(rec.root);
+    const rels = [...recorded.keys()];
+    const places: (string | null)[] = [];
     const inFolder = folderTarget.get(docId);
-    if (rec.moved === undefined && inFolder === undefined) {
-      if (here.blocked.length > 0) return { kind: "hold", hold: { reason: "changed-on-github", detail: here.blocked } };
-      if (here.files.size > 0) {
+    if (inFolder !== undefined) places.push(inFolder);
+    else {
+      if (rec.moved !== undefined) places.push((rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved);
+      if (gone && rn) places.push(renamedFrom(rec.path, doc, rels, rn));
+    }
+    let target: string | null = null;
+    let there: Footprint | null = null;
+    for (const place of places) {
+      // Back at its own place is no rename: compare may name the way home.
+      if (place === null || place === rec.path || !insideMapping(place)) continue;
+      const at = footprintAt(doc, place, recorded, branch);
+      if (at.files.size === 0 && at.blocked.length === 0) continue;
+      [target, there] = [place, at];
+      break;
+    }
+    if (target === null || there === null) {
+      // At its own place, or gone from GitHub.
+      if (changed) return { kind: "none" };
+      if (here.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: here.blocked } };
+      if (!gone) {
         if (doc.shape === "directory" && !here.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(rec.path, doc.page)] } };
         return { kind: "revise", revise: diff(here.files, recorded) };
       }
-    }
-    // Gone from where its record says: renamed or moved, or deleted.
-    const rn = renames.get(rec.root);
-    const rels = [...recorded.keys()];
-    let target: string | null = inFolder ?? null;
-    if (target === null && rec.moved !== undefined) target = (rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved;
-    else if (target === null && rn) target = renamedFrom(rec.path, doc, rels, rn);
-    if (target !== null && !insideMapping(target)) target = null;
-    const there = target !== null ? footprintAt(doc, target, recorded, branch) : null;
-    if (target === null || !there || (there.files.size === 0 && there.blocked.length === 0)) {
       return doc.ownerUid === m.ownerUid ? { kind: "trash" } : { kind: "hold", hold: { reason: "removed-on-github" } };
     }
     const current = currentPath(doc);
-    if (current !== rec.path && current !== target) {
-      // Moved on both sides, to different places: it waits, remembering GitHub's.
+    if (changed || (current !== rec.path && current !== target)) {
+      // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place.
       return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target } };
     }
     if (current !== target && doc.ownerUid !== m.ownerUid) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
-    if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "changed-on-github", detail: there.blocked, moved: target } };
+    if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target } };
     if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target } };
     const change = diff(there.files, recorded);
     const revise = same(change) ? null : change;
