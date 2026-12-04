@@ -644,6 +644,22 @@ describe("the open folder's own actions", () => {
     expect(line?.textContent).toMatch(/Shared through Plans/);
   });
 
+  it("opens Share on a document somebody shared with me, to read who owns it and who has access", async () => {
+    mountAt("/folder/plans");
+    act(() => listeners.folders?.([folderMeta({ members: ["me@example.com", "dana@example.com"] })]));
+    act(() => listeners.docs?.([docMeta({ docId: "theirs", title: "Their plan", folderId: "plans", ownerEmail: "dana@example.com", ownerUid: "u-dana", viewers: ["me@example.com"], members: ["dana@example.com", "me@example.com"] })]));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    const row = screen.getByText("Their plan").closest('[role="row"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Actions" }));
+    const share = screen.getByRole("menuitem", { name: "Share…" }) as HTMLButtonElement;
+    expect(share.disabled).toBe(false);
+    fireEvent.click(share);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Owner — cannot be removed").closest("li")?.textContent).toContain("dana@example.com");
+    expect(within(dialog).getByText("me@example.com (you)")).toBeTruthy();
+    expect(dialog.querySelector("#share-input")).toBeNull();
+  });
+
   it("gives somebody else's folder no Share button, and says in the menu who can", () => {
     openFolder([folderMeta({ ownerEmail: "dana@example.com", members: ["dana@example.com", "me@example.com"] })]);
     expect(screen.queryByRole("button", { name: "Share" })).toBeNull();

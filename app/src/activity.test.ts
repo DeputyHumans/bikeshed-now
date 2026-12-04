@@ -98,3 +98,13 @@ describe("each row in words", () => {
     expect(describeActivity(row({ type: "suggestion.opened", quote: "old", replacement: "new" }))).toBe("suggested replacing “old” with “new”");
   });
 });
+
+describe("a document filed in somebody's own folder (ADR 0055)", () => {
+  const filed = (data: Partial<ActivityItem>) => describeActivity({ id: "e", type: "doc.placed", at: null, ...data });
+  it("says where, and what that folder’s people get, if anything", () => {
+    expect(filed({ from: null, to: { id: "f", path: "Mine/Design" }, role: "viewer" })).toBe("filed it in Mine/Design, where its people can read it");
+    expect(filed({ from: null, to: { id: "f", path: "Mine" }, role: null })).toBe("filed it in Mine");
+    expect(filed({ from: { id: "a", path: "Old" }, to: { id: "b", path: "New" }, role: "editor" })).toBe("filed it in New instead of Old, where its people can edit it");
+    expect(filed({ from: { id: "a", path: "Old" }, to: null })).toBe("took it out of Old");
+  });
+});

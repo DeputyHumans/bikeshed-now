@@ -121,11 +121,75 @@ function ReachNote({ reach, filed }: { reach: InheritedReach[]; filed?: Readersh
  * open editing: what a folder's level opens is read-only, and its expiry ends
  * only that.
  */
+/** The level as it reads to someone who did not choose it: what it lets in, said once. */
+const READS_AS: Record<Visibility, string> = {
+  private: "Only the people listed above can read it.",
+  unlisted: "Anyone with the link can read it, without an account.",
+  public: "Anyone can read it, and search engines may list it.",
+};
+
+/**
+ * Who can see it in general, for someone it is shared with who may not change
+ * that: its level, its link to copy, its date, and the folders that reach it,
+ * on one short block. Changing any of it is its owner's (SPEC §2, §17).
+ */
+function GeneralAccess({
+  isFolder,
+  state,
+  link,
+  inheritedReach,
+  filed,
+  ownerEmail,
+}: {
+  isFolder: boolean;
+  state: VisibilityState;
+  link: string;
+  inheritedReach: InheritedReach[];
+  filed?: Readership;
+  ownerEmail?: string;
+}) {
+  const toast = useToast();
+  const option = (isFolder ? FOLDER_OPTIONS : OPTIONS).find((o) => o.value === state.visibility) ?? OPTIONS[0];
+  const ends = state.expiresAt !== null ? (isFolder ? sharingLabel(state.expiresAt) : expiryLabel(state.expiresAt, Date.now(), state.visibility)) : null;
+  return (
+    <section aria-labelledby="visibility-heading" className="visibility-section" data-read-only="">
+      <div className="visibility-heading">
+        <h3 id="visibility-heading">Who can see it</h3>
+      </div>
+      <p className="visibility-summary">
+        <Icon name={option.icon} /> <strong>{option.title}</strong>. {READS_AS[state.visibility]}
+        {!isFolder && state.publicEdit && state.visibility !== "private" ? " Anyone with an account can edit it." : ""}
+      </p>
+      {state.visibility !== "private" ? (
+        <div className="link-row">
+          <input readOnly value={link} aria-label="Share link" />
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              void navigator.clipboard?.writeText(link);
+              toast.show("Link copied");
+            }}
+          >
+            <Icon name="copy" />
+            Copy
+          </button>
+        </div>
+      ) : null}
+      {ends ? <p className="field-hint">{ends}</p> : null}
+      {!isFolder ? <ReachNote reach={inheritedReach} filed={filed} /> : null}
+      <p className="field-hint">{ownerEmail ? `Only ${ownerEmail} can change this.` : "Only its owner can change this."}</p>
+    </section>
+  );
+}
+
 export function VisibilitySection({
   target,
   current,
   inheritedReach = [],
   filed,
+  readOnly = false,
+  ownerEmail,
   onChanged,
 }: {
   /** A document's `address` is what its link names; its id is what changes are sent for. */
@@ -135,6 +199,9 @@ export function VisibilitySection({
   inheritedReach?: InheritedReach[];
   /** Who reads a document through the folder it is filed in, as its first publish said (`readership`). */
   filed?: Readership;
+  /** Shown to someone it is shared with who is not its owner: one line, the link, nothing to change. */
+  readOnly?: boolean;
+  ownerEmail?: string;
   onChanged: (next: VisibilityState) => void;
 }) {
   const isFolder = target.kind === "folder";
@@ -173,6 +240,9 @@ export function VisibilitySection({
 
   const link = isFolder ? folderShareUrl(target.id, state) : shareUrl(target.address || target.id, state);
   const openFolders = inheritedReach.filter((r) => r.expiresAt === null || !isExpired(r.expiresAt));
+  if (readOnly) {
+    return <GeneralAccess isFolder={isFolder} state={state} link={link} inheritedReach={inheritedReach} filed={filed} ownerEmail={ownerEmail} />;
+  }
 
   return (
     <section aria-labelledby="visibility-heading" className="visibility-section">

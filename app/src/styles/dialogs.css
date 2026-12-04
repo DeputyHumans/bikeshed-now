@@ -147,6 +147,21 @@
 }
 .team-expansion summary { cursor: pointer; }
 
+/* Where other people filed it, under its own heading (ADR 0055). */
+.share-group {
+  margin: var(--s-3) 0 var(--s-1);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+/* Its owner's switch, after who can see it in general. */
+.share-setting { margin-top: var(--s-4); }
+.share-setting-hint { display: block; }
+
+/* Who can see it, to someone who may not change it: one line and the link. */
+.visibility-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1); margin: 0 0 var(--s-2); }
+
 /* --- Teams (SPEC §18) -----------------------------------------------------
  * Same row shape as the share list, because it is the same idea seen from the
  * other end: there, who a document reaches; here, who a team is.

@@ -37,6 +37,8 @@ export interface ActivityItem {
   endedOpenEditing?: boolean;
   /** A document that went to the Trash with a folder: that folder, as it was named then. */
   with?: { folderId?: string; name?: string } | null;
+  /** `doc.placed`: what that folder's people get, or null when it is only listed there (ADR 0055). */
+  role?: string | null;
 }
 
 export interface ActivityPage {
@@ -56,6 +58,9 @@ const quoted = (s: unknown, max = 60) => {
 };
 
 const LEVEL: Record<string, string> = { private: "private", unlisted: "readable by link", public: "public" };
+
+/** What a folder's people get through a filing, mid-sentence. */
+const PEOPLE_GET: Record<string, string> = { viewer: "can read it", suggester: "can suggest", editor: "can edit it", approver: "can approve" };
 
 /** The folder a move went to or came from, as get_changes reports it; none is the root. */
 const place = (p: unknown) => (p && typeof p === "object" && "path" in p ? String((p as { path: unknown }).path) : "Documents");
@@ -101,6 +106,12 @@ export function describeActivity(item: ActivityItem): string {
       return `renamed it to ${quoted(item.to)}`;
     case "doc.moved":
       return `moved it from ${place(item.from)} to ${place(item.to)}`;
+    case "doc.placed": {
+      // Filed in somebody's own folder, its home unchanged (ADR 0055).
+      const gives = item.role && item.role in PEOPLE_GET ? `, where its people ${PEOPLE_GET[item.role]}` : "";
+      if (!item.to) return `took it out of ${place(item.from)}`;
+      return item.from ? `filed it in ${place(item.to)} instead of ${place(item.from)}${gives}` : `filed it in ${place(item.to)}${gives}`;
+    }
     case "doc.addressed":
       // Its address, not its folder: what a link names (SPEC §4, ADR 0048).
       return `changed its address from /d/${String(item.from)} to /d/${String(item.to)}`;

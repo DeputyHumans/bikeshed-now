@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // One dialog decides who has access and who can see it (SPEC §17, §18).
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -9,7 +9,7 @@ import { SharePanel, type ShareTarget } from "./SharePanel";
 import { ToastProvider } from "./Toast";
 import { endOfDayMs } from "../expiry";
 import { folderShareUrl, shareUrl, type VisibilityState } from "../visibility";
-import type { AccessChange, AccessState, Inheritance } from "../access";
+import type { AccessChange, AccessState, DocAccess, Inheritance } from "../access";
 import { firstPublishNotice, readership } from "../templates";
 import type { FolderMeta, InheritedGrant, InheritedReach, TeamMeta, Visibility } from "../types";
 
@@ -58,12 +58,15 @@ const { setAccess, setFolderAccess, setVisibility, setFolderVisibility } = vi.ho
   ),
 }));
 
-const { inheritedAccess, inheritedFolderAccess } = vi.hoisted(() => ({
-  inheritedAccess: vi.fn(async (_id: string): Promise<Inheritance> => ({ grants: [], reach: [] })),
+const { readAccess, inheritedFolderAccess, setReshare } = vi.hoisted(() => ({
+  // What a document's GET /access answers; a test that leaves the rest out
+  // stands for an older server, whose answer the dialog reads off the record.
+  readAccess: vi.fn(async (_id: string): Promise<Inheritance & Partial<DocAccess>> => ({ grants: [], reach: [] })),
   inheritedFolderAccess: vi.fn(async (_id: string): Promise<Inheritance> => ({ grants: [], reach: [] })),
+  setReshare: vi.fn(async (_id: string, reshare: boolean): Promise<AccessState> => ({ viewers: [], editors: [], members: ["owner@example.com"], reshare })),
 }));
 
-vi.mock("../access", () => ({ setAccess, inheritedAccess }));
+vi.mock("../access", () => ({ setAccess, readAccess, setReshare }));
 vi.mock("../folders", () => ({ setFolderAccess, inheritedFolderAccess }));
 vi.mock("../visibility", async () => {
   // `shareUrl` and `visibilityStateOf` stay real; only the network call is stubbed.
@@ -172,7 +175,7 @@ describe("who can see it, inside the share dialog", () => {
       { folderId: "eng", path: "Engineering", visibility: "public", expiresAt: null },
       { folderId: "old", path: "Archive", visibility: "unlisted", expiresAt: Date.now() - DAY },
     ];
-    inheritedAccess.mockResolvedValueOnce({ grants: [], reach: REACH });
+    readAccess.mockResolvedValueOnce({ grants: [], reach: REACH });
     renderShare({ visibility: PRIVATE });
     expect(await screen.findByText(/anyone can read it through “Engineering”/i)).toBeTruthy();
     expect(screen.getByText(/“Archive” was shared by link until its date passed/i)).toBeTruthy();
@@ -197,7 +200,7 @@ describe("who can see it, inside the share dialog", () => {
 
     test("the server's line for the same folder is not said twice, but its end date is kept, and what has ended still shows", async () => {
       const folder = sales({ reach: [{ folderId: "sales", visibility: "public", expiresAt: FUTURE }] });
-      inheritedAccess.mockResolvedValueOnce({
+      readAccess.mockResolvedValueOnce({
         grants: [],
         reach: [
           { folderId: "sales", path: "Sales", visibility: "public", expiresAt: FUTURE },
@@ -322,7 +325,8 @@ describe("who can see it, inside the share dialog", () => {
     // A date makes it private (SPEC §17), and it is private already.
     renderShare({ visibility: PRIVATE });
     expect(document.querySelector("#expires-on")).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    // Open editing; its owner's switch for its editors' sharing is not about the link.
+    expect(screen.queryByRole("checkbox", { name: /edit this/ })).toBeNull();
     expect(screen.queryByLabelText("Share link")).toBeNull();
     expect(screen.queryByText(/takes up to five minutes/i)).toBeNull();
   });
@@ -342,7 +346,7 @@ describe("who can see it, inside the share dialog", () => {
 
   test("a date on a document a shared folder reaches says the folder still reaches it", async () => {
     // Private on its own is not private through a folder above (ADR 0019).
-    inheritedAccess.mockResolvedValueOnce({ grants: [], reach: [{ folderId: "eng", path: "Engineering", visibility: "public", expiresAt: null }] });
+    readAccess.mockResolvedValueOnce({ grants: [], reach: [{ folderId: "eng", path: "Engineering", visibility: "public", expiresAt: null }] });
     renderShare({ visibility: UNLISTED });
     expect(await screen.findByText(/private still leaves it readable through “Engineering”/i)).toBeTruthy();
   });
@@ -439,7 +443,7 @@ describe("the people, as before", () => {
 
   test("somebody who is not the owner is told who is, and offered nothing else", () => {
     renderShare({ isOwner: false, visibility: UNLISTED });
-    expect(screen.getByText(/Only owner@example.com can change who has access/)).toBeTruthy();
+    expect(screen.getByText(/Only owner@example.com, its editors and its approvers can change who has access/)).toBeTruthy();
     expect(document.querySelector("#share-input")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     // The count stays the whole truth even for somebody who cannot change it.
@@ -463,7 +467,7 @@ describe("access that comes through a folder", () => {
   ];
 
   test("each inherited grant is listed after the direct ones, tagged with its folder, and cannot be changed here", async () => {
-    inheritedAccess.mockResolvedValueOnce({ grants: THROUGH, reach: [] });
+    readAccess.mockResolvedValueOnce({ grants: THROUGH, reach: [] });
     renderShare({ visibility: PRIVATE, teams: [PLATFORM], target: { ...DOC, viewers: ["ana@example.com"] } });
 
     const cy = (await screen.findByText("via Engineering/Reviews")).closest("li") as HTMLElement;
@@ -472,7 +476,7 @@ describe("access that comes through a folder", () => {
     const team = screen.getByText("via Engineering").closest("li") as HTMLElement;
     expect(team.textContent).toContain("Platform");
     expect(team.textContent).toContain("Can edit");
-    expect(inheritedAccess).toHaveBeenCalledWith("d1");
+    expect(readAccess).toHaveBeenCalledWith("d1");
 
     // Changed on the folder, so nothing here offers to change it.
     expect(screen.queryByRole("combobox", { name: "Access for cy@example.com" })).toBeNull();
@@ -485,7 +489,7 @@ describe("access that comes through a folder", () => {
   });
 
   test("somebody granted directly and through a folder is listed twice, so removing one is not mistaken for both", async () => {
-    inheritedAccess.mockResolvedValueOnce({
+    readAccess.mockResolvedValueOnce({
       grants: [{ folderId: "eng", path: "Engineering", principal: "cy@example.com", role: "editor" }],
       reach: [],
     });
@@ -497,7 +501,7 @@ describe("access that comes through a folder", () => {
   });
 
   test("a grant on a folder the owner cannot open says so rather than naming it", async () => {
-    inheritedAccess.mockResolvedValueOnce({
+    readAccess.mockResolvedValueOnce({
       grants: [{ folderId: "top", path: "…", principal: "dee@example.com", role: "viewer" }],
       reach: [],
     });
@@ -507,7 +511,7 @@ describe("access that comes through a folder", () => {
   });
 
   test("a failed read leaves the direct grants working, and says what is missing", async () => {
-    inheritedAccess.mockRejectedValueOnce(new Error("offline"));
+    readAccess.mockRejectedValueOnce(new Error("offline"));
     renderShare({ visibility: PRIVATE, target: { ...DOC, viewers: ["ana@example.com"] } });
     expect(await screen.findByText(/could not load who has access through its folders/i)).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Access for ana@example.com" })).toBeTruthy();
@@ -521,12 +525,122 @@ describe("access that comes through a folder", () => {
     renderShare({ target: { ...DOC, kind: "folder", id: "f1" } });
     expect(await screen.findByText("via Engineering")).toBeTruthy();
     expect(inheritedFolderAccess).toHaveBeenCalledWith("f1");
-    expect(inheritedAccess).not.toHaveBeenCalled();
+    expect(readAccess).not.toHaveBeenCalled();
   });
 
-  test("somebody who is not the owner sees no list, so nothing is asked", () => {
+  test("somebody it is not shared with asks nothing: who has access is for its owner and its people", () => {
     renderShare({ isOwner: false, visibility: PRIVATE });
-    expect(inheritedAccess).not.toHaveBeenCalled();
+    expect(readAccess).not.toHaveBeenCalled();
     expect(inheritedFolderAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("everyone it is shared with opens Share (SPEC §2, ADR 0055)", () => {
+  const SHARED: ShareTarget = {
+    ...DOC,
+    viewers: ["vi@example.com"],
+    editors: ["ed@example.com"],
+    approvers: ["ap@example.com"],
+    editorMembers: ["owner@example.com", "ed@example.com", "ap@example.com"],
+    approverMembers: ["owner@example.com", "ap@example.com"],
+    members: ["owner@example.com", "vi@example.com", "ed@example.com", "ap@example.com"],
+  };
+  const asMember = (me: string, props: Partial<Parameters<typeof SharePanel>[0]> = {}) =>
+    renderShare({ isOwner: false, me, target: SHARED, visibility: UNLISTED, ...props });
+  const option = (select: HTMLElement, label: string) =>
+    [...(select as HTMLSelectElement).options].find((o) => o.textContent === label) as HTMLOptionElement;
+
+  test("a reader sees who owns it and who has access, the link to copy, and nothing to change", async () => {
+    asMember("vi@example.com");
+    await waitFor(() => expect(readAccess).toHaveBeenCalledWith("d1"));
+    expect(screen.getByText("Owner — cannot be removed").closest("li")?.textContent).toContain("owner@example.com");
+    expect(screen.getByText("vi@example.com (you)")).toBeTruthy();
+    expect(screen.getByText("ap@example.com").closest("li")?.textContent).toContain("Can approve");
+    expect(screen.queryAllByRole("combobox", { name: /^Access for / })).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+    expect(document.querySelector("#share-input")).toBeNull();
+    expect(screen.getByText(/Only owner@example.com, its editors and its approvers can change who has access/)).toBeTruthy();
+    // Who can see it in general: one line, the link, and whose it is to change.
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect((screen.getByLabelText("Share link") as HTMLInputElement).value).toBe(shareUrl("d1", UNLISTED));
+    expect(screen.getByText("Only owner@example.com can change this.")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Editors and approvers can share it/ })).toBeNull();
+  });
+
+  test("an editor shares up to their own role, and leaves alone whoever can do more", async () => {
+    asMember("ed@example.com");
+    const level = screen.getByRole("combobox", { name: "Access level" }) as HTMLSelectElement;
+    expect([...level.options].map((o) => o.value)).toEqual(["viewer", "suggester", "editor"]);
+    expect(screen.getByText(/You can give access up to your own: can edit/)).toBeTruthy();
+
+    const reader = screen.getByRole("combobox", { name: "Access for vi@example.com" });
+    expect(option(reader, "Can approve").disabled).toBe(true);
+    expect(option(reader, "Can edit").disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Remove vi@example.com" })).toBeTruthy();
+    // An approver's row is theirs to keep: drawn, never offered.
+    expect(screen.queryByRole("combobox", { name: "Access for ap@example.com" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove ap@example.com" })).toBeNull();
+    // General access stays its owner's.
+    expect(screen.queryByRole("radio")).toBeNull();
+
+    fireEvent.change(document.querySelector("#share-input") as HTMLInputElement, { target: { value: "new@example.com" } });
+    fireEvent.change(level, { target: { value: "editor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(setAccess).toHaveBeenCalledWith("d1", { add: [{ principal: "new@example.com", role: "editor" }] }));
+  });
+
+  test("with sharing kept to its owner, an editor reads the list and is told whose it is", async () => {
+    asMember("ed@example.com", { target: { ...SHARED, reshare: false } });
+    expect(document.querySelector("#share-input")).toBeNull();
+    expect(screen.queryAllByRole("combobox", { name: /^Access for / })).toHaveLength(0);
+    expect(screen.getByText("Only owner@example.com can change who has access.")).toBeTruthy();
+  });
+
+  test("what the server says somebody may do outranks what the record suggested", async () => {
+    readAccess.mockResolvedValueOnce({ grants: [], reach: [], placements: [], reshare: false, may: { role: "editor", share: false, upTo: null, general: false } });
+    asMember("ed@example.com");
+    expect(document.querySelector("#share-input")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector("#share-input")).toBeNull());
+    expect(screen.getByText("Only owner@example.com can change who has access.")).toBeTruthy();
+  });
+
+  test("its owner decides whether its editors and approvers share it, and says what off means", async () => {
+    renderShare({ visibility: PRIVATE, me: "owner@example.com" });
+    const box = screen.getByRole("checkbox", { name: /Editors and approvers can share it/ }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(setReshare).toHaveBeenCalledWith("d1", false));
+    await waitFor(() => expect(screen.getByText(/Only you change who has access/)).toBeTruthy());
+  });
+
+  test("the folders other people filed it in are listed apart, with who added it and what their people get", async () => {
+    readAccess.mockResolvedValueOnce({
+      grants: [],
+      reach: [],
+      placements: [
+        { folderId: "Fd", path: "Design", byUid: "u-bob", by: "bob@example.com", at: 1, role: "viewer", people: ["a@example.com", "b@example.com"], mine: false, canRemove: false },
+        { folderId: "Fx", path: "…", byUid: "u-cy", by: "cy@example.com", at: 1, role: null, people: [], mine: false, canRemove: false },
+      ],
+    });
+    renderShare({ visibility: PRIVATE, me: "owner@example.com", target: { ...DOC, viewers: ["folder:Fd"] } });
+    const design = (await screen.findByText("Design")).closest("li") as HTMLElement;
+    expect(design.textContent).toContain("Added by bob@example.com · 2 people");
+    expect(screen.getByText("a folder you cannot open").closest("li")?.textContent).toContain("Listed only");
+    // A folder's grant is never drawn as a person.
+    expect(screen.queryByText("folder:Fd")).toBeNull();
+
+    const role = screen.getByRole("combobox", { name: "Access for Design" });
+    fireEvent.change(role, { target: { value: "none" } });
+    await waitFor(() => expect(setAccess).toHaveBeenCalledWith("d1", { remove: ["folder:Fd"] }));
+  });
+
+  test("removing somebody who still reads it through a team says so, and takes that away too in one click", async () => {
+    const team = { teamId: "t1", name: "Platform", slug: "platform", ownerEmail: "owner@example.com", admins: [], members: ["owner@example.com", "ana@example.com"] } as unknown as TeamMeta;
+    setAccess.mockResolvedValueOnce({ viewers: [], editors: ["team:t1"], members: ["owner@example.com", "ana@example.com"] });
+    renderShare({ visibility: PRIVATE, me: "owner@example.com", teams: [team], target: { ...DOC, viewers: ["ana@example.com"], editors: ["team:t1"], members: ["owner@example.com", "ana@example.com"] } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove ana@example.com" }));
+    const said = await screen.findByText(/ana@example.com can still read it through the team Platform/);
+    fireEvent.click(within(said as HTMLElement).getByRole("button", { name: "Remove that too" }));
+    await waitFor(() => expect(setAccess).toHaveBeenLastCalledWith("d1", { remove: ["team:t1"] }));
   });
 });

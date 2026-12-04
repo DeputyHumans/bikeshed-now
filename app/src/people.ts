@@ -138,6 +138,15 @@ export function personName({ uid, email, known }: Named): string {
   return (uid ? byUid.get(uid) : null) ?? usable(known) ?? byEmail.get(email) ?? nameFromEmail(email);
 }
 
+/**
+ * The name somebody gave, when one is known, and null otherwise: for a row that
+ * shows the address anyway, where a name made up from it would say it twice
+ * (the share dialog, ADR 0040). Pair with `usePeople`.
+ */
+export function givenName({ uid, email }: Named): string | null {
+  return (uid ? byUid.get(uid) : null) ?? byEmail.get(email) ?? null;
+}
+
 /** Asks for everyone given and redraws as their names arrive. */
 export function usePeople(people: readonly Named[]): void {
   useSyncExternalStore(subscribe, () => version);

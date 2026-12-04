@@ -664,11 +664,15 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         address: addressOf(doc),
         title: doc.title,
         ownerEmail: doc.ownerEmail,
+        ownerUid: doc.ownerUid,
         viewers: doc.viewers,
         editors: doc.editors,
         suggesters: doc.suggesters,
         approvers: doc.approvers,
         members: doc.members,
+        editorMembers: doc.editorMembers,
+        approverMembers: doc.approverMembers,
+        reshare: doc.reshare,
       },
       visibility: visibilityStateOf(doc),
       manages: manages(doc, doc.folderId),
@@ -766,10 +770,12 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       { id: "open", label: "Open", onSelect: () => navigate(`/d/${doc.docId}`) },
       ...handoffEntries(agent, handoffOf(doc), { onPickAnother: () => setAgentFor(handoffOf(doc)) }),
       {
+        // Everyone it is shared with sees who owns it and who has access;
+        // what they may change there is the dialog's to say (SPEC §2).
         id: "share",
         label: "Share…",
-        disabled: !owns || unpublished,
-        reason: unpublished ? "Publish it first: until then only you can see it." : `Only ${nameOf(doc)} can change sharing.`,
+        disabled: unpublished,
+        reason: "Publish it first: until then only you can see it.",
         onSelect: () => shareDoc(doc),
       },
       {
@@ -1328,6 +1334,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           target={sharing.target}
           teams={teams}
           isOwner={sharing.manages}
+          me={emailLower ?? undefined}
           visibility={sharing.visibility}
           filed={sharing.filed}
           onClose={() => setSharing(null)}

@@ -46,8 +46,17 @@ async function messageFrom(res: Response, fallback: string): Promise<string> {
 export interface ApiOptions {
   /** Shown for a 403. The generic wording is rarely the useful one. */
   forbidden?: string;
+  /**
+   * A 403 from this endpoint may say why, to someone allowed to know: a
+   * member told what they may not change (SPEC §2). Said as it is when it
+   * does, and `forbidden` when it says nothing, as a 403 to a stranger does.
+   */
+  speaks?: boolean;
   fallback?: string;
 }
+
+/** A server's reason, which starts lower case to sit mid-sentence, as a sentence on its own. */
+const asSentence = (message: string) => message.charAt(0).toUpperCase() + message.slice(1);
 
 /** POST JSON to an endpoint and return its JSON reply. */
 export async function post<T>(
@@ -84,7 +93,9 @@ async function reply<T>(res: Response, opts: ApiOptions): Promise<T> {
     throw new ApiError("Your session expired — sign in again.", 401);
   }
   if (res.status === 403) {
-    throw new ApiError(opts.forbidden ?? "You do not have access to do that.", 403);
+    const generic = opts.forbidden ?? "You do not have access to do that.";
+    const said = opts.speaks ? await messageFrom(res, "") : "";
+    throw new ApiError(said ? asSentence(said) : generic, 403);
   }
   if (res.status === 409) {
     const detail = (await res.json().catch(() => ({}))) as Record<string, unknown>;

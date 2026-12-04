@@ -87,6 +87,14 @@ export interface DocMeta {
   approverMembers?: string[];
 
   folderId?: string | null;
+  /**
+   * Folders other people filed it in, besides its home (ADR 0055): one per
+   * person and one per folder. `placedIn` holds their ids, for a list query.
+   */
+  placements?: { folderId: string; byUid: string; at?: unknown }[];
+  placedIn?: string[];
+  /** Whether its editors and approvers may share it. Absent means they may. */
+  reshare?: boolean;
 
   /** Default private. Absent means private. */
   visibility?: Visibility;
