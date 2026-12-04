@@ -874,8 +874,8 @@ bikeshed update storage-migration proposal.md</code></pre>
     <table>
       <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th></tr></thead>
       <tbody>
-        <tr><td><code>get_document_access</code></td><td>Inspect owner-visible direct, inherited and effective access and settings</td></tr>
-        <tr><td><code>set_document_access</code></td><td>Owner-only grant, revoke or change roles; invites new readers</td></tr>
+        <tr><td><code>get_document_access</code></td><td>For anyone it is shared with: its owner, direct, inherited and effective access, the folders people added it to, settings, and what you may change</td></tr>
+        <tr><td><code>set_document_access</code></td><td>Grant, revoke or change roles: the owner any, an editor or approver any but the owner's, up to their own role, unless the owner turned that off with <code>reshare</code>, which is theirs alone; invites new readers</td></tr>
         <tr><td><code>get_folder_access</code></td><td>Inspect owner-visible folder access</td></tr>
         <tr><td><code>set_folder_access</code></td><td>Owner-only folder grants, inherited by its subtree</td></tr>
         <tr><td><code>set_document_visibility</code></td><td>Owner-only sparse visibility, open editing and expiry changes</td></tr>
@@ -910,7 +910,7 @@ bikeshed update storage-migration proposal.md</code></pre>
         <tr><td><code>get_folder</code></td><td>Who can read one folder, by email, and the teams it is shared with, named only to their members; with <code>k</code>, what a folder shared by link holds</td></tr>
         <tr><td><code>create_folder</code></td><td>Create a folder, in Documents, Templates or Design systems</td></tr>
         <tr><td><code>set_folder_design</code></td><td>Set the design system a folder of documents dresses new documents in</td></tr>
-        <tr><td><code>move_document</code></td><td>Move a document into a folder, or back to the top; says who can read it now</td></tr>
+        <tr><td><code>move_document</code></td><td>Its owner moves a document into a folder, or back to the top; anyone else it is shared with adds it to a folder of theirs, its home left alone, with <code>role</code> for that folder's people, <code>removeFrom</code> and <code>dryRun</code>; says who can read it now</td></tr>
         <tr><td><code>rename_document</code></td><td>Give a document a new title; its address stays</td></tr>
       </tbody>
     </table>
@@ -998,7 +998,7 @@ bikeshed update storage-migration proposal.md</code></pre>
         <tr><td><code>bikeshed fork &lt;id&gt;</code></td><td>Your own copy, which remembers its original</td></tr>
         <tr><td><code>bikeshed lineage &lt;id&gt;</code></td><td>What it was forked from; for its owner, its forks</td></tr>
         <tr><td><code>bikeshed open &lt;id&gt;</code></td><td>Open it in a browser</td></tr>
-        <tr><td><code>bikeshed access document|folder &lt;id&gt;</code></td><td>Inspect grants; --add principals --role role and --remove principals change direct grants</td></tr>
+        <tr><td><code>bikeshed access document|folder &lt;id&gt;</code></td><td>Inspect grants, where people added it and what you may change; --add principals --role role and --remove principals change direct grants; --reshare on|off is a document owner's switch</td></tr>
         <tr><td><code>bikeshed visibility &lt;id&gt; [private|unlisted|public]</code></td><td>Read settings or patch with --public-edit true|false and --expires timestamp|none; omissions stay unchanged</td></tr>
         <tr><td><code>bikeshed visibility folder &lt;id&gt; [private|unlisted|public]</code></td><td>A folder's level and --expires; its link opens everything beneath it, to read</td></tr>
         <tr><td><code>bikeshed rename-folder &lt;id&gt; &lt;name&gt;</code></td><td>Rename a folder</td></tr>
@@ -1013,7 +1013,7 @@ bikeshed update storage-migration proposal.md</code></pre>
         <tr><td><code>bikeshed templates [query]</code></td><td>Templates and design systems to start from: yours, shared with you, used before and built in, with the designs you applied last first. <code>--facets ground:dark,energy:loud</code> narrows designs; <code>--in recent|team|yours|builtin|all</code> with <code>--cursor</code> pages one list</td></tr>
         <tr><td><code>bikeshed restyle &lt;id&gt; &lt;design|none&gt;</code></td><td>A new version with only its design changed; it waits for the review, as commit does</td></tr>
         <tr><td><code>bikeshed folder-design &lt;id&gt; &lt;design|none&gt;</code></td><td>The design a folder of documents dresses new documents in, its subfolders too</td></tr>
-        <tr><td><code>bikeshed mv &lt;id&gt; &lt;folder|root&gt;</code></td><td>Move a document</td></tr>
+        <tr><td><code>bikeshed mv &lt;id&gt; &lt;folder|root&gt;</code></td><td>Move a document you own, or add one shared with you to a folder of yours, with --role and --dry-run; --from &lt;folder&gt; takes it out of one</td></tr>
         <tr><td><code>bikeshed rename &lt;id&gt; &lt;title&gt;</code></td><td>Give a document a new title; its address stays</td></tr>
         <tr><td><code>bikeshed skills install &lt;dir&gt;</code></td><td>Write the skills into an agent's skills directory</td></tr>
       </tbody>

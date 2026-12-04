@@ -1,6 +1,6 @@
 # 0017 — Agents manage access with their person's permissions
 
-**Status** Accepted · Amended by [0024](0024-deletion-goes-through-a-trash.md): deleting a folder moves it to the Trash with its contents, and documents can be trashed and restored · Amended in 0.32.0: moving a document or folder is its owner's · **Spec** §13, §17, §19, §23
+**Status** Accepted · Amended by [0024](0024-deletion-goes-through-a-trash.md): deleting a folder moves it to the Trash with its contents, and documents can be trashed and restored · Amended in 0.32.0: moving a document or folder is its owner's · Amended by [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md): every member reads a document's access, its editors and approvers change it up to their own role unless its owner turns that off, and anyone it is shared with files it in a folder of theirs, its home still its owner's · **Spec** §13, §17, §19, §23
 
 ## Context
 
