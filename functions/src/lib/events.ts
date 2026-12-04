@@ -36,6 +36,12 @@ type Writer = admin.firestore.WriteBatch | admin.firestore.Transaction;
  *   removed, because a grant is to an address (ADR 0004).
  */
 
+/**
+ * What happened, as dotted literals and nothing else: the e2e log reader
+ * parses this union from the source (e2e/lib/changes.mjs), so it holds no
+ * comment. `doc.placed` is somebody other than its owner listing it in a
+ * folder of theirs, moving that listing, or taking it out (ADR 0055).
+ */
 export type EventType =
   | "version.published"
   | "version.withdrawn"
@@ -52,7 +58,6 @@ export type EventType =
   | "doc.expiry"
   | "doc.expired"
   | "doc.moved"
-  /** Somebody other than its owner listed it in a folder of theirs, moved that listing, or took it out (ADR 0055). */
   | "doc.placed"
   | "doc.addressed"
   | "doc.visibility"
