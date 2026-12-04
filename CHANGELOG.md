@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Fixed
+
+- **0.51.0 deploys.** CI builds the app once more with a made-up address and checks that the publish skill names it, and it checked for the line that set `BIKESHED_ORIGIN` for a script. 0.51.0 moved that line out of the skill and into the guide, so CI failed and 0.51.0 never deployed. The check now looks for the skill's pointer to `/llms.txt`, which tells an agent where to connect, and a local test holds every line that check looks for to the file it looks in, so a wording change stops the release before it is pushed rather than after.
+
 ## 0.51.0 — 2026-12-04
 
 ### Changed

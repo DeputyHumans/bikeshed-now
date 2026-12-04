@@ -565,3 +565,21 @@ test("an unconfigured build warns and stamps nothing", () => {
   rmSync(base, { recursive: true, force: true });
   rmSync(empty, { recursive: true, force: true });
 });
+
+test("every string CI's stamped-build step looks for is in the file it looks in", () => {
+  // The step runs only in CI, so a skill or guide edit that drops the line it probes
+  // passes verify and then stops the deploy, as 0.51.0's did. Its probes are read
+  // from the workflow itself and held to the generated files the build copies.
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const step = ci.slice(ci.indexOf("id: stamped-build"), ci.indexOf("git diff --exit-code", ci.indexOf("id: stamped-build")));
+  assert.ok(step.length > 0, "the stamped-build step was not found");
+  const probes = [];
+  for (const m of step.matchAll(/grep -qF? '([^']+)' app\/dist\/(\S+)/g)) probes.push({ text: m[1], file: m[2] });
+  for (const m of step.matchAll(/unzip -p app\/dist\/skills\/\S+\.zip (?:skills\/)?(\S+) \| grep -qF? '([^']+)'/g)) probes.push({ text: m[2], file: `skills/${m[1]}` });
+  assert.ok(probes.length >= 5, `only ${probes.length} probes were read from the step`);
+  for (const { text, file } of probes) {
+    const wanted = text.replace("https://stamp.example", TOKEN);
+    assert.ok(readFileSync(join(root, "app/public", file), "utf8").includes(wanted), `CI looks for ${JSON.stringify(wanted)} in app/public/${file}, which does not hold it`);
+  }
+});
