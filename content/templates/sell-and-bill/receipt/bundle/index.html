@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -76,14 +80,11 @@
   }
   .seller-name { margin-bottom: var(--spacing-xs); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); color: var(--color-primary); }
   h1 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); text-transform: var(--display-case, none); }
+  /* A state with its word ("Paid in full"): its stripe is the one way it is set apart (D-35) */
   #paid {
     min-width: 15rem;
-    padding: var(--spacing-md);
-    border-radius: var(--radius-md);
+    padding: var(--spacing-xs) 0 var(--spacing-xs) var(--spacing-md);
     border-left: 4px solid var(--color-primary);
-    /* No pattern here: nothing sits under the figure a reader came for. */
-    background: var(--color-surface-variant);
-    box-shadow: var(--shadow-1, none);
   }
   .amount {
     display: block;
@@ -120,7 +121,7 @@
   .tag {
     display: inline-block;
     margin-left: var(--spacing-xs);
-    padding: 0 var(--spacing-xs);
+    padding: 0.35em var(--spacing-sm);
     border: 1px solid var(--color-outline);
     border-radius: var(--radius-sm);
     font: var(--type-label-sm);
@@ -203,7 +204,7 @@
     .brand-logo { height: 1.75rem; margin-bottom: 0.4em; }
     h1 { font: var(--type-headline-sm); }
     .amount { font: var(--type-headline-sm); }
-    #paid { padding: 0.5em 0.8em; box-shadow: none; }
+    #paid { padding: 0.2em 0 0.2em 0.8em; }
     #parties { padding: 0.5em 0; gap: 0.8em; }
     .items caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .items th, .items td { padding: 0.25em 0.5em; line-height: var(--leading-label-md); }

@@ -2,7 +2,7 @@
 
 # Aisle Nine: November 2026 update
 
-For Aisle Nine's investors and advisors: November against October, what went wrong, and three things you could help with by December 18.
+For Aisle Nine's investors and advisors: November against October, what went wrong, and two things you could help with by December 18.
 
 - **From:** Ana Ruiz, co-founder and CEO
 - **Sent:** Thursday, December 3, 2026, for November 1 to 30
@@ -44,7 +44,6 @@ Definitions are unchanged from October's update, and listed in our [metrics glos
 
 1. **Wholesalers.** An introduction to someone in partnerships at a regional produce or dairy wholesaler in California or the Pacific Northwest. Please write to Lee Park (<lee@example.com>) by December 18.
 2. **Buying groups.** If you have worked with a grocery buying group, 30 minutes with Ana before December 18.
-3. **The seed round.** It opens on Monday, December 7. Reply if you would like the deck before then.
 
 ## Cash and runway
 
@@ -55,6 +54,8 @@ Definitions are unchanged from October's update, and listed in our [metrics glos
 | Runway at November's burn | 18.9 months |
 
 Cash fell by $64,000 from $1,274,000 at the end of October, with no new money in. Runway is cash divided by November's net burn.
+
+The seed round opens on Monday, December 7. Reply if you would like the deck before then.
 
 ## Thanks
 

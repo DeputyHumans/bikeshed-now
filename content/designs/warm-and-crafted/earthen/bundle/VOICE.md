@@ -54,7 +54,7 @@ negatives:
     text: "never hide a deadline, a deposit or a late fee in a footnote"
 ---
 
-Earthen writes the way a small studio writes to a client it wants to keep: friendly in the first line, specific in every other, and plain about money. The warmth is in the attention, not the adjectives.
+Earthen writes the way a small studio writes to a client it wants to keep: friendly in the first line, specific in every other, and plain about money. Its friendliness is in the specifics: the client's own project, named, and a date for every next step.
 
 ## Each trait, on and off
 

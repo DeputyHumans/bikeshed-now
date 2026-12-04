@@ -10,6 +10,10 @@
 <style>
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.5in 0 0.65in; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0.5in 0 0.65in; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   /* Every printed page carries its number */
   @page {
     @bottom-center {
@@ -63,7 +67,7 @@
   @container style(--logo: none) {
     .brand-logo { display: none; }
   }
-  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); }
+  .kicker { font: var(--type-label-lg); letter-spacing: var(--tracking-label-lg); text-wrap: balance; }
   h1 {
     margin-top: var(--spacing-xs);
     font: var(--type-display-sm);
@@ -158,10 +162,10 @@
   .their-words { font-style: italic; }
   .said { display: block; margin-top: var(--spacing-xs); }
 
+  /* A note set apart: its stripe is the one way it is separated (D-35) */
   .how-we-use {
-    padding: var(--spacing-md) var(--spacing-lg);
+    padding: var(--spacing-xs) 0 var(--spacing-xs) var(--spacing-lg);
     border-left: calc(var(--rule-weight, 1px) * 3) var(--rule-style, solid) var(--color-primary);
-    background: var(--color-surface-variant);
   }
   .how-we-use p + p { margin-top: var(--spacing-xs); }
 

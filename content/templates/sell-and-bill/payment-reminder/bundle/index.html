@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -62,7 +66,7 @@
   address { font-style: normal; margin-top: var(--spacing-sm); }
 
   h2 {
-    margin-top: var(--spacing-lg);
+    margin-top: var(--spacing-xl);
     padding-bottom: var(--spacing-sm);
     border-bottom: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
     font: var(--type-headline-md);
@@ -83,7 +87,7 @@
   .facts dd { font-variant-numeric: lining-nums tabular-nums; }
   .facts .due-amount { font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); font-variant-numeric: lining-nums proportional-nums; }
 
-  h3 { margin-top: var(--spacing-lg); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  h3 { margin-top: var(--spacing-lg); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
   .ways { margin-top: var(--spacing-xs); padding-left: 1.2em; }
   .ways li + li { margin-top: var(--spacing-xs); }
   .questions { margin-top: var(--spacing-md); }
@@ -126,7 +130,7 @@
     address { margin-top: 0.3em; }
     .ways li + li { margin-top: 0.15em; }
     .facts .due-amount { font: var(--type-title-md); }
-    h3 { margin-top: 0.6em; break-after: avoid; }
+    h3 { margin-top: 0.6em; font: var(--type-title-md); letter-spacing: var(--tracking-title-md); break-after: avoid; }
     .sign, .questions { margin-top: 0.7em; }
     .facts, .ways li { break-inside: avoid; }
   }

@@ -22,6 +22,8 @@
   }
   h1, h2, h3, p, dl, dd, ol, ul, table, figure, blockquote { margin: 0; }
   a { color: var(--color-primary); text-underline-offset: 2px; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
   p, li, td { text-wrap: pretty; }
 
   /* Sheets: pages on a backdrop on screen, the pages themselves on paper. The padding is the margin. */
@@ -77,7 +79,7 @@
   .sheet > section:first-child, .sheet > section:first-child > h3:first-child { margin-top: 0; }
   h2 { font: var(--type-headline-md); letter-spacing: var(--tracking-headline-md); text-transform: var(--display-case, none); }
   h2 .num { color: var(--color-primary); font-variant-numeric: lining-nums; }
-  h3 { margin-top: var(--spacing-md); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
+  h3 { margin-top: var(--spacing-lg); font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
   h2 + p, h2 + table, h3 + p, h3 + ul, h3 + ol, h3 + table { margin-top: var(--spacing-sm); }
   section > p + p, section > p + table, section > table + p { margin-top: var(--spacing-sm); }
   .note { font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
@@ -135,6 +137,7 @@
     .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .stack, .stack tbody, .stack tfoot, .stack tr, .stack th, .stack td { display: block; }
     .stack tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
+    h3 + .stack { margin-top: 0; }
     .stack th, .stack td, .stack th:first-child, .stack td:first-child, .stack th:last-child, .stack td:last-child { padding: 0; border: 0; text-align: start; }
     .stack td[data-label]::before { content: attr(data-label) ": "; font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
     .sign { grid-template-columns: minmax(0, 1fr); }
@@ -276,7 +279,7 @@
           <tr><th scope="row">Held back, moved on March 29 to the channel with the lowest cost per subscription</th><td class="num" data-label="Amount">$800</td><td class="num" data-label="Share">4.9%</td></tr>
         </tbody>
         <tfoot>
-          <tr><th scope="row">Total</th><td class="num" data-label="Total">$16,200</td><td class="num" data-label="Share">100.0%</td></tr>
+          <tr><th scope="row">Total</th><td class="num" data-label="Amount">$16,200</td><td class="num" data-label="Share">100.0%</td></tr>
         </tfoot>
       </table>
       <h3 id="timeline">Timeline</h3>

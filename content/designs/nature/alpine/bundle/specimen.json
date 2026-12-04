@@ -1,13 +1,13 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Summit Hut Guides",
-  "tagline": "Beds, meals and a guide for the east ridge, June to September.",
+  "tagline": "Roped climbs in the high mountains, June to September.",
   "headline": "Your two nights at the hut, and the ridge",
   "paragraph": "You have two beds in the north dormitory on July 18 and 19, with dinner and breakfast both nights. Your guide meets you at the hut door at 4:30 am on the 19th. Read the route description and the kit list before you leave the valley.",
   "quote": "We turn back at 11:00 am on the ridge, wherever we are.",
   "figure": "$1,140.00",
   "figureLabel": "Due July 4",
-  "cta": "Pay for the hut booking",
+  "cta": "Pay for the booking",
   "items": [
     { "label": "Dormitory beds, 2 people, 2 nights", "amount": "$240.00" },
     { "label": "Half board, 2 people, 2 nights", "amount": "$260.00" },

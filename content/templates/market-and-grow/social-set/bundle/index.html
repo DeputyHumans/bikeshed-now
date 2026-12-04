@@ -8,6 +8,10 @@
 <meta name="description" content="For whoever posts an announcement on social media: one message as a five-card carousel, a link post and a story, each at its platform's size, with alt text and a caption.">
 <link rel="stylesheet" href="_design/design.css">
 <style>
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -50,7 +54,8 @@
   .plan dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--spacing-xs) var(--spacing-md); }
   .plan dt { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); padding-top: 0.2em; }
   .plan ol { padding-inline-start: 1.3em; }
-  .caption { max-width: 44em; padding: var(--spacing-md) var(--spacing-lg); border-inline-start: 4px solid var(--color-primary); background: var(--surface-raised, var(--color-surface)); }
+  /* The caption is copy to paste, set apart as a quote: its stripe is its one mark (D-35) */
+  .caption { max-width: 44em; padding: var(--spacing-xs) 0 var(--spacing-xs) var(--spacing-lg); border-inline-start: 4px solid var(--color-primary); }
 
   /* The artboards: siblings in one row, each drawn at exactly its size. Every length inside one is a
      multiple of --u, its width over 1080, so 32 * --u is the smallest text the platforms keep legible. */
@@ -122,13 +127,13 @@
     font-size: calc(34 * var(--u));
     line-height: 1.3;
   }
-  .on-surface .photo { border-color: var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); }
+  .on-surface .photo { border-color: var(--color-outline); color: var(--color-on-surface-variant); }
 
   /* Card 1: the news, on the split */
   #card-1 .shout { --size: 168; margin-top: calc(88 * var(--u)); }
 
   /* Card 2: when, with every Friday of the season */
-  #card-2 .shout { --size: 176; }
+  #card-2 .shout { --size: 140; }
   #card-2 .shout span { display: block; color: var(--color-primary); }
   .fridays { display: grid; gap: calc(28 * var(--u)); margin-top: calc(64 * var(--u)); padding: calc(40 * var(--u)) 0; border-block: calc(6 * var(--u)) solid var(--color-on-surface); }
   .fridays div { display: grid; grid-template-columns: calc(150 * var(--u)) repeat(5, minmax(0, 1fr)); align-items: baseline; }
@@ -164,7 +169,7 @@
   .link-post .words { display: flex; flex-direction: column; flex: 1.9; min-width: 0; }
   .link-post .masthead { font-size: calc(32 * var(--u)); }
   .link-post .mark { width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
-  .link-post .shout { --size: 88; margin-top: auto; }
+  .link-post .shout { --size: 80; margin-top: auto; }
   .link-post .photo { flex: 1; }
   .link-post .line { --size: 34; }
 
@@ -180,6 +185,10 @@
     .plan > li { grid-template-columns: minmax(0, 1fr); }
     .plan dl { grid-template-columns: minmax(0, 1fr); }
     .boards { padding: var(--spacing-md); }
+  }
+  /* A phone: the desk is plain, so no ornament in it lands under the notes' words (D-51) */
+  @media screen and (max-width: 560px) {
+    body { background: var(--color-surface-variant); }
   }
 
   /* Paper: each artboard alone on a page of its own size, whole; the notes stay on screen */

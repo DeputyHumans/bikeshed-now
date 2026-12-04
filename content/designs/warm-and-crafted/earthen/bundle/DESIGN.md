@@ -257,7 +257,7 @@ Earth pigments on unbleached paper.
 - **Neutral `#8a7b67`:** list markers, icons, chart axes.
 - **Surface `#f8f3e9` and on-surface `#28221b`:** oat paper and a deep earth-brown ink, both tinted warm. Dark: soil `#1d1914` and a cream `#f1e8da`.
 - **Surface-variant `#efe7d8` and on-surface-variant `#5c4d3d`:** a panel, a table header, the backdrop behind a sheet; captions, dates and terms. Dark: `#28231c` and `#cdbea9`.
-- **Outline `#ddd0ba`:** soft rules between rows and around cards. Dark: `#433a2f`.
+- **Outline `#ddd0ba`:** soft rules between rows, and a card's edge by night. Dark: `#433a2f`.
 - **Error `#9c2b22`:** an overdue line or a missing detail, always with the word. Dark: `#ff9e8a`.
 
 | Pair | Light | Dark |
@@ -326,7 +326,7 @@ Earthen writes as a small studio writes to a client it likes: warm, plain and pr
 
 - **Buttons:** moss `button-primary` and clay `button-secondary`, label-lg, md corners, 44 px.
 - **Link:** moss, body size, underlined.
-- **Card:** paper with an outline, lg corners and `--shadow-1`, for a service, a phase or a planting bed.
+- **Card:** paper with lg corners and `--shadow-1` as its one edge, for a service, a phase or a planting bed.
 - **Callout:** surface-variant with md corners, for what is included, what is not, or a note on payment.
 - **Table:** `table-header` in label-md on surface-variant, soft outline rules, figures right-aligned in tabular figures.
 - **Divider:** the outline rule, or the avenue between major parts.

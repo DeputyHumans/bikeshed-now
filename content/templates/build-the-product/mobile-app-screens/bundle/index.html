@@ -11,6 +11,10 @@
   /* Paper: each screen on a page of its own, at its own size, so nothing is scaled or cut. */
   @page { size: 390px 844px; margin: 0; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -191,7 +195,11 @@
   /* Phones and small windows: the notes read at any width; the screens keep their size */
   @media screen and (max-width: 520px) {
     .intro, .notes { padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
-    .boards { justify-content: flex-start; padding-left: 0; padding-right: 0; }
+    .boards { justify-content: flex-start; padding-left: var(--spacing-md); padding-right: var(--spacing-md); }
+  }
+  /* A phone: the desk is plain, so no ornament in it lands under the intro's words (D-51) */
+  @media screen and (max-width: 560px) {
+    body { background: var(--color-surface-variant); }
   }
 
   /* Paper: only the screens, each one page at its own size */

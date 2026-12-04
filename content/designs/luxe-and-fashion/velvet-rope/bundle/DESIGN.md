@@ -315,7 +315,7 @@ Velvet Rope writes as a good maître d' speaks: warm, unhurried and exact about 
 - Do print a menu card to check it: champagne, burgundy and gold lines, and nothing that needs the screen.
 - Don't double the fillet, thicken it or fill it with gold: the line is the luxury.
 - Don't set a sentence in the display face; its capitals are for names, titles and figures.
-- Don't add an ornament under a title, a pattern, a photograph behind words or a glow.
+- Don't add an ornament under a title, a pattern, a photograph behind words, or a glow round a card or behind a heading.
 - Don't put a shadow under a mounted card as well; the mount is its edge.
 - Don't say "exclusive", "elevated" or "unforgettable".
 

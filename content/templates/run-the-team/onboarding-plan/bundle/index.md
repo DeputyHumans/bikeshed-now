@@ -43,8 +43,7 @@ Riley, we are glad you are joining us. Halcyra makes appointment software for ph
 ### By February 3: answering with a review
 
 - You answer the common questions on your own, using the saved replies, and Jules reviews a sample each day.
-- You can explain how reminders, waitlists and billing work to a clinic, without looking them up.
-- You know when to pass a question to engineering, and how.
+- You can explain how reminders, waitlists and billing work to a clinic without looking them up, and you know when and how to pass a question to engineering.
 
 ### By March 5: answering on your own
 
@@ -89,4 +88,5 @@ At 90 days, clinics get answers from you that are as fast and as right as anyone
 
 - **Anything at all:** Jules, in chat or on a call.
 - **Anything technical, or about access:** Morgan.
-- **When neither is around:** the support channel; someone answers within the hour during working hours.
+
+When neither is around, ask in the support channel: someone answers within the hour during working hours.

@@ -26,15 +26,14 @@
       "notes": "Nobody expects you to answer a customer today. The only goal for day one is to know where things are and who to ask."
     },
     {
-      "type": "figures",
+      "type": "points",
       "id": "who-we-are",
       "title": "We send seed to about 61,000 gardeners a year.",
-      "figures": [
-        { "value": "1,400", "label": "varieties of vegetable, herb and flower seed", "note": "Most grown and tested on our own beds" },
-        { "value": "61,000", "label": "customers in 2026", "note": "Almost all home gardeners" },
-        { "value": "68%", "label": "of orders arrive January to April", "note": "So February is busy, and that is normal" }
+      "points": [
+        "1,400 varieties of vegetable, herb and flower seed, most grown and tested on our own beds",
+        "68% of orders arrive from January to April, so February is busy, and that is normal"
       ],
-      "notes": "38 of us work here: care, the warehouse, the growers and the office. Figures are from the order system for 2026."
+      "notes": "38 of us work here: care, the warehouse, the growers and the office. Almost all of our 61,000 customers in 2026 were home gardeners. Figures are from the order system for 2026."
     },
     {
       "type": "statement",

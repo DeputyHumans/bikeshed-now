@@ -55,7 +55,7 @@ negatives:
     text: "no exclamation marks on a label, a list or an invoice"
 ---
 
-Gingham writes the way a small kitchen labels its jars: the fruit and where it grew, how much sugar went in, how firm it set and when it is best by. Warmth comes from being exact about the fruit, not from adjectives about the cooking.
+Gingham writes the way a small kitchen labels its jars: the fruit and where it grew, how much sugar went in, how firm it set and when it is best by. Being exact about the fruit is its whole charm.
 
 ## Each trait, on and off the voice
 

@@ -11,6 +11,10 @@
   /* Paper: US Letter, turned sideways so the table keeps its columns. For A4, make the next line: @page { size: A4 landscape; margin: 0.6in; } */
   @page { size: letter landscape; margin: 0.6in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -141,7 +145,7 @@
     .compare tbody th { width: auto; padding: 0 0 var(--spacing-xs); border: 0; font: var(--type-title-md); }
     .compare td { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-xs) 0; }
     .compare td::before { content: attr(data-way); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
-    .compare td.us { padding-inline: var(--spacing-xs); }
+    .compare td.us { padding-inline: var(--spacing-sm); }
     .compare td.us::before { color: var(--color-primary); }
     .choose div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   }
@@ -292,8 +296,8 @@
   <div class="wrap" id="next">
     <div class="next">
       <div>
-        <h2>Ask for a fixed monthly price</h2>
-        <p class="measure">Send last month's bank and card statements. Within two working days, Nadia Farrokhzad replies with what we would charge each month and anything we would need from you.</p>
+        <h2>Find out what we would charge</h2>
+        <p class="measure">Send last month's bank and card statements. Within two working days, Nadia Farrokhzad replies with a monthly figure and anything we would need from you.</p>
       </div>
       <p><a class="button" href="https://example.com/quote">Ask for a fixed monthly price</a></p>
     </div>

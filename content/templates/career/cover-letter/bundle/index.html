@@ -22,6 +22,8 @@
   }
   h1, p, dl, dd { margin: 0; }
   a { color: var(--color-primary); text-underline-offset: 2px; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
   p { text-wrap: pretty; }
 
   /* The sheet: a page on a backdrop on screen, the page itself on paper. Its padding is the margin. */

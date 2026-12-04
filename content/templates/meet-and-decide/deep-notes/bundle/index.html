@@ -10,6 +10,10 @@
 <style>
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0.6in 0; } :root { --page-width: 8.5in; --page-height: 11in; }
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   /* Each printed page numbers itself at its foot */
   @page {
     @bottom-center {
@@ -107,7 +111,6 @@
     padding: var(--spacing-md) var(--spacing-lg);
     border-radius: var(--radius-md);
     background: var(--color-surface-variant);
-    box-shadow: var(--shadow-1, none);
   }
   #in-short h2 { margin-bottom: var(--spacing-sm); font: var(--type-title-lg); letter-spacing: var(--tracking-title-lg); }
   .short { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
@@ -122,7 +125,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--spacing-xs);
-    padding: 0.15em var(--spacing-sm);
+    padding: 0.35em var(--spacing-sm);
     border: 1px solid var(--color-primary);
     border-radius: var(--radius-full);
     font: var(--type-label-sm);
@@ -196,7 +199,6 @@
 
   /* Looked for, not found: the closing statement */
   .absences { display: grid; gap: var(--spacing-sm); padding: 0; list-style: none; }
-  .absences li { padding-left: var(--spacing-md); border-left: 2px solid var(--color-secondary); }
   .absences strong { font-weight: var(--font-weight-title-sm); }
 
   .colophon { margin-top: var(--spacing-xl); padding-top: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }

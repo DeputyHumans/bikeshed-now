@@ -10,7 +10,7 @@
   --shadow-3: 0 2px 6px rgb(32 38 33 / 0.1), 0 24px 48px -18px rgb(32 38 33 / 0.32);
 
   /* A chalkboard: dark board with two lighter wipes where an eraser has passed, all one hue */
-  --gradient-brand: radial-gradient(ellipse 55% 45% at 78% 28%, #0a5c55 0%, transparent 100%), radial-gradient(ellipse 45% 40% at 30% 92%, #06544d 0%, transparent 100%), linear-gradient(165deg, #004b44 0%, #003d37 100%);
+  --gradient-brand: radial-gradient(ellipse 34% 9% at 78% 20%, #0a5c55 0%, #0a5c55 40%, transparent 100%), radial-gradient(ellipse 26% 7% at 24% 88%, #06544d 0%, #06544d 35%, transparent 100%), linear-gradient(165deg, #004b44 0%, #003d37 100%);
   /* Tomato, deep to bright, for a "today only" post or a second cover */
   --gradient-accent: linear-gradient(165deg, #86351f 0%, #9f422b 100%);
   /* A sheet sits on kraft paper, as a list sits on a stall */

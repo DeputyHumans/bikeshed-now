@@ -55,7 +55,7 @@ negatives:
     text: "at most one exclamation mark in a newsletter, and none in an invoice or a match letter"
 ---
 
-Airmail writes the way a careful club secretary writes: the member, the town and the date first, the dues stated plainly with what they cover, and one small club ceremony each month for members to smile at. Warmth comes from noticing where letters came from and how long they took, not from adjectives.
+Airmail writes the way a careful club secretary writes: the member, the town and the date first, the dues stated plainly with what they cover, and one small club ceremony each month for members to smile at. It shows its warmth by noticing where each letter came from and how long it took.
 
 ## Each trait, on and off the voice
 

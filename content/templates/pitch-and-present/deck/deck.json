@@ -1,13 +1,13 @@
 {
-  "title": "Smaller releases, fewer surprises",
+  "title": "A year of smaller releases",
   "description": "For any audience you present to: fifteen 16:9 slides that show each main kind, from title, agenda and section to chart, figures, comparison, quote, timeline, picture and close.",
   "slides": [
     {
       "type": "title",
       "id": "title",
       "kicker": "All-hands · January 14, 2027",
-      "title": "Smaller releases, fewer surprises",
-      "subtitle": "A year of weekly releases, and what we change next.",
+      "title": "A year of smaller releases",
+      "subtitle": "How weekly releases went in 2026, and what we change next.",
       "presenter": "Morgan Ellis, engineering · morgan@halcyra.example.com",
       "notes": "Twenty minutes, then questions. Halcyra makes the booking and records software veterinary clinics run their day on, so a bad release lands in a waiting room. Every number in this deck comes from the incident log or from support's ticket tags, January to December 2026."
     },
@@ -59,11 +59,11 @@
     {
       "type": "chart",
       "id": "incidents",
-      "title": "Incidents fell from nine a month to two once releases got smaller.",
+      "title": "Incidents fell from about eight a month to two once releases got smaller.",
       "categories": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
       "series": [{ "label": "Customer-facing incidents, 2026", "values": [9, 8, 8, 6, 5, 5, 4, 3, 3, 2, 3, 2] }],
       "alt": "Customer-facing incidents per month in 2026: January 9, February 8, March 8, April 6, May 5, June 5, July 4, August 3, September 3, October 2, November 3, December 2. Weekly releases began in April.",
-      "takeaway": "Weekly releases began in April: about eight a month before, about two by the end of the year.",
+      "takeaway": "Weekly releases began in April.",
       "notes": "From the incident log, counting every incident a clinic could see, whatever caused it. January to March was 25 incidents, just over eight a month; October to December was 7, just over two. 58 for the year."
     },
     {

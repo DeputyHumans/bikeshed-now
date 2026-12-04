@@ -8,6 +8,10 @@
 <meta name="description" content="For whoever buys ads for one offer: the offer and one action at seven sizes, from a square feed post to a phone banner, with the words, terms and landing page in one place.">
 <link rel="stylesheet" href="_design/design.css">
 <style>
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -43,7 +47,6 @@
     padding: var(--spacing-md) var(--spacing-lg);
     border-radius: var(--radius-md);
     background: var(--surface-raised, var(--color-surface));
-    box-shadow: var(--shadow-1, none);
   }
   .words dt, .sizes th[scope="col"] { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); color: var(--color-on-surface-variant); }
   .words dt { padding-top: 0.2em; }
@@ -90,6 +93,7 @@
     .logo { display: none; }
   }
 
+  .headline, .offer { text-wrap: balance; }
   .headline { font: var(--type-display-sm); font-size: calc(var(--size, 76) * var(--u)); line-height: 1.1; letter-spacing: var(--tracking-display-sm); text-transform: var(--display-case, none); }
   .offer {
     font: var(--type-display-lg);
@@ -144,7 +148,7 @@
   /* Link ad, 1200 x 627: the platform sets its own headline and link under it */
   .link-ad .copy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .link-ad .mark { --name: 36; --logo-size: 56; }
-  .link-ad .offer { --size: 80; margin-top: auto; }
+  .link-ad .offer { --size: 64; margin-top: auto; }
   .link-ad .headline { --size: 40; margin-top: calc(16 * var(--u)); }
   .link-ad .action { --act: 32; --pad: 18; margin-top: calc(32 * var(--u)); }
   .link-ad .art { flex: none; display: flex; align-items: center; }
@@ -156,7 +160,7 @@
   .rectangle .mark { --name: 72; --logo-size: 100; }
   .rectangle .for { --for: 62; margin-top: auto; }
   .rectangle .offer { --size: 112; margin-top: calc(8 * var(--u)); }
-  .rectangle .action { --act: 58; --pad: 26; margin-top: calc(48 * var(--u)); }
+  .rectangle .action { --act: 58; --pad: 28; margin-top: calc(48 * var(--u)); }
 
   /* Wide banner, 728 x 90 */
   .wide .mark { --name: 44; --logo-size: 64; flex: none; }
@@ -170,12 +174,12 @@
   .tall .mark { --name: 150; --logo-size: 200; flex-direction: column; align-items: flex-start; gap: calc(40 * var(--u)); }
   .tall .for { --for: 118; margin-top: auto; }
   .tall .offer { --size: 196; margin-top: calc(30 * var(--u)); }
-  .tall .action { --act: 104; --pad: 46; margin-top: calc(160 * var(--u)); }
+  .tall .action { --act: 104; --pad: 50; margin-top: calc(160 * var(--u)); }
 
   /* Phone banner, 320 x 50: the name, the offer, the action */
   .phone .mark { --name: 56; }
   .phone .offer { --size: 56; flex: 1; text-shadow: none; }
-  .phone .action { --act: 46; --pad: 16; align-self: center; }
+  .phone .action { --act: 46; --pad: 22; align-self: center; }
 
   /* Narrow screens: the notes reflow; the artboards keep their size and scroll in their row */
   @media screen and (max-width: 720px) {
@@ -187,6 +191,10 @@
     .sizes tr { padding: var(--spacing-sm) 0; border-bottom: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
     .sizes th, .sizes td, .sizes th:first-child, .sizes td:first-child { padding: 0; border: 0; }
     .boards { padding: var(--spacing-md); }
+  }
+  /* A phone: the desk is plain, so no ornament in it lands under the notes' words (D-51) */
+  @media screen and (max-width: 560px) {
+    body { background: var(--color-surface-variant); }
   }
 
   /* Paper: each artboard alone on a page of its own size, whole; the notes stay on screen */
@@ -225,10 +233,10 @@
   <dl class="words">
     <dt>Headline</dt><dd>The week's rota, on every phone</dd>
     <dt>Offer</dt><dd>3 months free; on the banners, which have no room for the headline, Staff rotas, 3 months free</dd>
-    <dt>Action</dt><dd>Start your 3 free months; on the banners, Start free</dd>
+    <dt>Action</dt><dd>Set up your team; on the banners, Sign up</dd>
     <dt>Terms</dt><dd>New café and restaurant accounts that sign up by January 31, 2027. Then $24 a month for each location. On the banners, where they do not fit, the terms are in the ad's own text and at the top of the landing page.</dd>
     <dt>Landing page</dt><dd>oriel.example.com/cafes, with the size at the end, such as oriel.example.com/cafes?ad=300x250, so sign-ups can be counted by size</dd>
-    <dt>Alt text</dt><dd>Oriel: staff rotas for cafés and restaurants, 3 months free. Start free.</dd>
+    <dt>Alt text</dt><dd>Oriel: staff rotas for cafés and restaurants, 3 months free. Sign up.</dd>
   </dl>
 
   <h2 id="where">Where each one goes</h2>
@@ -265,7 +273,7 @@
       <rect class="shift s3" x="806" y="70" width="92" height="40" rx="8"/><rect class="shift s1" x="806" y="120" width="92" height="40" rx="8"/>
     </svg>
     <p class="offer">3 months free</p>
-    <p class="action">Start your 3 free months</p>
+    <p class="action">Set up your team</p>
     <p class="terms push">New café and restaurant accounts that sign up by January 31, 2027. Then $24 a month for each location.</p>
   </section>
 
@@ -285,7 +293,7 @@
     </svg>
     <p class="offer">3 months free</p>
     <p class="for">For cafés and restaurants</p>
-    <p class="action">Start your 3 free months</p>
+    <p class="action">Set up your team</p>
     <p class="terms push">New café and restaurant accounts that sign up by January 31, 2027. Then $24 a month for each location.</p>
   </section>
 
@@ -294,7 +302,7 @@
       <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
       <p class="offer">3 months free</p>
       <h2 class="headline">The week’s rota, on every phone</h2>
-      <p class="action">Start your 3 free months</p>
+      <p class="action">Set up your team</p>
     </div>
     <div class="art">
       <svg class="rota rota-week" viewBox="0 0 460 496" role="img" aria-label="A week's rota: seven days, each with its shifts">
@@ -313,7 +321,7 @@
     <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
     <p class="for">Staff rotas,</p>
     <p class="offer">3 months free</p>
-    <p class="action">Start free</p>
+    <p class="action">Sign up</p>
   </section>
 
   <section class="ad wide" id="wide-banner" data-artboard="728x90" data-title="Wide banner">
@@ -322,20 +330,20 @@
       <p class="for">Staff rotas,</p>
       <p class="offer">3 months free</p>
     </div>
-    <p class="action">Start free</p>
+    <p class="action">Sign up</p>
   </section>
 
   <section class="ad tall" id="tall-banner" data-artboard="160x600" data-title="Tall banner">
     <div class="mark"><span class="logo" role="img" aria-label="Oriel logo"></span>Oriel</div>
     <p class="for">Staff rotas,</p>
     <p class="offer">3 months free</p>
-    <p class="action">Start free</p>
+    <p class="action">Sign up</p>
   </section>
 
   <section class="ad phone" id="phone-banner" data-artboard="320x50" data-title="Phone banner">
     <div class="mark">Oriel</div>
     <p class="offer">3 months free</p>
-    <p class="action">Start free</p>
+    <p class="action">Sign up</p>
   </section>
 
 </main>

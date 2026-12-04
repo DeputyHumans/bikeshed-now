@@ -107,7 +107,7 @@ Bring back appointments a clinic deleted by mistake, exactly as they were, witho
 
 ## Owner and next review
 
-Jordan Lee owns this procedure. Its next review is on **Wednesday, February 10, 2027**, or sooner if the restore command changes: someone runs every step on staging. Comment on any step that was wrong or unclear.
+The review comes sooner than the date above if the restore command changes. At each review, someone runs every step on staging. Comment on any step that was wrong or unclear.
 
 ## Changes
 

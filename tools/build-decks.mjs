@@ -41,7 +41,7 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-md); padding: var(--spacing-lg); counter-reset: slide; }
 .slide { --u: 1cqh; position: relative; container-type: size; width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; background: var(--surface-raised, var(--color-surface)); color: var(--color-on-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1, none); counter-increment: slide; }
 /* A container cannot size itself by its own units, so the slide's layout is its body's: every size below is a multiple of --u, a hundredth of the slide's height. */
-.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)) calc(10 * var(--u)); display: flex; flex-direction: column; justify-content: safe center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; }
+.slide-body { position: relative; height: 100%; padding: calc(7 * var(--u)) calc(14.2 * var(--u)) calc(10 * var(--u)); display: flex; flex-direction: column; justify-content: safe center; gap: calc(4 * var(--u)); font-size: calc(4.6 * var(--u)); line-height: 1.4; overflow-wrap: break-word; }
 .slide::after { content: counter(slide); position: absolute; inset-inline-end: calc(7.1 * var(--u)); bottom: calc(4 * var(--u)); font: var(--type-label-md); letter-spacing: var(--tracking-label-md); font-size: calc(3 * var(--u)); color: var(--color-on-surface-variant); font-variant-numeric: lining-nums tabular-nums; }
 .slide h1 { font: var(--type-display-lg); font-size: calc(11 * var(--u)); line-height: 1.08; letter-spacing: var(--tracking-display-lg); text-transform: var(--display-case, none); max-width: 15em; }
 .slide h2 { font: var(--type-headline-lg); font-size: calc(7.6 * var(--u)); line-height: 1.12; letter-spacing: var(--tracking-headline-lg); text-transform: none; max-width: 24ch; }
@@ -49,6 +49,8 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .kicker { font: var(--type-label-lg); font-size: calc(3.2 * var(--u)); letter-spacing: var(--tracking-label-lg); color: var(--color-primary); }
 .muted { color: var(--color-on-surface-variant); }
 .slide ul, .slide ol { padding-inline-start: 1.1em; display: grid; gap: calc(1.6 * var(--u)); max-width: 30em; }
+/* A timeline or a row of people is not a bulleted list: it starts where its heading does. */
+.slide .timeline, .slide .people { padding-inline-start: 0; }
 .brand-logo { position: absolute; inset-inline-start: calc(14.2 * var(--u)); bottom: calc(4.5 * var(--u)); width: calc(9 * var(--u)); height: calc(4.5 * var(--u)); background: var(--logo, none) left center / contain no-repeat; }
 @media screen and (prefers-color-scheme: dark) { .brand-logo { background-image: var(--logo-dark, var(--logo, none)); } }
 @container style(--logo: none) { .brand-logo { display: none; } }
@@ -82,6 +84,8 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .figure .label { display: block; margin-top: calc(1.6 * var(--u)); font-size: calc(4.6 * var(--u)); }
 .figure .note { display: block; margin-top: var(--u); font-size: calc(3.2 * var(--u)); color: var(--color-on-surface-variant); }
 .chart { display: block; width: 100%; height: auto; max-height: calc(50 * var(--u)); }
+/* The chart's box only matters on a phone, where it scrolls; on a slide the chart lays out as if it were not there. */
+.chart-box { display: contents; }
 .chart text { font: var(--type-label-md); letter-spacing: var(--tracking-label-md); font-size: 26px; fill: var(--color-on-surface-variant); }
 .chart .axis { stroke: var(--color-outline); stroke-width: 1; }
 .chart .s1 { fill: var(--color-primary); } .chart .s2 { fill: var(--color-secondary); } .chart .s3 { fill: var(--color-tertiary); } .chart .s4 { fill: var(--color-on-surface-variant); }
@@ -115,10 +119,12 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .slide-close .contact { font-size: calc(4.6 * var(--u)); }
 /* Balancing evens a short block's lines without adding one, so a title or a quote never ends on a word alone, whatever the face. */
 .slide h1, .slide h2, .slide-statement p.big, .slide-quote blockquote p, .slide-close .ask, .slide-figure .big-figure .label { text-wrap: balance; }
+/* Running words never end on one short word alone (D-23). */
+.slide p, .slide li, .speaker-notes p { text-wrap: pretty; }
 .slide-image figure { display: grid; grid-template-columns: 3fr 2fr; gap: calc(7.1 * var(--u)); align-items: center; }
 .slide-image img, .slide-image .placeholder { width: 100%; height: calc(50 * var(--u)); object-fit: cover; border-radius: var(--radius-md); }
 /* A picture the person has still to supply: a framed space that says what goes in it. */
-.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); background: var(--color-surface-variant); color: var(--color-on-surface-variant); text-align: center; }
+.slide-image .placeholder { display: grid; place-items: center; padding: calc(4 * var(--u)); border: var(--rule-weight, 1px) dashed var(--color-outline); color: var(--color-on-surface-variant); text-align: center; }
 .speaker-notes { width: min(100%, calc((100vh - 2 * var(--spacing-lg)) * 16 / 9)); margin: 0 auto var(--spacing-md); padding: var(--spacing-sm) var(--spacing-md); border-inline-start: 3px solid var(--color-outline); background: var(--color-surface); font: var(--type-body-sm); letter-spacing: var(--tracking-body-sm); color: var(--color-on-surface-variant); }
 .speaker-notes::before { content: "Speaker notes"; display: block; font: var(--type-label-sm); letter-spacing: var(--tracking-label-sm); text-transform: uppercase; margin-bottom: 4px; }
 @media screen and (prefers-reduced-motion: no-preference) { .slide { animation: var(--motion-enter, none); } }
@@ -130,6 +136,12 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
   .columns, .figures, .timeline, .people, .plans, .slide-image figure { grid-template-columns: minmax(0, 1fr); }
   .brand-logo { inset-inline-start: var(--spacing-md); }
   .chart { height: auto; aspect-ratio: 12 / 5; }
+  .slide h1 { font-size: calc(9 * var(--u)); }
+  /* A table or a chart wider than a phone scrolls inside its own box, and a chart keeps its labels at 12 px or more (D-64, D-23). */
+  .slide table { display: block; max-width: 100%; overflow-x: auto; }
+  .slide-body { overflow-wrap: anywhere; }
+  .chart-box { display: block; overflow-x: auto; }
+  .chart-box .chart { min-width: 35rem; max-height: none; }
 }
 @page { size: 13.333in 7.5in; margin: 0; }
 @media print {
@@ -199,7 +211,7 @@ const LAYOUTS = {
   points: (s) => `${s.kicker ? `<p class="kicker">${esc(s.kicker)}</p>` : ""}<h2>${esc(s.title)}</h2>${list(s.points)}`,
   columns: (s) => `<h2>${esc(s.title)}</h2><div class="columns"><div>${block(s.left)}</div><div>${block(s.right)}</div></div>`,
   figures: (s) => `<h2>${esc(s.title)}</h2><div class="figures" style="--count:${s.figures.length}">${s.figures.map((f) => `<p class="figure"><span class="value">${esc(f.value)}</span><span class="label">${esc(f.label)}</span>${f.note ? `<span class="note">${esc(f.note)}</span>` : ""}</p>`).join("")}</div>`,
-  chart: (s) => `<h2>${esc(s.title)}</h2>${chartSvg(s)}<ul class="legend">${s.series.map((x, k) => `<li style="--swatch:${SWATCH[k]}">${esc(x.label)}</li>`).join("")}</ul>${s.takeaway ? `<p class="takeaway">${esc(s.takeaway)}</p>` : ""}`,
+  chart: (s) => `<h2>${esc(s.title)}</h2><div class="chart-box">${chartSvg(s)}</div><ul class="legend">${s.series.map((x, k) => `<li style="--swatch:${SWATCH[k]}">${esc(x.label)}</li>`).join("")}</ul>${s.takeaway ? `<p class="takeaway">${esc(s.takeaway)}</p>` : ""}`,
   timeline: (s) => `<h2>${esc(s.title)}</h2><ol class="timeline" style="--count:${s.steps.length}">${s.steps.map((t) => `<li><span class="when">${esc(t.when)}</span><span class="what">${esc(t.what)}</span>${t.detail ? `<span class="detail">${esc(t.detail)}</span>` : ""}</li>`).join("")}</ol>`,
   team: (s) => `<h2>${esc(s.title)}</h2><ul class="people" style="--count:${s.people.length}">${s.people.map((p) => `<li><span class="initials" aria-hidden="true">${esc(initials(p.name))}</span><span class="name">${esc(p.name)}</span><span class="role">${esc(p.role)}</span>${p.note ? `<span class="note">${esc(p.note)}</span>` : ""}</li>`).join("")}</ul>`,
   quote: (s) => `<figure><blockquote><p>${esc(s.quote)}</p></blockquote><figcaption>${esc(s.source)}</figcaption></figure>`,

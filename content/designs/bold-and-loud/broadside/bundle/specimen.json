@@ -1,13 +1,13 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Riverbank Arts Festival",
-  "tagline": "Ten days of theatre, music and print on the east bank, June 12 to 21.",
+  "tagline": "Ten days of theatre and music on the east bank.",
   "headline": "The river stage opens June 12",
   "paragraph": "Two theatres, a print fair under the iron bridge and a band on the barge every evening at 8. Day passes go on sale April 3, and everything that starts before 6 pm is free. Companies playing the river stage settle their hire by May 1.",
   "quote": "Bring a coat. The barge gets cold after nine.",
   "figure": "$2,640.00",
   "figureLabel": "Due May 1",
-  "cta": "Pay the stage hire",
+  "cta": "Pay the hire invoice",
   "items": [
     { "label": "River stage, 3 evenings", "amount": "$1,800.00" },
     { "label": "Sound and lights crew", "amount": "$540.00" },

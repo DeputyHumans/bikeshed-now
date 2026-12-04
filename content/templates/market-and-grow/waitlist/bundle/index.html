@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0.6in; } */
   @page { size: letter; margin: 0.6in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -115,8 +119,6 @@
     padding: var(--spacing-lg);
     border: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface);
     border-radius: var(--radius-md);
-    background: var(--surface-raised, var(--color-surface));
-    box-shadow: var(--shadow-2, none);
   }
   form h2 { font: var(--type-headline-lg); letter-spacing: var(--tracking-headline-lg); }
   fieldset { border: 0; padding: 0; min-width: 0; }
@@ -155,7 +157,7 @@
 
   /* What is coming and when: dates as large as the poster allows */
   .coming { padding-block: var(--spacing-xl); border-top: calc(var(--rule-weight, 1px) * 2) var(--rule-style, solid) var(--color-on-surface); }
-  .dates { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--spacing-lg); margin-top: var(--spacing-lg); }
+  .dates { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--spacing-lg); margin-top: var(--spacing-md); }
   .dates dt, .dates dd { padding-block: var(--spacing-md); border-top: var(--rule-weight, 1px) var(--rule-style, solid) var(--color-outline); }
   .dates dt {
     font: var(--type-headline-lg);
@@ -201,7 +203,6 @@
     .when { margin-top: 18pt; }
     .jump { display: none; }
     .join { padding-block: 18pt; gap: 18pt; }
-    form { box-shadow: none; }
     /* A form cannot be filled in on paper: the handbill keeps the heading and the email way in */
     fieldset, .send { display: none; }
     form { padding: 12pt; }
@@ -220,7 +221,7 @@
     <p class="who"><span class="brand-logo" role="img" aria-label="Cordell Street Tool Library logo"></span>Cordell Street Tool Library</p>
     <p class="when">Opens Saturday, March 6, 2027, at 214 Cordell Street, Cleveland</p>
     <h1>Borrow any tool, $60 a year</h1>
-    <p class="promise">Drills, ladders, sanders, a tile saw, sewing machines and a pressure washer, a week at a time, from the old laundromat on Cordell Street. Join the waitlist and your first year is $45.</p>
+    <p class="promise">Drills, ladders, sanders, a tile saw, sewing machines and a pressure washer, a week at a time, from the old laundromat on Cordell Street. Founding members pay $45 for the first year.</p>
     <a class="jump" href="#join">Join the waitlist</a>
   </div>
 </header>
@@ -240,7 +241,7 @@
 
     <form id="sign-up" aria-labelledby="sign-up-title">
       <!-- This form sends nothing. Connect it to the person's own mailing list (see AGENTS.md). -->
-      <h2 id="sign-up-title">Join the waitlist</h2>
+      <h2 id="sign-up-title">Hold your place</h2>
       <fieldset>
         <div class="field">
           <label for="email">Email address</label>

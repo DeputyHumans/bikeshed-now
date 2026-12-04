@@ -20,14 +20,10 @@
       "notes": "Everything after this slide is the evidence for it and what to do about it. The 12 days is an average across all small-business loans, the same measure as the 31; loans under $50,000 would be faster still."
     },
     {
-      "type": "figures",
+      "type": "points",
       "id": "evidence-base",
-      "title": "The answer rests on every loan file from 2026",
-      "figures": [
-        { "value": "1,148", "label": "loan files read end to end", "note": "every small-business decision in 2026" },
-        { "value": "38", "label": "people interviewed", "note": "22 staff and 16 members" },
-        { "value": "4 weeks", "label": "trial of one owner per loan", "note": "two branches, March 2027" }
-      ],
+      "title": "How we know",
+      "points": ["We read every small-business loan file from 2026 end to end: 1,148 of them", "We interviewed 38 people: 22 staff and 16 members", "Two branches tried one owner per loan for four weeks in March 2027"],
       "notes": "Days are counted from the loan system's own timestamps, from the date an application was complete to the date the member was told; the appendix says how. The trial ran at the Riverside and Hollins branches from March 1 to March 26, 2027."
     },
     {

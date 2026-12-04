@@ -11,6 +11,10 @@
   /* Paper: US Letter. For A4, make the next line: @page { size: A4; margin: 0; } :root { --page-width: 210mm; --page-height: 297mm; } */
   @page { size: letter; margin: 0; } :root { --page-width: 8.5in; --page-height: 11in; }
 
+  /* Wrap for reading: headings balance their lines, and no paragraph ends on one short word (D-23) */
+  h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+  p, li, dd, blockquote { text-wrap: pretty; }
+
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
@@ -88,12 +92,11 @@
   .objections dt { font: var(--type-title-md); letter-spacing: var(--tracking-title-md); }
   .objections dd { margin-top: 0; }
 
-  /* Landmines: one hard-edged box, the design's offset shadow, no colour fill */
+  /* Landmines: one hard-edged box, its border the one way it is set apart (D-35), no colour fill */
   #landmines {
     margin-top: var(--spacing-lg);
     padding: var(--spacing-md) var(--spacing-lg);
     border: calc(var(--rule-weight, 1px) * 1) var(--rule-style, solid) var(--color-on-surface);
-    box-shadow: var(--shadow-1, none);
   }
   #landmines ul { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-xs) var(--spacing-lg); padding-left: 1.1em; }
   #landmines li::marker { content: "\00D7  "; font-weight: var(--font-weight-title-md); color: var(--color-error); }
@@ -233,7 +236,7 @@
     </div>
 
     <section id="landmines">
-      <h2>Landmines: never say or do</h2>
+      <h2>Landmines</h2>
       <ul>
         <li>Never say their rota “can't” do something without checking their current version.</li>
         <li>Never quote their prices; every restaurant pays something different.</li>

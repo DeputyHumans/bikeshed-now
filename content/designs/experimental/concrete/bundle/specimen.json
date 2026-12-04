@@ -1,13 +1,13 @@
 {
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "business": "Ballast Street Commissary",
-  "tagline": "Commercial kitchen benches, deck ovens and cold store, hired by the hour.",
-  "headline": "Book the bench, and leave it as you found it",
-  "paragraph": "Twelve stainless benches, four deck ovens and a walk-in cold store, booked in two-hour blocks from 5:00 to 23:00. Next week's rota goes up on Thursday at noon. Every bench is wiped, sanitised and signed off on the cleaning sheet before the next booking starts.",
-  "quote": "Leave the bench as you would want to find it: cleared, wiped down, sanitised, and signed for on the sheet by the door.",
+  "tagline": "A shared commercial kitchen for small food businesses.",
+  "headline": "Leave the bench as you found it",
+  "paragraph": "Twelve stainless benches, four deck ovens and a walk-in cold store, open from 5:00 to 23:00. Next week's rota goes up on Thursday at noon. Every bench is wiped, sanitised and signed off on the cleaning sheet before the next booking starts.",
+  "quote": "Label every tub with your name and the date; anything unlabelled is thrown out on Friday.",
   "figure": "$1,563.00",
   "figureLabel": "March bench hire, due April 5",
-  "cta": "Book next week's bench",
+  "cta": "Book a two-hour block",
   "items": [
     { "label": "Bench hire, 46 hours at $28", "amount": "$1,288.00" },
     { "label": "Cold store, 2 shelves", "amount": "$180.00" },

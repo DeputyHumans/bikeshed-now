@@ -12,27 +12,12 @@
       "notes": "Say who you are and what Aisle Nine does in one breath, then move on. The next slide carries the argument."
     },
     {
-      "type": "figures",
+      "type": "figure",
       "id": "problem",
-      "title": "Grocers order fresh food by guesswork, and pay for it twice.",
-      "figures": [
-        {
-          "value": "$41,000",
-          "label": "of fresh food spoiled a year at a two-store grocer",
-          "note": "Waste logs, median of 64 grocers"
-        },
-        {
-          "value": "1 in 12",
-          "label": "shelf checks finds a best-seller out of stock",
-          "note": "Shelf checks at 18 of those stores"
-        },
-        {
-          "value": "6 hours",
-          "label": "a week a manager spends writing orders",
-          "note": "Interviews with the 64 grocers"
-        }
-      ],
-      "notes": "From our interviews and till data with 64 grocers, June to October 2026. The $41,000 is spoiled produce, dairy and bakery at a typical two-store grocer. They pay twice: once in food thrown away, again in sales lost to an empty shelf. Pause on the second number, because a shopper who finds the shelf empty may not come back."
+      "value": "$41K",
+      "label": "of fresh food spoiled a year at a two-store grocer that orders by guesswork",
+      "note": "They pay for it twice: 1 in 12 shelf checks also finds a best-seller out of stock.",
+      "notes": "From our interviews and till data with 64 grocers, June to October 2026. The $41K is spoiled produce, dairy and bakery at a typical two-store grocer, the median from their waste logs. The 1 in 12 comes from shelf checks at 18 of their stores. They pay twice: once in food thrown away, again in sales lost to an empty shelf. Pause on the out-of-stock rate, because a shopper who finds the shelf empty may not come back. Ordering costs time as well: a manager spends 6 hours a week writing orders, from our interviews with the same 64 grocers."
     },
     {
       "type": "timeline",
@@ -150,8 +135,7 @@
         "heading": "What a store is worth to us",
         "points": [
           "82% gross margin",
-          "$1,100 to win a store",
-          "4.5 months to pay that back"
+          "$1,100 to win a store"
         ]
       },
       "notes": "Unit economics are November's. A store brings $300 a month at 82% gross margin, which is $246 a month; $1,100 divided by $246 is 4.5 months."

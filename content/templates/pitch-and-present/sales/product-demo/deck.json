@@ -31,7 +31,7 @@
         { "value": "2,310", "label": "repair requests in 2026", "note": "Across 1,240 homes" },
         { "value": "74%", "label": "came in by phone", "note": "1,709 of 2,310" },
         { "value": "29%", "label": "needed a second visit", "note": "670 of 2,310" },
-        { "value": "9", "label": "days from report to fixed, the median", "note": "Half took longer" }
+        { "value": "9", "label": "days from report to fixed, the median" }
       ],
       "notes": "All from Brackenmoor's 2026 repair log, which Rosa shared on February 16, 2027. Second visits are mostly a contractor arriving without the right part or without knowing what they would find; that is the job the middle of the demo is about."
     },
@@ -88,7 +88,6 @@
     {
       "type": "points",
       "id": "questions",
-      "kicker": "Questions",
       "title": "Before we plan a trial, four questions for you.",
       "points": [
         "Who approves a repair over $500 today?",
