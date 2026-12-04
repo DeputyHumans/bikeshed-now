@@ -21,8 +21,8 @@ A template is a document to start from, published into Templates. Everyone who u
 1. Replace every real person, address and operational figure with made-up ones that add up, and every quote, testimonial, result or claim with a bracketed place for theirs (D-57, D-73). Nothing of the source's people may remain; check before you publish.
 2. Make it design-aware, as https://<deployment>/skills/bs-design/references/design-aware.md says, and remove every script and anything fetched from another site.
 3. Write its `AGENTS.md` in its two parts, and its description.
-4. Publish it as a template, `kind: "template"` (`bikeshed publish page.html --as-template`), in a fitting folder of Templates.
-5. Check it in two designs and in print: preview designs in the browser's Design…, or restyle it with `update_document` and `design` (`bikeshed restyle <id> <design>`).
+4. Check it before you publish it, so that no version exists only to be looked at. A Markdown page needs no check: Bikeshed dresses and prints it. An HTML page: read its styles again for any fixed colour, face, size, corner or shadow, and if you can render a page, open it from its files with a stand-in `_design/design.css` that gives every property in the vocabulary (https://<deployment>/skills/bs-design/references/design-aware.md) a loud value, light and dark and in the print preview: whatever keeps its own look has a fixed value left. Your person can preview real designs in the browser's Design…, which makes no version. Never restyle a template only to look at it: a restyle is a new version, and the one documents are made from.
+5. Publish it as a template, `kind: "template"` (`bikeshed publish page.html --as-template`), in a fitting folder of Templates, and read the result's `warnings`.
 6. Ask your person who should be able to use it.
 
 ## A new template from scratch

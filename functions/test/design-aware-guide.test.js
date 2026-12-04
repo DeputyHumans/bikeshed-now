@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The design-aware guide agents are sent to names the vocabulary in full and only what every design defines (SPEC §25).
+// The design procedures agents are sent to: design-aware names the vocabulary in full and only what every design defines, and neither has an agent make a version only to look (SPEC §25).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -71,4 +71,15 @@ test("a design's brief sends a page that sets its own styles to the guide, at th
   const brief = designBrief({ origin: "https://example.test", id: "acme", title: "Acme", description: null });
   assert.ok(brief.includes(`an HTML page once it is design-aware, as https://example.test${DESIGN_AWARE_PATH} says`), "the brief links the guide");
   assert.match(brief, /a restyle waits until its threads are resolved and its suggestions decided/);
+});
+
+test("a procedure checks a page in another design without making a version: it never offers a restyle only to look", () => {
+  const PROCEDURES = [...GUIDE, "claude-plugin/skills/bs-design/references/templates.md", "app/public/skills/bs-design/references/templates.md"];
+  for (const rel of PROCEDURES) {
+    const text = read(rel);
+    assert.match(text, /without making a version|no version exists only to be looked at/, `${rel} does not say to check without making a version`);
+    assert.match(text, /stand-in `_design\/design\.css`/, `${rel} does not say how to check on your own`);
+    assert.match(text, /Never restyle (it again|a template) only to look/, `${rel} does not forbid a restyle only to look`);
+    assert.doesNotMatch(text, /Check it in two designs and in print: preview designs in the browser's Design…, or restyle it/, `${rel} offers a restyle as a way to look`);
+  }
 });
