@@ -41,11 +41,15 @@ function walk(rel) {
   return out;
 }
 
+/**
+ * Where each convention is stated in full. The agent guide is an index and the
+ * publishing skill a short one: each states the deck rule and the portable and
+ * placeholder rules in one sentence and gives the address of the full form
+ * (ADR 0056), which the tests below hold them to.
+ */
 const NOTES_IN = [
-  "docs/agents/agent-guide.md",
-  "app/public/llms.txt",
-  "claude-plugin/skills/bs-publish/SKILL.md",
-  "app/public/skills/bs-publish/SKILL.md",
+  "claude-plugin/skills/bs-publish/references/decks.md",
+  "app/public/skills/bs-publish/references/decks.md",
   "claude-plugin/skills/bs-design/references/templates.md",
   "app/public/skills/bs-design/references/templates.md",
   "claude-plugin/skills/bs-design/references/design-rules.md",
@@ -53,8 +57,6 @@ const NOTES_IN = [
   "docs/development/authoring-templates.md",
 ];
 const PORTABLE_IN = [
-  "docs/agents/agent-guide.md",
-  "app/public/llms.txt",
   "claude-plugin/skills/bs-design/SKILL.md",
   "app/public/skills/bs-design/SKILL.md",
   "claude-plugin/skills/bs-design/references/design-rules.md",
@@ -88,6 +90,9 @@ test("every template whose page carries speaker notes says how they are written 
 });
 
 const SLIDES_IN = [...NOTES_IN, "docs/development/authoring-bundles.md"];
+/** The texts that state a convention in one sentence and send an agent to its full form. */
+const INDEX = ["docs/agents/agent-guide.md", "app/public/llms.txt"];
+const PUBLISH_SKILL = ["claude-plugin/skills/bs-publish/SKILL.md", "app/public/skills/bs-publish/SKILL.md"];
 
 /** A template's page is a deck when an element in it carries the class token `slide`. */
 const isDeckPage = (html) => /\bclass="(?:[^"]*\s)?slide(?:\s[^"]*)?"/.test(html);
@@ -175,10 +180,19 @@ test("the tools that publish say the deck rule in one sentence", () => {
   assert.equal(TOOLS.find((t) => t.name === "list_documents").description.includes(SLIDES_CONVENTION_SHORT), false);
 });
 
+test("the guide and the publishing skill state the deck rule in one sentence and give the address of the rest", () => {
+  for (const rel of [...INDEX, ...PUBLISH_SKILL]) {
+    assert.ok(says(read(rel), SLIDES_CONVENTION_SHORT), `${rel} does not state the deck rule in one sentence`);
+    assert.match(read(rel), /\/skills\/bs-publish\/references\/decks\.md/, `${rel} does not give the address of the deck rule in full`);
+  }
+  // Negative control: a skill about comments says neither.
+  assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), SLIDES_CONVENTION_SHORT), false);
+});
+
 test("no text promises that artboards always page like slides", () => {
   // At their exact size they seldom fill the window, and the viewer pages only what does.
   const promises = [/Two or more page (?:in the viewer )?(?:like|as) slides/, /pages through two or more as slides/, /two or more pages through them like slides/, /so they page and show in the rail like slides/];
-  for (const rel of [...SLIDES_IN, "content/docs-developers/bundle/index.html", "content/docs/bundle/index.html", "docs/architecture/spec.md"]) {
+  for (const rel of [...SLIDES_IN, ...INDEX, ...PUBLISH_SKILL, "content/docs-developers/bundle/index.html", "content/docs/bundle/index.html", "docs/architecture/spec.md"]) {
     const text = rel.endsWith(".html") ? words(read(rel)) : plain(read(rel));
     for (const re of promises) assert.doesNotMatch(text, re, `${rel} still promises artboards page like slides`);
   }
@@ -217,8 +231,14 @@ test("every text an agent makes a design system or template by says it must be p
     assert.ok(TOOLS.find((t) => t.name === name).description.includes(PORTABLE_CONVENTION_SHORT), `${name}'s description`);
   }
   assert.ok(designBrief({ origin: "https://example.com", id: "acme", title: "Acme", description: null }).includes(PORTABLE_CONVENTION_SHORT), "a design's brief");
+  // The guide, an index, says it in one sentence, and the placeholder rule too.
+  for (const rel of INDEX) {
+    assert.ok(says(read(rel), PORTABLE_CONVENTION_SHORT), `${rel} does not say a design system or template is portable`);
+    assert.ok(says(read(rel), PLACEHOLDER_CONVENTION_SHORT), `${rel} does not say how a template writes its placeholders`);
+  }
   // Negative control: a skill about comments has no business saying it.
   assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), PORTABLE_CONVENTION), false);
+  assert.equal(says(read("claude-plugin/skills/bs-comment/SKILL.md"), PORTABLE_CONVENTION_SHORT), false);
 });
 
 test("no built-in design system or template tells an agent which tool to use, or names a path or address of the machine it was made on", () => {
@@ -273,7 +293,7 @@ test("no built-in's Markdown writes a placeholder in angle brackets", () => {
 });
 
 const UPDATE_IN = ["docs/agents/agent-guide.md", "app/public/llms.txt", "claude-plugin/skills/bs-publish/SKILL.md", "app/public/skills/bs-publish/SKILL.md"];
-const WATCH_IN = [...UPDATE_IN, "claude-plugin/skills/bs-comment/SKILL.md", "app/public/skills/bs-comment/SKILL.md"];
+const WATCH_IN = ["docs/agents/agent-guide.md", "app/public/llms.txt", "claude-plugin/skills/bs-comment/SKILL.md", "app/public/skills/bs-comment/SKILL.md"];
 
 test("every text an agent publishes by says what an update keeps, word for word, and update_document and a design's brief say it in one sentence", () => {
   assert.equal(UPDATE_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
@@ -293,6 +313,8 @@ test("every text an agent publishes or answers comments by says to watch what it
   for (const p of [WATCH_CONVENTION, WATCH_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
   assert.doesNotMatch(WATCH_CONVENTION, /an hour/, "watching stops when the person says so or the session ends, never on a timer");
   for (const rel of WATCH_IN) assert.ok(says(read(rel), WATCH_CONVENTION), `${rel} does not say to watch`);
+  // The publishing skill says it in one sentence and sends an agent to bs-comment, which has the loop.
+  for (const rel of PUBLISH_SKILL) assert.ok(says(read(rel), WATCH_CONVENTION_SHORT), `${rel} does not say to watch`);
   assert.ok(words(read("content/docs-developers/bundle/index.html")).includes(plain(WATCH_CONVENTION)), "the developer guide");
   assert.ok(INSTRUCTIONS.includes(WATCH_CONVENTION_SHORT), "the instructions a connection gives, which may be all an agent reads");
   for (const name of ["publish_document", "update_document"]) {

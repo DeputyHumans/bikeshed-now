@@ -177,13 +177,14 @@ test("a skill's references are served, stamped and packed beside its SKILL.md", 
     "bs-design/references/",
     "bs-design/references/design-aware.md",
     "bs-design/references/design-rules.md",
+    "bs-design/references/design-system.md",
     "bs-design/references/templates.md",
   ]);
   const { base, dist } = fakeDist();
   stampDist(dist, "https://h.example");
   const entries = readStoredZip(readFileSync(join(dist, archive.path)));
   assert.deepEqual(entries.map((e) => e.name), archive.entries);
-  for (const rel of ["design-aware.md", "design-rules.md", "templates.md"]) {
+  for (const rel of ["design-aware.md", "design-rules.md", "design-system.md", "templates.md"]) {
     const packed = entries.find((e) => e.name === `bs-design/references/${rel}`);
     assert.ok(packed.data.equals(readFileSync(join(dist, "skills", "bs-design", "references", rel))), `${rel} is packed as served`);
   }

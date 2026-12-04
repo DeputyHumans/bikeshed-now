@@ -1,6 +1,11 @@
 # Design rules
 
-Read this before you make, change or review a design system, and before you build a page that has no template and no design. Every rule exists to stop one way a design fails. Bikeshed's built-in designs and templates are held to every rule here, and their checks cite these ids.
+Every rule exists to stop one way a design fails. Bikeshed's built-in designs and templates are held to every rule here, and their checks cite these ids. Read what your job needs:
+
+- **Making a design system**: all of it, in order: §1 and §2 before you choose anything, §3 to §10 as you build, §11 for its Decisions, and §12 before you hand it over.
+- **Making or reviewing a template**: §4 to §10, for its type, layout, motion, pictures, sample words, pages, decks and artboards, and the hard limits; its colours and faces come from the design that dresses it. Then D-95's tells.
+- **Building a page with no template and no design**: §3 to §10.
+- **Reviewing a design system**: §12, scoring it as D-80 says and reading it for D-95's tells, and §10; cite each rule by its id, and name a choice its Decisions gives a reason for as a choice.
 
 **Portable, always.** A design system or template is applied on other hosts, by other agents, with tools you will never see, so it must work anywhere with nothing but its own files. Never make it depend on, or tell an agent to use, a particular tool, command, script, file path, plugin, connector, model or account, of the machine you make it on or of any other, and never assume whoever applies or uses it has the tools or access you had. Say what to do and what to check, not which tool does it, and ship everything it needs, its fonts, graphics and stylesheets included, as its own files.
 

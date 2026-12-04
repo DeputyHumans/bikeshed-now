@@ -1,9 +1,13 @@
 ---
 name: bs-folder
-description: Use when deciding where a new Bikeshed document goes, and when organising a workspace — listing the folder tree, creating folders, and filing documents into them. Read this before publishing into a folder or moving a document, because a folder decides who can read what is inside it.
+description: Use when deciding where a new Bikeshed document goes, and when organising a workspace — listing the folder tree, creating, renaming and moving folders, filing documents into them, and moving things to the Trash and back. Read it before filing or moving anything, because a folder decides who can read what is in it.
 ---
 
 # Folders on Bikeshed
+
+A folder is where a document lives **and** an access grant. Filing a document in a folder shares it with everyone that folder is shared with, and taking it out takes that access away. Both halves matter, and the second one is the one that surprises people.
+
+The commands here come from `npm i -g bikeshed-now`, and each names the tool that does the same job. Use whichever you have.
 
 ## AGENTS.md comes first
 
@@ -22,10 +26,6 @@ Documents, templates and design systems each live in their own space, with its o
 - At most two levels, plain nouns, a year only for a series (Documents ▸ Invoices ▸ 2026).
 - Never re-file existing items unless asked, and never file into a shared folder, or anyone else's, unasked: filing there shares it.
 - Never file into a Built in folder (`list_folders` marks one `builtIn: true`) unless your person, a superadmin, asked for that item to be built in: what is filed there reaches every account it opens to.
-
-A folder is where a document lives **and** an access grant. Both halves matter, and the second one is the one that surprises people.
-
-The commands here come from `npm i -g bikeshed-now`, and each names the tool that does the same job. Use whichever you have.
 
 ## Read the tree first
 
@@ -51,21 +51,17 @@ Over MCP: `list_folders`. Every row carries:
 | `readers` | how many people can read it, and so anything filed in it |
 | `shared` | whether anyone but you can |
 
-A `…` inside a path is a folder you cannot see. Access flows **downward**, so being given a folder gives you everything beneath it — but being given a child directly tells you nothing about its parent. The ellipsis is the honest answer: there is a level here, and it is not yours.
-
-`canWrite` is not the same as being able to see it. A folder shared with you to read is one you cannot file into, and the call will refuse.
+A `…` inside a path is a folder you cannot see: access flows **downward**, so a folder you were given brings everything beneath it, but a child given to you directly says nothing about its parent. A folder shared with you to read has no `canWrite`, and filing into it is refused. If a listing is `truncated`, there are more folders than one call returns: say so rather than treating it as the whole tree.
 
 ## Who can read a folder
 
-`get_folder` names them: everyone by email (the first 25, then a count), who can edit, and the teams it is shared with. A team you are not in shows as "a team you are not in", as it does in the app, and is never sized. When a link or a public level opens the folder further, `throughFolders` says which folder does it, and `alsoReadableBy` says to whom: anything filed there is readable by them too, without an account.
+`get_folder` (`bikeshed folder <id>`) names them: everyone by email (the first 25, then a count), who can edit, and the teams it is shared with. A team you are not in is never named or sized. When a link or a public level opens the folder further, `throughFolders` says which folder does it, and `alsoReadableBy` says to whom: anything filed there is readable by them too, without an account.
 
-Given a folder's link, `/folder/<id>?k=<key>`, pass `k` to `get_folder` to list what it holds, and pass the same `k` to `get_document` for each document. That is reading only: you cannot comment, suggest or edit through a folder's link.
+A folder's link, `https://<deployment>/folder/<id>?k=<key>`, opens what is beneath it to read and nothing else; https://<deployment>/skills/bs-share/SKILL.md says how to use it.
 
 ## Choosing a folder for a new document
 
-Nobody is emailed when a document lands in a folder, so the person hears who can now read it from you, or not at all. File a new document at the root, or in a folder only they can read, or in one they named for it; anywhere else, ask first, naming who will be able to read it. The `bs-publish` skill, "Where it is filed", has the whole rule.
-
-A folder does not need to be yours to fit, and being yours does not make it private: one you made inside a shared folder is shared too.
+Nobody is emailed when a document lands in a folder, so the person hears who can now read it from you, or not at all. File a new document at the root, in a folder only they can read, or in one they named for it; anywhere else, ask first, naming who will be able to read it. "Where it is filed" in https://<deployment>/skills/bs-publish/SKILL.md has the whole rule.
 
 ## Make a folder
 
@@ -74,9 +70,9 @@ bikeshed mkdir "Storage migration"
 bikeshed mkdir "Reviews" --parent aB3xK9…
 ```
 
-Over MCP: `create_folder`, with `parent` omitted for the workspace root.
+Over MCP: `create_folder`, omitting `parent` for the root.
 
-A new folder inherits its parent's members. Creating one inside a shared folder creates something the same people can read.
+A new folder inherits its parent's members. One you make inside a shared folder is shared with the same people, and being yours does not make it private.
 
 ## Move a document — read this part
 
@@ -85,15 +81,13 @@ bikeshed mv storage-migration aB3xK9…   # into a folder
 bikeshed mv storage-migration root      # back out to the workspace root
 ```
 
-Over MCP: `move_document`. Omit `folder` to move it to the root; the CLI makes you spell `root` instead, because a positional argument left off by accident should not quietly unfile something.
+Over MCP: `move_document`, omitting `folder` for the root; the CLI makes you spell `root`, so an argument left off by accident never unfiles anything.
 
-**Moving a document changes who can read it.** A document's readers are its own grants plus the folder's, so filing a document into a team's folder shares it with that team, and moving it out again takes that access away. This is not a filing decision with an access side effect — it *is* an access decision.
+A document's readers are its own grants plus its folder's:
 
-So:
-
-- Moving a document **into** a folder shares it with everyone that folder is shared with. If you are not certain that is wanted, ask first. The result's `access` says who can read it now; tell the person.
-- Moving a document **out** of a folder revokes the access it inherited. People who could read it yesterday may not be able to today.
-- Placing a document at publish time (`publish --folder`, or `publish_document` with a `folder`) has exactly the same effect, and is cheaper than moving it afterwards.
+- **Into** a folder: if you are not certain its people should read it, ask first. The result's `access` says who can read it now; tell the person.
+- **Out** of a folder: whoever read it through that folder yesterday may not today.
+- Placing a document at publish time (`publish --folder`, or `publish_document` with a `folder`) has the same effect in one call.
 
 Only its owner moves a document's home. **Anyone it is shared with can file it in a folder of their own** instead, one they can edit: `move_document` with that `folder`, or `bikeshed mv <id> <folder>`. It stays where its owner keeps it and is listed in both (`placed: true`). Each person has one filing per document: filing it again moves theirs, and `root` (omit `folder`) takes it out. `removeFrom` (`--from <folder>`) takes it out of a folder they can edit.
 
@@ -107,7 +101,7 @@ bikeshed move-folder folder-id parent-id
 bikeshed move-folder folder-id root
 ```
 
-Over MCP: `rename_folder` takes `id` and `name`; `move_folder` takes `id` and an optional `parent` (omit for root). Renaming requires edit rights. Moving a folder requires being its owner, because moving changes who can read everything in it, and edit rights on the destination. Cycles are refused. Moves recompute inherited access throughout the subtree and send no invitations.
+Over MCP: `rename_folder` takes `id` and `name`, and needs edit rights. `move_folder` takes `id` and an optional `parent` (omit it for the root). It is **owner-only**, because moving a folder shares everything in it with its new parent's people, link and public level, and it needs edit rights on the destination. Cycles are refused. A move recomputes inherited access beneath it and sends no invitations: the result's `access` says who can read it now, so tell the person.
 
 ## The Trash
 
@@ -119,14 +113,13 @@ bikeshed restore folder folder-id
 bikeshed trash
 ```
 
-Over MCP: `trash_document` takes `id`; `delete_folder` takes `id` and trashes the folder with everything in it; `restore_from_trash` takes `id` and `kind` (`document` or `folder`; a template or a design system is a `document` here); `list_trash` takes nothing, and gives each item the `space` it is in and whether it is `builtIn`, so say whether what you trashed or found was a document, a template or a design system, and whether it is built in. A superadmin's Trash lists every built-in in the Trash, whoever owns it, and they may restore any of them.
+Over MCP: `trash_document` (`id`); `delete_folder` (`id`), which takes everything beneath the folder, other people's documents included; `restore_from_trash` (`id`, and `kind`: `document` or `folder`); `list_trash`. Only the owner trashes or restores, or a superadmin for a built-in. Trash only what the person asked you to, without asking again once they have, and report what went: the counts a folder returns, whose documents were in it if you know, and that it is deleted forever in 30 days unless restored.
 
-Deleting moves to the owner's Trash, and only the owner can do it, or a superadmin for a built-in. A folder takes everything beneath it, other people's documents included. Nothing is deleted yet: in the Trash an item is its owner's alone and read-only, its links and grants stop working, and it cannot be shared, renamed or moved, nor can anything be filed into a trashed folder. Restore brings it back with every grant, into the folder it was in while that folder is still there, otherwise to the root; a folder brings back what went with it. Someone else's document that went with your folder is in their Trash, not yours: say so, and they can restore it. Whatever is not restored is deleted forever 30 days after it went; `list_trash` gives each item's `deletesAt`.
+- **Nothing is deleted yet.** In the Trash an item is its owner's alone and read-only; to anyone else its links, public page and grants answer as for an id that does not exist. Every write is refused, its owner's too, with `this document is in the Trash — restore it to edit it`: sharing, visibility, renaming and moving wait until it is restored, and nothing can be filed into a trashed folder.
+- **Restore brings it back with every grant**, into the folder it was in while that folder exists outside the Trash, otherwise to the root. A folder brings back what went with it.
+- **Someone else's document that went with your folder is in their Trash, not yours.** Tell the person; its owner can restore it.
+- **What is not restored is deleted forever 30 days after it went.** No tool deletes anything sooner. A person can, in the browser's Trash (Delete forever, or Empty trash), with a code emailed to them; where the deployment's email is off, nobody can. A fork whose original was deleted forever says so: `get_lineage` gives `moreWasDeleted`.
 
-Trash only what the person asked you to, and report what went: the counts a folder returns, whose documents were in it if you know, and that it is deleted forever in 30 days unless restored. Use these operations when authorized; do not ask again for authorization already given. No tool deletes anything forever: a person who wants something gone sooner does it in the browser's Trash, with a code emailed to them.
+`list_trash` lists your person's Trash in every space, newest first, each item with its `space` (restore a template or a design system with `kind: document`), `deletesAt` and `builtIn`. A superadmin may also trash a built-in, sees every built-in in the Trash whoever owns it, and may restore any. Say what each line is (a document, a template or a design system) and which are built in; a built-in someone else owns can be deleted forever only in the browser, one at a time.
 
-For sharing and role changes use `get_folder_access`, `set_folder_access`, `set_folder_visibility`, `get_document_access` and `set_document_access`, described in the `bs-share` skill.
-
-If a listing is `truncated`, the workspace has more folders than one call returns. Say so rather than treating what you got as the whole tree.
-
-Version history is document-wide for access and filing: current permissions and expiry govern every version. Older content and feedback are a read-only archive. For version discovery and guarded writes use `bs-publish` or `bs-comment`; changing access or moving a document does not make an older version editable.
+Sharing, roles, links and visibility are in https://<deployment>/skills/bs-share/SKILL.md.
