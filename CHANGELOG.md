@@ -72,6 +72,10 @@ A Markdown renderer bump is **not** breaking, but it is a migration: the rendere
 - **`saveDraft` now runs with 1 GiB of memory**, up from the 256 MiB default, so a Markdown save near a million characters can splice. It is not kept warm, so the memory is paid per request. After the deploy, check its log for memory-limit kills while someone edits a large Markdown document.
 - **The rules and indexes carry GitHub sync's groundwork.** The rules refuse every client `githubConnections` (with its mappings, items, blobs and hashes), `githubPaths`, `githubKicks` and `githubLinks`. The `firestore:indexes` step turns on TTL deletion on `expireAt` in `githubKicks`, `githubLinks`, `blobs` and `hashes`, keeps that field out of every index, and builds a `folders` index on `ancestors` and `sync.isRoot`. Nothing holds any of these yet, so nothing is deleted and the index builds empty.
 
+## 0.51.3 — 2026-12-04
+
+- **Updating a document to its design's latest version works when that version looks the same on it.** A design republished with only its own page or prose changed was offered to every document wearing it as an update, and pressing Update said "Nothing changed: it already wears that design." while the offer stayed, because a restyle that made no version never recorded the version it now wore. A restyle that makes no version now still records the design's latest version as worn, says "Up to date with <design>: its latest version looks the same here, so no new version was made.", and the viewer asks again what the document wears, so the offer goes without a reload. Over MCP and the CLI, `update_document` with `design` records it the same way.
+
 ## 0.51.2 — 2026-12-04
 
 ### Changed

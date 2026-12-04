@@ -11,10 +11,12 @@ import { currentSummary } from "../workspace/tree";
  * What a document wears and, for its owner, the template it was made from
  * (`POST /design` `op: "binding"`), which only its owner and editors are
  * told. Asked once per version, because a restyle is a new version, and kept
- * while the same one is on screen. Null until it answers, and when it cannot.
+ * while the same one is on screen; asked again at a new `revision`, after a
+ * restyle that made no version but moved what it wears to a design's latest.
+ * Null until it answers, and when it cannot.
  */
-export function useBinding(docId: string, enabled: boolean, version: string): Binding | null {
-  const key = `${docId}@${version}`;
+export function useBinding(docId: string, enabled: boolean, version: string, revision = 0): Binding | null {
+  const key = `${docId}@${version}#${revision}`;
   const [got, setGot] = useState<{ key: string; binding: Binding } | null>(null);
   const have = got?.key === key;
   useEffect(() => {

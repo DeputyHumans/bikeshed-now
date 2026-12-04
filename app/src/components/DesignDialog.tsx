@@ -232,7 +232,10 @@ export function DesignDialog({
             };
       toast.show(
         result.deduped
-          ? "Nothing changed: it already wears that design."
+          ? updating
+            ? // A design's new version that changes nothing it wears, often only the design's own page: now recorded as worn (§25).
+              `Up to date with ${result.design?.title ?? chosen!.title}: its latest version looks the same here, so no new version was made.`
+            : "Nothing changed: it already wears that design."
           : chosen
             ? `Now wearing ${result.design?.title ?? chosen.title}, as ${result.versionId}.`
             : `Published ${result.versionId} without a design.`,

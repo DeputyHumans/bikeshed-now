@@ -250,6 +250,27 @@ describe("Design…", () => {
     expect(restyles()[0]).toMatchObject({ design: "acme", baseVersion: "v4" });
   });
 
+  it("says an update that changes nothing it wears is up to date, and hands the result on so what it wears is asked again", async () => {
+    // A design republished with only its own page changed: no version is made, and the server records the latest as worn.
+    restyled = () => new Response(JSON.stringify({ docId: "q3", versionId: "v4", deduped: true, design: { id: "acme", version: "v5", title: "Acme", reason: "chosen" } }), { status: 200 });
+    const { onApplied } = mount({ binding: { ...ACME, current: "v5", outOfDate: true }, initial: { id: "acme", title: "Acme" } });
+    await settle();
+    await act(async () => fireEvent.click(primary()!));
+    expect(screen.getByText("Up to date with Acme: its latest version looks the same here, so no new version was made.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ deduped: true }));
+  });
+
+  it("says nothing changed when another design leaves the page as it was", async () => {
+    restyled = () => new Response(JSON.stringify({ docId: "q3", versionId: "v4", deduped: true, design: { id: "mine", version: "v2", title: "Mine", reason: "chosen" } }), { status: 200 });
+    mount();
+    await settle();
+    look("Everything");
+    fireEvent.click(option("Mine"));
+    await act(async () => fireEvent.click(primary()!));
+    expect(screen.getByText("Nothing changed: it already wears that design.")).toBeTruthy();
+  });
+
   it("waits for what it wears before it starts anywhere", async () => {
     const view = render(
       <ToastProvider>
