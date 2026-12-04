@@ -8,6 +8,12 @@ Notable changes, newest first. This project follows [semantic versioning](https:
 
 A Markdown renderer bump is **not** breaking, but it is a migration: the rendered bytes are part of the content hash, so every Markdown document's next save mints a new version. `docs/operations/overview.md` says how to plan one.
 
+## Unreleased
+
+### Changed
+
+- **Send to your agent calls the OpenAI choice ChatGPT.** It was listed as Codex, but its link opens the ChatGPT app, where Codex lives, so the menu, the button and the message on opening now name the app a person sees. Someone who had already chosen it keeps it.
+
 ## 0.51.1 — 2026-12-04
 
 ### Fixed

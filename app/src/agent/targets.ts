@@ -77,7 +77,8 @@ export const AGENT_APPS: readonly AgentApp[] = [
   // code.claude.com/docs/en/web-quickstart, "Pre-fill sessions".
   { id: "claude-code-web", label: "Claude Code on the web", name: "Claude Code", opens: "tab", build: (p) => `https://claude.ai/code?prompt=${p}`, maxLink: LINK_LIMIT },
   // learn.chatgpt.com/docs/reference/commands: "It doesn't send the prompt automatically."
-  { id: "codex", label: "Codex", name: "Codex", opens: "app", build: (p) => `codex://new?prompt=${p}`, maxLink: LINK_LIMIT },
+  // codex:// opens the ChatGPT app, where Codex lives, so it is named for the app a person sees open. The id stays, so a choice already saved keeps working.
+  { id: "codex", label: "ChatGPT", name: "ChatGPT", opens: "app", build: (p) => `codex://new?prompt=${p}`, maxLink: LINK_LIMIT },
   // docs.grok.com/build/agents-window/reference/deeplinks (was cursor.com/docs):
   // "Deeplinks never trigger automatic execution." The limit is the whole link;
   // it was 8,000 until 2026, and the lower one serves both.

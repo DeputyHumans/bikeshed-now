@@ -80,8 +80,8 @@ describe("how a link is opened", () => {
 
 describe("what the toast says", () => {
   it.each([
-    [{ kind: "opened", app: app("codex"), copied: true }, "Opening Codex. The prompt is on your clipboard too, if it doesn't open.", false],
-    [{ kind: "opened", app: app("codex"), copied: false }, "Opening Codex.", false],
+    [{ kind: "opened", app: app("codex"), copied: true }, "Opening ChatGPT. The prompt is on your clipboard too, if it doesn't open.", false],
+    [{ kind: "opened", app: app("codex"), copied: false }, "Opening ChatGPT.", false],
     [
       { kind: "opened", app: app("claude-code-cli"), copied: true },
       "Opening Claude Code. The prompt is on your clipboard too, if it doesn't open. If nothing opens, run claude in a terminal once: that lets links open it.",

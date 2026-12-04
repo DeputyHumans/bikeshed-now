@@ -18,7 +18,7 @@ Every "Send to your agent" button copied a prompt, or opened the share sheet on 
 | Claude Code in a terminal | `claude-cli://open?q=` | 5,000 | "The prompt is populated but not sent until you press Enter." "Maximum 5,000 characters." (code.claude.com/docs/en/deep-links) |
 | Claude Code in VS Code | `vscode://anthropic.claude-code/open?prompt=` | 5,000 | "The prompt is pre-filled but not submitted automatically." (code.claude.com/docs/en/vs-code) |
 | Claude Code on the web | `https://claude.ai/code?prompt=` | 8,000-character link | "Pre-fill sessions" (code.claude.com/docs/en/web-quickstart) |
-| Codex | `codex://new?prompt=` | 8,000-character link | "It doesn't send the prompt automatically." (learn.chatgpt.com/docs/reference/commands) |
+| Codex, listed as ChatGPT, the app its link opens | `codex://new?prompt=` | 8,000-character link | "It doesn't send the prompt automatically." (learn.chatgpt.com/docs/reference/commands) |
 | Cursor (Grok Build) | `cursor://anysphere.cursor-deeplink/prompt?text=` | 8,000-character link | "Deeplinks never trigger automatic execution." The limit was 8,000 until 2026 and is 10,000 now; the lower one serves both (docs.grok.com/build/agents-window/reference/deeplinks) |
 | VS Code Agents | `vscode://agents/new?prompt=` | 8,000-character link | "Opening the URL doesn't submit the prompt." (code.visualstudio.com/docs/configure/command-line, VS Code 1.140) |
 | GitHub Copilot app | `https://github.com/copilot/app/launch?open=` and the encoded `ghapp://session/new?prompt=` | 8,000-character link | "To prepare a prompt without selecting a repository, omit repo and supply prompt"; "Nothing is sent until you review and submit the prompt." (docs.github.com, "Using deep links to open the GitHub Copilot app") |
@@ -59,7 +59,7 @@ Grok Bot shows the robot: it has no mark on its maker's pages.
 
 ## Consequences
 
-- No browser says whether an app took a link. A person whose app is not installed sees "Opening Codex" and nothing else happen, then finds the prompt on their clipboard. Claude Code's terminal link also needs one interactive `claude` session first, and its toast says so.
+- No browser says whether an app took a link. A person whose app is not installed sees "Opening ChatGPT" and nothing else happen, then finds the prompt on their clipboard. Claude Code's terminal link also needs one interactive `claude` session first, and its toast says so.
 - A browser may ask the first time whether to open an app, as it does for any such link. Firefox may show an error page for a scheme no app has registered.
 - The catalogue is `app/src/agent/targets.ts`, defined once. An app that changes its link, or withdraws one, is a change there and here.
 - Grok Bot's agent is not told the AGENTS.md rule in its prompt. It learns it from `get_document`, as every agent does that reads a document.
