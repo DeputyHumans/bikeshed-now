@@ -1699,6 +1699,11 @@ test("management commands preserve sparse patches and map explicit folder destin
     [["access", "folder", "f", "--add", "a@example.com,team:design", "--role", "approver", "--remove", "old@example.com"], "set_folder_access", { id: "f", add: [{ principal: "a@example.com", role: "approver" }, { principal: "team:design", role: "approver" }], remove: ["old@example.com"] }],
     [["access", "folder", "f"], "get_folder_access", { id: "f" }],
     [["access", "document", "doc", "--remove", "a@example.com"], "set_document_access", { id: "doc", remove: ["a@example.com"] }],
+    // Its owner's switch, alone or with a grant, and a filing's three forms.
+    [["access", "document", "doc", "--reshare", "off"], "set_document_access", { id: "doc", reshare: false }],
+    [["access", "document", "doc", "--reshare", "on", "--add", "a@example.com", "--role", "editor"], "set_document_access", { id: "doc", add: [{ principal: "a@example.com", role: "editor" }], reshare: true }],
+    [["mv", "doc", "mine", "--role", "none", "--dry-run"], "move_document", { id: "doc", folder: "mine", role: "none", dryRun: true }],
+    [["mv", "doc", "--from", "theirs"], "move_document", { id: "doc", removeFrom: "theirs" }],
     [["visibility", "doc"], "get_document_access", { id: "doc" }],
     [["visibility", "doc", "unlisted"], "set_document_visibility", { id: "doc", visibility: "unlisted" }],
     [["visibility", "doc", "--expires", "none", "--public-edit", "false"], "set_document_visibility", { id: "doc", publicEdit: false, expiresAt: null }],
@@ -1784,6 +1789,36 @@ test("invalid management commands fail before reaching the server", async () => 
     }
     assert.deepEqual({ failed, seen }, { failed: cases.map(() => true), seen: [] });
   });
+});
+
+test("access says what you may change and where other people filed it", async () => {
+  const result = { id: "d", kind: "document", owner: "owner@example.com", direct: { viewers: [] }, inherited: [], effective: { members: ["owner@example.com"] }, visibility: "private", publicEdit: false, expiresAt: null, url: "https://example.test/d/d",
+    reshare: true, may: { role: "editor", share: true, upTo: "editor", general: false },
+    placements: [{ folderId: "f1", path: "Design", by: "bob@example.com", role: "viewer", people: ["a@example.com", "b@example.com"] }, { folderId: "f2", path: "…", by: null, role: null, people: [] }] };
+  await withServer(rpcOk(result), async origin => {
+    const { stdout } = await runAsync(["access", "document", "d", "--origin", origin, "--token", "test"]);
+    assert.match(stdout, /^document d — owner: owner@example\.com\nyou can edit; you may share it, up to can edit\neditors and approvers can share it: yes\n/);
+    assert.match(stdout, /\nfiled in Design \(folder:f1\) by bob@example\.com: its people can read \(2\)\n/);
+    assert.match(stdout, /\nfiled in a folder you cannot open \(folder:f2\) by someone: listed only\n/);
+  });
+});
+
+test("mv says a filing is not a move, and what a dry run would give", async () => {
+  const outcome = { id: "d", kind: "placed", folder: "mine", role: "viewer", dryRun: true, placed: true, gains: [{ email: "pal@example.com", to: "viewer" }], loses: [] };
+  await withServer(rpcOk(outcome), async origin => {
+    const { stdout } = await runAsync(["mv", "d", "mine", "--dry-run", "--origin", origin, "--token", "test"]);
+    assert.equal(stdout, "would file d in mine; it stays where its owner keeps it\nthat folder's people can read, each no more than they can there\n  + pal@example.com can read\n");
+  });
+});
+
+test("mv refuses a filing it cannot send", async () => {
+  for (const args of [["mv", "d", "mine", "--role", "owner"], ["mv", "d", "mine", "--from", "theirs"], ["mv", "d", "--from", "theirs", "--role", "viewer"], ["access", "folder", "f", "--reshare", "off"], ["access", "document", "d", "--reshare", "maybe"], ["get", "d", "--dry-run"]]) {
+    await assert.rejects(runAsync(args, { BIKESHED_TOKEN: "bsk_a.b", BIKESHED_ORIGIN: "http://127.0.0.1:9" }), (err) => {
+      assert.notEqual(err.code, 0, args.join(" "));
+      assert.match(err.stderr, /usage: bikeshed mv|--role must be|--reshare is a document's setting|--reshare must be on or off|--dry-run is not supported by get/, args.join(" "));
+      return true;
+    });
+  }
 });
 
 test("management human output explains inherited grants and returns the actual sharing URL", async () => {

@@ -95,7 +95,9 @@ So:
 - Moving a document **out** of a folder revokes the access it inherited. People who could read it yesterday may not be able to today.
 - Placing a document at publish time (`publish --folder`, or `publish_document` with a `folder`) has exactly the same effect, and is cheaper than moving it afterwards.
 
-You need edit rights on the document, not merely the ability to read it.
+Only its owner moves a document's home. **Anyone it is shared with can file it in a folder of their own** instead, one they can edit: `move_document` with that `folder`, or `bikeshed mv <id> <folder>`. It stays where its owner keeps it and is listed in both (`placed: true`). Each person has one filing per document: filing it again moves theirs, and `root` (omit `folder`) takes it out. `removeFrom` (`--from <folder>`) takes it out of a folder they can edit.
+
+A filing gives that folder's people access only when your person is its editor or approver and its owner allows re-sharing. `role` sets it: by default their own role, `none` to list it only, and each person never more than their role in that folder. The folder's link and public level never reach it, and nobody is emailed. So **run it with `dryRun` first**, tell the person who would gain access (`gains`), and ask before anyone does, unless they already named who should.
 
 ## Rename or move a folder
 
@@ -105,7 +107,7 @@ bikeshed move-folder folder-id parent-id
 bikeshed move-folder folder-id root
 ```
 
-Over MCP: `rename_folder` takes `id` and `name`; `move_folder` takes `id` and an optional `parent` (omit for root). Renaming requires edit rights. Moving a folder, or a document, requires being its owner, because moving changes who can read it, and edit rights on the destination. Cycles are refused. Moves recompute inherited access throughout the subtree and send no invitations.
+Over MCP: `rename_folder` takes `id` and `name`; `move_folder` takes `id` and an optional `parent` (omit for root). Renaming requires edit rights. Moving a folder requires being its owner, because moving changes who can read everything in it, and edit rights on the destination. Cycles are refused. Moves recompute inherited access throughout the subtree and send no invitations.
 
 ## The Trash
 

@@ -5,16 +5,16 @@ import { AGENTS_RULE } from "../../lib/agentsRule";
 import {
   canEdit,
   canEditFolder,
-  canManageSharing,
   canReadFolder,
   isTrashed,
   type FolderAclData,
 } from "../../lib/acl";
 import { listReach } from "../../lib/reach";
-import { isPlatformRoot, maintainsPlatform } from "../../lib/platform";
+import { isPlatformRoot } from "../../lib/platform";
 import { filedIn, firstPeople, folderAudience } from "../../lib/audience";
-import { eventActor } from "../../lib/events";
-import { createFolderRecord, kindOf, kindOfSpace, persistDocMembership, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
+import { createFolderRecord, kindOf, kindOfSpace, resolveFolderTarget, SPACE_NAME } from "../../lib/folders";
+import { fileDocument } from "../../lib/placements";
+import { ROLES } from "../../lib/access";
 import { renameDocument, TITLE_LIMIT } from "../../lib/rename";
 import * as admin from "firebase-admin";
 import { bucketName } from "../../config";
@@ -204,8 +204,10 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
   {
     name: "move_document",
     description:
-      "Move a document you own into a folder. OMIT `folder` to move it out to the workspace root. " +
-      "Moving it changes who can read it, so only its owner may, and the result says who can now (`access`).",
+      "File a document in a folder. Its owner moves it there (OMIT `folder` for the root), which changes who can read it: that folder's people, link and public level. " +
+      "Anyone else it is shared with files it in a folder of their own that they can edit: it stays where its owner keeps it and is listed there too (`placed: true`); OMIT `folder` to take your listing out. " +
+      "`role` is what that folder's people get, up to your own and only as an editor or approver; it defaults to your role, and \"none\" lists it only. Its link and public level never reach it, and nobody is emailed. " +
+      "`removeFrom` takes it out of a folder you can edit. `dryRun` says who would gain and lose access (`gains`, `loses`) and changes nothing: tell the person before anyone gains access. The result says where it is and who can read it (`access`).",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -214,45 +216,26 @@ export const FOLDER_TOOLS: ToolDefinition[] = [
         folder: {
           type: "string",
           description:
-            "Destination folder id, from list_folders. OMIT this argument to move the document to the workspace root.",
+            "Destination folder id, from list_folders. OMIT to move it to the workspace root, or, for a document you do not own, to take your listing out.",
         },
+        role: { type: "string", enum: [...ROLES, "none"], description: "For a document you do not own: what that folder's people get. Default: your own role if you may share it, otherwise none." },
+        removeFrom: { type: "string", description: "Take its listing out of this folder instead: yours, or one in a folder you can edit." },
+        dryRun: { type: "boolean", description: "Say who would gain and lose access, and change nothing." },
       },
     },
     async run(ctx, args) {
       const { id, ref, data } = await loadDoc(ctx, str(args, "id"));
-      // Moving a document changes who can read it: the destination folder's
-      // members become its members, and its link and public level reach it.
-      // So it is the owner's, as sharing is: an editor who could file the
-      // owner's document into their own folder could then share or publish
-      // that folder (SPEC §13, §19).
-      if (!canManageSharing(data, ctx.caller.emailLower) && !(await maintainsPlatform(ctx.db, ctx.caller.emailLower, data.folderId))) {
-        throw new Error("only its owner can move that document: moving it changes who can read it");
-      }
-      refuseIfFrozen(data);
-
-      const target = await resolveFolderTarget(ctx.db, args.folder, ctx.caller, kindOf(data));
-      if (!target.ok) throw new Error(target.error);
-
-      // persistDocMembership, not a bare field write: a document's effective
-      // membership is its own grants unioned with its folder's, so moving it
-      // between folders changes who can read it. The presence mirror and the
-      // public projection are recomputed in the same call, which is the whole
-      // reason that helper exists.
-      const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
-      await persistDocMembership(
-        ctx.db,
-        ref,
-        () => ({ folderId: target.id }),
-        () =>
-          fromFolder === target.id
-            ? []
-            : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }],
-      );
-      // `folder` stays the id, as before: an installed CLI prints it.
-      return withReaderAddress(
-        { id, folder: target.id, ...(await whereAndWho(ctx, id)) },
-        { id, data },
-      );
+      const outcome = await fileDocument(ctx, { id, ref, data }, {
+        folder: args.folder,
+        role: args.role,
+        removeFrom: args.removeFrom,
+        dryRun: args.dryRun === true,
+      });
+      // `folder` stays as it was for an owner's move, the home: an installed
+      // CLI prints it. For a listing it is the folder it is listed in now.
+      const answer = { id, ...outcome, placed: outcome.kind !== "home" };
+      if (outcome.dryRun) return answer;
+      return withReaderAddress({ ...answer, ...(await whereAndWho(ctx, id)) }, { id, data });
     },
   },
 

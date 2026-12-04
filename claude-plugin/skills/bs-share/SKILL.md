@@ -22,7 +22,7 @@ bikeshed access document proposal
 bikeshed access folder folder-id
 ```
 
-Over MCP: `get_document_access` and `get_folder_access`, with `id`. These are owner-only and return complete `direct` grants, `inherited` grants with their source folders, and `effective` membership by role. The owner is permanent. Document results include `visibility`, `publicEdit`, `expiresAt` and the usable `url`, with the key for an unlisted document. No document source is fetched.
+Over MCP: `get_document_access` and `get_folder_access`, with `id`. A document's is open to anyone it is shared with by name, team or folder, a folder's to its owner. They return complete `direct` grants, `inherited` grants with their source folders, and `effective` membership by role. The owner is permanent. Document results include `visibility`, `publicEdit`, `expiresAt`, the usable `url` (with the key for an unlisted document), `placements` (folders other people filed it in, by whom, and what that folder's people get), `reshare`, and `may`: what your person may change. No document source is fetched.
 
 ## Grant, revoke, or change a role
 
@@ -33,6 +33,8 @@ bikeshed access document proposal --remove reader@example.com
 ```
 
 Over MCP: `set_document_access` or `set_folder_access`, with `id` and `add: [{principal, role}]` and/or `remove: [principal]`. CLI lists are comma separated; additions require `--role`. Roles are `viewer`, `suggester`, `editor` and `approver`. Adding an existing principal replaces its direct role. Removing a direct grant does not remove access inherited from a folder or team; change that source when authorized. Team references use existing team ids; team administration is not available through these tools.
+
+Its owner changes any grant. Its editors and approvers may too while its owner lets them (`reshare`): any grant but the owner's, at or below their own role, and never its visibility, link, expiry or open editing. Read `may.share` and `may.upTo` before you offer. A `folder:<id>` grant comes from someone filing the document in their folder (`bs-folder`): change or remove it like any grant, never add one. Its owner turns re-sharing off with `reshare: false` (`bikeshed access document <id> --reshare off`).
 
 Newly effective readers receive the same invitation as a grant in the web app, when email is enabled. Repeating a grant or changing a role sends no additional invitation. Read the result back and report the actual resulting access, including any inheritance that still permits a removed principal to read.
 

@@ -25,7 +25,7 @@ import {
   type DocAclData,
 } from "../../lib/acl";
 import { readBinding } from "../../lib/design/apply";
-import { filedIn } from "../../lib/audience";
+import { filedIn, listedIn } from "../../lib/audience";
 import { extractBundle, type BundleEntry, type ExtractedBundle } from "../../lib/bundle";
 import { decodeAgentFiles, TEXT_EXTENSIONS, type PageSlots } from "../../lib/files";
 import { BAD_DOC_ID, isValidDocId, kindOf, resolveFolderTarget, slugify, SPACE_NAME } from "../../lib/folders";
@@ -145,8 +145,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         versions.map((v) => [v.ref.parent.parent!.id, v.data()?.format === "markdown" ? "markdown" : "html"]),
       );
       const paths = await filedIn(ctx.db, ctx.caller, page.map((d) => d.data().folderId));
+      // Where other people filed it, among folders the caller can open (SPEC §13).
+      const listings = await Promise.all(page.map((d) => listedIn(ctx.db, ctx.caller, Array.isArray(d.data().placedIn) ? d.data().placedIn : [])));
 
-      const rows = page.map((d) => {
+      const rows = page.map((d, i) => {
         const v = d.data();
         return {
           id: d.id,
@@ -169,6 +171,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
           forks: typeof v.stats?.forks === "number" ? v.stats.forks : 0,
           // Where it lives, which is also who else can read it; null at the root.
           filedIn: (typeof v.folderId === "string" && paths.get(v.folderId)) || null,
+          ...(listings[i].length > 0 ? { alsoIn: listings[i] } : {}),
           updatedAt: (v.updatedAt as admin.firestore.Timestamp)?.toDate?.().toISOString(),
         };
       });
@@ -457,6 +460,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       if (offset === 0) await recordApiRead(ctx, ref, versionId);
       const folderId = typeof data.folderId === "string" ? data.folderId : null;
       const paths = await filedIn(ctx.db, ctx.caller, [folderId]);
+      const alsoIn = await listedIn(ctx.db, ctx.caller, Array.isArray(data.placedIn) ? data.placedIn : []);
 
       return {
         id: id,
@@ -479,6 +483,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         ...(viaFolder ? { viaFolder: true } : {}),
         forked: data.forked === true,
         filedIn: (folderId && paths.get(folderId)) || null,
+        ...(alsoIn.length > 0 ? { alsoIn } : {}),
         // Where get_changes starts, for watching a document you did not
         // publish. Saved as "last" only if this credential has none for it.
         // Not for a folder's reader: get_changes reads threads, which are not theirs.

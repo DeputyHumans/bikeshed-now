@@ -137,6 +137,25 @@ export async function filedIn(
   return out;
 }
 
+/**
+ * The folders among these that the caller can open, with their paths: where a
+ * document is listed by people other than its owner, said only where the
+ * caller could find it (`alsoIn`, SPEC §13, §19). A folder they cannot open
+ * is left out, not masked: nothing there is theirs to go to.
+ */
+export async function listedIn(
+  db: Db,
+  caller: Principal,
+  folderIds: ReadonlyArray<unknown>,
+): Promise<FiledIn[]> {
+  const ids = [...new Set(folderIds.filter((id): id is string => typeof id === "string" && id !== ""))];
+  if (ids.length === 0) return [];
+  const snaps = await db.getAll(...ids.map((id) => db.collection("folders").doc(id)));
+  const open = snaps.filter((s) => s.exists && !isTrashed(s.data()) && canReadFolder(s.data() as FolderAclData, caller.uid, caller.emailLower)).map((s) => s.id);
+  const paths = await filedIn(db, caller, open);
+  return open.map((id) => paths.get(id)).filter((f): f is FiledIn => Boolean(f));
+}
+
 /** The teams these grant lists name, as the caller may see them. */
 async function teamsNamed(db: Db, caller: Principal, lists: string[][]): Promise<string[]> {
   const ids = referencedTeamIds(...lists);

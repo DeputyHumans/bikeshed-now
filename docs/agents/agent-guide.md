@@ -172,7 +172,7 @@ If your harness does register servers from a config file, most expand `${VAR}` i
 | `get_folder` | Who can read one folder, by email, the teams it is shared with, and any link or public level that opens it further (`throughFolders`). With `k`, a folder shared with you by link lists what it holds |
 | `create_folder` | Create one, optionally inside another; `space` puts one at the root of Templates or Design systems |
 | `set_folder_design` | The design system a folder of documents dresses new documents in, inherited by its subfolders, or none |
-| `move_document` | File a document you own into a folder, or back out to the root; says who can read it now |
+| `move_document` | Move a document you own into a folder or back to the root, or file one shared with you in a folder of yours; `dryRun` says who would gain access |
 | `rename_document` | Change a document's title; its address stays |
 | `get_comments` | Unresolved feedback, oldest first, each with its anchored quote and whether a person awaits a reply; `version` reads an earlier version's |
 | `get_changes` | What happened since a cursor: comments, threads, suggestions, versions, and changes to the document itself. `since` is required |
@@ -222,7 +222,8 @@ bikeshed open <id>
 bikeshed folders
 bikeshed folder <id|link>
 bikeshed mkdir <name> [--parent <id>] [--space templates|designs]
-bikeshed mv <id> <folder|root>
+bikeshed mv <id> <folder|root> [--role viewer|suggester|editor|approver|none] [--dry-run]
+bikeshed mv <id> --from <folder>
 bikeshed rename <id> <title>
 
 bikeshed templates [query] [--space templates|designs] [--facets ground:dark,hue:blue] [--in recent|team|yours|builtin|builtin:<folder>|all [--cursor …]]
@@ -422,6 +423,10 @@ bikeshed mv storage-migration root            # back out to the workspace root
 
 Moving a document **into** a folder shares it with everyone that folder is shared with; moving it **out** takes that access away. So if you are not certain the sharing is wanted, ask before you move it. Placing a document when you publish it (`--folder`, or `publish_document`'s `folder`) has the same effect and costs one call instead of two.
 
+Only its owner moves a document's home. **Anyone it is shared with can file it in a folder of their own** instead, one they can edit: `move_document` with that `folder`, or `bikeshed mv <id> <folder>`. It stays where its owner keeps it and is listed in both (`placed: true`). Each person has one filing per document: filing it again moves theirs, and `root` (omit `folder`) takes it out. `removeFrom` (`--from <folder>`) takes it out of a folder they can edit.
+
+A filing gives that folder's people access only when your person is its editor or approver and its owner allows re-sharing. `role` sets it: by default their own role, `none` to list it only, and each person never more than their role in that folder. The folder's link and public level never reach it, and nobody is emailed. So **run it with `dryRun` first**, tell the person who would gain access (`gains`), and ask before anyone does, unless they already named who should.
+
 Nobody is emailed when a document lands in a folder: the person hears who can now read it from you or not at all. `list_folders` counts each folder's readers and `get_folder` names them. So file a new document at the root, or in a folder only the person can read, or in one they named for it; anywhere else, ask first, naming who will be able to read it. Then say where it went, from the result's `access`. A folder you made inside a shared folder is shared too. And do not tidy: moving a document somebody else filed changes who can read it.
 
 A `…` in a path is a folder you cannot see: access flows downward, so a grant on a child says nothing about its parent. A folder listed without `canWrite` is one you may read and may not file into.
@@ -592,7 +597,7 @@ bikeshed access document proposal
 bikeshed access folder folder-id
 ```
 
-Over MCP: `get_document_access` and `get_folder_access`, with `id`. These are owner-only and return complete `direct` grants, `inherited` grants with their source folders, and `effective` membership by role. The owner is permanent. Document results include `visibility`, `publicEdit`, `expiresAt` and the usable `url`, with the key for an unlisted document. No document source is fetched.
+Over MCP: `get_document_access` and `get_folder_access`, with `id`. A document's is open to anyone it is shared with by name, team or folder, a folder's to its owner. They return complete `direct` grants, `inherited` grants with their source folders, and `effective` membership by role. The owner is permanent. Document results include `visibility`, `publicEdit`, `expiresAt`, the usable `url` (with the key for an unlisted document), `placements` (folders other people filed it in, by whom, and what that folder's people get), `reshare`, and `may`: what your person may change. No document source is fetched.
 
 ## Grant, revoke, or change a role
 
@@ -603,6 +608,8 @@ bikeshed access document proposal --remove reader@example.com
 ```
 
 Over MCP: `set_document_access` or `set_folder_access`, with `id` and `add: [{principal, role}]` and/or `remove: [principal]`. CLI lists are comma separated; additions require `--role`. Roles are `viewer`, `suggester`, `editor` and `approver`. Adding an existing principal replaces its direct role. Removing a direct grant does not remove access inherited from a folder or team; change that source when authorized. Team references use existing team ids; team administration is not available through these tools.
+
+Its owner changes any grant. Its editors and approvers may too while its owner lets them (`reshare`): any grant but the owner's, at or below their own role, and never its visibility, link, expiry or open editing. Read `may.share` and `may.upTo` before you offer. A `folder:<id>` grant comes from someone filing the document in their folder (`bs-folder`): change or remove it like any grant, never add one. Its owner turns re-sharing off with `reshare: false` (`bikeshed access document <id> --reshare off`).
 
 Newly effective readers receive the same invitation as a grant in the web app, when email is enabled. Repeating a grant or changing a role sends no additional invitation. Read the result back and report the actual resulting access, including any inheritance that still permits a removed principal to read.
 
@@ -628,7 +635,7 @@ Folder rename, move and the Trash are covered by `bs-folder`.
 
 ### Manage folders
 
-`rename_folder` and `bikeshed rename-folder <id> <name>` rename a folder. `move_folder` and `bikeshed move-folder <id> <folder|root>` move one (MCP omits `parent` for root). Both require edit rights; moving also requires edit rights on the destination.
+`rename_folder` and `bikeshed rename-folder <id> <name>` rename a folder. `move_folder` and `bikeshed move-folder <id> <folder|root>` move one (MCP omits `parent` for root). Renaming requires edit rights; moving requires being its owner and edit rights on the destination.
 
 ### The Trash
 
