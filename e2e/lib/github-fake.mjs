@@ -165,8 +165,10 @@ const byPath = (x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0);
 /**
  * A tree's listing as GitHub gives one: every entry it holds, and a
  * directory entry (mode 040000) for each directory above a file that has
- * none, its sha standing for what is under it. So a directory goes with its
- * last file.
+ * none, its sha standing for what is under it, by paths from it, as git
+ * names a tree by what it holds: a folder and its only folder never share
+ * one, and two folders holding the same files do. So a directory goes with
+ * its last file.
  */
 export function withDirs(entries) {
   const have = new Set(entries.map((e) => e.path));
@@ -176,7 +178,7 @@ export function withDirs(entries) {
     const parts = e.path.split("/");
     for (let i = 1; i < parts.length; i++) {
       const d = parts.slice(0, i).join("/");
-      if (!have.has(d)) dirs.set(d, [...(dirs.get(d) ?? []), `${e.path} ${e.sha}`]);
+      if (!have.has(d)) dirs.set(d, [...(dirs.get(d) ?? []), `${parts.slice(i).join("/")} ${e.sha}`]);
     }
   }
   const made = [...dirs].map(([path, under]) => ({ path, mode: "040000", type: "tree", sha: createHash("sha1").update(`dir\n${under.join("\n")}`).digest("hex") }));

@@ -63,6 +63,16 @@ test("each mapping reads only beneath its path: one segment at a time, then its 
   for (const outside of ["README.md", "docs/c.md", "vendor/pkg-00000/index.js"]) assert.ok(!seen.includes(outside), `${outside} is outside every mapping`);
 });
 
+test("a mapping whose parent holds nothing but it reads its own files at their own paths, each directory by its own listing", async () => {
+  const r = repo([blob("README.md"), blob("docs/handbook/logo.png"), blob("docs/handbook/welcome.html")]);
+  assert.notEqual(await r.dirSha("docs"), await r.dirSha("docs/handbook"), "a tree is named by what it holds, so a folder and its only folder differ, as in git");
+  const views = await branch().readMappingTrees(r.api, 101, ROOT, ["docs/handbook"]);
+  assert.deepEqual(viewOf(views.get("docs/handbook")), {
+    folder: true,
+    entries: { "docs/handbook/logo.png": at("docs/handbook/logo.png"), "docs/handbook/welcome.html": at("docs/handbook/welcome.html") },
+  });
+});
+
 test("a mapping at the root reads the root tree whole, and keeps a link and a submodule at their paths with their modes", async () => {
   const r = repo([blob("README.md"), blob("docs/a.md"), blob("link", { mode: "120000" }), { path: "vendor/lib", mode: "160000", type: "commit", sha: "d".repeat(40) }]);
   const views = await branch().readMappingTrees(r.api, 101, ROOT, [""]);

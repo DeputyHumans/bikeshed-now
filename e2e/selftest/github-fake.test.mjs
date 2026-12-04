@@ -330,6 +330,10 @@ test("the Git Data API as the unit fake serves it: blobs by git's name, a tree o
   assert.deepEqual((await call("GET", `${byId}/git/trees/${made.json.sha}`)).json.tree.map((e) => e.path), ["README.md", "docs", "img"], "without recursive=1, the top level only");
   const docsDir = listed.tree.find((e) => e.path === "docs").sha;
   assert.deepEqual((await call("GET", `${byId}/git/trees/${docsDir}?recursive=1`)).json.tree.map((e) => [e.path, e.sha]), [["new.md", HELLO.sha]], "a directory by the sha its entry names, from that directory down, as GitHub serves every tree it names");
+  const nested = (await call("POST", `${byId}/git/trees`, { tree: [{ path: "deep/one/x.md", mode: "100644", type: "blob", sha: HELLO.sha }] })).json;
+  const [deep, one] = ["deep", "deep/one"].map((p) => nested.tree.find((e) => e.path === p).sha);
+  assert.notEqual(deep, one, "a folder and its only folder differ, as git names a tree by what it holds");
+  assert.deepEqual((await call("GET", `${byId}/git/trees/${one}?recursive=1`)).json.tree.map((e) => e.path), ["x.md"], "and the inner one lists its own files");
 
   assert.equal((await call("POST", `${byId}/git/commits`, { message: "x", tree: made.json.sha, parents: ["9".repeat(40)] })).status, 422, "a parent that isn't there");
   const c1 = await call("POST", `${byId}/git/commits`, { message: "Update docs", tree: made.json.sha, parents: [head.sha] });

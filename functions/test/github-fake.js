@@ -47,7 +47,9 @@ const crypto = require("node:crypto");
 // Git's name for a blob, written out here and not imported, so the fake and the code under test cannot be wrong together.
 const blobSha = (bytes) => crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
-// A listing's entries with a directory entry for every ancestor of a path that has none, as GitHub's has. A directory's sha stands for what is under it.
+// A listing's entries with a directory entry for every ancestor of a path that has none, as GitHub's has. A directory's sha stands for
+// what is under it, by paths from it, as git names a tree by what it holds: a folder and its only folder never share one, and two
+// folders holding the same files do.
 function withDirs(entries) {
   const have = new Set(entries.map((e) => e.path));
   const dirs = new Map();
@@ -56,7 +58,7 @@ function withDirs(entries) {
     const parts = e.path.split("/");
     for (let i = 1; i < parts.length; i++) {
       const d = parts.slice(0, i).join("/");
-      if (!have.has(d)) dirs.set(d, [...(dirs.get(d) || []), `${e.path} ${e.sha}`]);
+      if (!have.has(d)) dirs.set(d, [...(dirs.get(d) || []), `${parts.slice(i).join("/")} ${e.sha}`]);
     }
   }
   const made = [...dirs.entries()].map(([path, under]) => ({ path, mode: "040000", type: "tree", sha: crypto.createHash("sha1").update(`dir\n${under.join("\n")}`).digest("hex") }));
