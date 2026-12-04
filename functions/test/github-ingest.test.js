@@ -692,6 +692,47 @@ test("Put them in the Trash takes no more than the count it was given, even at t
   assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.head], ["paused", "deletes", 7, head]);
 });
 
+test("Put them back on GitHub never reverts what a later push removed, even when the count still fits", async () => {
+  const w = await sixRemoved();
+  assert.deepEqual(answer(await w.op({ op: "putBack", folderId: "hb" })), { status: 200, body: { state: "connected" } });
+  // Before the pass: a push restores two of the six and removes two others, so as many are gone as were put back.
+  w.push({ "docs/d00.md": "# d00\n", "docs/d01.md": "# d01\n", "docs/d06.md": null, "docs/d07.md": null });
+  const head = w.head().sha;
+  await w.drain();
+  const files = w.files();
+  assert.deepEqual([files["docs/d06.md"], files["docs/d07.md"]], [undefined, undefined], "the later push's removals stand on GitHub");
+  for (const d of ["d06", "d07"]) assert.deepEqual(Object.keys(w.item(d).paths), [`docs/${d}.md`], `${d} keeps its record`);
+  for (const d of ids(8)) assert.equal(w.doc(d).trashed, undefined, d);
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.head, m.putBack], ["paused", "deletes", 6, head, undefined], "and the question is asked again, of this commit");
+});
+
+test("Put them back on GitHub about another commit is spent, and a deletion under the breaker then goes ahead", async () => {
+  const w = await sixRemoved();
+  await w.op({ op: "putBack", folderId: "hb" });
+  // Before the pass, GitHub restores five of the six itself: one removal is left, at a commit nobody answered.
+  w.push({ "docs/d00.md": "# d00\n", "docs/d01.md": "# d01\n", "docs/d02.md": "# d02\n", "docs/d03.md": "# d03\n", "docs/d04.md": "# d04\n" });
+  await w.drain();
+  assert.equal(w.doc("d05").trashed?.by, "u-ana", "a single deletion goes through, as any would");
+  assert.equal(w.files()["docs/d05.md"], undefined, "and isn't sent back");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").putBack], ["connected", undefined, undefined], "the answer is spent");
+});
+
+test("Put them back on GitHub puts back no more than the count it was given, even at the commit it named", async () => {
+  const w = await sentMany(8);
+  w.store.get("docs/d06").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/d06/drafts/one" };
+  w.push(removing(ids(7)));
+  const head = w.head().sha;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").deletes?.count], ["deletes", 6]);
+  await w.op({ op: "putBack", folderId: "hb" });
+  delete w.store.get("docs/d06").draft;
+  await w.drain();
+  for (const d of ids(7)) assert.deepEqual(Object.keys(w.item(d).paths), [`docs/${d}.md`], `${d} keeps its record`);
+  const m = w.mapping("hb");
+  assert.deepEqual([m.state, m.reason, m.deletes?.count, m.deletes?.head], ["paused", "deletes", 7, head]);
+});
+
 test("an obstacle while paused deletes leaves the question as it is, and the pass after the answer pauses for the obstacle", async () => {
   const w = await sixRemoved();
   const asked = JSON.stringify(w.mapping("hb").deletes);

@@ -10,12 +10,13 @@
  * the Trash leaves `allowDeletes`, naming the head it answered, and a pass
  * that reads that head trashes the deletions it plans while they are no more
  * than its count, then clears it once none of them waits for a later loop.
- * At any other head a push landed since, which may have removed others, so
- * the answer is spent and the breaker weighs every deletion afresh.
- * Put them back on GitHub leaves `putBack`, and the next pass, while they are
- * no more than its count, lets each record of them go of its files, so the
- * send adds them again, and clears it. More than either count asks again: the
- * mapping trips once more.
+ * Put them back on GitHub leaves `putBack`, naming the head too, and a pass
+ * that reads it, while the deletions are no more than its count, lets each
+ * record of them go of its files, so the send adds them again, and clears
+ * it. At any other head a push landed since, which may have removed others,
+ * so either answer is spent and the breaker weighs every deletion afresh:
+ * it trips again if they still trip it, and otherwise they go ahead as any
+ * would. More than either count, at its head, asks again.
  *
  * A mapping whose path on the branch is no longer a folder, gone or now a
  * file, while its records name files beneath it, pauses `path-gone` instead,
@@ -51,21 +52,20 @@ const countOf = (v: unknown): number | null => {
 
 /**
  * The verdict on `count` planned deletions among `live` documents with a
- * record, read at `head`: after Put them back on GitHub, put back while no
- * more than its count; after Put them in the Trash, at the head it answered,
- * trashed while no more than its count; otherwise trashed unless the breaker
- * trips. More than either count trips.
+ * record, read at `head`: at the head a person answered, put back after Put
+ * them back on GitHub, or trashed after Put them in the Trash, while no more
+ * than its count, and otherwise asked again; at any other, or with no
+ * answer, trashed unless the breaker trips.
  */
 export function verdict(count: number, live: number, mapping: DocumentData, head: string): Verdict {
-  const back = countOf(mapping.putBack);
-  if (back !== null) return count <= back ? "putBack" : "trip";
-  if (allows(mapping, head)) return count <= countOf(mapping.allowDeletes)! ? "trash" : "trip";
+  if (answers(mapping.putBack, head)) return count <= countOf(mapping.putBack)! ? "putBack" : "trip";
+  if (answers(mapping.allowDeletes, head)) return count <= countOf(mapping.allowDeletes)! ? "trash" : "trip";
   return trips(count, live) ? "trip" : "trash";
 }
 
-/** Whether a mapping's Put them in the Trash answers what `head` removed: it names that head, and a count. */
-export function allows(mapping: DocumentData, head: string): boolean {
-  return countOf(mapping.allowDeletes) !== null && (mapping.allowDeletes as { head?: unknown }).head === head;
+/** Whether an answer, `allowDeletes` or `putBack`, is about what `head` removed: it names that head, and a count. */
+export function answers(answer: unknown, head: string): boolean {
+  return countOf(answer) !== null && (answer as { head?: unknown }).head === head;
 }
 
 /** A mapping's state on resuming: connected once its tree was marked, otherwise marking. */

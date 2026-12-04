@@ -92,7 +92,7 @@ import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { trashDocument, trashFolder } from "../trash";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
-import { allows, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
@@ -429,7 +429,7 @@ class Run {
     const waiting = new Set(actions.filter((a) => isDeletion(a) && !take.has(unitOf(a))).map((a) => this.rootOf(a)));
     for (const [root, v] of verdicts) {
       const m = this.mappingData.get(root) ?? {};
-      if (v === "trash" && m.allowDeletes !== undefined && (!waiting.has(root) || !allows(m, this.head.sha))) await spend(this.p, this.s.hooks, root, "allowDeletes");
+      if (v === "trash" && m.allowDeletes !== undefined && (!waiting.has(root) || !answers(m.allowDeletes, this.head.sha))) await spend(this.p, this.s.hooks, root, "allowDeletes");
     }
     // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
     // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
@@ -461,8 +461,11 @@ class Run {
     const out = new Map<string, Verdict>();
     for (const root of this.listed.roots.keys()) {
       const deletes = plan.deletes[root] ?? { count: 0, items: [] };
-      const v = verdict(deletes.count, live.get(root) ?? 0, this.mappingData.get(root) ?? {}, this.head.sha);
+      const m = this.mappingData.get(root) ?? {};
+      const v = verdict(deletes.count, live.get(root) ?? 0, m, this.head.sha);
       out.set(root, v);
+      // Put them back on GitHub about another head: spent, and the deletions weighed as any are.
+      if (v === "trash" && m.putBack !== undefined && !answers(m.putBack, this.head.sha) && (m.putBack as { every?: unknown }).every !== true) await spend(this.p, this.s.hooks, root, "putBack");
       if (v === "trip") {
         await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha);
         this.tripped.add(root);

@@ -135,8 +135,8 @@ function decideFor(op: ManageOp, name: string) {
       const at = Timestamp.now();
       return {
         state: resumed(m), reason: DELETE, deletes: DELETE,
-        // Put them in the Trash answers only what the head it was asked at removed (lib/github/breaker.ts).
-        ...(op === "applyDeletes" ? { allowDeletes: { count: removed, head: asked!.head, at }, putBack: DELETE } : { putBack: { count: removed, at }, allowDeletes: DELETE }),
+        // Either answers only what the head it was asked at removed (lib/github/breaker.ts).
+        ...(op === "applyDeletes" ? { allowDeletes: { count: removed, head: asked!.head, at }, putBack: DELETE } : { putBack: { count: removed, head: asked!.head, at }, allowDeletes: DELETE }),
       };
     }
     // Sync now: a connected tree is walked once more, which the reconciler finds here, whichever pass holds the lease. A paused one
@@ -159,9 +159,9 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
  * paused one, a pass that checks its cause again. The breaker's answers end a
  * `deletes` pause, and nothing else does: Pause leaves it as it is, and
  * Resume refuses it. Put them in the Trash (`applyDeletes`) leaves
- * `allowDeletes`, with the count it saw and the head that removed them, and
- * Put them back on GitHub (`putBack`) leaves `putBack`, with the count, for
- * the next pass (lib/github/breaker.ts).
+ * `allowDeletes`, and Put them back on GitHub (`putBack`) leaves `putBack`,
+ * each with the count it saw and the head that removed them, for the next
+ * pass (lib/github/breaker.ts).
  * Put back also ends a `path-gone` pause, leaving `putBack` with `every`: the
  * next pass lets every record of the mapping go of its files, under the
  * lease, so the send adds them all again. No op writes an item record.
