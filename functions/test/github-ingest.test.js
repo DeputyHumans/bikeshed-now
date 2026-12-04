@@ -713,10 +713,14 @@ for (const [label, gone, back] of [
     w.clock += MIN;
     await w.pass();
     assert.equal(snapshot(w), before);
+    // The op writes no item record: the pass that follows lets each go of its files, under the lease.
+    const records = () => JSON.stringify(w.items().sort().map((k) => [k, w.store.get(k)]));
+    const had = records();
     assert.deepEqual(answer(await w.op({ op: "putBack", folderId: "hb" })), { status: 200, body: { state: "connected" } });
-    assert.deepEqual([w.item("plan").paths, w.item("other").paths], [{}, {}], "every record of the mapping lets go of its files");
+    assert.equal(records(), had, "the op itself writes no item record");
+    assert.deepEqual([w.mapping("hb").reason, w.mapping("hb").putBack?.every], [undefined, true]);
     await w.drain();
-    assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["connected", undefined]);
+    assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason, w.mapping("hb").putBack], ["connected", undefined, undefined]);
     assert.deepEqual([w.doc("plan").trashed, w.doc("other").trashed], [undefined, undefined]);
     back(w);
   });
@@ -1034,6 +1038,16 @@ test("a folder GitHub removed stays while Bikeshed moves a folder into it during
   assert.equal(w.store.get("folders/guides").trashed ?? null, null, "the folder stays");
   assert.equal(w.store.get("folders/archive").trashed ?? null, null, "so does the folder Bikeshed moved in");
   assert.equal(w.doc("old").trashed ?? null, null, "and what it holds");
+});
+
+test("a folder GitHub removed stays while Bikeshed moves it during the loop", async () => {
+  const w = await guidesGone((v) => v.store.set("folders/older", folder("older", "Older", "hb", ["hb"], "ana", { sync: IN("hb") })));
+  const fired = onceListed(w, () => Object.assign(w.store.get("folders/guides"), { parentId: "older", ancestors: ["hb", "older"], depth: 2 }));
+  await w.pass();
+  assert.ok(fired());
+  assert.equal(w.store.get("folders/guides").trashed ?? null, null, "the folder Bikeshed moved stays");
+  assert.deepEqual([w.doc("setup").trashed ?? null, w.doc("deploy").trashed ?? null], [null, null], "and so does everything in it");
+  assert.notEqual(w.doc("setup").sync?.reason, "removed-on-github", "held by nothing of ingest's");
 });
 
 test("a folder GitHub removed goes to the Trash without another mapping's root inside it, which stays where it is", async () => {

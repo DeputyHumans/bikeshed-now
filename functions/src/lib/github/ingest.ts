@@ -92,7 +92,7 @@ import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { trashDocument, trashFolder } from "../trash";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
-import { leaveOut, letGo, letGoListed, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
@@ -233,6 +233,8 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   const { roots, records } = listed;
   /** What the send serves: what is still listed once a folder gone from GitHub or a trip has left its mapping out. */
   const serving = () => s.mappings.filter(([id]) => roots.has(id));
+  // Put them back on GitHub for a folder gone from GitHub: its records let go of their files before anything is decided.
+  await putBackEvery(s.p, s.hooks, s.mappings, listed);
   // Only documents both sides have come home in this stage: with no record in a connected tree, GitHub is not asked.
   const mine = new Map([...records].filter(([, r]) => roots.has(r.root) && (Object.keys(r.paths).length > 0 || r.moved !== undefined)));
   if (mine.size === 0) {
@@ -844,15 +846,15 @@ class Run {
   }
 
   /**
-   * GitHub's removal of a folder, each document and folder inside judged as
-   * the Trash's own writes read it: a document this pass read in the same
-   * folder, live and still at its record's version with no draft and live, or
-   * in the Trash or unpublished and still so; a folder this pass read under
-   * the same parent. Anything else, one it never read included, is
-   * Bikeshed's change, so the folder stays where it is, held by nothing, the
-   * send sees the change, and its mapping keeps the head it compared from.
-   * Another mapping's root inside, which mappings never are, is no part of
-   * it, and stays.
+   * GitHub's removal of a folder, it and each document and folder inside
+   * judged as the Trash's own writes read them: a document this pass read in
+   * the same folder, live and still at its record's version with no draft and
+   * live, or in the Trash or unpublished and still so; a folder this pass read
+   * under the same parent, the removed one included. Anything else, one it
+   * never read included, is Bikeshed's change, so the folder stays where it
+   * is, held by nothing, the send sees the change, and its mapping keeps the
+   * head it compared from. Another mapping's root inside, which mappings never
+   * are, is no part of it, and stays.
    */
   private async trashFolder(a: Extract<InboundAction, { kind: "trashFolder" }>): Promise<void> {
     const f = this.folders.get(a.folderId)!;

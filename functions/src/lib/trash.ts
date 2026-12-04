@@ -185,9 +185,10 @@ async function walk(
  * so restoring this folder later does not bring it back.
  *
  * `unless` is a caller's judgement of each document inside, and
- * `unlessFolder` of each folder inside that is not in the Trash, a sentence
- * when the folder must stay where it is: a sync pass that decided on what it
- * read earlier refuses a folder holding anything changed since (SPEC §27).
+ * `unlessFolder` of the folder itself and each folder inside that is not in
+ * the Trash, a sentence when the folder must stay where it is: a sync pass
+ * that decided on what it read earlier refuses a folder moved, or holding
+ * anything changed, since (SPEC §27).
  * Each judges everything inside once before anything is written, so a
  * refusal then writes nothing, and again in each item's own write, so no
  * change between the two goes to the Trash: one refused there brings back
@@ -217,7 +218,7 @@ export async function trashFolder(
   if (judged) {
     // Never finished on a caller's judgement: whoever put it there may be part way.
     if (isTrashed(data)) throw new ManagementError(409, "it is in the Trash already", { changed: true });
-    const refused = await firstRefused(ctx.db, id, { doc: unless, folder: unlessFolder, leave });
+    const refused = unlessFolder?.({ id, data }) ?? (await firstRefused(ctx.db, id, { doc: unless, folder: unlessFolder, leave }));
     if (refused) throw new ManagementError(409, refused, { changed: true });
   }
   // Already in the Trash: finish with its own batch. A walk that stopped part
@@ -226,17 +227,18 @@ export async function trashFolder(
   const along = { folderId: id, name: typeof data.name === "string" ? data.name : "Untitled folder" };
   const set = (withFolder: boolean): Change => (current) =>
     isTrashed(current) ? {} : { trashed: mark(ctx, batch, withFolder ? along : undefined) };
-  /** An item inside, judged where its own write reads it when a caller asked: every document, and each folder not in the Trash. */
+  /** An item, judged where its own write reads it when a caller asked: every document, and each folder not in the Trash, this one included. */
   const judgedSet = (judge: ((item: { id: string; data: Data }) => string | null) | undefined, itemId: string, folder: boolean): Change => (current, read) => {
     const refused = folder && isTrashed(current) ? null : judge?.({ id: itemId, data: current });
     if (refused) throw new ManagementError(409, refused, { changed: true });
-    return set(true)(current, read);
+    // Everything but the folder itself names the folder it went with.
+    return set(!folder || itemId !== id)(current, read);
   };
   try {
     const counts = await walk(
       ctx.db,
       id,
-      (folderId) => (folderId === id ? set(false) : judgedSet(unlessFolder, folderId, true)),
+      (folderId) => judgedSet(unlessFolder, folderId, true),
       (docId) => judgedSet(unless, docId, false),
       (before) => (isTrashed(before) ? [] : [event(ctx, "doc.trashed", { batch, with: along })]),
       // A subfolder already in the Trash took its contents with it then.

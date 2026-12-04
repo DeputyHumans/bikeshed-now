@@ -18,8 +18,11 @@
  * file, while its records name files beneath it, pauses `path-gone` instead,
  * before anything of it is planned, so none of its documents is read as
  * removed. Each pass reads its path again, and resumes it once the folder is
- * back; Put them back on GitHub lets every record of it go of its files. A
- * path no record names files beneath, a fresh mapping's, is neither.
+ * back. Put them back on GitHub resumes it too, leaving `putBack` with
+ * `every`, and the next pass, before it decides anything, lets every record
+ * of it go of its files, so the send adds them all again. A path no record
+ * names files beneath, a fresh mapping's, is neither. Records are only ever
+ * written under the lease, so no op races a pass's own writes to them.
  */
 
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
@@ -120,6 +123,22 @@ export function letGoListed(records: Map<string, ItemRecord>, docIds: Iterable<s
     if (!rec) continue;
     rec.paths = {};
     delete rec.moved;
+  }
+}
+
+/**
+ * Put them back on GitHub for a folder gone from GitHub: each listed mapping
+ * whose `putBack` says `every` has every record of it let go of its files,
+ * under the lease, and the answer spent. Done before anything is decided, so
+ * the folder no longer reads as gone, and the send adds it all again.
+ */
+export async function putBackEvery(p: LeaseRun & { db: Firestore; connId: string }, hooks: SendHooks, mappings: [string, DocumentData][], listed: Listed): Promise<void> {
+  for (const [root, m] of mappings) {
+    if (!listed.roots.has(root) || (m.putBack as { every?: unknown } | undefined)?.every !== true) continue;
+    const docIds = [...listed.records].filter(([, rec]) => rec.root === root).map(([docId]) => docId);
+    await letGo(p.db, p.connId, docIds, p);
+    letGoListed(listed.records, docIds);
+    await spend(p, hooks, root, "putBack");
   }
 }
 

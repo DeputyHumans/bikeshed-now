@@ -23,7 +23,7 @@ import type { DocumentData } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { canManageFolder, canReadFolder, type FolderAclData } from "../acl";
 import { folderName, load, ManagementError, type ManagementContext } from "../management";
-import { letGo, resumed } from "./breaker";
+import { resumed } from "./breaker";
 import { kick } from "./kicks";
 import { markerOf } from "./marker";
 import { connectionRef, effectiveState, mappingRef, settleMapping, type MappingState } from "./reconcile";
@@ -127,7 +127,8 @@ function decideFor(op: ManageOp, name: string) {
     if (op === "applyDeletes" || op === "putBack") {
       // The breaker's two answers, each only to the pause it asks: the count it saw goes with it, for the next pass to spend.
       const removed = state === "paused" && m.reason === "deletes" ? (m.deletes as { count?: unknown } | undefined)?.count : undefined;
-      if (op === "putBack" && state === "paused" && m.reason === "path-gone") return { state: resumed(m), reason: DELETE };
+      // A folder gone from GitHub: every record of it, which the next pass lets go of its files under the lease.
+      if (op === "putBack" && state === "paused" && m.reason === "path-gone") return { state: resumed(m), reason: DELETE, putBack: { every: true, at: Timestamp.now() }, allowDeletes: DELETE };
       if (typeof removed !== "number") return null;
       const answer = { count: removed, at: Timestamp.now() };
       return {
@@ -156,18 +157,14 @@ async function kickFor(ctx: ManagementContext, connId: string, conn: DocumentDat
  * `deletes` pause: Put them in the Trash (`applyDeletes`) leaves
  * `allowDeletes`, and Put them back on GitHub (`putBack`) leaves `putBack`,
  * each with the count it saw, for the next pass (lib/github/breaker.ts).
- * Put back also ends a `path-gone` pause, every record of the mapping first
- * letting go of its files, so the send adds them all again. Either does
- * nothing to any other state. All but pause kick the reconciler. Answers the
+ * Put back also ends a `path-gone` pause, leaving `putBack` with `every`: the
+ * next pass lets every record of the mapping go of its files, under the
+ * lease, so the send adds them all again. No op writes an item record.
+ * Either does nothing to any other state. All but pause kick the reconciler. Answers the
  * mapping's state as `status` gives it.
  */
 export async function manageMapping(ctx: ManagementContext, op: ManageOp, folderId: unknown): Promise<{ state: string; reason?: string }> {
   const f = await ownMapping(ctx, folderId);
-  if (op === "putBack" && f.mapping.state === "paused" && f.mapping.reason === "path-gone") {
-    // Its folder is gone from GitHub: every record lets go of its files before it resumes, so nothing of it reads as removed.
-    const records = await connectionRef(ctx.db, f.connId).collection("items").where("root", "==", f.rootId).get();
-    await letGo(ctx.db, f.connId, records.docs.map((d) => d.id));
-  }
   const mapping = await settleMapping(ctx.db, f.connId, f.rootId, decideFor(op, folderName(f.root)));
   if (!mapping) throw notSynced();
   if (op !== "pause") await kickFor(ctx, f.connId, f.conn, op);
