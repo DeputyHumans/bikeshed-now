@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, a portable design system or template, a template's placeholders, what an update keeps and watching for comments (SPEC §6, §19, §24, §25, §26).
+// The conventions every agent-facing text states word for word: a page's files beside it, speaker notes, how a deck is marked up and sized, a portable design system or template, a template's placeholders, what an update keeps and watching for comments (SPEC §6, §19, §24, §25, §26).
 
 /**
  * How a page carries its pictures, stylesheets, scripts and fonts. Each one
@@ -39,6 +39,33 @@ export const NOTES_CONVENTION =
   'In Markdown, write the same aside as one block of HTML, <aside class="speaker-notes"><p>…</p></aside>, on lines of its own after the part it belongs to. ' +
   "Bikeshed shows notes under their slide; a reader can hide them from ⋮, and presenting, printing and slide thumbnails always leave them out. " +
   "An aside.notes inside a slide, as decks made elsewhere write them, counts too.";
+
+/**
+ * How an agent marks up and sizes a deck so the viewer finds its slides and
+ * turns on its controls. The viewer measures the slides once per load and
+ * pages only slides about a window tall, or of one landscape shape spanning
+ * the window's width (app/src/viewer/deck.ts, isPaged and isLetterboxed): a
+ * slide of fixed size fails both on a screen larger than it, and the deck
+ * gets no rail, overview, keys or slide links. Every word that is not on a
+ * slide goes in speaker notes, because notes are what a reader can hide and
+ * what presenting and print leave out (app/src/viewer/useSpeakerNotes.ts).
+ *
+ * Stated in full by the agent guide (and so /llms.txt), the bs-publish and
+ * bs-design skills, the design rules, every deck template's AGENTS.md, the two
+ * authoring guides and the developer guide; in short by the MCP tools that
+ * publish. app/src/viewer/deck.test.ts holds the measurement to what it says.
+ */
+export const SLIDES_CONVENTION =
+  'A deck is two or more slides, each a <section class="slide"> with a data-title, most of them headed by an h1, h2 or h3, written into the HTML as siblings of one parent in the order they are shown. ' +
+  "Put nothing on the page but the slides and their speaker notes: an introduction, a word to the presenter, sources and any other words that are not on a slide go in the speaker notes of the slide they belong to, the first slide's for what comes before the deck, so that a reader can hide them and presenting and printing to PDF leave them out. " +
+  "Bikeshed gives a deck its slide list, All slides, arrow keys and slide links only when its slides fill the reader's window, either each a whole window tall or all one landscape shape, 16:9 say, as wide as the window lets it be: width: min(100%, calc((100vh - 4rem) * 16 / 9)) with aspect-ratio: 16 / 9 does it on a page with 2rem of padding. " +
+  "It measures the slides once, as the document opens, so never give a slide a width or height in pixels or a max-width: a 1280 by 720 slide is too small to count on a large screen, and the deck then gets none of them. " +
+  "Size what is inside a slide from the slide, never in pixels, so that it keeps its composition at every size: give the slide container-type: size, and set the type, spacing and pictures of the elements inside it in cqh, a hundredth of the slide's height. " +
+  "Let the page itself scroll from slide to slide, with no scroll box of the deck's own and no script that builds, hides, scales or moves the slides: scripts stay off until somebody trusts the document.";
+
+/** The same in one sentence: the publishing tools' descriptions. */
+export const SLIDES_CONVENTION_SHORT =
+  'A deck holds nothing but sibling <section class="slide"> elements, each with a data-title and most with a heading, and their speaker notes, which take every word that is not on a slide, and its slides get Bikeshed\'s slide list and paging only when each fills the window, a whole window tall or 16:9 as wide as the window lets it be, never a fixed size in pixels.';
 
 /**
  * A design system or a template is applied elsewhere: on another deployment,

@@ -4,7 +4,7 @@
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
 import { AGENTS_RULE } from "../../lib/agentsRule";
-import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
+import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
 import { mutationVersion, originOf, selectedVersion } from "../../lib/versions";
@@ -505,6 +505,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       "Create a new document from content you supply. Markdown is rendered server-side; HTML is stored as authored. " +
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
+      SLIDES_CONVENTION_SHORT + " " +
       "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`. " +
       "Its `cursor` is where get_changes starts. " +
       WATCH_CONVENTION_SHORT + " " + AGENTS_RULE,
@@ -755,6 +756,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       UPDATE_CONVENTION_SHORT + " " +
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
+      SLIDES_CONVENTION_SHORT + " " +
       "Pass the `baseVersion` you read and revised: if somebody has published since, the update is refused and names the current version, " +
       "instead of replacing their work. `threadsLeftBehind` counts the open threads that stay on the version this replaces. " +
       'An HTML document takes HTML: revise what get_document returns with as: "source", never its Markdown reading. ' +

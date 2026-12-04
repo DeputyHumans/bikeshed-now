@@ -397,6 +397,40 @@ describe("isLetterboxed", () => {
 });
 
 /**
+ * What agents are told (SLIDES_CONVENTION in functions/src/lib/conventions.ts):
+ * a slide `width: min(100%, calc((100vh - 4rem) * 16 / 9))`, `aspect-ratio:
+ * 16 / 9`, on a page with 2rem of padding, gets the slide controls in any
+ * frame, and a slide of fixed size, 1280 by 720, does not on a large screen.
+ * Change a threshold and this fails until the agents' paragraph is true again.
+ */
+describe("the deck rule agents are given", () => {
+  const PAD = 32;
+  const paged = (boxes: { width: number; height: number }[], frame: { width: number; height: number }) =>
+    isPaged(boxes.map((b) => b.height), frame.height) || isLetterboxed(boxes, frame);
+  const deck = (width: number, count = 12) => Array.from({ length: count }, () => ({ width, height: (width * 9) / 16 }));
+  const recipe = (frame: { width: number; height: number }) => deck(Math.min(frame.width - 2 * PAD, ((frame.height - 2 * PAD) * 16) / 9));
+  const frames = [
+    { width: 1890, height: 1341 }, // the large screen the showcase decks failed on
+    { width: 2520, height: 1360 }, // a 4K-class monitor, full screen
+    { width: 1216, height: 720 }, // a laptop
+    { width: 849, height: 901 }, // a window on half a laptop screen
+    { width: 390, height: 664 }, // a phone held upright
+  ];
+
+  it("pages the recipe's slides in every frame", () => {
+    for (const frame of frames) expect(paged(recipe(frame), frame), `${frame.width} × ${frame.height}`).toBe(true);
+  });
+
+  it("refuses a 1280 by 720 slide, or one capped by a max-width, on a large screen", () => {
+    expect(paged(deck(1280), frames[0])).toBe(false);
+    expect(paged(deck(1280), frames[1])).toBe(false);
+    expect(paged(deck(1100), frames[0])).toBe(false);
+    // On a laptop the same fixed slide passes, which is why it looks fine where it was made.
+    expect(paged(deck(1280), { width: 1440, height: 900 })).toBe(true);
+  });
+});
+
+/**
  * jsdom lays nothing out, so each layout is STATED: the boxes a browser would
  * report, by selector, for the elements a case names; everything else has none.
  */
