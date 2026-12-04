@@ -91,7 +91,7 @@ import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { shapeOf, type InboundHold } from "./inbound";
 import { layoutOf, type LayoutOutput } from "./layout";
 import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
-import { markerOf } from "./marker";
+import { markerOf, viaOf } from "./marker";
 import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
 import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
 import { commitGroups, keepsRecord, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
@@ -219,6 +219,9 @@ const GIT_SHA = /^[0-9a-f]{40}$/;
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Repository path parts joined with single slashes, as the layout joins them. */
 const joinRepo = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+/** A folder's name by its directory on the branch: as this pass knows it, else the directory's own last name, which a folder's name is. */
+const folderNameAt = (g: Pick<Gathered, "dirNames">, dir: string): string | undefined => g.dirNames.get(dir) ?? (dir === "" ? undefined : dir.slice(dir.lastIndexOf("/") + 1));
 const millisOf = (v: unknown): number | null => {
   const ms = (v as { toMillis?: () => number } | null | undefined)?.toMillis?.();
   return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
@@ -313,6 +316,14 @@ export interface ItemRecord {
   at?: unknown;
   gitOf?: Record<string, Hashed>;
   moved?: string;
+  /**
+   * An import's record: the head its mapping compared from when GitHub's
+   * change came in with it. While the mapping still compares from there, it
+   * hasn't finished the head this record agrees (ruling R73).
+   */
+  over?: string;
+  /** Agreed for a document somebody else listed here: one that may not be public leaves a public repository even while its folder is paused (ruling R75). */
+  placed?: true;
 }
 
 /** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
@@ -348,6 +359,10 @@ interface Gathered {
   parents: Map<string, string>;
   /** Each document listed in a folder here by somebody other than its owner: that folder's name, and who listed it there (ruling R48). */
   placed: Map<string, { folder: string; by: string | null }>;
+  /** A mapping this pass leaves alone whose part of the branch is read for a withheld item's removal, by its root: its path (rulings R71, R74). */
+  alsoRead: Map<string, string>;
+  /** Each folder's name by its directory on the branch, as far as this pass knows them, for a commit line naming where a file went from. */
+  dirNames: Map<string, string>;
 }
 
 /** The pass lost its lease: it stops, and moves nothing. */
@@ -409,6 +424,8 @@ export function recordOf(data: DocumentData | undefined): ItemRecord | null {
     ...(data.at !== undefined ? { at: data.at } : {}),
     gitOf,
     ...(typeof data.moved === "string" && data.moved !== "" ? { moved: data.moved } : {}),
+    ...(typeof data.over === "string" && data.over !== "" ? { over: data.over } : {}),
+    ...(data.placed === true ? { placed: true as const } : {}),
   };
 }
 
@@ -769,21 +786,53 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const movedTo = movedFiles(records.get(d.id));
     items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
   }
+  // A listing whose record is a folder's this pass leaves alone, the listing still there or not, is listed nowhere this pass reads.
+  // In a public or internal repository, one that may not be public leaves it at once all the same: only such records are read, and
+  // only there (rulings R71, R75).
+  const stranded: string[] = [];
+  if (s.conn.visibility !== "private") {
+    const ids = [...records].filter(([docId, rec]) => rec.placed === true && !roots.has(rec.root) && !listed.has(docId)).map(([docId]) => docId);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const snaps = await p.db.getAll(...chunk.map((id) => docRef(p.db, asDocId(id))));
+      for (const [j, snap] of snaps.entries()) {
+        const data = snap.data();
+        if (!snap.exists || !data || isTrashed(data) || isPurged(data) || isUnpublished(data) || (await isPublic(data))) continue;
+        const docId = chunk[j];
+        listed.set(docId, data);
+        const by = storedPlacements(data).find((x) => x.folderId === viaOf(data))?.byUid;
+        placed.set(docId, { folder: "", by: typeof by === "string" && by !== "" ? by : null });
+        stranded.push(docId);
+      }
+    }
+  }
+  for (const docId of stranded) {
+    const rec = records.get(docId)!;
+    const movedTo = movedFiles(rec);
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
+  }
   // Every item's record is a mapping's this pass sends, whose part of the branch is read already, but one withheld: whatever
   // mapping its record is in, paused included, that part is read too, so its files there go at once (ruling R71). One moved in
   // from a mapping this pass leaves alone otherwise waits above (ruling R65). No record outlives its mapping: a removal forgets
   // them first.
   const read = new Set(roots.values());
   const elsewhere = new Set<string>();
-  for (const { doc: d } of withheld) {
-    const rec = records.get(d.id);
+  for (const docId of [...withheld.map(({ doc: d }) => d.id), ...stranded]) {
+    const rec = records.get(docId);
     if (rec && !roots.has(rec.root)) elsewhere.add(rec.root);
   }
+  const dirNames = new Map<string, string>();
+  for (const { listing } of listings) for (const f of listing.folders) dirNames.set(f.dir, f.name);
+  const alsoRead = new Map<string, string>();
   for (const root of [...elsewhere].sort(byString)) {
     const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(root).get()).data()?.path;
-    if (typeof path === "string") read.add(path);
+    if (typeof path !== "string") continue;
+    read.add(path);
+    alsoRead.set(root, path);
+    const name = (await p.db.collection("folders").doc(root).get()).data()?.name;
+    if (typeof name === "string") dirNames.set(path, name);
   }
-  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents, placed };
+  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents, placed, alsoRead, dirNames };
 }
 
 /**
@@ -1126,7 +1175,9 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
       // The file that went: its own path, or where GitHub had moved it, which its record named (ruling R60).
       const went = loop.writes.filter((w) => w.gitSha === null && w.owners.includes(docId)).map((w) => w.repoPath);
       const path = went.length === 0 || went.some((p) => p === planned.path || p.startsWith(`${planned.path}/`)) ? planned.path : mainPath(went);
-      lines.push({ docId, path, what: "removed", ...who(trashedBy) });
+      // Somebody else's listing is named by the folder it was added to where it went from: its record's, wherever it is listed now.
+      const from = placed && old?.path !== undefined ? folderNameAt(g, dirOf(old.path)) : undefined;
+      lines.push({ docId, path, what: "removed", ...who(trashedBy), ...(from !== undefined ? { addedTo: from } : {}) });
     } else {
       const was = old!.path ?? mainPath(hadPaths);
       const newVersion = old!.version !== planned.version;
@@ -1164,7 +1215,9 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     return { ...old, gitOf };
   }
   if (Object.keys(planned.paths).length === 0) return old ? null : undefined;
-  const changed = !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths);
+  const placed = g.placed.has(docId);
+  const changed =
+    !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths) || (old.placed === true) !== placed;
   const next: ItemRecord = {
     root: planned.root,
     path: planned.path,
@@ -1173,6 +1226,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     commit: changed ? commit : old!.commit ?? commit,
     at: changed ? now : old!.at ?? now,
     gitOf: gitOf ?? old?.gitOf ?? {},
+    ...(placed ? { placed: true as const } : {}),
   };
   if (!changed && sameGitOf(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
   return next;
@@ -1724,7 +1778,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   // Ingest read the branch this loop: the first plan takes that read when it was of just these paths, and a restart reads again.
   let read = s.read && new Set(s.read.paths).size === new Set(g.read).size && g.read.every((path) => s.read!.paths.includes(path)) ? s.read : undefined;
   for (;;) {
-    const { head, github } = read ?? (await readBranch(s, api, g.read));
+    const { head, github, folders } = read ?? (await readBranch(s, api, g.read));
     read = undefined;
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);
@@ -1795,6 +1849,15 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       return "done";
     }
     if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
+    // A withheld file removed beneath a folder this pass leaves alone moves that folder's tree, which its pause and any answer stand
+    // on: what this commit makes of it is read from the commit's own tree, so they move with it once it lands (ruling R74).
+    const touched = [...g.alsoRead].filter(([, path]) => loop.writes.some((w) => path === "" || w.repoPath.startsWith(`${path}/`)));
+    const views = touched.length > 0 ? await readMappingTrees(api, conn.repoId, tree.sha, touched.map(([, path]) => path)) : new Map();
+    const anchors = touched.flatMap(([root, path]) => {
+      const from = folders.get(path);
+      const to = views.get(path)?.tree;
+      return typeof from === "string" && typeof to === "string" && from !== to ? [{ root, from, to }] : [];
+    });
     const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
     const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
     // Read live before the commit is made, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
@@ -1847,9 +1910,31 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     }
     p.worked = true;
     if (!(await settleLoop(s, g, plan, loop, commit))) throw new LeaseLost();
+    await reanchor(s, anchors);
     // On the branch now: what was remembered for this commit is no longer needed.
     await forgetBlobs(p, [...usedRemembered.keys(), ...uploaded]);
     return "done";
+  }
+}
+
+/**
+ * Bikeshed's own commit changed a paused folder's tree (ruling R71's
+ * removal): the pause, and any answer to it, name the tree it makes, each in
+ * one leased write, so Bikeshed's own commit never spends an answer (rulings
+ * R38, R74). Only what named the tree as it was right before the commit
+ * moves: an answer GitHub's change had spent stays spent.
+ */
+async function reanchor(s: Send, anchors: { root: string; from: string; to: string }[]): Promise<void> {
+  for (const { root, from, to } of anchors) {
+    await s.hooks.settleMapping(root, (m, c) => {
+      if (!ours(s.p, c.lease)) return null;
+      const patch: Record<string, unknown> = {};
+      for (const key of ["deletes", "allowDeletes", "putBack"]) {
+        const v = m[key] as { tree?: unknown } | undefined;
+        if (v && typeof v === "object" && v.tree === from) patch[key] = { ...v, tree: to };
+      }
+      return Object.keys(patch).length > 0 ? patch : null;
+    });
   }
 }
 

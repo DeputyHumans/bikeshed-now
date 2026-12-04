@@ -612,16 +612,19 @@ class Run {
    * Bikeshed's own commit made after ingest read the head. Null when neither
    * can say: no base yet, history rewritten, or too many files.
    *
-   * A record those compares can't place is compared from the head it was
-   * agreed at too, and only for its own files: nothing of it is where its
-   * record says, nor where a rename that waits put it, and no compare from the
-   * mapping's bases lists any of its files at all, so they came after those
-   * heads. That is an import whose pass died before its mapping finished that
-   * head, a head this mapping read and wrote with the import (rulings R42,
-   * R43); a compare from an older head names the path GitHub renamed first,
-   * never the one the record agrees. Only its own files' renames are taken
-   * from it, and the bases list none of those, so a range in which a path was
-   * used twice can never cancel or replace a rename the bases name.
+   * An import its mapping hasn't finished is compared from the head it was
+   * agreed at too, and only for its own files: one whose record was written
+   * while the mapping compared from the head it still compares from (`over`,
+   * ruling R73), a head this mapping read and wrote with the import (rulings
+   * R42, R43), when nothing of it is where its record says, nor where a
+   * rename that waits put it, and no compare from the mapping's bases lists
+   * any of its files at all, so they came after those heads. A compare from
+   * an older head names the path GitHub renamed first, never the one the
+   * record agrees. A record held over from a pass its mapping finished, a
+   * removal waiting for its owner say, is never compared so, however old
+   * its head. Only its own files' renames are taken from such a compare, and
+   * the bases list none of those, so a range in which a path was used twice
+   * can never cancel or replace a rename the bases name.
    */
   private async renames(): Promise<Record<string, [string, string][] | null>> {
     const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }>>();
@@ -655,8 +658,10 @@ class Run {
         out[root] = null;
         continue;
       }
+      const base = this.baseOf(root);
       for (const rec of this.mine.values()) {
-        if (rec.root !== root || typeof rec.commit !== "string" || rec.commit === this.head.sha || bases.includes(rec.commit)) continue;
+        if (rec.root !== root || rec.over === undefined || rec.over !== base) continue;
+        if (typeof rec.commit !== "string" || rec.commit === this.head.sha || bases.includes(rec.commit)) continue;
         const own = Object.keys(rec.paths);
         if (own.length === 0 || own.some((path) => listed.has(path))) continue;
         const shape = shapeOfRecord(rec);
@@ -935,7 +940,19 @@ class Run {
     const shas = new Set(Object.values(paths));
     const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([, g]) => shas.has(g.gitSha)));
     for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
-    return { root: rec.root, path: place, paths, version: versionId, commit: this.head.sha, at: Timestamp.fromMillis(this.p.now()), gitOf };
+    // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
+    const over = this.baseOf(rec.root);
+    return {
+      root: rec.root,
+      path: place,
+      paths,
+      version: versionId,
+      commit: this.head.sha,
+      at: Timestamp.fromMillis(this.p.now()),
+      gitOf,
+      ...(over !== null ? { over } : {}),
+      ...(this.docs.get(a.docId)?.placed ? { placed: true as const } : {}),
+    };
   }
 
   /** Where GitHub has a document a revise brings home: where this loop moved it, where its changed files are, or of the places its record names, the one its page is at. */

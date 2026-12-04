@@ -3254,6 +3254,63 @@ test("a placed document that may not be public leaves a public repository at onc
   assert.equal(w.files()["ben/travel.md"], undefined, "and never written where it syncs from now");
   assert.equal(w.item("travel"), undefined, "its record dropped");
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+  // Named by the folder it went from, which Dana had added it to.
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/travel.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
+});
+
+/** Ben's public Travel, listed by Dana in Guides with Editor, sent to a public repository; Ben's folder public too, and Dana can edit it. */
+async function publicTravelInGuides(w) {
+  await bens(w, "travel", { extra: { visibility: "public" } });
+  publicRepo(w);
+  const benNotes = w.store.get("folders/ben-notes");
+  Object.assign(benNotes, { visibility: "public", reach: [{ folderId: "ben-notes", visibility: "public", expiresAt: null }], editors: ["dana@example.com"] });
+  for (const key of ["members", "suggesterMembers", "editorMembers"]) benNotes[key] = [...benNotes[key], "dana@example.com"].sort();
+  await file(w, "travel", { folder: "guides", role: "editor" });
+}
+
+test("a placed document that may not be public leaves a public repository at once while its folder, where it is still listed, is paused", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  await publicTravelInGuides(w);
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  // Listed nowhere this pass reads, and still not to be in a public repository a moment longer (ruling R75).
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.equal(w.item("travel"), undefined);
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/travel.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "by-owner"], "and the folder stays paused");
+});
+
+test("Bikeshed's own removal beneath a folder the breaker paused leaves Put them in the Trash standing", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  const ids = Array.from({ length: 10 }, (_, i) => `f${i}`);
+  for (const id of ids) w.publish(id, "hb", { title: id.toUpperCase(), ...md(`# ${id}\n`) });
+  await publicTravelInGuides(w);
+  await w.pass();
+  // Dana's listing moves to Ben's folder, and GitHub removes six of Ana's documents: Handbook pauses, Travel waits with it.
+  await file(w, "travel", { folder: "ben-notes", role: "editor" });
+  w.push(Object.fromEntries(ids.slice(0, 6).map((id) => [`docs/${id}.md`, null])));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  const tripped = w.mapping("hb").deletes.tree;
+  // Travel turns private: Bikeshed's own commit takes it out of the paused folder at once (ruling R71), and the pause moves with it.
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.notEqual(w.mapping("hb").deletes.tree, tripped, "the pause names the folder as Bikeshed's commit left it (ruling R74)");
+  await w.run(() => manageMapping(ctxOf(w, "ana"), "applyDeletes", "hb"));
+  for (let i = 0; i < 3; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(w.mapping("hb").state, "connected", "the answer stood");
+  assert.deepEqual(ids.slice(0, 6).filter((id) => w.doc(id).trashed), ids.slice(0, 6), "and the six GitHub removed went to the Trash");
 });
 
 /** Ben's public document Travel, in Dana's Guides inside public Handbook, on GitHub, and the kicks so far. */
