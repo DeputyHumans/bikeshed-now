@@ -315,18 +315,24 @@ describe("the banner, for the people who can fix it", () => {
   });
 
   it("links to GitHub only for a change made there, and only when the repository is known", () => {
-    expect(syncBanner(held(), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
+    expect(syncBanner(held({ detail: ["docs/plan.md"] }), root(), true)?.link).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
     expect(syncBanner(held({ reason: "taken-on-github" }), root(), true)?.link).not.toBeNull();
     expect(syncBanner(held(), null, true)?.link).toBeNull();
     expect(syncBanner(held({ reason: "credential", detail: [".env"] }), root(), true)?.link).toBeNull();
   });
 
-  it("every reason whose fix is on GitHub links there, to the file it names, else the document's, else the folder; Bikeshed's own holds link nowhere", () => {
-    const there = ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "page-gone-on-github", "removed-on-github", "moved-on-github", "changed-on-github", "taken-on-github"] as const;
-    for (const reason of there) {
-      expect(syncBanner(held({ reason, detail: ["docs/a/x.md"] }), root(), true)?.link, reason).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/a/x.md" });
-      expect(syncBanner(held({ reason, detail: undefined, path: "docs/plan.md" }), root(), true)?.link, reason).toEqual({ repo: "acme/handbook", branch: "main", path: "docs/plan.md" });
-      expect(syncBanner(held({ reason, detail: undefined, path: undefined }), root({ path: "docs" }), true)?.link, reason).toEqual({ repo: "acme/handbook", branch: "main", path: "docs" });
+  it("every reason whose fix is on GitHub links there, and never to a file GitHub no longer has; Bikeshed's own holds link nowhere", () => {
+    const at = (path: string) => ({ repo: "acme/handbook", branch: "main", path });
+    // The file its hold names, else the mapping's folder.
+    for (const reason of ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "moved-on-github", "changed-on-github", "taken-on-github"] as const) {
+      expect(syncBanner(held({ reason, detail: ["docs/a/x.md"], path: "docs/a/y.md" }), root(), true)?.link, reason).toEqual(at("docs/a/x.md"));
+      expect(syncBanner(held({ reason, detail: undefined, path: "docs/a/y.md" }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
+    }
+    // A reason whose file is gone: the folder that held it, the parent of the recorded path, else the mapping's folder. Never the file.
+    for (const reason of ["removed-on-github", "page-gone-on-github"] as const) {
+      expect(syncBanner(held({ reason, detail: reason === "page-gone-on-github" ? ["docs/a/index.md"] : undefined, path: "docs/a/plan.md" }), root(), true)?.link, reason).toEqual(at("docs/a"));
+      expect(syncBanner(held({ reason, detail: undefined, path: "plan.md" }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
+      expect(syncBanner(held({ reason, detail: undefined, path: undefined }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
     }
     for (const reason of ["editing", "suggestion", "accepted", "expired", "no-access"] as const) {
       expect(syncBanner(held({ reason, detail: ["docs/a/x.md"] }), root(), true)?.link, reason).toBeNull();

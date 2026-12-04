@@ -23,7 +23,7 @@ const held = {
   editors: ["eli@example.com"],
   viewers: ["rae@example.com"],
   currentVersion: "v2",
-  sync: { root: "hb", conn: "c1", state: "held", reason: "changed-on-github", path: "docs/plan.md", version: "v1" },
+  sync: { root: "hb", conn: "c1", state: "held", reason: "changed-on-github", path: "docs/plan.md", detail: ["docs/plan.md"], version: "v1" },
 } as unknown as DocMeta;
 
 const notice = (email: string) => renderHook(() => useSyncNotice(held, [ROOT], email));

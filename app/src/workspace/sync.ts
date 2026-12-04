@@ -362,11 +362,16 @@ export function syncBanner(
   if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
   const words = itemWords(sync.reason, sync.state, sync);
   const marker = rootMarker(root);
-  // Every fix that is done on GitHub takes people there: to the file the hold names, else the document's, else the mapping's folder.
-  // A hold Bikeshed keeps for itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
+  // Every fix that is done on GitHub takes people there, and never to a page GitHub would 404. A reason whose file GitHub no longer
+  // has (a removal, a page gone) links to the folder that held it, the parent of the document's recorded path, else the mapping's
+  // folder. Any other links to the file its hold names, else the mapping's folder. A hold Bikeshed keeps for itself (someone
+  // editing, a suggestion, an expiry, no access) has nothing to do there.
   const there = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
-  const file = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "") ?? sync.path ?? marker?.path ?? "";
-  const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: file } : null;
+  const gone = sync.reason === "removed-on-github" || sync.reason === "page-gone-on-github";
+  const named = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "");
+  const parent = typeof sync.path === "string" && sync.path.includes("/") ? sync.path.slice(0, sync.path.lastIndexOf("/")) : "";
+  const at = gone ? parent || marker?.path || "" : named ?? marker?.path ?? "";
+  const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: at } : null;
   return { ...words, link };
 }
 

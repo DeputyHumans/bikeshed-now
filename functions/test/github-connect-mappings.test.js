@@ -847,12 +847,17 @@ test("the nudge writes one kick a minute per connection, and refuses a reader wh
   assert.equal(kicksOf(w).length, 1);
   const k = w.store.get(`githubKicks/${kickId("nudge:600", NUDGE_CONN)}`);
   assert.deepEqual({ conn: k.conn, source: k.source, ref: k.ref }, { conn: NUDGE_CONN, source: "open", ref: "pg-notes" });
-  // The same minute, from the same reader or another who can read it: still the one kick.
+  // The same minute, from the same reader again: still the one kick.
   assert.equal((await nudgeAt(T + 59000, () => w.op({ op: "nudge", docId: "pg-notes" }))).status, 204);
   assert.equal(kicksOf(w).length, 1);
   // The next minute makes another.
   assert.equal((await nudgeAt(T + 60000, () => w.op({ op: "nudge", docId: "pg-notes" }))).status, 204);
   assert.equal(kicksOf(w).length, 2);
+
+  // Ana is not the owner of Ben's public document, and any reader of a marked one may ask: 204, and the next minute's one kick is for it.
+  assert.equal((await nudgeAt(T + 125000, () => w.op({ op: "nudge", docId: "pg-public" }))).status, 204);
+  assert.equal(kicksOf(w).length, 3);
+  assert.equal(w.store.get(`githubKicks/${kickId("nudge:602", NUDGE_CONN)}`).ref, "pg-public");
 
   // Ben cannot read Ana's private document: a bare 404, and no kick.
   const before = w.snapshot();
