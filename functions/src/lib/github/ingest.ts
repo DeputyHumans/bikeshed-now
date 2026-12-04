@@ -67,16 +67,24 @@
  *    GitHub's name. A document goes to the Trash only as the Trash's own
  *    transaction finds it, unchanged since this pass read it, and a folder
  *    only while nothing inside it changed so; one Bikeshed changed meanwhile
- *    stays, held by nothing, so the send sees the change.
+ *    stays, held by nothing, so the send sees the change. A document somebody
+ *    else listed here is only ever that listing (ADR 0055): GitHub's move
+ *    moves the owner's own listing, keeping its role and age, and GitHub's
+ *    deletion takes it out of the folder, each through `fileDocument` as any
+ *    filing is, only while it is still listed where this pass read it; one
+ *    taken out meanwhile stays as Bikeshed has it, and anything else refusing
+ *    it holds it as a move's refusal does. Its home is never moved, and it is
+ *    never put in the Trash.
  * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
  *    (`hashes`), so the send reads none of them back; GitHub's place on the
- *    record of a document whose rename waits (`moved`), written before a
- *    move is made so a pass that stops part way never reads it as gone, and
- *    cleared once nothing of it is there; and, for each mapping whose every
- *    document was decided and taken this loop, the breaker's paused one
- *    included, the head read (`seenSha`), unless its compare starts there
- *    already; one with something left pins the head it compared from, so the
- *    send moving the connection's head loses nothing of it.
+ *    record of a document whose rename waits, or that left its tree (`moved`,
+ *    ruling R64), written before a move is made so a pass that stops part way
+ *    never reads it as gone, and cleared once nothing of it is there; and, for
+ *    each mapping whose every document was decided and taken this loop, the
+ *    breaker's paused one included, the head read (`seenSha`), unless its
+ *    compare starts there already; one with something left pins the head it
+ *    compared from, so the send moving the connection's head loses nothing of
+ *    it.
  *
  * The send that follows in the same loop finds an import already agreed, and
  * sends only what Bikeshed changed besides, a move it made, with every file
@@ -94,10 +102,12 @@ import { MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
 import { isPurged, isTrashed, isUnpublished } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
+import { storedPlacements } from "../audience";
 import { credentialIn, isAgentInstructions } from "../credentials";
 import { createFolderRecord, kindOf, resolveFolderTarget } from "../folders";
 import { safeSegment } from "../http";
 import { ManagementError, moveDocument, organizeFolder, refuseSyncedName, renameFile, type ManagementContext } from "../management";
+import { fileDocument, type FileRequest, type Following } from "../placements";
 import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { trashDocument, trashFolder } from "../trash";
@@ -274,8 +284,8 @@ async function ingest(s: IngestPass): Promise<Ingested> {
 
 /** A unit of work: a document, or a folder moved or put in the Trash whole. */
 const unitOf = (a: InboundAction) => ("docId" in a ? a.docId : `folder:${a.folderId}`);
-/** A document or a folder put in the Trash: what the breaker weighs. */
-const isDeletion = (a: InboundAction) => a.kind === "trash" || a.kind === "trashFolder";
+/** A document or a folder put in the Trash, or a listing taken out of its folder: what the breaker weighs. */
+const isDeletion = (a: InboundAction) => a.kind === "trash" || a.kind === "trashFolder" || a.kind === "unplace";
 
 /** One loop's ingest, from what was listed and read. */
 class Run {
@@ -284,8 +294,8 @@ class Run {
   private readonly head: { sha: string; tree: string };
   private readonly entries: Entries;
   private readonly mappingData: Map<string, DocumentData>;
-  /** Each listed document, with the root of the tree it was listed in. */
-  private readonly docs = new Map<string, { data: DocumentData; folderId: string; root: string }>();
+  /** Each listed document, with the root of the tree it was listed in, and whether it is a listing of somebody else's there. */
+  private readonly docs = new Map<string, { data: DocumentData; folderId: string; root: string; placed?: true }>();
   /** Each listed folder, with the root of its tree. */
   private readonly folders = new Map<string, { parentId: string | null; name: string; dir: string; ownerUid: string; root: string }>();
   /** Each folder by its directory, as it is now: made and moved folders included. */
@@ -326,7 +336,7 @@ class Run {
         this.folders.set(f.id, { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid, root });
         this.atDir.set(f.dir, f.id);
       }
-      for (const d of listing.docs) this.docs.set(d.id, { data: d.data, folderId: d.folderId, root });
+      for (const d of listing.docs) this.docs.set(d.id, { data: d.data, folderId: d.folderId, root, ...(d.placed ? { placed: true as const } : {}) });
     }
     const push = s.conn.lastPush as { login?: unknown; after?: unknown } | undefined;
     this.via = githubVia(push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" ? push.login : null, this.head.sha);
@@ -347,6 +357,8 @@ class Run {
     await this.readVersions();
     const plan = planInbound(await this.input());
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
+    for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
 
     // Each mapping's deletions go to the Trash only on the breaker's verdict (lib/github/breaker.ts).
     const verdicts = await this.breaker(plan);
@@ -376,7 +388,7 @@ class Run {
     }
     /** GitHub's place for each document the plan moves or renames on its own. */
     const relocated = new Map<string, string>();
-    for (const a of actions) if (a.kind === "move" || a.kind === "rename") relocated.set(a.docId, this.targetOf(a, this.mine.get(a.docId)!));
+    for (const a of actions) if (a.kind === "move" || a.kind === "place" || a.kind === "rename") relocated.set(a.docId, this.targetOf(a, this.mine.get(a.docId)!));
 
     // GitHub's files, read before anything is written, within the loop's bytes.
     const ready = new Map<string, { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] }>();
@@ -428,9 +440,10 @@ class Run {
         return { holds: {}, outcome: "deadline" };
       }
       if (a.kind === "moveFolder") await this.moveFolder(a, memory);
-      else if (a.kind === "move" || a.kind === "rename") await this.relocate(a, memory);
+      else if (a.kind === "move" || a.kind === "place" || a.kind === "rename") await this.relocate(a, memory);
       else if (a.kind === "revise") await this.revise(a, ready.get(a.docId), memory);
       else if (a.kind === "trashFolder") await this.trashFolder(a);
+      else if (a.kind === "unplace") await this.unplace(a, memory);
       else await this.trash(a);
     }
 
@@ -577,6 +590,7 @@ class Run {
         shape: rec && Object.keys(rec.paths).length > 0 ? shapeOfRecord(rec) : "file",
         fileName: typeof d.data.fileName === "string" ? d.data.fileName : "",
         kind: kindOf(d.data),
+        ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
       };
     }
     const records: InboundInput["records"] = {};
@@ -597,9 +611,21 @@ class Run {
    * again from a head that moved, and the second what GitHub renamed of a file
    * Bikeshed's own commit made after ingest read the head. Null when neither
    * can say: no base yet, history rewritten, or too many files.
+   *
+   * A record agreed at another head than those, an import whose pass died
+   * before its mapping finished that head, is compared from the head it
+   * agrees too, when GitHub no longer holds what it agreed: a compare from an
+   * older head names the path GitHub renamed first, never the one the record
+   * agrees, so a later rename of that one would read as a removal. It is a
+   * head this mapping read, written with the import (rulings R42, R43). Such a
+   * compare only adds renames to what the mapping's own bases say.
    */
   private async renames(): Promise<Record<string, [string, string][] | null>> {
     const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][] }>>();
+    const compare = (base: string) => {
+      if (!asked.has(base)) asked.set(base, compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
+      return asked.get(base)!;
+    };
     const out: Record<string, [string, string][] | null> = {};
     for (const root of this.listed.roots.keys()) {
       const bases = [...new Set([this.mappingData.get(root)?.seenSha, this.s.conn.headSha].filter((b): b is string => typeof b === "string" && b !== ""))];
@@ -614,13 +640,24 @@ class Run {
           usable = true;
           continue;
         }
-        if (!asked.has(base)) asked.set(base, compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
-        const c = await asked.get(base)!;
+        const c = await compare(base);
         if (!c.usable) continue;
         usable = true;
         found.push(...c.renames);
       }
-      out[root] = usable ? found : null;
+      if (!usable) {
+        out[root] = null;
+        continue;
+      }
+      const agreedAt = new Set<string>();
+      for (const rec of this.mine.values()) {
+        if (rec.root === root && typeof rec.commit === "string" && rec.commit !== this.head.sha && !bases.includes(rec.commit) && !this.entries.agrees(rec)) agreedAt.add(rec.commit);
+      }
+      for (const base of [...agreedAt].sort(byString)) {
+        const c = await compare(base);
+        if (c.usable) found.push(...c.renames);
+      }
+      out[root] = found;
     }
     return out;
   }
@@ -685,8 +722,8 @@ class Run {
   }
 
   /** Where a relocated document lands on GitHub: its main path. */
-  private targetOf(a: Extract<InboundAction, { kind: "move" | "rename" }>, rec: ItemRecord): string {
-    const dir = a.kind === "move" ? a.toDir : dirOf(pathOf(rec));
+  private targetOf(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, rec: ItemRecord): string {
+    const dir = a.kind === "rename" ? dirOf(pathOf(rec)) : a.toDir;
     return join(dir, shapeOfRecord(rec) === "directory" ? directoryForm(a.fileName) : a.fileName);
   }
 
@@ -697,7 +734,7 @@ class Run {
     return { reason, detail: [target], moved: target };
   }
 
-  private async relocate(a: Extract<InboundAction, { kind: "move" | "rename" }>, memory: Map<string, Outcome>): Promise<void> {
+  private async relocate(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, memory: Map<string, Outcome>): Promise<void> {
     const rec = this.mine.get(a.docId)!;
     const d = this.docs.get(a.docId)!;
     const target = this.targetOf(a, rec);
@@ -706,11 +743,14 @@ class Run {
     this.movedWant.set(a.docId, target);
     await this.writeMoved([[a.docId, target]]);
     try {
-      if (a.kind === "move") {
+      if (a.kind !== "rename") {
         const folderId = await this.folderAt(a.toDir, ctx);
         if (folderId !== d.folderId) {
           await guard(this.p);
-          await moveDocument(ctx, a.docId, folderId);
+          // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
+          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId);
+          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId });
+          else throw new ManagementError(409, "it is no longer listed here as this pass read it");
           this.wrote = this.p.worked = true;
           d.folderId = folderId;
         }
@@ -911,15 +951,62 @@ class Run {
   }
 
   /**
+   * File a document as the mapping's owner, as the Move dialog files it
+   * (lib/placements.ts), from its record as it is now: a listing moved, or
+   * taken out of a folder.
+   */
+  private async file(ctx: ManagementContext, docId: string, request: FileRequest, following?: Following): Promise<void> {
+    const ref = docRef(this.db, asDocId(docId));
+    const snap = await ref.get();
+    const data = snap.data();
+    if (!snap.exists || !data) throw new ManagementError(404, `no document with id "${docId}"`);
+    await fileDocument(ctx, { id: docId, ref, data }, request, following);
+  }
+
+  /**
+   * GitHub's deletion of a document somebody else listed here: the listing
+   * is taken out of its folder, as its maker or whoever can edit that folder
+   * may, and the document stays where its owner keeps it. One no longer
+   * listed there, or put in the Trash meanwhile, is Bikeshed's change: it
+   * stays as Bikeshed has it, held by nothing, so the send sees it, and its
+   * mapping keeps the head it compared from. Anything else refusing it holds
+   * it: edit rights `no-access`, its expiry `expired`.
+   */
+  private async unplace(a: Extract<InboundAction, { kind: "unplace" }>, memory: Map<string, Outcome>): Promise<void> {
+    const rec = this.mine.get(a.docId)!;
+    const d = this.docs.get(a.docId)!;
+    await guard(this.p);
+    try {
+      if (!d.placed) throw new ManagementError(409, "it is no longer listed here as this pass read it");
+      await this.file(this.ctxOf(rec.root), a.docId, { removeFrom: d.folderId });
+      this.wrote = this.p.worked = true;
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error;
+      console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId} ${error.status}`);
+      if (error.status === 409 && error.detail.expired !== true) {
+        this.wait(a.docId);
+        return;
+      }
+      this.hold(a.docId, { reason: error.detail.expired === true ? "expired" : "no-access", detail: [pathOf(rec)] });
+      memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
+    }
+  }
+
+  /**
    * GitHub's deletion, as the Trash's own transaction reads the document: one
-   * Bikeshed changed since this pass read it, a newer version, a draft, or no
-   * longer live, stays where it is, held by nothing, so the send sees
-   * Bikeshed's change, and its mapping keeps the head it compared from.
+   * Bikeshed changed since this pass read it, a newer version, a draft, no
+   * longer live, or in another folder, which may be no synced folder at all,
+   * stays where it is, held by nothing, so the send sees Bikeshed's change,
+   * and its mapping keeps the head it compared from (ruling R67). A listing of
+   * somebody else's is never put in the Trash.
    */
   private async trash(a: Extract<InboundAction, { kind: "trash" }>): Promise<void> {
     const rec = this.mine.get(a.docId)!;
+    const listed = this.docs.get(a.docId);
     const changed = (cur: DocumentData) =>
-      cur.currentVersion !== rec.version || (cur.draft !== undefined && cur.draft !== null) || isPurged(cur) || isUnpublished(cur) ? "it changed in Bikeshed since this pass read it" : null;
+      !listed || listed.placed || cur.folderId !== listed.folderId || cur.currentVersion !== rec.version || (cur.draft !== undefined && cur.draft !== null) || isPurged(cur) || isUnpublished(cur)
+        ? "it changed in Bikeshed since this pass read it"
+        : null;
     await guard(this.p);
     try {
       await trashDocument(this.ctxOf(rec.root), a.docId, { unless: changed });
@@ -950,7 +1037,9 @@ class Run {
     const changed = ({ id, data }: { id: string; data: DocumentData }) => {
       const listed = this.docs.get(id);
       const rec = this.mine.get(id);
-      const same = !listed || data.folderId !== listed.folderId
+      // A listing names somebody else's folder: the home this pass read it in is its own record's.
+      const home = listed?.placed ? listed.data.folderId : listed?.folderId;
+      const same = !listed || data.folderId !== home
         ? false
         : live(listed.data)
           ? !!rec && live(data) && data.currentVersion === rec.version && !drafted(data)
