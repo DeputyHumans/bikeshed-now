@@ -25,9 +25,11 @@
  * A kick its own writes, an edit or a continuation made, under a minute after
  * a check found the connection active, does not ask GitHub about it again.
  * A write-ahead record a pass left is settled before anything else is done
- * with GitHub. A pause sending made, `protected`, `write-refused` or
- * `tree-too-large`, tries again at most once in its wait (lib/github/send.ts
- * `SEND_PAUSES`), and at once on Sync now.
+ * with GitHub. A pause sending made, `protected`, `write-refused`,
+ * `tree-too-large`, `branch-gone` or `read-refused`, tries again at most once
+ * in its wait (lib/github/send.ts `SEND_PAUSES`), and at once on Sync now; a
+ * branch gone is read again by every kick. Reading the branch whole clears
+ * the last three, and none of them removes anything.
  *
  * Every state change is made in a transaction that reads what it changes, and
  * a mapping's root folder shows its state as the person sees it, a removal
@@ -58,7 +60,7 @@ export const BUDGET_MS = 480 * 1000;
 /** A tree is walked again until a walk changes nothing, but no more than this many times in all. */
 export const MAX_WALKS = 3;
 
-export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected" | "write-refused" | "tree-too-large";
+export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected" | "write-refused" | "tree-too-large" | "branch-gone" | "read-refused";
 export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner";
 export type MappingState = "marking" | "connected" | "paused" | "removing";
 /** The reasons the reconciler gives a mapping, and so clears. `by-owner` is the owner's, and only Resume clears it. */
@@ -71,7 +73,7 @@ export const CHECK_FRESH_MS = 60 * 1000;
 /** The kicks a pass's own marker writes, a person's edit and a continuation make, which never bring news of GitHub. */
 const QUIET_KICKS: readonly string[] = ["doc", "folder", "continue"];
 const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
-/** Paused by something sending met: a push refused, a write refused, or a tree too large to read. */
+/** Paused by something sending met: a push refused, a write refused, a tree too large to read, a branch gone, or a read refused. */
 const sendPaused = (conn: DocumentData) => conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason);
 
 export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>
@@ -114,11 +116,11 @@ function rootStatus(folderId: string, folder: DocumentData | undefined, connId: 
   const rollup = mapping.rollup as { count?: unknown; folders?: unknown } | undefined;
   if (typeof rollup?.count === "number" && rollup.count > 0) {
     const folders = (rollup.folders && typeof rollup.folders === "object" ? rollup.folders : {}) as Record<string, number>;
-    const want = { count: rollup.count, folders };
-    if (!sameJson(had.attention, want)) {
+    const attention = { count: rollup.count, folders };
+    if (!sameJson(had.attention, attention)) {
       // A merge keeps whatever it isn't told of, so a folder no longer named is deleted by name.
       const old = (had.attention as { folders?: Record<string, unknown> } | undefined)?.folders ?? {};
-      patch.attention = { count: want.count, folders: { ...Object.fromEntries(Object.keys(old).filter((k) => !(k in folders)).map((k) => [k, DELETE])), ...folders } };
+      patch.attention = { count: attention.count, folders: { ...Object.fromEntries(Object.keys(old).filter((k) => !(k in folders)).map((k) => [k, DELETE])), ...folders } };
     }
   } else if (had.attention !== undefined) patch.attention = DELETE;
   return Object.keys(patch).length > 0 ? { sync: patch } : null;
@@ -303,7 +305,7 @@ async function reach(conn: DocumentData): Promise<Reach> {
  * The connection's state from what GitHub said: a pause with its reason, or
  * active and up to date with the installation, the repository's name and its
  * visibility, and when it was checked. A pause sending made is not GitHub's
- * reach to clear: only sending, or reading the tree, again ends it
+ * reach to clear: only sending again, or reading the branch whole, ends it
  * (lib/github/send.ts).
  */
 function fromReach(reached: Reach, nowMs: number) {
@@ -570,7 +572,7 @@ function retryDue(p: Pass, conn: DocumentData): boolean {
   return typeof tried !== "number" || p.now() - tried >= SEND_PAUSES[String(conn.reason)];
 }
 
-/** Can GitHub be asked about the branch: the connection is active, or paused only by something sending met. */
+/** Can GitHub be asked about the branch: the connection is active, or paused only by something sending met, reading the branch included. */
 const answering = (conn: DocumentData) => conn.state !== "paused" || sendPaused(conn);
 
 /**

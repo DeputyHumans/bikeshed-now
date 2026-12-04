@@ -1,11 +1,13 @@
 --- a/functions/src/lib/github/send.ts
 +++ b/functions/src/lib/github/send.ts
-@@ -1101,13 +1101,11 @@
+@@ -1109,15 +1109,13 @@
      const planned = plan.items[id];
      const had = (data.sync ?? {}) as Record<string, unknown>;
      const clears = STATUS_FIELDS.some((k) => k in had) ? "clear" : null;
 -    // Not in the tree any more, as far as the walk could say: whatever it planned, nothing of it is on GitHub to speak of.
 -    if (!g.listed.has(id)) return clears;
+     // Gone from the tree, in the Trash for instance, with its files gone from the branch: there is nothing left to say. One GitHub
+     // changed since is held, and keeps saying so: its files stay on GitHub until someone decides, which its status is for.
      if (g.gone.has(id) && planned.state === "synced") return clears;
      const detail = detailOf(planned);
      return had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";

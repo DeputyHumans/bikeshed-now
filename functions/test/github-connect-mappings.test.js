@@ -486,6 +486,32 @@ test("a path that names a file is refused", async () => {
   }
 });
 
+test("a submodule at the path or above it is refused as a file, and so is a file or pages at a path that differs only in case or Unicode form", async () => {
+  const github = GITHUB();
+  github.branches[101].cases = { sha: "c101c", tree: "t101c" };
+  github.trees["101:t101c"] = {
+    tree: [
+      blob("LICENSE"), dir("vendor"), { path: "vendor/lib", type: "commit", sha: "s" },
+      blob("notes"), dir("Docs"), blob("Docs/guide.md"), blob("Cafe\u0301"),
+    ],
+  };
+  for (const [path, error] of [
+    ["vendor/lib", "vendor/lib on cases is a file, not a folder."],
+    ["vendor/lib/handbook", "vendor/lib on cases is a file, not a folder."],
+    ["NOTES", "notes on cases is a file, not a folder."],
+    ["Notes/handbook", "notes on cases is a file, not a folder."],
+    ["caf\u00e9", "Cafe\u0301 on cases is a file, not a folder."],
+    ["docs", "docs on cases already has pages. Connecting to a folder that has pages comes with importing."],
+    ["DOCS", "DOCS on cases already has pages. Connecting to a folder that has pages comes with importing."],
+  ]) {
+    const w = world({ github: structuredClone(github) });
+    const before = w.snapshot();
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "cases", [{ folderId: "handbook", path }]));
+    assert.deepEqual(answer(r), { status: 409, body: { error } }, path);
+    assert.equal(w.snapshot(), before, `${path}: nothing written`);
+  }
+});
+
 test("pages beneath a dot-folder or with a dot-name are left alone, so they never block connecting", async () => {
   for (const path of ["", "docs"]) {
     const w = world();
@@ -632,6 +658,13 @@ test("repository paths overlap whatever their case, and a path is kept as given"
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.deepEqual(w.store.get(`githubPaths/${pathId(201, "main", "Ben/Notes")}`).path, "Ben/Notes");
   assert.equal(w.store.get("folders/ben-notes").sync.path, "Ben/Notes");
+});
+
+test("repository paths overlap whatever their Unicode form: an accent of its own and a combining one are one folder in a clone", async () => {
+  const w = world();
+  assert.equal((await w.op(connect(ANA_LINK, REPO.handbook, "main", [{ folderId: "handbook", path: "caf\u00e9" }]))).status, 200);
+  const r = await w.op(connect(BEN_LINK, REPO.handbook, "main", [{ folderId: "ben-notes", path: "Cafe\u0301/menu" }]), { as: "ben-id" });
+  assert.deepEqual(answer(r), { status: 409, body: { error: "Cafe\u0301/menu on main overlaps caf\u00e9, which is already connected." } });
 });
 
 test("validation runs in order: the folders, the repository, the branch, the path, its pages, visibility, nesting, overlap", async () => {

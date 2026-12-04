@@ -9,7 +9,10 @@
 //   installations: [{ id, account }]                             what /user/installations lists
 //   repos:         { [installationId]: [{ id, full_name, private, visibility, default_branch, permissions, archived }] }
 //   branches:      { [repoId]: { [branch]: sha | { sha, tree } } }   a branch's commit, and the tree it holds (the commit's own sha when only that is given)
-//   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served
+//   trees:         { [`${repoId}:${sha}`]: { tree: [{ path, type, sha }], truncated } }   full recursive listings; without ?recursive=1 only top-level entries are served.
+//                  A directory in one is served by the sha its listing gives it, from that directory down, as GitHub serves every tree it names.
+//                  `truncated: true` truncates a recursive listing of the tree and of every directory in it; a list of directory paths
+//                  (`""` the tree itself) truncates only those
 //   blobs:         { [`${repoId}:${sha}`]: base64 }       what POST git/blobs stored
 //   commits:       { [`${repoId}:${sha}`]: { message, tree, parents, authorSent, committerSent } }   what POST git/commits stored; seed the head's own to give it a message
 //   history:       { [repoId]: { [branch]: [message, ...] } }   subjects below the last known commit, newest first, for GET commits
@@ -194,12 +197,11 @@ function fakeGithub(options = {}) {
       return sha ? json(200, { name, protected: state.guarded[repoId]?.[name] === true, commit: { sha, commit: { tree: { sha: tree } } } }) : json(404, { message: "Branch not found" });
     }
     if (repoId && (m = /^git\/trees\/([^/]+)$/.exec(rest))) {
-      const t = state.trees[`${repoId}:${m[1]}`];
+      const t = treeBySha(repoId, m[1]);
       if (!t) return json(404, { message: "Not Found" });
       const recursive = url.searchParams.get("recursive") === "1";
-      const all = withDirs(t.tree);
-      const tree = recursive ? all : all.filter((e) => !e.path.includes("/"));
-      return json(200, { sha: m[1], tree, truncated: recursive && Boolean(t.truncated) });
+      const tree = recursive ? t.all : t.all.filter((e) => !e.path.includes("/"));
+      return json(200, { sha: m[1], tree, truncated: recursive && t.truncated });
     }
     if (repoId && rest === "commits") return commitList(repoId, url);
     if (repoId && (m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
@@ -211,6 +213,24 @@ function fakeGithub(options = {}) {
     }
     if (repoId && (m = /^compare\/(.+)\.\.\.(.+)$/.exec(rest))) return compare(repoId, decodeURIComponent(m[1]), decodeURIComponent(m[2]));
     return json(404, { message: "Not Found" });
+  }
+
+  /** Does a stored tree's `truncated` cut a recursive listing of its directory `dir` (`""` for itself). */
+  const cuts = (flag, dir) => flag === true || (Array.isArray(flag) && flag.includes(dir));
+
+  /** A tree by its sha, listed in full: a stored one, or a directory inside one, its paths from that directory down. */
+  function treeBySha(repoId, sha) {
+    const stored = state.trees[`${repoId}:${sha}`];
+    if (stored) return { all: withDirs(stored.tree), truncated: cuts(stored.truncated, "") };
+    for (const [key, t] of Object.entries(state.trees)) {
+      if (!key.startsWith(`${repoId}:`)) continue;
+      const all = withDirs(t.tree);
+      const dir = all.find((e) => e.type === "tree" && e.sha === sha);
+      if (!dir) continue;
+      const under = `${dir.path}/`;
+      return { all: all.filter((e) => e.path.startsWith(under)).map((e) => ({ ...e, path: e.path.slice(under.length) })), truncated: cuts(t.truncated, dir.path) };
+    }
+    return null;
   }
 
   const headOf = (repoId, name) => {

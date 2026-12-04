@@ -37,7 +37,9 @@
  *        branch's `protected` flag), rules/branches/{b} (the rules that
  *        apply: [] unless a case set some), git/trees/{sha}[?recursive=1]
  *        (truncated honoured; a directory entry for every directory, made
- *        up where the tree holds only files), commits?sha=&per_page=
+ *        up where the tree holds only files, and each directory served by
+ *        the sha its entry names, from that directory down, as GitHub
+ *        serves every tree it names), commits?sha=&per_page=
  *        (newest first, along first parents)
  *   POST git/blobs {content, encoding}             201 {sha}, the git name
  *        of the bytes: sha1("blob <length>\0" + bytes)
@@ -573,6 +575,20 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     return out;
   }
 
+  /** A tree by its sha, listed in full: a stored one, or a directory inside one, its paths from that directory down, truncated as the tree it is in. */
+  function treeBySha(r, sha) {
+    const stored = r.repo.trees?.[sha];
+    if (stored) return { all: withDirs(stored.tree), truncated: stored.truncated === true };
+    for (const t of Object.values(r.repo.trees ?? {})) {
+      const all = withDirs(t.tree);
+      const dir = all.find((e) => e.type === "tree" && e.sha === sha);
+      if (!dir) continue;
+      const under = `${dir.path}/`;
+      return { all: all.filter((e) => e.path.startsWith(under)).map((e) => ({ ...e, path: e.path.slice(under.length) })), truncated: t.truncated === true };
+    }
+    return null;
+  }
+
   /** GET under a repository. */
   function gitRead(r, rest, url) {
     let m;
@@ -588,11 +604,10 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     }
     if ((m = /^git\/trees\/([^/]+)$/.exec(rest))) {
       const sha = decodeURIComponent(m[1]);
-      const t = r.repo.trees?.[sha];
+      const t = treeBySha(r, sha);
       if (!t) return [404, notFound];
       const recursive = (url.searchParams.get("recursive") ?? "") !== "";
-      const all = withDirs(t.tree);
-      return [200, { sha, tree: recursive ? all : all.filter((e) => !e.path.includes("/")), truncated: recursive && t.truncated === true }];
+      return [200, { sha, tree: recursive ? t.all : t.all.filter((e) => !e.path.includes("/")), truncated: recursive && t.truncated }];
     }
     if (rest === "commits") {
       const ref = url.searchParams.get("sha") ?? r.repo.default_branch;

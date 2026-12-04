@@ -14,10 +14,10 @@
  *    doesn't name, then from its bytes. A file Bikeshed would send that lands
  *    as an AGENTS.md, CLAUDE.md or GEMINI.md, judged by its path on the
  *    branch, is read for a credential unless GitHub agreed it at that path.
- * 2. **Plan** against the branch's head and its whole tree, read once
- *    (lib/github/outbound.ts), and take whole groups into this loop's commit
- *    within its budgets (`pack`); the rest wait for the next loop, which
- *    `dirty` asks for.
+ * 2. **Plan** against the branch's head and each mapping's own part of its
+ *    tree, read once a loop (lib/github/branch.ts; lib/github/outbound.ts),
+ *    and take whole groups into this loop's commit within its budgets
+ *    (`pack`); the rest wait for the next loop, which `dirty` asks for.
  * 3. **Execute.** Blobs, then the tree on `base_tree` with text inline and
  *    its deletions first, then the repository's visibility read live, then
  *    the commit, with no author and no committer, so GitHub signs it as the
@@ -31,11 +31,13 @@
  * words: moved, the cycle starts again from the new head, three times a pass
  * at most; not moved, the connection pauses `protected`. A blob, tree or
  * commit GitHub refuses for good pauses it `write-refused`, judged by the
- * status alone, and a branch whose tree can't be read whole pauses it
- * `tree-too-large`. Each of the three is tried again by a later kick, or at
- * once on Sync now (`SEND_PAUSES`), and clears when that works: no request of
- * ours GitHub refuses for good is retried by the trigger; a retry that finds
- * nothing waiting to be sent clears the pause too.
+ * status alone. A mapping's part of the branch too large to read whole
+ * pauses it `tree-too-large`, a branch GitHub doesn't have `branch-gone`, and
+ * a read of the branch or of a tree GitHub refuses for good `read-refused`.
+ * Each is tried again by a later kick, or at once on Sync now
+ * (`SEND_PAUSES`), and clears when that works: no request of ours GitHub
+ * refuses for good is retried by the trigger; a retry that finds nothing
+ * waiting to be sent clears the pause too. None of them removes anything.
  *
  * Every pass moves a commit forward, and the next keeps what it did: each git
  * SHA worked out, and whether the file is text, is kept by the file's own key
@@ -58,9 +60,9 @@
  * text file over 512 KiB counted, and documents whose records hold 4,000
  * entries between them, though a group larger than that goes alone;
  * a file over 100 MB stays home, `too-large`. Anything else no retry would
- * change, a branch GitHub doesn't have among them, skips sending this cycle
- * with a log line. Nothing is read or written outside a connected tree (O3),
- * and no token, file, address or commit body is ever logged.
+ * change skips sending this cycle with a log line. Nothing is read or
+ * written outside a connected tree (O3), and no token, file, address or
+ * commit body is ever logged.
  */
 
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
@@ -73,6 +75,7 @@ import { kindOf } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
+import { Paused, READ_PAUSES, readHead, readMappingTrees, type PauseReason, type TreeEntry } from "./branch";
 import { branchPath, publicNow, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { layoutOf, type LayoutOutput } from "./layout";
@@ -100,12 +103,16 @@ export const TREE_RETRY_MS = 60 * 60 * 1000;
 /**
  * The connection's pauses sending makes, each with how long it waits before
  * any kick tries again; Sync now tries at once. A reach of the repository
- * never clears one: only sending, or reading the tree, again does.
+ * never clears one: only sending again, or reading the branch whole, does. A
+ * branch gone is read again on every kick: one put back announces itself with
+ * a push, and its words don't ask for Sync now.
  */
 export const SEND_PAUSES: Readonly<Record<string, number>> = {
   protected: PROTECTED_RETRY_MS,
   "write-refused": PROTECTED_RETRY_MS,
   "tree-too-large": TREE_RETRY_MS,
+  "branch-gone": 0,
+  "read-refused": PROTECTED_RETRY_MS,
 };
 /**
  * One write's time: 10 s for the request itself, and at most 240 s however
@@ -154,9 +161,26 @@ export const MAX_COMMIT_RECORD_ENTRIES = 4000;
 export const MAX_COMMIT_RECORD_BYTES = 512 * 1024;
 /** A document whose own record would weigh more than this, by `recordBytes`, is refused `paths-too-long`: its old record stays. */
 export const MAX_ITEM_RECORD_BYTES = 768 * 1024;
-/** What an entry of a record weighs besides its path: the git SHA, and the field's own cost, estimated. */
-const RECORD_ENTRY_OVERHEAD = 150;
-/** The estimated weight of a record that names these repository paths: each path's UTF-8 bytes plus 150. */
+/**
+ * What an entry of a record weighs besides its path, as `storedBytes` counts
+ * it, so that a record the estimate admits stays inside Firestore's 1 MiB.
+ * An entry of `paths` is the path (its bytes and 1) and a git SHA (41). Its
+ * entry of `gitOf` is a key and `{ gitSha, text }` (7 + 41 + 5 + 1 = 54). The
+ * key is the file's SHA-256 (65), so a file weighs its path and
+ * 1 + 41 + 65 + 54 = 161; or, for a version stored under its own prefix, the
+ * file's Storage key: a prefix of at most 111 bytes
+ * (`docs/<60-character id>/bundles/<uuid>/`), the file's path in the version,
+ * at most 256 bytes (§24), and 1. Such a file weighs its path, its path in
+ * the version and up to 1 + 41 + 112 + 54 = 208, which no constant covers
+ * for every length, but 300 covers it at the threshold: per byte of
+ * estimate, the heaviest record has files whose paths are 256 bytes, both on
+ * the branch and in the version, which weigh 256 + 256 + 208 = 720 bytes for
+ * every 256 + 300 = 556 estimated. So a record admitted at 768 KiB
+ * (`MAX_ITEM_RECORD_BYTES`) weighs at most 786,432 × 720 ÷ 556 = 1,018,402
+ * bytes, and the 30,174 of 1,048,576 left hold its other fields and its name.
+ */
+const RECORD_ENTRY_OVERHEAD = 300;
+/** The estimated weight of a record that names these repository paths: each path's UTF-8 bytes plus `RECORD_ENTRY_OVERHEAD`. */
 export const recordBytes = (paths: Iterable<string>): number => {
   let n = 0;
   for (const p of paths) n += Buffer.byteLength(p) + RECORD_ENTRY_OVERHEAD;
@@ -273,6 +297,8 @@ interface Gathered {
   gone: Set<string>;
   /** Each connected mapping's path, by its root. */
   roots: Map<string, string>;
+  /** The mapping paths the branch is read beneath: each connected mapping's, and any other's a record of an item here lies under. */
+  read: string[];
   /** Each folder beneath a connected root, by its parent, for the rollup. */
   parents: Map<string, string>;
 }
@@ -297,19 +323,6 @@ class HandOver extends Error {
 function within(p: SendPass, ms: number): number {
   if (p.hardStop - p.now() < ms) throw new HandOver();
   return ms;
-}
-
-/** GitHub refused what this cycle sends, or can't show the branch whole: the connection pauses with `reason`. */
-class Paused extends Error {
-  readonly reason: "write-refused" | "tree-too-large";
-  /** GitHub's status, for a refused write. */
-  readonly status?: number;
-  constructor(reason: "write-refused" | "tree-too-large", status?: number) {
-    super(`outbound paused: ${reason}`);
-    this.name = "Paused";
-    this.reason = reason;
-    if (status !== undefined) this.status = status;
-  }
 }
 
 /** Something no retry changes stops this cycle's sending, and only that: the reason is a word for the log. */
@@ -616,7 +629,19 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     gone.add(docId);
     items.push({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null });
   }
-  return { items, records, live: gathered, listed, gone, roots, parents };
+  // A document moved in from another mapping's tree gives up its files there, which are seen, and deleted, only where that
+  // mapping's part of the branch is read too. No record outlives its mapping: a removal forgets them first.
+  const read = new Set(roots.values());
+  const elsewhere = new Set<string>();
+  for (const item of items) {
+    const rec = records.get(item.docId);
+    if (rec && !roots.has(rec.root)) elsewhere.add(rec.root);
+  }
+  for (const root of [...elsewhere].sort(byString)) {
+    const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(root).get()).data()?.path;
+    if (typeof path === "string") read.add(path);
+  }
+  return { items, records, live: gathered, listed, gone, roots, read: [...read], parents };
 }
 
 /** Where a live document's current version's files go (lib/github/layout.ts). */
@@ -734,45 +759,29 @@ async function laidOut(
 
 const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(String(conn.repoId))}`;
 
-/** The branch's head commit and its tree, or null when the branch is not there. */
-async function readHead(api: GithubApi, repo: string, branch: string): Promise<{ sha: string; tree: string } | null> {
-  let found: { commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } } | null;
-  try {
-    found = await api.get(`${repo}/branches/${branchPath(branch)}`);
-  } catch (error) {
-    if (error instanceof GithubError && error.status === 404) return null;
-    if (refused(error)) throw new Skip(`branch-${error.status}`);
-    throw error;
-  }
-  const sha = found?.commit?.sha;
-  const tree = found?.commit?.commit?.tree?.sha;
-  if (typeof sha !== "string" || typeof tree !== "string" || sha === "" || tree === "") throw new GithubError("GitHub named no head for the branch", 0, false);
-  return { sha, tree };
-}
-
 /**
- * Every entry of the head's tree that is not a directory, read once: a blob
- * of any mode, a link or a submodule all stand at their path, so nothing is
- * ever written over one. A tree GitHub truncates, or whose listing is over
- * the client's cap, can't be seen whole: nothing is sent, and the connection
- * pauses `tree-too-large`.
+ * The branch's head and the part of it beneath each of `paths`, read whole
+ * (lib/github/branch.ts), as one map of every entry that is not a directory:
+ * a blob of any mode, a link or a submodule each stands at its path, so
+ * nothing is ever written over one. Nothing outside the paths is read. A
+ * branch GitHub doesn't have pauses the connection `branch-gone`; a part too
+ * large to read whole `tree-too-large`, and a read GitHub refuses for good
+ * `read-refused`. Read whole, a pause reading made is over, whatever is sent.
  */
-async function readTree(api: GithubApi, repo: string, treeSha: string): Promise<Map<string, { sha: string; mode: string }>> {
-  let listed: { tree?: unknown; truncated?: unknown } | null;
-  try {
-    listed = await api.get(`${repo}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
-  } catch (error) {
-    if (error instanceof GithubError && error.tooLarge) throw new Paused("tree-too-large");
-    if (refused(error)) throw new Skip(`tree-${error.status}`);
-    throw error;
+async function readBranch(s: Send, api: GithubApi, paths: Iterable<string>): Promise<{ head: { sha: string; tree: string }; github: Map<string, TreeEntry> }> {
+  const { p, conn } = s;
+  const head = await readHead(api, conn.repoId, String(conn.branch));
+  if (!head) throw new Paused("branch-gone");
+  const github = new Map<string, TreeEntry>();
+  for (const view of (await readMappingTrees(api, conn.repoId, head.tree, [...paths])).values()) for (const [path, e] of view.entries) github.set(path, e);
+  if (conn.state === "paused" && READ_PAUSES.includes(String(conn.reason))) {
+    if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
+    Object.assign(conn, { state: "active" });
+    delete conn.reason;
+    delete conn.triedAt;
+    await s.hooks.refreshRoots();
   }
-  if (!Array.isArray(listed?.tree)) throw new GithubError("GitHub listed no tree", 0, false);
-  if (listed.truncated === true) throw new Paused("tree-too-large");
-  const out = new Map<string, { sha: string; mode: string }>();
-  for (const e of listed.tree as { path?: unknown; type?: unknown; sha?: unknown; mode?: unknown }[]) {
-    if (e && e.type !== "tree" && typeof e.path === "string" && typeof e.sha === "string") out.set(e.path, { sha: e.sha, mode: String(e.mode ?? "") });
-  }
-  return out;
+  return { head, github };
 }
 
 /**
@@ -1103,6 +1112,8 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
     const clears = STATUS_FIELDS.some((k) => k in had) ? "clear" : null;
     // Not in the tree any more, as far as the walk could say: whatever it planned, nothing of it is on GitHub to speak of.
     if (!g.listed.has(id)) return clears;
+    // Gone from the tree, in the Trash for instance, with its files gone from the branch: there is nothing left to say. One GitHub
+    // changed since is held, and keeps saying so: its files stay on GitHub until someone decides, which its status is for.
     if (g.gone.has(id) && planned.state === "synced") return clears;
     const detail = detailOf(planned);
     return had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
@@ -1178,13 +1189,19 @@ async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: 
   return true;
 }
 
-/** Pause the connection for something sending met, while this pass holds the lease: the write-ahead record goes, since the branch did not move. */
-async function pauseConnection(s: Send, reason: "protected" | "write-refused" | "tree-too-large"): Promise<void> {
-  if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), pending: DELETE }))) throw new LeaseLost();
+/**
+ * Pause the connection for something sending met, while this pass holds the
+ * lease. The write-ahead record goes, since the branch did not move; but not
+ * for a branch that can't be read, which can't say whether it moved: the pass
+ * that reads it settles the record.
+ */
+async function pauseConnection(s: Send, reason: PauseReason | "protected"): Promise<void> {
+  const unread = reason === "branch-gone" || reason === "read-refused";
+  if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), ...(unread ? {} : { pending: DELETE }) }))) throw new LeaseLost();
   // A token minted before the App's access changed would be refused again: the next try asks for a new one.
-  if (reason === "write-refused") forgetInstallationToken(Number(s.conn.installationId), Number(s.conn.repoId));
+  if (reason === "write-refused" || reason === "read-refused") forgetInstallationToken(Number(s.conn.installationId), Number(s.conn.repoId));
   await s.hooks.refreshRoots();
-  console.warn(`[github] outbound ${reason === "tree-too-large" ? "paused" : "refused"}: ${s.p.connId} ${reason}`);
+  console.warn(`[github] outbound ${reason === "tree-too-large" || reason === "branch-gone" ? "paused" : "refused"}: ${s.p.connId} ${reason}`);
 }
 
 /**
@@ -1377,16 +1394,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
   const records: Record<string, PlanRecord> = {};
   for (const [docId, r] of g.records) records[docId] = { paths: r.paths, version: r.version };
   for (;;) {
-    const head = await readHead(api, repo, branch);
-    if (!head) throw new Skip("no-branch");
-    const github = await readTree(api, repo, head.tree);
-    if (conn.state === "paused" && conn.reason === "tree-too-large") {
-      // The tree was read whole this time, so the pause is over, whatever is sent.
-      if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
-      Object.assign(conn, { state: "active" });
-      delete conn.reason;
-      await s.hooks.refreshRoots();
-    }
+    const { head, github } = await readBranch(s, api, g.read);
     const plan = planOutbound({ items: g.items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
     // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.
@@ -1490,7 +1498,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     } catch (error) {
       if (!refused(error)) throw error;
       // GitHub's words are undocumented: the head alone says what happened.
-      const after = await readHead(api, repo, branch);
+      const after = await readHead(api, conn.repoId, branch);
       if (after?.sha !== commit) {
         if (after?.sha !== head.sha) {
           if (p.restarts >= MAX_RESTARTS) return "deadline";
@@ -1600,9 +1608,10 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   }
   let head: { sha: string } | null;
   try {
-    head = await readHead(installationApi(Number(conn.installationId), Number(conn.repoId)), repoRoute(conn), String(conn.branch));
+    head = await readHead(installationApi(Number(conn.installationId), Number(conn.repoId)), conn.repoId, String(conn.branch));
   } catch (error) {
-    if (error instanceof Skip) return "done";
+    // GitHub refuses to show the branch: the record waits for a pass that can read it.
+    if (error instanceof Paused) return "done";
     throw error;
   }
   if (head?.sha !== pending.commit) {

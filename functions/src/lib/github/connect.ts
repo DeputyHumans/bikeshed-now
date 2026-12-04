@@ -33,7 +33,7 @@ import { exchangeCode, GithubError, installationApi, installationToken, userApi,
 import { connectionId, pathId } from "./ids";
 import { kick } from "./kicks";
 import { isMappingRoot, markerOf } from "./marker";
-import { folderNameProblems, type NameProblem } from "./names";
+import { folderNameProblems, nameKey, type NameProblem } from "./names";
 
 /** How long a flow has, from start to connect. */
 export const LINK_TTL_MS = 30 * 60 * 1000;
@@ -306,9 +306,15 @@ function repoPathOf(raw: string): string {
 export function within(p: string, root: string): boolean {
   return root === "" || p === root || p.startsWith(`${root}/`);
 }
-/** Two repository paths overlap when either holds the other, ignoring case: `Docs` and `docs` are one folder in a clone on macOS or Windows. */
+/**
+ * A repository path as a clone on macOS or Windows compares it: in Unicode's
+ * composed form and lower case, so `Docs` and `docs`, or `Café` spelled with
+ * an accent of its own or a combining one, are one folder there.
+ */
+const pathKey = (path: string): string => nameKey(path);
+/** Two repository paths overlap when either holds the other, by their keys. */
 function overlaps(a: string, b: string): boolean {
-  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  const [x, y] = [pathKey(a), pathKey(b)];
   return within(x, y) || within(y, x);
 }
 
@@ -416,9 +422,12 @@ export async function branchRules(ctx: ManagementContext, body: Record<string, u
  * to hold no pages: no `.md`, `.markdown`, `.html` or `.htm` file at any depth
  * beneath it. Anything else, a LICENSE or an image, is left alone, and so is
  * anything with a segment starting with a dot, `.github` among them, which
- * sync never imports, writes or deletes. The branch's whole tree is read once,
- * whatever the number of paths. A tree GitHub truncates, or whose listing is
- * over the client's cap, is too large, which no retry changes.
+ * sync never imports, writes or deletes. A file or a submodule at the path, or
+ * at a folder above it, is no folder, and is named as the branch spells it.
+ * Both are judged by `pathKey`, as a clone on macOS or Windows would see them.
+ * The branch's whole tree is read once, whatever the number of paths. A tree
+ * GitHub truncates, or whose listing is over the client's cap, is too large,
+ * which no retry changes.
  */
 async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, paths: string[]): Promise<void> {
   const tooBig = () => new ManagementError(409, `${repo.fullName} on ${branch} is too large to connect: GitHub won't list all of its files at once.`);
@@ -431,14 +440,18 @@ async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, 
   }
   if (!Array.isArray(listed?.tree)) throw unanswered(malformed());
   if (listed.truncated === true) throw tooBig();
-  const blobs = (listed.tree as { path?: unknown; type?: unknown }[])
-    .filter((e) => e?.type === "blob" && typeof e.path === "string")
-    .map((e) => e.path as string);
-  const files = new Set(blobs);
-  const pages = blobs.filter((p) => PAGE.test(p) && !p.split("/").some((s) => s.startsWith(".")));
+  const entries = (listed.tree as { path?: unknown; type?: unknown }[]).filter((e): e is { path: string; type: unknown } => typeof e?.path === "string");
+  // A submodule stands where a folder would, and nothing can be written beneath it.
+  const files = new Map(entries.filter((e) => e.type === "blob" || e.type === "commit").map((e) => [pathKey(e.path), e.path]));
+  const pages = entries.filter((e) => e.type === "blob" && PAGE.test(e.path) && !e.path.split("/").some((s) => s.startsWith("."))).map((e) => pathKey(e.path));
   for (const path of paths) {
-    if (files.has(path)) throw new ManagementError(409, `${path} on ${branch} is a file, not a folder.`);
-    if (pages.some((p) => within(p, path))) {
+    const key = pathKey(path);
+    const parts = key === "" ? [] : key.split("/");
+    for (let i = 1; i <= parts.length; i++) {
+      const file = files.get(parts.slice(0, i).join("/"));
+      if (file !== undefined) throw new ManagementError(409, `${file} on ${branch} is a file, not a folder.`);
+    }
+    if (pages.some((p) => within(p, key))) {
       throw new ManagementError(409, `${named(path, repo.fullName, true)} on ${branch} already has pages. Connecting to a folder that has pages comes with importing.`);
     }
   }

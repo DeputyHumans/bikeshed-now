@@ -836,9 +836,11 @@ test("a write has 10 s and a second more per megabyte it sends, up to 240 s", as
   assert.ok(seen.filter((r) => r.method === "GET").every((r) => r.timeoutMs === undefined), "a read keeps the client's 10 s");
 });
 
-test("a tree GitHub truncates pauses the connection tree-too-large, retried hourly or on Sync now, and cleared once a read is whole", async () => {
+test("a mapping's part of the branch GitHub truncates pauses the connection tree-too-large, retried hourly or on Sync now, and cleared once a read is whole", async () => {
   const w = world();
   fiveDocs(w);
+  // The mapping's folder is on the branch, and GitHub cuts its listing short.
+  onFirstTree(w, "docs/LICENSE", "MIT\n");
   w.gh.state.trees[`101:${TREE0}`].truncated = true;
   const lines = await logs(() => w.pass());
   assert.equal(w.conn().state, "paused");
@@ -848,7 +850,8 @@ test("a tree GitHub truncates pauses the connection tree-too-large, retried hour
   assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "tree-too-large", visibility: "private" }));
   const resume = await w.op({ op: "resume", folderId: "hb" });
   assert.deepEqual(resume.body, { error: "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", reason: "tree-too-large" });
-  const reads = () => w.asked("GET", "/git/trees/").length;
+  // Each try reads the mapping's part whole once.
+  const reads = () => w.asked("GET", "/git/trees/").filter((r) => r.path.endsWith("?recursive=1")).length;
   assert.equal(reads(), 1);
   w.clock += 30 * MIN;
   await w.kick();
@@ -874,7 +877,7 @@ test("a tree GitHub truncates pauses the connection tree-too-large, retried hour
   Object.assign(w.gh.state.repos[7][0], { visibility: "private", private: true });
   w.clock += MIN;
   await w.kick("op", "101", "syncNow");
-  assert.deepEqual(w.files(), FIVE);
+  assert.deepEqual(w.files(), { ...FIVE, "docs/LICENSE": "MIT\n" });
 });
 
 test("records of a paused mapping still own their paths, and are not logged as naming no document", async () => {
@@ -1178,6 +1181,7 @@ test("a write-refused retry that finds the folder no longer sendable clears the 
 test("a tree-too-large retry with nothing left to send clears the pause", async () => {
   const w = world();
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  onFirstTree(w, "docs/LICENSE", "MIT\n");
   w.gh.state.trees[`101:${TREE0}`].truncated = true;
   await w.pass();
   assert.equal(w.conn().reason, "tree-too-large");
@@ -1763,14 +1767,15 @@ test("a commit carries documents whose records hold at most 4,000 entries and 51
   for (let k = 0; k < 30 && (k === 0 || w.conn().dirty); k++) await w.pass();
   assert.equal(Object.keys(w.files()).length, 1 + N * F, "the first export landed");
   const exported = w.commits().length;
-  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries, whose paths of about 70 bytes weigh over 512 KiB long before 4,000.
+  // One changed file in each: 41 paths, well inside 300, but 4,100 record entries, whose paths of about 70 bytes weigh over 512 KiB long before 4,000:
+  // each deck's 100 weigh about 100 * (70 + 300), so 14 decks go at a time.
   for (let i = 0; i < N; i++) w.publish(`deck${String(i).padStart(2, "0")}`, "guides", { ...deck(i, 2) });
   const pendings = [];
   w.tap({ before: (req) => { if (req.method === "PATCH") pendings.push(structuredClone(w.conn().pending)); } });
   for (let k = 0; k < 5 && (k === 0 || w.conn().dirty); k++) await w.pass();
-  assert.equal(w.commits().length, exported + 2, "two commits, 24 decks then 17");
+  assert.equal(w.commits().length, exported + 3, "three commits, 14 decks, 14, then 13");
   const entries = pendings.map((p) => p.items.reduce((n, it) => n + Object.keys(it.paths).length, 0));
-  assert.deepEqual(entries, [2400, 1700]);
+  assert.deepEqual(entries, [1400, 1400, 1300]);
   for (const p of pendings) assert.ok(storedBytes(p) < 1024 * 1024, `the write-ahead record weighs ${storedBytes(p)} bytes`);
   assert.equal(Object.values(w.files()).filter((t) => t.includes("rev 2")).length, N);
 });
@@ -2070,7 +2075,7 @@ test("a document whose paths weigh over 768 KiB is refused paths-too-long: nothi
   await w.pass();
   const was = structuredClone(w.item("deep"));
   assert.ok(was);
-  // 2,000 files, each three folders of 120 bytes deep: 2,000 * (about 380 + 150) is over 768 KiB.
+  // 2,000 files, each three folders of 120 bytes deep: 2,000 * (about 380 + 300) is over 768 KiB.
   const deep = ["a", "b", "c"].map((c) => c.repeat(120)).join("/");
   const files = {};
   for (let i = 0; i < 2000; i++) files[`${deep}/f${String(i).padStart(4, "0")}.txt`] = `${i}\n`;
@@ -2250,4 +2255,193 @@ test("a root's visibility follows its connection", async () => {
   w.store.get(CONN).visibility = "internal";
   await w.run(() => reconcile().settleMapping(w.db, C, "hb"));
   assert.equal(w.store.get("folders/hb").sync.visibility, "internal");
+});
+
+// --- Each mapping reads its own part of the branch (stage 4a) -----------------------------------------
+
+/** Every input the plan was given while `fn` ran. */
+async function planned(fn) {
+  const outbound = require("../lib/lib/github/outbound.js");
+  const real = outbound.planOutbound;
+  const inputs = [];
+  outbound.planOutbound = (input, ...rest) => (inputs.push(input), real(input, ...rest));
+  try {
+    await fn();
+  } finally {
+    outbound.planOutbound = real;
+  }
+  return inputs;
+}
+
+/** A file on the branch's first tree, its bytes kept so the branch can be read back. */
+function onFirstTree(w, path, text) {
+  w.gh.state.blobs[`101:${gitSha(text)}`] = Buffer.from(text).toString("base64");
+  w.gh.state.trees[`101:${TREE0}`].tree.push({ path, mode: "100644", type: "blob", sha: gitSha(text) });
+}
+
+const FIVE_IDS = ["welcome", "plan", "setup", "deploy", "notes"];
+const gitWrites = (w) => w.gh.requests.filter((r) => r.method !== "GET" && r.path.includes("/git/")).length;
+
+test("a pass reads only each mapping's part of the branch, however large the rest, and plans against nothing else", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  for (let i = 0; i < 10_000; i++) onFirstTree(w, `vendor/pkg-${String(i).padStart(5, "0")}/index.js`, `module.exports = ${i};\n`);
+  onFirstTree(w, "docs/LICENSE", "MIT\n");
+  onFirstTree(w, "ben/LICENSE", "MIT too\n");
+  onFirstTree(w, "notes.md", "# Somebody else's\n");
+  // GitHub would cut a listing of the whole branch short, so reading it would pause the connection.
+  w.gh.state.trees[`101:${TREE0}`].truncated = [""];
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+  const inputs = await planned(() => w.pass());
+  assert.equal(w.conn().state, "active", w.conn().reason);
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n");
+  assert.equal(w.files()["ben/ideas.md"], "# Ideas\n");
+  const whole = w.gh.requests.filter((r) => r.method === "GET" && r.path.includes("/git/trees/") && r.path.endsWith("?recursive=1"));
+  assert.equal(whole.length, 2, "docs and ben, each whole, and nothing else");
+  assert.ok(whole.every((r) => !r.path.includes(TREE0)), "never the branch's whole tree");
+  assert.deepEqual(Object.keys(inputs[0].github).sort(), ["ben/LICENSE", "docs/LICENSE"], "a file outside every mapping is never planned against");
+});
+
+test("a file where a mapping's folder should be holds its documents taken-on-github, and nothing is written", async () => {
+  const w = world();
+  w.push({ docs: "Not a folder\n" });
+  fiveDocs(w);
+  const head = w.head().sha;
+  await w.pass();
+  assert.equal(w.head().sha, head, "the branch stays");
+  assert.equal(gitWrites(w), 0, "nothing sent");
+  for (const id of FIVE_IDS) {
+    assert.deepEqual(stateOf(w, id).slice(0, 2), ["held", "taken-on-github"], id);
+    assert.deepEqual(w.doc(id).sync.detail, ["docs"], id);
+  }
+  assert.deepEqual(w.items(), [], "no record: nothing was agreed");
+});
+
+test("a branch gone from GitHub pauses the connection branch-gone and writes nothing; any kick tries again, and once it is back the pause clears and the change goes", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  const head = w.head();
+  const records = () => JSON.stringify(w.items().sort().map((p) => w.store.get(p)));
+  const statuses = () => JSON.stringify(FIVE_IDS.map((id) => w.doc(id).sync));
+  const [hadRecords, hadStatuses, sent] = [records(), statuses(), gitWrites(w)];
+  w.gh.deleteBranch(101, "main");
+  w.publish("plan", "hb", md("# Plan 2\n"));
+  w.clock += MIN;
+  const lines = await logs(() => w.kick("webhook", "101", "push"));
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "branch-gone");
+  assert.equal(w.conn().triedAt.toMillis(), w.clock);
+  assert.ok(lines.warn.includes(`[github] outbound paused: ${C} branch-gone`), lines.warn.join("\n"));
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "branch-gone", visibility: "private" }));
+  assert.equal(gitWrites(w), sent, "nothing sent");
+  assert.equal(records(), hadRecords, "every record as it was");
+  assert.equal(statuses(), hadStatuses, "every status as it was");
+  assert.ok(FIVE_IDS.every((id) => w.doc(id).trashed === undefined), "nothing put in the Trash");
+  // Any kick reads the branch again: a person's edit here, with the branch still gone.
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.conn().reason, "branch-gone");
+  assert.equal(w.conn().triedAt.toMillis(), w.clock);
+  // Put back where it was, as GitHub's Restore does, which delivers a push.
+  w.gh.state.branches[101].main = head;
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.conn().triedAt, undefined);
+  assert.equal(w.store.get("folders/hb").sync.state, "connected");
+  assert.equal(w.files()["docs/plan.md"], "# Plan 2\n");
+});
+
+test("a lasting refusal of the branch or a tree read pauses read-refused, tried again after ten minutes or on Sync now, and cleared once GitHub lets it read", async () => {
+  const w = world();
+  fiveDocs(w);
+  const refusal = { status: 403, body: JSON.stringify({ message: "Resource not accessible by integration" }) };
+  w.gh.state.fail["/repositories/101/branches/main"] = refusal;
+  const lines = await logs(() => w.pass());
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "read-refused");
+  assert.ok(lines.warn.includes(`[github] outbound refused: ${C} read-refused`), lines.warn.join("\n"));
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "read-refused", visibility: "private" }));
+  assert.equal(gitWrites(w), 0);
+  assert.deepEqual(w.items(), []);
+  const reads = () => w.asked("GET", "/branches/main").length;
+  const n = reads();
+  w.clock += 5 * MIN;
+  await w.kick();
+  assert.equal(reads(), n, "not within ten minutes");
+  delete w.gh.state.fail["/repositories/101/branches/main"];
+  w.gh.state.fail["/repositories/101/git/trees/"] = refusal;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(reads(), n + 1, "Sync now at once");
+  assert.equal(w.conn().reason, "read-refused", "a tree refused is refused the same way");
+  delete w.gh.state.fail["/repositories/101/git/trees/"];
+  w.clock += 11 * MIN;
+  await w.kick();
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.conn().triedAt, undefined);
+  assert.deepEqual(w.files(), FIVE);
+});
+
+test("the record estimate counts gitOf: a version stored under its own prefix, with as many long paths as the estimate admits, keeps its record inside Firestore's 1 MiB", async () => {
+  const { recordBytes, MAX_ITEM_RECORD_BYTES } = require("../lib/lib/github/send.js");
+  const w = world();
+  // Each file's path in the version is 256 bytes, the most a version holds (§24), and gitOf keeps it by its Storage key, which holds that path too.
+  const deep = ["a", "b", "c"].map((c) => c.repeat(60)).join("/");
+  const rel = (i) => `${deep}/${"f".repeat(65)}${String(i).padStart(4, "0")}.txt`;
+  assert.equal(Buffer.byteLength(rel(0)), 256);
+  const paths = (n) => ["docs/big/index.html", ...Array.from({ length: n }, (_, i) => `docs/big/${rel(i)}`)];
+  let n = 1999;
+  while (recordBytes(paths(n)) > MAX_ITEM_RECORD_BYTES) n -= 1;
+  const files = { "index.html": "<!doctype html><title>Big</title>\n" };
+  for (let i = 0; i < n; i++) files[rel(i)] = `${i}\n`;
+  w.publish("big", "hb", { title: "Big", files, format: "html", entry: "index.html", legacy: true });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "big"), ["synced", undefined, "docs/big"], "admitted: at the threshold, not over it");
+  const record = w.item("big");
+  assert.deepEqual(Object.keys(record.paths).sort(), paths(n).sort(), "the paths the estimate was worked out on");
+  assert.ok(Object.keys(record.gitOf).every((k) => k.startsWith("docs/big/v1/")), "each file kept by its Storage key");
+  // What Firestore counts: the fields, the document's name (each part's bytes and one, and 16) and 32 more.
+  const name = ["githubConnections", C, "items", "big"].reduce((s, part) => s + Buffer.byteLength(part) + 1, 16);
+  const weight = storedBytes(record) + name + 32;
+  assert.ok(weight < 1024 * 1024, `the record weighs ${weight} bytes, for ${n} files`);
+});
+
+test("a write-ahead record waits while the branch can't be read, and the pass that reads it again settles it", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  let lost = false;
+  w.tap({ after: (req) => { if (req.method === "PATCH" && !lost) { lost = true; throw new TypeError("fetch failed", { cause: Object.assign(new Error("closed"), { code: "UND_ERR_SOCKET" }) }); } } });
+  await assert.rejects(w.pass());
+  const moved = w.head().sha;
+  assert.equal(w.conn().pending.commit, moved, "the branch moved, and its answer was lost");
+  setTransport(w.gh.transport);
+  w.gh.state.fail["/repositories/101/branches/main"] = { status: 403, body: JSON.stringify({ message: "Resource not accessible by integration" }) };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().reason, "read-refused");
+  assert.equal(w.conn().pending?.commit, moved, "kept: nothing could say whether the branch moved");
+  delete w.gh.state.fail["/repositories/101/branches/main"];
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.item("plan").commit, moved, "its records written for the commit that landed");
+  assert.equal(w.commits().length, 2, "and nothing sent twice");
+});
+
+test("a document moved in from a mapping that isn't sending gives up its files there: that mapping's part of the branch is read, and they are deleted", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("ideas", "ben-notes", { title: "Ideas", ...md("# Ideas\n"), by: "ben" });
+  await w.pass();
+  assert.equal(w.files()["ben/ideas.md"], "# Ideas\n");
+  Object.assign(w.mapping("ben-notes"), { state: "paused", reason: "by-owner" });
+  Object.assign(w.doc("ideas"), { folderId: "hb", sync: IN("hb") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/ideas.md"], "# Ideas\n");
+  assert.equal(w.files()["ben/ideas.md"], undefined, "its old file goes with it");
+  assert.deepEqual(w.item("ideas").paths, { "docs/ideas.md": gitSha("# Ideas\n") });
 });
