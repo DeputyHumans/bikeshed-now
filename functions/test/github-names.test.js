@@ -537,7 +537,14 @@ test("renameFile keeps a name from GitHub as it came, refuses one typed that won
   await assert.rejects(renameFile(asGithub(u, reader), "hb-guide", "by-a-reader.md", { typed: false }), { status: 403 });
   await assert.rejects(renameFile(asGithub(u, { uid: "u-x", email: "x@example.com" }), "hb-guide", "by-nobody.md", { typed: false }), { status: 404 });
   // In the Trash, it is frozen as for every write.
-  await assert.rejects(renameFile(asGithub(world()), "hb-gone", "back.md", { typed: false }), { status: 409 });
+  await assert.rejects(renameFile(asGithub(world()), "hb-gone", "back.md", { typed: false }), { status: 409, detail: { trashed: true } });
+  // Expired, it is renamed all the same: a name is metadata, and nothing holds it up (N7).
+  const lapsed = world({ ...SEED, "docs/hb-guide": { ...SEED["docs/hb-guide"], expiresAt: Timestamp.fromMillis(Date.now() - 60_000) } });
+  await renameFile(asGithub(lapsed), "hb-guide", "after-its-date.md", { typed: false });
+  assert.equal(lapsed.store.get("docs/hb-guide").fileName, "after-its-date.md");
+  const logged = [...lapsed.store.entries()].filter(([p]) => p.startsWith("docs/hb-guide/events/")).map(([, e]) => [e.type, e.data]);
+  assert.deepEqual(logged, [["file.renamed", { from: "guide.md", to: "after-its-date.md" }]]);
+  assert.equal(lapsed.store.has("docs/hb-guide/versions/v2"), false, "no version");
 });
 
 test("organizeFolder with typed false keeps a folder's name from GitHub as it came, and still refuses a namesake", async () => {

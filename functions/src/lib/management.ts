@@ -481,20 +481,18 @@ function untypedName(raw: unknown, what: string): string {
  * Rename a document's file, its name in its folder and on GitHub (SPEC §27,
  * ADR 0053): metadata, so it mints no version, waits for nobody in the editor
  * and leaves trust as it was. Whoever may edit the document may, unless it is
- * in the Trash or expired, as for its title. Nothing else in its folder may
- * hold the name or its directory form in any case (N5). A name somebody typed
- * must work on every computer; one from GitHub is kept as it came (N2, N6).
+ * in the Trash. An expired document is renamed all the same: its date
+ * freezes what it says, and a name is not that (N7). Nothing else in its
+ * folder may hold the name or its directory form in any case (N5). A name
+ * somebody typed must work on every computer; one from GitHub is kept as it
+ * came (N2, N6).
  * The name and its `file.renamed` event, for editors, are one batch. The name
  * it already has changes nothing.
  */
 export async function renameFile(ctx: ManagementContext, docId: string, fileName: string, { typed }: { typed: boolean }): Promise<void> {
   const { ref, data } = await load(ctx, "document", docId, false);
   if (!isDocEditor(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
-  const frozen = frozenWrite(data as DocAclData, Date.now());
-  if (frozen) {
-    const { error, ...detail } = frozen;
-    throw new ManagementError(409, error, detail);
-  }
+  refuseTrashed("document", data);
   const name = typed ? (typeof fileName === "string" ? fileName.trim() : "") : untypedName(fileName, "a file's name");
   if (typed) {
     if (name === "" || name.includes("/")) bad("a file's name is required, and is one name, not a path");
