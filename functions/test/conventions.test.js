@@ -288,6 +288,8 @@ test("every text an agent publishes by says what an update keeps, word for word,
 
 test("every text an agent publishes or answers comments by says to watch what it publishes or updates, word for word, and the connection and the tools that publish say it in one sentence", () => {
   assert.equal(WATCH_CONVENTION_SHORT.split(". ").length, 1, "one sentence");
+  // Its short form keeps the chat app's way out: told only to watch, an agent nothing can wake says it is watching.
+  for (const p of [WATCH_CONVENTION, WATCH_CONVENTION_SHORT]) assert.ok(p.includes("When you've commented, tell me to check"), "the chat app's way out");
   for (const p of [WATCH_CONVENTION, WATCH_CONVENTION_SHORT]) assert.doesNotMatch(p, /`|\*\*/, "plain words, so every surface can carry them");
   assert.doesNotMatch(WATCH_CONVENTION, /an hour/, "watching stops when the person says so or the session ends, never on a timer");
   for (const rel of WATCH_IN) assert.ok(says(read(rel), WATCH_CONVENTION), `${rel} does not say to watch`);

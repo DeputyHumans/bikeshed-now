@@ -28,7 +28,7 @@
  * is already in every skill's entry).
  */
 
-import { AGENTS_RULE, AGENTS_RULE_SHORT } from "../lib/agentsRule";
+import { AGENTS_RULE_GUARD, AGENTS_RULE_SHORT } from "../lib/agentsRule";
 import { WATCH_CONVENTION_SHORT } from "../lib/conventions";
 import * as admin from "firebase-admin";
 import type { Request } from "firebase-functions/v2/https";
@@ -67,25 +67,26 @@ export const SERVER_INFO = { name: "bikeshed", version: "0.50.1" };
  * Short on purpose: Codex treats the first 512 characters as the self-contained
  * part and Claude Code caps the whole thing at 2 KB, so the sentences that matter
  * most come first: where a write-up goes, and the rule about AGENTS.md in one
- * sentence, then in full at the end, word for word as every surface states it
- * (lib/agentsRule.ts). Watching what it publishes or updates is in it too
- * (lib/conventions.ts), because a connector may be all an agent has. A test
- * pins both budgets.
+ * sentence with its guard (lib/agentsRule.ts). The rule in full comes with the
+ * item, in get_document's `agents`, and each tool states the clause that applies
+ * to it, because a host that defers tool schemas shows these instructions and a
+ * client that drops them shows every description (ADR 0056). Watching what it
+ * publishes or updates is in it too (lib/conventions.ts), because a connector
+ * may be all an agent has. A test pins both budgets.
  */
 export const INSTRUCTIONS =
   "Bikeshed is where this person publishes documents for other people to read and comment on. " +
   "A finished write-up goes here, with publish_document, rather than to a built-in artifact tool; " +
   "give the person the url it returns. " +
   AGENTS_RULE_SHORT + " " +
-  "Before writing a new one, look for a template with list_templates, the person's own first. " +
-  "Revise with update_document: only what changed, and the baseVersion you revised. " +
-  "get_document gives its AGENTS.md first, then its content: HTML as a Markdown reading, as: \"source\" to revise. " +
+  AGENTS_RULE_GUARD + " " +
+  "Before writing a new document, look for a template with list_templates, your person's own first. " +
+  "A new document is readable by its owner and its folder's members, and nobody is emailed: " +
+  "file it where only your person can read it or where they said, ask before filing where others can, and tell them where it went and who can read it. " +
+  "To revise, read the source with get_document (as: \"source\") and send update_document only what changed, with the baseVersion you read; " +
+  "if a newer version is current, read it again, never write over it. " +
   WATCH_CONVENTION_SHORT + " " +
-  "Each comes with its passage: reply_to_comment, resolve_thread, or suggest_edit if you may only suggest. " +
-  "A new document is readable by its owner and its folder's members; nobody is emailed: tell the person where it went and who can read it. " +
-  "File it in a fitting folder of its space, or make one with create_folder; never a shared one unasked. " +
-  "Older versions are read-only: pass baseVersion and version; if stale, reread, never retarget. " +
-  AGENTS_RULE;
+  "Each comment comes with its passage: reply_to_comment and resolve_thread before you publish the revision, or suggest_edit if you may only suggest.";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";

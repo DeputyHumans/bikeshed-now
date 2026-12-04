@@ -129,6 +129,10 @@ export const WATCH_CONVENTION =
   "Watching is get_changes from the cursor you hold, or bikeshed changes with --since and --wait from a shell, run again with the cursor it prints whenever it times out; it is not --watch, which republishes a file on every save. " +
   'Where nothing can wake you, as in a chat app, say "When you\'ve commented, tell me to check", and never say you are watching when you are not.';
 
-/** The same in one sentence: the MCP instructions, publish_document and update_document. */
+/**
+ * The same in one sentence: the MCP instructions, publish_document and
+ * update_document. It keeps the chat app's way out, because an agent nothing
+ * can wake that is told only to watch says it is watching.
+ */
 export const WATCH_CONVENTION_SHORT =
-  "After you publish or update a document, watch it with get_changes until your person says stop, and answer each comment a person leaves as it arrives.";
+  'After you publish or update a document, watch it with get_changes until your person says stop, and answer each comment a person leaves as it arrives; where nothing can wake you to check, say "When you\'ve commented, tell me to check" instead of saying you are watching.';

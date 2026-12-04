@@ -1,6 +1,6 @@
 # 0045 — A template is a document of its own kind
 
-**Status** Accepted, amended by [0049](0049-a-templates-two-parts-are-tagged.md), which tags the two parts of decision 4, and superseded in part by [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md), which takes the rule of decision 5 out of hand-offs · **Spec** §5, §21, §26
+**Status** Accepted, amended by [0049](0049-a-templates-two-parts-are-tagged.md), which tags the two parts of decision 4, and superseded in part by [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md), which takes the rule of decision 5 out of hand-offs and, over MCP, states it once with the item and a clause of it on each tool · **Spec** §5, §21, §26
 
 ## Context
 

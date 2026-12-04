@@ -5,6 +5,7 @@ import type { ToolDefinition } from "./tools";
 import { getAccess, setAccess, setFolderVisibility, setVisibility, organizeFolder, ManagementError } from "../lib/management";
 import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import { ROLES } from "../lib/access";
+import { AGENTS_RULE_ACCESS } from "../lib/agentsRule";
 
 const id = { type: "string", description: "The document or folder id." };
 const delta = {
@@ -18,13 +19,13 @@ const value = (args: Record<string, unknown>, key: string) => typeof args[key] =
 export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   {
     name: "get_document_access",
-    description: "Who owns this document and who has access, for anyone it is shared with by name, team or folder: its direct and inherited grants, effective membership, visibility, open editing, expiry and sharing URL, `inheritedReach` (every folder above whose link or public level lets people beyond its members read it), `placements` (folders other people filed it in, by whom, and what their people get there), `reshare` (whether its editors and approvers may share it), and `may`: what you may change. No source bytes.",
+    description: "Who owns this document and who has access, for anyone it is shared with by name, team or folder: its grants, visibility, link and expiry, `inheritedReach` (folders above whose link or public level lets more people read it), `placements` (folders other people filed it in) and `may`, what you may change.",
     inputSchema: { type: "object", required: ["id"], properties: { id } },
     run: (ctx, args) => getAccess(ctx, "document", value(args, "id")),
   },
   {
     name: "set_document_access",
-    description: "Grant, revoke or change direct roles on this document. Its owner changes any grant; its editors and approvers, while `reshare` is on, any grant but the owner's, up to their own role (see `may` in get_document_access). Ask your person before you give anyone access. Newly effective readers receive invitations when email is enabled; repeated grants do not resend. Inherited grants must be changed at their source; a folder's people are given access by filing it there with move_document. `reshare`, its owner's alone, false keeps sharing to the owner. Returns resulting access.",
+    description: "Grant, revoke or change direct roles on this document. Its owner changes any grant; its editors and approvers, while `reshare` is on, any grant but the owner's, up to their own role (`may` in get_document_access). " + AGENTS_RULE_ACCESS + " Newly effective readers are invited when email is on, once. Inherited grants change at their source; a folder's people are given access by filing it there with move_document. `reshare` false, its owner's alone, keeps sharing to the owner.",
     inputSchema: { type: "object", required: ["id"], properties: { id, ...delta, reshare: { type: "boolean", description: "Its owner's: whether its editors and approvers may share it. On unless turned off." } } },
     run: (ctx, args) => setAccess(ctx, "document", value(args, "id"), args),
   },
@@ -36,13 +37,13 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "set_folder_access",
-    description: "Owner-only: grant, revoke or change direct roles on this folder. Newly effective readers receive invitations when email is enabled; repeated grants do not resend. Inherited grants must be changed at their source. Returns resulting access.",
+    description: "Owner-only: grant, revoke or change direct roles on this folder, and so on everything in it. " + AGENTS_RULE_ACCESS + " Newly effective readers are invited when email is on, once. Inherited grants change at their source.",
     inputSchema: { type: "object", required: ["id"], properties: { id, ...delta } },
     run: (ctx, args) => setAccess(ctx, "folder", value(args, "id"), args),
   },
   {
     name: "set_document_visibility",
-    description: "Owner-only: change visibility, open editing and/or expiry, including on a document past its date. Omitted fields stay unchanged; expiresAt null clears expiry. Private disables open editing. When the date passes the document becomes private within the hour and the date is cleared: its link stops working, open editing goes off, and the people shared with by name keep it; nothing is deleted. Returns the usable sharing URL, including an unlisted key. Provide at least one setting.",
+    description: "Owner-only: change a document's visibility, open editing or expiry, including on one past its date. " + AGENTS_RULE_ACCESS + " Private turns open editing off. When the date passes it becomes private within the hour and the date is cleared: its link stops working, open editing goes off, and the people shared with by name keep it; nothing is deleted. Returns the sharing URL, with an unlisted key.",
     inputSchema: { type: "object", required: ["id"], properties: {
       id, visibility: { type: "string", enum: ["private", "unlisted", "public"] },
       publicEdit: { type: "boolean" }, expiresAt: { type: ["number", "null"], description: "Future epoch milliseconds, or null to clear." },
@@ -51,7 +52,7 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "set_folder_visibility",
-    description: "Owner-only: change a folder's visibility and/or expiry. A folder's link or public level opens EVERYTHING beneath it to read, without an account: its subfolders, documents filed there later, and documents other people own or that are private on their own. Tell the person that before you widen it. When its date passes the folder becomes private within the hour and the date is cleared, which ends only the link or public level: members keep their access and nothing is frozen. Omitted fields stay unchanged; expiresAt null clears it; making it private and then unlisted again revokes every old link. Returns the sharing URL, including an unlisted key. Provide at least one setting.",
+    description: "Owner-only: change a folder's visibility or expiry. " + AGENTS_RULE_ACCESS + " A folder's link or public level opens EVERYTHING beneath it to read, without an account: its subfolders, documents filed there later, and documents other people own or that are private on their own. Tell your person that before you widen it. When its date passes it becomes private within the hour and the date is cleared: members keep their access. Making it private and then unlisted again revokes every old link. Returns the sharing URL, with an unlisted key.",
     inputSchema: { type: "object", required: ["id"], properties: {
       id, visibility: { type: "string", enum: ["private", "unlisted", "public"] },
       expiresAt: { type: ["number", "null"], description: "Future epoch milliseconds, or null to clear." },
@@ -66,19 +67,19 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "move_folder",
-    description: "Move a folder you can edit into a parent you can edit. OMIT parent for the root. Recomputes inherited access throughout the subtree; sends no invitations. A folder cannot move into itself or a descendant.",
+    description: "Owner-only: move a folder into a parent you can edit, or to the root with no parent. Its new parent's people, link and public level reach everything in it. " + AGENTS_RULE_ACCESS + " Sends no invitations; a folder cannot move into itself or a descendant.",
     inputSchema: { type: "object", required: ["id"], properties: { id, parent: { type: "string", description: "Destination folder id. OMIT to move to the root." } } },
     run: (ctx, args) => organizeFolder(ctx, value(args, "id"), "move", args),
   },
   {
     name: "delete_folder",
-    description: "Owner-only: move a folder to the Trash with everything in it, other people's documents included. Nothing is deleted yet: it and its contents become their owners' alone and read-only until restored, and each owner can restore their own with restore_from_trash. Whatever is not restored is deleted forever 30 days later. Returns the batch and how many folders and documents went.",
+    description: "Owner-only: move a folder to the Trash with everything in it, other people's documents included. Until restored, each item is its owner's alone and read-only, and each owner can restore their own with restore_from_trash; what is not restored is deleted forever 30 days later.",
     inputSchema: { type: "object", required: ["id"], properties: { id } },
     run: (ctx, args) => trashFolder(ctx, value(args, "id")),
   },
   {
     name: "trash_document",
-    description: "Owner-only: move a document to the Trash. Nothing is deleted yet: until it is restored it is yours alone and read-only, and its link, any folder's link, its public page and every grant stop working for everyone else. Unless it is restored it is deleted forever 30 days later, with its versions and feedback. Returns the batch. Bring it back with restore_from_trash. No tool deletes anything forever: a person can, sooner, only in the browser with a code emailed to them.",
+    description: "Owner-only: move a document to the Trash. Until restore_from_trash brings it back it is yours alone and read-only, and its links, public page and grants stop working for everyone else; 30 days later it is deleted forever, with its versions and feedback. No tool deletes anything forever: a person can, sooner, in the browser with a code emailed to them.",
     inputSchema: { type: "object", required: ["id"], properties: { id } },
     run: (ctx, args) => trashDocument(ctx, value(args, "id")),
   },
@@ -94,7 +95,7 @@ export const MANAGEMENT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_trash",
-    description: "What is in your Trash, one for every space: the documents, templates, design systems and folders you own that are in it, newest first, each with the space it is in (space: Documents, Templates or Design systems; a template or a design system is restored with kind document), when it went (trashedAt, epoch ms), when it will be deleted forever unless restored (deletesAt, epoch ms), the folder it went with if it went with one (with), the folder it was in (was), its batch, and whether it is built in (builtIn: filed in a Built in folder, or one of those folders). Someone else's document that went with your folder is in their Trash, not yours. A superadmin's Trash also lists every built-in in the Trash, whoever owns it.",
+    description: "What is in your Trash, in every space: the documents, templates, design systems and folders you own, newest first, each with when it will be deleted forever unless restored. Restore a template or a design system with kind document. Someone else's document that went with your folder is in their Trash, not yours; a superadmin's also lists every built-in in the Trash.",
     inputSchema: { type: "object", properties: {} },
     run: (ctx) => listTrash(ctx),
   },
