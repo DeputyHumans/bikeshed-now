@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: Apache-2.0
+// Filing a document: its owner moves its home, anyone else it is shared with lists it in a folder of their own too (SPEC §13, ADR 0055).
+
+import * as admin from "firebase-admin";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import {
+  canEditFolder,
+  canManageSharing,
+  frozenForReader,
+  frozenWrite,
+  isPurged,
+  memberRole,
+  reshareOn,
+  shareCap,
+  type DocAclData,
+  type FolderAclData,
+} from "./acl";
+import { folderRef, GRANT_LIST, grantsOf, isFolderRef, ROLES, roleRank, ROLE_WORDS, type Role, type RoleGrants } from "./access";
+import { storedPlacements, type StoredPlacement } from "./audience";
+import { eventActor, type EventInput } from "./events";
+import {
+  findGrantsForFolder,
+  kindOf,
+  persistDocMembership,
+  previewDocMembership,
+  resolveFolderTarget,
+  type Change,
+  type Membership,
+} from "./folders";
+import { ManagementError, said, type ManagementContext } from "./management";
+import { maintainsPlatform, platformRootOf } from "./platform";
+import { asDocId, docRef as docRefOf } from "./address";
+
+type DocRef = admin.firestore.DocumentReference;
+type Data = admin.firestore.DocumentData;
+
+/**
+ * Why this exists
+ * ---------------
+ * A document has one home, its owner's to choose, because filing it there
+ * shares it with that folder's people and lets the folder's link and public
+ * level reach it (SPEC §13, 0.32.0). Somebody it is shared with still has to
+ * be able to put it with their own work. So they file it in a folder they can
+ * edit as a PLACEMENT: it is listed there too, the home is untouched, and
+ * nothing of that folder's link or public level reaches it (ADR 0055).
+ *
+ * A placement may also give that folder's people access, as a `folder:{id}`
+ * grant, but only as a sharer could (ADR 0017): an editor or approver, while
+ * its owner lets them, up to their own role. Anyone else's placement lists it
+ * and gives nobody anything.
+ */
+
+/** The most folders a document is listed in by other people. */
+export const MAX_PLACEMENTS = 200;
+
+/**
+ * The most of those that give their people access. Each is one more read in
+ * every transaction that recomputes the document, and its people one more
+ * share of a record that cannot pass 1 MiB.
+ */
+export const MAX_GRANTING = 20;
+
+/** Somebody whose access a filing changes, from what to what. */
+export interface AccessShift {
+  email: string;
+  from: Role | null;
+  to: Role | null;
+}
+
+export interface FileRequest {
+  /** Where it goes: a folder id, or empty for the root of its space. */
+  folder?: unknown;
+  /**
+   * For a placement: what that folder's people get there, or null for none.
+   * Absent means the filer's own role when they may share, none otherwise.
+   */
+  role?: unknown;
+  /** Take its listing out of this folder instead. */
+  removeFrom?: unknown;
+  /** Say what would change, and change nothing. */
+  dryRun?: boolean;
+}
+
+export interface FileOutcome {
+  /** Its home moved, the caller's listing came, moved or went, or a listing was taken out. */
+  kind: "home" | "placed" | "unplaced";
+  /** The folder it is in now for the caller: its home for its owner, the caller's listing otherwise. */
+  folder: string | null;
+  /** What that folder's people get through a listing; null for a home, and for a listing that gives nothing. */
+  role: Role | null;
+  /** Who gains access or a higher role, and who loses one, sorted by address. */
+  gains: AccessShift[];
+  loses: AccessShift[];
+  dryRun: boolean;
+}
+
+function roleIn(m: Membership, email: string): Role | null {
+  if (m.approverMembers.includes(email)) return "approver";
+  if (m.editorMembers.includes(email)) return "editor";
+  if (m.suggesterMembers.includes(email)) return "suggester";
+  return m.members.includes(email) ? "viewer" : null;
+}
+
+const rankOf = (role: Role | null) => (role === null ? -1 : roleRank(role));
+
+/** Everyone whose role differs between two memberships. */
+export function accessShifts(previous: Membership, next: Membership): { gains: AccessShift[]; loses: AccessShift[] } {
+  const gains: AccessShift[] = [];
+  const loses: AccessShift[] = [];
+  for (const email of [...new Set([...previous.members, ...next.members])].sort()) {
+    const from = roleIn(previous, email);
+    const to = roleIn(next, email);
+    if (rankOf(to) > rankOf(from)) gains.push({ email, from, to });
+    else if (rankOf(to) < rankOf(from)) loses.push({ email, from, to });
+  }
+  return { gains, loses };
+}
+
+/** Every grant list without one principal. */
+function withoutPrincipal(grants: RoleGrants, principal: string): RoleGrants {
+  const out = { ...grants };
+  for (const role of ROLES) out[GRANT_LIST[role]] = grants[GRANT_LIST[role]].filter((p) => p !== principal);
+  return out;
+}
+
+/** How many folders give their people access, by distinct `folder:` grant. */
+function grantingFolders(grants: RoleGrants): number {
+  return new Set(ROLES.flatMap((role) => grants[GRANT_LIST[role]].filter(isFolderRef))).size;
+}
+
+function listed(placements: StoredPlacement[]) {
+  return { placements, placedIn: placements.map((p) => p.folderId) };
+}
+
+function parseRole(raw: unknown): Role | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "none") return null;
+  if (typeof raw === "string" && (ROLES as readonly string[]).includes(raw)) return raw as Role;
+  throw new ManagementError(400, `role must be one of ${ROLES.join(", ")}, or "none"`, {}, true);
+}
+
+/** The address an account has now, for a refusal that names who filed it. */
+async function addressOf(read: Parameters<Change>[1], db: admin.firestore.Firestore, uid: string): Promise<string> {
+  const snap = await read(db.collection("users").doc(uid));
+  const email = snap.data()?.email;
+  return typeof email === "string" && email ? email : "someone else";
+}
+
+/** Commit a change, or only compute it, and say what it changes. */
+async function apply(
+  ctx: ManagementContext,
+  ref: DocRef,
+  change: Change,
+  events: (before: Data) => EventInput[],
+  dryRun: boolean,
+): Promise<{ gains: AccessShift[]; loses: AccessShift[] }> {
+  if (dryRun) {
+    const { previous, next } = await previewDocMembership(ctx.db, ref, change);
+    return accessShifts(previous, next);
+  }
+  let shifts = { gains: [] as AccessShift[], loses: [] as AccessShift[] };
+  await persistDocMembership(ctx.db, ref, change, (next, before, previous) => {
+    shifts = accessShifts(previous, next);
+    return events(before);
+  });
+  if (shifts.gains.length > 0 || shifts.loses.length > 0) {
+    const after = (await ref.get()).data() ?? {};
+    await ref.collection("acl").doc().create({
+      at: FieldValue.serverTimestamp(),
+      actor: ctx.actor,
+      added: shifts.gains.filter((s) => s.from === null).map((s) => s.email),
+      removed: shifts.loses.filter((s) => s.to === null).map((s) => s.email),
+      ...grantsOf(after),
+    });
+  }
+  return shifts;
+}
+
+/**
+ * File a document where the caller asked: its owner (or, for a built-in, a
+ * superadmin) moves its home; anybody else it is shared with sets, moves or
+ * removes their own listing. `removeFrom` takes a listing out of a folder, for
+ * its filer and for whoever can edit that folder.
+ */
+export async function fileDocument(
+  ctx: ManagementContext,
+  found: { id: string; ref: DocRef; data: Data },
+  request: FileRequest,
+): Promise<FileOutcome> {
+  const { ref, data } = found;
+  const { uid, emailLower } = ctx.caller;
+  const dryRun = request.dryRun === true;
+  const owner = canManageSharing(data as DocAclData, emailLower) || (await maintainsPlatform(ctx.db, emailLower, data.folderId));
+
+  if (!owner) {
+    // Its people, and only them: a link or open editing gives nobody a place
+    // to put it. A frozen document is its owner's alone, as reading it is.
+    if (memberRole(data as DocAclData, uid, emailLower) === null) throw new ManagementError(404, `no document with id "${found.id}"`);
+    if (frozenForReader(data as DocAclData, ctx.caller)) throw new ManagementError(404, `no document with id "${found.id}"`);
+  } else {
+    const frozen = frozenWrite(data as DocAclData, Date.now());
+    if (frozen) throw new ManagementError(409, frozen.error, "trashed" in frozen ? { trashed: true } : { expired: true }, true);
+  }
+
+  if (request.removeFrom !== undefined) return unplace(ctx, found, request.removeFrom, dryRun);
+
+  const target = await resolveFolderTarget(ctx.db, request.folder, ctx.caller, kindOf(data));
+  if (!target.ok) throw new ManagementError(target.status, target.error, {}, true);
+
+  if (owner) {
+    if (request.role !== undefined) throw new ManagementError(400, "`role` is for filing someone else's document: its owner shares it in Share", {}, true);
+    const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
+    // Its home now holds it, with everyone there at their own role: a
+    // listing there would say it twice and cap what the home gives.
+    const change: Change = (current) => {
+      const placements = storedPlacements(current);
+      const kept = placements.filter((p) => p.folderId !== target.id);
+      if (kept.length === placements.length || target.id === null) return { folderId: target.id };
+      return { folderId: target.id, ...listed(kept), ...withoutPrincipal(grantsOf(current), folderRef(target.id)) };
+    };
+    const shifts = await apply(
+      ctx,
+      ref,
+      change,
+      () => (fromFolder === target.id ? [] : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }]),
+      dryRun,
+    );
+    return { kind: "home", folder: target.id, role: null, ...shifts, dryRun };
+  }
+
+  // Not into a built-in tree, and not a built-in: their keepers file them (§26).
+  if (target.id !== null && (await platformRootOf(ctx.db, target.id)) !== null) {
+    throw new ManagementError(409, "a built-in folder holds only what its keepers put there", {}, true);
+  }
+  if ((await platformRootOf(ctx.db, typeof data.folderId === "string" ? data.folderId : null)) !== null) {
+    throw new ManagementError(409, "a built-in stays where its keepers file it", {}, true);
+  }
+
+  const asked = parseRole(request.role);
+  let from: string | null = null;
+  let gave: Role | null = null;
+  const change: Change = async (current, read) => {
+    const role = memberRole(current as DocAclData, uid, emailLower);
+    if (role === null || role === "owner") throw new ManagementError(404, `no document with id "${found.id}"`);
+    if (target.id !== null && target.id === current.folderId) {
+      throw new ManagementError(409, "it is in that folder already: its owner keeps it there", {}, true);
+    }
+    const placements = storedPlacements(current);
+    const mine = placements.find((p) => p.byUid === uid) ?? null;
+    from = mine?.folderId ?? null;
+    const there = target.id === null ? null : placements.find((p) => p.folderId === target.id) ?? null;
+    if (there && there.byUid !== uid) {
+      throw new ManagementError(409, `it is in that folder already: ${await addressOf(read, ctx.db, there.byUid)} added it there`, {}, true);
+    }
+    const others = placements.filter((p) => p.byUid !== uid);
+    if (target.id !== null && !mine && others.length >= MAX_PLACEMENTS) {
+      throw new ManagementError(409, `it is in ${MAX_PLACEMENTS} people's folders already, the most a document can be in`, {}, true);
+    }
+    // A listing's grant goes with it, whoever gave or changed it since.
+    let grants = mine ? withoutPrincipal(grantsOf(current), folderRef(mine.folderId)) : grantsOf(current);
+    const cap = shareCap(current as DocAclData, uid, emailLower);
+    gave = target.id === null ? null : asked === undefined ? (cap === "owner" ? null : cap) : asked;
+    if (gave !== null && target.id !== null) {
+      if (cap === null) {
+        throw said(reshareOn(current as DocAclData)
+          ? "only its owner, editors and approvers can give people access to it: file it without giving anyone access"
+          : "its owner keeps sharing it to themselves: file it without giving anyone access");
+      }
+      if (cap !== "owner" && roleRank(gave) > roleRank(cap)) throw said(`you can give access only up to your own: ${ROLE_WORDS[cap]}`);
+      if (grantingFolders(grants) >= MAX_GRANTING) {
+        throw new ManagementError(409, `${MAX_GRANTING} folders give people access to it already, the most it allows: file it without giving anyone access`, {}, true);
+      }
+      grants = { ...grants, [GRANT_LIST[gave]]: [...grants[GRANT_LIST[gave]], folderRef(target.id)].sort() };
+    }
+    const next = target.id === null ? others : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
+    return { ...listed(next), ...grants };
+  };
+  const shifts = await apply(
+    ctx,
+    ref,
+    change,
+    () => (from === target.id && gave === null ? [] : [{ type: "doc.placed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
+    dryRun,
+  );
+  return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun };
+}
+
+/** Take a listing out of one folder: its filer, or anybody it is shared with who can edit that folder. */
+async function unplace(ctx: ManagementContext, found: { id: string; ref: DocRef; data: Data }, raw: unknown, dryRun: boolean): Promise<FileOutcome> {
+  const folderId = typeof raw === "string" ? raw.trim() : "";
+  if (!folderId) throw new ManagementError(400, "`removeFrom` names the folder to take it out of", {}, true);
+  const { uid, emailLower } = ctx.caller;
+  const folderSnap = await ctx.db.collection("folders").doc(folderId).get();
+  const folder = folderSnap.exists ? (folderSnap.data() as FolderAclData) : null;
+  const change: Change = async (current) => {
+    const placements = storedPlacements(current);
+    const there = placements.find((p) => p.folderId === folderId);
+    if (!there) throw new ManagementError(409, "it is not listed in that folder", {}, true);
+    if (there.byUid !== uid && !canEditFolder(folder, uid, emailLower)) {
+      throw said("only whoever added it there, and whoever can edit that folder, can take it out");
+    }
+    return { ...listed(placements.filter((p) => p !== there)), ...withoutPrincipal(grantsOf(current), folderRef(folderId)) };
+  };
+  const shifts = await apply(
+    ctx,
+    found.ref,
+    change,
+    () => [{ type: "doc.placed", audience: "editors", actor: eventActor(ctx.actor), data: { from: folderId, to: null, role: null } }],
+    dryRun,
+  );
+  return { kind: "unplaced", folder: null, role: null, ...shifts, dryRun };
+}
+
+/**
+ * A folder deleted forever lists nothing and gives nothing: take it out of
+ * every document's listings and grants (SPEC §4). Nobody is told, as nobody
+ * is told what a folder's Trash took with it; a document already gone is
+ * passed over.
+ */
+export async function forgetFolder(db: admin.firestore.Firestore, folderId: string): Promise<number> {
+  const [listing, granting] = await Promise.all([
+    db.collection("docs").where("placedIn", "array-contains", folderId).get(),
+    findGrantsForFolder(db, folderId),
+  ]);
+  const ids = [...new Set([...listing.docs.map((d) => d.id), ...granting])];
+  let pruned = 0;
+  for (const id of ids) {
+    const ref = docRefOf(db, asDocId(id));
+    const snap = await ref.get();
+    if (!snap.exists || isPurged(snap.data())) continue;
+    await persistDocMembership(db, ref, (current) => ({
+      ...listed(storedPlacements(current).filter((p) => p.folderId !== folderId)),
+      ...withoutPrincipal(grantsOf(current), folderRef(folderId)),
+    }));
+    pruned += 1;
+  }
+  return pruned;
+}

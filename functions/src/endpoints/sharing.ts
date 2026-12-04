@@ -32,11 +32,12 @@ export function asArray(v: unknown): string[] {
 
 /**
  * Errors shared by HTTP and MCP, with no resource existence disclosure. A 404
- * says nothing, and a 403 nothing either, unless it is a member being told why
- * they may not change who has access (`speaks`, SPEC §2).
+ * or 403 says nothing unless it `speaks`: a member told why they may not
+ * change who has access (SPEC §2), or a folder they asked to file into that
+ * is not theirs to see or use, which names nothing they did not send.
  */
 export function managementFailure(error: unknown, res: import("express").Response): void {
-  if (error instanceof ManagementError && (error.status === 404 || (error.status === 403 && !error.speaks))) { res.status(error.status).end(); return; }
+  if (error instanceof ManagementError && (error.status === 404 || error.status === 403) && !error.speaks) { res.status(error.status).end(); return; }
   if (error instanceof ManagementError) { res.status(error.status).json({ ...error.detail, error: error.message }); return; }
   throw error;
 }
@@ -181,10 +182,6 @@ export const trustDoc = onRequest(PLAIN, async (req, res) => {
   await syncPublicProjection(db(), docId);
   res.status(200).json({ trusted });
 });
-
-/** Why only an owner may move a document or folder: it changes who can read it. */
-export const MOVE_IS_SHARING =
-  "Only its owner can move this: moving it into or out of a folder changes who can read it.";
 
 /** What a token is told when it tries to lift the sandbox: restoring it is still allowed. */
 const TRUST_FROM_BROWSER_ONLY =

@@ -31,7 +31,7 @@ export class ManagementError extends Error {
   constructor(public readonly status: number, message: string, public readonly detail: Record<string, unknown> = {}, public readonly speaks = false) { super(message); }
 }
 /** A refusal a member is told in words (SPEC §2). */
-const said = (message: string) => new ManagementError(403, message, {}, true);
+export const said = (message: string) => new ManagementError(403, message, {}, true);
 const bad = (message: string): never => { throw new ManagementError(400, message); };
 /** A trashed folder is frozen as a trashed document is (SPEC §4): Restore first. */
 const TRASHED_FOLDER = "this folder is in the Trash — restore it first";

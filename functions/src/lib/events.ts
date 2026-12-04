@@ -52,6 +52,8 @@ export type EventType =
   | "doc.expiry"
   | "doc.expired"
   | "doc.moved"
+  /** Somebody other than its owner listed it in a folder of theirs, moved that listing, or took it out (ADR 0055). */
+  | "doc.placed"
   | "doc.addressed"
   | "doc.visibility"
   | "doc.trust"

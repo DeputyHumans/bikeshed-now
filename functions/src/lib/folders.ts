@@ -623,6 +623,54 @@ export async function recomputeSubtree(
 }
 
 /**
+ * A change to one document and its effective sets before and after it, read
+ * through `tx`: what persistDocMembership writes and previewDocMembership
+ * only reports, computed once for both so a preview cannot say otherwise.
+ */
+async function membershipChange(
+  db: Db,
+  tx: admin.firestore.Transaction,
+  before: admin.firestore.DocumentData,
+  change?: Change,
+): Promise<{ patch: admin.firestore.DocumentData; previous: Membership; next: Membership }> {
+  const patch = (await change?.(before, (r) => tx.get(r))) ?? {};
+  const data = { ...before, ...patch };
+  const folderId = typeof data.folderId === "string" ? data.folderId : null;
+  const parentSnap = folderId ? await tx.get(db.collection("folders").doc(folderId)) : null;
+  const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
+  const grants = grantsOf(data);
+  const teams = await transactionTeams(db, tx, grants);
+  const folders = await transactionFolders(db, tx, grants);
+  const beforeFolderId = typeof before.folderId === "string" ? before.folderId : null;
+  const beforeParentSnap = beforeFolderId && beforeFolderId !== folderId
+    ? await tx.get(db.collection("folders").doc(beforeFolderId)) : null;
+  const beforeParent = beforeFolderId === folderId ? parent : beforeParentSnap?.exists ? membershipOf(beforeParentSnap.data()) : null;
+  const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
+  const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
+  const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
+  const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
+  return { patch, previous, next };
+}
+
+/**
+ * Who could read and edit a document before and after a change, writing
+ * nothing: the Move dialog's "who gains access" (SPEC §13). A refusal the
+ * change throws is thrown here too, so a preview refuses what a write would.
+ */
+export async function previewDocMembership(
+  db: Db,
+  docRef: admin.firestore.DocumentReference,
+  change: Change,
+): Promise<{ previous: Membership; next: Membership }> {
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    if (!snap.exists || isPurged(snap.data())) throw new Error("document no longer exists");
+    const { previous, next } = await membershipChange(db, tx, snap.data() || {}, change);
+    return { previous, next };
+  });
+}
+
+/**
  * Recompute one document's effective membership and persist it, keeping the
  * presence mirror and the public projection in step.
  *
@@ -650,22 +698,7 @@ export async function persistDocMembership(
     // never reused: a membership written onto it would be a record again.
     if (!snap.exists || isPurged(snap.data())) throw new Error("document no longer exists");
     const before = snap.data() || {};
-    const patch = (await change?.(before, (r) => tx.get(r))) ?? {};
-    const data = { ...before, ...patch };
-    const folderId = typeof data.folderId === "string" ? data.folderId : null;
-    const parentSnap = folderId ? await tx.get(db.collection("folders").doc(folderId)) : null;
-    const parent = parentSnap?.exists ? membershipOf(parentSnap.data()) : null;
-    const grants = grantsOf(data);
-    const teams = await transactionTeams(db, tx, grants);
-    const folders = await transactionFolders(db, tx, grants);
-    const beforeFolderId = typeof before.folderId === "string" ? before.folderId : null;
-    const beforeParentSnap = beforeFolderId && beforeFolderId !== folderId
-      ? await tx.get(db.collection("folders").doc(beforeFolderId)) : null;
-    const beforeParent = beforeFolderId === folderId ? parent : beforeParentSnap?.exists ? membershipOf(beforeParentSnap.data()) : null;
-    const beforeTeams = await transactionTeams(db, tx, grantsOf(before));
-    const beforeFolders = await transactionFolders(db, tx, grantsOf(before));
-    const previous = computeMembership(String(before.ownerEmail || ""), grantsOf(before), beforeParent, beforeTeams, ownerAlone(before), beforeFolders);
-    const next = computeMembership(String(data.ownerEmail || ""), grants, parent, teams, ownerAlone(data), folders);
+    const { patch, previous, next } = await membershipChange(db, tx, before, change);
     tx.set(docRef, { ...patch, ...next, ...stampOf(opts) }, { merge: true });
     for (const event of events(next, before, previous)) addEvent(tx, docRef, event);
     if (receipt) recordReceipt(tx, docRef, snap, receipt, next);

@@ -12,7 +12,6 @@ import { getAccess, setAccess as changeAccess, organizeFolder } from "../lib/man
 import { listTrash, restoreDocument, restoreFolder, trashDocument, trashFolder } from "../lib/trash";
 import {
   canEdit,
-  canManageSharing,
   canRead,
   canSuggest,
   frozenWrite,
@@ -27,7 +26,6 @@ import { publishNewDocument, reviseDocument, versionNote } from "../lib/publish"
 import { compileUpload, designResult } from "../lib/design/bundle";
 import { handleDesign } from "./design";
 import { handleTemplate } from "./template";
-import { maintainsPlatform } from "../lib/platform";
 import { designForNew } from "../lib/design/restyle";
 import { templateRefusal, useTemplate } from "../lib/templates";
 import { templateAgentsWarnings } from "../lib/instructions";
@@ -46,16 +44,14 @@ import {
   createFolderRecord,
   BAD_DOC_ID,
   isValidDocId,
-  persistDocMembership,
   resolveFolderTarget,
-  kindOf,
   kindOfSpace,
 } from "../lib/folders";
 import { forkDocument, lineageFor } from "../lib/fork";
 import { linkProofFor } from "../lib/linkgrant";
 import { renameDocument } from "../lib/rename";
 import { documentAudience, filedIn } from "../lib/audience";
-import { encodeCursor, eventActor, headCursor, saveCursor } from "../lib/events";
+import { encodeCursor, headCursor, saveCursor } from "../lib/events";
 import {
   badRequest,
   jsonBody,
@@ -66,7 +62,8 @@ import {
   strParam,
 } from "../lib/http";
 import { db, bucket, refusal, MAILING, MINTING, PLAIN } from "./runtime";
-import { managementFailure, MOVE_IS_SHARING } from "./sharing";
+import { managementFailure } from "./sharing";
+import { fileDocument } from "../lib/placements";
 import { changeAddress, docRef as docRefOf, isAddressRefusal, refusalResponse, resolveDoc, retireAddress, type ClaimBucket, type DocId, type ResolvedDoc } from "../lib/address";
 
 // ---------------------------------------------------------------------------
@@ -818,6 +815,9 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     id?: unknown;
     op?: unknown;
     targetFolderId?: unknown;
+    role?: unknown;
+    removeFrom?: unknown;
+    dryRun?: unknown;
     name?: unknown;
     address?: unknown;
     retire?: unknown;
@@ -868,7 +868,25 @@ export const organize = onRequest(PLAIN, async (req, res) => {
     return;
   }
 
-  const { emailLower } = caller;
+  // Filing comes before the edit checks below: a reader files a document
+  // shared with them in a folder of their own, and its owner's move is its
+  // owner's whatever else they may do (SPEC §13, ADR 0055).
+  if (kind === "doc" && op === "move") {
+    const found = await resolveDoc(db(), id);
+    if (!found) {
+      res.status(404).end();
+      return;
+    }
+    try {
+      const outcome = await fileDocument(
+        { db: db(), caller, actor: actorFrom(caller, req) },
+        { id: found.id, ref: found.ref, data: found.snap.data() ?? {} },
+        { folder: body?.targetFolderId, role: body?.role, removeFrom: body?.removeFrom, dryRun: body?.dryRun === true },
+      );
+      res.status(200).json({ ok: true, ...outcome });
+    } catch (error) { managementFailure(error, res); }
+    return;
+  }
 
   if (kind === "doc") {
     const found = await resolveDoc(db(), id);
@@ -907,34 +925,7 @@ export const organize = onRequest(PLAIN, async (req, res) => {
       res.status(200).json({ ok: true });
       return;
     }
-
-    // Moving is SHARING, not editing. Filing a document into a folder makes
-    // that folder's members its members, and its link and public level reach
-    // it, so whoever may move a document decides who may read it. That is the
-    // owner's alone, as setAccess is: an editor who could file the owner's
-    // private document into their own folder could then share or publish that
-    // folder, and became an approver of it besides (SPEC §13, §19).
-    if (!canManageSharing(data, emailLower) && !(await maintainsPlatform(db(), emailLower, (data as { folderId?: unknown }).folderId))) {
-      res.status(403).json({ error: MOVE_IS_SHARING });
-      return;
-    }
-    const target = await resolveFolderTarget(db(), body?.targetFolderId, caller, kindOf(data));
-    if (!target.ok) {
-      res.status(target.status).json({ error: target.error });
-      return;
-    }
-    const was = (data as { folderId?: unknown }).folderId;
-    const fromFolder = typeof was === "string" ? was : null;
-    await persistDocMembership(
-      db(),
-      ref,
-      () => ({ folderId: target.id }),
-      () =>
-        fromFolder === target.id
-          ? []
-          : [{ type: "doc.moved", audience: "editors", actor: eventActor(actorFrom(caller, req)), data: { from: fromFolder, to: target.id } }],
-    );
-    res.status(200).json({ ok: true });
+    badRequest(res, "invalid kind/id/op");
     return;
   }
 

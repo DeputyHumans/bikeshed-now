@@ -220,22 +220,23 @@ test("folder editors rename; only the owner moves, and cycles and read-only dest
   assert.deepEqual({ name: renamed.name, codes, parent: moved.parent, descendants: w.store.get("folders/grandchild").ancestors, mail: invitations.length }, { name: "Reviews", codes: [403, 403, 403, 400], parent: null, descendants: ["child"], mail: 0 });
 });
 
-test("only a document's owner moves it: an editor cannot file it into their own folder", async () => {
+test("an editor's move files it in their own folder: its home stays, and that folder's level never reaches it", async () => {
   const w = world({
-    "folders/editors-own": { ownerUid: "u-editor", ownerEmail: editor, ...emptyGrants(), ...computeMembership(editor, emptyGrants(), null, new Map()), name: "Mine", parentId: null, visibility: "public" },
+    "folders/editors-own": { ownerUid: "u-editor", ownerEmail: editor, ...emptyGrants(), viewers: ["pal@example.com"], ...computeMembership(editor, { ...emptyGrants(), viewers: ["pal@example.com"] }, null, new Map()), name: "Mine", parentId: null, visibility: "public" },
   });
-  await assert.rejects(w.run("move_document", { id: "doc", folder: "editors-own" }, editor), /only its owner can move/);
-  await assert.rejects(w.run("move_document", { id: "doc" }, editor), /only its owner can move/);
-  assert.equal(w.store.get("docs/doc").folderId, "child", "the document stays where its owner filed it");
-  const moved = await w.run("move_document", { id: "doc" }, owner);
-  assert.equal(w.store.get("docs/doc").folderId ?? null, null, `the owner may: ${JSON.stringify(moved)}`);
-
-  // And through HTTP, which the browser uses.
   const sessions = { editor: { uid: "u-editor", email: editor, email_verified: true } };
   const r = await withFakeAdmin({ db: w.db, sessions }, () => invoke(http.organize, { headers: { cookie: "__session=editor" }, body: { kind: "doc", id: "doc", op: "move", targetFolderId: "editors-own" } }));
-  assert.equal(r.status, 403);
-  assert.match(r.body.error, /Only its owner can move this/);
-  assert.equal(w.store.get("docs/doc").folderId ?? null, null);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual({ kind: r.body.kind, folder: r.body.folder, role: r.body.role, gains: r.body.gains }, { kind: "placed", folder: "editors-own", role: "editor", gains: [{ email: "pal@example.com", from: null, to: "viewer" }] });
+  const doc = w.store.get("docs/doc");
+  assert.equal(doc.folderId, "child", "the document stays where its owner filed it");
+  assert.deepEqual(doc.placedIn, ["editors-own"]);
+  assert.deepEqual(doc.editors, ["folder:editors-own", editor].sort());
+  assert.equal(doc.visibility, "private");
+  assert.equal(w.store.has("public/doc"), false, "a public folder it is listed in does not make it public");
+  // And its owner's move is still its home's.
+  const moved = await w.run("move_document", { id: "doc" }, owner);
+  assert.equal(w.store.get("docs/doc").folderId ?? null, null, `the owner may: ${JSON.stringify(moved)}`);
 });
 
 test("HTTP preserves full-form settings and access response contracts through shared handlers", async () => {

@@ -701,7 +701,7 @@ functions/src/
   endpoints/{session,content,sharing,editing,workspace,design,template,reading,verification,account,discovery,triggers,agents}.ts
   config.ts                bucket, region, limits, secrets
   generated/{policy,skills}.ts  GENERATED
-  lib/{address,auth,acl,access,management,trash,expire,purge,purgecode,audience,events,changefeed,folders,hash,bundle,presence,actor,publicdoc,linkgrant,reach,teams,tokens}.ts
+  lib/{address,auth,acl,access,management,placements,trash,expire,purge,purgecode,audience,events,changefeed,folders,hash,bundle,presence,actor,publicdoc,linkgrant,reach,teams,tokens}.ts
   lib/{head,html,htmltext,http,health,marking,thumbs,shell,embed,sitemap,scriptlock,transaction-receipts,mcp-transport,files,medialink,staging,zipstream}.ts
   lib/{versions,latest,publish,draft,causal,storage,blobs,writeAuthority,review,fork,rename,suggestions,accept,apply,quote,threads}.ts
 
@@ -721,6 +721,7 @@ functions/src/
 - `mcp/server.ts` — both protocol revisions on one endpoint (§19), chosen per request; `mcp/skills.ts` the skills it serves as resources, stamped and hashed from `generated/skills.ts`, which `tools/build-agents.mjs` writes.
 - `lib/auth.ts` — the §1 gate over a decoded token, an ID token, a session cookie, or a personal access token.
 - `lib/acl.ts` — `readBasis`, `canRead`, `isDocEditor`, `canEdit`, `canManageSharing`, and the folder equivalents. **`acl.ts canRead()` MUST mirror `firestore.rules` `canRead()`** for a caller with an account; they are tested on both sides. `tokenMatches` is the only place a link token is compared, and a wiring test holds it there; `keyMatchesHash` is the only place a folder's key is, against the hash its `reach` stores. `readAccess` adds a folder's reach to `readBasis`, for read paths only (§17). `isFrozen` is expired or in the Trash, the one question every read and write path asks (`frozenForReader` for reads, which leaves the owner in; `frozenWrite` for the 409 a write answers, which names the Trash before the expiry), and `isTrashed` is what the rules mirror as `isTrashed(d)` (§4 "The Trash"). `isPurged` is a tombstone, which no path may write to merely because it exists (§4 "Deleted forever").
+- `lib/placements.ts` — filing a document: its owner moves its home, and anyone else it is shared with lists it in a folder of their own, giving that folder's people access only as a sharer could; the preview of who gains and loses access, and what a folder deleted forever is taken out of (§13 "Filing someone else's document", ADR 0055).
 - `lib/trash.ts` — moving a document or a folder to the Trash and back: who may, the batch a folder shares with everything it takes, and where Restore puts each item (§4 "The Trash").
 - `lib/expire.ts` — the hourly job that makes a document or folder private when its date passes, clears the date and records it once (§17 "Expiry", ADR 0029).
 - `lib/purge.ts` — deleting forever: the tombstone, what an early purge and the daily job each take, and what goes to an owner's root instead (§4 "Deleted forever"). `lib/purgecode.ts` is the emailed code that confirms an early one: for one thing, once, kept where no client can read it.
