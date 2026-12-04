@@ -21,11 +21,15 @@
  *    the sizes GitHub lists, in the plan's order; a file GitHub lists no size
  *    for counts once read. The rest waits for the next loop, which `dirty`
  *    asks for, and nothing is sent until it has been taken: what the send
- *    would say of it now is not so.
+ *    would say of it now is not so. What a document came to earlier in the
+ *    pass, held or left for later, is kept for the next loop only while the
+ *    head is the one it was read at.
  * 4. **Read GitHub's files** before anything is written, so each document
  *    takes all of GitHub's change or none of it: a file over 25 MB that isn't
  *    a picture, a film or a recording, or over 100 MB that is, holds it
- *    `too-large-on-github`, by the size GitHub lists or the read's cap; an
+ *    `too-large-on-github`, by the size GitHub lists or the read's cap, and
+ *    so does a change whose files come to more than a version holds, weighed
+ *    by the sizes GitHub lists before any is read; an
  *    AGENTS.md, CLAUDE.md or GEMINI.md holding a credential
  *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`.
  *    A Markdown document's rendering is Bikeshed's to make, so one found on
@@ -36,16 +40,20 @@
  *    gates as any change, the lease checked before each. A revise is
  *    `reviseDocument` with the files that differ and those GitHub removed,
  *    editors only, naming GitHub's head and the open threads it leaves on
- *    its base. Whatever refuses it holds it: someone in the editor
+ *    its base, and never over a draft saved since this pass read the
+ *    document. Whatever refuses it holds it: someone in the editor
  *    `editing`, a pending suggestion `suggestion`, accepted suggestions in a
  *    draft `accepted`, its expiry `expired`, edit rights `no-access`, a
  *    version over Bikeshed's caps `too-large-on-github`, and anything else
  *    about what GitHub's files are, a DESIGN.md that won't compile for
- *    instance, `invalid-on-github`, naming the file. A version Bikeshed made
- *    meanwhile holds nothing: the next pass decides again. A move or rename refused for edit rights is `no-access`, for
- *    expiry `expired`, and for anything else `moved-on-github`, naming
- *    GitHub's place, logged. A folder GitHub names that Bikeshed lacks is
- *    made with GitHub's name.
+ *    instance, `invalid-on-github`, naming the file. A version or a draft
+ *    Bikeshed made meanwhile holds nothing: the next pass decides again. A
+ *    move or rename refused for edit rights is `no-access`, for expiry
+ *    `expired`, and for anything else `moved-on-github`, naming GitHub's
+ *    place, logged. A folder GitHub names that Bikeshed lacks is made with
+ *    GitHub's name. A document goes to the Trash only as the Trash's own
+ *    transaction finds it, unchanged since this pass read it; one Bikeshed
+ *    changed meanwhile stays, held by nothing, so the send sees the change.
  * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
  *    (`hashes`), so the send reads none of them back; GitHub's place on the
  *    record of a document whose rename waits (`moved`), written before a
@@ -67,7 +75,7 @@
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { MAX_BUNDLE_BYTES } from "../../config";
+import { MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
 import { isPurged, isTrashed, isUnpublished } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
@@ -122,8 +130,8 @@ interface Outcome {
 }
 
 export interface IngestPass {
-  /** The pass, and what each unit of work it refused came to, across its loops. */
-  p: SendPass & { ingested?: Map<string, Outcome> };
+  /** The pass, and what each unit of work it refused came to across its loops, for the head it read then. */
+  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome> } };
   conn: DocumentData;
   /** Every connected mapping, by its root folder's id, in a stable order. */
   mappings: [string, DocumentData][];
@@ -312,8 +320,10 @@ class Run {
       return true;
     });
 
-    // What this loop takes: units in the plan's order, up to the budget. One this pass already tried keeps what it came to.
-    const memory = (this.p.ingested ??= new Map());
+    // What this loop takes: units in the plan's order, up to the budget. One this pass already tried keeps what it came to, but only
+    // at the head it was tried at: another head may have moved on whatever it came to, and is decided afresh.
+    if (this.p.ingested?.head !== this.head.sha) this.p.ingested = { head: this.head.sha, units: new Map() };
+    const memory = this.p.ingested.units;
     const units = [...new Set(actions.map(unitOf))];
     const revises = new Map(actions.flatMap((a) => (a.kind === "revise" ? [[a.docId, a] as const] : [])));
     const take = new Set<string>();
@@ -344,7 +354,18 @@ class Run {
       if (!take.has(u)) continue;
       const revise = revises.get(u);
       if (!revise || this.holds.has(u)) continue;
-      const listedBytes = revise.put.reduce((n, f) => n + (this.read.github.get(f.repoPath)?.size ?? 0), 0);
+      const sizeOf = (f: { repoPath: string }) => this.read.github.get(f.repoPath)?.size ?? 0;
+      const put = revise.put.filter((f) => !isRendering(f.rel, this.versions.get(u) ?? {}));
+      const listedBytes = put.reduce((n, f) => n + sizeOf(f), 0);
+      // More than a version may hold, as GitHub lists it: it waits, naming its largest file, and nothing of it is read.
+      if (listedBytes > MAX_VERSION_BYTES) {
+        const largest = [...put].sort((x, y) => sizeOf(y) - sizeOf(x) || byString(x.repoPath, y.repoPath))[0];
+        const moved = relocated.get(u);
+        this.hold(u, { reason: "too-large-on-github", detail: [largest.repoPath], ...(moved !== undefined ? { moved } : {}) });
+        memory.set(u, { holds: [[u, this.holds.get(u)!]] });
+        continue;
+      }
+      // The first unit of a loop goes however large (but never past a version's cap); a later one waits for a loop of its own.
       if (bytes > 0 && bytes + listedBytes > INGEST_BYTES) {
         // This one and every unit after it wait.
         waits = true;
@@ -707,6 +728,8 @@ class Run {
       authorEmail: m.ownerEmail,
       editorsOnly: true,
       versionFields: { github: { commit: this.head.sha }, threadsLeftBehind: threads },
+      // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced.
+      noDraft: true,
     });
     if ("versionId" in result) {
       if (!result.deduped) this.wrote = this.p.worked = true;
@@ -744,16 +767,24 @@ class Run {
     return (sent.find((f) => named(f.rel)) ?? sent.find((f) => f.rel === page))?.repoPath ?? ready.detail[0];
   }
 
+  /**
+   * GitHub's deletion, as the Trash's own transaction reads the document: one
+   * Bikeshed changed since this pass read it, a newer version, a draft, or no
+   * longer live, stays where it is, held by nothing, so the send sees
+   * Bikeshed's change, and its mapping keeps the head it compared from.
+   */
   private async trash(a: Extract<InboundAction, { kind: "trash" }>): Promise<void> {
     const rec = this.mine.get(a.docId)!;
+    const changed = (cur: DocumentData) =>
+      cur.currentVersion !== rec.version || (cur.draft !== undefined && cur.draft !== null) || isPurged(cur) || isUnpublished(cur) ? "it changed in Bikeshed since this pass read it" : null;
     await guard(this.p);
     try {
-      await trashDocument(this.ctxOf(rec.root), a.docId);
+      await trashDocument(this.ctxOf(rec.root), a.docId, { unless: changed });
       this.wrote = this.p.worked = true;
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId} ${error.status}`);
-      this.unfinished.add(rec.root);
+      this.wait(a.docId);
     }
   }
 

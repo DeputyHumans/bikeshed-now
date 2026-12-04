@@ -79,8 +79,18 @@ async function placeFor(db: Db, read: Parameters<Change>[1], folderId: unknown):
   return snap.exists && !isTrashed(snap.data()) ? folderId : null;
 }
 
-/** The document's owner moves it to the Trash. Idempotent: already there, it says so. */
-export async function trashDocument(ctx: ManagementContext, asked: string): Promise<{ id: string; batch: string }> {
+/**
+ * The document's owner moves it to the Trash. Idempotent: already there, it
+ * says so. `unless` is a caller's judgement of the document as the writing
+ * transaction reads it, a sentence when it must stay out: a sync pass that
+ * decided on what it read earlier refuses, 409 with `changed`, a document
+ * changed since (SPEC §27).
+ */
+export async function trashDocument(
+  ctx: ManagementContext,
+  asked: string,
+  { unless }: { unless?: (current: Data) => string | null } = {},
+): Promise<{ id: string; batch: string }> {
   const { id, ref, data, maintainer } = await load(ctx, "document", asked, false, { unpublishedToo: true, trash: true });
   if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) {
     throw new ManagementError(403, "only the owner can move a document to the Trash");
@@ -92,6 +102,8 @@ export async function trashDocument(ctx: ManagementContext, asked: string): Prom
       batch = batchOf(current) ?? fresh;
       return {};
     }
+    const refused = unless?.(current);
+    if (refused) throw new ManagementError(409, refused, { changed: true });
     return { trashed: mark(ctx, fresh) };
   };
   await persistDocMembership(ctx.db, ref, change, (_m, before) => (isTrashed(before) ? [] : [event(ctx, "doc.trashed", { batch: fresh })]));

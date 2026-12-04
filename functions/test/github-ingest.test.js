@@ -698,6 +698,94 @@ test("ingest checks the lease before every Bikeshed write, and stops when it has
   assert.equal(w.mapping("hb").seenSha, undefined, "nor the head it read");
 });
 
+// --- What a newer head or a newer Bikeshed change overtook ---------------------------------
+
+test("a draft saved while GitHub's file is read is never replaced by the import, and the change waits", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const sha = gitSha("# Plan, edited on GitHub\n");
+  const draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+  // Saved in the editor, now closed, after the pass listed the folder.
+  w.tap({ before: (req, path) => { if (path.endsWith(`/git/blobs/${sha}`) && !w.store.get("docs/plan").draft) w.store.get("docs/plan").draft = { ...draft }; } });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1", "no version over the draft");
+  assert.deepEqual(w.doc("plan").draft, draft, "the draft stays");
+  assert.equal(w.item("plan").version, "v1");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("plan").currentVersion, stateOf(w, "plan")[1]], ["v1", "changed-on-github"]);
+  assert.deepEqual(w.doc("plan").draft, draft);
+});
+
+test("a document Bikeshed published again while the pass read GitHub's files is never put in the Trash for GitHub's deletion", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/other.md": "# Other, edited on GitHub\n" });
+  const sha = gitSha("# Other, edited on GitHub\n");
+  let published = false;
+  w.tap({
+    before: (req, path) => {
+      if (path.endsWith(`/git/blobs/${sha}`) && !published) {
+        published = true;
+        w.publish("plan", "hb", md("# Plan, second, from Bikeshed\n"));
+      }
+    },
+  });
+  await w.pass();
+  assert.equal(w.doc("other").currentVersion, "v2", "the rest came in");
+  assert.equal(w.doc("plan").trashed, undefined, "Bikeshed's newer version stays");
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.equal(w.item("plan").version, "v1", "its record stays, so its change is not lost");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"], "changed on both sides");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").trashed, undefined);
+});
+
+test("what a loop kept of a document is dropped when GitHub's head moves on, so a rename after it is never read as a deletion", async () => {
+  const w = await sentPlan();
+  const pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 12345\n";
+  // Renamed into LFS: held, and kept for the pass's next loop.
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": pointer }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  w.publish("other", "hb", md("# Other, second\n"));
+  let pushed = false;
+  w.tap({
+    before: (req, path) => {
+      if (req.method === "POST" && path.endsWith("/git/commits") && !pushed) {
+        pushed = true;
+        // While the send is under way, GitHub renames it again, out of LFS.
+        w.push({ "docs/roadmap.md": null, "docs/final.md": "# Plan, final\n" }, { renames: { "docs/roadmap.md": "docs/final.md" } });
+      }
+    },
+  });
+  assert.deepEqual(await w.pass(), { outcome: "done", loops: 2 });
+  assert.equal(w.doc("plan").trashed, undefined);
+  assert.deepEqual([w.doc("plan").fileName, w.doc("plan").currentVersion], ["final.md", "v2"], "the new head was decided afresh");
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, final\n");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/final.md"]);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").trashed, undefined, "nor a pass later");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/final.md"]);
+});
+
+test("a change GitHub lists as more than a version holds waits too-large-on-github, naming its largest file, and none of it is read", async () => {
+  const w = world();
+  const names = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}.png`);
+  w.publish("album", "hb", { title: "Album", files: { "index.md": "# Album\n", "index.html": "<p>Album</p>", ...Object.fromEntries(names.map((n) => [n, `${n} one`])) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  const MiB = 1024 * 1024;
+  // 545 MiB as GitHub lists them, each a picture under its own cap; the bytes here are small.
+  const sizes = Object.fromEntries(names.map((n) => [`docs/album/${n}`, (n === "d.png" ? 95 : 90) * MiB]));
+  w.push(Object.fromEntries(names.map((n) => [`docs/album/${n}`, `${n} two`])), { sizes });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("album").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "album"), ["held", "too-large-on-github", "docs/album"]);
+  assert.deepEqual(w.doc("album").sync.detail, ["docs/album/d.png"]);
+  assert.deepEqual(names.filter((n) => w.asked("GET", `/git/blobs/${gitSha(`${n} two`)}`).length > 0), [], "nothing of it was read");
+});
+
 test("a paused mapping ingests nothing", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

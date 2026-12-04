@@ -357,6 +357,8 @@ export async function reviseDocument(args: {
   remove?: string[];
   /** Recorded on the version when one is minted, and on nothing when the update is the head again (SPEC §27). */
   versionFields?: VersionFields;
+  /** Refused as stale when the document holds a draft as the version is minted, so it never replaces one (SPEC §27). */
+  noDraft?: boolean;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
   const { docRef, baseVersion, extracted, overlay } = args;
   const docId = asDocId(docRef.id);
@@ -441,6 +443,7 @@ export async function reviseDocument(args: {
     baseVersion,
     ...(args.note ? { note: args.note } : {}),
     ...(args.versionFields ? { versionFields: args.versionFields } : {}),
+    ...(args.noDraft ? { noDraft: true } : {}),
   });
   if (!("versionId" in committed)) return committed;
   const warnings = await agentsWarnings(docRef, compiled.files);
@@ -792,6 +795,13 @@ export async function commitNewVersion(args: {
   note?: string;
   /** Written on the version this mints, never on a deduplicated one (SPEC §27). */
   versionFields?: VersionFields;
+  /**
+   * A document holding a draft refuses this as stale, read where the version
+   * becomes current: what GitHub sends comes in only over what was agreed,
+   * never over a draft somebody saved meanwhile (SPEC §27). No other caller
+   * asks it, so every other update replaces a draft as it always has.
+   */
+  noDraft?: boolean;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
   const docId = asDocId(docRef.id);
@@ -857,6 +867,7 @@ export async function commitNewVersion(args: {
       await assertWriteAuthority(tx, docRef, cur.data() ?? {}, { uid: args.actor.uid ?? "", emailLower: args.authorEmail }, { k: args.k, editorsOnly: args.editorsOnly });
       if (await anyOpenThread(tx, docRef, base, "suggestions")) throw new Error("PENDING");
       if (await anyAcceptedInDraft(tx, docRef, base, cur.data())) throw new Error("ACCEPTED");
+      if (args.noDraft && cur.data()?.draft != null) throw new Error("DRAFTED");
       replacedDraft = cur.data()?.draft;
       retiredEpoch = String(cur.data()?.liveEpoch ?? "initial");
       await mintVersion(tx);
@@ -876,6 +887,13 @@ export async function commitNewVersion(args: {
     if (reason === "ACCEPTED") {
       const held = await refuseIfAcceptedInDraft(docRef, base);
       if (held) return held;
+    }
+    if (reason === "DRAFTED") {
+      return {
+        error: "Somebody saved a draft of this document while this one was uploading. Read it, then update it again.",
+        status: 409,
+        currentVersion: String((await docRef.get()).data()?.currentVersion ?? ""),
+      };
     }
     if (reason === "STALE" || reason === "CONFLICT" || reason === "PENDING" || reason === "ACCEPTED") {
       const fresh = await docRef.get();
