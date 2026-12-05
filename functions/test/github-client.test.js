@@ -461,6 +461,16 @@ test("a write may name a longer timeout, which the real transport uses; a read, 
   });
 });
 
+test("a raw read may name a longer timeout, which the real transport uses, so a large file has the time its size needs", async () => {
+  await withFetch(() => new Response(Buffer.from("x"), { status: 200 }), async (seen) => {
+    const api = gh.userApi("tok");
+    await api.raw("/repositories/99/git/blobs/abc", { maxBytes: 5, timeoutMs: 110_000 });
+    await api.raw("/repositories/99/git/blobs/abc", { maxBytes: 5 });
+    await api.raw("/repositories/99/git/blobs/abc", { maxBytes: 5, timeoutMs: Number.NaN });
+    assert.deepEqual(seen.timeouts, [110_000, 10_000, 10_000]);
+  });
+});
+
 test("post and patch refuse a path that does not start with a slash, and send nothing", async () => {
   const fake = app();
   const api = gh.installationApi(7, 99);

@@ -4,7 +4,7 @@
 import { sign as cryptoSign } from "node:crypto";
 import { GITHUB_APP_PRIVATE_KEY, GITHUB_CLIENT_SECRET, githubAppId, githubClientId } from "../../config";
 
-/** One request, as the client makes it. Headers are sent as given; `timeoutMs`, when a write names one, replaces the 10 s. */
+/** One request, as the client makes it. Headers are sent as given; `timeoutMs`, when a write or a raw read names one, replaces the 10 s. */
 export type Transport = (req: {
   method: string;
   url: string;
@@ -280,8 +280,13 @@ export interface GithubApi {
   post(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   patch(path: string, body: unknown, options?: WriteOptions): Promise<any>;
   paged(path: string, key?: string): Promise<Paged>;
-  /** A file's own bytes, as GitHub's raw media type gives them: at most `maxBytes`, and an answer over it is a permanent `tooLarge`. */
-  raw(path: string, options: { maxBytes: number }): Promise<Buffer>;
+  /**
+   * A file's own bytes, as GitHub's raw media type gives them: at most
+   * `maxBytes`, and an answer over it is a permanent `tooLarge`. `timeoutMs`
+   * replaces the 10 s, reading the body included, for a file whose size
+   * needs longer.
+   */
+  raw(path: string, options: { maxBytes: number; timeoutMs?: number }): Promise<Buffer>;
 }
 
 function nextLink(link: string | undefined): string | null {
@@ -331,8 +336,8 @@ function api(authorization: () => Promise<string>): GithubApi {
     async patch(path, body, options) {
       return (await fetchUrl(onApi(path), "PATCH", body ?? {}, options)).parsed;
     },
-    async raw(path, { maxBytes }) {
-      const res = await send({ method: "GET", url: onApi(path), headers: apiHeaders(await authorization(), { Accept: "application/vnd.github.raw+json" }), maxBytes });
+    async raw(path, { maxBytes, timeoutMs }) {
+      const res = await send({ method: "GET", url: onApi(path), headers: apiHeaders(await authorization(), { Accept: "application/vnd.github.raw+json" }), maxBytes, ...timeoutOf({ timeoutMs }) });
       // A transport that read it all still may not hand over more than was asked for.
       const bytes = res.bytes ?? Buffer.from(res.body, "utf8");
       if (bytes.length > maxBytes) throw tooLarge(res.status);

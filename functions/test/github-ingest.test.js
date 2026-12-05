@@ -8,6 +8,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { Timestamp } = require("firebase-admin/firestore");
 const { useWorldEnv, world, md, html, gitSha, sha256, C, CONN, MIN, at, IN, folder, owned, account } = require("./github-world.js");
+const { setTransport } = require("../lib/lib/github/client.js");
 
 useWorldEnv();
 
@@ -431,6 +432,119 @@ test("a DESIGN.md on GitHub that won't compile holds invalid-on-github naming it
   await w.pass();
   assert.equal(w.doc("d").currentVersion, "v2");
   assert.deepEqual(stateOf(w, "d"), ["synced", undefined, "docs/acme"]);
+});
+
+/** A blob read answered as a timeout is, every time: the client's own error for it. */
+const timesOut = () => {
+  const e = new Error("The operation was aborted due to timeout");
+  e.name = "TimeoutError";
+  throw e;
+};
+
+test("a file GitHub can't serve in time holds its document unreadable-on-github and never stops the rest of the connection (ruling R86)", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben 1\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# Ben 2\n") });
+  let reads = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") ? (reads++, timesOut()) : undefined) });
+  const { outcome } = await w.pass();
+  assert.equal(outcome, "done", "the pass ends as any does");
+  assert.equal(reads, 3, "asked three times");
+  const twoSeconds = w.slept.indexOf(2000);
+  assert.ok(twoSeconds > 0 && w.slept[twoSeconds - 1] === 1000, `a second, then two, apart: ${w.slept}`);
+  assert.equal(w.files()["ben/bn.md"], "# Ben 2\n", "Ben's new version still went");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"]);
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.equal(w.conn().state, "active");
+  // GitHub serves it again: the next pass takes it.
+  setTransport(w.gh.transport);
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+});
+
+test("a file GitHub refuses for good, or whose bytes aren't the blob named, holds its document unreadable-on-github, never as a conflict", async () => {
+  for (const answer of [{ status: 404, headers: {}, body: JSON.stringify({ message: "Not Found" }) }, { status: 200, headers: {}, body: "", bytes: Buffer.from("not the blob\n") }]) {
+    const w = await sentPlan();
+    w.push({ "docs/plan.md": "# Plan, edited\n" });
+    w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") ? answer : undefined) });
+    await w.pass();
+    assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"], String(answer.status));
+    assert.equal(w.doc("plan").currentVersion, "v1");
+  }
+});
+
+test("a file GitHub fails to serve twice and serves the third time comes in", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited\n" });
+  let n = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") && ++n <= 2 ? { status: 502, headers: {}, body: "{}" } : undefined) });
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+});
+
+test("a blob read has the time the size GitHub lists needs, and none starts that would run past the hard stop", async () => {
+  const w = await sentPlan();
+  const big = 30 * 1024 * 1024;
+  w.push({ "docs/plan.md": "# Plan, edited\n" }, { sizes: { "docs/plan.md": 1000 } });
+  const asked = [];
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) asked.push(req.timeoutMs); } });
+  await w.pass();
+  assert.deepEqual(asked, [11_000], "10 s, and a second a megabyte begun");
+  // A picture GitHub lists at 30 MB, with too little time left before the hard stop for it: the pass hands over, reading nothing.
+  const v = await sentPlan();
+  v.publish("pic", "hb", { title: "Pic", files: { "index.md": "# Pic\n", "index.html": "<p>x</p>", "a.png": Buffer.from([1, 2, 3]) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  v.clock += MIN;
+  await v.pass();
+  v.push({ "docs/pic/a.png": Buffer.from([4, 5, 6]) }, { sizes: { "docs/pic/a.png": big } });
+  const started = [];
+  v.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) started.push(req.timeoutMs); } });
+  v.clock += MIN;
+  const { outcome } = await v.pass({ startedAt: v.clock - 500_000 });
+  assert.deepEqual(started, [], "no read starts with 20 s left for one that may take 42");
+  assert.equal(outcome, "continued");
+  setTransport(v.gh.transport);
+  v.clock += MIN;
+  await v.drain();
+  assert.equal(v.doc("pic").currentVersion, "v2", "the continuation, with its own time, takes it");
+});
+
+test("a compare GitHub can't give, after three tries, is a loop without renames: nothing stalls, and a rename reads as a removal behind the breaker (ruling R86)", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben 1\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# Ben 2\n") });
+  let compares = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/compare/") ? (compares++, { status: 504, headers: {}, body: "{}" }) : undefined) });
+  const { outcome } = await w.pass();
+  assert.equal(outcome, "done");
+  assert.ok(compares >= 3, `asked ${compares} times`);
+  assert.equal(w.files()["ben/bn.md"], "# Ben 2\n", "Ben's new version still went");
+  assert.equal(w.doc("plan").trashed !== undefined, true, "with no rename to follow, one of two gone is the Trash, the way back");
+  assert.equal(w.files()["docs/roadmap.md"], "# Plan\n", "GitHub's copy stays, new on GitHub, for an import");
+  assert.equal(w.conn().state, "active");
+});
+
+test("a compare GitHub fails twice and gives the third time is followed", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  let n = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/compare/") && ++n <= 2 ? { status: 502, headers: {}, body: "{}" } : undefined) });
+  await w.pass();
+  assert.equal(w.doc("plan").fileName, "roadmap.md");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
 });
 
 test("a Markdown document's rendering found on GitHub is never taken into its version", async () => {

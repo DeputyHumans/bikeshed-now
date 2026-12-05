@@ -307,6 +307,7 @@ const REASONS: Record<ItemReason, true> = {
   "lfs-on-github": true,
   "link-on-github": true,
   "invalid-on-github": true,
+  "unreadable-on-github": true,
   "page-gone-on-github": true,
   "removed-on-github": true,
   "moved-on-github": true,
@@ -385,6 +386,12 @@ export function itemWords(
       return { fact: `${aFile} on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.`, fix: "Make it an ordinary file on GitHub again." };
     case "invalid-on-github":
       return { fact: `Bikeshed can't take GitHub's change${to} as it stands, so it waits.`, fix: "Correct the file on GitHub, and the change comes in." };
+    case "unreadable-on-github":
+      // GitHub refused the file, or didn't serve it in time three times over: every pass asks again.
+      return {
+        fact: file ? `Bikeshed couldn't read ${file} from GitHub, so GitHub's change waits.` : "Bikeshed couldn't read a file of GitHub's change, so it waits.",
+        fix: "Bikeshed tries again with the next change on either side, the next time the document is opened, or on Sync now.",
+      };
     case "page-gone-on-github":
       return {
         fact: file ? `Its page, ${file}, is gone from GitHub, but other files of it are still there.` : "Its page is gone from GitHub, but other files of it are still there.",

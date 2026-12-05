@@ -143,6 +143,12 @@ describe("every reason", () => {
     ["removed-on-github", item({ state: "held" }), "It was removed from GitHub, and only its owner can put it in the Trash here.", "Its owner can put it in the Trash, or move it out of this synced folder to keep it."],
     ["moved-on-github", item({ state: "held", detail: ["docs/b.md"] }), "It was moved on GitHub to docs/b.md, and only its owner can move it here.", "Its owner can move it to match, or it can be moved back on GitHub."],
     [
+      "unreadable-on-github",
+      item({ state: "held", detail: ["docs/a.png"] }),
+      "Bikeshed couldn't read docs/a.png from GitHub, so GitHub's change waits.",
+      "Bikeshed tries again with the next change on either side, the next time the document is opened, or on Sync now.",
+    ],
+    [
       "move-refused-on-github",
       item({ state: "held", detail: ["docs/b.md"] }),
       "It was moved on GitHub to docs/b.md, and Bikeshed couldn't make the same move here, so GitHub's change waits.",
@@ -350,7 +356,7 @@ describe("the banner, for the people who can fix it", () => {
   it("every reason whose fix is on GitHub links there, and never to a file GitHub no longer has; Bikeshed's own holds link nowhere", () => {
     const at = (path: string) => ({ repo: "acme/handbook", branch: "main", path });
     // The file its hold names, else the mapping's folder.
-    for (const reason of ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "moved-on-github", "move-refused-on-github", "changed-on-github", "taken-on-github"] as const) {
+    for (const reason of ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "unreadable-on-github", "moved-on-github", "move-refused-on-github", "changed-on-github", "taken-on-github"] as const) {
       expect(syncBanner(held({ reason, detail: ["docs/a/x.md"], path: "docs/a/y.md" }), root(), true)?.link, reason).toEqual(at("docs/a/x.md"));
       expect(syncBanner(held({ reason, detail: undefined, path: "docs/a/y.md" }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
     }

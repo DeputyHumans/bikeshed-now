@@ -12,7 +12,9 @@
  *    and GitHub's compare from the head each mapping last read (`seenSha`)
  *    and from the head the connection last agreed (`headSha`), where they
  *    differ from this one: the first keeps what a mapping couldn't take yet,
- *    the second sees a file Bikeshed's own commit made renamed since. A
+ *    the second sees a file Bikeshed's own commit made renamed since; one
+ *    GitHub fails three times to give is none, so that loop follows no rename
+ *    from it, and nothing stalls (ruling R86). A
  *    mapping only ever compares from a head it has read: one the breaker
  *    paused waits at the head that paused it, and one no loop reads, paused
  *    for any reason or gone from GitHub, keeps the head it had, which the
@@ -42,9 +44,12 @@
  *    so does a change whose files come to more than a version holds, weighed
  *    by the sizes GitHub lists before any is read; an
  *    AGENTS.md, CLAUDE.md or GEMINI.md holding a credential
- *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`.
- *    A Markdown document's rendering is Bikeshed's to make, so one found on
- *    GitHub is never taken.
+ *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`;
+ *    and a file GitHub refuses, fails three times to serve in the time its
+ *    size needs, or serves as other bytes `unreadable-on-github`, so one file
+ *    never holds up the rest of the connection (ruling R86). A Markdown
+ *    document's rendering is Bikeshed's to make, so one found on GitHub is
+ *    never taken.
  * 5. **Write** in the plan's order, folders moved, documents moved, renamed,
  *    revised, folders put in the Trash, then documents, each as the
  *    mapping's owner on channel `github`, through the same functions and
@@ -124,7 +129,7 @@ import { IMPORTED_MODES, leftOut, planInbound, shapeOf, type InboundAction, type
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { directoryForm } from "./names";
-import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
 
 /** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
 export const INGEST_DOCUMENTS = 100;
@@ -138,6 +143,15 @@ const DETAIL_ENTRIES = 5;
 const DETAIL_LENGTH = 300;
 /** Records changed per transaction. */
 const CHUNK = 100;
+/** How often a read GitHub fails for a moment is asked for, and how long apart. */
+const READ_TRIES = 3;
+const READ_WAITS_MS = [1000, 2000];
+/** How long a read of a file of `bytes` may take, its body included: 10 s, and 1 s more per megabyte begun, at most 240 s, as a write's. */
+export const readTimeoutMs = (bytes: number) => writeTimeoutMs(bytes);
+/** No time left before the hard stop to ask GitHub. */
+class Late extends Error {}
+/** A wait GitHub asks for, a 429 or a refusal that names how long: kept on the connection as any is, never asked through. */
+const asksToWait = (error: GithubError) => !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
 /** What `reviseDocument` says of a version over Bikeshed's caps (SPEC §24). */
 const OVER_CAPS = /^a version can |is over 25 MB/;
 
@@ -157,8 +171,6 @@ export interface Hold {
 /** What a unit of work came to earlier in this pass, kept so a later loop goes on to the rest rather than trying it again. */
 interface Outcome {
   holds: [string, InboundHoldEntry][];
-  /** Left for a later pass: its mapping keeps the head it read, and its record its `moved`. */
-  stalled?: true;
 }
 
 export interface IngestPass {
@@ -362,7 +374,14 @@ class Run {
 
   async go(): Promise<Omit<Ingested, "mappings">> {
     await this.readVersions();
-    const plan = planInbound(await this.input());
+    let input: InboundInput;
+    try {
+      input = await this.input();
+    } catch (error) {
+      if (error instanceof Late) return { holds: {}, outcome: "deadline" };
+      throw error;
+    }
+    const plan = planInbound(input);
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
     // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
     for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
@@ -383,7 +402,6 @@ class Run {
       const was = memory.get(u);
       if (was) {
         for (const [docId, hold] of was.holds) this.hold(docId, hold);
-        if (was.stalled) this.wait(u);
         continue;
       }
       if (waits || take.size >= INGEST_DOCUMENTS) {
@@ -399,7 +417,6 @@ class Run {
 
     // GitHub's files, read before anything is written, within the loop's bytes.
     const ready = new Map<string, { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] }>();
-    const stalled = new Set<string>();
     let bytes = 0;
     for (const u of units) {
       if (!take.has(u)) continue;
@@ -425,10 +442,16 @@ class Run {
       }
       const got = await this.fetch(revise);
       bytes += got.bytes;
-      if (got.stalled) {
-        stalled.add(u);
-        this.wait(u);
-        memory.set(u, { holds: [], stalled: true });
+      if (got.late) {
+        // Too little time left before the hard stop to read it. With nothing read yet, the pass hands over, and the continuation,
+        // with time of its own, starts with it; otherwise it and every unit after it wait for the next loop.
+        if (ready.size === 0) {
+          await this.flushHashes();
+          return { holds: {}, outcome: "deadline" };
+        }
+        waits = true;
+        for (const later of units.slice(units.indexOf(u))) if (take.delete(later)) this.wait(later);
+        break;
       } else if (got.hold) {
         // Nothing of GitHub's change comes in, its move or rename included, which waits with it.
         const moved = relocated.get(u);
@@ -440,7 +463,7 @@ class Run {
     // Each change, in the plan's order, the lease checked before each write.
     for (const a of actions) {
       const u = unitOf(a);
-      if (!take.has(u) || stalled.has(u)) continue;
+      if (!take.has(u)) continue;
       if ("docId" in a && this.holds.has(a.docId)) continue;
       if (this.s.hooks.past()) {
         await this.flushHashes();
@@ -644,8 +667,19 @@ class Run {
    */
   private async renames(): Promise<Record<string, [string, string][] | null>> {
     const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }>>();
+    // A compare GitHub can't give, after three tries, is no compare: that loop follows no rename from that base, and one it would
+    // have reads as a removal, behind the breaker, as after history rewritten (ruling R86). Out of time for the first try, the pass
+    // hands over instead, since a compare it never asked for says nothing.
+    const COMPARE_TIMEOUT_MS = 10_000;
+    const ask = async (base: string) => {
+      const got = await this.patiently(COMPARE_TIMEOUT_MS, () => compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
+      if ("late" in got) throw new Late();
+      if ("value" in got) return got.value;
+      console.warn(`[github] ingest: GitHub's compare can't be had, ${this.p.connId} ${got.failed.status}`);
+      return { usable: false, renames: [] as [string, string][], paths: [] as string[] };
+    };
     const compare = (base: string) => {
-      if (!asked.has(base)) asked.set(base, compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
+      if (!asked.has(base)) asked.set(base, ask(base));
       return asked.get(base)!;
     };
     const out: Record<string, [string, string][] | null> = {};
@@ -702,11 +736,16 @@ class Run {
 
   /**
    * GitHub's files for a revise, every one of them, before anything is
-   * written: held for a credential, then an LFS pointer, then a size; a read
-   * GitHub refuses for good, or bytes that aren't the blob named, leave the
-   * document for a later pass. A Markdown document's rendering is left out.
+   * written: held for a credential, then an LFS pointer, then a size. Each
+   * read has the time the size GitHub lists for it needs (`readTimeoutMs`),
+   * and none starts that could run past the hard stop (`late`). A file GitHub
+   * refuses for good, fails to serve three times, or whose bytes aren't the
+   * blob named, holds the document `unreadable-on-github`, naming it, and the
+   * rest of the connection goes on (ruling R86); a wait GitHub asks for is
+   * thrown, so the connection waits as it asked. A Markdown document's
+   * rendering is left out.
    */
-  private async fetch(a: Extract<InboundAction, { kind: "revise" }>): Promise<{ bytes: number; hold?: Hold; stalled?: true; ready?: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } }> {
+  private async fetch(a: Extract<InboundAction, { kind: "revise" }>): Promise<{ bytes: number; hold?: Hold; late?: true; ready?: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } }> {
     const v = this.versions.get(a.docId) ?? {};
     const put = a.put.filter((f) => !isRendering(f.rel, v));
     const rec = this.mine.get(a.docId)!;
@@ -725,8 +764,17 @@ class Run {
         continue;
       }
       let data: Buffer;
+      const unreadable = { reason: "unreadable-on-github" as const, detail: [f.repoPath] };
       try {
-        data = await this.api.raw(`/repositories/${encodeURIComponent(String(this.s.conn.repoId))}/git/blobs/${encodeURIComponent(f.sha)}`, { maxBytes: cap });
+        const got = await this.patiently(readTimeoutMs(size ?? cap), (timeoutMs) =>
+          this.api.raw(`/repositories/${encodeURIComponent(String(this.s.conn.repoId))}/git/blobs/${encodeURIComponent(f.sha)}`, { maxBytes: cap, timeoutMs }),
+        );
+        if ("late" in got) return { bytes, late: true };
+        if ("failed" in got) {
+          console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${got.failed.status}`);
+          return { bytes, hold: unreadable };
+        }
+        data = got.value;
       } catch (error) {
         if (error instanceof GithubError && error.tooLarge) {
           large ??= f.repoPath;
@@ -734,14 +782,14 @@ class Run {
         }
         if (error instanceof GithubError && error.permanent) {
           console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${error.status}`);
-          return { bytes, stalled: true };
+          return { bytes, hold: unreadable };
         }
         throw error;
       }
       bytes += size ?? data.length;
       if (gitBlobSha(data) !== f.sha) {
         console.warn(`[github] ingest: a file is not the blob named, ${this.p.connId} ${a.docId}`);
-        return { bytes, stalled: true };
+        return { bytes, hold: unreadable };
       }
       if (isAgentInstructions(f.repoPath) && credentialIn(data.toString("utf8"))) return { bytes, hold: { reason: "credential-on-github", detail: [f.repoPath] } };
       if (data.length <= LFS_POINTER_BYTES && data.toString("utf8").startsWith(LFS_POINTER)) lfs ??= f.repoPath;
@@ -750,6 +798,27 @@ class Run {
     if (lfs !== undefined) return { bytes, hold: { reason: "lfs-on-github", detail: [lfs] } };
     if (large !== undefined) return { bytes, hold: { reason: "too-large-on-github", detail: [large] } };
     return { bytes, ready: { overlay: put.map((f) => ({ rel: f.rel, data: got.get(f.repoPath)! })), remove: a.remove, detail } };
+  }
+
+  /**
+   * A read GitHub may fail for a moment: asked up to three times, a second
+   * and then two apart, each only while the time it may take is left before
+   * the hard stop. A lasting refusal, or a wait GitHub asks for, is thrown at
+   * once; `failed` when the third fails too, or the time for another runs
+   * out, and `late` when there was no time for the first.
+   */
+  private async patiently<T>(timeoutMs: number, read: (timeoutMs: number) => Promise<T>): Promise<{ value: T } | { failed: GithubError } | { late: true }> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if (this.p.hardStop - this.p.now() < timeoutMs) throw new Late();
+        return { value: await read(timeoutMs) };
+      } catch (error) {
+        if (error instanceof Late) return attempt === 0 ? { late: true } : { failed: new GithubError("out of time to ask GitHub again", 0, false) };
+        if (!(error instanceof GithubError) || error.permanent || asksToWait(error)) throw error;
+        if (attempt + 1 >= READ_TRIES) return { failed: error };
+        await this.p.sleep(READ_WAITS_MS[attempt]);
+      }
+    }
   }
 
   /** Where a relocated document lands on GitHub: its main path, a rename's in the directory Bikeshed has it in now. */

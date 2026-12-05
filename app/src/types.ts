@@ -207,6 +207,7 @@ export type ItemReason =
   | "lfs-on-github"
   | "link-on-github"
   | "invalid-on-github"
+  | "unreadable-on-github"
   | "page-gone-on-github"
   | "removed-on-github"
   | "moved-on-github"

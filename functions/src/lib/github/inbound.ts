@@ -95,7 +95,8 @@ export type InboundHold =
   | "moved-on-github"
   | "move-refused-on-github"
   | "changed-on-github"
-  | "invalid-on-github";
+  | "invalid-on-github"
+  | "unreadable-on-github";
 
 /** What one branch entry is, as the tree listing gives it. */
 export interface InboundEntry {
