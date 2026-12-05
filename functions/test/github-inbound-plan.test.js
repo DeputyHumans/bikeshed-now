@@ -400,6 +400,41 @@ test("a rename that meets a draft is held with moved, and comes in as a move onc
   );
 });
 
+test("a document a pass already took to the place its record keeps is followed from there when GitHub renames it again, never held as Bikeshed's change", () => {
+  check(
+    "renamed to roadmap.md, its record not caught up, then renamed again to final.md",
+    input({
+      docs: { d1: doc({ fileName: "roadmap.md" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/roadmap.md" }) },
+      github: { "docs/final.md": A },
+      renames: { R: [["docs/roadmap.md", "docs/final.md"]] },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "final.md" }] }),
+  );
+  check(
+    "moved into Guides, its record not caught up, then renamed there: a rename where it is now",
+    input({
+      docs: { d1: doc({ folder: "G" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/Guides/plan.md" }) },
+      github: { "docs/Guides/roadmap.md": A },
+      renames: { R: [["docs/Guides/plan.md", "docs/Guides/roadmap.md"]] },
+      folders: { G: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "roadmap.md" }] }),
+  );
+  check(
+    "moved into Guides, its record not caught up, then moved back up with a new name: a move from where it is now",
+    input({
+      docs: { d1: doc({ folder: "G" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/Guides/plan.md" }) },
+      github: { "docs/roadmap.md": A },
+      renames: { R: [["docs/Guides/plan.md", "docs/roadmap.md"]] },
+      folders: { G: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs", fileName: "roadmap.md" }] }),
+  );
+});
+
 test("a recorded moved whose files went back to the recorded path ends the hold with no move", () => {
   check(
     "Lee's document back and edited, Dana's back as agreed, and one back while Bikeshed has a draft",

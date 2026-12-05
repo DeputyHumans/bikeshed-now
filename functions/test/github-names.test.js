@@ -12,7 +12,7 @@ const presence = require("../lib/lib/presence.js");
 const notify = require("../lib/email/notify.js");
 const { toolByName } = require("../lib/mcp/tools.js");
 const { organize, createFolder } = require("../lib/index.js");
-const { organizeFolder, renameFile } = require("../lib/lib/management.js");
+const { moveDocument, organizeFolder, renameFile } = require("../lib/lib/management.js");
 const { githubActor } = require("../lib/lib/actor.js");
 const { seedFileName, isPortableName, portabilityProblem, directoryForm, folderNameProblems, renameFirst } = require("../lib/lib/github/names.js");
 
@@ -562,6 +562,47 @@ test("organizeFolder with typed false keeps a folder's name from GitHub as it ca
   const clash = world();
   await assert.rejects(organizeFolder(ctx(clash), "reports", "rename", { name: "notes" }, { typed: false }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: CLASH("Notes") }), true));
   await assert.rejects(organizeFolder(ctx(clash), "reports", "rename", { name: "a/b" }, { typed: false }), { status: 400 });
+});
+
+test("moveDocument with a name from GitHub moves and renames in one write, judging the new name where it goes, and logs both (ruling R88)", async () => {
+  const w = world();
+  await w.ops.reset();
+  await moveDocument(asGithub(w), "hb-guide", "reports", { fileName: "Field Guide.md" });
+  const d = w.store.get("docs/hb-guide");
+  assert.deepEqual([d.folderId, d.fileName], ["reports", "Field Guide.md"]);
+  const events = [...w.store.entries()].filter(([p]) => p.startsWith("docs/hb-guide/events/")).map(([, e]) => [e.type, e.data, e.actor.channel]);
+  assert.deepEqual(events, [["doc.moved", { from: "hb", to: "reports" }, "github"], ["file.renamed", { from: "guide.md", to: "Field Guide.md" }, "github"]]);
+  const alone = world();
+  await alone.ops.reset();
+  await moveDocument(asGithub(alone), "hb-guide", "reports");
+  const [both, moved] = [w.ops.counts(), alone.ops.counts()];
+  assert.deepEqual([both.transactions, both.batches], [moved.transactions, moved.batches], "the name and its event ride in the move's own transaction: no write of their own");
+  // The name it takes is the one judged there: kit's directory form clashes in Handbook, never its old one.
+  const v = world();
+  const before = v.snapshot();
+  await assert.rejects(moveDocument(asGithub(v), "loose-fresh", "hb", { fileName: "Kit.md" }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: DOC_BY_DOC("kit") }), true));
+  await assert.rejects(moveDocument(asGithub(v), "hb-guide", "reports", { fileName: "a/b.md" }), { status: 400 });
+  assert.equal(v.snapshot(), before, "nothing written");
+  // Its old name, free where it goes, is no matter, and the name it already has is no rename.
+  const u = world();
+  await moveDocument(asGithub(u), "loose-guide", "reports", { fileName: "Guide.html" });
+  assert.deepEqual([...u.store.entries()].filter(([p]) => p.startsWith("docs/loose-guide/events/")).map(([, e]) => e.type), ["doc.moved"]);
+});
+
+test("organizeFolder moving a folder with GitHub's name gives it both in one write, judging the name where it goes (ruling R88)", async () => {
+  const w = world();
+  await organizeFolder(asGithub(w), "notes-reports", "move", { parent: "hb" }, { typed: false, name: "Archive" });
+  const f = w.store.get("folders/notes-reports");
+  assert.deepEqual([f.parentId, f.name], ["hb", "Archive"]);
+  const v = world();
+  const before = v.snapshot();
+  // Reports is beside it in Handbook, in another case: refused, nothing written, neither the move nor the name.
+  await assert.rejects(organizeFolder(asGithub(v), "notes-reports", "move", { parent: "hb" }, { typed: false, name: "REPORTS" }), (e) => (assert.deepEqual(refusal(e), { status: 409, error: CLASH("Reports") }), true));
+  assert.equal(v.snapshot(), before, "nothing written");
+  // A move whose arguments name a name, as an agent's may, renames nothing: only the option does.
+  const u = world();
+  await organizeFolder(asGithub(u), "notes-reports", "move", { parent: "reports", name: "Ignored" }, { typed: false });
+  assert.equal(u.store.get("folders/notes-reports").name, "reports");
 });
 
 /**

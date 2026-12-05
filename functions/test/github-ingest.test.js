@@ -1127,6 +1127,67 @@ async function passDyingAfter(w, key) {
   w.clock += require("../lib/lib/github/lease.js").LEASE_MS + MIN;
 }
 
+for (const edit of [false, true]) {
+  test(`GitHub's move and rename of a document is one write, so a pass dying right after it leaves no change on both sides (${edit ? "with" : "no"} edit; ruling R88)`, async () => {
+    const w = await sentPlan();
+    w.push({ "docs/plan.md": null, "docs/Guides/roadmap.md": edit ? "# Roadmap\n" : "# Plan\n" }, { renames: { "docs/plan.md": "docs/Guides/roadmap.md" } });
+    await passDyingAfter(w, "docs/plan");
+    assert.deepEqual([w.doc("plan").folderId, w.doc("plan").fileName], ["guides", "roadmap.md"], "moved and renamed together, before the pass died");
+    const events = eventsOf(w, "plan").filter((e) => e.type === "doc.moved" || e.type === "file.renamed");
+    assert.deepEqual(events.map((e) => [e.type, e.actor.channel]), [["doc.moved", "github"], ["file.renamed", "github"]], "each said, by GitHub");
+    assert.deepEqual(events[1].data, { from: "plan.md", to: "roadmap.md" });
+    await w.pass();
+    w.clock += MIN;
+    await w.pass();
+    assert.deepEqual([w.doc("plan").folderId, w.doc("plan").fileName, w.doc("plan").currentVersion], ["guides", "roadmap.md", edit ? "v2" : "v1"]);
+    assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Guides/roadmap.md"]);
+  });
+}
+
+test("a document a pass moved where GitHub put it, dying before its record caught up, follows GitHub's next rename from there", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/Guides/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Guides/plan.md" } });
+  await passDyingAfter(w, "docs/plan");
+  assert.equal(w.doc("plan").folderId, "guides");
+  assert.deepEqual([w.item("plan").path, w.item("plan").moved], ["docs/plan.md", "docs/Guides/plan.md"], "its record kept GitHub's place, not caught up");
+  w.push({ "docs/Guides/plan.md": null, "docs/Guides/roadmap.md": "# Plan\n" }, { renames: { "docs/Guides/plan.md": "docs/Guides/roadmap.md" } });
+  // Every place written ahead for it is where GitHub has it: the rename is in the folder it is in now, never the one its record names.
+  const ahead = [];
+  const set = w.store.set;
+  w.store.set = function (k, v) {
+    if (k === `${CONN}/items/plan` && v?.moved !== undefined) ahead.push(v.moved);
+    return set.call(w.store, k, v);
+  };
+  await w.pass();
+  w.store.set = set;
+  assert.deepEqual([...new Set(ahead)], ["docs/Guides/roadmap.md"]);
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.doc("plan").folderId, w.doc("plan").fileName], ["guides", "roadmap.md"]);
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Guides/roadmap.md"]);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Guides/roadmap.md", "docs/other.md"]);
+});
+
+test("GitHub's move and rename of a folder is one write, so a pass dying right after it leaves nothing held (ruling R88)", async () => {
+  const w = world();
+  w.publish("a", "guides", { title: "A", ...md("# A\n") });
+  w.publish("b", "guides", { title: "B", ...md("# B\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "a"), ["synced", undefined, "docs/Guides/a.md"]);
+  w.clock += MIN;
+  w.push({ "docs/Guides/a.md": null, "docs/Guides/b.md": null, "docs/Archive/Old/a.md": "# A\n", "docs/Archive/Old/b.md": "# B\n" }, { renames: { "docs/Guides/a.md": "docs/Archive/Old/a.md", "docs/Guides/b.md": "docs/Archive/Old/b.md" } });
+  await passDyingAfter(w, "folders/guides");
+  const [archive] = folders(w, "Archive");
+  assert.deepEqual([w.store.get("folders/guides").name, w.store.get("folders/guides").parentId], ["Old", archive.id], "moved and renamed together, before the pass died");
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.store.get("folders/guides").name, "Old");
+  assert.deepEqual(stateOf(w, "a"), ["synced", undefined, "docs/Archive/Old/a.md"]);
+  assert.deepEqual(stateOf(w, "b"), ["synced", undefined, "docs/Archive/Old/b.md"]);
+});
+
 test("a folder GitHub moves carries only what is still in it: a document that left keeps the place GitHub renamed it to, and leaves GitHub from there", async () => {
   const w = world();
   w.publish("a", "guides", { title: "A", ...md("# A\n") });
@@ -1933,6 +1994,26 @@ test("GitHub moving a placed document Dana added moves her placement, keeping it
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Archive/travel.md", "docs/Guides/setup.md"]);
   assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Archive/travel.md"]);
   assert.equal(w.item("travel").moved, undefined);
+});
+
+test("GitHub moving and renaming a placed document Dana added moves and renames her listing in one write, so a pass dying right after it leaves nothing held (ruling R88)", async () => {
+  const w = danas();
+  w.publish("setup", "guides", { title: "Setup", by: "dana", ...md("# Setup\n") });
+  await sams(w, "travel", { editors: ["dana@example.com", "ben@example.com"] });
+  await fileAs(w, "travel", { folder: "guides", role: "suggester" }, "dana");
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+  w.push({ "docs/Guides/travel.md": null, "docs/Archive/trips.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/Archive/trips.md" } });
+  w.clock += MIN;
+  await passDyingAfter(w, "docs/travel");
+  const [archive] = folders(w, "Archive");
+  const d = w.doc("travel");
+  assert.deepEqual([d.folderId, d.placements.find((p) => p.byUid === "u-dana").folderId, d.fileName], ["sams", archive.id, "trips.md"], "her listing moved and renamed together, before the pass died");
+  assert.deepEqual(eventsOf(w, "travel").filter((e) => e.actor?.channel === "github").map((e) => e.type), ["doc.placed", "file.renamed"], "each said, by GitHub");
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Archive/trips.md"]);
 });
 
 test("GitHub moving a placed document someone else added waits moved-on-github", async () => {

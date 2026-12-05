@@ -296,6 +296,13 @@ async function startWorld() {
     open: new Set(),
     /** Places a cross-mapping rename put a copy, while GitHub still has something there. */
     strays: new Set(),
+    /** What GitHub's last steps changed, as the records a pass would write first for each: a target for a pass that dies right after it. */
+    touched: [],
+    /** Each document's record as last seen, the step it last changed at, and the step Bikeshed last moved or filed it at: only such a move is Bikeshed's change of where it is. */
+    recSeen: new Map(),
+    recAt: new Map(),
+    movedAt: new Map(),
+    step: 0,
   };
   w.store.set("folders/arch", folder("arch", "Archive", "ben-notes", ["ben-notes"], "ben", { sync: IN("ben-notes") }));
   publishDoc(w, M, "a", "hb", "ana", false, "s0");
@@ -337,7 +344,18 @@ async function startWorld() {
 }
 
 /** Each document's place on GitHub now, kept with every place it has had. */
-function remember(w, M) {
+function remember(w, M, s) {
+  M.step += 1;
+  if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace") && s.outcome === "done") M.movedAt.set(s.id, M.step);
+  for (const id of M.ids) {
+    // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new.
+    const r = w.item(id);
+    const rec = JSON.stringify(r ? [r.root, r.path ?? null, Object.keys(r.paths ?? {}).sort()] : null);
+    if (M.recSeen.get(id) !== rec) {
+      M.recSeen.set(id, rec);
+      M.recAt.set(id, M.step);
+    }
+  }
   for (const e of scanGithub(w, M).values()) (M.hist.get(e.id) ?? M.hist.set(e.id, new Set()).get(e.id)).add(e.loc);
   const paths = Object.keys(w.files());
   for (const x of [...M.strays]) if (!paths.some((p) => p === x || p.startsWith(`${x}/`))) M.strays.delete(x);
@@ -490,6 +508,14 @@ function generate(w, M, rnd) {
       const there = [...ghDirs.get(other)];
       return { k: "gh-cross", id: e.id, dir: rnd() < 0.6 ? pick(rnd, there) : `${ROOTS[other].path}/Cross${++M.n}`, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
     }],
+    // A move to another directory with a new name, which ingest follows in one write (ruling R88).
+    [3, gh.some((e) => e.root), () => {
+      const e = pick(rnd, gh.filter((x) => x.root));
+      const other = [...ghDirs.get(e.root)].filter((d) => d !== dirOf(e.loc));
+      const dir = other.length > 0 && rnd() < 0.6 ? pick(rnd, other) : `${ROOTS[e.root].path}/Moved${++M.n}`;
+      const n = ++M.n;
+      return { k: "gh-move-rename", id: e.id, dir, name: e.dir ? `${baseOf(e.loc)}-m${n}` : `${baseOf(e.loc).replace(/\.md$/, "")}-m${n}.md`, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
+    }],
     [5, gh.length > 0, () => ({ k: "gh-delete", ids: [pick(rnd, gh).id], hook: hook() })],
     [4, [...byRoot.values()].some((l) => l.length >= 2), () => {
       const list = pick(rnd, [...byRoot.values()].filter((l) => l.length >= 2));
@@ -510,6 +536,13 @@ function generate(w, M, rnd) {
     [2, subDirs.length > 0, () => {
       const d = pick(rnd, subDirs);
       return { k: "gh-dir-rename", dir: d, to: `${dirOf(d)}/${baseOf(d)}R${++M.n}`, hook: hook() };
+    }],
+    // A folder moved under another parent with a new name, which ingest follows in one write (ruling R88).
+    [2, subDirs.length > 0, () => {
+      const d = pick(rnd, subDirs);
+      const r = rootOfPath(d);
+      const parents = [...ghDirs.get(r)].filter((p) => p !== dirOf(d) && p !== d && !p.startsWith(`${d}/`));
+      return { k: "gh-dir-rename", dir: d, to: `${parents.length > 0 ? pick(rnd, parents) : ROOTS[r].path}/${baseOf(d)}M${++M.n}`, moved: true, hook: hook() };
     }],
     [2, subDirs.length > 0, () => ({ k: "gh-dir-delete", dir: pick(rnd, subDirs), hook: hook() })],
     [1, gh.length > 0, () => ({ k: "gh-dir-delete", dir: ROOTS[pick(rnd, gh.filter((e) => e.root)).root].path, hook: hook() })],
@@ -552,6 +585,8 @@ function generate(w, M, rnd) {
     [6, true, () => ({ k: "kick", source: pick(rnd, ["webhook", "doc", "op", "open"]), ref: pick(rnd, [...M.ids]), dt })],
     [4, true, () => ({ k: "dup", source: pick(rnd, ["webhook", "doc", "op"]), ref: pick(rnd, [...M.ids]), together: rnd() < 0.5, dt })],
     [6, true, () => ({ k: "crash", after: 1 + Math.floor(rnd() * rnd() * 40), dt })],
+    // A pass that dies right after a write to one document or folder lands: between a move and its rename, were they two (ruling R88).
+    [4, M.touched.length > 0, () => ({ k: "crash-on", key: pick(rnd, M.touched), dt })],
     [2, pending.length > 0, () => ({ k: "drain", dt })],
     [1, pending.length > 0, () => ({ k: "drop" })],
   ];
@@ -619,6 +654,60 @@ async function crashingPass(w, after) {
   return dead;
 }
 
+/** Remember what a step changed on GitHub, the last few only. */
+function touch(M, key) {
+  M.touched = [...M.touched.filter((k) => k !== key), key].slice(-4);
+}
+
+/** A pass that dies once the first write to `key` has landed, its whole transaction in, and nothing after it: the lease left as it was. */
+async function passDyingOn(w, key) {
+  const { store } = w;
+  const own = { set: store.set, delete: store.delete, clear: store.clear };
+  let dead = false;
+  let landed = false;
+  let restoring = false;
+  const died = () => {
+    throw Object.assign(new Error("the pass died"), { code: 14 });
+  };
+  store.set = function (k, v) {
+    if (dead && !restoring) died();
+    const out = own.set.call(store, k, v);
+    if (k === key && !restoring && !landed) {
+      landed = true;
+      queueMicrotask(() => {
+        dead = true;
+      });
+    }
+    return out;
+  };
+  store.delete = function (k) {
+    if (dead && !restoring) died();
+    return own.delete.call(store, k);
+  };
+  store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => {
+      restoring = false;
+    });
+    return own.clear.call(store);
+  };
+  w.tap({
+    before: () => {
+      if (dead) throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+    },
+  });
+  try {
+    await w.pass();
+  } catch (error) {
+    if (!dead) throw error;
+  } finally {
+    Object.assign(store, own);
+    lib.client().setTransport(w.gh.transport);
+  }
+  if (dead) w.clock += lib.lease().LEASE_MS + MIN;
+  return dead;
+}
+
 /** Run one step. Anything the world doesn't allow now (a replayed step's target gone, say) does nothing. */
 async function exec(w, M, s) {
   const gh = scanGithub(w, M);
@@ -630,12 +719,14 @@ async function exec(w, M, s) {
       return "done";
     }
     case "gh-rename":
-    case "gh-move": {
+    case "gh-move":
+    case "gh-move-rename": {
       if (!e || !e.root) return "skip";
-      const to = s.k === "gh-rename" ? `${dirOf(e.loc)}/${s.name}` : `${s.dir}/${baseOf(e.loc)}`;
+      const to = s.k === "gh-rename" ? `${dirOf(e.loc)}/${s.name}` : s.k === "gh-move-rename" ? `${s.dir}/${s.name}` : `${s.dir}/${baseOf(e.loc)}`;
       if (rootOfPath(to) !== e.root || to === e.loc || occupied(w, to)) return "skip";
       const { changes, renames } = relocate(w, M, e, to, s.tok);
       push(w, changes, renames, s.hook);
+      touch(M, `docs/${e.id}`);
       return "done";
     }
     case "gh-cross": {
@@ -685,6 +776,10 @@ async function exec(w, M, s) {
         for (const x of gh.values()) if (x.loc.startsWith(`${s.dir}/`)) declare(M, x, `${s.to}${x.loc.slice(s.dir.length)}`, renames);
       }
       push(w, changes, renames, s.hook);
+      const moving = [...w.store.entries()].find(([k]) => /^folders\/[^/]+$/.test(k) && folderPlace(w, k.slice("folders/".length))?.dir === s.dir);
+      if (s.to && moving) touch(M, moving[0]);
+      // A copy new in a mapping goes wherever its directory goes, and is still no copy of its document's.
+      if (s.to) for (const x of [...M.strays]) if (x.startsWith(`${s.dir}/`)) M.strays.delete(x) && M.strays.add(`${s.to}${x.slice(s.dir.length)}`);
       return "done";
     }
     case "bs-edit":
@@ -791,6 +886,9 @@ async function exec(w, M, s) {
     case "crash":
       w.clock += s.dt;
       return (await crashingPass(w, s.after)) ? "crashed" : "done";
+    case "crash-on":
+      w.clock += s.dt;
+      return (await passDyingOn(w, s.key)) ? "crashed" : "done";
     case "drain":
       w.clock += s.dt;
       await w.drain();
@@ -807,7 +905,7 @@ async function exec(w, M, s) {
   }
 }
 
-const PASSES = new Set(["pass", "kick", "dup", "crash", "drain"]);
+const PASSES = new Set(["pass", "kick", "dup", "crash", "crash-on", "drain"]);
 
 // --- What must hold ----------------------------------------------------------------------
 
@@ -845,7 +943,14 @@ function holdStands(w, M, L, id, reason) {
       // A version GitHub's change made is no change of Bikeshed's: only one somebody made in Bikeshed counts.
       let ownVersion = false;
       for (let n = numberOf(rec.version) + 1; n <= numberOf(d.currentVersion); n++) if (versionAt(w, id, n)?.publishedBy?.channel !== "github") ownVersion = true;
-      const bikeshedChanged = ownVersion || d.draft != null || (place.layout !== undefined && place.layout !== rec.path);
+      // Where Bikeshed has it differs from its record by Bikeshed's own move. A pass that followed GitHub's move to the place the
+      // record keeps for it, or got part way there, a folder or a name, before the record caught up, moved nothing of Bikeshed's
+      // (ruling R88): unless Bikeshed moved it since, that is GitHub's place, not a change on both sides.
+      const movedHere = (M.movedAt.get(id) ?? 0) >= (M.recAt.get(id) ?? 0);
+      const l = place.layout;
+      const followed = !movedHere && rec.moved !== undefined && l !== undefined &&
+        (l === rec.moved || (dirOf(l) === dirOf(rec.moved) && baseOf(l) === baseOf(rec.path)) || (dirOf(l) === dirOf(rec.path) && baseOf(l) === baseOf(rec.moved)));
+      const bikeshedChanged = ownVersion || d.draft != null || (l !== undefined && l !== rec.path && !followed);
       if (!githubChanged) return "GitHub hasn't changed it since its record";
       if (!bikeshedChanged) return "Bikeshed hasn't changed it since its record";
       const ours = sentFiles(w, id, w.store.get(`docs/${id}/versions/${d.currentVersion}`));
@@ -1065,7 +1170,7 @@ async function runSteps(seed, given, steps, fail) {
       return fail(`step ${i + 1} (${s.k}) threw: ${error?.stack ?? error}`);
     }
     s.outcome = outcome;
-    remember(w, M);
+    remember(w, M, s);
     const broken = checkStep(w, M, s, before, look(w, M));
     if (broken.length > 0) return fail(`after step ${i + 1} (${s.k}): ${broken.join("; ")}`);
   }
@@ -1171,7 +1276,9 @@ test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never
 });
 
 /** The steps added for the final review's findings, each of which must actually run, done, in enough seeds to mean something. */
-const FINAL_REVIEW_STEPS = ["gh-cross"];
+const FINAL_REVIEW_STEPS = ["gh-cross", "gh-move-rename", "gh-dir-rename moved"];
+/** A pass dying right after a write to one item must actually die in enough seeds for the steps above to meet it. */
+const CRASH_ON = "crash-on";
 
 test("each step the final review added runs in at least 10 seeds", async (t) => {
   let lists = results;
@@ -1180,8 +1287,12 @@ test("each step the final review added runs in at least 10 seeds", async (t) => 
     for (let i = 0; i < SEEDS; i++) lists.push(await runQuietly(FIRST_SEED + i));
   }
   for (const k of FINAL_REVIEW_STEPS) {
-    const seeds = lists.filter((r) => r.steps.some((s) => s.k === k && s.outcome === "done")).length;
+    const [kind, flag] = k.split(" ");
+    const seeds = lists.filter((r) => r.steps.some((s) => s.k === kind && (!flag || s[flag]) && s.outcome === "done")).length;
     t.diagnostic(`${k}: ${seeds} of ${SEEDS} seeds`);
     assert.ok(seeds >= 10, `${k} ran in ${seeds} seeds`);
   }
+  const died = lists.filter((r) => r.steps.some((s) => s.k === CRASH_ON && s.outcome === "crashed")).length;
+  t.diagnostic(`${CRASH_ON} died: ${died} of ${SEEDS} seeds`);
+  assert.ok(died >= 10, `${CRASH_ON} died in ${died} seeds`);
 });

@@ -35,7 +35,10 @@ import { directoryForm, nameKey } from "./names";
  *   GitHub's place as `moved`, while there is a reason: `changed-on-github`
  *   while Bikeshed has changed it, or has moved it somewhere else since (one
  *   moved to the same place on both sides only takes GitHub's edit, if any),
- *   and `moved-on-github` while it is someone else's.
+ *   and `moved-on-github` while it is someone else's. One a pass already took
+ *   to the place its record keeps, `moved`, before its record caught up, is
+ *   where GitHub had it, never moved by Bikeshed: GitHub's next rename is
+ *   followed from there.
  * - **Gone, and not renamed**: the Trash, which counts towards the mapping's
  *   breaker, or for someone else's document `removed-on-github`, which
  *   doesn't: only its owner can put it in the Trash. One Bikeshed has changed
@@ -218,7 +221,7 @@ type Decision =
   | { kind: "trash" }
   | { kind: "unplace" }
   | { kind: "revise"; revise: Revise }
-  | { kind: "relocate"; target: string; revise: Revise | null };
+  | { kind: "relocate"; target: string; revise: Revise | null; from: string };
 
 /** The branch's entries in path order, so what lies beneath a directory is one contiguous run. */
 class Branch {
@@ -546,18 +549,22 @@ export function planInbound(input: InboundInput): InboundPlan {
       return doc.ownerUid === m.ownerUid ? { kind: "trash" } : { kind: "hold", hold: { reason: "removed-on-github" } };
     }
     const current = currentPath(doc);
-    if (changed || (current !== rec.path && current !== target)) {
+    // Where GitHub had it when a pass followed it there, before its record caught up: GitHub's move, never Bikeshed's, so GitHub's
+    // next one is followed from there.
+    const followed = rec.moved !== undefined && current === rec.moved;
+    const from = followed ? current : rec.path;
+    if (changed || (current !== rec.path && current !== target && !followed)) {
       // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place.
       return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target } };
     }
     // Where its folder went, it went with it; anywhere else, only as far as the mapping's owner may follow.
-    if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, rec.path, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
+    if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
     if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target } };
     if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target } };
     const change = diff(there.files, recorded);
     const revise = same(change) ? null : change;
     if (current === target) return revise ? { kind: "revise", revise } : { kind: "none" };
-    return { kind: "relocate", target, revise };
+    return { kind: "relocate", target, revise, from };
   };
   const decisions = new Map<string, Decision>();
   for (const [docId, doc, rec] of decided) decisions.set(docId, decide(docId, doc, rec));
@@ -638,7 +645,7 @@ export function planInbound(input: InboundInput): InboundPlan {
         const stem = directoryForm(doc.fileName);
         const extension = doc.shape === "directory" && doc.fileName.startsWith(stem) ? doc.fileName.slice(stem.length) : "";
         const fileName = baseOf(d.target) + extension;
-        if (dirOf(d.target) === dirOf(rec.path)) actions.push({ kind: "rename", docId, fileName });
+        if (dirOf(d.target) === dirOf(d.from)) actions.push({ kind: "rename", docId, fileName });
         else actions.push({ kind: doc.placedBy !== undefined ? "place" : "move", docId, toDir: dirOf(d.target), fileName });
       }
       if (d.revise) actions.push({ kind: "revise", docId, ...d.revise, baseVersion });

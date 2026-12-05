@@ -8,6 +8,7 @@ import {
   canManageSharing,
   canRead,
   frozenWrite,
+  isDocEditor,
   isPurged,
   memberRole,
   reshareOn,
@@ -27,7 +28,7 @@ import {
   type Change,
   type Membership,
 } from "./folders";
-import { ManagementError, moveDocument, said, type ManagementContext } from "./management";
+import { ManagementError, moveDocument, refuseDocumentNamesake, said, untypedName, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
 import { githubSync } from "../config";
@@ -90,10 +91,14 @@ export interface FileRequest {
  * How a sync pass files a listing GitHub moved (SPEC §27): the caller's own,
  * from `movedFrom`. It moves only while it is still there, and keeps its age,
  * so it stays the listing the document syncs through, as a role changed in
- * place does (ruling R59); a document's home is never moved so.
+ * place does (ruling R59); a document's home is never moved so. `fileName`,
+ * GitHub's name for it there, kept as it came, is given in the same write,
+ * on the terms a rename has, so no moment lies between the move and the
+ * rename (ruling R88).
  */
 export interface Following {
   movedFrom: string;
+  fileName?: string;
 }
 
 export interface FileOutcome {
@@ -255,6 +260,17 @@ export async function fileDocument(
     return { kind: "unplaced", folder: null, role: null, gains: [], loses: [], dryRun };
   }
 
+  // GitHub's name for it where its listing moves: renamed as anybody who can edit it may rename it, and no name another item in its
+  // home, or in the folder it syncs through now, has (renameFile).
+  const named = following?.fileName === undefined ? undefined : untypedName(following.fileName, "a file's name");
+  const was = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
+  const renameTo = named !== undefined && named !== was ? named : undefined;
+  if (renameTo !== undefined) {
+    if (!isDocEditor(data as DocAclData, uid, emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
+    if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, renameTo, data.folderId, ref.id);
+    if (target.id !== null && target.marker) await refuseDocumentNamesake(ctx.db, renameTo, target.id, ref.id);
+  }
+
   let asked = parseRole(request.role);
   let from: string | null = null;
   let gave: Role | null = null;
@@ -303,14 +319,17 @@ export async function fileDocument(
       : mine?.folderId === target.id ? placements
       : following && mine ? [...others, { ...mine, folderId: target.id }]
       : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
-    return { ...placementFields(next), ...grants };
+    return { ...placementFields(next), ...grants, ...(renameTo !== undefined ? { fileName: renameTo } : {}) };
   };
   let next: Record<string, unknown> | undefined;
   const shifts = await apply(
     ctx,
     ref,
     change,
-    () => (from === target.id && gave === null ? [] : [{ type: "doc.placed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
+    () => [
+      ...(from === target.id && gave === null ? [] : [{ type: "doc.placed" as const, audience: "editors" as const, actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
+      ...(renameTo !== undefined ? [{ type: "file.renamed" as const, audience: "editors" as const, actor: eventActor(ctx.actor), data: { from: was, to: renameTo } }] : []),
+    ],
     dryRun,
     (sync) => { next = sync; },
   );

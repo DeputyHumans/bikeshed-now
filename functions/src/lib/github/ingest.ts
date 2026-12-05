@@ -66,8 +66,9 @@
  *    Bikeshed made meanwhile holds nothing: the next pass decides again. A
  *    move or rename refused for edit rights is `no-access`, for expiry
  *    `expired`, and for anything else `moved-on-github`, naming GitHub's
- *    place, logged. A folder GitHub names that Bikeshed lacks is made with
- *    GitHub's name. A document goes to the Trash only as the Trash's own
+ *    place, logged. A move that comes with a new name, a document's, a
+ *    listing's or a folder's, is one write (ruling R88). A folder GitHub
+ *    names that Bikeshed lacks is made with GitHub's name. A document goes to the Trash only as the Trash's own
  *    transaction finds it, unchanged since this pass read it, and a folder
  *    only while nothing inside it changed so; one Bikeshed changed meanwhile
  *    stays, held by nothing, so the send sees the change. A document somebody
@@ -745,9 +746,9 @@ class Run {
     return { bytes, ready: { overlay: put.map((f) => ({ rel: f.rel, data: got.get(f.repoPath)! })), remove: a.remove, detail } };
   }
 
-  /** Where a relocated document lands on GitHub: its main path. */
+  /** Where a relocated document lands on GitHub: its main path, a rename's in the directory Bikeshed has it in now. */
   private targetOf(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, rec: ItemRecord): string {
-    const dir = a.kind === "rename" ? dirOf(pathOf(rec)) : a.toDir;
+    const dir = a.kind === "rename" ? (this.folders.get(this.docs.get(a.docId)?.folderId ?? "")?.dir ?? dirOf(pathOf(rec))) : a.toDir;
     return join(dir, shapeOfRecord(rec) === "directory" ? directoryForm(a.fileName) : a.fileName);
   }
 
@@ -766,22 +767,25 @@ class Run {
     // Written ahead: a pass that stops after the move still knows where GitHub put it, however far compare has moved on.
     this.movedWant.set(a.docId, target);
     await this.writeMoved([[a.docId, target]]);
+    // GitHub's new name, given in the same write as the move, so no moment lies between the two (ruling R88).
+    let rename = a.fileName !== d.data.fileName ? a.fileName : undefined;
     try {
       if (a.kind !== "rename") {
         const folderId = await this.folderAt(a.toDir, ctx, rec.root);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
-          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId);
-          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId });
+          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId, rename !== undefined ? { fileName: rename } : {});
+          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(rename !== undefined ? { fileName: rename } : {}) });
           else throw new ManagementError(409, "it is no longer listed here as this pass read it");
           this.wrote = this.p.worked = true;
           d.folderId = folderId;
+          rename = undefined;
         }
       }
-      if (a.fileName !== d.data.fileName) {
+      if (rename !== undefined) {
         await guard(this.p);
-        await renameFile(ctx, a.docId, a.fileName, { typed: false });
+        await renameFile(ctx, a.docId, rename, { typed: false });
         this.wrote = this.p.worked = true;
       }
     } catch (error) {
@@ -804,17 +808,19 @@ class Run {
     await this.writeMoved(members);
     try {
       const parent = await this.folderAt(a.toDir, ctx, f.root);
+      // Its new parent and GitHub's name for it are one write, so no moment lies between the two (ruling R88).
+      const rename = a.name !== f.name ? a.name : undefined;
       if (parent !== f.parentId) {
         await guard(this.p);
-        await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false });
+        await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false, ...(rename !== undefined ? { name: rename } : {}) });
         this.wrote = this.p.worked = true;
         f.parentId = parent;
-      }
-      if (a.name !== f.name) {
+      } else if (rename !== undefined) {
         await guard(this.p);
-        await organizeFolder(ctx, a.folderId, "rename", { name: a.name }, { typed: false });
+        await organizeFolder(ctx, a.folderId, "rename", { name: rename }, { typed: false });
         this.wrote = this.p.worked = true;
       }
+      if (rename !== undefined) f.name = rename;
       // Where it and everything in it are now, for a folder a later move names.
       for (const [id, g] of this.folders) {
         if (g.dir !== f.dir && !g.dir.startsWith(`${f.dir}/`)) continue;

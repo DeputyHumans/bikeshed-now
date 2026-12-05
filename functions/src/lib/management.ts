@@ -489,17 +489,22 @@ export const ONLY_OWNER_MOVES = "only its owner can move that document: moving i
  * caller already resolved it, likewise. `write` is how filing writes the
  * move, so it can preview a dry run and record who gained access;
  * persistDocMembership otherwise. `notOwner` is the words a non-owner is
- * refused in. Answers the folder it went to, null for the root.
+ * refused in. `fileName` is a name from GitHub, kept as it came, that the
+ * same write gives its file, with its `file.renamed` event, so a sync pass
+ * following GitHub's move and rename of it leaves no moment between the two
+ * (ruling R88); only a sync pass passes it. Answers the folder it went to,
+ * null for the root.
  */
 export async function moveDocument(
   ctx: ManagementContext,
   docId: string,
   folderId: unknown,
-  { loaded, target: resolved, notOwner = ONLY_OWNER_MOVES, write }: {
+  { loaded, target: resolved, notOwner = ONLY_OWNER_MOVES, write, fileName }: {
     loaded?: { ref: DocumentReference; data: DocumentData };
     target?: Extract<FolderTarget, { ok: true }>;
     notOwner?: string;
     write?: (change: Change, events: () => EventInput[]) => Promise<void>;
+    fileName?: string;
   } = {},
 ): Promise<{ folderId: string | null }> {
   const { ref, data } = loaded ?? (await load(ctx, "document", docId, false));
@@ -511,11 +516,14 @@ export async function moveDocument(
     const { error, ...detail } = frozen;
     throw new ManagementError(409, error, detail);
   }
+  const from = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
+  const renamed = fileName === undefined ? null : untypedName(fileName, "a file's name");
+  const name = renamed ?? from;
   const target = resolved ?? (await resolveFolderTarget(ctx.db, folderId, ctx.caller, kindOf(data)));
   if (!target.ok) throw new ManagementError(target.status, target.error);
-  // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27).
-  if (target.marker && target.id && typeof data.fileName === "string" && data.fileName !== "") {
-    await refuseDocumentNamesake(ctx.db, data.fileName, target.id, ref.id);
+  // Only a document with a file name, into a synced folder, whose marker the target read carries (SPEC §27): the name it will have there.
+  if (target.marker && target.id && name !== null) {
+    await refuseDocumentNamesake(ctx.db, name, target.id, ref.id);
   }
   // persistDocMembership, not a bare field write: a document's effective
   // membership is its own grants unioned with its folder's, so moving it
@@ -523,16 +531,19 @@ export async function moveDocument(
   // public projection are recomputed in the same call, which is the whole
   // reason that helper exists.
   const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
+  const rename = renamed !== null && renamed !== from ? { fileName: renamed } : {};
   const change: Change = (current) => {
     const placements = storedPlacements(current);
     const kept = placements.filter((p) => p.folderId !== target.id);
-    if (kept.length === placements.length || target.id === null) return { folderId: target.id };
-    return { folderId: target.id, ...placementFields(kept), ...withoutPrincipal(grantsOf(current), folderRef(target.id)) };
+    if (kept.length === placements.length || target.id === null) return { folderId: target.id, ...rename };
+    return { folderId: target.id, ...rename, ...placementFields(kept), ...withoutPrincipal(grantsOf(current), folderRef(target.id)) };
   };
-  const events = (): EventInput[] =>
-    fromFolder === target.id
-      ? []
-      : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }];
+  const events = (): EventInput[] => {
+    const out: EventInput[] = [];
+    if (fromFolder !== target.id) out.push({ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } });
+    if (rename.fileName !== undefined) out.push({ type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: rename.fileName } });
+    return out;
+  };
   if (write) await write(change, events);
   else await persistDocMembership(ctx.db, ref, change, events);
   return { folderId: target.id };
@@ -574,7 +585,7 @@ async function refuseIncoming(db: Firestore, id: string, name: string, parentId:
  * however it reads on another computer, so long as it is one name, not a
  * path, and fits in one: at most 255 bytes.
  */
-function untypedName(raw: unknown, what: string): string {
+export function untypedName(raw: unknown, what: string): string {
   const name = typeof raw === "string" ? raw : "";
   if (name === "" || name.includes("/") || name.includes("\0") || Buffer.byteLength(name, "utf8") > 255) {
     bad(`${what} from GitHub must be one name of at most 255 bytes`);
@@ -620,9 +631,12 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
  * Rename or move a folder. A name somebody typed is trimmed, at most 120
  * characters, and inside a synced tree must work on every computer; with
  * `typed: false`, a name from GitHub is kept as it came (N2). Either way,
- * nothing beside it may have it in any case (N5).
+ * nothing beside it may have it in any case (N5). `name` with a move, which
+ * only a sync pass passes, gives it GitHub's name in the same write as its
+ * new parent, so a pass following GitHub's move and rename of it leaves no
+ * moment between the two (ruling R88).
  */
-export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}, { typed = true }: { typed?: boolean } = {}) {
+export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}, { typed = true, name: renameTo }: { typed?: boolean; name?: string } = {}) {
   const { ref, data, maintainer } = await load(ctx, "folder", id, false);
   if (!maintainer && !canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
   // Moving a folder is sharing everything in it: its new parent's members,
@@ -640,6 +654,8 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id, typed });
     await ref.set({ name, slug: slugify(name), updatedAt: stamp() }, { merge: true });
   } else {
+    const renamed = renameTo === undefined ? undefined : typed ? renameTo.trim() : untypedName(renameTo, "a folder's name");
+    if (typed && renamed !== undefined && (!renamed || renamed.length > 120)) bad("folder name is required (up to 120 characters)");
     // A folder moves within its own space: its kind was set at its space's root (§26).
     const target = await resolveFolderTarget(ctx.db, args.parent, ctx.caller, kindOf(data));
     if (!target.ok) throw new ManagementError(target.status, target.error);
@@ -647,12 +663,13 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     // Asked only of a synced destination, so a move between unsynced folders reads nothing more (SPEC §27).
     if (target.marker && target.id) {
       await refuseNestedMapping(ctx.db, id, data);
-      // A folder coming in from outside the tree brings its names, which must work there; one moving within it brings none.
-      const name = String(data.name ?? "");
+      // A folder coming in from outside the tree brings its names, which must work there; one moving within it brings none,
+      // but a name it takes on the way, which must work there as a rename's would.
+      const name = renamed ?? String(data.name ?? "");
       if (markerOf(data)?.root !== target.marker.root) await refuseIncoming(ctx.db, id, name, target.id);
-      else await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: false });
+      else await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: typed && renamed !== undefined });
     }
-    await ref.set({ parentId: target.id, updatedAt: stamp() }, { merge: true });
+    await ref.set({ parentId: target.id, ...(renamed !== undefined ? { name: renamed, slug: slugify(renamed) } : {}), updatedAt: stamp() }, { merge: true });
     await recomputeSubtree(ctx.db, id);
   }
   const fresh = await ref.get();
