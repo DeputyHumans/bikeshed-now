@@ -298,20 +298,23 @@ function bestOn(ground: string, candidates: readonly string[], contrast: Contras
   return best;
 }
 
-/** `ink` faded toward `ground` as far as it can go while keeping `min`:1 against it. */
-function fadedOn(ink: string, ground: string, min: number, contrast: Contrast): string {
+/** Whether `ink` reads at `min`:1 on every one of `grounds`. */
+const readsOn = (ink: string, grounds: readonly string[], min: number, contrast: Contrast) => grounds.every((g) => contrast(resolved(ink), resolved(g)) >= min);
+
+/** `ink` faded toward `toward` as far as it can go while keeping `min`:1 on every one of `grounds`. */
+function fadedOn(ink: string, toward: string, grounds: readonly string[], min: number, contrast: Contrast): string {
   for (let t = 0.62; t <= 1.0001; t += 0.04) {
-    const c = mix(ink, ground, Math.min(1, t));
-    if (contrast(resolved(c), resolved(ground)) >= min) return c;
+    const c = mix(ink, toward, Math.min(1, t));
+    if (readsOn(c, grounds, min, contrast)) return c;
   }
   return ink;
 }
 
-/** `ink` moved toward `toward` until it reads at `min`:1 on `ground`. */
-function legibleOn(ink: string, ground: string, toward: string, min: number, contrast: Contrast): string {
+/** `ink` moved toward `toward` until it reads at `min`:1 on every one of `grounds`. */
+function legibleOn(ink: string, grounds: readonly string[], toward: string, min: number, contrast: Contrast): string {
   for (let t = 1; t >= -0.0001; t -= 0.05) {
     const c = mix(ink, toward, Math.max(0, t));
-    if (contrast(resolved(c), resolved(ground)) >= min) return c;
+    if (readsOn(c, grounds, min, contrast)) return c;
   }
   return toward;
 }
@@ -334,17 +337,20 @@ function deriveScheme(
   };
   set("surface", () => base.surface);
   set("on-surface", () => bestOn(out.surface, [base.ink, "#ffffff", "#000000"], contrast));
-  set("primary", () => legibleOn(base.primary, out.surface, out["on-surface"], 4.5, contrast));
+  // The raised surface, known before any ink is derived: links and secondary text sit on it too, and read at 4.5:1 there (D-67).
+  const raised = pick("surface-variant") ?? mix(out["on-surface"], out.surface, 0.045);
+  const grounds = [out.surface, raised];
+  set("primary", () => legibleOn(base.primary, grounds, out["on-surface"], 4.5, contrast));
   set("on-primary", () => bestOn(out.primary, ["#ffffff", out["on-surface"], out.surface, "#000000"], contrast));
   // A dark scheme that leaves an accent out keeps the light one's hue, made legible on the dark surface.
-  set("secondary", () => (base.secondary ? legibleOn(base.secondary, out.surface, out["on-surface"], 3, contrast) : out.primary));
+  set("secondary", () => (base.secondary ? legibleOn(base.secondary, [out.surface], out["on-surface"], 3, contrast) : out.primary));
   set("on-secondary", () => bestOn(out.secondary, ["#ffffff", out["on-surface"], out.surface, "#000000"], contrast));
-  set("tertiary", () => (base.tertiary ? legibleOn(base.tertiary, out.surface, out["on-surface"], 3, contrast) : out.secondary));
+  set("tertiary", () => (base.tertiary ? legibleOn(base.tertiary, [out.surface], out["on-surface"], 3, contrast) : out.secondary));
   set("neutral", () => mix(out["on-surface"], out.surface, 0.55));
-  set("surface-variant", () => mix(out["on-surface"], out.surface, 0.045));
-  set("on-surface-variant", () => fadedOn(out["on-surface"], out.surface, 4.5, contrast));
+  set("surface-variant", () => raised);
+  set("on-surface-variant", () => fadedOn(out["on-surface"], out.surface, grounds, 4.5, contrast));
   set("outline", () => mix(out["on-surface"], out.surface, 0.16));
-  set("error", () => legibleOn(base.error, out.surface, out["on-surface"], 4.5, contrast));
+  set("error", () => legibleOn(base.error, [out.surface], out["on-surface"], 4.5, contrast));
   // The band: the primary by day; by night the day's deep band, so a dark cover stays dark, its ink light.
   set("band", () => base.band ?? out.primary);
   set("on-band", () => bestOn(out.band, [...(base.onBand ? [base.onBand] : []), "#ffffff", out["on-primary"], out["on-surface"], "#000000"], contrast));

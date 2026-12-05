@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react";
 
+import { AgentButton } from "../agent/AgentButton";
+import { makeDocumentHandoff } from "../agent/handoff";
 import { catalogueItems, type DesignRef } from "../templates";
 import type { FolderMeta } from "../types";
 import { Stage } from "./DesignDialog";
@@ -32,14 +34,22 @@ function TemplateStage({ template, design }: { template: DesignRef; design: Desi
  * one of your documents" leads to Try it on a document instead. Then the Use
  * panel, with this design chosen: title, Put in, Use, which makes it and opens
  * the editor. Back returns to the templates with the same one highlighted.
+ * Send to your agent hands over this design, and the template highlighted
+ * when it is pressed, if there is one (SPEC §26).
  */
 export function UseDesignDialog({
   design,
+  address,
+  linkKey,
   folders,
   onTry,
   onClose,
 }: {
   design: DesignRef;
+  /** The design's address now, for the link an agent is sent; absent means its id. */
+  address?: string;
+  /** The link key that opened the design. */
+  linkKey?: string;
   folders: readonly FolderMeta[];
   /** "Or dress one of your documents": Try it on a document. */
   onTry: () => void;
@@ -60,7 +70,7 @@ export function UseDesignDialog({
     const item = catalogue ? catalogueItems(catalogue).find((i) => i.id === chosen.id) : undefined;
     return (
       <UsePanel
-        target={{ id: chosen.id, title: chosen.title, ...(item ? { design: item.design ?? null, mine: item.mine } : {}) }}
+        target={{ id: chosen.id, title: chosen.title, ...(item ? { design: item.design ?? null } : {}) }}
         folders={folders}
         presetDesign={design}
         onBack={() => setStep("choose")}
@@ -79,16 +89,32 @@ export function UseDesignDialog({
       className="modal-design"
       onClose={onClose}
       footer={
-        <div className="design-foot">
-          <button type="button" className="btn btn-primary" disabled={!chosen} onClick={next}>
-            {chosen ? `Continue with “${chosen.title}”` : "Choose a template"}
-          </button>
-          {chosen ? (
-            <p className="design-consequence">
-              <span>Next you name it and choose where it goes.</span>
-            </p>
-          ) : null}
-        </div>
+        <>
+          <div className="design-foot">
+            <button type="button" className="btn btn-primary" disabled={!chosen} onClick={next}>
+              {chosen ? `Continue with “${chosen.title}”` : "Choose a template"}
+            </button>
+            {chosen ? (
+              <p className="design-consequence">
+                <span>Next you name it and choose where it goes.</span>
+              </p>
+            ) : null}
+          </div>
+          <span className="spacer" />
+          <AgentButton
+            className="btn btn-quiet"
+            handoff={{
+              // The template highlighted when it is pressed, or none: then the agent asks what the document is for.
+              text: () =>
+                makeDocumentHandoff({
+                  origin: window.location.origin,
+                  design: { id: design.id, title: design.title, address, linkKey },
+                  ...(chosen ? { template: { id: chosen.id, title: chosen.title } } : {}),
+                }),
+              keyed: Boolean(linkKey),
+            }}
+          />
+        </>
       }
     >
       {shown ? (

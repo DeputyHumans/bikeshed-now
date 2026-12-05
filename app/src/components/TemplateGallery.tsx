@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { agentHandoff } from "../agent/handoff";
+import { makeDocumentHandoff } from "../agent/handoff";
 import { AgentButton } from "../agent/AgentButton";
 import { fetchCatalogue, NO_CATALOGUE, type Catalogue, type CatalogueItem } from "../templates";
 import { coverUrl } from "../thumbs";
@@ -76,7 +76,12 @@ export function TemplateCard({
         <AgentButton
           className="btn btn-sm"
           ariaLabel={(name) => `Send ${item.title} to ${name ?? "your agent"}`}
-          handoff={{ text: () => agentHandoff({ origin: window.location.origin, item: { id: item.id, title: item.title, kind: item.kind }, role: "reader", use: true }) }}
+          handoff={{
+            text: () => {
+              const it = { id: item.id, title: item.title };
+              return makeDocumentHandoff({ origin: window.location.origin, ...(item.kind === "design" ? { design: it } : { template: it }) });
+            },
+          }}
         />
       </div>
     </div>

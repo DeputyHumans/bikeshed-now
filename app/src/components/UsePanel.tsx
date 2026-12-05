@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth";
-import { agentHandoff, type HandoffRole } from "../agent/handoff";
+import { makeDocumentHandoff } from "../agent/handoff";
 import { AgentButton } from "../agent/AgentButton";
 import { previewDesign } from "../designs";
 import { getDoc, getPublicDoc, getVersion } from "../firestore";
@@ -42,8 +42,6 @@ export interface UseTarget {
   linkKey?: string;
   /** Its current version and page, when the caller has them. */
   head?: Head | null;
-  /** The person owns it, for what "Send to your agent" says they may do. */
-  mine?: boolean;
 }
 
 interface Head {
@@ -183,7 +181,6 @@ export function UsePanel({
   const preview = usePreview(target, design?.id ?? null, ownDesign !== undefined || presetDesign !== undefined);
   const instructions = useAgentsFile(target.id, target.linkKey);
   const place = [SPACE.document.name, ...breadcrumbFor(folderId, documentFolders).map((f) => f.name)].join(" ▸ ");
-  const role: HandoffRole = target.mine ? "owner" : "reader";
 
   const use = async () => {
     setBusy(true);
@@ -230,12 +227,14 @@ export function UsePanel({
           <AgentButton
             className="btn btn-quiet"
             handoff={{
+              // What is chosen when it is pressed: a design chosen here or handed in, a title typed, a place picked.
               text: () =>
-                agentHandoff({
+                makeDocumentHandoff({
                   origin: window.location.origin,
-                  item: { id: target.id, address: target.address, title: target.title, kind: "template", version: preview.head?.version, linkKey: target.linkKey },
-                  role,
-                  use: true,
+                  template: { id: target.id, address: target.address, title: target.title, linkKey: target.linkKey },
+                  ...(chosen !== undefined ? { design: chosen } : {}),
+                  ...(title.trim() && title.trim() !== target.title ? { title: title.trim() } : {}),
+                  ...(folderId ? { place: { id: folderId, path: place } } : {}),
                 }),
               keyed: Boolean(target.linkKey),
             }}

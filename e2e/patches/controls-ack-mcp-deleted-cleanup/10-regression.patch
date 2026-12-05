@@ -3,7 +3,7 @@
 @@ -3,12 +3,7 @@
  
  import { e2eAckTransaction } from "../../lib/e2eAckTransaction";
- import { AGENTS_RULE } from "../../lib/agentsRule";
+ import { AGENTS_RULE_FOLLOW } from "../../lib/agentsRule";
 -import {
 -  freshReceiptId,
 -  readReceipt,

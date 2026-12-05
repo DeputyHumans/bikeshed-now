@@ -3,7 +3,7 @@
 
 import { isStoredLayout, storedFiles, versionObjectKey, versionStorageIdentity } from "../../lib/storage";
 import { AGENTS_FILE, readInstructions, templateAgentsWarnings } from "../../lib/instructions";
-import { AGENTS_RULE } from "../../lib/agentsRule";
+import { AGENTS_RULE, AGENTS_RULE_CREATE, AGENTS_RULE_FOLLOW } from "../../lib/agentsRule";
 import { FILES_CONVENTION_SHORT, PLACEHOLDER_CONVENTION_SHORT, PORTABLE_CONVENTION_SHORT, SLIDES_CONVENTION_SHORT, UPDATE_CONVENTION_SHORT, WATCH_CONVENTION_SHORT } from "../../lib/conventions";
 import * as admin from "firebase-admin";
 import { FieldPath } from "firebase-admin/firestore";
@@ -93,7 +93,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
   {
     name: "list_documents",
     description:
-      "List documents you can read, newest first. Metadata only — use get_document for content.",
+      "Your documents and those shared with you, newest first: metadata only, so read one with get_document. A public document nobody shared with you is not listed.",
     inputSchema: {
       type: "object",
       properties: {
@@ -185,15 +185,11 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
   {
     name: "list_templates",
     description:
-      "Before writing a new document, look for a template, and the design system to dress it in. Lists what your person can start from: " +
-      "`yours`, `shared` with them, `usedBefore` (made something from, still readable) and `builtIn`, what the platform's Built in folders hold, " +
-      "each with its kind (template or design), its description, its folder's path (a built-in's is like \"Built in ▸ Sell and bill\") and, for a " +
-      "template, its own design. Prefer your person's own and shared templates over " +
-      "built-in ones; pick by description and folder; if nothing fits well, write without one rather than force a poor fit. Read a template's brief " +
-      "with get_document before using it, then publish_document with `template`. `query` narrows every list by words in the title, description, folder " +
-      "or a design's purpose; `facets` narrows designs by ground, hue, type and energy (\"a dark, loud design with a serif\"). `recent` holds the " +
-      "designs your person applied last. Each list holds at most 50 and `sources` says how many each has in all; among hundreds, page one list with " +
-      "`source` and `cursor`, 25 at a time, to its end.",
+      "The templates and design systems your person can start from: `yours`, `shared` with them, `usedBefore` and `builtIn`, each with its kind, " +
+      "description and folder's path, and a template with its own design; `recent` holds the designs they applied last. " +
+      "Prefer their own and shared templates to built-in ones, pick by description and folder, and write without one rather than force a poor fit. " +
+      "Read a template's brief with get_document, then publish_document with `template`. " +
+      "Built in holds up to 500 and every other list 50; `sources` says how many each has in all, and `source` with `cursor` pages one list, 25 at a time.",
     inputSchema: {
       type: "object",
       properties: {
@@ -304,15 +300,15 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
   {
     name: "get_document",
     description:
-      "Fetch a document's metadata and its content. An HTML document comes, by default, as a Markdown READING made for agents, under `markdown`: " +
+      "Read a document, template or design system. `agents`, first when it has one, is its AGENTS.md with the rule for following it: read it before you act on the item. " +
+      "An HTML document comes, by default, as a Markdown READING made for agents, under `markdown`: " +
       "it opens with front matter saying it is a reading, what it left out (styling, scripts, figures drawn in code) and where the original is. " +
       "Read it to understand or comment on the document; never send it back through update_document. " +
       'To revise an HTML document, read its source with as: "source", which returns the HTML exactly as published, under `source`. ' +
       "A Markdown-authored document always returns its Markdown source under `source`, and a design system its DESIGN.md. " +
       `Content comes in pages of ${SOURCE_LIMIT.toLocaleString("en-US")} characters: \`truncated\` says there is more, ` +
       "and you read the rest by calling again with `offset` set to `nextOffset` and the same `version`. " +
-      "Never send a cut source back through update_document: the new version would lose everything after the cut. " +
-      "`bikeshed get` prints the whole thing." + " " + AGENTS_RULE,
+      "Never send a cut source back through update_document: the new version would lose everything after the cut.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -511,9 +507,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
       SLIDES_CONVENTION_SHORT + " " +
-      "The result says where it is filed and who can read it there (`filedIn`, `access`): tell the person both, with the `url`. " +
-      "Its `cursor` is where get_changes starts. " +
-      WATCH_CONVENTION_SHORT + " " + AGENTS_RULE,
+      AGENTS_RULE_CREATE + " " +
+      "Tell your person the `url`, where it is filed and who can read it there (`filedIn`, `access`); its `cursor` is where get_changes starts. " +
+      WATCH_CONVENTION_SHORT,
     inputSchema: {
       type: "object",
       required: ["title"],
@@ -548,7 +544,10 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
             "fonts/ with fonts/fonts.css, and logo/. Bikeshed compiles it and writes its page; the result's `checks` are what its checks found, to fix and publish again.",
         },
         files: FILES_SCHEMA,
-        folder: { type: "string", description: "Destination folder id. Optional." },
+        folder: {
+          type: "string",
+          description: "Destination folder id. Filing shares it with the folder's people, so ask first unless your person named the folder. Omitted, it goes to your root, where only you can read it.",
+        },
         note: { type: "string", description: "One line on what this version is, shown in its history. Optional, up to 200 characters." },
         design: {
           type: "string",
@@ -559,9 +558,9 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         id: {
           type: "string",
           description:
-            "The id to publish at, and so its first address, the part after /d/. Optional; default is from the title. " +
-            "If it is taken, a random suffix is added and `idTaken` says so, so use the docId this returns. " +
-            "The id never changes; its owner may give it another address later, and every address it has had still reaches it unless retired.",
+            "The id to publish at, and so its first address, the part after /d/: pass a specific one, starting with the date for a time-bound document, " +
+            "because ids are one namespace for the whole deployment and never change. Omitted, it comes from the title. " +
+            "If it is taken, a random suffix is added and `idTaken` says so: use the docId this returns.",
         },
       },
     },
@@ -667,7 +666,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
   {
     name: "fork_document",
     description:
-      "Copy a document you can read into a new private one you own, and record which document it came from. " +
+      "Copy a document you can read into a new one you own, at your root unless `folder`, which shares it with that folder's people (`access` says who), and record which document it came from. " +
       "Its author sees that it was forked, not by whom. Comments, highlights and older versions are not copied.",
     inputSchema: {
       type: "object",
@@ -763,29 +762,31 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
       FILES_CONVENTION_SHORT + " " +
       PORTABLE_CONVENTION_SHORT + " " +
       SLIDES_CONVENTION_SHORT + " " +
+      AGENTS_RULE_FOLLOW + " " +
       "Pass the `baseVersion` you read and revised: if somebody has published since, the update is refused and names the current version, " +
-      "instead of replacing their work. `threadsLeftBehind` counts the open threads that stay on the version this replaces. " +
-      'An HTML document takes HTML: revise what get_document returns with as: "source", never its Markdown reading. ' +
-      "Refused while somebody has the document open in the editor. " +
-      WATCH_CONVENTION_SHORT + " " + AGENTS_RULE,
+      "instead of replacing their work. Refused too while a suggestion is undecided. " +
+      "Reply in and resolve the threads you dealt with first: once the new version is current they can no longer be answered (`threadsLeftBehind` counts those left open). " +
+      WATCH_CONVENTION_SHORT,
     inputSchema: {
       type: "object",
       required: ["id"],
       properties: {
         id: { type: "string" },
-        content: { type: "string", description: "The page's new source; for a design system, its DESIGN.md. Optional when files are sent." },
+        content: {
+          type: "string",
+          description: 'The page\'s new source, revised from what get_document returns with as: "source", never its Markdown reading; for a design system, its DESIGN.md. Optional when files are sent.',
+        },
         files: FILES_SCHEMA,
         baseVersion: {
           type: "string",
-          description: "The version your content was revised from, e.g. v3, as get_document reported it. Recommended.",
+          description: "The version your content was revised from, e.g. v3, as get_document reported it.",
         },
         note: { type: "string", description: "One line on what changed, shown in the version history. Optional, up to 200 characters." },
         design: {
           type: "string",
           description:
             "Restyle instead: a design system's id to put this document in, or \"none\" to take a Markdown document's design off. " +
-            "Sent alone, without content or files: a new version with only its design changed. Unlike a content update it waits for the review, " +
-            "so it is refused while threads are open or suggestions undecided.",
+            "Sent alone, without content or files: a new version with only its design changed. It waits for the review: refused while any thread is open or suggestion undecided.",
         },
         k: {
           type: "string",
@@ -938,12 +939,13 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
     description:
       "Publish a document's draft as its new version: the changes accepted into it, and any a person made in the app. " +
       "As \"Save as new version\" in the app, every thread on the current version must be resolved and every suggestion decided first. " +
-      "Refused while somebody has the document open in the editor." + " " + AGENTS_RULE,
+      "A template's copy is published for the first time this way, which opens it to its folder's people: tell your person who can read it (`access`). " +
+      AGENTS_RULE_FOLLOW,
     inputSchema: {
       type: "object",
       required: ["id"],
       properties: {
-        baseVersion: { type: "string", description: "The current version on which the draft is based. Refuse if it changed." },
+        baseVersion: { type: "string", description: "The current version on which the draft is based. Refused if another version is current." },
         id: { type: "string", description: "The document id." },
         note: { type: "string", description: "One line on what this version is, shown in its history. Optional, up to 200 characters." },
       },

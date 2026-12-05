@@ -14,7 +14,6 @@ vi.mock("../firestore", () => ({
   getPublicDoc: vi.fn(async () => null),
 }));
 
-import { WATCH_EVERY } from "../agent/handoff";
 import { getVersion } from "../firestore";
 import { UsePanel } from "./UsePanel";
 import { ToastProvider } from "./Toast";
@@ -282,17 +281,32 @@ describe("the Use panel", () => {
     expect(screen.getByTestId("where").textContent).toBe("/d/dana-kim-cv?edit=1");
   });
 
-  it("hands its agent the making of a document, led by watching what it publishes, never changing the template, even to its owner", async () => {
+  /** What Send to your agent copies, pressed now. */
+  async function handedOver(): Promise<string> {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    mount({ target: { id: "cv", title: "CV", mine: true } });
-    await settle();
     fireEvent.click(screen.getByRole("button", { name: "Send to your agent" }));
     expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
-    const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text.split("\n")[0]).toBe(WATCH_EVERY);
-    expect(text).toContain(`${window.location.origin}/d/cv.md, ask me what it needs, then publish with its template (template: "cv").`);
+    return (writeText.mock.calls[0] as unknown as [string])[0];
+  }
+
+  it("hands its agent the making of a document from the template, never a change to the template", async () => {
+    mount({ target: { id: "cv", title: "CV" } });
+    await settle();
+    const text = await handedOver();
+    expect(text.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "CV", at ${window.location.origin}/d/cv.`);
+    expect(text).toContain(`Read the template's brief at ${window.location.origin}/d/cv.md and follow it`);
+    expect(text).toContain('Then publish it with template: "cv", give me the link, and watch it for comments until I tell you to stop.');
     expect(text).not.toMatch(/Watch the Bikeshed template|update_document/);
+  });
+
+  it("hands over what the person chose when it is pressed: the design handed in, the title typed, the place picked", async () => {
+    mount({ target: { id: "cv", title: "CV" }, presetDesign: { id: "brand", title: "Brand" }, fromFolderId: "career" });
+    await settle();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dana Kim: CV" } });
+    const text = await handedOver();
+    expect(text.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "CV", at ${window.location.origin}/d/cv, dressed in the design system "Brand".`);
+    expect(text).toContain('Then publish it with template: "cv", design: "brand", title: "Dana Kim: CV", folder: "career" (Documents ▸ Career), give me the link');
   });
 
   it("has no Back where nothing came before it", async () => {

@@ -55,6 +55,23 @@ describe("what a document wears", () => {
     expect(designBinding).toHaveBeenCalledTimes(2);
     expect(view.result.current?.design).toBeUndefined();
   });
+
+  it("is asked again at a new revision of the same version, after a restyle that made no version", async () => {
+    designBinding.mockResolvedValue({ docId: "q3", design: { id: "acme", version: "v1", title: "Acme", available: true, current: "v2", outOfDate: true } });
+    const view = renderHook(({ revision }) => useBinding("q3", true, "v4", revision), { initialProps: { revision: 0 } });
+    await settle();
+    expect(view.result.current?.design?.outOfDate).toBe(true);
+    view.rerender({ revision: 0 });
+    await settle();
+    expect(designBinding).toHaveBeenCalledTimes(1);
+
+    // The update recorded the design's latest version as worn: the offer must go without a reload.
+    designBinding.mockResolvedValue({ docId: "q3", design: { id: "acme", version: "v2", title: "Acme", available: true, current: "v2", outOfDate: false } });
+    view.rerender({ revision: 1 });
+    await settle();
+    expect(designBinding).toHaveBeenCalledTimes(2);
+    expect(view.result.current?.design?.outOfDate).toBe(false);
+  });
 });
 
 describe("what it was made from", () => {

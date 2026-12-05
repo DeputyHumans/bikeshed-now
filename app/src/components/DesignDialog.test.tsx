@@ -250,6 +250,27 @@ describe("Design…", () => {
     expect(restyles()[0]).toMatchObject({ design: "acme", baseVersion: "v4" });
   });
 
+  it("says an update that changes nothing it wears is up to date, and hands the result on so what it wears is asked again", async () => {
+    // A design republished with only its own page changed: no version is made, and the server records the latest as worn.
+    restyled = () => new Response(JSON.stringify({ docId: "q3", versionId: "v4", deduped: true, design: { id: "acme", version: "v5", title: "Acme", reason: "chosen" } }), { status: 200 });
+    const { onApplied } = mount({ binding: { ...ACME, current: "v5", outOfDate: true }, initial: { id: "acme", title: "Acme" } });
+    await settle();
+    await act(async () => fireEvent.click(primary()!));
+    expect(screen.getByText("Up to date with Acme: its latest version looks the same here, so no new version was made.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ deduped: true }));
+  });
+
+  it("says nothing changed when another design leaves the page as it was", async () => {
+    restyled = () => new Response(JSON.stringify({ docId: "q3", versionId: "v4", deduped: true, design: { id: "mine", version: "v2", title: "Mine", reason: "chosen" } }), { status: 200 });
+    mount();
+    await settle();
+    look("Everything");
+    fireEvent.click(option("Mine"));
+    await act(async () => fireEvent.click(primary()!));
+    expect(screen.getByText("Nothing changed: it already wears that design.")).toBeTruthy();
+  });
+
   it("waits for what it wears before it starts anywhere", async () => {
     const view = render(
       <ToastProvider>
@@ -283,7 +304,7 @@ describe("Design…", () => {
     expect(primary()!.disabled).toBe(true);
   });
 
-  it("offers a page that sets its own styles to its agent instead, and previews nothing", async () => {
+  it("offers a page that sets its own styles to its agent instead, with the task first and where the procedure is, and previews nothing", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     const { onClose } = mount({ format: "html", wearsDesign: false, binding: null });
@@ -294,9 +315,11 @@ describe("Design…", () => {
     expect(previews()).toEqual([]);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Have your agent make it design-aware" })));
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text).toContain('"Q3 plan"');
-    expect(text).toContain("design-aware");
-    expect(text).toContain("against version v4");
+    // The task leads, and the agent is sent to the procedure, not told to work it out (ADR 0056).
+    expect(text.split("\n")[0]).toMatch(/^Make the Bikeshed document "Q3 plan", at .+ \(id [^,]+, version v4\), design-aware, so that a design system can dress it\.$/);
+    expect(text).toContain(`Follow the steps at ${window.location.origin}/skills/bs-design/references/design-aware.md,`);
+    expect(text).toContain("Ask me which design it should wear, then publish your change with update_document against version v4");
+    expect(text).not.toContain("AGENTS.md comes first");
     expect(onClose).toHaveBeenCalled();
   });
 

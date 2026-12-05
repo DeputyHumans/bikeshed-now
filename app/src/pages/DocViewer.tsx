@@ -446,10 +446,13 @@ export function DocViewer({
   // and when Details or Design… opens, which say what it wears either way.
   // Reads the document and writes nothing to it.
   const pageWearsDesign = useMemo(() => wearsDesign(frame.doc), [frame.doc, frame.epoch]);
+  // Raised by a restyle that made no version: what it wears may still have moved to its design's latest (SPEC §25).
+  const [bindingRevision, setBindingRevision] = useState(0);
   const binding = useBinding(
     docId,
     signedIn && isDocEditor && kind !== "design" && (pageWearsDesign || dialog === "details" || dialog === "design"),
     headVersion,
+    bindingRevision,
   );
   const madeFrom = useMadeFrom(binding?.template, dialog === "details" && isOwner);
   const [designStart, setDesignStart] = useState<DesignRef | undefined>(undefined);
@@ -1888,7 +1891,6 @@ export function DocViewer({
             title: doc.title,
             linkKey: linkKey || undefined,
             head: doc.currentVersion && doc.entry ? { version: doc.currentVersion, entry: doc.entry } : undefined,
-            mine: isOwner,
           }}
           folders={folders}
           onClose={() => setDialog(null)}
@@ -1896,7 +1898,7 @@ export function DocViewer({
       ) : null}
 
       {dialog === "use-design" && kind === "design" ? (
-        <UseDesignDialog design={{ id: docId, title: doc.title }} folders={folders} onTry={() => setDialog("try-design")} onClose={() => setDialog(null)} />
+        <UseDesignDialog design={{ id: docId, title: doc.title }} address={address} linkKey={linkKey || undefined} folders={folders} onTry={() => setDialog("try-design")} onClose={() => setDialog(null)} />
       ) : null}
       {dialog === "try-design" && kind === "design" ? (
         <TryDesignDialog design={{ id: docId, title: doc.title }} emailLower={emailLower} onClose={() => setDialog(null)} />
@@ -1924,8 +1926,9 @@ export function DocViewer({
             setCommentsOpen(true);
             setPane("comments");
           }}
-          onApplied={() => {
+          onApplied={(result) => {
             setDialog(null);
+            if (result.deduped) setBindingRevision((n) => n + 1);
             navigate(`/d/${docId}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`);
           }}
         />

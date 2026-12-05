@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The feedback tools: comments, threads and the change feed (SPEC §19).
 
-import { AGENTS_RULE } from "../../lib/agentsRule";
+import { AGENTS_RULE_FOLLOW } from "../../lib/agentsRule";
 import {
   freshReceiptId,
   readReceipt,
@@ -189,7 +189,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       "What happened on a document since a cursor, in the order it was recorded: comments, threads opened, resolved and reopened, " +
       "suggestions opened, revised and decided, versions published and withdrawn, and changes to its title, folder, visibility, expiry, trust and sharing, including doc.expired when its date made it private. " +
       "`since` is REQUIRED: a cursor from an earlier result, \"last\" for the one this credential was last given for this document, or \"all\". " +
-      "Replace the cursor you hold with the one this returns, and with no other result's. `more: true` means call again now. " +
+      "Keep only the cursor this returns. `more: true` means call again now. " +
       "Events you caused are left out unless includeMine. `needsReply` names the threads a person is waiting on; `state` is the document as it is now.",
     inputSchema: {
       type: "object",
@@ -313,10 +313,8 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
       "Start a new comment thread on a passage of a document's current version. " +
       "Quote the passage exactly as a reader sees it — no Markdown or HTML — within one paragraph. " +
       "If it occurs more than once, add a few words before it (prefix) or after it (suffix). " +
-      "A thread belongs to the version it was opened on: once a new version is published, get_comments lists it only when asked for that version. " +
-      "Once its point is dealt with, resolve_thread closes it. " +
       "`threadUrl` in the result opens the document on the new thread. " +
-      "To answer a thread that already exists, use reply_to_comment." + " " + AGENTS_RULE,
+      "To answer a thread that already exists, use reply_to_comment. " + AGENTS_RULE_FOLLOW,
     inputSchema: {
       type: "object",
       required: ["id", "exact", "body"],
@@ -407,7 +405,10 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
 
   {
     name: "reply_to_comment",
-    description: "Add a reply to an existing comment thread. To start a new one, use add_comment." + " " + AGENTS_RULE,
+    description:
+      "Add a reply to an existing comment thread; to start a new one, use add_comment. " +
+      "A thread stays on the version it was opened on, so reply before you publish a revision: after it, the thread can no longer be answered. " +
+      AGENTS_RULE_FOLLOW,
     inputSchema: {
       type: "object",
       required: ["id", "threadId", "body"],
@@ -465,7 +466,7 @@ export const FEEDBACK_TOOLS: ToolDefinition[] = [
     name: "resolve_thread",
     description:
       "Close a comment thread on a document's current version once its point is dealt with: it is hidden " +
-      "until someone asks for resolved threads. Say what you did in the thread first, with reply_to_comment. " +
+      "until someone asks for resolved threads. Say what you did in the thread first, with reply_to_comment, and do both before you publish the revision: after it, the thread can no longer be changed. " +
       "A note saying you resolved it is added, and its author is told. A suggested edit is not resolved but decided.",
     inputSchema: {
       type: "object",

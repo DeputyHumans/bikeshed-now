@@ -85,7 +85,7 @@ export async function previewInDesign(args: {
     const d = await readDesign(db, args.caller, args.design, args.k ?? null);
     if ("status" in d) return d;
     const refusal = wearRefusal(kindOf(data), base);
-    if (refusal) return { status: 409, error: refusal };
+    if (refusal) return { status: 409, ...refusal };
     design = d;
   } else if (format !== "markdown") {
     return { status: 409, error: "an HTML page's design can be changed but not taken off: its page links the design's stylesheet" };

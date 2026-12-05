@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TemplateGallery } from "./TemplateGallery";
 import { ToastProvider } from "./Toast";
-import { WATCH_EVERY } from "../agent/handoff";
-import { AGENTS_RULE } from "../agent/rule";
 import { NO_CATALOGUE, type CatalogueItem } from "../templates";
 // Every hand-off button reads one agent choice; here, a stand-in for the account's (ADR 0050).
 vi.mock("../agent/choice", () => import("../agent/choiceStub"));
@@ -71,10 +69,10 @@ describe("the template gallery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send CV to your agent" }));
     expect(await screen.findByText("Copied: paste it to your agent")).toBeTruthy();
     const text = (writeText.mock.calls[0] as unknown as [string])[0];
-    expect(text).toContain(`${window.location.origin}/d/dana-cv.md, ask me what it needs`);
-    // A card is for using the template: watching what it publishes leads, not watching the template.
-    expect(text.split("\n")[0]).toBe(WATCH_EVERY);
-    expect(text.endsWith(AGENTS_RULE)).toBe(true);
+    // A card is for using the template: making a document from it leads, not watching the template.
+    expect(text.split("\n")[0]).toBe(`Make me a document from the Bikeshed template "CV", at ${window.location.origin}/d/dana-cv.`);
+    expect(text).toContain(`brief at ${window.location.origin}/d/dana-cv.md and follow it: ask me what it needs`);
+    expect(text).not.toContain("AGENTS.md comes first");
   });
 
   it("leaves Use off a design system's card, which opens its page", () => {

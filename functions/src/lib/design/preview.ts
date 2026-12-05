@@ -367,6 +367,9 @@ const PAIRS: Array<[ColorRole, ColorRole, string]> = [
   ["on-band", "band", "Text on the brand band"],
   ["on-secondary", "secondary", "Text on secondary"],
   ["error", "surface", "Error text"],
+  ["on-surface", "surface-variant", "Text on the raised surface"],
+  ["on-surface-variant", "surface-variant", "Secondary text on the raised surface"],
+  ["primary", "surface-variant", "Links on the raised surface"],
 ];
 
 const SEVERITY_WORD = { error: "Must fix", warning: "Worth fixing", info: "Note" } as const;
