@@ -39,8 +39,25 @@
  *        (truncated honoured; a directory entry for every directory, made
  *        up where the tree holds only files, and each directory served by
  *        the sha its entry names, from that directory down, as GitHub
- *        serves every tree it names), commits?sha=&per_page=
+ *        serves every tree it names; every blob with its `size`, its
+ *        bytes' length where the fake holds them), commits?sha=&per_page=
  *        (newest first, along first parents)
+ *   GET  git/blobs/{sha}                           with Accept
+ *        application/vnd.github.raw+json, the bytes themselves; without
+ *        it, {sha, size, encoding: "base64", content}; 404 for a sha whose
+ *        bytes the fake doesn't hold (a scenario's own files have none)
+ *   GET  compare/{base}...{head}                   each a sha or a branch:
+ *        {status, ahead_by, behind_by, total_commits, merge_base_commit,
+ *        commits, files}, `status` identical, ahead (head descends from
+ *        base), behind or diverged, and `files` what changed from the
+ *        merge base to head, by name, at most 300 of them, each
+ *        {sha, filename, status: added | removed | modified | renamed,
+ *        previous_filename?}. A path that left and another that arrived
+ *        with the same blob is `renamed`, as git finds an exact rename, and
+ *        so is a rename a case's push declared, edited or not, which
+ *        stands in for GitHub's own finding by likeness; declarations along
+ *        the way chain (a→b, then b→c, is a→c). 404 for a ref it doesn't
+ *        know, or two commits with no common ancestor
  *   POST git/blobs {content, encoding}             201 {sha}, the git name
  *        of the bytes: sha1("blob <length>\0" + bytes)
  *   POST git/trees {base_tree?, tree: [{path, mode, type, sha | content}]}
@@ -72,12 +89,21 @@
  *          {branch, head, commits, blobs}: every commit on the branch,
  *          newest first along first parents, each {sha, message, tree,
  *          parents, by, authorSent, committerSent, files: {path: sha},
- *          changed: {path: sha | null} or null for a root}, and the bytes
- *          (base64) of every blob the repository holds
+ *          changed: {path: sha | null} or null for a root, renames: {from:
+ *          to} or null}, and the bytes (base64) of every blob the
+ *          repository holds
  *   POST   /github-fake/scenarios/<sid>/repos/<id>/push
- *          {branch, files: {path: base64 | null}, message} → {commit, tree}:
- *          a change made on GitHub, as a person's push makes it, a new
- *          commit on the head that the branch moves to, whatever it refuses
+ *          {branch, files: {path: base64 | null}, renames: {from: to},
+ *          message} → {commit, tree}: a change made on GitHub, as a
+ *          person's push makes it, a new commit on the head that the branch
+ *          moves to, whatever it refuses. Each rename moves a file the head
+ *          holds to a path it doesn't, its bytes with it, before `files`
+ *          are applied, so a file both renamed and given bytes is a rename
+ *          with an edit; compare says each declared one is `renamed`
+ *   DELETE /github-fake/scenarios/<sid>/repos/<id>/branches/<name>
+ *          → {branch, head}: the branch deleted on GitHub; its commits
+ *          stay, so compare between their shas still answers, and its name
+ *          answers 404 everywhere
  *   PUT    /github-fake/scenarios/<sid>/repos/<id>/protection
  *          {branch, refuse?, flag?, rules?} → {branch, refuse, flag, rules}:
  *          `refuse` makes PATCH git/refs refuse with 422 and keep the head,
@@ -137,6 +163,12 @@ export const GIT_BODY_MAX = 140 * 1024 * 1024;
 export const HISTORY_MAX = 500;
 /** The message of the root commit each branch head a scenario names is. */
 export const ROOT_MESSAGE = "Initial commit";
+/** The most files a compare lists, as GitHub's does; the product reads a listing this long as possibly cut. */
+export const COMPARE_FILES_MAX = 300;
+/** The most commits a compare lists, as GitHub's does. */
+export const COMPARE_COMMITS_MAX = 250;
+/** The media type that asks GitHub for a blob's bytes themselves. */
+export const RAW_MEDIA_TYPE = "application/vnd.github.raw+json";
 const SECRETS = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"];
 
 const hex = (n) => randomBytes(n).toString("hex");
@@ -426,6 +458,12 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
 
   const send = (res, status, body, headers = {}) => {
     if (res.headersSent || res.destroyed) return;
+    // Bytes go as they are: a raw blob.
+    if (Buffer.isBuffer(body)) {
+      res.writeHead(status, { "content-type": "application/octet-stream", "cache-control": "no-store", "content-length": body.length, ...headers });
+      res.end(body);
+      return;
+    }
     const text = typeof body === "string" ? body : JSON.stringify(body);
     res.writeHead(status, { "content-type": typeof body === "string" ? "text/html; charset=utf-8" : "application/json; charset=utf-8", "cache-control": "no-store", "content-length": Buffer.byteLength(text), ...headers });
     res.end(text);
@@ -546,19 +584,114 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     return known;
   }
 
-  /** A tree from flat entries (no directories), kept and named. */
+  /** A tree from flat entries (no directories), kept and named. A size a scenario gave a file it holds no bytes of is kept with it. */
   function keepTree(r, entries) {
-    const tree = [...entries].map(({ path, mode, type, sha }) => ({ path, mode, type, sha })).sort(byPath);
+    const tree = [...entries].map(({ path, mode, type, sha, size }) => ({ path, mode, type, sha, ...(Number.isSafeInteger(size) ? { size } : {}) })).sort(byPath);
     const sha = treeSha(tree);
     r.repo.trees[sha] = { tree, truncated: false };
     return sha;
   }
 
-  /** A commit, kept with how it came. */
-  function keepCommit(r, { message, tree, parents, by, authorSent, committerSent }) {
+  /** A commit, kept with how it came, and the renames a case's push declared in it. */
+  function keepCommit(r, { message, tree, parents, by, authorSent, committerSent, renames = null }) {
     const sha = commitSha(tree, parents, message);
-    r.git.commits.set(sha, { message, tree, parents: [...parents], by, authorSent, committerSent, at: new Date(now()).toISOString() });
+    r.git.commits.set(sha, { message, tree, parents: [...parents], by, authorSent, committerSent, at: new Date(now()).toISOString(), renames: renames && Object.keys(renames).length > 0 ? { ...renames } : null });
     return sha;
+  }
+
+  /** A blob as a tree lists it, with its size: its bytes' length where the fake holds them, else what the scenario gave. */
+  const sized = (r, e) => {
+    if (e.type !== "blob") return e;
+    const bytes = r.git.blobs.get(e.sha);
+    const size = bytes ? bytes.length : e.size;
+    const { size: _given, ...rest } = e;
+    return Number.isSafeInteger(size) ? { ...rest, size } : rest;
+  };
+
+  /** A ref as compare takes one: a commit's sha, or a branch's name for its head; null when it is neither. */
+  const commitOf = (r, ref) => (r.git.commits.has(ref) ? ref : r.repo.branches[ref]?.sha ?? null);
+
+  /** A commit and every commit it descends from, along all its parents, nearest first. */
+  function lineage(r, sha) {
+    const order = [];
+    const seen = new Set();
+    for (let todo = [sha]; todo.length > 0; ) {
+      const next = [];
+      for (const cur of todo) {
+        if (seen.has(cur)) continue;
+        seen.add(cur);
+        order.push(cur);
+        next.push(...(r.git.commits.get(cur)?.parents ?? []));
+      }
+      todo = next;
+    }
+    return order;
+  }
+
+  /** A commit's files: path → {sha, mode}. */
+  const filesAt = (r, sha) => new Map((r.repo.trees[r.git.commits.get(sha)?.tree]?.tree ?? []).filter((e) => e.type !== "tree").map((e) => [e.path, { sha: e.sha, mode: e.mode || "100644" }]));
+
+  /**
+   * GitHub's compare of `base...head`: what changed from their merge base to
+   * head, a file that left one path and arrived at another with the same
+   * blob, or a rename a case's push declared on the way, `renamed`.
+   */
+  function compare(r, baseRef, headRef) {
+    const base = commitOf(r, baseRef);
+    const head = commitOf(r, headRef);
+    if (!base || !head) return [404, notFound];
+    const ofBase = lineage(r, base);
+    const ofHead = lineage(r, head);
+    const inBase = new Set(ofBase);
+    const inHead = new Set(ofHead);
+    const mergeBase = ofHead.find((c) => inBase.has(c));
+    if (mergeBase === undefined) return [404, { message: `No common ancestor between ${baseRef} and ${headRef}.`, documentation_url: notFound.documentation_url }];
+    const status = base === head ? "identical" : inHead.has(base) ? "ahead" : inBase.has(head) ? "behind" : "diverged";
+    const ahead = ofHead.filter((c) => !inBase.has(c));
+    const behind = ofBase.filter((c) => !inHead.has(c));
+    // What each commit from the merge base to head declared, oldest first, chained: a→b then b→c is a→c.
+    const chain = [];
+    for (let sha = head, seen = new Set(); sha && sha !== mergeBase && !seen.has(sha); sha = r.git.commits.get(sha)?.parents[0]) {
+      seen.add(sha);
+      chain.unshift(sha);
+    }
+    const declared = new Map();
+    for (const sha of chain) {
+      for (const [from, to] of Object.entries(r.git.commits.get(sha)?.renames ?? {})) {
+        const origin = [...declared].find(([, cur]) => cur === from)?.[0];
+        if (origin !== undefined) declared.set(origin, to);
+        else declared.set(from, to);
+      }
+    }
+    const before = filesAt(r, mergeBase);
+    const after = filesAt(r, head);
+    const added = [...after.keys()].filter((p) => !before.has(p)).sort();
+    const removed = [...before.keys()].filter((p) => !after.has(p)).sort();
+    const files = [];
+    const arrivals = new Set();
+    const moved = new Set();
+    for (const from of removed) {
+      const named = declared.get(from);
+      const to = named !== undefined && added.includes(named) && !arrivals.has(named) ? named : added.find((p) => !arrivals.has(p) && after.get(p).sha === before.get(from).sha);
+      if (to === undefined) continue;
+      arrivals.add(to);
+      moved.add(from);
+      files.push({ sha: after.get(to).sha, filename: to, status: "renamed", previous_filename: from });
+    }
+    for (const p of added) if (!arrivals.has(p)) files.push({ sha: after.get(p).sha, filename: p, status: "added" });
+    for (const p of removed) if (!moved.has(p)) files.push({ sha: before.get(p).sha, filename: p, status: "removed" });
+    for (const [p, e] of after) if (before.has(p) && (before.get(p).sha !== e.sha || before.get(p).mode !== e.mode)) files.push({ sha: e.sha, filename: p, status: "modified" });
+    files.sort((x, y) => (x.filename < y.filename ? -1 : x.filename > y.filename ? 1 : 0));
+    return [200, {
+      status,
+      ahead_by: ahead.length,
+      behind_by: behind.length,
+      total_commits: ahead.length,
+      base_commit: { sha: base },
+      merge_base_commit: { sha: mergeBase },
+      commits: chain.slice(0, COMPARE_COMMITS_MAX).map((sha) => ({ sha, commit: { message: r.git.commits.get(sha).message }, parents: r.git.commits.get(sha).parents.map((p) => ({ sha: p })) })),
+      files: files.slice(0, COMPARE_FILES_MAX),
+    }];
   }
 
   /** A tree's files, without its directories, for a new tree to start from. */
@@ -591,9 +724,17 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     return null;
   }
 
-  /** GET under a repository. */
-  function gitRead(r, rest, url) {
+  /** GET under a repository. A raw blob answers its bytes, a Buffer. */
+  function gitRead(r, rest, url, accept = "") {
     let m;
+    if ((m = /^git\/blobs\/([^/]+)$/.exec(rest))) {
+      const sha = decodeURIComponent(m[1]);
+      const bytes = r.git.blobs.get(sha);
+      if (!bytes) return [404, notFound];
+      if (/\braw\b/.test(accept)) return [200, bytes, { "content-type": `${RAW_MEDIA_TYPE}; charset=utf-8` }];
+      return [200, { sha, size: bytes.length, encoding: "base64", content: bytes.toString("base64") }];
+    }
+    if ((m = /^compare\/(.+?)\.\.\.(.+)$/.exec(rest))) return compare(r, decodeURIComponent(m[1]), decodeURIComponent(m[2]));
     if ((m = /^rules\/branches\/(.+)$/.exec(rest))) {
       const name = decodeURIComponent(m[1]);
       return r.repo.branches[name] ? [200, protectionOf(r, name).rules.map((x) => ({ ...x }))] : [404, { message: "Branch not found" }];
@@ -609,7 +750,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       const t = treeBySha(r, sha);
       if (!t) return [404, notFound];
       const recursive = (url.searchParams.get("recursive") ?? "") !== "";
-      return [200, { sha, tree: recursive ? t.all : t.all.filter((e) => !e.path.includes("/")), truncated: recursive && t.truncated }];
+      return [200, { sha, tree: (recursive ? t.all : t.all.filter((e) => !e.path.includes("/"))).map((e) => sized(r, e)), truncated: recursive && t.truncated }];
     }
     if (rest === "commits") {
       const ref = url.searchParams.get("sha") ?? r.repo.default_branch;
@@ -684,14 +825,29 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
     return [404, notFound];
   }
 
-  /** A change made on GitHub: a commit on the head, as a person's push makes it, that the branch moves to whatever it refuses. */
-  function push(r, { branch, files, message }) {
+  /**
+   * A change made on GitHub: a commit on the head, as a person's push makes
+   * it, that the branch moves to whatever it refuses. Each rename moves a file
+   * the head holds to a path nothing holds, before `files` are applied.
+   */
+  function push(r, { branch, files = {}, renames = {}, message }) {
     const head = r.repo.branches[branch];
     if (!head) throw fakeError("E2E_GITHUB_FAKE", `no branch ${branch}`);
-    if (!files || typeof files !== "object" || Array.isArray(files) || Object.keys(files).length === 0) throw fakeError("E2E_GITHUB_FAKE", "files is {path: base64 | null}, at least one");
+    const isMap = (v) => v && typeof v === "object" && !Array.isArray(v);
+    if (!isMap(files) || !isMap(renames)) throw fakeError("E2E_GITHUB_FAKE", "files is {path: base64 | null} and renames {from: to}");
+    if (Object.keys(files).length + Object.keys(renames).length === 0) throw fakeError("E2E_GITHUB_FAKE", "a push changes at least one file");
+    const badPath = (p) => typeof p !== "string" || p === "" || p.startsWith("/") || p.endsWith("/");
     const entries = flatOf(r, head.tree);
+    for (const [from, to] of Object.entries(renames)) {
+      if (badPath(from) || badPath(to) || from === to) throw fakeError("E2E_GITHUB_FAKE", `a bad rename: ${JSON.stringify([from, to])}`);
+      const e = entries.get(from);
+      if (!e) throw fakeError("E2E_GITHUB_FAKE", `${from} is not on ${branch}`);
+      if (entries.has(to)) throw fakeError("E2E_GITHUB_FAKE", `${to} is on ${branch} already`);
+      entries.delete(from);
+      entries.set(to, { ...e, path: to });
+    }
     for (const [path, content] of Object.entries(files)) {
-      if (path === "" || path.startsWith("/") || path.endsWith("/")) throw fakeError("E2E_GITHUB_FAKE", `a bad path: ${JSON.stringify(path)}`);
+      if (badPath(path)) throw fakeError("E2E_GITHUB_FAKE", `a bad path: ${JSON.stringify(path)}`);
       if (content === null) {
         if (!entries.delete(path)) throw fakeError("E2E_GITHUB_FAKE", `${path} is not on ${branch}`);
         continue;
@@ -703,9 +859,18 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       entries.set(path, { path, mode: entries.get(path)?.mode ?? "100644", type: "blob", sha });
     }
     const tree = keepTree(r, entries.values());
-    const commit = keepCommit(r, { message: typeof message === "string" && message !== "" ? message : "Edit on GitHub", tree, parents: [head.sha], by: "push", authorSent: true, committerSent: true });
+    const commit = keepCommit(r, { message: typeof message === "string" && message !== "" ? message : "Edit on GitHub", tree, parents: [head.sha], by: "push", authorSent: true, committerSent: true, renames });
     r.repo.branches[branch] = { sha: commit, tree };
     return { commit, tree };
+  }
+
+  /** A branch deleted on GitHub: its name answers 404 from now on, and its commits stay, as GitHub keeps them. */
+  function deleteBranch(r, branch) {
+    const head = r.repo.branches[branch];
+    if (!head) throw fakeError("E2E_GITHUB_FAKE", `no branch ${branch}`);
+    delete r.repo.branches[branch];
+    r.git.protection.delete(branch);
+    return { branch, head: head.sha };
   }
 
   /** A branch's commits, newest first, each with its files and what it changed, and every blob's bytes. */
@@ -722,7 +887,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
         for (const [p, sha] of Object.entries(files)) if (before[p] !== sha) changed[p] = sha;
         for (const p of Object.keys(before)) if (!(p in files)) changed[p] = null;
       }
-      return { sha: c.sha, message: c.message, tree: c.tree, parents: [...c.parents], by: c.by, authorSent: c.authorSent, committerSent: c.committerSent, at: c.at, files, changed };
+      return { sha: c.sha, message: c.message, tree: c.tree, parents: [...c.parents], by: c.by, authorSent: c.authorSent, committerSent: c.committerSent, at: c.at, files, changed, renames: c.renames ? { ...c.renames } : null };
     });
     return { branch, head: head.sha, commits, blobs: Object.fromEntries([...r.git.blobs].map(([sha, bytes]) => [sha, bytes.toString("base64")])) };
   }
@@ -806,8 +971,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       if (rest !== null) {
         if (!mine(r)) return reply(404, notFound);
         if (method === "GET") {
-          const [status, body] = gitRead(r, rest, url);
-          return reply(status, body);
+          const [status, body, headers] = gitRead(r, rest, url, String(req.headers.accept ?? ""));
+          return reply(status, body, headers);
         }
         if (method === "POST" || method === "PATCH") {
           let body;
@@ -904,6 +1069,23 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       send(res, 200, { requests: stray.map((r) => ({ ...r })) });
       return true;
     }
+    const gone = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/branches\/(.+)$/.exec(rest);
+    if (gone) {
+      req.resume();
+      const r = repos.get(Number(gone[2]));
+      if (method !== "DELETE") send(res, 405, { error: "a branch is DELETEd" });
+      else if (!r || r.sid !== gone[1]) send(res, 404, { error: "no such repository in that scenario" });
+      else {
+        try {
+          const made = deleteBranch(r, decodeURIComponent(gone[3]));
+          log({ kind: "github-fake", scenario: r.sid, deleteBranch: r.repo.id, branch: made.branch });
+          send(res, 200, { ok: true, ...made });
+        } catch (err) {
+          send(res, 404, { error: String(err?.message ?? err) });
+        }
+      }
+      return true;
+    }
     const git = /^\/scenarios\/([0-9a-f]{32})\/repos\/(\d+)\/(history|push|protection)$/.exec(rest);
     if (git) {
       const r = repos.get(Number(git[2]));
@@ -934,8 +1116,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
           const body = JSON.parse(text || "{}") ?? {};
           const branch = branchOf(body.branch);
           if (what === "push") {
-            const made = push(r, { branch, files: body.files, message: body.message });
-            log({ kind: "github-fake", scenario: r.sid, push: r.repo.id, branch, files: Object.keys(body.files).length });
+            const made = push(r, { branch, files: body.files ?? {}, renames: body.renames ?? {}, message: body.message });
+            log({ kind: "github-fake", scenario: r.sid, push: r.repo.id, branch, files: Object.keys(body.files ?? {}).length, renames: Object.keys(body.renames ?? {}).length });
             return send(res, 200, { ok: true, ...made });
           }
           if (!r.repo.branches[branch]) throw fakeError("E2E_GITHUB_FAKE", `no branch ${branch}`);
@@ -988,9 +1170,12 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *   history(sid, repoId, {branch})   {branch, head, commits, blobs}: the
  *                             branch's commits, newest first, with their
  *                             files and changes, and every blob's bytes
- *   push(sid, repoId, {branch, files, message})   a change made on GitHub,
- *                             `files` {path: Buffer | string | null}: a new
- *                             commit the branch moves to → {commit, tree}
+ *   push(sid, repoId, {branch, files, renames, message})   a change made
+ *                             on GitHub, `files` {path: Buffer | string |
+ *                             null}, `renames` {from: to}: a new commit the
+ *                             branch moves to → {commit, tree}
+ *   deleteBranch(sid, repoId, {branch})   the branch deleted on GitHub →
+ *                             {branch, head}
  *   protect(sid, repoId, {branch, refuse, flag, rules})   the branch refusing
  *                             updates, its `protected` flag, its rules
  * E2E_CAPABILITY without the capability; E2E_GITHUB_FAKE when a control
@@ -1034,10 +1219,15 @@ export function githubFake(target, { fetchImpl = fetch } = {}) {
     stats: (scenario) => call("GET", `/scenarios/${sidOf(scenario)}`),
     forget: (scenario) => call("DELETE", `/scenarios/${sidOf(scenario)}`),
     history: (scenario, repoId, { branch } = {}) => call("GET", `${repoPath(scenario, repoId)}/history${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
-    push(scenario, repoId, { branch, files, message } = {}) {
+    push(scenario, repoId, { branch, files = {}, renames = {}, message } = {}) {
       if (!files || typeof files !== "object" || Array.isArray(files)) throw new TypeError("githubFake.push: files is {path: Buffer | string | null}");
+      if (!renames || typeof renames !== "object" || Array.isArray(renames) || !Object.values(renames).every((v) => typeof v === "string")) throw new TypeError("githubFake.push: renames is {from: to}");
       const encoded = Object.fromEntries(Object.entries(files).map(([p, v]) => [p, v === null ? null : Buffer.from(v).toString("base64")]));
-      return call("POST", `${repoPath(scenario, repoId)}/push`, { branch, files: encoded, message });
+      return call("POST", `${repoPath(scenario, repoId)}/push`, { branch, files: encoded, renames, message });
+    },
+    deleteBranch(scenario, repoId, { branch } = {}) {
+      if (typeof branch !== "string" || branch === "") throw new TypeError("githubFake.deleteBranch: branch is a branch's name");
+      return call("DELETE", `${repoPath(scenario, repoId)}/branches/${encodeURIComponent(branch)}`);
     },
     protect: (scenario, repoId, { branch, refuse, flag, rules } = {}) => call("PUT", `${repoPath(scenario, repoId)}/protection`, { branch, refuse, flag, rules }),
     webhookSecret() {

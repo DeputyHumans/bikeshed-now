@@ -1,0 +1,14 @@
+{
+  "oracle": "A47.2 a commit about a document somebody filed in a synced folder names only the person who added it",
+  "what": "the commit's line for a placed document names whoever published its version (functions/src/lib/github/send.ts describe), so its owner, who never sent it to GitHub, is named in a public commit",
+  "target": {
+    "spec": "e2e/specs/functional/a47-github-inbound.spec.mjs",
+    "case": "A47.2 a document someone filed in a synced folder syncs as far as its grant shares it: the filing says it also goes to GitHub, it lands in a commit naming who added it, GitHub's edit comes in as its owner's document's new version while the folder's people can edit it and waits once they can only view it, and GitHub's deletion takes it out of the folder without trashing it"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "the commit names the superadmin as the person who added it"
+  }
+}

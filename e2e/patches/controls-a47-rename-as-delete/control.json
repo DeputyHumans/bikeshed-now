@@ -1,0 +1,14 @@
+{
+  "oracle": "A47.1 a rename with an edit on GitHub moves the document and gives it a new version, and never trashes it",
+  "what": "compare's renamed files are never read as renames (functions/src/lib/github/branch.ts compareCommits), so a document GitHub renamed with an edit reads as removed and goes to the Trash",
+  "target": {
+    "spec": "e2e/specs/functional/a47-github-inbound.spec.mjs",
+    "case": "A47.1 GitHub's changes come home through the pages: an edit is a new version Recent, Details and the comments banner say came from GitHub, one made while the editor is open waits until it is closed and the document opened again, a rename with an edit moves the document, a change on both sides overwrites neither, a removal trashes, a mass removal stops at the breaker until Put them back on GitHub, and a deleted branch pauses the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "and was never trashed"
+  }
+}

@@ -1,0 +1,20 @@
+--- a/functions/src/lib/github/inbound.ts
++++ b/functions/src/lib/github/inbound.ts
+@@ -347,7 +347,7 @@ export function planInbound(input: InboundInput): InboundPlan {
+     if (!f) return undefined;
+     return doc.shape === "file" ? join(f.dir, doc.fileName) : join(f.dir, directoryForm(doc.fileName));
+   };
+-  const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) => doc.currentVersion !== rec.version || doc.draft || !doc.live;
++  const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) => rec.version === null || doc.draft || !doc.live;
+   /**
+    * Whether the mapping's owner may follow GitHub's rename of a document from
+    * `from` to `to`: one of their own at home; or a listing, renamed where it
+@@ -619,7 +619,7 @@ export function planInbound(input: InboundInput): InboundPlan {
+   for (const id of trashedFolders) actions.push({ kind: "trashFolder", folderId: id });
+   for (const [docId, doc, rec] of decided) {
+     const d = decisions.get(docId)!;
+-    const baseVersion = rec.version as string;
++    const baseVersion = doc.currentVersion as string;
+     if (d.kind === "hold") {
+       holds[docId] = d.hold;
+     } else if (d.kind === "trash" || d.kind === "unplace") {

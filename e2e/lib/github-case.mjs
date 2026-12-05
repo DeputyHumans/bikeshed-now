@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the GitHub specs do as a person and wait for: a person signed in, a folder's page and its menus, connecting through the dialog and the fake's round trip, a credential planted beside a version, and a connection held still (SPEC §27).
+// What the GitHub specs do as a person and wait for: a person signed in, a folder's page and its menus, connecting through the dialog and the fake's round trip, a push delivered as GitHub signs one, a credential planted beside a version, and a connection held still (SPEC §27).
 
 /**
- * Shared by specs/functional/a43–a45, which drive the stack's fake GitHub
+ * Shared by specs/functional/a43–a45 and a47, which drive the stack's fake GitHub
  * (lib/github-fake.mjs) through the real pages. Kept apart from the fake
  * itself, which the aux process loads and which must never pull in a
  * browser or the Admin SDK.
@@ -11,7 +11,7 @@
  * function ends in its 504, never in a shorter wait.
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { precondition } from "./test.mjs";
 import { browserSession } from "./session.mjs";
 import { adminFor, readDoc } from "./admin.mjs";
@@ -153,6 +153,50 @@ export async function connectFolder(u, fake, sid, { folderId, name, repoId, repo
   await dialog.getByRole("status").filter({ hasText: connectedLine(name, repo, branch) }).waitFor({ timeout: reconcileMs });
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   return ruled;
+}
+
+// --- GitHub's side ----------------------------------------------------------------
+
+/** Forty zeros: the head a push names for a branch it deleted, as GitHub sends it. */
+export const NO_COMMIT = "0".repeat(40);
+
+/**
+ * A push delivered to the App's webhook as GitHub delivers one: the event's
+ * payload for `branch` of the repository, `before` and `after` the heads it
+ * moved between (`after` forty zeros and `deleted` for a branch deleted),
+ * `sender` the login that pushed, signed with HMAC-SHA256 over its exact
+ * bytes with the stack's webhook secret in X-Hub-Signature-256, under a
+ * fresh delivery id, as a43 signs one. The fake's control port changes the
+ * branch; this tells the function it changed, so the connection is kicked
+ * and keeps who pushed which head (`lastPush`). Answers the delivery id,
+ * once the function took it with its 202.
+ */
+export async function deliverPush(ctx, fake, { repoId, installationId, fullName, branch = "main", before, after, login, deleted = false }) {
+  for (const [k, v] of Object.entries({ before, after })) if (typeof v !== "string" || !/^[0-9a-f]{40}$/.test(v)) throw new TypeError(`deliverPush: ${k} is a commit's full sha, got ${JSON.stringify(v)}`);
+  const raw = Buffer.from(JSON.stringify({
+    ref: `refs/heads/${branch}`,
+    before,
+    after,
+    created: false,
+    deleted,
+    forced: false,
+    repository: { id: repoId, full_name: fullName },
+    installation: { id: installationId },
+    sender: { login },
+  }));
+  const id = randomUUID();
+  const hook = ctx.http({ actor: "github", cutoffError: true, timeoutMs: 150 * SECOND });
+  const r = await hook.post("/github/webhook", {
+    body: raw,
+    headers: {
+      "content-type": "application/json",
+      "x-github-event": "push",
+      "x-github-delivery": id,
+      "x-hub-signature-256": `sha256=${createHmac("sha256", fake.webhookSecret()).update(raw).digest("hex")}`,
+    },
+  });
+  precondition(r.status === 202, `the push's delivery: ${r.status}`);
+  return id;
 }
 
 // --- records --------------------------------------------------------------------

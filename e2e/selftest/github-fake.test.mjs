@@ -399,6 +399,60 @@ test("a case's own changes: a push as GitHub would make it moves the head whatev
   assert.equal((await fetch(`${f.url}${byId}/git/blobs`, { method: "POST", body: "{}" })).status, 401, "as the App only");
 });
 
+test("reading what GitHub changed: a raw blob is its bytes, a tree lists each blob's size, compare names a declared rename with an edit and an exact one, says how two commits stand, and a deleted branch answers 404 while its commits still compare", async (t) => {
+  const { f, control, sid, repo, call, head, byId, byName } = await asApp(t, ["README.md", "docs/a.md", "docs/b.md", "docs/c.md"]);
+  const push = (body) => control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { branch: "main", ...body });
+  const b64 = (s) => Buffer.from(s).toString("base64");
+  const p1 = await push({ message: "Write them", files: { "docs/a.md": b64("hello\n"), "docs/b.md": b64("bee\n"), "docs/c.md": BINARY.bytes.toString("base64") } });
+  assert.equal(p1.status, 200);
+
+  const raw = await fetch(`${f.url}${byId}/git/blobs/${HELLO.sha}`, { headers: { authorization: (await tokenOf(f, repo)), accept: "application/vnd.github.raw+json" } });
+  assert.deepEqual([raw.status, Buffer.from(await raw.arrayBuffer())], [200, HELLO.bytes], "with the raw media type, the blob's bytes themselves");
+  const rawBin = await fetch(`${f.url}${byName}/git/blobs/${BINARY.sha}`, { headers: { authorization: (await tokenOf(f, repo)), accept: "application/vnd.github.raw+json" } });
+  assert.deepEqual(Buffer.from(await rawBin.arrayBuffer()), BINARY.bytes, "bytes UTF-8 never has, unchanged");
+  const json = await call("GET", `${byId}/git/blobs/${HELLO.sha}`);
+  assert.deepEqual(json.json, { sha: HELLO.sha, size: 6, encoding: "base64", content: HELLO.bytes.toString("base64") }, "without it, GitHub's JSON");
+  assert.equal((await call("GET", `${byId}/git/blobs/${"0".repeat(40)}`)).status, 404, "a sha it holds no bytes of");
+  const listed = (await call("GET", `${byId}/git/trees/${(await call("GET", `${byId}/branches/main`)).json.commit.commit.tree.sha}?recursive=1`)).json.tree;
+  assert.deepEqual(listed.filter((e) => e.type === "blob").map((e) => [e.path, e.size]), [["README.md", 12], ["docs/a.md", 6], ["docs/b.md", 4], ["docs/c.md", 10]], "every blob with its size: its bytes' length, or what the scenario gave one it has no bytes of");
+
+  const p2 = await push({ message: "Rename one with an edit, move one as it is", renames: { "docs/a.md": "notes/a2.md", "docs/c.md": "notes/c.md" }, files: { "notes/a2.md": b64("hello, renamed\n") } });
+  const cmp = (await call("GET", `${byId}/compare/${p1.json.commit}...${p2.json.commit}`)).json;
+  assert.deepEqual([cmp.status, cmp.ahead_by, cmp.behind_by, cmp.merge_base_commit.sha], ["ahead", 1, 0, p1.json.commit], "head descends from base: ahead");
+  assert.deepEqual(cmp.files.map((x) => [x.filename, x.status, x.previous_filename ?? null]), [["notes/a2.md", "renamed", "docs/a.md"], ["notes/c.md", "renamed", "docs/c.md"]], "a declared rename with an edit, and a file that left one path and arrived at another as it was, each renamed");
+  const byBranch = (await call("GET", `${byName}/compare/${head.sha}...main`)).json;
+  assert.deepEqual([byBranch.status, byBranch.ahead_by, byBranch.files.map((x) => [x.filename, x.status])], ["ahead", 2, [["docs/b.md", "modified"], ["notes/a2.md", "renamed"], ["notes/c.md", "renamed"]]], "a branch's name stands for its head, and a rename declared on the way counts whatever the first commit held");
+  const p3 = await push({ message: "And again", renames: { "notes/a2.md": "notes/a3.md" } });
+  const chained = (await call("GET", `${byId}/compare/${p1.json.commit}...${p3.json.commit}`)).json;
+  assert.deepEqual(chained.files.map((x) => [x.filename, x.status, x.previous_filename ?? null]).filter(([p]) => p.includes("a")), [["notes/a3.md", "renamed", "docs/a.md"]], "declarations chain along the way: a→a2, then a2→a3, is a→a3");
+  assert.deepEqual((await call("GET", `${byId}/compare/${p2.json.commit}...${p2.json.commit}`)).json.status, "identical");
+  const behind = (await call("GET", `${byId}/compare/${p3.json.commit}...${p1.json.commit}`)).json;
+  assert.deepEqual([behind.status, behind.ahead_by, behind.behind_by, behind.files], ["behind", 0, 2, []], "base descends from head: behind, nothing new");
+  const tree = (await call("POST", `${byId}/git/trees`, { base_tree: (await call("GET", `${byId}/branches/main`)).json.commit.commit.tree.sha, tree: [{ path: "docs/b.md", mode: "100644", type: "blob", content: "elsewhere\n" }] })).json.sha;
+  const side = (await call("POST", `${byId}/git/commits`, { message: "aside", tree, parents: [p1.json.commit] })).json.sha;
+  assert.deepEqual((await call("GET", `${byId}/compare/${p3.json.commit}...${side}`)).json.status, "diverged");
+  const orphan = (await call("POST", `${byId}/git/commits`, { message: "nowhere", tree, parents: [] })).json.sha;
+  assert.equal((await call("GET", `${byId}/compare/${p3.json.commit}...${orphan}`)).status, 404, "no common ancestor");
+  assert.equal((await call("GET", `${byId}/compare/${"9".repeat(40)}...main`)).status, 404, "a ref it doesn't know");
+
+  assert.equal((await push({ renames: { "nope.md": "x.md" } })).status, 400, "renaming what isn't there");
+  assert.equal((await push({ renames: { "docs/b.md": "notes/c.md" } })).status, 400, "onto a path that is there");
+  assert.deepEqual((await control("GET", `/scenarios/${sid}/repos/${repo.id}/history`)).json.commits.map((c) => c.renames), [{ "notes/a2.md": "notes/a3.md" }, { "docs/a.md": "notes/a2.md", "docs/c.md": "notes/c.md" }, null, null], "the history keeps what each push declared");
+  const gone = await control("DELETE", `/scenarios/${sid}/repos/${repo.id}/branches/main`);
+  assert.deepEqual([gone.status, gone.json.head], [200, p3.json.commit]);
+  assert.equal((await call("GET", `${byId}/branches/main`)).status, 404, "a deleted branch is not found");
+  assert.equal((await call("GET", `${byId}/compare/${p1.json.commit}...main`)).status, 404, "nor is its name a ref");
+  assert.equal((await call("GET", `${byId}/compare/${p1.json.commit}...${p3.json.commit}`)).json.status, "ahead", "while its commits still compare");
+  assert.equal((await control("DELETE", `/scenarios/${sid}/repos/${repo.id}/branches/main`)).status, 404, "a branch is deleted once");
+});
+
+/** An installation token for the repository, as the Authorization header carries it. */
+async function tokenOf(f, repo) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const r = await fetch(`${f.url}/app/installations/${repo.installationId}/access_tokens`, { method: "POST", headers: { authorization: `Bearer ${appJwt(APP.fake.appId, APP.secrets.GITHUB_APP_PRIVATE_KEY, nowSec)}` }, body: JSON.stringify({ repository_ids: [repo.id] }) });
+  return `Bearer ${(await r.json()).token}`;
+}
+
 test("the aux process serves the fake on its own port and its scenarios, histories, pushes and protection on the control port, and /health names it", async (t) => {
   const aux = await startAux({ controlPort: 0, githubFake: { listenPort: 0, config: APP.fake }, log: () => {} });
   t.after(() => aux.close());
@@ -417,6 +471,11 @@ test("the aux process serves the fake on its own port and its scenarios, histori
   assert.equal(hist.head, made.commit);
   assert.deepEqual([historyFile(hist, "a.md").toString("utf8"), historyFile(hist, "b.bin")], ["pushed\n", BINARY.bytes], "the client sends strings and Buffers as bytes");
   assert.deepEqual(await client.protect(hsid, hrepo.id, { refuse: true }), { ok: true, branch: "main", refuse: true, flag: false, rules: [] });
+  const renamed = await client.push(hsid, hrepo.id, { renames: { "a.md": "c.md" }, files: { "c.md": "renamed\n" } });
+  assert.deepEqual((await client.history(hsid, hrepo.id)).commits[0].renames, { "a.md": "c.md" }, "the client sends a push's renames");
+  assert.throws(() => client.push(hsid, hrepo.id, { renames: { "a.md": null } }), TypeError);
+  assert.deepEqual(await client.deleteBranch(hsid, hrepo.id, { branch: "main" }), { ok: true, branch: "main", head: renamed.commit });
+  await assert.rejects(client.history(hsid, hrepo.id), (e) => e.code === "E2E_GITHUB_FAKE", "a deleted branch has no history");
   await assert.rejects(client.history(sid, hrepo.id), (e) => e.code === "E2E_GITHUB_FAKE", "a repository is its own scenario's");
   assert.throws(() => client.history(hsid, "1"), TypeError);
   await client.forget(hsid);
