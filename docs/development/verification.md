@@ -381,7 +381,7 @@ Its one case, **A45.1**, waits as A44.1 does before each read of a record:
 
 Five negative controls plant the bugs those checks exist for, each on a `--github-fake` stack (`e2e/patches/controls-a45-*`): chips that ignore a quiet list fail step 2, a banner's button that shrinks with its sentence again fails step 3 on the phone, a banner for every reader fails step 4, a chip that says GitHub whatever version GitHub holds fails step 5, and a server that again writes only the documents its walk listed fails step 8. What a45 does not read: the chips at a phone's width, where the label is hidden and only the accessible name says it, the banner in WebKit, the Share row in dark mode, and the Paused, Connecting and Disconnecting chips.
 
-**Changes coming home, against the same fake.** The fake serves blobs and compares as GitHub does, and a case can rename a file with an edit and delete a branch on it, so `a47-github-inbound` makes changes on GitHub and follows each one home through the pages, on a stack built the same way, beside the other GitHub specs:
+**Changes coming home, against the same fake.** The fake serves blobs and compares as GitHub does, and a case can rename a file with an edit and delete a branch on it, so `a47-github-inbound` makes changes on GitHub and follows each one home through the pages, on a stack built the same way, beside the other GitHub specs and `a46`, the people-and-folders spec, whose filing goes through the move path ingest uses too:
 
 ```bash
 npm run test:e2e -- stack up --tree HEAD --github-fake
