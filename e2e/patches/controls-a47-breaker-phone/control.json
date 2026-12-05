@@ -1,0 +1,14 @@
+{
+  "oracle": "A47.1 a tripped breaker's manage view fits a phone: on one 390 wide, both answers and Remove… lie wholly on the screen and the sheet never scrolls sideways",
+  "what": "the manage view's row of answers never wraps again (app/src/styles/dialogs.css .member-actions-wrap gone), so the breaker's two answers and Remove…, 415px in one line, run off a 390px phone's sheet",
+  "target": {
+    "spec": "e2e/specs/functional/a47-github-inbound.spec.mjs",
+    "case": "A47.1 GitHub's changes come home through the pages: an edit is a new version Recent, Details and the comments banner say came from GitHub, one made while the editor is open waits until it is closed and the document opened again, a rename with an edit moves the document, a change on both sides overwrites neither, a removal trashes, a mass removal stops at the breaker until Put them back on GitHub, and a deleted branch pauses the folder"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "lie wholly on the screen"
+  }
+}

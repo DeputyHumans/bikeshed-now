@@ -36,8 +36,10 @@
  *     7. GitHub removes five more, the second account's among them: the
  *        breaker trips on the owner's four, nothing goes to the Trash, the
  *        mapping is paused `deletes`, and its manage view says how many,
- *        from where and in which commit, with the two answers. Put them
- *        back on GitHub returns the four on the fake and clears the pause;
+ *        from where and in which commit, with the two answers, which on
+ *        a phone 390 wide lie wholly on the screen beside Remove…, the sheet
+ *        never scrolling sideways. Put them back on GitHub returns the four
+ *        on the fake and clears the pause;
  *        the second account's waits, `removed-on-github`, for its owner.
  *     8. The branch is deleted: the folder is paused, `branch-gone`, in the
  *        words of its card and its manage view, and nothing is removed.
@@ -65,7 +67,9 @@
  * has compare say nothing, so step 4 reads C's rename as a removal, trashes
  * it, and fails on "and was never trashed"; `no-breaker` never trips the
  * breaker, so step 7 trashes the four and fails on "the breaker trips: the
- * mapping pauses";
+ * mapping pauses"; `breaker-phone` puts back the manage view's row of
+ * answers that never wraps, so on the phone Remove… runs off the sheet and
+ * step 7 fails on "lie wholly on the screen";
  * `recent-own` has Recent count a version GitHub brought in as the owner's
  * own, so step 2 fails on "is nobody's own in the browser". And for A47.2:
  * `placed-author` has a commit name whoever published a filed document's
@@ -73,7 +77,7 @@
  * superadmin as the person who added it"; `placed-unlisted` never reads
  * GitHub's deletion of a filed document as a listing to take out, so it
  * waits for its owner and fails on "GitHub's deletion takes it out of the
- * folder, and never puts it in the Trash". Seven in all.
+ * folder, and never puts it in the Trash". Eight in all.
  *
  * When the stack does not answer: each case declares inconclusiveOnCaseTimeout
  * and inconclusiveOnRequestStall, so Hosting's cut-off ends it INCONCLUSIVE.
@@ -232,6 +236,25 @@ async function freshNudgeMinute(ctx, conn) {
     await sleep(wait + 500);
   }
 }
+
+/** A phone as wide as most: the manage view is a sheet across it. */
+const PHONE = Object.freeze({ width: 390, height: 844, touch: true });
+
+/**
+ * What a phone shows of a manage view's row of answers: each button's words,
+ * whether it lies wholly on the screen, draws its words whole, keeps the
+ * touch height and sits below the row's words, and how far the sheet scrolls
+ * sideways to reach one.
+ */
+const answersOnScreen = (line) => line.evaluate((li) => {
+  const words = li.querySelector(".share-principal").getBoundingClientRect().bottom;
+  const sheet = li.closest(".modal-body") ?? document.scrollingElement;
+  const buttons = [...li.querySelectorAll(".member-actions button")].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { label: b.textContent.trim(), onScreen: r.left >= 0 && r.right <= window.innerWidth + 0.5, whole: b.scrollWidth <= b.clientWidth + 1, tall: r.height >= 44, belowWords: r.top >= words - 0.5 };
+  });
+  return { width: window.innerWidth, buttons, sideways: Math.max(0, sheet.scrollWidth - sheet.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth) };
+});
 
 /** Open a comment on a passage of a document, as an agent's add_comment does: {threadId}. */
 async function comment(mcp, docId, exact) {
@@ -480,6 +503,15 @@ scenario("A47.1 GitHub's changes come home through the pages: an edit is a new v
     const subs = (await line.locator(".share-sub").allInnerTexts()).map(squash);
     assert.deepEqual(subs.slice(0, 2), [DELETES_WORDS, removedLine(4, "wiki", many.commit)], "the pause's words, then how many, from where, in which commit");
     assert.deepEqual((await line.locator(".member-actions button").allInnerTexts()).map(squash), [TRASH_THEM, PUT_BACK, "Remove…"], "both answers, and no Sync now");
+
+    ctx.step("on a phone 390 wide, the same view: both answers and Remove… lie wholly on the screen, and the sheet doesn't scroll sideways");
+    const phone = await ctx.users.user({ name: "superadmin-phone", device: PHONE });
+    await phone.signInUi(SA.email, SA.password, { timeout: UI_MS });
+    const onPhone = await manageDialog(phone, F.folderId, name);
+    const phoneLine = onPhone.locator(".member-row").first();
+    await phoneLine.getByRole("button", { name: PUT_BACK, exact: true }).waitFor({ timeout: UI_MS });
+    assert.deepEqual(await answersOnScreen(phoneLine), { width: PHONE.width, buttons: [TRASH_THEM, PUT_BACK, "Remove…"].map((label) => ({ label, onScreen: true, whole: true, tall: true, belowWords: true })), sideways: 0 }, "on a phone, both answers and Remove… lie wholly on the screen, each whole, at the touch height and below the words, and the sheet never scrolls sideways");
+    await onPhone.getByRole("button", { name: "Done", exact: true }).click();
 
     ctx.step("Put them back on GitHub: the four return on the fake, and the pause clears; the second account's waits for its owner");
     const answer = await posting(u, "/github", () => line.getByRole("button", { name: PUT_BACK, exact: true }).click());

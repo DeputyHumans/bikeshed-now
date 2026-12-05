@@ -1,0 +1,16 @@
+--- a/app/src/styles/dialogs.css
++++ b/app/src/styles/dialogs.css
+@@ -180,13 +180,6 @@
+ .member-row:last-child { border-bottom: 0; }
+ .member-row .share-principal { flex: 1; }
+ .member-actions { display: flex; align-items: center; gap: var(--s-1); }
+-/* A synced folder's answers on the GitHub manage view (SPEC §27): a tripped
+-   breaker offers two beside Remove…, 415px in one line, wider than a phone's
+-   sheet, so they wrap onto a second line rather than run off it. Each button
+-   keeps its words and its height: a flex item that shrank would be held at
+-   base.css's coarse-pointer floor and spill its label instead. */
+-.member-actions-wrap { flex-wrap: wrap; }
+-.member-actions-wrap > .btn { flex: none; }
+ 
+ /* Destructive actions sit below everything else, behind their own confirmation,
+    and never share a row with an ordinary one. */
