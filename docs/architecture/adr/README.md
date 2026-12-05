@@ -59,9 +59,9 @@ Number 0022 is unused: it was set aside for a decision that has not been made.
 | [0050](0050-a-hand-off-opens-the-agent-the-person-chose.md) | A hand-off opens the agent the person chose | Accepted, superseded in part by 0056 |
 | [0051](0051-mcp-answers-both-revisions-and-serves-its-skills.md) | MCP answers both revisions, and serves its skills | Accepted |
 | [0052](0052-a-save-changes-only-what-was-edited.md) | A save changes only what was edited | Accepted |
-| [0053](0053-a-synced-document-has-a-file-name.md) | A synced document has a file name, and nothing else renames it | Accepted; amended 2026-12-02 |
-| [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Accepted; amended 2026-12-02 |
-| [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Accepted |
+| [0053](0053-a-synced-document-has-a-file-name.md) | A synced document has a file name, and nothing else renames it | Accepted; amended 2026-12-02 and 2026-12-04 |
+| [0054](0054-a-folder-can-be-kept-in-step-with-github.md) | A folder can be kept in step with GitHub, and Bikeshed stays home | Accepted; amended 2026-12-02, 2026-12-03 and 2026-12-04 |
+| [0055](0055-a-shared-document-can-be-filed-in-its-readers-folders.md) | A shared document can be filed in its readers' folders | Accepted; amended 2026-12-04 |
 | [0056](0056-a-hand-off-says-its-task-the-channel-carries-the-rules.md) | A hand-off says its task; the channel carries the rules | Accepted |
 
 ## Format
