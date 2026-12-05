@@ -1127,6 +1127,32 @@ async function passDyingAfter(w, key) {
   w.clock += require("../lib/lib/github/lease.js").LEASE_MS + MIN;
 }
 
+test("a folder GitHub moves carries only what is still in it: a document that left keeps the place GitHub renamed it to, and leaves GitHub from there", async () => {
+  const w = world();
+  w.publish("a", "guides", { title: "A", ...md("# A\n") });
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  // A draft here, and a rename on GitHub: changed on both sides, so the rename waits with GitHub's place kept.
+  w.doc("plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/d1" };
+  w.push({ "docs/Guides/plan.md": null, "docs/Guides/roadmap.md": "# Plan\n" }, { renames: { "docs/Guides/plan.md": "docs/Guides/roadmap.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.item("plan").moved, "docs/Guides/roadmap.md");
+  // Ana moves it out of every tree, and GitHub renames the folder it was in.
+  await w.run(() => require("../lib/lib/management.js").moveDocument({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } }, "plan", "plain"));
+  w.push({ "docs/Guides/a.md": null, "docs/Guides/roadmap.md": null, "docs/Archive/a.md": "# A\n", "docs/Archive/roadmap.md": "# Plan\n" }, { renames: { "docs/Guides/a.md": "docs/Archive/a.md", "docs/Guides/roadmap.md": "docs/Archive/roadmap.md" } });
+  w.clock += MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.store.get("folders/guides").name, "Archive", "the folder moved with GitHub's name");
+  assert.deepEqual(stateOf(w, "a"), ["synced", undefined, "docs/Archive/a.md"]);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Archive/a.md", "docs/other.md"], "the document that left is gone from where GitHub had it, never from a place the folder's move made up");
+  assert.equal(w.item("plan"), undefined);
+});
+
 test("a rename with an edit whose pass dies once it is in is agreed with it, and never held as Bikeshed's change", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });

@@ -479,6 +479,12 @@ class Run {
     return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read };
   }
 
+  /** Whether the plan decides a record as one of its tree's (lib/github/inbound.ts): its document is listed there, or in the Trash wherever it is. */
+  private decides(docId: string, rec: ItemRecord): boolean {
+    const d = this.docs.get(docId);
+    return d !== undefined && (d.root === rec.root || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data));
+  }
+
   /** The SHA of a mapping's folder on the branch as this loop read it, which an answer to the breaker stands on. */
   private treeOf(root: string): string | undefined {
     const path = this.listed.roots.get(root);
@@ -789,7 +795,11 @@ class Run {
     const f = this.folders.get(a.folderId)!;
     const ctx = this.ctxOf(f.root);
     const to = join(a.toDir, a.name);
-    const members = [...this.mine].filter(([, rec]) => pathOf(rec).startsWith(`${f.dir}/`)).map(([docId, rec]) => [docId, to + pathOf(rec).slice(f.dir.length)] as [string, string]);
+    // What moves with it is what the plan decided in it: a record whose document left the tree is no part of it, and keeps the
+    // place its own rename found (`leftAt`), so the send removes its files where GitHub has them (ruling R64).
+    const members = [...this.mine]
+      .filter(([docId, rec]) => pathOf(rec).startsWith(`${f.dir}/`) && this.decides(docId, rec))
+      .map(([docId, rec]) => [docId, to + pathOf(rec).slice(f.dir.length)] as [string, string]);
     for (const [docId, target] of members) this.movedWant.set(docId, target);
     await this.writeMoved(members);
     try {
