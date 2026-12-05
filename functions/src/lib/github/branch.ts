@@ -181,6 +181,21 @@ async function viewOf(path: string, rootTree: string, list: (sha: string, recurs
   return { entries, folder: own !== undefined, tree: own?.sha ?? null };
 }
 
+/**
+ * Whether `head` is `base` or descends from it, as GitHub's compare says:
+ * `ahead` or `identical`. A lasting refusal, a base GitHub doesn't know among
+ * them, says no; anything else is thrown.
+ */
+export async function descendsFrom(api: GithubApi, repoId: number | string, base: string, head: string): Promise<boolean> {
+  try {
+    const found = (await api.get(`${route(repoId)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`)) as { status?: unknown } | null;
+    return found?.status === "ahead" || found?.status === "identical";
+  } catch (error) {
+    if (lasting(error)) return false;
+    throw error;
+  }
+}
+
 /** The most files a compare lists: one listing this long may be GitHub's cap, with more left out. */
 const COMPARE_FILES = 300;
 

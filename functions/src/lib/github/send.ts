@@ -85,7 +85,7 @@ import { kindOf } from "../folders";
 import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
-import { Paused, READ_PAUSES, readHead, readMappingTrees, type PauseReason, type TreeEntry } from "./branch";
+import { descendsFrom, Paused, READ_PAUSES, readHead, readMappingTrees, type PauseReason, type TreeEntry } from "./branch";
 import { branchPath, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { shapeOf, type InboundHold } from "./inbound";
@@ -2007,16 +2007,19 @@ function pendingOf(v: unknown): Pending | null {
 
 /**
  * At the start of a cycle, settle a write-ahead record a pass left: its
- * commit is the branch's head, so the branch moved and the records were
- * never written, and they are written now, each version the commit carried
- * named by it as the pass would have; or it is not, and the record is
- * dropped, since nothing it names reached the branch, or GitHub has moved on
- * and the plan will see what is there. Left as it is while GitHub can't be
- * asked, refuses to show the branch, or has no such branch: the branch put
- * back at the commit settles it. A record of a mapping removed meanwhile is
- * not brought back: its
- * removal forgot what it agreed. `lost` when this pass no longer holds the
- * lease, and must stop.
+ * commit is the branch's head, or below it, GitHub having moved on since it
+ * landed, so the branch moved and the records were never written, and they
+ * are written now, each version the commit carried named by it as the pass
+ * would have, and the connection's head is that commit, so what GitHub
+ * changed after it, a file it added renamed say, comes home as any change
+ * does; otherwise the record is dropped, since nothing it names reached the
+ * branch. Whether it is below the head is GitHub's compare's to say, and one
+ * GitHub can't give, other than a wait it asks for, drops it, logged, so a
+ * failing compare never holds a connection up. Left as it is while GitHub
+ * can't be asked, refuses to show the branch, or has no such branch: the
+ * branch put back at the commit settles it. A record of a mapping removed
+ * meanwhile is not brought back: its removal forgot what it agreed. `lost`
+ * when this pass no longer holds the lease, and must stop.
  */
 export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots" | "settleMapping">): Promise<"done" | "lost"> {
   const pending = pendingOf(conn.pending);
@@ -2025,8 +2028,9 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
     return "done";
   }
   let head: { sha: string } | null;
+  const api = installationApi(Number(conn.installationId), Number(conn.repoId));
   try {
-    head = await readHead(installationApi(Number(conn.installationId), Number(conn.repoId)), conn.repoId, String(conn.branch));
+    head = await readHead(api, conn.repoId, String(conn.branch));
   } catch (error) {
     // GitHub refuses to show the branch: the record waits for a pass that can read it.
     if (error instanceof Paused) return "done";
@@ -2035,7 +2039,17 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   // A branch gone can't say whether it moved: one put back at the commit still needs its records, and one made again elsewhere
   // has another head, which drops the record then.
   if (head === null) return "done";
+  // A push since the commit landed: still the pass's own work, which only its records say Bikeshed made.
+  let below = false;
   if (head.sha !== pending.commit) {
+    try {
+      below = await descendsFrom(api, conn.repoId, pending.commit, head.sha);
+    } catch (error) {
+      if (!(error instanceof GithubError) || (!error.permanent && (error.status === 429 || error.retryAfter !== undefined))) throw error;
+      console.warn(`[github] outbound: a write-ahead record couldn't be compared, ${p.connId} ${error.status}`);
+    }
+  }
+  if (head.sha !== pending.commit && !below) {
     const ref = connectionRef(p.db, p.connId);
     const kept = await p.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);

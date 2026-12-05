@@ -230,6 +230,52 @@ test("a crash after the branch moved, with nothing changed since, sends nothing 
   assert.equal(w.item("plan").commit, moved);
 });
 
+/** A first pass that dies once the branch has moved to its commit, before the records are written: the answer never arrives. */
+async function diesAfterTheBranchMoves(w) {
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  setTransport(w.gh.transport);
+  assert.equal(w.conn().pending.commit, w.head().sha);
+  assert.equal(w.items().length, 0);
+}
+
+test("a crash after the branch moved, then a push renaming what that commit added, settles the commit's records, and the rename is followed, never sent again beside it", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await diesAfterTheBranchMoves(w);
+  const landed = w.head().sha;
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().pending, undefined);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/other.md", "docs/roadmap.md"], "one copy, where GitHub put it");
+  assert.equal(w.doc("plan").fileName, "roadmap.md", "GitHub's rename came home");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
+  assert.equal(w.item("other").commit, landed, "the records the crash left out name the commit that carried them");
+});
+
+test("a write-ahead record whose commit GitHub can't compare with the head is dropped, logged, and the pass goes on", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await diesAfterTheBranchMoves(w);
+  w.push({ "README.md": "# Notes, edited\n" });
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/compare/") ? { status: 502, headers: {}, body: "{}" } : undefined) });
+  w.clock += MIN;
+  const { outcome } = await w.pass();
+  assert.equal(outcome, "done");
+  assert.equal(w.conn().pending, undefined);
+  assert.equal(w.conn().state, "active");
+});
+
 test("a write-ahead record whose commit never reached the branch is dropped, and nothing it names is agreed", async () => {
   const w = world({ conn: { pending: { commit: "f".repeat(40), parent: BASE, items: [{ docId: "plan", root: "hb", path: "docs/plan.md", paths: { "docs/plan.md": "1".repeat(40) }, version: "v1" }], removed: [], at } } });
   await w.pass();
