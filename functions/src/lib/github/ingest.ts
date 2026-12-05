@@ -32,8 +32,11 @@
  *    would say of it now is not so. What a document came to earlier in the
  *    pass, held or left for later, is kept for the next loop only while the
  *    head is the one it was read at.
- * 4. **Read GitHub's files** before anything is written, so each document
- *    takes all of GitHub's change or none of it: a file over 25 MB that isn't
+ * 4. **Read GitHub's files** before anything is written, so what they are
+ *    decides before any of a document's change is made, and a file Bikeshed
+ *    won't take holds all of it, a rename included. A gate in Bikeshed is met
+ *    only as the change is written, and a rename, which is no edit, comes in
+ *    even when one then holds the edit (step 5). A file over 25 MB that isn't
  *    a picture, a film or a recording, or over 100 MB that is, holds it
  *    `too-large-on-github`, by the size GitHub lists or the read's cap, and
  *    so does a change whose files come to more than a version holds, weighed
