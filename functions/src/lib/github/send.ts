@@ -1882,12 +1882,14 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
  * repository, whose copy there stays until the folder syncs again; no commit
  * for that document then comes before its removal (ruling R76). Meanwhile
  * such a document says so, held `folder-paused`, naming the paused folder by
- * its path on the branch, its record as it was. Only a paused folder's records
- * of listings (`by`) are read, and only for a public or internal repository:
- * a document at home there is as public as its folder, whose own reach pauses
- * it `visibility`. The records are read a page at a time, the documents a
- * chunk at a time and each home folder once, stopping at the pass's deadline
- * once something is done, as every walk of a pass does; a status is written,
+ * its path on the branch, its record as it was. Only for a public or internal
+ * repository, but then on every pass, every record of each paused folder is
+ * read, a page at a time, and the documents only of those naming a listing
+ * (`by`): a document at home there is as public as its folder, whose own reach
+ * pauses it `visibility`. So a paused folder of many records costs as many
+ * reads each pass. The documents are read a chunk at a time and each home
+ * folder once, stopping at the pass's deadline once something is done, as
+ * every walk of a pass does; a status is written,
  * under the lease, only where it doesn't read so already, so a quiet pass
  * writes nothing. `lost` when the pass no longer holds the lease.
  */
