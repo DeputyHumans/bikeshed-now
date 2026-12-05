@@ -196,6 +196,8 @@ describe("managing a connection", () => {
       expect(within(row).queryByRole("button", { name: "Sync now" })).toBeNull();
       expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
       expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["Put them in the Trash", "Put them back on GitHub", "Remove…"]);
+      // Wider than a phone in one line: the row of buttons is the one that wraps (dialogs.css .member-actions-wrap, held by e2e a47).
+      expect(within(row).getByRole("button", { name: "Remove…" }).parentElement?.classList.contains("member-actions-wrap")).toBe(true);
       fireEvent.click(rowButton("Handbook", "Put them in the Trash"));
       await waitFor(() => expect(ops()).toEqual(["status", "applyDeletes", "status"]));
       await waitFor(() => expect(rowButton("Handbook", "Put them back on GitHub").disabled).toBe(false));

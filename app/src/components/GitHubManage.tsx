@@ -221,7 +221,8 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                   {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
                   {state !== "disconnected" ? <Attention line={line} /> : null}
                 </span>
-                <span className="member-actions">
+                {/* Two answers and Remove… are wider than a phone: they wrap (dialogs.css). */}
+                <span className="member-actions member-actions-wrap">
                   {mine ? (
                     <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("resume", () => resumeMapping(line.folderId), false, line.name)}>
                       Resume

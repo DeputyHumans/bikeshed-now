@@ -51,3 +51,20 @@ describe("a dialog on a phone", () => {
     expect(declarations(".modal-backdrop")).toMatch(/grid-template-columns\s*:\s*minmax\(0,\s*1fr\)/);
   });
 });
+
+/**
+ * A tripped breaker offers Put them in the Trash and Put them back on GitHub
+ * beside Remove…, 415px in one line, and Remove… ran off a 390 or 402px phone.
+ * The row wraps instead, and no button shrinks to fit: on a touch screen a
+ * shrunk button is held at base.css's floor and spills its words. jsdom lays
+ * out no flex, so the stylesheet is read; e2e a47 measures it on a phone.
+ */
+describe("a synced folder's answers on a phone", () => {
+  it("wrap onto another line rather than run off the sheet", () => {
+    expect(declarations(".member-actions-wrap")).toMatch(/flex-wrap\s*:\s*wrap\s*;/);
+  });
+
+  it("keep each button whole", () => {
+    expect(declarations(".member-actions-wrap > .btn")).toMatch(/flex\s*:\s*none\s*;/);
+  });
+});
