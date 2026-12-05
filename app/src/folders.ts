@@ -82,10 +82,11 @@ export interface FilingOutcome {
   dryRun: boolean;
   /**
    * A dry run filing somebody else's document in a synced folder, giving its
-   * people access: whether that folder's repository would withhold it, by the
-   * send's own rule (SPEC §27).
+   * people access: `through`, the folder it would sync through instead, its
+   * home or an older listing; or else whether that folder's repository would
+   * withhold it, by the send's own rule (SPEC §27).
    */
-  github?: { withheld: boolean };
+  github?: { withheld: boolean } | { through: string };
 }
 
 /**

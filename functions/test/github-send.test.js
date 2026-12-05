@@ -2895,6 +2895,41 @@ for (const [what, repo, level, homePublic, withheld] of WITHHOLDING) {
   });
 }
 
+test("a filing's dry run says an older listing that gives access stays the sync home, held or not, and the send then sends nothing through the new one", async () => {
+  const w = world();
+  await bens(w, "travel");
+  // A file Bikeshed never put there stands at Guides' path: Dana's listing, the older, is held taken-on-github.
+  w.push({ "docs/Guides/travel.md": "# Somebody else's travel\n" });
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);
+  // Guides gave Ana editing, so she may give her own folder access too; Guides' listing stays the older (ruling R45).
+  const dry = await file(w, "travel", { folder: "hb", role: "viewer", dryRun: true }, "ana");
+  assert.deepEqual(dry.github, { through: "guides" }, "the preview's answer: it syncs through Guides, not Handbook");
+  await file(w, "travel", { folder: "hb", role: "viewer" }, "ana");
+  assert.equal(w.doc("travel").sync.via, "guides", "the write agrees: Guides is still where it syncs from");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/travel.md"], undefined, "nothing went through Handbook's listing");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);
+});
+
+test("a filing's dry run says a home in a synced tree comes first, held or not, and the send then sends nothing through the listing", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  await bens(w, "travel", { home: "ben-notes" });
+  assert.equal(w.doc("travel").sync.root, "ben-notes");
+  w.push({ "ben/travel.md": "# Somebody else's travel\n" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "taken-on-github"]);
+  const dry = await file(w, "travel", { folder: "guides", role: "editor", dryRun: true });
+  assert.deepEqual(dry.github, { through: "ben-notes" }, "the preview's answer: it syncs through its home");
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  assert.equal(w.doc("travel").sync.via, undefined, "the write agrees: home comes first");
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined, "nothing went through Dana's listing");
+});
+
 test("a filing's dry run outside every synced tree says nothing of GitHub and reads no connection", async () => {
   const w = world();
   await bens(w, "travel");

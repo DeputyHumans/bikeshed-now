@@ -704,17 +704,20 @@ async function membershipChange(
  * Who could read and edit a document before and after a change, writing
  * nothing: the Move dialog's "who gains access" (SPEC §13). A refusal the
  * change throws is thrown here too, so a preview refuses what a write would.
+ * `sync` is what its marker would become, chosen as the write chooses it
+ * (`syncHome`, ruling R45) from the folders this transaction reads anyway, so
+ * a preview can say where it would sync from at no read of its own (SPEC §27).
  */
 export async function previewDocMembership(
   db: Db,
   docRef: admin.firestore.DocumentReference,
   change: Change,
-): Promise<{ previous: Membership; next: Membership }> {
+): Promise<{ previous: Membership; next: Membership; sync: Record<string, unknown> }> {
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(docRef);
     if (!snap.exists || isPurged(snap.data())) throw new Error("document no longer exists");
-    const { previous, next } = await membershipChange(db, tx, snap.data() || {}, change);
-    return { previous, next };
+    const { data, home, granting, previous, next } = await membershipChange(db, tx, snap.data() || {}, change);
+    return { previous, next, sync: syncHome(docRef.id, home, granting, data) };
   });
 }
 

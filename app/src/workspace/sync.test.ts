@@ -560,10 +560,13 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
   });
 
   describe("the filing preview", () => {
-    // `withheld` is the dry run's answer, decided by the send's own rule on the server (`github.withheld`); a synced folder's
-    // dry run always carries it, so the cases below give it unless they are about its absence.
+    // `github` is the dry run's answer, decided on the server: `{ through }`, the folder the document would sync through
+    // instead of this listing (its home or an older listing, ruling R45), or else `{ withheld }`, the send's own rule for this
+    // folder's repository. A synced folder's dry run that gives its people access always carries one, so the cases below give
+    // it unless they are about its absence.
     const filing = (over: Partial<Parameters<typeof filingWords>[0]> = {}) =>
-      filingWords({ target: dana, role: "editor", doc: { sync: undefined, folderId: "home" }, current: null, folders: [HB, dana, folder("home", "Travel")], withheld: false, ...over });
+      filingWords({ target: dana, role: "editor", doc: { sync: undefined, folderId: "home" }, current: null, folders: [HB, dana, folder("home", "Travel")], github: { withheld: false }, ...over });
+    const withheld = (w: boolean) => ({ github: { withheld: w } });
 
     it("says it also goes to the repository when its people get access", () => {
       expect(filing()).toEqual(["It also goes to acme/handbook on GitHub."]);
@@ -581,46 +584,70 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
       expect(filing({ folders: repo("public") })).toEqual(["It also goes to acme/handbook on GitHub."]);
       expect(filing({ folders: repo("internal") })).toEqual(["It also goes to acme/handbook on GitHub."]);
       // And withholds one that isn't, private, or past its date whatever reaches it: said by the repository's visibility.
-      expect(filing({ folders: repo("public"), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
-      expect(filing({ folders: repo("internal"), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook is internal and this document isn't public."]);
+      expect(filing({ folders: repo("public"), ...withheld(true) })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
+      expect(filing({ folders: repo("internal"), ...withheld(true) })).toEqual(["It won't go to GitHub: acme/handbook is internal and this document isn't public."]);
       // Where the visibility isn't known here, only what the send's answer makes certain.
-      expect(filing({ folders: repo(undefined), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook isn't private, and this document isn't public."]);
-      expect(filing({ folders: [dana], withheld: true })).toEqual(["It won't go to GitHub: the repository isn't private, and this document isn't public."]);
+      expect(filing({ folders: repo(undefined), ...withheld(true) })).toEqual(["It won't go to GitHub: acme/handbook isn't private, and this document isn't public."]);
+      expect(filing({ folders: [dana], ...withheld(true) })).toEqual(["It won't go to GitHub: the repository isn't private, and this document isn't public."]);
     });
 
     it("never decides from the document's own level: the server's answer does", () => {
       // A whole record, as the dialog has one: its own level is there to be misread.
       const own = (visibility: "private" | "public") => ({ sync: undefined, folderId: "home", visibility });
       // Private itself, public through its home folder: it goes to a public repository.
-      expect(filing({ folders: [root({ visibility: "public" }), dana], doc: own("private"), withheld: false })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      expect(filing({ folders: [root({ visibility: "public" }), dana], doc: own("private"), ...withheld(false) })).toEqual(["It also goes to acme/handbook on GitHub."]);
       // Public itself but withheld, its date passed: it doesn't.
-      expect(filing({ folders: [root({ visibility: "public" }), dana], doc: own("public"), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
+      expect(filing({ folders: [root({ visibility: "public" }), dana], doc: own("public"), ...withheld(true) })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
     });
 
     it("promises no send when the dry run said nothing of GitHub", () => {
-      expect(filing({ withheld: undefined })).toEqual([]);
-      expect(filing({ withheld: undefined, folders: [root({ state: "paused", reason: "archived" }), dana] })).toEqual([]);
+      expect(filing({ github: undefined })).toEqual([]);
+      expect(filing({ github: undefined, folders: [root({ state: "paused", reason: "archived" }), dana] })).toEqual([]);
       // What it is certain of still stands.
-      expect(filing({ withheld: undefined, role: null })).toEqual(["It won't go to GitHub, since Dana's Handbook's people get no access."]);
+      expect(filing({ github: undefined, role: null })).toEqual(["It won't go to GitHub, since Dana's Handbook's people get no access."]);
     });
 
     it("says a paused mapping's repository withholds it too, rather than that it goes once resumed", () => {
-      expect(filing({ folders: [root({ state: "paused", reason: "archived", visibility: "public" }), dana], withheld: true })).toEqual([
+      expect(filing({ folders: [root({ state: "paused", reason: "archived", visibility: "public" }), dana], ...withheld(true) })).toEqual([
         "It won't go to GitHub: acme/handbook is public and this document isn't.",
       ]);
     });
 
     it("says a document already on GitHub does not go twice, through its home or another listing", () => {
-      expect(filing({ doc: { sync: item({ root: "tr" }), folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
-      expect(filing({ doc: { sync: item({ via: "other" }), folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual([
+      // The dry run says where it syncs from (`through`), and the record says it is on GitHub there.
+      expect(filing({ doc: { sync: item({ root: "tr" }), folderId: "home" }, github: { through: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
+      expect(filing({ doc: { sync: item({ via: "other" }), folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")], github: { through: "other" } })).toEqual([
         "It's already on GitHub through Team notes, so it won't go again.",
       ]);
     });
 
-    it("says a document held or refused through another listing is not on GitHub, so the normal lines follow", () => {
+    it("says a document held or refused through an older listing still syncs through it, so it won't go from here", () => {
+      // Held or refused, that listing is still its sync home, the oldest that gives access (ruling R45): the dry run says so.
+      const folders = [HB, dana, folder("other", "Team notes"), folder("home", "Travel")];
       for (const sync of [item({ via: "other", state: "held", reason: "public-repo" }), item({ via: "other", state: "refused", reason: "credential" }), item({ via: "other", state: "partial", reason: "name" })]) {
-        expect(filing({ doc: { sync, folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual(["It also goes to acme/handbook on GitHub."]);
+        expect(filing({ doc: { sync, folderId: "home" }, folders, github: { through: "other" } })).toEqual(["It won't go to GitHub from Dana's Handbook: it syncs through Team notes instead."]);
       }
+      // Its home in a synced tree comes first, whatever its status there.
+      expect(filing({ doc: { sync: item({ root: "tr", state: "held", reason: "changed-on-github" }), folderId: "home" }, folders, github: { through: "home" } })).toEqual([
+        "It won't go to GitHub from Dana's Handbook: it syncs through Travel instead.",
+      ]);
+      // A folder the person's list doesn't hold is named as another folder.
+      expect(filing({ doc: { sync: item({ via: "x", state: "held", reason: "no-access" }), folderId: "home" }, folders, github: { through: "x" } })).toEqual([
+        "It won't go to GitHub from Dana's Handbook: it syncs through another folder instead.",
+      ]);
+      // Synced there, it is on GitHub, and says so.
+      expect(filing({ doc: { sync: item({ via: "other" }), folderId: "home" }, folders, github: { through: "other" } })).toEqual(["It's already on GitHub through Team notes, so it won't go again."]);
+    });
+
+    it("says where it syncs once the listing it replaces goes, by the dry run's answer, not by the listing going", () => {
+      // Synced through the filer's own listing in Dana's Handbook, moved to Next: an older listing of somebody else's takes over.
+      const leaving = { sync: item({ via: "dh" }), folderId: "home" };
+      const next = folder("nx", "Next", { root: "nr", conn: "c9" });
+      const nextRoot = folder("nr", "Next root", marker({ root: "nr", conn: "c9", repo: "acme/next" }));
+      expect(filing({ doc: leaving, target: next, current: dana, folders: [HB, dana, next, nextRoot, folder("other", "Team notes")], github: { through: "other" } })).toEqual([
+        "Removing it also removes it from acme/handbook on GitHub. GitHub's history keeps it.",
+        "It won't go to GitHub from Next: it syncs through Team notes instead.",
+      ]);
     });
 
     it("says a held current listing removes nothing from GitHub", () => {
@@ -629,7 +656,8 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
     });
 
     it("says a document already on GitHub is there, even when no one new gets access", () => {
-      expect(filing({ role: null, doc: { sync: item({ root: "tr" }), folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
+      // Giving nobody access, the dry run says nothing of GitHub: the record alone says where it is.
+      expect(filing({ role: null, github: undefined, doc: { sync: item({ root: "tr" }), folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
     });
 
     it("says a paused mapping sends it once it syncs again", () => {

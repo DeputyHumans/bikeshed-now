@@ -129,13 +129,14 @@ export function MoveDialog({
 
   const from = currentFolderId ? folders.find((f) => f.folderId === currentFolderId) : null;
   const to = target ? folders.find((f) => f.folderId === target) : null;
-  // A filing goes to GitHub only when it gives that folder's people access and its repository takes it: the dry run says both.
+  // A filing goes to GitHub only when it gives that folder's people access, nothing else is where it syncs from, and its
+  // repository takes it: the dry run says all three.
   const onGitHub =
     target === currentFolderId
       ? []
       : filing
         ? doc && preview
-          ? filingWords({ target: to, role: preview.role, doc, current: from, folders, withheld: preview.github?.withheld })
+          ? filingWords({ target: to, role: preview.role, doc, current: from, folders, github: preview.github })
           : []
         : moveWords(from, to, folders);
   const shownRole: Role | "none" = role ?? preview?.role ?? "none";

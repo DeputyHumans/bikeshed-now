@@ -189,15 +189,17 @@ describe("filing a document into a synced folder", () => {
     folder({ folderId: "plain", name: "Plain" }),
   ];
   const DOC = { sync: undefined, folderId: "home" };
-  // What the server's dry run says of each synced folder's repository (`github.withheld`, the send's own rule): for a document
-  // that isn't public now, a public or internal one withholds it. A folder outside every tree gets no answer about GitHub.
-  let withheld: Record<string, boolean>;
+  // What the server's dry run says of each synced folder (`github`): the folder it would sync through instead (`through`), or
+  // whether that folder's repository withholds it (`withheld`, the send's own rule): for a document that isn't public now, a
+  // public or internal one does. A folder outside every tree gets no answer about GitHub.
+  let answers: Record<string, { withheld: boolean } | { through: string }>;
+  const withheldAt = (map: Record<string, boolean>) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, { withheld: v }]));
   const hints = () => Array.from(document.querySelectorAll("[data-github-move]")).map((e) => e.textContent);
   // The server's answer for a filing that gives its people a role, whatever an earlier case left in place.
   beforeEach(() => {
-    withheld = { hb: false, pub: true, wiki: true };
+    answers = withheldAt({ hb: false, pub: true, wiki: true });
     fileDocument.mockImplementation(async (_id, request) => {
-      const there = request.targetFolderId ? withheld[request.targetFolderId] : undefined;
+      const there = request.targetFolderId ? answers[request.targetFolderId] : undefined;
       return {
         kind: "placed",
         folder: request.targetFolderId ?? null,
@@ -205,7 +207,7 @@ describe("filing a document into a synced folder", () => {
         gains: [],
         loses: [],
         dryRun: request.dryRun === true,
-        ...(request.dryRun === true && there !== undefined ? { github: { withheld: there } } : {}),
+        ...(request.dryRun === true && there !== undefined ? { github: there } : {}),
       };
     });
   });
@@ -234,11 +236,18 @@ describe("filing a document into a synced folder", () => {
     await fileInto("Wiki");
     expect(hints()).toEqual(["It won't go to GitHub: acme/wiki is internal and this document isn't public."]);
     // Public through its home folder, though private itself: the server says it goes, and so does the preview.
-    withheld = { ...withheld, pub: false, wiki: false };
+    answers = { ...answers, ...withheldAt({ pub: false, wiki: false }) };
     await fileInto("Site");
     expect(hints()).toEqual(["It also goes to acme/site on GitHub."]);
     await fileInto("Wiki");
     expect(hints()).toEqual(["It also goes to acme/wiki on GitHub."]);
+  });
+
+  it("says it won't go from the folder chosen when the dry run says an older listing or its home comes first", async () => {
+    // Held through Plain, an older listing that gives access: Plain stays where it syncs from (ruling R45).
+    answers = { ...answers, hb: { through: "plain" } };
+    await fileInto("Handbook", { doc: { ...DOC, sync: { root: "pub", conn: "c2", state: "held", reason: "public-repo", via: "plain" } } });
+    expect(hints()).toEqual(["It won't go to GitHub from Handbook: it syncs through Plain instead."]);
   });
 
   it("asks for nothing more than the dry run it already makes", async () => {
@@ -248,6 +257,7 @@ describe("filing a document into a synced folder", () => {
   });
 
   it("says a document already on GitHub does not go again", async () => {
+    answers = { ...answers, hb: { through: "plain" } };
     await fileInto("Handbook", { doc: { ...DOC, sync: { root: "pub", conn: "c2", state: "synced", via: "plain" } } });
     expect(hints()).toEqual(["It's already on GitHub through Plain, so it won't go again."]);
   });

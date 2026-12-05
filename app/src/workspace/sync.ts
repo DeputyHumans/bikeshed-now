@@ -234,16 +234,16 @@ export const removalWords = (repo: string | undefined) => `Removing it also remo
 export const listingOnGitHub = (repo: string) => `on GitHub: ${repo}`;
 
 /**
- * What filing a shared document in a folder does on GitHub, before it is done:
- * from what the dry run says its people get (`role`; undefined until it has
- * answered) and whether the target's repository would withhold it
- * (`withheld`, the send's own rule, which the dry run answers for a synced
- * folder: a public or internal repository takes only a document public now,
- * by its own level or its home folder's, and never one past its date), and
- * the target's mapping. One copy goes to GitHub, so a document already
- * carried does not go again, and the listing it replaces carries nothing
- * once it is gone. Without the dry run's word on the repository, no send is
- * promised.
+ * What filing a shared document in a folder does on GitHub, before it is done,
+ * from what the dry run says: what its people get (`role`; undefined until it
+ * has answered), and, for a synced folder, `github`. That is `through`, the
+ * folder it would sync through instead, since one copy goes and its home in a
+ * synced tree or its oldest listing that gives access comes first, held or
+ * refused there or not (ruling R45); or else `withheld`, whether the folder's
+ * repository would withhold it by the send's own rule: a public or internal
+ * repository takes only a document public now, by its own level or its home
+ * folder's, and never one past its date. Without that answer no send is
+ * promised. The listing it replaces carries nothing once it is gone.
  */
 export function filingWords(args: {
   target: FolderMeta | null | undefined;
@@ -251,9 +251,9 @@ export function filingWords(args: {
   doc: Pick<DocMeta, "sync" | "folderId">;
   current: FolderMeta | null | undefined;
   folders: readonly FolderMeta[];
-  withheld?: boolean;
+  github?: { withheld: boolean } | { through: string };
 }): string[] {
-  const { target, role, doc, current, folders, withheld } = args;
+  const { target, role, doc, current, folders, github } = args;
   if (role === undefined) return [];
   const lines: string[] = [];
   // Only a document GitHub holds is "on GitHub": one held or refused through a listing is not there.
@@ -263,16 +263,19 @@ export function filingWords(args: {
   }
   if (!target || !sendsTo(target, folders)) return lines;
   const root = rootOf(target.sync, folders);
+  const nameOf = (folderId: string | null | undefined) => folders.find((f) => f.folderId === folderId)?.name ?? "another folder";
   // The listing being replaced is not "elsewhere": it is going.
   const elsewhere = sync && !(current && sync.via === current.folderId) ? sync : undefined;
-  if (elsewhere) {
-    const name = folders.find((f) => f.folderId === (elsewhere.via ?? doc.folderId))?.name;
-    return [...lines, `It's already on GitHub through ${name ?? "another folder"}, so it won't go again.`];
+  if (github && "through" in github) {
+    // On GitHub through that very folder, it says so; held, refused or not yet sent there, only that it syncs through it.
+    if (elsewhere && (elsewhere.via ?? doc.folderId) === github.through) return [...lines, `It's already on GitHub through ${nameOf(github.through)}, so it won't go again.`];
+    return [...lines, `It won't go to GitHub from ${target.name}: it syncs through ${nameOf(github.through)} instead.`];
   }
+  if (!github && elsewhere) return [...lines, `It's already on GitHub through ${nameOf(elsewhere.via ?? doc.folderId)}, so it won't go again.`];
   if (role === null) return [...lines, `It won't go to GitHub, since ${target.name}'s people get no access.`];
   const marker = rootMarker(root);
-  if (withheld === true) return [...lines, `It won't go to GitHub: ${withholding(marker?.repo ?? "the repository", marker?.visibility)}.`];
-  if (withheld !== false) return lines;
+  if (!github) return lines;
+  if (github.withheld) return [...lines, `It won't go to GitHub: ${withholding(marker?.repo ?? "the repository", marker?.visibility)}.`];
   if (marker?.state === "paused") return [...lines, `It goes to ${marker.repo ?? "the repository"} on GitHub once ${target.name} syncs again.`];
   return [...lines, audienceSentence(root)];
 }

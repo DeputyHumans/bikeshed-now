@@ -108,11 +108,12 @@ export interface FileOutcome {
   dryRun: boolean;
   /**
    * Only for a dry run filing somebody else's document in a synced folder
-   * while giving that folder's people access: whether that folder's
-   * repository would withhold it (`public-repo`), as the send decides it
-   * (SPEC §27).
+   * while giving that folder's people access: `through`, the folder it would
+   * sync through instead, its home or an older listing (ruling R45), or else
+   * whether that folder's repository would withhold it (`public-repo`), as
+   * the send decides it (SPEC §27).
    */
-  github?: { withheld: boolean };
+  github?: { withheld: boolean } | { through: string };
 }
 
 function roleIn(m: Membership, email: string): Role | null {
@@ -156,16 +157,18 @@ async function addressOf(read: Parameters<Change>[1], db: admin.firestore.Firest
   return typeof email === "string" && email ? email : "someone else";
 }
 
-/** Commit a change, or only compute it, and say what it changes. */
+/** Commit a change, or only compute it, and say what it changes; a dry run also hands `previewed` what its marker would become. */
 async function apply(
   ctx: ManagementContext,
   ref: DocRef,
   change: Change,
   events: (before: Data) => EventInput[],
   dryRun: boolean,
+  previewed?: (sync: Record<string, unknown>) => void,
 ): Promise<{ gains: AccessShift[]; loses: AccessShift[] }> {
   if (dryRun) {
-    const { previous, next } = await previewDocMembership(ctx.db, ref, change);
+    const { previous, next, sync } = await previewDocMembership(ctx.db, ref, change);
+    previewed?.(sync);
     return accessShifts(previous, next);
   }
   let shifts = { gains: [] as AccessShift[], loses: [] as AccessShift[] };
@@ -300,26 +303,47 @@ export async function fileDocument(
       : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
     return { ...placementFields(next), ...grants };
   };
+  let next: Record<string, unknown> | undefined;
   const shifts = await apply(
     ctx,
     ref,
     change,
     () => (from === target.id && gave === null ? [] : [{ type: "doc.placed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
     dryRun,
+    (sync) => { next = sync; },
   );
-  // What the preview says of GitHub is the send's own decision, asked only of a folder in a synced tree (O3).
-  const github = dryRun && target.id !== null && gave !== null && target.marker ? await withheldThere(ctx, target.marker.conn, data) : undefined;
+  // What the preview says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3).
+  const github = dryRun && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
   return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun, ...(github ? { github } : {}) };
 }
 
 /**
- * Whether a synced folder's repository would withhold a document filed
- * there, by the rule the send holds it by (`repoMayHold`, rulings R47, R55),
- * so the Move dialog never promises a send that won't happen, nor warns of
- * one that will. Its connection is read, and the document's home folder only
- * when that decides; nothing for a connection that is gone.
+ * What filing a document in a synced folder would do on GitHub, as the write
+ * and the send decide it, so the Move dialog never promises a send that won't
+ * happen, nor warns of one that will. One copy goes, through its sync home
+ * (ruling R45): its home in a synced tree, or the oldest listing that gives
+ * access. When that would be another folder, held or refused there or not,
+ * nothing goes from this one: `through` names it, from the marker the dry run
+ * worked out with no read of its own. Otherwise, whether this folder's
+ * repository would withhold it, by the rule the send holds it by
+ * (`repoMayHold`, rulings R47, R55): its connection is read, and the
+ * document's home folder only when that decides; nothing for a connection
+ * that is gone.
  */
-async function withheldThere(ctx: ManagementContext, conn: string, data: Data): Promise<{ withheld: boolean } | undefined> {
+async function githubThere(
+  ctx: ManagementContext,
+  folderId: string,
+  conn: string,
+  next: Record<string, unknown> | undefined,
+  data: Data,
+): Promise<{ withheld: boolean } | { through: string } | undefined> {
+  const marker = next?.sync;
+  if (marker !== null && typeof marker === "object" && !(marker instanceof FieldValue)) {
+    // A `via` it keeps or gains is the listing it syncs through; none, or one being deleted, means its home.
+    const via = (marker as Record<string, unknown>).via;
+    const through = typeof via === "string" ? via : typeof data.folderId === "string" ? data.folderId : null;
+    if (through !== null && through !== folderId) return { through };
+  }
   if (!safeSegment(conn)) return undefined;
   const found = (await ctx.db.collection("githubConnections").doc(conn).get()).data();
   if (!found) return undefined;
