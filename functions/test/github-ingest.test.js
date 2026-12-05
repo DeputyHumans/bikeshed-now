@@ -479,6 +479,32 @@ test("a rename Bikeshed refuses waits as moved-on-github, naming GitHub's place,
   assert.equal(w.item("plan").moved, "docs/roadmap.md", "kept, so a later pass still knows where it went");
 });
 
+for (const editor of [true, false]) {
+  test(`a rename into another mapping's folder is a removal from its own, never a move across, whether or not its owner can edit that folder (${editor ? "she can" : "she can't read it"}; ruling R85)`, async () => {
+    const w = world({ maps: ["hb", "ben"] });
+    if (editor) {
+      const f = w.store.get("folders/ben-notes");
+      for (const k of ["members", "suggesterMembers", "editorMembers"]) f[k] = [...f[k], "ana@example.com"];
+      f.editors = [...(f.editors ?? []), "ana@example.com"];
+    }
+    w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+    w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+    w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben\n") });
+    await w.pass();
+    w.clock += MIN;
+    w.push({ "docs/plan.md": null, "ben/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "ben/plan.md" } });
+    await w.pass();
+    w.clock += MIN;
+    await w.pass();
+    assert.equal(w.doc("plan").folderId, "hb", "it never moves into Ben's folder");
+    assert.deepEqual(w.doc("plan").members, ["ana@example.com"], "so Ben gains nothing");
+    assert.equal(w.doc("plan").trashed !== undefined, true, "gone from Handbook on GitHub, one of two: the Trash, which the breaker weighs");
+    assert.equal(w.item("plan"), undefined, "its record goes with it");
+    assert.equal(w.files()["ben/plan.md"], "# Plan\n", "the file in Ben's folder is new there, and stays for an import");
+    assert.equal(w.doc("bn").sync.state, "synced");
+  });
+}
+
 test("a move into a folder Bikeshed lacks makes the folder with GitHub's name, and a second pass makes no other", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": null, "docs/other.md": null, "docs/Old notes/plan.md": "# Plan\n", "docs/Old notes/other.md": "# Other\n" });

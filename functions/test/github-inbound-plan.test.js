@@ -202,14 +202,69 @@ test("a vanished document with compare unusable is a deletion", () => {
 
 test("a rename out of every synced folder is a deletion", () => {
   check(
-    "docs/plan.md to elsewhere/plan.md, which no mapping reads",
+    "docs/plan.md to elsewhere/plan.md, which no mapping reads, though the read holds it there",
     input({
       docs: { d1: doc() },
       records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
-      github: {},
+      github: { "elsewhere/plan.md": A },
       renames: { R: [["docs/plan.md", "elsewhere/plan.md"]] },
     }),
     plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] } } }),
+  );
+});
+
+/** Dana's second mapping on the same branch: `ben` to her folder S. */
+const OTHER = { folderId: "S", path: "ben", ownerUid: DANA, live: 10 };
+const OTHER_ROOT = { S: { parentId: null, name: "ben", dir: "ben", ownerUid: DANA } };
+
+test("a rename into another mapping's folder is a deletion in its own, behind the breaker, and the file there is new to that mapping (ruling R85)", () => {
+  check(
+    "docs/plan.md to ben/plan.md, both mappings Dana's",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "a folder of docs moved whole into ben's: each document gone from its own mapping, never a folder moved across",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md" }) },
+      records: { d1: rec("docs/notes/a.md", { "docs/notes/a.md": A }), d2: rec("docs/notes/b.md", { "docs/notes/b.md": B }) },
+      github: { "ben/notes/a.md": A, "ben/notes/b.md": B },
+      renames: { R: [["docs/notes/a.md", "ben/notes/a.md"], ["docs/notes/b.md", "ben/notes/b.md"]], S: [] },
+      folders: { ...OTHER_ROOT, F: folder("R", "notes", "docs/notes") },
+    }),
+    plan({ actions: [{ kind: "trashFolder", folderId: "F" }], deletes: { R: { count: 2, items: [{ docId: "d1", path: "docs/notes/a.md" }, { docId: "d2", path: "docs/notes/b.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "someone else's document renamed into ben's waits removed-on-github, which no move of its owner's can answer there",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ ownerUid: LEE }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ holds: { d1: { reason: "removed-on-github" } }, deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "a document that left Dana's tree, renamed on GitHub into ben's: its record keeps no place in ben's to remove",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ root: "X", folder: "X" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
   );
 });
 

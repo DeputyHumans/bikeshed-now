@@ -762,7 +762,7 @@ class Run {
     await this.writeMoved([[a.docId, target]]);
     try {
       if (a.kind !== "rename") {
-        const folderId = await this.folderAt(a.toDir, ctx);
+        const folderId = await this.folderAt(a.toDir, ctx, rec.root);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
@@ -793,7 +793,7 @@ class Run {
     for (const [docId, target] of members) this.movedWant.set(docId, target);
     await this.writeMoved(members);
     try {
-      const parent = await this.folderAt(a.toDir, ctx);
+      const parent = await this.folderAt(a.toDir, ctx, f.root);
       if (parent !== f.parentId) {
         await guard(this.p);
         await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false });
@@ -824,15 +824,18 @@ class Run {
   }
 
   /**
-   * The folder at a directory of a mapping, as Bikeshed has it now, made with
-   * GitHub's name, under the lease, wherever one is missing on the way down
-   * from the deepest folder there is. A name Bikeshed refuses there throws.
+   * The folder at a directory of mapping `rootId`, as Bikeshed has it now,
+   * made with GitHub's name, under the lease, wherever one is missing on the
+   * way down from the deepest folder there is. A name Bikeshed refuses there
+   * throws, and so does a directory outside that mapping: nothing moves into
+   * another mapping's folder (ruling R85).
    */
-  private async folderAt(dir: string, ctx: ManagementContext): Promise<string> {
+  private async folderAt(dir: string, ctx: ManagementContext, rootId: string): Promise<string> {
+    const path = this.listed.roots.get(rootId);
+    if (path === undefined || !(path === "" || dir === path || dir.startsWith(`${path}/`))) throw new ManagementError(404, "that directory is in no folder of this mapping");
     const found = this.atDir.get(dir);
     if (found !== undefined) return found;
-    const root = [...this.listed.roots].filter(([, path]) => path === "" || dir === path || dir.startsWith(`${path}/`)).sort(([, a], [, b]) => b.length - a.length)[0];
-    if (!root) throw new ManagementError(404, "that directory is in no synced folder");
+    const root: [string, string] = [rootId, path];
     let at = root[1];
     let id = root[0];
     for (const name of (root[1] === "" ? dir : dir.slice(root[1].length + 1)).split("/").filter((n) => n !== "")) {

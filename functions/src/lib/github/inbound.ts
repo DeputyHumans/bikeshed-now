@@ -18,9 +18,10 @@ import { directoryForm, nameKey } from "./names";
  * left that place for its recorded one, the recorded place is where it is,
  * and the rename is over. A directory document is renamed only when its page
  * is among its renamed files, all of them to one new directory. No rename
- * lands on a folder's directory, nor at, inside or around a path another
+ * lands outside the mapping its record is in, another mapping's folder
+ * included, on a folder's directory, nor at, inside or around a path another
  * record names: such a place is read as no rename at all, so a deletion stays
- * one, behind the breaker.
+ * one, behind the breaker, and a file in another mapping is new there.
  *
  * - **At its place, in place**: when Bikeshed has changed it too (a newer
  *   version, a saved draft, or the Trash), it is left to the send, which
@@ -326,7 +327,11 @@ export function planInbound(input: InboundInput): InboundPlan {
   const docs = new Map(Object.entries(input.docs ?? {}));
   const records = new Map(Object.entries(input.records ?? {}));
   const folders = new Map(Object.entries(input.folders ?? {}));
-  const insideMapping = (p: string) => input.mappings.some((m) => beneath(m.path, p));
+  /** Beneath the mapping a record is in: a rename never takes a document into another mapping, even of the same owner (ruling R85). */
+  const insideOwn = (root: string, p: string) => {
+    const m = mappings.get(root);
+    return m !== undefined && beneath(m.path, p);
+  };
 
   // Compare's renames per mapping, from → to; a file named twice with two places is no rename at all.
   const renames = new Map<string, Map<string, string | null> | null>();
@@ -455,7 +460,7 @@ export function planInbound(input: InboundInput): InboundPlan {
         else if (next !== to.slice(0, to.length - tail.length)) parted = true;
       }
     }
-    if (parted || next === null || next === f.dir || !insideMapping(next)) continue;
+    if (parted || next === null || next === f.dir || !insideOwn(m.folderId, next)) continue;
     // A new directory Bikeshed already has a folder for is a move into it, document by document; one another record
     // holds is no folder of this one's.
     const own = new Set([...records].filter(([, rec]) => beneath(f.dir, rec.path)).map(([docId]) => docId));
@@ -521,7 +526,7 @@ export function planInbound(input: InboundInput): InboundPlan {
     for (const place of places) {
       // Back at its own place is no rename: compare may name the way home. Nor is a place another folder or document
       // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
-      if (place === null || place === rec.path || !insideMapping(place)) continue;
+      if (place === null || place === rec.path || !insideOwn(rec.root, place)) continue;
       if (place !== inFolder && refusedPlace(place, self)) continue;
       const at = footprintAt(doc, place, recorded, branch);
       if (at.files.size === 0 && at.blocked.length === 0) continue;
@@ -587,7 +592,7 @@ export function planInbound(input: InboundInput): InboundPlan {
     const self = new Set([docId]);
     for (const place of places) {
       // A place another folder or document has is not its to remove, whatever compare says.
-      if (place === null || place === rec.path || !insideMapping(place) || refusedPlace(place, self) || !holdsAt(place)) continue;
+      if (place === null || place === rec.path || !insideOwn(rec.root, place) || refusedPlace(place, self) || !holdsAt(place)) continue;
       leftAt[docId] = place;
       break;
     }

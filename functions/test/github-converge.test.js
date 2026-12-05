@@ -106,10 +106,15 @@ const auxText = (id, tok) => `aux ${id} ${tok}\n`;
 
 // --- Reading both sides ----------------------------------------------------------------
 
+/** Whether a path is, or is beneath, a place a cross-mapping rename put a copy: a file new in that mapping, which waits for an import. */
+const strayAt = (M, p) => [...M.strays].some((x) => p === x || p.startsWith(`${x}/`));
+
 /** Where GitHub has each document now, read from the branch's files alone. */
 function scanGithub(w, M) {
   const out = new Map();
   for (const [p, t] of Object.entries(w.files())) {
+    // A copy GitHub moved into the other mapping's folder is a file new there, no copy of its document's (ruling R85).
+    if (strayAt(M, p)) continue;
     const page = /^# (\S+)\n/.exec(t);
     const aux = /^aux (\S+) /.exec(t);
     const id = page?.[1] ?? aux?.[1];
@@ -289,6 +294,8 @@ async function startWorld() {
     tripTree: new Map(),
     answers: new Map(),
     open: new Set(),
+    /** Places a cross-mapping rename put a copy, while GitHub still has something there. */
+    strays: new Set(),
   };
   w.store.set("folders/arch", folder("arch", "Archive", "ben-notes", ["ben-notes"], "ben", { sync: IN("ben-notes") }));
   publishDoc(w, M, "a", "hb", "ana", false, "s0");
@@ -332,6 +339,8 @@ async function startWorld() {
 /** Each document's place on GitHub now, kept with every place it has had. */
 function remember(w, M) {
   for (const e of scanGithub(w, M).values()) (M.hist.get(e.id) ?? M.hist.set(e.id, new Set()).get(e.id)).add(e.loc);
+  const paths = Object.keys(w.files());
+  for (const x of [...M.strays]) if (!paths.some((p) => p === x || p.startsWith(`${x}/`))) M.strays.delete(x);
 }
 
 const ctxOf = (w, who) => ({
@@ -473,6 +482,13 @@ function generate(w, M, rnd) {
       const other = [...ghDirs.get(e.root)].filter((d) => d !== dirOf(e.loc));
       const dir = other.length > 0 && rnd() < 0.6 ? pick(rnd, other) : `${ROOTS[e.root].path}/Moved${++M.n}`;
       return { k: "gh-move", id: e.id, dir, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
+    }],
+    // A rename into the other mapping's folder: a removal from its own, never a move across (ruling R85).
+    [3, gh.some((e) => e.root), () => {
+      const e = pick(rnd, gh.filter((x) => x.root));
+      const other = Object.keys(ROOTS).find((r) => r !== e.root);
+      const there = [...ghDirs.get(other)];
+      return { k: "gh-cross", id: e.id, dir: rnd() < 0.6 ? pick(rnd, there) : `${ROOTS[other].path}/Cross${++M.n}`, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
     }],
     [5, gh.length > 0, () => ({ k: "gh-delete", ids: [pick(rnd, gh).id], hook: hook() })],
     [4, [...byRoot.values()].some((l) => l.length >= 2), () => {
@@ -620,6 +636,15 @@ async function exec(w, M, s) {
       if (rootOfPath(to) !== e.root || to === e.loc || occupied(w, to)) return "skip";
       const { changes, renames } = relocate(w, M, e, to, s.tok);
       push(w, changes, renames, s.hook);
+      return "done";
+    }
+    case "gh-cross": {
+      if (!e || !e.root) return "skip";
+      const to = `${s.dir}/${baseOf(e.loc)}`;
+      if (!rootOfPath(to) || rootOfPath(to) === e.root || occupied(w, to)) return "skip";
+      const { changes, renames } = relocate(w, M, e, to, s.tok);
+      push(w, changes, renames, s.hook);
+      M.strays.add(to);
       return "done";
     }
     case "gh-delete": {
@@ -924,11 +949,15 @@ function checkStep(w, M, s, before, after) {
   }
   if (pass) {
     for (const r of Object.keys(ROOTS)) {
-      // A pass that leaves a mapping paused changed nothing of it: no status, and nothing under its folder on GitHub.
+      // A pass that leaves a mapping paused changed nothing of it: no status, and nothing under its folder on GitHub. A document
+      // that came to sync from it while its record was another connected mapping's is that mapping's to take off GitHub, its
+      // status with it (ruling R64).
       if (after.mappings[r].state === "paused") {
         for (const [id, a] of after.docs) {
           const b = before.docs.get(id);
-          if (b?.place?.root === r && b.sync !== a.sync) out.push(`${id}'s status went from ${b.sync} to ${a.sync} while ${r} was left paused ${after.mappings[r].reason}`);
+          const elsewhere = before.records.get(id)?.root;
+          const theirs = elsewhere !== undefined && elsewhere !== r && after.mappings[elsewhere]?.state === "connected";
+          if (b?.place?.root === r && !theirs && b.sync !== a.sync) out.push(`${id}'s status went from ${b.sync} to ${a.sync} while ${r} was left paused ${after.mappings[r].reason}`);
         }
         if (before.trees[r] !== after.trees[r] && before.mappings[r].state === "paused") out.push(`${r}'s folder on GitHub changed while it was paused`);
       }
@@ -1139,4 +1168,20 @@ test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never
   // What each seed drew, and nothing of how it went: a step's outcome, and the answers given after the steps, are left out.
   const distinct = new Set(lists.map((r) => JSON.stringify(r.steps.filter((s) => !s.final).map(({ outcome, ...s }) => s)))).size;
   assert.ok(distinct >= 190, `${distinct} distinct step lists of ${SEEDS}`);
+});
+
+/** The steps added for the final review's findings, each of which must actually run, done, in enough seeds to mean something. */
+const FINAL_REVIEW_STEPS = ["gh-cross"];
+
+test("each step the final review added runs in at least 10 seeds", async (t) => {
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (let i = 0; i < SEEDS; i++) lists.push(await runQuietly(FIRST_SEED + i));
+  }
+  for (const k of FINAL_REVIEW_STEPS) {
+    const seeds = lists.filter((r) => r.steps.some((s) => s.k === k && s.outcome === "done")).length;
+    t.diagnostic(`${k}: ${seeds} of ${SEEDS} seeds`);
+    assert.ok(seeds >= 10, `${k} ran in ${seeds} seeds`);
+  }
 });
