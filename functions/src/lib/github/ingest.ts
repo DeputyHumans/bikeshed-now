@@ -1023,6 +1023,8 @@ class Run {
       noDraft: true,
       // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change.
       alongside: async (tx, versionId) => {
+        // Each attempt of the transaction decides afresh: one run again that finds no record keeps nothing of the one before.
+        agreed = null;
         const c = await tx.get(connectionRef(this.db, this.p.connId));
         if (!c.exists || !ours(this.p, c.data()?.lease)) throw new LeaseLost();
         const item = await tx.get(itemRef);

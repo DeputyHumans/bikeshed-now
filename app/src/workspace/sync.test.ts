@@ -360,11 +360,14 @@ describe("the banner, for the people who can fix it", () => {
       expect(syncBanner(held({ reason, detail: ["docs/a/x.md"], path: "docs/a/y.md" }), root(), true)?.link, reason).toEqual(at("docs/a/x.md"));
       expect(syncBanner(held({ reason, detail: undefined, path: "docs/a/y.md" }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
     }
-    // A reason whose file is gone: the folder that held it, the parent of the recorded path, else the mapping's folder. Never the file.
-    for (const reason of ["removed-on-github", "page-gone-on-github"] as const) {
-      expect(syncBanner(held({ reason, detail: reason === "page-gone-on-github" ? ["docs/a/index.md"] : undefined, path: "docs/a/plan.md" }), root(), true)?.link, reason).toEqual(at("docs/a"));
-      expect(syncBanner(held({ reason, detail: undefined, path: "plan.md" }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
-      expect(syncBanner(held({ reason, detail: undefined, path: undefined }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
+    // A page gone while the rest of its document stays: the folder holding that document's directory, which those files keep there,
+    // else the mapping's folder. Never the file.
+    expect(syncBanner(held({ reason: "page-gone-on-github", detail: ["docs/a/plan/index.md"], path: "docs/a/plan" }), root(), true)?.link).toEqual(at("docs/a"));
+    expect(syncBanner(held({ reason: "page-gone-on-github", detail: undefined, path: undefined }), root({ path: "docs" }), true)?.link).toEqual(at("docs"));
+    // A document removed from GitHub: the mapping's folder, which is there while the mapping isn't paused. The folder that held it may
+    // have held it alone, and git keeps no empty folder (ruling R53).
+    for (const path of ["docs/a/plan.md", "plan.md", undefined]) {
+      expect(syncBanner(held({ reason: "removed-on-github", detail: undefined, path }), root({ path: "docs" }), true)?.link, String(path)).toEqual(at("docs"));
     }
     for (const reason of ["editing", "suggestion", "accepted", "expired", "no-access"] as const) {
       expect(syncBanner(held({ reason, detail: ["docs/a/x.md"] }), root(), true)?.link, reason).toBeNull();

@@ -113,19 +113,17 @@ export async function spend(p: LeaseRun, hooks: SendHooks, root: string, field: 
 
 /**
  * Records let go of their files, so the send adds them again: Put them back
- * on GitHub. Each keeps its version; one that is gone is left gone. Under the
- * lease when a pass `p` writes it, each chunk checking it first; LeaseLost
- * when it has lost it.
+ * on GitHub. Each keeps its version; one that is gone is left gone. Only a
+ * pass `p` writes it, under its lease, each chunk checking it first (ruling
+ * R31); LeaseLost when it has lost it.
  */
-export async function letGo(db: Firestore, connId: string, docIds: string[], p?: LeaseRun): Promise<void> {
+export async function letGo(db: Firestore, connId: string, docIds: string[], p: LeaseRun): Promise<void> {
   const conn = connectionRef(db, connId);
   for (let i = 0; i < docIds.length; i += CHUNK) {
     const chunk = docIds.slice(i, i + CHUNK);
     const kept = await db.runTransaction(async (tx) => {
-      if (p) {
-        const c = await tx.get(conn);
-        if (!c.exists || !ours(p, c.data()?.lease)) return false;
-      }
+      const c = await tx.get(conn);
+      if (!c.exists || !ours(p, c.data()?.lease)) return false;
       const snaps = await Promise.all(chunk.map((docId) => tx.get(conn.collection("items").doc(docId))));
       for (const snap of snaps) if (snap.exists) tx.update(snap.ref, { paths: {}, moved: DELETE });
       return true;
