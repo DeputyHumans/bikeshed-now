@@ -666,7 +666,8 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
     else if (m?.state === "paused") paused.push([id, m]);
   }
   // A paused folder is left as it is on GitHub; a listing in it that may no longer be in a public repository says it waits (ruling R76).
-  if ((await holdPausedWithheld(p, conn, paused)) === "lost") return "lost";
+  const held = await holdPausedWithheld(p, conn, paused);
+  if (held !== "done") return held;
   if (sending.length === 0) {
     // A retry with no mapping left to send for: the pause sending made has nothing behind it, and each root shows its own state.
     if (sendPaused(conn) && (await clearSendPause(p, conn, sendHooks(p))) === "lost") return "lost";

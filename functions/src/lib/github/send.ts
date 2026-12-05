@@ -75,7 +75,7 @@
  */
 
 import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { isExpired, isPurged, isTrashed, isUnpublished, visibilityOf as docVisibility, type DocAclData } from "../acl";
 import { storedPlacements } from "../audience";
@@ -666,8 +666,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
       // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record and
       // its files there as they were, until that folder is sent again (ruling R65). It says it waits for that folder (ruling R70).
-      // A pause freezes its folder on GitHub, so even one that may not be in a public repository waits, and goes first once the
-      // folder is sent again (ruling R76).
+      // A pause freezes its folder on GitHub, so even one that may not be in a public repository waits; once the folder is sent
+      // again, no commit for it comes before its removal (ruling R76).
       const rec = records.get(d.id);
       if (rec && rec.root !== root && !roots.has(rec.root)) {
         waiting.push({ doc: d, root, rec });
@@ -807,6 +807,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
  * (ADR 0055).
  */
 function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise<boolean> {
+  /** Each home folder read once for the whole of what this check is asked. */
+  const homes = new Map<string, Promise<DocumentData | undefined>>();
   return async (data) => {
     if (s.conn.visibility === "private") return true;
     const now = s.p.now();
@@ -814,7 +816,8 @@ function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise
     if (docVisibility(data as DocAclData) === "public") return true;
     const homeId = data.folderId;
     if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
-    const home = (await s.p.db.collection("folders").doc(homeId).get()).data();
+    if (!homes.has(homeId)) homes.set(homeId, s.p.db.collection("folders").doc(homeId).get().then((snap) => snap.data()));
+    const home = await homes.get(homeId);
     return !!home && publicNow(home, now);
   };
 }
@@ -1839,7 +1842,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now) : undefined;
       if (next === null) removed.push(docId);
       // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
-      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(carried.has(docId) ? { carried: true } : {}) });
+      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(next.by ? { by: next.by } : {}), ...(carried.has(docId) ? { carried: true } : {}) });
     }
     if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
     // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
@@ -1876,41 +1879,60 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
 /**
  * A pause freezes its folder on GitHub: nothing a pass commits touches it,
  * not even a document that may no longer be in this public or internal
- * repository, whose copy there stays until the folder syncs again and then
- * goes before anything else (ruling R76). Meanwhile such a document says so,
- * held `folder-paused`, naming the paused folder by its path on the branch,
- * its record as it was. Only a paused folder's records of listings (`by`) are
- * read, and only for a public or internal repository: a document at home
- * there is as public as its folder, whose own reach pauses it `visibility`.
- * Each status is written only where it changes, under the lease; `lost` when
- * the pass no longer holds it.
+ * repository, whose copy there stays until the folder syncs again; no commit
+ * for that document then comes before its removal (ruling R76). Meanwhile
+ * such a document says so, held `folder-paused`, naming the paused folder by
+ * its path on the branch, its record as it was. Only a paused folder's records
+ * of listings (`by`) are read, and only for a public or internal repository:
+ * a document at home there is as public as its folder, whose own reach pauses
+ * it `visibility`. The records are read a page at a time, the documents a
+ * chunk at a time and each home folder once, stopping at the pass's deadline
+ * once something is done, as every walk of a pass does; a status is written,
+ * under the lease, only where it doesn't read so already, so a quiet pass
+ * writes nothing. `lost` when the pass no longer holds the lease.
  */
-export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "lost"> {
+export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "deadline" | "lost"> {
   if (conn.visibility === "private" || paused.length === 0) return "done";
   const isPublic = publicDoc({ p, conn });
   const connRef = connectionRef(p.db, p.connId);
+  const due = () => p.worked && p.now() >= p.deadline;
   for (const [root, m] of paused) {
     const path = typeof m.path === "string" ? m.path : "";
-    const listings = (await connRef.collection("items").where("root", "==", root).get()).docs.flatMap((d) => {
-      const rec = recordOf(d.data());
-      return rec?.by !== undefined ? [[d.id, rec] as const] : [];
-    });
-    for (const [docId, rec] of listings) {
-      const data = (await docRef(p.db, asDocId(docId)).get()).data();
-      if (!data || isTrashed(data) || isPurged(data) || isUnpublished(data) || (await isPublic(data))) continue;
-      const want = { state: "held", reason: "folder-paused", path: rec.path ?? mainPath(Object.keys(rec.paths)), ...(path !== "" ? { detail: [path] } : {}), ...(rec.version !== null ? { version: rec.version } : {}) };
-      const kept = await p.db.runTransaction(async (tx) => {
-        const c = await tx.get(connRef);
-        if (!c.exists || !ours(p, c.data()?.lease)) return false;
-        const snap = await tx.get(docRef(p.db, asDocId(docId)));
-        const now = snap.data();
-        if (markerOf(now)?.conn !== p.connId) return true;
-        const had = (now?.sync ?? {}) as Record<string, unknown>;
-        if (had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? [])) return true;
-        tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
-        return true;
+    let last: string | undefined;
+    for (;;) {
+      if (due()) return "deadline";
+      let page = connRef.collection("items").where("root", "==", root).orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
+      if (last !== undefined) page = page.startAfter(last);
+      const got = (await page.get()).docs;
+      const listings = got.flatMap((d) => {
+        const rec = recordOf(d.data());
+        return rec?.by !== undefined ? [[d.id, rec] as const] : [];
       });
-      if (!kept) return "lost";
+      const snaps = listings.length > 0 ? await p.db.getAll(...listings.map(([docId]) => docRef(p.db, asDocId(docId)))) : [];
+      for (const [j, [docId, rec]] of listings.entries()) {
+        const data = snaps[j].data();
+        if (!data || markerOf(data)?.conn !== p.connId || isTrashed(data) || isPurged(data) || isUnpublished(data) || (await isPublic(data))) continue;
+        const want = { state: "held", reason: "folder-paused", path: rec.path ?? mainPath(Object.keys(rec.paths)), ...(path !== "" ? { detail: [path] } : {}), ...(rec.version !== null ? { version: rec.version } : {}) };
+        const says = (now: DocumentData | undefined) => {
+          const had = (now?.sync ?? {}) as Record<string, unknown>;
+          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []);
+        };
+        // Already so, as most passes find it: nothing to write, and no transaction.
+        if (says(data)) continue;
+        const kept = await p.db.runTransaction(async (tx) => {
+          const c = await tx.get(connRef);
+          if (!c.exists || !ours(p, c.data()?.lease)) return false;
+          const snap = await tx.get(docRef(p.db, asDocId(docId)));
+          const now = snap.data();
+          if (markerOf(now)?.conn !== p.connId || says(now)) return true;
+          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
+          return true;
+        });
+        if (!kept) return "lost";
+      }
+      p.worked = true;
+      if (got.length < RECORD_CHUNK) break;
+      last = got[got.length - 1].id;
     }
   }
   return "done";
@@ -1970,7 +1992,8 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
 
 interface Pending {
   commit: string;
-  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; carried: boolean }[];
+  /** Each record the commit agrees, as the pass would have written it, who added a listing's included (ruling R77). */
+  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; by?: string; carried: boolean }[];
   removed: string[];
 }
 
@@ -1979,11 +2002,11 @@ function pendingOf(v: unknown): Pending | null {
   if (!x || typeof x.commit !== "string" || x.commit === "" || !Array.isArray(x.items) || !Array.isArray(x.removed)) return null;
   const items: Pending["items"] = [];
   for (const raw of x.items) {
-    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; carried?: unknown };
+    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; by?: unknown; carried?: unknown };
     if (typeof i?.docId !== "string" || i.docId === "" || i.docId.includes("/") || typeof i.root !== "string" || !i.paths || typeof i.paths !== "object") return null;
     const paths: Record<string, string> = {};
     for (const [k, s] of Object.entries(i.paths as Record<string, unknown>)) if (typeof s === "string") paths[k] = s;
-    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, carried: i.carried === true });
+    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, ...(typeof i.by === "string" && i.by !== "" ? { by: i.by } : {}), carried: i.carried === true });
   }
   const removed = x.removed.filter((d): d is string => typeof d === "string" && d !== "" && !d.includes("/"));
   return { commit: x.commit, items, removed };
@@ -2037,7 +2060,7 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   for (const i of pending.items) {
     if (!mapped.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
-    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {} }]);
+    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}) }]);
     const ref = firstCarried(p, i.docId, i.carried, had, i.version);
     if (ref) stamps.push(ref);
   }

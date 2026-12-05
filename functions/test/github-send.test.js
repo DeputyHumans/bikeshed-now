@@ -3247,7 +3247,7 @@ async function publicTravelInGuides(w) {
 const writesOf = (w) => w.gh.requests.filter((r) => r.method !== "GET");
 const treePosts = (w) => w.gh.requests.filter((r) => r.method === "POST" && r.path.endsWith("/git/trees")).length;
 
-test("a listing that may not be public waits while its folder, the connection's only one, is paused, and leaves GitHub first once it is sent again", async () => {
+test("a listing that may not be public waits while its folder, the connection's only one, is paused, and leaves GitHub with the first pass once it is sent again", async () => {
   const w = world();
   await publicTravelInGuides(w);
   await w.pass();
@@ -3265,7 +3265,7 @@ test("a listing that may not be public waits while its folder, the connection's 
   assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n", "its copy stays as it is while the folder is paused");
   assert.deepEqual(stateOf(w, "travel"), ["held", "folder-paused", "docs/Guides/travel.md"], "and it says it waits for that folder");
   assert.deepEqual(w.doc("travel").sync.detail, ["docs"]);
-  // Sent again: before anything else, it leaves.
+  // Sent again: the first pass takes it out, and no commit for it comes before that.
   Object.assign(w.mapping("hb"), { state: "connected" });
   delete w.mapping("hb").reason;
   w.clock += MIN;
@@ -3273,6 +3273,101 @@ test("a listing that may not be public waits while its folder, the connection's 
   assert.equal(w.files()["docs/Guides/travel.md"], undefined);
   assert.equal(w.item("travel"), undefined);
   assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+});
+
+/** Everything Bikeshed holds but the kicks, and of the connection what every pass writes on it, its lease and when it last checked GitHub. */
+const quiet = (w) =>
+  JSON.stringify(
+    [...w.store.entries()]
+      .filter(([k]) => !k.startsWith("githubKicks/"))
+      .map(([k, v]) => {
+        if (k !== CONN) return [k, v];
+        const { lease, checkedAt, ...rest } = v;
+        return [k, rest];
+      })
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+
+test("a quiet pass over a paused folder holding a listing that may not be public writes nothing to either side", async () => {
+  const w = world();
+  await publicTravelInGuides(w);
+  await w.pass();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "folder-paused"]);
+  for (let i = 0; i < 2; i++) {
+    const before = quiet(w);
+    w.clock += MIN;
+    w.gh.requests.length = 0;
+    await w.pass();
+    assert.deepEqual(writesOf(w), [], `pass ${i + 1}: nothing to GitHub`);
+    assert.equal(quiet(w), before, `pass ${i + 1}: its status reads so already, so nothing is written`);
+  }
+});
+
+test("the paused-folder status step stops at the pass's deadline once the pass has done something", async () => {
+  const w = world();
+  await publicTravelInGuides(w);
+  await w.pass();
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  const { holdPausedWithheld } = require("../lib/lib/github/send.js");
+  const p = { db: w.db, connId: C, worked: true, deadline: w.clock - 1, now: () => w.clock, attempt: "x", restarts: 0, hardStop: w.clock, gatherStop: w.clock };
+  const out = await w.run(() => holdPausedWithheld(p, w.conn(), [["hb", w.mapping("hb")]]));
+  assert.equal(out, "deadline");
+  assert.equal(w.doc("travel").sync.state, "synced", "nothing read or written past it");
+});
+
+test("a listing's removal after GitHub's edit to it came in names who added it where its record says, not who lists it now", async () => {
+  // Dana adds Travel to Guides; Ana lists it in Handbook; Dana takes hers out, so it syncs from Ana's listing while its record and
+  // GitHub's copy are still in Guides. GitHub edits that copy, which comes in, and Travel turns private, so the copy goes.
+  const w = world();
+  await bens(w, "travel", { extra: { visibility: "public", editors: ["ana@example.com", "dana@example.com"] } });
+  publicRepo(w);
+  await file(w, "travel", { folder: "guides", role: "editor" });
+  await w.pass();
+  await file(w, "travel", { folder: "hb", role: "editor" }, "ana");
+  await file(w, "travel", { removeFrom: "guides" });
+  assert.equal(w.doc("travel").sync.via, "hb");
+  w.push({ "docs/Guides/travel.md": "# Travel, edited on GitHub\n" });
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("travel").currentVersion, "v2", "GitHub's edit came in");
+  assert.equal(w.files()["docs/Guides/travel.md"], undefined);
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/travel.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)", "Dana added it to Guides; Ana never did (ruling R77)");
+});
+
+test("who added a listing survives a pass whose commit landed with its answer lost, so the paused folder's step finds it", async () => {
+  const w = world();
+  await publicTravelInGuides(w);
+  // The branch moves, but GitHub's answer never arrives: the records wait on the write-ahead record.
+  let lost = false;
+  w.tap({
+    after: (req) => {
+      if (req.method === "PATCH" && !lost) {
+        lost = true;
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+      }
+    },
+  });
+  await assert.rejects(w.pass());
+  setTransport(w.gh.transport);
+  assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n");
+  assert.ok(w.conn().pending, "the write-ahead record stands");
+  Object.assign(w.mapping("hb"), { state: "paused", reason: "by-owner" });
+  w.doc("travel").visibility = "private";
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.item("travel").by, "u-dana", "settled from the write-ahead record, who added it included");
+  assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "folder-paused"], "so the paused folder's step finds it");
+  Object.assign(w.mapping("hb"), { state: "connected" });
+  delete w.mapping("hb").reason;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.commits()[0].message, "Remove docs/Guides/travel.md\n\n- docs/Guides/travel.md: removed (added to Guides by Dana R)");
 });
 
 test("a folder paused for its visibility never holds up the rest of the connection, its listing's copy left as it is", async () => {

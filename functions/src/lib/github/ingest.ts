@@ -942,10 +942,14 @@ class Run {
     for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
     // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
     const over = this.baseOf(rec.root);
-    // Who added the listing it is synced through, for a listing: its removal names them (ruling R77).
+    // Who added the listing at the place this record names, whom its removal names (ruling R77): the record's own, unless the
+    // listing it is synced through now is the one at that place, when it is that listing's adder.
     const listing = this.docs.get(a.docId);
-    const added = listing?.placed ? storedPlacements(listing.data).find((x) => x.folderId === listing.folderId)?.byUid : undefined;
-    const by = typeof added === "string" && added !== "" ? added : undefined;
+    const dir = listing?.placed ? this.folders.get(listing.folderId)?.dir : undefined;
+    const fileName = typeof listing?.data.fileName === "string" ? listing.data.fileName : "";
+    const listedHere = dir !== undefined && fileName !== "" && join(dir, shape === "directory" ? directoryForm(fileName) : fileName) === place;
+    const added = listedHere ? storedPlacements(listing!.data).find((x) => x.folderId === listing!.folderId)?.byUid : undefined;
+    const by = listedHere ? (typeof added === "string" && added !== "" ? added : undefined) : rec.by;
     return {
       root: rec.root,
       path: place,
