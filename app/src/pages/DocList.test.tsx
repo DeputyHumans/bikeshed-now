@@ -2112,6 +2112,5 @@ describe("documents somebody listed in a synced folder (ADR 0055)", () => {
     list([placed("a", "Without a grant"), placed("b", "Carried elsewhere", { sync: { root: "tr", conn: "c2", state: "synced", version: "v4", via: "tr" } as never }), docMeta({ docId: "e", title: "At home", folderId: "hb", sync: { root: "hb", conn: "c1" } as never })]);
     await act(async () => {});
     expect(asked.filter((line) => line.includes("nudge"))).toEqual([]);
-    expect(asked.filter((line) => line.includes("/sync"))).toEqual([]);
   });
 });

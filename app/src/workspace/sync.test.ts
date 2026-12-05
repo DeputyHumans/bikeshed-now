@@ -550,6 +550,25 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
       ]);
     });
 
+    it("says a document held or refused through another listing is not on GitHub, so the normal lines follow", () => {
+      for (const sync of [item({ via: "other", state: "held", reason: "public-repo" }), item({ via: "other", state: "refused", reason: "credential" }), item({ via: "other", state: "partial", reason: "name" })]) {
+        expect(filing({ doc: { sync, visibility: "private", folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      }
+    });
+
+    it("says a held current listing removes nothing from GitHub", () => {
+      const held = { sync: item({ via: "dh", state: "held", reason: "no-access" }), visibility: "private" as const, folderId: "home" };
+      expect(filing({ doc: held, target: null, current: dana })).toEqual([]);
+    });
+
+    it("says a document already on GitHub is there, even when no one new gets access", () => {
+      expect(filing({ role: null, doc: { sync: item({ root: "tr" }), visibility: "private", folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
+    });
+
+    it("says a paused mapping sends it once it syncs again", () => {
+      expect(filing({ folders: [root({ state: "paused", reason: "archived" }), dana] })).toEqual(["It goes to acme/handbook on GitHub once Dana's Handbook syncs again."]);
+    });
+
     it("leaves the listing it replaces out of 'already', and says what leaving it does", () => {
       const leaving = { sync: item({ via: "dh" }), visibility: "private" as const, folderId: "home" };
       const next = folder("nx", "Next", { root: "nr", conn: "c9" });

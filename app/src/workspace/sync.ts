@@ -232,24 +232,26 @@ export function filingWords(args: {
   const { target, role, doc, current, folders } = args;
   if (role === undefined) return [];
   const lines: string[] = [];
-  const sync = doc.sync?.conn ? doc.sync : undefined;
+  // Only a document GitHub holds is "on GitHub": one held or refused through a listing is not there.
+  const sync = doc.sync?.conn && doc.sync.state === "synced" ? doc.sync : undefined;
   if (sync && current && sync.via === current.folderId && target?.folderId !== current.folderId) {
     const repo = rootMarker(rootOf(sync, folders))?.repo;
     lines.push(`Removing it also removes it from ${repo ?? "the repository"} on GitHub. GitHub's history keeps it.`);
   }
   if (!target || !sendsTo(target, folders)) return lines;
   const root = rootOf(target.sync, folders);
-  if (role === null) return [...lines, `It won't go to GitHub, since ${target.name}'s people get no access.`];
   // The listing being replaced is not "elsewhere": it is going.
   const elsewhere = sync && !(current && sync.via === current.folderId) ? sync : undefined;
   if (elsewhere) {
     const name = folders.find((f) => f.folderId === (elsewhere.via ?? doc.folderId))?.name;
     return [...lines, `It's already on GitHub through ${name ?? "another folder"}, so it won't go again.`];
   }
+  if (role === null) return [...lines, `It won't go to GitHub, since ${target.name}'s people get no access.`];
   const marker = rootMarker(root);
   if (marker?.visibility === "public" && doc.visibility !== "public") {
     return [...lines, `It won't go to GitHub: ${marker.repo ?? "the repository"} is public and this document isn't.`];
   }
+  if (marker?.state === "paused") return [...lines, `It goes to ${marker.repo ?? "the repository"} on GitHub once ${target.name} syncs again.`];
   return [...lines, audienceSentence(root)];
 }
 
