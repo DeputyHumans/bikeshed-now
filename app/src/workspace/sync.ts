@@ -242,8 +242,9 @@ export const listingOnGitHub = (repo: string) => `on GitHub: ${repo}`;
  * refused there or not (ruling R45); or else `withheld`, whether the folder's
  * repository would withhold it by the send's own rule: a public or internal
  * repository takes only a document public now, by its own level or its home
- * folder's, and never one past its date. Without that answer no send is
- * promised. The listing it replaces carries nothing once it is gone.
+ * folder's, and never one past its date, with `paused` while GitHub sync is
+ * turned off. Without that answer no send is promised. The listing it
+ * replaces carries nothing once it is gone.
  */
 export function filingWords(args: {
   target: FolderMeta | null | undefined;
@@ -251,7 +252,7 @@ export function filingWords(args: {
   doc: Pick<DocMeta, "sync" | "folderId">;
   current: FolderMeta | null | undefined;
   folders: readonly FolderMeta[];
-  github?: { withheld: boolean } | { through: string };
+  github?: { withheld: boolean; paused?: true } | { through: string };
 }): string[] {
   const { target, role, doc, current, folders, github } = args;
   if (role === undefined) return [];
@@ -276,7 +277,8 @@ export function filingWords(args: {
   const marker = rootMarker(root);
   if (!github) return lines;
   if (github.withheld) return [...lines, `It won't go to GitHub: ${withholding(marker?.repo ?? "the repository", marker?.visibility)}.`];
-  if (marker?.state === "paused") return [...lines, `It goes to ${marker.repo ?? "the repository"} on GitHub once ${target.name} syncs again.`];
+  // A paused mapping, or GitHub sync turned off, which the dry run says: nothing goes until it syncs again, and then this does.
+  if (marker?.state === "paused" || github.paused) return [...lines, `It goes to ${marker?.repo ?? "the repository"} on GitHub once ${target.name} syncs again.`];
   return [...lines, audienceSentence(root)];
 }
 

@@ -30,6 +30,7 @@ import {
 import { ManagementError, moveDocument, said, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
+import { githubSync } from "../config";
 import { repoMayHold } from "./github/connect";
 import { Moved } from "./github/kicks";
 import { safeSegment } from "./http";
@@ -107,13 +108,14 @@ export interface FileOutcome {
   loses: AccessShift[];
   dryRun: boolean;
   /**
-   * Only for a dry run filing somebody else's document in a synced folder
-   * while giving that folder's people access: `through`, the folder it would
-   * sync through instead, its home or an older listing (ruling R45), or else
-   * whether that folder's repository would withhold it (`public-repo`), as
-   * the send decides it (SPEC §27).
+   * Only for the browser's dry run filing somebody else's document in a
+   * synced folder while giving that folder's people access, never an agent's
+   * (O4): `through`, the folder it would sync through instead, its home or an
+   * older listing (ruling R45), or else whether that folder's repository
+   * would withhold it (`public-repo`), as the send decides it, `paused` while
+   * the flag is off (SPEC §27).
    */
-  github?: { withheld: boolean } | { through: string };
+  github?: { withheld: boolean; paused?: true } | { through: string };
 }
 
 function roleIn(m: Membership, email: string): Role | null {
@@ -312,8 +314,10 @@ export async function fileDocument(
     dryRun,
     (sync) => { next = sync; },
   );
-  // What the preview says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3).
-  const github = dryRun && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
+  // What the Move dialog says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3), and only
+  // for the browser: an agent's channel gets what it did before, so no agent-facing answer reads a marker (O4).
+  const browser = ctx.actor.channel === "web";
+  const github = dryRun && browser && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
   return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun, ...(github ? { github } : {}) };
 }
 
@@ -328,7 +332,8 @@ export async function fileDocument(
  * repository would withhold it, by the rule the send holds it by
  * (`repoMayHold`, rulings R47, R55): its connection is read, and the
  * document's home folder only when that decides; nothing for a connection
- * that is gone.
+ * that is gone. While the flag is off it adds `paused`: the tree waits, as a
+ * paused one does.
  */
 async function githubThere(
   ctx: ManagementContext,
@@ -336,7 +341,7 @@ async function githubThere(
   conn: string,
   next: Record<string, unknown> | undefined,
   data: Data,
-): Promise<{ withheld: boolean } | { through: string } | undefined> {
+): Promise<{ withheld: boolean; paused?: true } | { through: string } | undefined> {
   const marker = next?.sync;
   if (marker !== null && typeof marker === "object" && !(marker instanceof FieldValue)) {
     // A `via` it keeps or gains is the listing it syncs through; none, or one being deleted, means its home.
@@ -348,7 +353,9 @@ async function githubThere(
   const found = (await ctx.db.collection("githubConnections").doc(conn).get()).data();
   if (!found) return undefined;
   const home = async (folderId: string) => (await ctx.db.collection("folders").doc(folderId).get()).data();
-  return { withheld: !(await repoMayHold(found.visibility, data, home, Date.now())) };
+  const withheld = !(await repoMayHold(found.visibility, data, home, Date.now()));
+  // Turning the flag off pauses and deletes nothing: nothing goes until it is on again, and then this does.
+  return githubSync() === "off" ? { withheld, paused: true } : { withheld };
 }
 
 /** Take a listing out of one folder: its filer, or anybody it is shared with who can edit that folder. */

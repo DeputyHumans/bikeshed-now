@@ -2930,6 +2930,49 @@ test("a filing's dry run says a home in a synced tree comes first, held or not, 
   assert.equal(w.files()["docs/Guides/travel.md"], undefined, "nothing went through Dana's listing");
 });
 
+/** A dry run as `who` through `channel`, counting the collections it reads. */
+async function dryRunAs(w, channel, folderId, who = "dana") {
+  const read = [];
+  const db = w.db;
+  const seen = new Proxy(db, {
+    get(t, p) {
+      if (p === "collection") return (name) => { read.push(name); return t.collection(name); };
+      const v = Reflect.get(t, p);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const ctx = ctxOf(w, who);
+  const answer = await w.run(() => fileDocument({ db: seen, caller: { ...ctx.caller, channel }, actor: { ...ctx.actor, channel } }, { id: "travel", ref: db.collection("docs").doc("travel"), data: w.doc("travel") }, { folder: folderId, role: "editor", dryRun: true }));
+  return { answer, read };
+}
+
+// The answer is the app's: an agent's channel gets what it got before GitHub sync, so no agent-facing answer reads a marker (O4).
+for (const channel of ["mcp", "cli", "api", "app"]) {
+  test(`a filing's dry run through an agent's channel says nothing of GitHub and reads no connection: ${channel}`, async () => {
+    const w = world();
+    await bens(w, "travel");
+    const { answer, read } = await dryRunAs(w, channel, "guides");
+    assert.equal(answer.dryRun, true);
+    assert.equal("github" in answer, false, "no answer about GitHub for an agent");
+    assert.equal(read.includes("githubConnections"), false, "no connection read");
+    // The browser's own dry run of the same filing has it.
+    assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: false });
+  });
+}
+
+test("a filing's dry run in the browser while the flag is off reads as paused, and still says what the send would decide", async () => {
+  const w = world();
+  await bens(w, "travel");
+  process.env.BIKESHED_GITHUB_SYNC = "off";
+  // Nothing goes while it is off, and once it is on again it does: a tree connected before keeps saying where it stands.
+  assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: false, paused: true });
+  // What the flag doesn't change is said as ever: a public repository still withholds a private document.
+  Object.assign(w.store.get(CONN), { visibility: "public", private: false });
+  assert.deepEqual((await dryRunAs(w, "web", "guides")).answer.github, { withheld: true, paused: true });
+  // And an agent still gets nothing of GitHub.
+  assert.equal("github" in (await dryRunAs(w, "mcp", "guides")).answer, false);
+});
+
 test("a filing's dry run outside every synced tree says nothing of GitHub and reads no connection", async () => {
   const w = world();
   await bens(w, "travel");

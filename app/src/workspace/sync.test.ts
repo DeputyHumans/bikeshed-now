@@ -607,6 +607,14 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
       expect(filing({ github: undefined, role: null })).toEqual(["It won't go to GitHub, since Dana's Handbook's people get no access."]);
     });
 
+    it("says it goes once the folder syncs again while GitHub sync is off, as for a paused folder", () => {
+      // The dry run says `paused` while the flag is off: a tree connected before still says where it stands.
+      expect(filing({ github: { withheld: false, paused: true } })).toEqual(["It goes to acme/handbook on GitHub once Dana's Handbook syncs again."]);
+      expect(filing({ folders: [dana], github: { withheld: false, paused: true } })).toEqual(["It goes to the repository on GitHub once Dana's Handbook syncs again."]);
+      // What the flag doesn't change is said as ever.
+      expect(filing({ folders: [root({ visibility: "public" }), dana], github: { withheld: true, paused: true } })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
+    });
+
     it("says a paused mapping's repository withholds it too, rather than that it goes once resumed", () => {
       expect(filing({ folders: [root({ state: "paused", reason: "archived", visibility: "public" }), dana], ...withheld(true) })).toEqual([
         "It won't go to GitHub: acme/handbook is public and this document isn't.",
