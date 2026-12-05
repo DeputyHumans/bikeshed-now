@@ -1681,9 +1681,13 @@ async function patchConnection(p: SendPass, patch: Record<string, unknown>): Pro
  * and the next loop sends the rest. One recorded as private that GitHub now
  * says isn't is recorded as it is, and nothing moves either: this loop chose
  * the documents listed in its folders for a private repository, and the next
- * chooses again (ruling R57). Archived, nothing moves.
+ * chooses again (ruling R57). So does a document somebody else filed here
+ * whose files the commit carries, read again with its home folder, that such
+ * a repository may no longer hold, made private or past its date since this
+ * loop chose it: no commit is made or the branch stays, and the next loop
+ * withholds it. Archived, nothing moves.
  */
-async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Set<string>): Promise<boolean> {
+async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Set<string>, filed: string[]): Promise<boolean> {
   const { p } = s;
   let now: { archived?: unknown; visibility?: unknown; private?: unknown } | null;
   try {
@@ -1703,7 +1707,18 @@ async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Se
   if (blocked.length === 0) {
     // Its roots may stay, but this loop chose which listed documents go by the repository being private (`publicDoc`):
     // what GitHub says now is kept, and the loop starts again, deciding on it (ruling R57).
-    if (s.conn.visibility !== "private") return false;
+    if (s.conn.visibility !== "private") {
+      // Each document filed here that the commit carries, as it and its home folder are now, read for this alone.
+      const home = async (homeId: string) => (await p.db.collection("folders").doc(homeId).get()).data();
+      for (const docId of [...filed].sort(byString)) {
+        const data = (await docRef(p.db, asDocId(docId)).get()).data();
+        if (data && (await repoMayHold(visibility, data, home, p.now()))) continue;
+        if (!(await patchConnection(p, { pending: DELETE, dirty: true }))) throw new LeaseLost();
+        console.warn(`[github] outbound restarted: ${p.connId} withheld`);
+        return true;
+      }
+      return false;
+    }
     if (!(await patchConnection(p, { pending: DELETE, visibility, private: now?.private === true, dirty: true }))) throw new LeaseLost();
     console.warn(`[github] outbound restarted: ${p.connId} visibility`);
     return true;
@@ -1813,13 +1828,15 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
     const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
     const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
+    // Somebody else's documents whose files this commit carries: each read again with its home folder before the commit and the move.
+    const filed = [...carriedBy(loop)].filter((d) => g.placed.has(d));
     // Read live before the commit is made, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
     // names, and its page shows its whole change, so none is ever made in a repository more people can read than its folders.
     // The second GitHub asks for is waited out first: the read of the repository, the lease check and the commit then follow one another with nothing between.
     const commitBytes = Buffer.byteLength(message) + 256;
     await pace(p, commitBytes);
     p.lastPostAt = undefined;
-    if (await visibilityBlocks(s, api, repo, roots)) return "done";
+    if (await visibilityBlocks(s, api, repo, roots, filed)) return "done";
     await guard(p);
     const made = await write(p, api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, commitBytes);
     const commit = made?.sha;
@@ -1841,7 +1858,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
     // the read, the lease check and the move follow one another with nothing between.
     await pace(p, 256);
-    if (await visibilityBlocks(s, api, repo, roots)) return "done";
+    if (await visibilityBlocks(s, api, repo, roots, filed)) return "done";
     await guard(p);
     try {
       // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.

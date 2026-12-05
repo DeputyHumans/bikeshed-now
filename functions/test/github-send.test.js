@@ -2903,6 +2903,45 @@ function publicRepo(w, { alsoHome = false } = {}) {
 }
 
 /**
+ * The ways a document Dana filed in a public repository's synced folder stops being one it may hold, each made while a pass is
+ * sending: its own level, its date, or its home folder's reach (rulings R47, R55).
+ */
+const STOPS_BEING_PUBLIC = [
+  ["made private", (w) => { w.doc("travel").visibility = "private"; }],
+  ["past its date", (w) => { w.doc("travel").expiresAt = Timestamp.fromMillis(w.clock - 1000); }],
+  ["its home folder made private", (w) => { Object.assign(w.store.get("folders/bens"), { visibility: "private", reach: [] }); }],
+];
+for (const [what, stop] of STOPS_BEING_PUBLIC) {
+  for (const [when, route] of [["before the commit is made", "/git/trees"], ["before the branch moves", "/git/commits"]]) {
+    test(`a filed document ${what} while its new version is sent, ${when}, is never committed to a public repository, and the loop starts again`, async () => {
+      const w = world();
+      await bens(w, "travel", { extra: { visibility: what === "its home folder made private" ? "private" : "public" } });
+      publicRepo(w, { alsoHome: what === "its home folder made private" });
+      await file(w, "travel", { folder: "guides", role: "editor" });
+      await w.pass();
+      assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n", "public, it went");
+      w.publish("travel", "bens", { by: "ben", ...md("# Travel, second\n") });
+      const head = w.head().sha;
+      let stopped = false;
+      w.tap({ before: (req, path) => { if (!stopped && req.method === "POST" && path.endsWith(route)) { stopped = true; stop(w); } } });
+      w.clock += MIN;
+      await w.pass();
+      assert.equal(stopped, true);
+      // Before the commit is made, none is made at all: GitHub serves a commit by its SHA even when no branch names it.
+      const made = route === "/git/trees" ? Object.entries(w.gh.state.commits).map(([k, c]) => ({ sha: k.slice(4), ...c })) : w.commits();
+      for (const c of made) {
+        if (c.sha === head) break;
+        const tree = w.gh.state.trees[`101:${c.tree}`].tree;
+        const travel = tree.find((e) => e.path === "docs/Guides/travel.md");
+        assert.ok(!travel || Buffer.from(w.gh.state.blobs[`101:${travel.sha}`], "base64").toString("utf8") !== "# Travel, second\n", `${c.sha}: no commit on the branch carries its new version`);
+      }
+      assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and what went is taken off");
+      assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
+    });
+  }
+}
+
+/**
  * The filing preview's answer, held against what the send then does with the same world: Dana's dry run of filing Ben's
  * document in Guides says `github.withheld`, and the filing made and a pass run hold it `public-repo` exactly when it said so.
  * One rule decides both on the server, so the browser draws no rule of its own (SPEC §27 "What people see").
