@@ -93,6 +93,7 @@ export type InboundHold =
   | "page-gone-on-github"
   | "removed-on-github"
   | "moved-on-github"
+  | "move-refused-on-github"
   | "changed-on-github"
   | "invalid-on-github";
 

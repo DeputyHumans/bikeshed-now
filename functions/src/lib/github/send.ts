@@ -1304,6 +1304,7 @@ const DETAILED: readonly string[] = [
   "link-on-github",
   "page-gone-on-github",
   "moved-on-github",
+  "move-refused-on-github",
   "invalid-on-github",
 ];
 /** How many entries a status's detail holds, and how long each is. */

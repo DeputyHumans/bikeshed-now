@@ -310,6 +310,7 @@ const REASONS: Record<ItemReason, true> = {
   "page-gone-on-github": true,
   "removed-on-github": true,
   "moved-on-github": true,
+  "move-refused-on-github": true,
   "changed-on-github": true,
   "taken-on-github": true,
   credential: true,
@@ -400,6 +401,12 @@ export function itemWords(
           ? `It was moved on GitHub to ${file}, and only ${placed ? (ctx.adder ?? "the person who added it") : "its owner"} can move it here.`
           : `It was moved on GitHub, and only ${placed ? (ctx.adder ?? "the person who added it") : "its owner"} can move it here.`,
         fix: placed ? "They can move it to match, or it can be moved back on GitHub." : "Its owner can move it to match, or it can be moved back on GitHub.",
+      };
+    case "move-refused-on-github":
+      // Its owner's own, or the place itself: a name taken there, or a folder they can't put it in. What's in the way, moving it says.
+      return {
+        fact: file ? `It was moved on GitHub to ${file}, and Bikeshed couldn't make the same move here, so GitHub's change waits.` : "It was moved on GitHub, and Bikeshed couldn't make the same move here, so GitHub's change waits.",
+        fix: "Try moving it there in Bikeshed to see what's in the way, or move it back on GitHub.",
       };
     case "public-repo":
       return {

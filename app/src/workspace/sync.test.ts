@@ -142,6 +142,12 @@ describe("every reason", () => {
     ["page-gone-on-github", item({ state: "held", detail: ["docs/a/index.md"] }), "Its page, docs/a/index.md, is gone from GitHub, but other files of it are still there.", "Put the page back on GitHub, or remove the rest there too."],
     ["removed-on-github", item({ state: "held" }), "It was removed from GitHub, and only its owner can put it in the Trash here.", "Its owner can put it in the Trash, or move it out of this synced folder to keep it."],
     ["moved-on-github", item({ state: "held", detail: ["docs/b.md"] }), "It was moved on GitHub to docs/b.md, and only its owner can move it here.", "Its owner can move it to match, or it can be moved back on GitHub."],
+    [
+      "move-refused-on-github",
+      item({ state: "held", detail: ["docs/b.md"] }),
+      "It was moved on GitHub to docs/b.md, and Bikeshed couldn't make the same move here, so GitHub's change waits.",
+      "Try moving it there in Bikeshed to see what's in the way, or move it back on GitHub.",
+    ],
   ];
   it.each(inbound)("%s says its fact and its fix, word for word", (reason, sync, fact, fix) => {
     expect(itemWords(reason, sync.state, sync)).toEqual({ fact, fix });
@@ -344,7 +350,7 @@ describe("the banner, for the people who can fix it", () => {
   it("every reason whose fix is on GitHub links there, and never to a file GitHub no longer has; Bikeshed's own holds link nowhere", () => {
     const at = (path: string) => ({ repo: "acme/handbook", branch: "main", path });
     // The file its hold names, else the mapping's folder.
-    for (const reason of ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "moved-on-github", "changed-on-github", "taken-on-github"] as const) {
+    for (const reason of ["credential-on-github", "too-large-on-github", "lfs-on-github", "link-on-github", "invalid-on-github", "moved-on-github", "move-refused-on-github", "changed-on-github", "taken-on-github"] as const) {
       expect(syncBanner(held({ reason, detail: ["docs/a/x.md"], path: "docs/a/y.md" }), root(), true)?.link, reason).toEqual(at("docs/a/x.md"));
       expect(syncBanner(held({ reason, detail: undefined, path: "docs/a/y.md" }), root({ path: "docs" }), true)?.link, reason).toEqual(at("docs"));
     }

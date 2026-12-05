@@ -967,8 +967,12 @@ function holdStands(w, M, L, id, reason) {
       if (!rec) return "it has no record";
       return Object.keys(rec.paths).some((p) => files[p] !== undefined) ? "GitHub still has its files" : null;
     case "moved-on-github":
-      // A listing waits so when somebody else made it, or when Bikeshed refused to move it where GitHub did.
+      // Somebody else's document, or a listing somebody else made, waits so for them.
       if (!someoneElses && !place.placed) return "it is the mapping owner's own document";
+      if (!rec?.moved) return "its record keeps no place GitHub moved it to";
+      return files[rec.moved] !== undefined || Object.keys(files).some((p) => p.startsWith(`${rec.moved}/`)) ? null : "GitHub has nothing where it says it went";
+    case "move-refused-on-github":
+      // Bikeshed refused to move it where GitHub did: a name taken there, or a folder its owner can't put it in.
       if (!rec?.moved) return "its record keeps no place GitHub moved it to";
       return files[rec.moved] !== undefined || Object.keys(files).some((p) => p.startsWith(`${rec.moved}/`)) ? null : "GitHub has nothing where it says it went";
     case "changed-on-github": {

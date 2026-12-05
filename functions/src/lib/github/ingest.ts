@@ -64,9 +64,10 @@
  *    about what GitHub's files are, a DESIGN.md that won't compile for
  *    instance, `invalid-on-github`, naming the file. A version or a draft
  *    Bikeshed made meanwhile holds nothing: the next pass decides again. A
- *    move or rename refused for edit rights is `no-access`, for expiry
- *    `expired`, and for anything else `moved-on-github`, naming GitHub's
- *    place, logged. A move that comes with a new name, a document's, a
+ *    move or rename refused for expiry is `expired`, for edit rights on the
+ *    item itself `no-access`, and for anything else, a name taken there or a
+ *    folder the owner can't put it in, `move-refused-on-github`, naming
+ *    GitHub's place, logged. A move that comes with a new name, a document's, a
  *    listing's or a folder's, is one write (ruling R88). A folder GitHub
  *    names that Bikeshed lacks is made with GitHub's name. A document goes to the Trash only as the Trash's own
  *    transaction finds it, unchanged since this pass read it, and a folder
@@ -757,11 +758,35 @@ class Run {
     return join(dir, shapeOfRecord(rec) === "directory" ? directoryForm(a.fileName) : a.fileName);
   }
 
-  /** A move or rename Bikeshed refused waits, naming GitHub's place: for edit rights `no-access`, for expiry `expired`, for anything else `moved-on-github`. */
+  /**
+   * A move or rename Bikeshed refused waits, naming GitHub's place: for its
+   * expiry `expired`, for edit rights on the item itself `no-access`, and for
+   * anything else, the folder GitHub moved it to one the owner can't put it
+   * in, or a name taken there, `move-refused-on-github`.
+   */
   private refusedPlace(docId: string, error: ManagementError, target: string): InboundHoldEntry {
     console.warn(`[github] ingest refused: ${this.p.connId} ${docId} ${error.status}`);
-    const reason: InboundHold = error.status === 403 ? "no-access" : error.detail.expired === true ? "expired" : "moved-on-github";
+    const reason: InboundHold = error.detail.expired === true ? "expired" : error.status === 403 && error.detail.destination !== true ? "no-access" : "move-refused-on-github";
     return { reason, detail: [target], moved: target };
+  }
+
+  /**
+   * The folder at a directory of a mapping, as `folderAt` finds or makes it,
+   * and, when it isn't where the item is now, one the owner may put something
+   * in: a refusal here is about where GitHub put it, never the item, and says
+   * so as `destination`.
+   */
+  private async destination(dir: string, ctx: ManagementContext, root: string, now: string | null): Promise<string> {
+    try {
+      const folderId = await this.folderAt(dir, ctx, root);
+      if (folderId === now) return folderId;
+      const target = await resolveFolderTarget(this.db, folderId, ctx.caller);
+      if (!target.ok) throw new ManagementError(target.status, target.error);
+      return folderId;
+    } catch (error) {
+      if (error instanceof ManagementError) throw new ManagementError(error.status, error.message, { ...error.detail, destination: true });
+      throw error;
+    }
   }
 
   private async relocate(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, memory: Map<string, Outcome>): Promise<void> {
@@ -782,7 +807,7 @@ class Run {
       (cur.folderId ?? null) !== home || (cur.fileName ?? undefined) !== listedName ? "it moved or was renamed in Bikeshed since this pass read it" : null;
     try {
       if (a.kind !== "rename") {
-        const folderId = await this.folderAt(a.toDir, ctx, rec.root);
+        const folderId = await this.destination(a.toDir, ctx, rec.root, d.folderId);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
@@ -836,7 +861,7 @@ class Run {
     const listed = { parentId: f.parentId, name: f.name };
     const unless = (cur: DocumentData) => ((cur.parentId ?? null) !== listed.parentId || cur.name !== listed.name ? "it moved or was renamed in Bikeshed since this pass read it" : null);
     try {
-      const parent = await this.folderAt(a.toDir, ctx, f.root);
+      const parent = await this.destination(a.toDir, ctx, f.root, f.parentId);
       // Its new parent and GitHub's name for it are one write, so no moment lies between the two (ruling R88).
       const rename = a.name !== f.name ? a.name : undefined;
       if (parent !== f.parentId) {

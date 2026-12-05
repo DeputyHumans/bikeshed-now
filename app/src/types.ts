@@ -210,6 +210,7 @@ export type ItemReason =
   | "page-gone-on-github"
   | "removed-on-github"
   | "moved-on-github"
+  | "move-refused-on-github"
   | "changed-on-github"
   | "taken-on-github"
   | "credential"

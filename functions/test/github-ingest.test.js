@@ -466,7 +466,7 @@ test("a rename renames the file name, logs file.renamed and mints no version", a
   assert.equal(w.item("plan").moved, undefined);
 });
 
-test("a rename Bikeshed refuses waits as moved-on-github, naming GitHub's place, and the document stays", async () => {
+test("a rename Bikeshed refuses waits as move-refused-on-github, naming GitHub's place, and the document stays", async () => {
   const w = await sentPlan();
   // Never sent, but holding the name in Bikeshed's folder.
   w.store.set("docs/held", { docId: "held", title: "Held", folderId: "hb", ownerUid: "u-ana", ownerEmail: "ana@example.com", fileName: "roadmap.md", visibility: "private", createdAt: at, updatedAt: at, sync: IN("hb") });
@@ -474,7 +474,8 @@ test("a rename Bikeshed refuses waits as moved-on-github, naming GitHub's place,
   await w.pass();
   assert.equal(w.doc("plan").fileName, "plan.md");
   assert.equal(w.doc("plan").trashed, undefined);
-  assert.deepEqual(stateOf(w, "plan"), ["held", "moved-on-github", "docs/plan.md"]);
+  // Its owner's own document: "only its owner can move it here" would not be true, so it says Bikeshed couldn't make the move.
+  assert.deepEqual(stateOf(w, "plan"), ["held", "move-refused-on-github", "docs/plan.md"]);
   assert.deepEqual(w.doc("plan").sync.detail, ["docs/roadmap.md"]);
   assert.equal(w.item("plan").moved, "docs/roadmap.md", "kept, so a later pass still knows where it went");
 });
@@ -562,6 +563,21 @@ test("GitHub's rename of a folder never overwrites a name or a parent given in B
   assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"], "moved on both sides, Bikeshed's place wins");
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Archive/a.md", "docs/other.md"], "nothing sent beside GitHub's copy");
 });
+
+for (const [label, ana] of [["can't read", null], ["can only read", "viewer"]]) {
+  test(`a move into a folder its owner ${label} waits as move-refused-on-github, never as an edit right on the document she has`, async () => {
+    const w = await sentPlan();
+    // Ben's folder inside Handbook, which Ana ${label}.
+    const locked = folder("locked", "Locked", "hb", ["hb"], "ben", { sync: IN("hb") });
+    if (ana) Object.assign(locked, { viewers: ["ana@example.com"], members: [...locked.members, "ana@example.com"] });
+    w.store.set("folders/locked", locked);
+    w.push({ "docs/plan.md": null, "docs/Locked/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Locked/plan.md" } });
+    await w.pass();
+    assert.equal(w.doc("plan").folderId, "hb");
+    assert.deepEqual(stateOf(w, "plan"), ["held", "move-refused-on-github", "docs/plan.md"]);
+    assert.deepEqual(w.doc("plan").sync.detail, ["docs/Locked/plan.md"]);
+  });
+}
 
 test("a move into a folder Bikeshed lacks makes the folder with GitHub's name, and a second pass makes no other", async () => {
   const w = await sentPlan();
