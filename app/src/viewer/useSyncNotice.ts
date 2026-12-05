@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import { githubAvailability, nudge, onGitHubUrl } from "../github";
 import { isDocEditor as isDocEditorOf } from "../roles";
-import { docChip, rootOf, syncBanner, type ChipWords } from "../workspace/sync";
+import { givenName, usePeople } from "../people";
+import { adderOf, docChip, rootOf, syncBanner, type ChipWords } from "../workspace/sync";
 import type { DocMeta, FolderMeta } from "../types";
 
 /**
@@ -21,6 +22,7 @@ export function useSyncNotice(
   meta: DocMeta | null | undefined,
   folders: readonly FolderMeta[],
   emailLower: string,
+  uid?: string | null,
 ): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null } | null } {
   const docId = meta?.docId;
   const synced = Boolean(meta?.sync?.conn);
@@ -28,9 +30,13 @@ export function useSyncNotice(
     if (docId && synced) void nudge(docId);
   }, [docId, synced]);
   const root = rootOf(meta?.sync, folders);
-  const chip = meta ? docChip(meta, root, { quiet: false, viewer: true }) : null;
+  // A document listed in somebody's folder names who added it when it is held for something only they can do.
+  const adder = meta ? adderOf(meta) : undefined;
+  usePeople(adder && adder !== uid ? [{ uid: adder, email: "" }] : []);
+  const names = { folders, uid: uid ?? undefined, nameOf: (by: string) => givenName({ uid: by, email: "" }) };
+  const chip = meta ? docChip(meta, root, { quiet: false, viewer: true, ...names }) : null;
   const canFix = Boolean(meta) && (meta?.ownerEmail === emailLower || isDocEditorOf(meta, emailLower));
-  const banner = meta ? syncBanner(meta, root, canFix) : null;
+  const banner = meta ? syncBanner(meta, root, canFix, names) : null;
   const link = banner?.link ?? null;
   const wantsWeb = link !== null;
   const [web, setWeb] = useState<string | null>(null);

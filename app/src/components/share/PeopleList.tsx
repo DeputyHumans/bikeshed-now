@@ -188,6 +188,7 @@ function PlacementRow({
   me,
   allowed,
   removable,
+  repo,
   disabled,
   onRole,
   onRemove,
@@ -196,6 +197,8 @@ function PlacementRow({
   me?: string;
   allowed: ((role: Role) => boolean) | null;
   removable: boolean;
+  /** The repository this listing sends it to, when it is the one that does (SPEC §27). */
+  repo?: string;
   disabled?: boolean;
   onRole: (role: Role | "none") => void;
   onRemove: () => void;
@@ -216,7 +219,13 @@ function PlacementRow({
         <span className="share-sub">
           Added by {filer}
           {placement.role ? ` · ${count} ${count === 1 ? "person" : "people"}` : ""}
+          {repo ? ` · on GitHub: ${repo}` : ""}
         </span>
+        {repo && removable && placement.role ? (
+          <span className="share-sub" data-github-removal="">
+            Removing it also removes it from {repo} on GitHub. GitHub's history keeps it.
+          </span>
+        ) : null}
       </span>
       {allowed ? (
         <RoleSelect
@@ -269,7 +278,7 @@ export function PeopleList({
   /** Null until the server has said where it is filed; a folder's grant is drawn once it has. */
   placements: readonly Placement[] | null;
   /** Who reads it on GitHub, for an item in a synced tree (SPEC §27). Absent for anything else. */
-  github?: { line: string; who: string };
+  github?: { line: string; who: string; via?: string; repo?: string };
   /** Who is looking may change grants up to this, or nothing. */
   cap: ShareCap | null;
   busy: boolean;
@@ -357,6 +366,7 @@ export function PeopleList({
                   me={me}
                   allowed={allowed}
                   removable={removable(principal)}
+                  repo={github?.via === placement.folderId ? github.repo : undefined}
                   disabled={busy}
                   onRole={(next) => onChange(next === "none" ? { remove: [principal] } : { add: [{ principal, role: next }] })}
                   onRemove={() => onChange({ remove: [principal] })}

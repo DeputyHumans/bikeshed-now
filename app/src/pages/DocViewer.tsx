@@ -364,7 +364,7 @@ export function DocViewer({
   const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower, filedRoot) : undefined;
   // Where it stands with GitHub: a chip for every reader, with its fact. In the viewer a version
   // still on its way reads Syncing. Only the people who can fix it are told how (SPEC §27).
-  const { chip: syncChip, banner: syncBannerShown } = useSyncNotice(doc.meta, trail.folders, emailLower);
+  const { chip: syncChip, banner: syncBannerShown } = useSyncNotice(doc.meta, trail.folders, emailLower, user?.uid);
   // A version brought in from GitHub that replaced one with open comments: they stay where they were made.
   const leftBehind = useLeftBehind(doc.versions, doc.currentVersion);
   const openShare = useCallback(() => setDialog("share"), []);

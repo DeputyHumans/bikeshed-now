@@ -218,7 +218,8 @@ export type ItemReason =
   | "name"
   | "too-large"
   | "paths-too-long"
-  | "public-repo";
+  | "public-repo"
+  | "folder-paused";
 
 /** A document's marker: its root, its connection, and how it stands. */
 export interface DocSync {
@@ -228,6 +229,8 @@ export interface DocSync {
   reason?: ItemReason;
   path?: string;
   detail?: string[];
+  /** The folder somebody listed it in that carries it to GitHub, when its own home does not (ADR 0055). */
+  via?: string;
   /** The version GitHub holds. */
   version?: string;
   at?: Timestamp;

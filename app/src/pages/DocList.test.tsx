@@ -2050,3 +2050,68 @@ describe("where each item stands with GitHub", () => {
     expect(row("Trashed with its folder")?.querySelector(".sync-chip")).toBeNull();
   });
 });
+
+describe("documents somebody listed in a synced folder (ADR 0055)", () => {
+  const ROOT = folderMeta({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "", visibility: "private" } });
+  const OTHER = folderMeta({ folderId: "tr", name: "Team notes", sync: { root: "tr", conn: "c2", isRoot: true, state: "connected", repo: "acme/notes", branch: "main", path: "", visibility: "private" } });
+  const placed = (docId: string, title: string, extra: Partial<DocMeta> = {}) =>
+    docMeta({ docId, title, folderId: "away", placedIn: ["hb"], placements: [{ folderId: "hb", byUid: "u1" }], viewers: ["me@example.com"], ...extra } as Partial<DocMeta>);
+  const chipOf = (title: string) => {
+    const row = screen.getByText(title).closest("article, [role='row'], li, .doc-card") as HTMLElement;
+    return row.querySelector<HTMLElement>(".sync-chip");
+  };
+  let asked: string[];
+
+  beforeEach(() => {
+    asked = [];
+    // Signed in, so a nudge would really reach the server: only then does the assertion below mean anything.
+    (firebaseAuth as { currentUser?: unknown }).currentUser = { getIdToken: async () => "id-token-u1" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        asked.push(`${url} ${String(init?.body ?? "")}`);
+        return new Response(JSON.stringify({ available: true }), { status: 200 });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    delete (firebaseAuth as { currentUser?: unknown }).currentUser;
+  });
+
+  function list(docs: DocMeta[]) {
+    mountAt("/folder/hb");
+    act(() => listeners.folders?.([ROOT, OTHER]));
+    act(() => listeners.docs?.(docs));
+  }
+
+  it("says a listing that gave no access never reached GitHub, and why", () => {
+    list([placed("a", "Without a grant")]);
+    const chip = chipOf("Without a grant")!;
+    expect(chip.getAttribute("aria-label")).toBe("Not on GitHub");
+    expect(chip.getAttribute("title")).toBe("Added without giving Handbook's people access, so it isn't on GitHub.");
+  });
+
+  it("says where it is instead when another folder carries it", () => {
+    list([placed("b", "Carried elsewhere", { sync: { root: "tr", conn: "c2", state: "synced", version: "v4", via: "tr" } as never })]);
+    expect(chipOf("Carried elsewhere")!.getAttribute("title")).toBe("It's on GitHub through Team notes.");
+  });
+
+  it("draws nothing for what this folder carries, or what has a grant and no marker yet, and nothing for a home document", () => {
+    list([
+      placed("c", "Carried here", { editors: ["folder:hb"], sync: { root: "hb", conn: "c1", state: "synced", version: "v4", via: "hb" } as never }),
+      placed("d", "Granted, not marked", { editors: ["folder:hb"] }),
+      docMeta({ docId: "e", title: "At home", folderId: "hb" }),
+    ]);
+    expect(chipOf("Carried here")).toBeNull();
+    expect(chipOf("Granted, not marked")).toBeNull();
+    expect(chipOf("At home")).toBeNull();
+  });
+
+  it("makes no request for any document's sync: no list, card or row asks (O3)", async () => {
+    list([placed("a", "Without a grant"), placed("b", "Carried elsewhere", { sync: { root: "tr", conn: "c2", state: "synced", version: "v4", via: "tr" } as never }), docMeta({ docId: "e", title: "At home", folderId: "hb", sync: { root: "hb", conn: "c1" } as never })]);
+    await act(async () => {});
+    expect(asked.filter((line) => line.includes("nudge"))).toEqual([]);
+    expect(asked.filter((line) => line.includes("/sync"))).toEqual([]);
+  });
+});

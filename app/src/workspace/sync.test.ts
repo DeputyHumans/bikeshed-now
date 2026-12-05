@@ -6,11 +6,13 @@ import {
   attentionFact,
   audienceSentence,
   docChip,
+  filingWords,
   folderChips,
   gitHubAudience,
   itemAudience,
   itemWords,
   moveWords,
+  notOnGitHub,
   pausedWords,
   removedLine,
   rootOf,
@@ -430,5 +432,139 @@ describe("where an item is said to be read on GitHub", () => {
     const bare = [root({ repo: undefined })];
     expect(moveWords(f("free", "Free"), inside, bare)).toEqual(["Moving it into Plans sends it to GitHub. Who can read it there is set on GitHub."]);
     expect(itemAudience({ root: "hb", conn: "c1" }, bare)).toEqual({ line: "GitHub", who: "Who can read it there is set on GitHub." });
+  });
+});
+
+describe("a document someone filed in a synced folder (ADR 0055)", () => {
+  const HB = root();
+  const dana = folder("dh", "Dana's Handbook", { root: "hb", conn: "c1" });
+  const inHandbook = [HB, dana];
+
+  it("says why a placed document is held public-repo, and what to do", () => {
+    expect(itemWords("public-repo", "held", { via: "dh" }, { repo: "acme/handbook", folder: "Dana's Handbook" })).toEqual({
+      fact: "acme/handbook is public and this document isn't, so it isn't on GitHub.",
+      fix: "Its owner can make it public, or it can be taken out of Dana's Handbook.",
+    });
+  });
+
+  it("gives no-access its placed fix and leaves the home fix alone", () => {
+    expect(itemWords("no-access", "held", { via: "dh", detail: ["a.md"] }, { folder: "Dana's Handbook" }).fix).toBe("Give them edit access, or take it out of Dana's Handbook.");
+    expect(itemWords("no-access", "held", { detail: ["a.md"] }).fix).toBe("Give them edit access, or move it out of this synced folder.");
+  });
+
+  it("names who can move a placed document that GitHub moved", () => {
+    expect(itemWords("moved-on-github", "held", { via: "dh", detail: ["docs/b.md"] }, { adder: "Dana" })).toEqual({
+      fact: "It was moved on GitHub to docs/b.md, and only Dana can move it here.",
+      fix: "They can move it to match, or it can be moved back on GitHub.",
+    });
+    expect(itemWords("moved-on-github", "held", { via: "dh", detail: ["docs/b.md"] }, { adder: "you" }).fact).toBe("It was moved on GitHub to docs/b.md, and only you can move it here.");
+    expect(itemWords("moved-on-github", "held", { detail: ["docs/b.md"] })).toEqual({
+      fact: "It was moved on GitHub to docs/b.md, and only its owner can move it here.",
+      fix: "Its owner can move it to match, or it can be moved back on GitHub.",
+    });
+  });
+
+  it("says a paused folder's wait, naming it by its path on GitHub, or the whole repository", () => {
+    expect(itemWords("folder-paused", "held", { path: "docs/a.md", detail: ["handbook/policies"] })).toEqual({
+      fact: "It waits until handbook/policies on GitHub syncs again, and its copy there stays as it is until then.",
+      fix: "Whoever manages handbook/policies can answer its question or resume it.",
+    });
+    expect(itemWords("folder-paused", "held", { path: "docs/a.md" })).toEqual({
+      fact: "It waits until the whole repository on GitHub syncs again, and its copy there stays as it is until then.",
+      fix: "Whoever manages the whole repository can answer its question or resume it.",
+    });
+    expect(attentionFact({ state: "held", reason: "folder-paused", detail: ["handbook"] })).toContain("handbook on GitHub");
+  });
+
+  it("explains a placed document's chip as through the folder, and the banner with its words", () => {
+    const placed = { ...doc(item({ via: "dh" })), placements: [{ folderId: "dh", byUid: "u-dana" }] } as Parameters<typeof docChip>[0];
+    expect(docChip(placed, HB, { quiet: false, viewer: true, folders: inHandbook })?.explanation).toBe("On GitHub through Dana's Handbook");
+    // A folder the person cannot see falls back to the repository's own words.
+    expect(docChip(placed, HB, { quiet: false, viewer: true, folders: [HB] })?.explanation).toBe("On GitHub in acme/handbook.");
+    const held = { ...doc(item({ via: "dh", state: "held", reason: "moved-on-github", detail: ["b.md"] })), placements: [{ folderId: "dh", byUid: "u-dana" }] } as Parameters<typeof docChip>[0];
+    expect(docChip(held, HB, { ...loud, folders: inHandbook, uid: "u-dana" })?.explanation).toBe("It was moved on GitHub to b.md, and only you can move it here.");
+    expect(docChip(held, HB, { ...loud, folders: inHandbook, uid: "u-sam", nameOf: (u) => (u === "u-dana" ? "Dana" : null) })?.explanation).toBe(
+      "It was moved on GitHub to b.md, and only Dana can move it here.",
+    );
+    const publicRepo = doc(item({ via: "dh", state: "held", reason: "public-repo", version: undefined }));
+    expect(docChip(publicRepo, HB, { ...loud, folders: inHandbook })?.explanation).toBe("acme/handbook is public and this document isn't, so it isn't on GitHub.");
+    expect(syncBanner(publicRepo, HB, true, { folders: inHandbook })?.fix).toBe("Its owner can make it public, or it can be taken out of Dana's Handbook.");
+  });
+
+  describe("Not on GitHub, from what the list already has", () => {
+    const placedDoc = (extra: object = {}) =>
+      ({ docId: "d1", folderId: "home", currentVersion: "v2", unpublished: null, viewers: [], editors: ["sam@example.com"], placements: [{ folderId: "dh", byUid: "u-dana" }], ...extra }) as Parameters<typeof notOnGitHub>[0];
+    const home = folder("home", "Travel");
+    const all = [HB, dana, home];
+
+    it("says a placement that gave no access never reached GitHub", () => {
+      const chip = notOnGitHub(placedDoc(), dana, all);
+      expect(chip).toEqual({ kind: "notsent", label: "Not on GitHub", explanation: "Added without giving Dana's Handbook's people access, so it isn't on GitHub.", icon: "sync" });
+    });
+
+    it("says where it is instead when another folder carries it", () => {
+      expect(notOnGitHub(placedDoc({ sync: item({ root: "tr", via: "other" }) }), dana, [...all, folder("other", "Team notes")])?.explanation).toBe("It's on GitHub through Team notes.");
+      expect(notOnGitHub(placedDoc({ sync: item({ root: "tr" }) }), dana, all)?.explanation).toBe("It's on GitHub through Travel.");
+    });
+
+    it("claims nothing it cannot know", () => {
+      // Carried by this very folder.
+      expect(notOnGitHub(placedDoc({ sync: item({ via: "dh" }), editors: ["folder:dh"] }), dana, all)).toBeNull();
+      // Granted, and the server has not marked it yet.
+      expect(notOnGitHub(placedDoc({ editors: ["folder:dh"] }), dana, all)).toBeNull();
+      expect(notOnGitHub(placedDoc({ approvers: ["folder:dh"] }), dana, all)).toBeNull();
+      // Elsewhere but not in step: the chip for its state speaks, not this one.
+      expect(notOnGitHub(placedDoc({ sync: item({ state: "held", reason: "editing", via: "other" }) }), dana, all)).toBeNull();
+      // At home, not placed; unpublished; in the Trash; a folder that is not synced; one being disconnected.
+      expect(notOnGitHub(placedDoc({ folderId: "dh", placements: [] }), dana, all)).toBeNull();
+      expect(notOnGitHub(placedDoc({ unpublished: { template: "x" } }), dana, all)).toBeNull();
+      expect(notOnGitHub(placedDoc({ trashed: TRASHED }), dana, all)).toBeNull();
+      expect(notOnGitHub(placedDoc(), folder("plain", "Plain"), all)).toBeNull();
+      expect(notOnGitHub(placedDoc(), dana, [root({ state: "removing" }), dana])).toBeNull();
+    });
+  });
+
+  describe("the filing preview", () => {
+    const filing = (over: Partial<Parameters<typeof filingWords>[0]> = {}) =>
+      filingWords({ target: dana, role: "editor", doc: { sync: undefined, visibility: "private", folderId: "home" }, current: null, folders: [HB, dana, folder("home", "Travel")], ...over });
+
+    it("says it also goes to the repository when its people get access", () => {
+      expect(filing()).toEqual(["It also goes to acme/handbook on GitHub."]);
+    });
+
+    it("says it won't go when no one new gets access", () => {
+      expect(filing({ role: null })).toEqual(["It won't go to GitHub, since Dana's Handbook's people get no access."]);
+    });
+
+    it("says a public repository takes only a public document", () => {
+      const pub = [root({ visibility: "public" }), dana];
+      expect(filing({ folders: pub })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
+      expect(filing({ folders: pub, doc: { sync: undefined, visibility: "public", folderId: "home" } })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      expect(filing({ folders: [root({ visibility: "internal" }), dana] })).toEqual(["It also goes to acme/handbook on GitHub."]);
+    });
+
+    it("says a document already on GitHub does not go twice, through its home or another listing", () => {
+      expect(filing({ doc: { sync: item({ root: "tr" }), visibility: "private", folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
+      expect(filing({ doc: { sync: item({ via: "other" }), visibility: "private", folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual([
+        "It's already on GitHub through Team notes, so it won't go again.",
+      ]);
+    });
+
+    it("leaves the listing it replaces out of 'already', and says what leaving it does", () => {
+      const leaving = { sync: item({ via: "dh" }), visibility: "private" as const, folderId: "home" };
+      const next = folder("nx", "Next", { root: "nr", conn: "c9" });
+      const nextRoot = folder("nr", "Next root", marker({ root: "nr", conn: "c9", repo: "acme/next" }));
+      expect(filing({ doc: leaving, target: next, current: dana, folders: [HB, dana, next, nextRoot] })).toEqual([
+        "Removing it also removes it from acme/handbook on GitHub. GitHub's history keeps it.",
+        "It also goes to acme/next on GitHub.",
+      ]);
+      expect(filing({ doc: leaving, target: null, current: dana })).toEqual(["Removing it also removes it from acme/handbook on GitHub. GitHub's history keeps it."]);
+    });
+
+    it("says nothing for a folder that is not synced, or being disconnected", () => {
+      expect(filing({ target: folder("plain", "Plain") })).toEqual([]);
+      expect(filing({ folders: [root({ state: "removing" }), dana] })).toEqual([]);
+      expect(filing({ role: undefined })).toEqual([]);
+    });
   });
 });

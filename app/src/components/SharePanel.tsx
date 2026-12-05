@@ -136,7 +136,7 @@ export function SharePanel({
   /** Who reads a document through the folder it is filed in (`readership`), as the notice after its first publish said. */
   filed?: Readership;
   /** Who reads it on GitHub, for an item in a synced tree (SPEC §27). Absent for anything else. */
-  github?: { line: string; who: string };
+  github?: { line: string; who: string; via?: string; repo?: string };
   /** For a synced root whose repository is wider than the folder: what that asks of its visibility. */
   syncWarning?: string;
   onClose: () => void;

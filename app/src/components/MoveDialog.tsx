@@ -9,8 +9,8 @@ import { useToast } from "./Toast";
 import { fileDocument, moveItem, type AccessShift, type FilingOutcome, type OrganizeKind } from "../folders";
 import { ROLES, ROLE_LABEL, roleRank } from "../roles";
 import { SPACE, type Kind } from "../workspace/spaces";
-import type { FolderMeta, Role } from "../types";
-import { moveWords } from "../workspace/sync";
+import type { DocMeta, FolderMeta, Role } from "../types";
+import { filingWords, moveWords } from "../workspace/sync";
 
 /** Who a move gives access or more of it, and who it takes it from, in one line each. */
 function Shifts({ outcome }: { outcome: FilingOutcome }) {
@@ -43,6 +43,7 @@ export function MoveDialog({
   folders,
   filing = false,
   ownerName,
+  doc,
   me,
   upTo = null,
   onClose,
@@ -59,6 +60,8 @@ export function MoveDialog({
   /** A document shared with this person, which they file in a folder of theirs while its home stays its owner's. */
   filing?: boolean;
   ownerName?: string;
+  /** For a filing: where the document stands with GitHub and who can read it, which decide what filing it there does. */
+  doc?: Pick<DocMeta, "sync" | "visibility" | "folderId">;
   /** Who is moving it: only folders they can edit are offered. */
   me?: string;
   /** For a filing: the most its folder's people may get, the filer's own role, or null when they may give nothing. */
@@ -124,11 +127,17 @@ export function MoveDialog({
     }
   };
 
-  const onGitHub = target === currentFolderId ? [] : moveWords(
-    currentFolderId ? folders.find((f) => f.folderId === currentFolderId) : null,
-    target ? folders.find((f) => f.folderId === target) : null,
-    folders,
-  );
+  const from = currentFolderId ? folders.find((f) => f.folderId === currentFolderId) : null;
+  const to = target ? folders.find((f) => f.folderId === target) : null;
+  // A filing goes to GitHub only when it gives that folder's people access, and the dry run says whether it does.
+  const onGitHub =
+    target === currentFolderId
+      ? []
+      : filing
+        ? doc && preview
+          ? filingWords({ target: to, role: preview.role, doc, current: from, folders })
+          : []
+        : moveWords(from, to, folders);
   const shownRole: Role | "none" = role ?? preview?.role ?? "none";
   return (
     <Modal

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Every word GitHub sync says about an item, in one place: chips, reasons, pauses and audiences (SPEC §27).
 
-import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, SyncMarker, SyncState } from "../types";
+import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, Role, SyncMarker, SyncState } from "../types";
 import type { GitHubRepo } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
@@ -136,9 +136,16 @@ export function audienceSentence(root: FolderMeta | null): string {
 }
 
 /** The audience an item with a marker has on GitHub, or undefined for one with none (O2). The root unknown to the caller reads as GitHub alone. */
-export function itemAudience(sync: { root: string; conn?: string } | undefined, folders: readonly FolderMeta[]): { line: string; who: string } | undefined {
+export function itemAudience(
+  sync: { root: string; conn?: string; via?: string } | undefined,
+  folders: readonly FolderMeta[],
+): { line: string; who: string; via?: string; repo?: string } | undefined {
   if (!sync?.conn) return undefined;
-  return gitHubAudience(rootOf(sync, folders)) ?? gitHubAudience(null) ?? undefined;
+  const audience = gitHubAudience(rootOf(sync, folders)) ?? gitHubAudience(null)!;
+  if (!sync.via) return audience;
+  // A listing carries it: the Share dialog says which, and where.
+  const repo = rootMarker(rootOf(sync, folders))?.repo;
+  return { ...audience, via: sync.via, ...(repo ? { repo } : {}) };
 }
 
 /** The warning on a synced root whose repository more people can read than the folder, or null for anything else. */
@@ -171,9 +178,84 @@ export function moveWords(from: FolderMeta | null | undefined, to: FolderMeta | 
   return lines;
 }
 
+/** Whether a synced folder is one a document can go to: in a tree, whose mapping is not being taken apart. */
+function sendsTo(folder: FolderMeta | null | undefined, folders: readonly FolderMeta[]): boolean {
+  return Boolean(folder?.sync?.conn) && !disconnecting(rootOf(folder!.sync, folders));
+}
+
+/** The principals a document's grant lists hold, for the folder grants a listing gives (ADR 0055). */
+const grantedTo = (doc: Partial<Pick<DocMeta, "viewers" | "editors" | "suggesters" | "approvers">>, folderId: string) =>
+  [doc.viewers, doc.editors, doc.suggesters, doc.approvers].some((list) => list?.includes(`folder:${folderId}`));
+
+/**
+ * Why a document listed in this synced folder is not on GitHub through it, or
+ * null. Decided only from what a list already holds: its placements, its
+ * `folder:` grants and its marker, so nothing here asks the server for
+ * anything (O3). It says "not on GitHub" only where that is certain: no marker
+ * and no grant for this folder, or a marker of a mapping that carries it
+ * already and is in step. A grant with no marker yet, or a document held,
+ * says nothing here, and its own chip speaks.
+ */
+export function notOnGitHub(
+  doc: Pick<DocMeta, "folderId" | "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements" | "viewers" | "editors" | "suggesters" | "approvers">>,
+  folder: FolderMeta | null | undefined,
+  folders: readonly FolderMeta[],
+): ChipWords | null {
+  if (!folder || !sendsTo(folder, folders) || doc.unpublished || isTrashed(doc)) return null;
+  if (doc.folderId === folder.folderId || !doc.placements?.some((p) => p.folderId === folder.folderId)) return null;
+  const label = "Not on GitHub";
+  const sync = doc.sync;
+  if (sync?.conn) {
+    if (sync.via === folder.folderId || sync.state !== "synced") return null;
+    const name = folders.find((f) => f.folderId === (sync.via ?? doc.folderId))?.name;
+    return { kind: "notsent", label, explanation: name ? `It's on GitHub through ${name}.` : "It's on GitHub through another folder.", icon: "sync" };
+  }
+  if (sync || grantedTo(doc, folder.folderId)) return null;
+  return { kind: "notsent", label, explanation: `Added without giving ${folder.name}'s people access, so it isn't on GitHub.`, icon: "sync" };
+}
+
+/**
+ * What filing a shared document in a folder does on GitHub, before it is done:
+ * from what the dry run says its people get (`role`; undefined until it has
+ * answered), the target's mapping, the repository's visibility and the
+ * document's own. One copy goes to GitHub, so a document already carried
+ * does not go again, and the listing it replaces carries nothing once it is
+ * gone.
+ */
+export function filingWords(args: {
+  target: FolderMeta | null | undefined;
+  role: Role | null | undefined;
+  doc: Pick<DocMeta, "sync" | "visibility" | "folderId">;
+  current: FolderMeta | null | undefined;
+  folders: readonly FolderMeta[];
+}): string[] {
+  const { target, role, doc, current, folders } = args;
+  if (role === undefined) return [];
+  const lines: string[] = [];
+  const sync = doc.sync?.conn ? doc.sync : undefined;
+  if (sync && current && sync.via === current.folderId && target?.folderId !== current.folderId) {
+    const repo = rootMarker(rootOf(sync, folders))?.repo;
+    lines.push(`Removing it also removes it from ${repo ?? "the repository"} on GitHub. GitHub's history keeps it.`);
+  }
+  if (!target || !sendsTo(target, folders)) return lines;
+  const root = rootOf(target.sync, folders);
+  if (role === null) return [...lines, `It won't go to GitHub, since ${target.name}'s people get no access.`];
+  // The listing being replaced is not "elsewhere": it is going.
+  const elsewhere = sync && !(current && sync.via === current.folderId) ? sync : undefined;
+  if (elsewhere) {
+    const name = folders.find((f) => f.folderId === (elsewhere.via ?? doc.folderId))?.name;
+    return [...lines, `It's already on GitHub through ${name ?? "another folder"}, so it won't go again.`];
+  }
+  const marker = rootMarker(root);
+  if (marker?.visibility === "public" && doc.visibility !== "public") {
+    return [...lines, `It won't go to GitHub: ${marker.repo ?? "the repository"} is public and this document isn't.`];
+  }
+  return [...lines, audienceSentence(root)];
+}
+
 /** What a chip says: its label, the sentence behind it, and its mark. */
 export interface ChipWords {
-  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention";
+  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention" | "notsent";
   label: string;
   explanation: string;
   icon: IconName;
@@ -205,17 +287,33 @@ const REASONS: Record<ItemReason, true> = {
   "too-large": true,
   "paths-too-long": true,
   "public-repo": true,
+  "folder-paused": true,
 };
 const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
 const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
+
+/** Names a reason's words may need that the marker does not hold: the repository, the folder that lists the document, and who added it. */
+export interface ItemContext {
+  repo?: string;
+  folder?: string;
+  adder?: string;
+}
 
 /**
  * The fact a reason states, and what to do about it. A chip shows the fact
  * alone; a banner for owners and editors adds the fix. `{file}` is the first
  * entry of `detail`, or `path` when the record names nothing else.
  */
-export function itemWords(reason: ItemReason | undefined, state: ItemState | undefined, sync: Pick<DocSync, "path" | "detail">): { fact: string; fix: string } {
+export function itemWords(
+  reason: ItemReason | undefined,
+  state: ItemState | undefined,
+  sync: Pick<DocSync, "path" | "detail"> & { via?: string },
+  ctx: ItemContext = {},
+): { fact: string; fix: string } {
+  // A document listed in somebody's folder syncs through that listing: three of its reasons are said for the folder and the person who added it.
+  const placed = typeof sync.via === "string" && sync.via !== "";
+  const where = ctx.folder ?? "that folder";
   const detail = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
   const file = detail[0] ?? sync.path ?? "";
   const named = detail.length > 0 ? detail : sync.path ? [sync.path] : [];
@@ -234,7 +332,10 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
     case "expired":
       return { fact: `It has expired in Bikeshed, so GitHub's change${to} waits.`, fix: "Change or clear its expiry." };
     case "no-access":
-      return { fact: `The person who connected this folder can't edit it, so GitHub's change${to} waits.`, fix: "Give them edit access, or move it out of this synced folder." };
+      return {
+        fact: `The person who connected this folder can't edit it, so GitHub's change${to} waits.`,
+        fix: placed ? `Give them edit access, or take it out of ${where}.` : "Give them edit access, or move it out of this synced folder.",
+      };
     case "credential-on-github":
       return { fact: `${aFile} on GitHub looks like it holds a password or key, so Bikeshed won't take this change.`, fix: "Remove it from the file on GitHub." };
     case "too-large-on-github":
@@ -257,9 +358,24 @@ export function itemWords(reason: ItemReason | undefined, state: ItemState | und
       };
     case "moved-on-github":
       return {
-        fact: file ? `It was moved on GitHub to ${file}, and only its owner can move it here.` : "It was moved on GitHub, and only its owner can move it here.",
-        fix: "Its owner can move it to match, or it can be moved back on GitHub.",
+        fact: file
+          ? `It was moved on GitHub to ${file}, and only ${placed ? (ctx.adder ?? "the person who added it") : "its owner"} can move it here.`
+          : `It was moved on GitHub, and only ${placed ? (ctx.adder ?? "the person who added it") : "its owner"} can move it here.`,
+        fix: placed ? "They can move it to match, or it can be moved back on GitHub." : "Its owner can move it to match, or it can be moved back on GitHub.",
       };
+    case "public-repo":
+      return {
+        fact: `${ctx.repo ?? "The repository"} is public and this document isn't, so it isn't on GitHub.`,
+        fix: `Its owner can make it public, or it can be taken out of ${where}.`,
+      };
+    case "folder-paused": {
+      // The folder on GitHub that waits, by its path: never the document's own, which `file` would fall back to.
+      const paused = pathWords(detail[0] ?? "");
+      return {
+        fact: `It waits until ${paused} on GitHub syncs again, and its copy there stays as it is until then.`,
+        fix: `Whoever manages ${paused} can answer its question or resume it.`,
+      };
+    }
     case "changed-on-github":
       return {
         fact: `${file || "A file"} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`,
@@ -354,14 +470,15 @@ export function attentionFact(a: { state: string; reason: string; detail?: reado
  * change made there, and the repository, branch and path to open are known.
  */
 export function syncBanner(
-  doc: Pick<DocMeta, "sync" | "unpublished" | "trashed">,
+  doc: Pick<DocMeta, "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
   root: FolderMeta | null,
   canFix: boolean,
+  names: { folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null } = {},
 ): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null } | null {
   const sync = doc.sync;
   if (!canFix || !sync || doc.unpublished || isTrashed(doc)) return null;
   if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
-  const words = itemWords(sync.reason, sync.state, sync);
+  const words = itemWords(sync.reason, sync.state, sync, contextOf({ sync, placements: doc.placements }, root, names));
   const marker = rootMarker(root);
   // Every fix that is done on GitHub takes people there, and never to a page GitHub would 404. A reason whose file GitHub no longer
   // has (a removal, a page gone) links to the folder that held it, the parent of the document's recorded path, else the mapping's
@@ -384,7 +501,32 @@ const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` 
  * points at the file holding a secret; the banner and the manage view, for
  * the people who can fix it, still say where it is.
  */
-const chipFact = (sync: DocSync) => itemWords(sync.reason, sync.state, sync.reason === "credential" || sync.reason === "credential-on-github" ? {} : sync).fact;
+const chipFact = (sync: DocSync, ctx: ItemContext) =>
+  itemWords(sync.reason, sync.state, sync.reason === "credential" || sync.reason === "credential-on-github" ? {} : sync, ctx).fact;
+
+/** The names a placed document's words need, from what the list holds; none for a document syncing through its own home. */
+function contextOf(
+  doc: Pick<DocMeta, "sync" | "placements">,
+  root: FolderMeta | null,
+  opts: { folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null },
+): ItemContext {
+  const via = doc.sync?.via;
+  const ctx: ItemContext = {};
+  const repo = rootMarker(root)?.repo;
+  if (repo) ctx.repo = repo;
+  if (!via) return ctx;
+  const folder = opts.folders?.find((f) => f.folderId === via)?.name;
+  if (folder) ctx.folder = folder;
+  const by = doc.placements?.find((p) => p.folderId === via)?.byUid;
+  if (by) ctx.adder = by === opts.uid ? "you" : (opts.nameOf?.(by) ?? "someone");
+  return ctx;
+}
+
+/** The person who added a placed document where its marker says, for a caller that asks for their name to be loaded. */
+export function adderOf(doc: Pick<DocMeta, "sync" | "placements">): string | undefined {
+  const via = doc.sync?.via;
+  return via ? doc.placements?.find((p) => p.folderId === via)?.byUid : undefined;
+}
 
 /** A mapping's state as a chip, for the states that are not "connected". */
 function mappingChip(root: FolderMeta | null): ChipWords | null {
@@ -420,23 +562,27 @@ function mappingChip(root: FolderMeta | null): ChipWords | null {
  * be there.
  */
 export function docChip(
-  doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished" | "trashed">,
+  doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
   root: FolderMeta | null,
-  opts: { quiet: boolean; viewer: boolean },
+  opts: { quiet: boolean; viewer: boolean; folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null },
 ): ChipWords | null {
   const sync = doc.sync;
   if (!sync || doc.unpublished || isTrashed(doc)) return null;
   const mapping = mappingChip(root);
   if (mapping) return mapping;
-  if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: chipFact(sync), icon: "clock" };
-  if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: chipFact(sync), icon: "alert" };
-  if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: chipFact(sync), icon: "alert" };
+  const ctx = contextOf(doc, root, opts);
+  if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: chipFact(sync, ctx), icon: "clock" };
+  if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: chipFact(sync, ctx), icon: "alert" };
+  if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: chipFact(sync, ctx), icon: "alert" };
   const current = sync.state === "synced" && sync.version === doc.currentVersion;
   // A known root here is connected: mappingChip answered every other state above.
   if (opts.viewer && !current && rootMarker(root)) {
     return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
   }
-  if (current && !opts.quiet) return { kind: "github", label: "GitHub", explanation: GITHUB_ON(rootMarker(root)?.repo), icon: "sync" };
+  if (current && !opts.quiet) {
+    const through = sync.via && ctx.folder ? `On GitHub through ${ctx.folder}` : GITHUB_ON(rootMarker(root)?.repo);
+    return { kind: "github", label: "GitHub", explanation: through, icon: "sync" };
+  }
   return null;
 }
 

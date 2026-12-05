@@ -27,7 +27,7 @@ import {
   sortDocs,
   type SortKey,
 } from "../workspace/tree";
-import { personName, usePeople } from "../people";
+import { givenName, personName, usePeople } from "../people";
 import { isLayout, useViewChoice, type Layout, type ViewChoice } from "../workspace/prefs";
 import {
   NO_FILTERS,
@@ -54,7 +54,7 @@ import { MoreMenu } from "../components/MoreMenu";
 import { MoveDialog } from "../components/MoveDialog";
 import { ExpiryChip } from "../components/ExpiryChip";
 import { SyncChip } from "../components/SyncChip";
-import { docChip, folderChips, itemAudience, rootOf, visibilityWarning, type ChipWords } from "../workspace/sync";
+import { adderOf, docChip, folderChips, itemAudience, notOnGitHub, rootOf, visibilityWarning, type ChipWords } from "../workspace/sync";
 import { SharePanel, type ShareTarget } from "../components/SharePanel";
 import {
   BuiltInChip,
@@ -419,7 +419,7 @@ export function DocList({
     /** Who its folder lets read it, worded as the viewer's Share words it (SPEC §26). */
     filed?: Readership;
     /** Who reads it on GitHub too, and for a synced root the warning on its visibility (SPEC §27). */
-    github?: { line: string; who: string };
+    github?: { line: string; who: string; via?: string; repo?: string };
     syncWarning?: string;
   } | null>(null);
   const [moving, setMoving] = useState<{
@@ -430,6 +430,8 @@ export function DocList({
     space: Kind;
     /** A document shared with this account: filed in a folder of theirs, its home left alone (ADR 0055). */
     filing?: { ownerName: string; upTo: Role | null };
+    /** The document, for what filing it does on GitHub. */
+    doc?: DocMeta;
   } | null>(null);
   /** The document a new version is being uploaded to, by id: read live from the list. */
   const [revising, setRevising] = useState<string | null>(null);
@@ -831,7 +833,18 @@ export function DocList({
   // Inside a synced folder everything is on GitHub, so a chip on each item would say nothing: only what is not, and the folders' rollups, show.
   // Recent, Shared with me and the spaces' roots hold items from anywhere, so they never go quiet.
   const syncQuiet = view === "folder" && current !== undefined && (syncRootOf(current) !== null || insideSyncedTree(current));
-  const docSync = (doc: DocMeta) => docChip(doc, rootOf(doc.sync, allFolders), { quiet: syncQuiet, viewer: false });
+  // Who added a document that goes to GitHub through somebody's listing, for the words of a hold that names them.
+  usePeople(allDocs.flatMap((d) => { const by = adderOf(d); return by && by !== user?.uid ? [{ uid: by, email: "" }] : []; }));
+  // In a synced folder, a document listed there that is not on GitHub through it says so, from what this list holds and nothing more (O3).
+  const docSync = (doc: DocMeta) =>
+    (view === "folder" ? notOnGitHub(doc, current, allFolders) : null) ??
+    docChip(doc, rootOf(doc.sync, allFolders), {
+      quiet: syncQuiet,
+      viewer: false,
+      folders: allFolders,
+      uid: user?.uid,
+      nameOf: (uid) => givenName({ uid, email: "" }),
+    });
   const folderSync = (folder: FolderMeta) => folderChips(folder, allFolders, { quiet: syncQuiet });
   const headerSync = view === "folder" && current ? folderChips(current, allFolders, { quiet: false }) : [];
   const currentFolderName = current?.name ?? SPACE[spaceKind].name;
@@ -916,7 +929,7 @@ export function DocList({
             title: doc.title,
             folderId: owns ? (doc.folderId ?? null) : (doc.placements?.find((p) => p.byUid === user?.uid)?.folderId ?? null),
             space: kindOf(doc),
-            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap } }),
+            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap }, doc }),
           });
         },
       },
@@ -1535,6 +1548,7 @@ export function DocList({
           folders={folders}
           filing={Boolean(moving.filing)}
           ownerName={moving.filing?.ownerName}
+          doc={moving.doc}
           upTo={moving.filing?.upTo ?? null}
           me={me}
           onClose={() => setMoving(null)}

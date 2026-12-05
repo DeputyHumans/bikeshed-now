@@ -109,3 +109,43 @@ describe("opening a document asks for a pass over its connection", () => {
     expect(result.current.chip?.label).toBe("Waiting");
   });
 });
+
+describe("a document somebody listed in a synced folder", () => {
+  const DANA = { folderId: "dh", name: "Dana's Handbook", sync: { root: "hb", conn: "c1" } } as unknown as FolderMeta;
+  const placed = (sync: object) =>
+    ({
+      docId: "d1",
+      title: "Travel policy",
+      ownerEmail: "sam@example.com",
+      editors: ["dana@example.com"],
+      viewers: [],
+      currentVersion: "v2",
+      placements: [{ folderId: "dh", byUid: "u-dana" }],
+      sync: { root: "hb", conn: "c1", via: "dh", ...sync },
+    }) as unknown as DocMeta;
+  const run = (meta: DocMeta, email: string, uid = "u-sam") => renderHook(() => useSyncNotice(meta, [ROOT, DANA], email, uid));
+
+  it("says on its chip that it is on GitHub through the folder", () => {
+    expect(run(placed({ state: "synced", version: "v2" }), "dana@example.com").result.current.chip?.explanation).toBe("On GitHub through Dana's Handbook");
+  });
+
+  it("tells an editor why a public repository holds it, and what to do", () => {
+    const { result } = run(placed({ state: "held", reason: "public-repo" }), "dana@example.com");
+    expect(result.current.chip?.explanation).toBe("acme/handbook is public and this document isn't, so it isn't on GitHub.");
+    expect(result.current.banner?.fix).toBe("Its owner can make it public, or it can be taken out of Dana's Handbook.");
+  });
+
+  it("names the person who added it, or says you", () => {
+    const moved = placed({ state: "held", reason: "moved-on-github", detail: ["b.md"] });
+    expect(run(moved, "sam@example.com", "u-dana").result.current.chip?.explanation).toBe("It was moved on GitHub to b.md, and only you can move it here.");
+    expect(run(moved, "sam@example.com", "u-sam").result.current.chip?.explanation).toContain("and only someone can move it here.");
+  });
+
+  it("asks only for a document that carries a marker (O3)", () => {
+    github.nudge.mockClear();
+    run({ ...placed({}), sync: undefined } as DocMeta, "dana@example.com");
+    expect(github.nudge).not.toHaveBeenCalled();
+    run(placed({ state: "synced", version: "v2" }), "dana@example.com");
+    expect(github.nudge).toHaveBeenCalledWith("d1");
+  });
+});

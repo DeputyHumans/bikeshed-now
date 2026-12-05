@@ -2,7 +2,7 @@
 // Moving says who gains and loses access before it is done and what it does on GitHub, and filing a shared document leaves its home alone (SPEC §13, §27, ADR 0055).
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MoveDialog } from "./MoveDialog";
 import { ToastProvider } from "./Toast";
@@ -176,6 +176,72 @@ describe("the Move dialog and GitHub", () => {
       "Moving it into Other sends it to acme/other on GitHub. Public: anyone can read it.",
     ]);
     pick("Plans");
+    expect(hints()).toEqual([]);
+  });
+});
+
+describe("filing a document into a synced folder", () => {
+  const TREE = [
+    folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", visibility: "private" } } as Partial<FolderMeta>),
+    folder({ folderId: "pub", name: "Site", sync: { root: "pub", conn: "c2", isRoot: true, state: "connected", repo: "acme/site", visibility: "public" } } as Partial<FolderMeta>),
+    folder({ folderId: "home", name: "Travel" }),
+    folder({ folderId: "plain", name: "Plain" }),
+  ];
+  const DOC = { sync: undefined, visibility: "private" as const, folderId: "home" };
+  const hints = () => Array.from(document.querySelectorAll("[data-github-move]")).map((e) => e.textContent);
+  // The server's answer for a filing that gives its people a role, whatever an earlier case left in place.
+  beforeEach(() => {
+    fileDocument.mockImplementation(async (_id, request) => ({
+      kind: "placed",
+      folder: request.targetFolderId ?? null,
+      role: request.role === "none" ? null : ((request.role ?? "editor") as FilingOutcome["role"]),
+      gains: [],
+      loses: [],
+      dryRun: request.dryRun === true,
+    }));
+  });
+  const fileInto = async (name: string, props: Partial<Parameters<typeof MoveDialog>[0]> = {}) => {
+    cleanup();
+    open({ folders: TREE, doc: DOC, ...props });
+    fireEvent.click(screen.getByRole("option", { name }));
+    await waitFor(() => expect(fileDocument).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText("Working out who gains access")).toBeNull());
+  };
+
+  it("says it also goes to the repository when that folder's people get access", async () => {
+    await fileInto("Handbook");
+    expect(hints()).toEqual(["It also goes to acme/handbook on GitHub."]);
+  });
+
+  it("says it won't go when no one new gets access, and follows the choice", async () => {
+    await fileInto("Handbook");
+    fireEvent.change(screen.getByLabelText("That folder’s people"), { target: { value: "none" } });
+    await waitFor(() => expect(hints()).toEqual(["It won't go to GitHub, since Handbook's people get no access."]));
+  });
+
+  it("says a public repository takes only a public document", async () => {
+    await fileInto("Site");
+    expect(hints()).toEqual(["It won't go to GitHub: acme/site is public and this document isn't."]);
+    await fileInto("Site", { doc: { ...DOC, visibility: "public" } });
+    expect(hints()).toEqual(["It also goes to acme/site on GitHub."]);
+  });
+
+  it("says a document already on GitHub does not go again", async () => {
+    await fileInto("Handbook", { doc: { ...DOC, sync: { root: "pub", conn: "c2", state: "synced", via: "plain" } } });
+    expect(hints()).toEqual(["It's already on GitHub through Plain, so it won't go again."]);
+  });
+
+  it("says nothing of GitHub for a folder that is not synced, and never the move sentences", async () => {
+    await fileInto("Plain");
+    expect(hints()).toEqual([]);
+    expect(document.body.textContent).not.toContain("Moving it into");
+  });
+
+  it("says nothing until the dry run has answered", () => {
+    cleanup();
+    fileDocument.mockImplementationOnce(() => new Promise(() => {}));
+    open({ folders: TREE, doc: DOC });
+    fireEvent.click(screen.getByRole("option", { name: "Handbook" }));
     expect(hints()).toEqual([]);
   });
 });
