@@ -58,7 +58,7 @@ import { pathId } from "./ids";
 import { ingestConnection } from "./ingest";
 import { connectionRef, handOver, LEASE_MS, loopOrRelease, ours, release, takeLease, type LeasePass } from "./lease";
 import { clearTreeMarkers, markerOf, setTreeMarkers, type WalkOptions, type WalkResult } from "./marker";
-import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
+import { clearSendPause, forgetItems, GATHER_STOP_MS, HARD_STOP_MS, holdPausedWithheld, SEND_PAUSES, sameJson, sendOutbound, settlePending, type SendBucket, type SendHooks } from "./send";
 
 export { connectionRef, LEASE_MS, LeaseHeldElsewhere } from "./lease";
 
@@ -659,10 +659,15 @@ async function cycle(p: Pass): Promise<"done" | "deadline" | "flag-off" | "gone"
   // Every mapping connected now, one that finished marking in this loop included: one commit carries them all. One whose folder
   // was gone from GitHub is read again with them, and sent with them once it is back.
   const sending: [string, DocumentData][] = [];
+  const paused: [string, DocumentData][] = [];
   for (const id of await mappingIds(db, connId)) {
     const m = (await mappingRef(db, connId, id).get()).data();
     if (m?.state === "connected" || (m?.state === "paused" && m.reason === "path-gone")) sending.push([id, m]);
+    else if (m?.state === "paused") paused.push([id, m]);
   }
+  // A paused folder is left as it is on GitHub; a listing in it that may no longer be in a public repository says it waits (ruling R76).
+  const held = await holdPausedWithheld(p, conn, paused);
+  if (held !== "done") return held;
   if (sending.length === 0) {
     // A retry with no mapping left to send for: the pause sending made has nothing behind it, and each root shows its own state.
     if (sendPaused(conn) && (await clearSendPause(p, conn, sendHooks(p))) === "lost") return "lost";

@@ -612,16 +612,22 @@ class Run {
    * Bikeshed's own commit made after ingest read the head. Null when neither
    * can say: no base yet, history rewritten, or too many files.
    *
-   * A record agreed at another head than those, an import whose pass died
-   * before its mapping finished that head, is compared from the head it
-   * agrees too, when GitHub no longer holds what it agreed: a compare from an
-   * older head names the path GitHub renamed first, never the one the record
-   * agrees, so a later rename of that one would read as a removal. It is a
-   * head this mapping read, written with the import (rulings R42, R43). Such a
-   * compare only adds renames to what the mapping's own bases say.
+   * An import its mapping hasn't finished is compared from the head it was
+   * agreed at too, and only for its own files: one whose record was written
+   * while the mapping compared from the head it still compares from (`over`,
+   * ruling R73), a head this mapping read and wrote with the import (rulings
+   * R42, R43), when nothing of it is where its record says, nor where a
+   * rename that waits put it, and no compare from the mapping's bases lists
+   * any of its files at all, so they came after those heads. A compare from
+   * an older head names the path GitHub renamed first, never the one the
+   * record agrees. A record held over from a pass its mapping finished, a
+   * removal waiting for its owner say, is never compared so, however old
+   * its head. Only its own files' renames are taken from such a compare, and
+   * the bases list none of those, so a range in which a path was used twice
+   * can never cancel or replace a rename the bases name.
    */
   private async renames(): Promise<Record<string, [string, string][] | null>> {
-    const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][] }>>();
+    const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }>>();
     const compare = (base: string) => {
       if (!asked.has(base)) asked.set(base, compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
       return asked.get(base)!;
@@ -635,6 +641,8 @@ class Run {
       }
       let usable = false;
       const found: [string, string][] = [];
+      /** Every path the bases' compares list: one of them is a file those compares account for. */
+      const listed = new Set<string>();
       for (const base of bases) {
         if (base === this.head.sha) {
           usable = true;
@@ -644,18 +652,25 @@ class Run {
         if (!c.usable) continue;
         usable = true;
         found.push(...c.renames);
+        for (const path of c.paths) listed.add(path);
       }
       if (!usable) {
         out[root] = null;
         continue;
       }
-      const agreedAt = new Set<string>();
+      const base = this.baseOf(root);
       for (const rec of this.mine.values()) {
-        if (rec.root === root && typeof rec.commit === "string" && rec.commit !== this.head.sha && !bases.includes(rec.commit) && !this.entries.agrees(rec)) agreedAt.add(rec.commit);
-      }
-      for (const base of [...agreedAt].sort(byString)) {
-        const c = await compare(base);
-        if (c.usable) found.push(...c.renames);
+        if (rec.root !== root || rec.over === undefined || rec.over !== base) continue;
+        if (typeof rec.commit !== "string" || rec.commit === this.head.sha || bases.includes(rec.commit)) continue;
+        const own = Object.keys(rec.paths);
+        if (own.length === 0 || own.some((path) => listed.has(path))) continue;
+        const shape = shapeOfRecord(rec);
+        if (this.entries.holds(pathOf(rec), shape) || (rec.moved !== undefined && this.entries.holds(rec.moved, shape))) continue;
+        const c = await compare(rec.commit);
+        if (!c.usable) continue;
+        // Its own files' renames only, none of which the bases list, so none can cancel or replace a rename they name.
+        const mine = new Set(own);
+        found.push(...c.renames.filter(([from]) => mine.has(from)));
       }
       out[root] = found;
     }
@@ -925,7 +940,27 @@ class Run {
     const shas = new Set(Object.values(paths));
     const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([, g]) => shas.has(g.gitSha)));
     for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
-    return { root: rec.root, path: place, paths, version: versionId, commit: this.head.sha, at: Timestamp.fromMillis(this.p.now()), gitOf };
+    // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
+    const over = this.baseOf(rec.root);
+    // Who added the listing at the place this record names, whom its removal names (ruling R77): the record's own, unless the
+    // listing it is synced through now is the one at that place, when it is that listing's adder.
+    const listing = this.docs.get(a.docId);
+    const dir = listing?.placed ? this.folders.get(listing.folderId)?.dir : undefined;
+    const fileName = typeof listing?.data.fileName === "string" ? listing.data.fileName : "";
+    const listedHere = dir !== undefined && fileName !== "" && join(dir, shape === "directory" ? directoryForm(fileName) : fileName) === place;
+    const added = listedHere ? storedPlacements(listing!.data).find((x) => x.folderId === listing!.folderId)?.byUid : undefined;
+    const by = listedHere ? (typeof added === "string" && added !== "" ? added : undefined) : rec.by;
+    return {
+      root: rec.root,
+      path: place,
+      paths,
+      version: versionId,
+      commit: this.head.sha,
+      at: Timestamp.fromMillis(this.p.now()),
+      gitOf,
+      ...(over !== null ? { over } : {}),
+      ...(by !== undefined ? { by } : {}),
+    };
   }
 
   /** Where GitHub has a document a revise brings home: where this loop moved it, where its changed files are, or of the places its record names, the one its page is at. */
@@ -959,7 +994,8 @@ class Run {
     const ref = docRef(this.db, asDocId(docId));
     const snap = await ref.get();
     const data = snap.data();
-    if (!snap.exists || !data) throw new ManagementError(404, `no document with id "${docId}"`);
+    // Deleted since this pass read it: Bikeshed's change, which the next pass sees, never a refusal of edit rights.
+    if (!snap.exists || !data) throw new ManagementError(404, `no document with id "${docId}"`, { gone: true });
     await fileDocument(ctx, { id: docId, ref, data }, request, following);
   }
 
@@ -967,10 +1003,10 @@ class Run {
    * GitHub's deletion of a document somebody else listed here: the listing
    * is taken out of its folder, as its maker or whoever can edit that folder
    * may, and the document stays where its owner keeps it. One no longer
-   * listed there, or put in the Trash meanwhile, is Bikeshed's change: it
-   * stays as Bikeshed has it, held by nothing, so the send sees it, and its
-   * mapping keeps the head it compared from. Anything else refusing it holds
-   * it: edit rights `no-access`, its expiry `expired`.
+   * listed there, put in the Trash or deleted meanwhile, is Bikeshed's
+   * change: it stays as Bikeshed has it, held by nothing, so the send sees
+   * it, and its mapping keeps the head it compared from. Anything else
+   * refusing it holds it: edit rights `no-access`, its expiry `expired`.
    */
   private async unplace(a: Extract<InboundAction, { kind: "unplace" }>, memory: Map<string, Outcome>): Promise<void> {
     const rec = this.mine.get(a.docId)!;
@@ -983,7 +1019,7 @@ class Run {
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId} ${error.status}`);
-      if (error.status === 409 && error.detail.expired !== true) {
+      if ((error.status === 409 && error.detail.expired !== true) || error.detail.gone === true) {
         this.wait(a.docId);
         return;
       }

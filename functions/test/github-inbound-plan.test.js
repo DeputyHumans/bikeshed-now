@@ -600,6 +600,18 @@ test("a folder holding another's document is trashed document by document", () =
   );
 });
 
+test("two places compare names for one path are no rename, so a stale pair would cancel a real one", () => {
+  // What ingest must never hand the plan: an older range's rename of a path a document used before, beside the real one.
+  const row = (renames) =>
+    input({ docs: { d2: doc({ fileName: "x.md" }) }, records: { d2: rec("docs/x.md", { "docs/x.md": A }) }, github: { "docs/z.md": A, "docs/y.md": B }, renames: { R: renames } });
+  check("the bases' pair alone", row([["docs/x.md", "docs/z.md"]]), plan({ actions: [{ kind: "rename", docId: "d2", fileName: "z.md" }] }));
+  check(
+    "with an older range's pair for the same path",
+    row([["docs/x.md", "docs/z.md"], ["docs/x.md", "docs/y.md"]]),
+    plan({ actions: [{ kind: "trash", docId: "d2" }], deletes: { R: { count: 1, items: [{ docId: "d2", path: "docs/x.md" }] } } }),
+  );
+});
+
 // ── A document somebody else listed here (ADR 0055, decision 3, rulings R45–R49) ──────────────
 
 test("a listing gone from GitHub is taken out of its folder, whoever made it, never put in the Trash, and counts for the breaker", () => {

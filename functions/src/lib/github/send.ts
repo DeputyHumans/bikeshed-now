@@ -75,7 +75,7 @@
  */
 
 import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { isExpired, isPurged, isTrashed, isUnpublished, visibilityOf as docVisibility, type DocAclData } from "../acl";
 import { storedPlacements } from "../audience";
@@ -219,6 +219,9 @@ const GIT_SHA = /^[0-9a-f]{40}$/;
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Repository path parts joined with single slashes, as the layout joins them. */
 const joinRepo = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+/** A folder's name by its directory on the branch: as this pass knows it, else the directory's own last name, which a folder's name is. */
+const folderNameAt = (g: Pick<Gathered, "dirNames">, dir: string): string | undefined => g.dirNames.get(dir) ?? (dir === "" ? undefined : dir.slice(dir.lastIndexOf("/") + 1));
 const millisOf = (v: unknown): number | null => {
   const ms = (v as { toMillis?: () => number } | null | undefined)?.toMillis?.();
   return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
@@ -313,6 +316,18 @@ export interface ItemRecord {
   at?: unknown;
   gitOf?: Record<string, Hashed>;
   moved?: string;
+  /**
+   * An import's record: the head its mapping compared from when GitHub's
+   * change came in with it. While the mapping still compares from there, it
+   * hasn't finished the head this record agrees (ruling R73).
+   */
+  over?: string;
+  /**
+   * For a document somebody else listed here, who added the listing it was
+   * sent through: its removal's line names them (ruling R77), and a folder's
+   * pause finds by it what may no longer be in a public repository (ruling R76).
+   */
+  by?: string;
 }
 
 /** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
@@ -348,6 +363,8 @@ interface Gathered {
   parents: Map<string, string>;
   /** Each document listed in a folder here by somebody other than its owner: that folder's name, and who listed it there (ruling R48). */
   placed: Map<string, { folder: string; by: string | null }>;
+  /** Each folder's name by its directory on the branch, as far as this pass's listings know them, for a commit line naming where a file went from. */
+  dirNames: Map<string, string>;
 }
 
 /** The pass lost its lease: it stops, and moves nothing. */
@@ -409,6 +426,8 @@ export function recordOf(data: DocumentData | undefined): ItemRecord | null {
     ...(data.at !== undefined ? { at: data.at } : {}),
     gitOf,
     ...(typeof data.moved === "string" && data.moved !== "" ? { moved: data.moved } : {}),
+    ...(typeof data.over === "string" && data.over !== "" ? { over: data.over } : {}),
+    ...(typeof data.by === "string" && data.by !== "" ? { by: data.by } : {}),
   };
 }
 
@@ -647,6 +666,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
       // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record and
       // its files there as they were, until that folder is sent again (ruling R65). It says it waits for that folder (ruling R70).
+      // A pause freezes its folder on GitHub, so even one that may not be in a public repository waits; once the folder is sent
+      // again, no commit for it comes before its removal (ruling R76).
       const rec = records.get(d.id);
       if (rec && rec.root !== root && !roots.has(rec.root)) {
         waiting.push({ doc: d, root, rec });
@@ -654,6 +675,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
       }
       seen.add(d.id);
       const versionId = d.data.currentVersion;
+      // One a public repository may not hold leaves it at once, whatever else would keep it (rulings R47, R56).
       const hold = d.placed && !(await isPublic(d.data));
       if (hold) withheld.push({ doc: d, root });
       if (typeof versionId !== "string" || !safeSegment(versionId)) continue;
@@ -746,7 +768,10 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (seen.has(docId) || !roots.has(rec.root)) continue;
     gone.add(docId);
     const data = listed.get(docId) ?? away.get(docId);
-    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leaving(docId, listedIn.get(docId), data) }, s.holds));
+    const leave = leaving(docId, listedIn.get(docId), data);
+    // In the Trash, with its record keeping where GitHub moved it: GitHub changed it, a conflict that keeps its record (ruling R72).
+    const conflict = !leave.leaves && data && isTrashed(data) ? movedFiles(rec) : [];
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}) }, s.holds));
   }
   // Each waits held, naming the paused folder by its path on the branch, which its status's path lies in already; its record
   // stays as it was, and nothing of it is written or removed (ruling R70).
@@ -765,9 +790,12 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     const movedTo = movedFiles(records.get(d.id));
     items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
   }
-  // Every item's record is a mapping's this pass sends, whose part of the branch is read already: one moved in from a mapping it
-  // leaves alone waits above (ruling R65). No record outlives its mapping: a removal forgets them first.
-  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed };
+  // Every item's record is a mapping's this pass sends, whose part of the branch is read already: one whose record is a mapping
+  // it leaves alone waits above, a withheld one too, since a pause freezes its folder on GitHub (rulings R65, R76). No record
+  // outlives its mapping: a removal forgets them first.
+  const dirNames = new Map<string, string>();
+  for (const { listing } of listings) for (const f of listing.folders) dirNames.set(f.dir, f.name);
+  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed, dirNames };
 }
 
 /**
@@ -779,6 +807,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
  * (ADR 0055).
  */
 function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise<boolean> {
+  /** Each home folder read once for the whole of what this check is asked. */
+  const homes = new Map<string, Promise<DocumentData | undefined>>();
   return async (data) => {
     if (s.conn.visibility === "private") return true;
     const now = s.p.now();
@@ -786,7 +816,8 @@ function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise
     if (docVisibility(data as DocAclData) === "public") return true;
     const homeId = data.folderId;
     if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
-    const home = (await s.p.db.collection("folders").doc(homeId).get()).data();
+    if (!homes.has(homeId)) homes.set(homeId, s.p.db.collection("folders").doc(homeId).get().then((snap) => snap.data()));
+    const home = await homes.get(homeId);
     return !!home && publicNow(home, now);
   };
 }
@@ -1110,7 +1141,12 @@ async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Ma
       // The file that went: its own path, or where GitHub had moved it, which its record named (ruling R60).
       const went = loop.writes.filter((w) => w.gitSha === null && w.owners.includes(docId)).map((w) => w.repoPath);
       const path = went.length === 0 || went.some((p) => p === planned.path || p.startsWith(`${planned.path}/`)) ? planned.path : mainPath(went);
-      lines.push({ docId, path, what: "removed", ...who(trashedBy) });
+      // Named by its record: the folder it was sent from and whoever added it there, never the folder it is listed in now nor
+      // whoever listed it there, who may be somebody else, or another connection's (ruling R77). One sent from home is named as
+      // any document is.
+      const from = old?.by !== undefined && old.path !== undefined ? folderNameAt(g, dirOf(old.path)) : undefined;
+      if (old?.by !== undefined && from !== undefined) lines.push({ docId, path, what: "removed", uid: old.by, addedTo: from });
+      else lines.push({ docId, path, what: "removed", uid: typeof trashedBy === "string" && trashedBy !== "" ? trashedBy : null });
     } else {
       const was = old!.path ?? mainPath(hadPaths);
       const newVersion = old!.version !== planned.version;
@@ -1148,7 +1184,9 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     return { ...old, gitOf };
   }
   if (Object.keys(planned.paths).length === 0) return old ? null : undefined;
-  const changed = !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths);
+  const by = g.placed.get(docId)?.by ?? undefined;
+  const changed =
+    !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths) || old.by !== by;
   const next: ItemRecord = {
     root: planned.root,
     path: planned.path,
@@ -1157,6 +1195,7 @@ function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now:
     commit: changed ? commit : old!.commit ?? commit,
     at: changed ? now : old!.at ?? now,
     gitOf: gitOf ?? old?.gitOf ?? {},
+    ...(by ? { by } : {}),
   };
   if (!changed && sameGitOf(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
   return next;
@@ -1803,7 +1842,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
       const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now) : undefined;
       if (next === null) removed.push(docId);
       // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
-      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(carried.has(docId) ? { carried: true } : {}) });
+      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(next.by ? { by: next.by } : {}), ...(carried.has(docId) ? { carried: true } : {}) });
     }
     if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
     // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
@@ -1835,6 +1874,68 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     await forgetBlobs(p, [...usedRemembered.keys(), ...uploaded]);
     return "done";
   }
+}
+
+/**
+ * A pause freezes its folder on GitHub: nothing a pass commits touches it,
+ * not even a document that may no longer be in this public or internal
+ * repository, whose copy there stays until the folder syncs again; no commit
+ * for that document then comes before its removal (ruling R76). Meanwhile
+ * such a document says so, held `folder-paused`, naming the paused folder by
+ * its path on the branch, its record as it was. Only a paused folder's records
+ * of listings (`by`) are read, and only for a public or internal repository:
+ * a document at home there is as public as its folder, whose own reach pauses
+ * it `visibility`. The records are read a page at a time, the documents a
+ * chunk at a time and each home folder once, stopping at the pass's deadline
+ * once something is done, as every walk of a pass does; a status is written,
+ * under the lease, only where it doesn't read so already, so a quiet pass
+ * writes nothing. `lost` when the pass no longer holds the lease.
+ */
+export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "deadline" | "lost"> {
+  if (conn.visibility === "private" || paused.length === 0) return "done";
+  const isPublic = publicDoc({ p, conn });
+  const connRef = connectionRef(p.db, p.connId);
+  const due = () => p.worked && p.now() >= p.deadline;
+  for (const [root, m] of paused) {
+    const path = typeof m.path === "string" ? m.path : "";
+    let last: string | undefined;
+    for (;;) {
+      if (due()) return "deadline";
+      let page = connRef.collection("items").where("root", "==", root).orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
+      if (last !== undefined) page = page.startAfter(last);
+      const got = (await page.get()).docs;
+      const listings = got.flatMap((d) => {
+        const rec = recordOf(d.data());
+        return rec?.by !== undefined ? [[d.id, rec] as const] : [];
+      });
+      const snaps = listings.length > 0 ? await p.db.getAll(...listings.map(([docId]) => docRef(p.db, asDocId(docId)))) : [];
+      for (const [j, [docId, rec]] of listings.entries()) {
+        const data = snaps[j].data();
+        if (!data || markerOf(data)?.conn !== p.connId || isTrashed(data) || isPurged(data) || isUnpublished(data) || (await isPublic(data))) continue;
+        const want = { state: "held", reason: "folder-paused", path: rec.path ?? mainPath(Object.keys(rec.paths)), ...(path !== "" ? { detail: [path] } : {}), ...(rec.version !== null ? { version: rec.version } : {}) };
+        const says = (now: DocumentData | undefined) => {
+          const had = (now?.sync ?? {}) as Record<string, unknown>;
+          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []);
+        };
+        // Already so, as most passes find it: nothing to write, and no transaction.
+        if (says(data)) continue;
+        const kept = await p.db.runTransaction(async (tx) => {
+          const c = await tx.get(connRef);
+          if (!c.exists || !ours(p, c.data()?.lease)) return false;
+          const snap = await tx.get(docRef(p.db, asDocId(docId)));
+          const now = snap.data();
+          if (markerOf(now)?.conn !== p.connId || says(now)) return true;
+          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
+          return true;
+        });
+        if (!kept) return "lost";
+      }
+      p.worked = true;
+      if (got.length < RECORD_CHUNK) break;
+      last = got[got.length - 1].id;
+    }
+  }
+  return "done";
 }
 
 /**
@@ -1891,7 +1992,8 @@ export async function sendOutbound(s: Send): Promise<SendOutcome> {
 
 interface Pending {
   commit: string;
-  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; carried: boolean }[];
+  /** Each record the commit agrees, as the pass would have written it, who added a listing's included (ruling R77). */
+  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; by?: string; carried: boolean }[];
   removed: string[];
 }
 
@@ -1900,11 +2002,11 @@ function pendingOf(v: unknown): Pending | null {
   if (!x || typeof x.commit !== "string" || x.commit === "" || !Array.isArray(x.items) || !Array.isArray(x.removed)) return null;
   const items: Pending["items"] = [];
   for (const raw of x.items) {
-    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; carried?: unknown };
+    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; by?: unknown; carried?: unknown };
     if (typeof i?.docId !== "string" || i.docId === "" || i.docId.includes("/") || typeof i.root !== "string" || !i.paths || typeof i.paths !== "object") return null;
     const paths: Record<string, string> = {};
     for (const [k, s] of Object.entries(i.paths as Record<string, unknown>)) if (typeof s === "string") paths[k] = s;
-    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, carried: i.carried === true });
+    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, ...(typeof i.by === "string" && i.by !== "" ? { by: i.by } : {}), carried: i.carried === true });
   }
   const removed = x.removed.filter((d): d is string => typeof d === "string" && d !== "" && !d.includes("/"));
   return { commit: x.commit, items, removed };
@@ -1958,7 +2060,7 @@ export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick
   for (const i of pending.items) {
     if (!mapped.has(i.root)) continue;
     const had = recordOf((await items.doc(i.docId).get()).data());
-    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {} }]);
+    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}) }]);
     const ref = firstCarried(p, i.docId, i.carried, had, i.version);
     if (ref) stamps.push(ref);
   }
