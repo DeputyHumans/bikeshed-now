@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the viewer says of the open comments a version brought in from GitHub left on the one before it (SPEC §27).
+// Which open comments a version brought in from GitHub left on the one before it, for the viewer's banner, whose words are sync.ts's (SPEC §27).
 
 import { useMemo } from "react";
 import type { DocVersion } from "../types";
-
-/** The banner's sentence: how many open comments stayed, and on which version they were made. */
-export function leftBehindWords(count: number, base: string): string {
-  return count === 1
-    ? `This version came from GitHub. 1 open comment stays on ${base}, where it was made.`
-    : `This version came from GitHub. ${count} open comments stay on ${base}, where they were made.`;
-}
+import { leftBehindWords } from "../workspace/sync";
 
 /**
  * Only for a version that names the commit it came from and records open

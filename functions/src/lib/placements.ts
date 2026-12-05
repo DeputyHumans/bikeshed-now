@@ -30,7 +30,9 @@ import {
 import { ManagementError, moveDocument, said, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
+import { repoMayHold } from "./github/connect";
 import { Moved } from "./github/kicks";
+import { safeSegment } from "./http";
 import { linkProofFor } from "./linkgrant";
 
 type DocRef = admin.firestore.DocumentReference;
@@ -104,6 +106,13 @@ export interface FileOutcome {
   gains: AccessShift[];
   loses: AccessShift[];
   dryRun: boolean;
+  /**
+   * Only for a dry run filing somebody else's document in a synced folder
+   * while giving that folder's people access: whether that folder's
+   * repository would withhold it (`public-repo`), as the send decides it
+   * (SPEC §27).
+   */
+  github?: { withheld: boolean };
 }
 
 function roleIn(m: Membership, email: string): Role | null {
@@ -298,7 +307,24 @@ export async function fileDocument(
     () => (from === target.id && gave === null ? [] : [{ type: "doc.placed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
     dryRun,
   );
-  return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun };
+  // What the preview says of GitHub is the send's own decision, asked only of a folder in a synced tree (O3).
+  const github = dryRun && target.id !== null && gave !== null && target.marker ? await withheldThere(ctx, target.marker.conn, data) : undefined;
+  return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun, ...(github ? { github } : {}) };
+}
+
+/**
+ * Whether a synced folder's repository would withhold a document filed
+ * there, by the rule the send holds it by (`repoMayHold`, rulings R47, R55),
+ * so the Move dialog never promises a send that won't happen, nor warns of
+ * one that will. Its connection is read, and the document's home folder only
+ * when that decides; nothing for a connection that is gone.
+ */
+async function withheldThere(ctx: ManagementContext, conn: string, data: Data): Promise<{ withheld: boolean } | undefined> {
+  if (!safeSegment(conn)) return undefined;
+  const found = (await ctx.db.collection("githubConnections").doc(conn).get()).data();
+  if (!found) return undefined;
+  const home = async (folderId: string) => (await ctx.db.collection("folders").doc(folderId).get()).data();
+  return { withheld: !(await repoMayHold(found.visibility, data, home, Date.now())) };
 }
 
 /** Take a listing out of one folder: its filer, or anybody it is shared with who can edit that folder. */

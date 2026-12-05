@@ -61,6 +61,18 @@ for (const [name, e] of [
   });
 }
 
+// What a held change from GitHub waits on ends without a pass of its own: rejecting, withdrawing or accepting a suggestion
+// writes only these events, and a draft saved or an editor closed writes none. So the words for those holds say the change
+// comes in the next time the document is opened, which asks for a pass, or at the next push; publishing a draft writes
+// version.published, which kicks, and finds the document changed on both sides (SPEC §27 "What people see").
+for (const type of ["suggestion.rejected", "suggestion.withdrawn", "suggestion.accepted"]) {
+  test(`a ${type} event on a marked document starts no pass: zero reads, no kick`, async () => {
+    const w = world();
+    await w.docEvent("marked", ev(type, { version: "v1", threadId: "t1" }));
+    quiet(w);
+  });
+}
+
 test("a version.published event for a marked document writes one kick, one read", async () => {
   const w = world();
   await w.docEvent("marked", ev("version.published"), "ev9");

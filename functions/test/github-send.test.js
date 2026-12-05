@@ -2856,6 +2856,74 @@ function publicRepo(w, { alsoHome = false } = {}) {
   if (alsoHome) Object.assign(w.store.get("folders/bens"), { visibility: "public", reach: [{ folderId: "bens", visibility: "public", expiresAt: null }] });
 }
 
+/**
+ * The filing preview's answer, held against what the send then does with the same world: Dana's dry run of filing Ben's
+ * document in Guides says `github.withheld`, and the filing made and a pass run hold it `public-repo` exactly when it said so.
+ * One rule decides both on the server, so the browser draws no rule of its own (SPEC §27 "What people see").
+ */
+const WITHHOLDING = [
+  // [what, the repository's visibility, Ben's document's own level, Ben's folder public, withheld]
+  ["a private repository, a private document", "private", "private", false, false],
+  ["a public repository, a private document", "public", "private", false, true],
+  ["a public repository, a document public itself", "public", "public", false, false],
+  ["a public repository, a private document whose home folder is public", "public", "private", true, false],
+  ["an internal repository, a private document", "internal", "private", false, true],
+  ["an internal repository, a document public itself", "internal", "public", false, false],
+  ["an internal repository, a private document whose home folder is public", "internal", "private", true, false],
+];
+for (const [what, repo, level, homePublic, withheld] of WITHHOLDING) {
+  test(`a filing's dry run says whether its repository withholds the document, as the send then does: ${what}`, async () => {
+    const w = world();
+    await bens(w, "travel");
+    if (repo !== "private") {
+      Object.assign(w.gh.state.repos[7][0], { visibility: repo, private: repo !== "public" });
+      Object.assign(w.store.get(CONN), { visibility: repo, private: repo !== "public" });
+      // A repository more people can read than the folder pauses it: Handbook is public, as it has to be.
+      const open = [{ folderId: "hb", visibility: "public", expiresAt: null }];
+      Object.assign(w.store.get("folders/hb"), { visibility: "public", reach: open });
+      Object.assign(w.store.get("folders/guides"), { reach: open });
+    }
+    if (homePublic) Object.assign(w.store.get("folders/bens"), { visibility: "public", reach: [{ folderId: "bens", visibility: "public", expiresAt: null }] });
+    w.doc("travel").visibility = level;
+    const dry = await file(w, "travel", { folder: "guides", role: "editor", dryRun: true });
+    assert.deepEqual([dry.dryRun, dry.github], [true, { withheld }], "the preview's answer");
+    assert.equal(w.doc("travel").placedIn, undefined, "a dry run files nothing");
+    await file(w, "travel", { folder: "guides", role: "editor" });
+    await w.pass();
+    const [state, reason] = stateOf(w, "travel");
+    assert.deepEqual([state, reason, w.files()["docs/Guides/travel.md"]], withheld ? ["held", "public-repo", undefined] : ["synced", undefined, "# Travel\n"], "what the send did");
+  });
+}
+
+test("a filing's dry run outside every synced tree says nothing of GitHub and reads no connection", async () => {
+  const w = world();
+  await bens(w, "travel");
+  w.store.set("folders/danas", folder("danas", "Dana's", null, [], "dana"));
+  const read = [];
+  const db = w.db;
+  const seen = new Proxy(db, {
+    get(t, p) {
+      if (p === "collection") return (name) => { read.push(name); return t.collection(name); };
+      const v = Reflect.get(t, p);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const dry = await w.run(() => fileDocument({ ...ctxOf(w, "dana"), db: seen }, { id: "travel", ref: db.collection("docs").doc("travel"), data: w.doc("travel") }, { folder: "danas", role: "editor", dryRun: true }));
+  assert.equal(dry.dryRun, true);
+  assert.equal("github" in dry, false, "no answer about GitHub for a folder in no tree");
+  assert.equal(read.includes("githubConnections"), false, "no connection read");
+  // Nor for a filing that is no dry run, into a synced folder: only the preview asks.
+  const made = await file(w, "travel", { folder: "guides", role: "editor" });
+  assert.equal("github" in made, false);
+});
+
+test("an expired document is never previewed into a synced folder: its filing is refused like every write", async () => {
+  const w = world();
+  await bens(w, "travel");
+  w.doc("travel").expiresAt = Timestamp.fromMillis(Date.now() - MIN);
+  await assert.rejects(file(w, "travel", { folder: "guides", role: "editor", dryRun: true }), (e) => e.status === 409);
+});
+
 test("an expired placed document whose home folder is public is held public-repo, and is removed if it was on GitHub", async () => {
   const w = world();
   await bens(w, "travel");

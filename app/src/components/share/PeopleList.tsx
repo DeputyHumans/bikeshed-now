@@ -6,6 +6,7 @@ import { givenName, usePeople } from "../../people";
 import { GRANT_LIST, ROLES, ROLE_LABEL, shareRefusal, type RoleGrants, type ShareCap } from "../../roles";
 import type { Placement } from "../../access";
 import type { InheritedGrant, Role, TeamMeta } from "../../types";
+import { listingOnGitHub, removalWords } from "../../workspace/sync";
 
 /** What a grant's row calls it, for a direct grant and an inherited one alike. */
 export function describePrincipal(principal: string, teams: readonly TeamMeta[]) {
@@ -219,11 +220,11 @@ function PlacementRow({
         <span className="share-sub">
           Added by {filer}
           {placement.role ? ` · ${count} ${count === 1 ? "person" : "people"}` : ""}
-          {repo ? ` · on GitHub: ${repo}` : ""}
+          {repo ? ` · ${listingOnGitHub(repo)}` : ""}
         </span>
         {repo && removable && placement.role ? (
           <span className="share-sub" data-github-removal="">
-            Removing it also removes it from {repo} on GitHub. GitHub's history keeps it.
+            {removalWords(repo)}
           </span>
         ) : null}
       </span>

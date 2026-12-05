@@ -25,8 +25,9 @@ import { randomBytes } from "node:crypto";
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { githubAppSlug, githubClientId } from "../../config";
-import { canManageFolder, canReadFolder, openedReach, type FolderAclData } from "../acl";
+import { canManageFolder, canReadFolder, isExpired, openedReach, visibilityOf as docVisibility, type DocAclData, type FolderAclData } from "../acl";
 import { kindOf } from "../folders";
+import { safeSegment } from "../http";
 import { folderName, foldersBeneath, load, ManagementError, mappingRootBeneath, refuseNameProblems, refuseTrashed, type ManagementContext } from "../management";
 import { platformRootAmong, platformRootOf, spaceRootId } from "../platform";
 import { exchangeCode, GithubError, installationApi, installationToken, userApi, webBase } from "./client";
@@ -460,6 +461,31 @@ async function refusePages(repo: VerifiedRepo, branch: string, treeSha: string, 
 /** Anyone at all can read it now: a public entry in its reach, its own or a folder's above it, that has not ended. An unlisted one needs its link. */
 export function publicNow(data: DocumentData, nowMs: number): boolean {
   return openedReach(data as FolderAclData, null, nowMs).some((e) => e.visibility === "public");
+}
+
+/**
+ * Whether a repository of this visibility may hold a document somebody else
+ * listed in one of its synced folders: any one, when the repository is
+ * private; to a public or internal one, only one public itself now, by its
+ * own setting or its home folder's, and never one past its date, whatever
+ * reaches it (rulings R47, R55). A listing never makes it public (ADR 0055).
+ * `home` reads its home folder, asked only when that decides. The send holds
+ * by it (`public-repo`), and a filing's dry run answers it (`github.withheld`),
+ * so what the Move dialog says is what the send then does (SPEC §27).
+ */
+export async function repoMayHold(
+  repoVisibility: unknown,
+  data: DocumentData,
+  home: (folderId: string) => Promise<DocumentData | undefined>,
+  nowMs: number,
+): Promise<boolean> {
+  if (repoVisibility === "private") return true;
+  if (isExpired(data as DocAclData, nowMs)) return false;
+  if (docVisibility(data as DocAclData) === "public") return true;
+  const homeId = data.folderId;
+  if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
+  const found = await home(homeId);
+  return !!found && publicNow(found, nowMs);
 }
 
 const ancestorsOf = (data: DocumentData): string[] => (Array.isArray(data.ancestors) ? data.ancestors.filter((a): a is string => typeof a === "string") : []);

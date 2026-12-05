@@ -184,21 +184,30 @@ describe("filing a document into a synced folder", () => {
   const TREE = [
     folder({ folderId: "hb", name: "Handbook", sync: { root: "hb", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", visibility: "private" } } as Partial<FolderMeta>),
     folder({ folderId: "pub", name: "Site", sync: { root: "pub", conn: "c2", isRoot: true, state: "connected", repo: "acme/site", visibility: "public" } } as Partial<FolderMeta>),
+    folder({ folderId: "wiki", name: "Wiki", sync: { root: "wiki", conn: "c3", isRoot: true, state: "connected", repo: "acme/wiki", visibility: "internal" } } as Partial<FolderMeta>),
     folder({ folderId: "home", name: "Travel" }),
     folder({ folderId: "plain", name: "Plain" }),
   ];
-  const DOC = { sync: undefined, visibility: "private" as const, folderId: "home" };
+  const DOC = { sync: undefined, folderId: "home" };
+  // What the server's dry run says of each synced folder's repository (`github.withheld`, the send's own rule): for a document
+  // that isn't public now, a public or internal one withholds it. A folder outside every tree gets no answer about GitHub.
+  let withheld: Record<string, boolean>;
   const hints = () => Array.from(document.querySelectorAll("[data-github-move]")).map((e) => e.textContent);
   // The server's answer for a filing that gives its people a role, whatever an earlier case left in place.
   beforeEach(() => {
-    fileDocument.mockImplementation(async (_id, request) => ({
-      kind: "placed",
-      folder: request.targetFolderId ?? null,
-      role: request.role === "none" ? null : ((request.role ?? "editor") as FilingOutcome["role"]),
-      gains: [],
-      loses: [],
-      dryRun: request.dryRun === true,
-    }));
+    withheld = { hb: false, pub: true, wiki: true };
+    fileDocument.mockImplementation(async (_id, request) => {
+      const there = request.targetFolderId ? withheld[request.targetFolderId] : undefined;
+      return {
+        kind: "placed",
+        folder: request.targetFolderId ?? null,
+        role: request.role === "none" ? null : ((request.role ?? "editor") as FilingOutcome["role"]),
+        gains: [],
+        loses: [],
+        dryRun: request.dryRun === true,
+        ...(request.dryRun === true && there !== undefined ? { github: { withheld: there } } : {}),
+      };
+    });
   });
   const fileInto = async (name: string, props: Partial<Parameters<typeof MoveDialog>[0]> = {}) => {
     cleanup();
@@ -219,11 +228,23 @@ describe("filing a document into a synced folder", () => {
     await waitFor(() => expect(hints()).toEqual(["It won't go to GitHub, since Handbook's people get no access."]));
   });
 
-  it("says a public repository takes only a public document", async () => {
+  it("says what the dry run says the send does: a public or internal repository withholds a document that isn't public now", async () => {
     await fileInto("Site");
     expect(hints()).toEqual(["It won't go to GitHub: acme/site is public and this document isn't."]);
-    await fileInto("Site", { doc: { ...DOC, visibility: "public" } });
+    await fileInto("Wiki");
+    expect(hints()).toEqual(["It won't go to GitHub: acme/wiki is internal and this document isn't public."]);
+    // Public through its home folder, though private itself: the server says it goes, and so does the preview.
+    withheld = { ...withheld, pub: false, wiki: false };
+    await fileInto("Site");
     expect(hints()).toEqual(["It also goes to acme/site on GitHub."]);
+    await fileInto("Wiki");
+    expect(hints()).toEqual(["It also goes to acme/wiki on GitHub."]);
+  });
+
+  it("asks for nothing more than the dry run it already makes", async () => {
+    await fileInto("Wiki");
+    // One dry run for the folder chosen, and nothing else asked of the server.
+    expect(fileDocument.mock.calls.map(([, request]) => [request.targetFolderId, request.dryRun])).toEqual([["wiki", true]]);
   });
 
   it("says a document already on GitHub does not go again", async () => {

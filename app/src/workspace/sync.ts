@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Every word GitHub sync says about an item, in one place: chips, reasons, pauses and audiences (SPEC §27).
+// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings and the comments banner (SPEC §27).
 
 import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, Role, SyncMarker, SyncState } from "../types";
 import type { GitHubRepo } from "../github";
@@ -215,28 +215,51 @@ export function notOnGitHub(
 }
 
 /**
+ * Why a repository withholds a document somebody else listed in it, by the
+ * repository's visibility on its root's marker: public or internal, it takes
+ * only a document public now (`public-repo`, SPEC §27). Where that visibility
+ * isn't known here, or reads private while the hold stands, a pass behind,
+ * only what the hold itself makes certain is said.
+ */
+function withholding(repo: string, visibility: string | undefined): string {
+  if (visibility === "public") return `${repo} is public and this document isn't`;
+  if (visibility === "internal") return `${repo} is internal and this document isn't public`;
+  return `${repo} isn't private, and this document isn't public`;
+}
+
+/** What taking a document out of the listing it syncs through does on GitHub: in Share, on that listing's row, and in Move. */
+export const removalWords = (repo: string | undefined) => `Removing it also removes it from ${repo ?? "the repository"} on GitHub. GitHub's history keeps it.`;
+
+/** What Share adds to the row of the listing a document syncs through, after who added it. */
+export const listingOnGitHub = (repo: string) => `on GitHub: ${repo}`;
+
+/**
  * What filing a shared document in a folder does on GitHub, before it is done:
  * from what the dry run says its people get (`role`; undefined until it has
- * answered), the target's mapping, the repository's visibility and the
- * document's own. One copy goes to GitHub, so a document already carried
- * does not go again, and the listing it replaces carries nothing once it is
- * gone.
+ * answered) and whether the target's repository would withhold it
+ * (`withheld`, the send's own rule, which the dry run answers for a synced
+ * folder: a public or internal repository takes only a document public now,
+ * by its own level or its home folder's, and never one past its date), and
+ * the target's mapping. One copy goes to GitHub, so a document already
+ * carried does not go again, and the listing it replaces carries nothing
+ * once it is gone. Without the dry run's word on the repository, no send is
+ * promised.
  */
 export function filingWords(args: {
   target: FolderMeta | null | undefined;
   role: Role | null | undefined;
-  doc: Pick<DocMeta, "sync" | "visibility" | "folderId">;
+  doc: Pick<DocMeta, "sync" | "folderId">;
   current: FolderMeta | null | undefined;
   folders: readonly FolderMeta[];
+  withheld?: boolean;
 }): string[] {
-  const { target, role, doc, current, folders } = args;
+  const { target, role, doc, current, folders, withheld } = args;
   if (role === undefined) return [];
   const lines: string[] = [];
   // Only a document GitHub holds is "on GitHub": one held or refused through a listing is not there.
   const sync = doc.sync?.conn && doc.sync.state === "synced" ? doc.sync : undefined;
   if (sync && current && sync.via === current.folderId && target?.folderId !== current.folderId) {
-    const repo = rootMarker(rootOf(sync, folders))?.repo;
-    lines.push(`Removing it also removes it from ${repo ?? "the repository"} on GitHub. GitHub's history keeps it.`);
+    lines.push(removalWords(rootMarker(rootOf(sync, folders))?.repo));
   }
   if (!target || !sendsTo(target, folders)) return lines;
   const root = rootOf(target.sync, folders);
@@ -248,9 +271,8 @@ export function filingWords(args: {
   }
   if (role === null) return [...lines, `It won't go to GitHub, since ${target.name}'s people get no access.`];
   const marker = rootMarker(root);
-  if (marker?.visibility === "public" && doc.visibility !== "public") {
-    return [...lines, `It won't go to GitHub: ${marker.repo ?? "the repository"} is public and this document isn't.`];
-  }
+  if (withheld === true) return [...lines, `It won't go to GitHub: ${withholding(marker?.repo ?? "the repository", marker?.visibility)}.`];
+  if (withheld !== false) return lines;
   if (marker?.state === "paused") return [...lines, `It goes to ${marker.repo ?? "the repository"} on GitHub once ${target.name} syncs again.`];
   return [...lines, audienceSentence(root)];
 }
@@ -264,6 +286,9 @@ export interface ChipWords {
 }
 
 const NOT_AS_HERE = "It isn't on GitHub as it is here.";
+
+/** When GitHub's waiting change comes in once nothing in Bikeshed holds it: the next pass, which these two start. */
+const NEXT_PASS = "the change comes in the next time the document is opened, or at the next push to GitHub.";
 
 /** Every reason and every state the app words, so what a list from the server says is narrowed rather than cast. */
 const REASONS: Record<ItemReason, true> = {
@@ -295,9 +320,10 @@ const STATES: Record<ItemState, true> = { synced: true, held: true, refused: tru
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
 const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
 
-/** Names a reason's words may need that the marker does not hold: the repository, the folder that lists the document, and who added it. */
+/** Names a reason's words may need that the marker does not hold: the repository and who can read it there, the folder that lists the document, and who added it. */
 export interface ItemContext {
   repo?: string;
+  visibility?: string;
   folder?: string;
   adder?: string;
 }
@@ -325,12 +351,17 @@ export function itemWords(
   const to = file ? ` to ${file}` : "";
   const aFile = file || "A file";
   switch (reason) {
+    // Only a pass brings GitHub's change in, and none of these ways out starts one: opening the document asks for one, and
+    // a push to the branch starts one. A draft, or a newer version, is a change here too, and GitHub's change never overwrites one.
     case "editing":
-      return { fact: `Someone is editing it in Bikeshed, so GitHub's change${to} waits until they've finished.`, fix: "The change comes in once the editor is closed." };
+      return { fact: `Someone is editing it in Bikeshed, so GitHub's change${to} waits until they've finished.`, fix: `Once the editor is closed and no draft is left, ${NEXT_PASS} A draft keeps it waiting, since the document changed here too.` };
     case "suggestion":
-      return { fact: `A suggestion is waiting on it in Bikeshed, so GitHub's change${to} waits.`, fix: "Accept or reject the suggestion, and the change comes in." };
+      return {
+        fact: `A suggestion is waiting on it in Bikeshed, so GitHub's change${to} waits.`,
+        fix: `Once the suggestion is rejected or withdrawn, ${NEXT_PASS} Accepting it keeps the change waiting, since the document then changes here too.`,
+      };
     case "accepted":
-      return { fact: `Accepted suggestions are waiting in its draft, so GitHub's change${to} waits.`, fix: "Publish or discard the draft, and the change comes in." };
+      return { fact: `Accepted suggestions are waiting in its draft, so GitHub's change${to} waits.`, fix: "Publishing the draft keeps the change waiting, since the document then changes here too." };
     case "expired":
       return { fact: `It has expired in Bikeshed, so GitHub's change${to} waits.`, fix: "Change or clear its expiry." };
     case "no-access":
@@ -367,7 +398,7 @@ export function itemWords(
       };
     case "public-repo":
       return {
-        fact: `${ctx.repo ?? "The repository"} is public and this document isn't, so it isn't on GitHub.`,
+        fact: `${withholding(ctx.repo ?? "The repository", ctx.visibility)}, so it isn't on GitHub.`,
         fix: `Its owner can make it public, or it can be taken out of ${where}.`,
       };
     case "folder-paused": {
@@ -514,8 +545,9 @@ function contextOf(
 ): ItemContext {
   const via = doc.sync?.via;
   const ctx: ItemContext = {};
-  const repo = rootMarker(root)?.repo;
-  if (repo) ctx.repo = repo;
+  const marker = rootMarker(root);
+  if (marker?.repo) ctx.repo = marker.repo;
+  if (marker?.visibility) ctx.visibility = marker.visibility;
   if (!via) return ctx;
   const folder = opts.folders?.find((f) => f.folderId === via)?.name;
   if (folder) ctx.folder = folder;
@@ -683,4 +715,11 @@ const STATE_WORDS: Record<Shown, string> = {
 
 export function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
   return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
+}
+
+/** The comments banner on a version brought in from GitHub: how many open comments stayed, and on which version they were made. */
+export function leftBehindWords(count: number, base: string): string {
+  return count === 1
+    ? `This version came from GitHub. 1 open comment stays on ${base}, where it was made.`
+    : `This version came from GitHub. ${count} open comments stay on ${base}, where they were made.`;
 }

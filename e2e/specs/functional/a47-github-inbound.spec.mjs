@@ -110,7 +110,7 @@ const NUDGE_MINUTE_MS = 60 * SECOND;
 
 /** app/src/workspace/sync.ts itemWords. */
 const editingFact = (file) => `Someone is editing it in Bikeshed, so GitHub's change to ${file} waits until they've finished.`;
-const EDITING_FIX = "The change comes in once the editor is closed.";
+const EDITING_FIX = "Once the editor is closed and no draft is left, the change comes in the next time the document is opened, or at the next push to GitHub. A draft keeps it waiting, since the document changed here too.";
 const changedFact = (file) => `${file} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`;
 const REMOVED_FACT = "It was removed from GitHub, and only its owner can put it in the Trash here.";
 const noAccessFact = (file) => `The person who connected this folder can't edit it, so GitHub's change to ${file} waits.`;
@@ -122,7 +122,7 @@ const branchGoneWords = (branch, repo) => `Paused. ${branch} is gone from ${repo
 const alsoGoes = (repo) => `It also goes to ${repo} on GitHub.`;
 const onGitHubThrough = (folder) => `On GitHub through ${folder}`;
 const PRIVATE = "Private: only the people with access to it on GitHub can read it.";
-/** app/src/viewer/useLeftBehind.ts leftBehindWords, for one comment. */
+/** app/src/workspace/sync.ts leftBehindWords, for one comment. */
 const leftBehind = (base) => `This version came from GitHub. 1 open comment stays on ${base}, where it was made.`;
 /** app/src/components/WorkspaceList.tsx: Recent's mark on a version published after your read. */
 const NEW_SINCE_READ = "New since you read it";

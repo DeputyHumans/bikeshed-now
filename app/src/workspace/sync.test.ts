@@ -11,9 +11,12 @@ import {
   gitHubAudience,
   itemAudience,
   itemWords,
+  leftBehindWords,
+  listingOnGitHub,
   moveWords,
   notOnGitHub,
   pausedWords,
+  removalWords,
   removedLine,
   rootOf,
   syncBanner,
@@ -111,9 +114,24 @@ describe("every reason", () => {
   });
 
   const inbound: [ItemReason, DocSync, string, string][] = [
-    ["editing", item({ state: "held", detail: ["docs/a.md"] }), "Someone is editing it in Bikeshed, so GitHub's change to docs/a.md waits until they've finished.", "The change comes in once the editor is closed."],
-    ["suggestion", item({ state: "held", detail: ["docs/a.md"] }), "A suggestion is waiting on it in Bikeshed, so GitHub's change to docs/a.md waits.", "Accept or reject the suggestion, and the change comes in."],
-    ["accepted", item({ state: "held", detail: ["docs/a.md"] }), "Accepted suggestions are waiting in its draft, so GitHub's change to docs/a.md waits.", "Publish or discard the draft, and the change comes in."],
+    [
+      "editing",
+      item({ state: "held", detail: ["docs/a.md"] }),
+      "Someone is editing it in Bikeshed, so GitHub's change to docs/a.md waits until they've finished.",
+      "Once the editor is closed and no draft is left, the change comes in the next time the document is opened, or at the next push to GitHub. A draft keeps it waiting, since the document changed here too.",
+    ],
+    [
+      "suggestion",
+      item({ state: "held", detail: ["docs/a.md"] }),
+      "A suggestion is waiting on it in Bikeshed, so GitHub's change to docs/a.md waits.",
+      "Once the suggestion is rejected or withdrawn, the change comes in the next time the document is opened, or at the next push to GitHub. Accepting it keeps the change waiting, since the document then changes here too.",
+    ],
+    [
+      "accepted",
+      item({ state: "held", detail: ["docs/a.md"] }),
+      "Accepted suggestions are waiting in its draft, so GitHub's change to docs/a.md waits.",
+      "Publishing the draft keeps the change waiting, since the document then changes here too.",
+    ],
     ["expired", item({ state: "held", detail: ["docs/a.md"] }), "It has expired in Bikeshed, so GitHub's change to docs/a.md waits.", "Change or clear its expiry."],
     ["no-access", item({ state: "held", detail: ["docs/a.md"] }), "The person who connected this folder can't edit it, so GitHub's change to docs/a.md waits.", "Give them edit access, or move it out of this synced folder."],
     ["credential-on-github", item({ state: "held", detail: [".env"] }), ".env on GitHub looks like it holds a password or key, so Bikeshed won't take this change.", "Remove it from the file on GitHub."],
@@ -441,10 +459,26 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
   const inHandbook = [HB, dana];
 
   it("says why a placed document is held public-repo, and what to do", () => {
-    expect(itemWords("public-repo", "held", { via: "dh" }, { repo: "acme/handbook", folder: "Dana's Handbook" })).toEqual({
+    expect(itemWords("public-repo", "held", { via: "dh" }, { repo: "acme/handbook", visibility: "public", folder: "Dana's Handbook" })).toEqual({
       fact: "acme/handbook is public and this document isn't, so it isn't on GitHub.",
       fix: "Its owner can make it public, or it can be taken out of Dana's Handbook.",
     });
+  });
+
+  it("says internal for an internal repository, and claims no visibility it doesn't know", () => {
+    expect(itemWords("public-repo", "held", { via: "dh" }, { repo: "acme/handbook", visibility: "internal", folder: "Dana's Handbook" })).toEqual({
+      fact: "acme/handbook is internal and this document isn't public, so it isn't on GitHub.",
+      fix: "Its owner can make it public, or it can be taken out of Dana's Handbook.",
+    });
+    // The root's marker not read yet, or the root out of the person's sight: only what the hold itself says is certain.
+    expect(itemWords("public-repo", "held", { via: "dh" }, { repo: "acme/handbook" }).fact).toBe("acme/handbook isn't private, and this document isn't public, so it isn't on GitHub.");
+    expect(itemWords("public-repo", "held", { via: "dh" }).fact).toBe("The repository isn't private, and this document isn't public, so it isn't on GitHub.");
+    // A marker that says private while the status still holds public-repo is a pass behind: the hold is what was decided.
+    expect(itemWords("public-repo", "held", { via: "dh" }, { repo: "acme/handbook", visibility: "private" }).fact).toBe("acme/handbook isn't private, and this document isn't public, so it isn't on GitHub.");
+    // The chip and the banner take the visibility from the root's marker.
+    const held = doc(item({ via: "dh", state: "held", reason: "public-repo", version: undefined }));
+    expect(docChip(held, root({ visibility: "internal" }), { ...loud, folders: [root({ visibility: "internal" }), dana] })?.explanation).toBe("acme/handbook is internal and this document isn't public, so it isn't on GitHub.");
+    expect(syncBanner(held, root({ visibility: "internal" }), true, { folders: [root({ visibility: "internal" }), dana] })?.fact).toBe("acme/handbook is internal and this document isn't public, so it isn't on GitHub.");
   });
 
   it("gives no-access its placed fix and leaves the home fix alone", () => {
@@ -487,8 +521,9 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
       "It was moved on GitHub to b.md, and only Dana can move it here.",
     );
     const publicRepo = doc(item({ via: "dh", state: "held", reason: "public-repo", version: undefined }));
-    expect(docChip(publicRepo, HB, { ...loud, folders: inHandbook })?.explanation).toBe("acme/handbook is public and this document isn't, so it isn't on GitHub.");
-    expect(syncBanner(publicRepo, HB, true, { folders: inHandbook })?.fix).toBe("Its owner can make it public, or it can be taken out of Dana's Handbook.");
+    const PUB = root({ visibility: "public" });
+    expect(docChip(publicRepo, PUB, { ...loud, folders: [PUB, dana] })?.explanation).toBe("acme/handbook is public and this document isn't, so it isn't on GitHub.");
+    expect(syncBanner(publicRepo, PUB, true, { folders: [PUB, dana] })?.fix).toBe("Its owner can make it public, or it can be taken out of Dana's Handbook.");
   });
 
   describe("Not on GitHub, from what the list already has", () => {
@@ -525,8 +560,10 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
   });
 
   describe("the filing preview", () => {
+    // `withheld` is the dry run's answer, decided by the send's own rule on the server (`github.withheld`); a synced folder's
+    // dry run always carries it, so the cases below give it unless they are about its absence.
     const filing = (over: Partial<Parameters<typeof filingWords>[0]> = {}) =>
-      filingWords({ target: dana, role: "editor", doc: { sync: undefined, visibility: "private", folderId: "home" }, current: null, folders: [HB, dana, folder("home", "Travel")], ...over });
+      filingWords({ target: dana, role: "editor", doc: { sync: undefined, folderId: "home" }, current: null, folders: [HB, dana, folder("home", "Travel")], withheld: false, ...over });
 
     it("says it also goes to the repository when its people get access", () => {
       expect(filing()).toEqual(["It also goes to acme/handbook on GitHub."]);
@@ -536,33 +573,63 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
       expect(filing({ role: null })).toEqual(["It won't go to GitHub, since Dana's Handbook's people get no access."]);
     });
 
-    it("says a public repository takes only a public document", () => {
-      const pub = [root({ visibility: "public" }), dana];
-      expect(filing({ folders: pub })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
-      expect(filing({ folders: pub, doc: { sync: undefined, visibility: "public", folderId: "home" } })).toEqual(["It also goes to acme/handbook on GitHub."]);
-      expect(filing({ folders: [root({ visibility: "internal" }), dana] })).toEqual(["It also goes to acme/handbook on GitHub."]);
+    it("says what the send decides for each repository, never from the document's own level alone", () => {
+      const repo = (visibility?: SyncMarker["visibility"]) => [root({ visibility }), dana];
+      // A private repository holds any document the folder's people get: the server answers withheld false.
+      expect(filing({ folders: repo("private") })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      // A public or internal one holds only a document public now, by its own level or its home folder's reach.
+      expect(filing({ folders: repo("public") })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      expect(filing({ folders: repo("internal") })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      // And withholds one that isn't, private, or past its date whatever reaches it: said by the repository's visibility.
+      expect(filing({ folders: repo("public"), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
+      expect(filing({ folders: repo("internal"), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook is internal and this document isn't public."]);
+      // Where the visibility isn't known here, only what the send's answer makes certain.
+      expect(filing({ folders: repo(undefined), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook isn't private, and this document isn't public."]);
+      expect(filing({ folders: [dana], withheld: true })).toEqual(["It won't go to GitHub: the repository isn't private, and this document isn't public."]);
+    });
+
+    it("never decides from the document's own level: the server's answer does", () => {
+      // A whole record, as the dialog has one: its own level is there to be misread.
+      const own = (visibility: "private" | "public") => ({ sync: undefined, folderId: "home", visibility });
+      // Private itself, public through its home folder: it goes to a public repository.
+      expect(filing({ folders: [root({ visibility: "public" }), dana], doc: own("private"), withheld: false })).toEqual(["It also goes to acme/handbook on GitHub."]);
+      // Public itself but withheld, its date passed: it doesn't.
+      expect(filing({ folders: [root({ visibility: "public" }), dana], doc: own("public"), withheld: true })).toEqual(["It won't go to GitHub: acme/handbook is public and this document isn't."]);
+    });
+
+    it("promises no send when the dry run said nothing of GitHub", () => {
+      expect(filing({ withheld: undefined })).toEqual([]);
+      expect(filing({ withheld: undefined, folders: [root({ state: "paused", reason: "archived" }), dana] })).toEqual([]);
+      // What it is certain of still stands.
+      expect(filing({ withheld: undefined, role: null })).toEqual(["It won't go to GitHub, since Dana's Handbook's people get no access."]);
+    });
+
+    it("says a paused mapping's repository withholds it too, rather than that it goes once resumed", () => {
+      expect(filing({ folders: [root({ state: "paused", reason: "archived", visibility: "public" }), dana], withheld: true })).toEqual([
+        "It won't go to GitHub: acme/handbook is public and this document isn't.",
+      ]);
     });
 
     it("says a document already on GitHub does not go twice, through its home or another listing", () => {
-      expect(filing({ doc: { sync: item({ root: "tr" }), visibility: "private", folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
-      expect(filing({ doc: { sync: item({ via: "other" }), visibility: "private", folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual([
+      expect(filing({ doc: { sync: item({ root: "tr" }), folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
+      expect(filing({ doc: { sync: item({ via: "other" }), folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual([
         "It's already on GitHub through Team notes, so it won't go again.",
       ]);
     });
 
     it("says a document held or refused through another listing is not on GitHub, so the normal lines follow", () => {
       for (const sync of [item({ via: "other", state: "held", reason: "public-repo" }), item({ via: "other", state: "refused", reason: "credential" }), item({ via: "other", state: "partial", reason: "name" })]) {
-        expect(filing({ doc: { sync, visibility: "private", folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual(["It also goes to acme/handbook on GitHub."]);
+        expect(filing({ doc: { sync, folderId: "home" }, folders: [HB, dana, folder("other", "Team notes")] })).toEqual(["It also goes to acme/handbook on GitHub."]);
       }
     });
 
     it("says a held current listing removes nothing from GitHub", () => {
-      const held = { sync: item({ via: "dh", state: "held", reason: "no-access" }), visibility: "private" as const, folderId: "home" };
+      const held = { sync: item({ via: "dh", state: "held", reason: "no-access" }), folderId: "home" };
       expect(filing({ doc: held, target: null, current: dana })).toEqual([]);
     });
 
     it("says a document already on GitHub is there, even when no one new gets access", () => {
-      expect(filing({ role: null, doc: { sync: item({ root: "tr" }), visibility: "private", folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
+      expect(filing({ role: null, doc: { sync: item({ root: "tr" }), folderId: "home" } })).toEqual(["It's already on GitHub through Travel, so it won't go again."]);
     });
 
     it("says a paused mapping sends it once it syncs again", () => {
@@ -570,7 +637,7 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
     });
 
     it("leaves the listing it replaces out of 'already', and says what leaving it does", () => {
-      const leaving = { sync: item({ via: "dh" }), visibility: "private" as const, folderId: "home" };
+      const leaving = { sync: item({ via: "dh" }), folderId: "home" };
       const next = folder("nx", "Next", { root: "nr", conn: "c9" });
       const nextRoot = folder("nr", "Next root", marker({ root: "nr", conn: "c9", repo: "acme/next" }));
       expect(filing({ doc: leaving, target: next, current: dana, folders: [HB, dana, next, nextRoot] })).toEqual([
@@ -585,5 +652,18 @@ describe("a document someone filed in a synced folder (ADR 0055)", () => {
       expect(filing({ folders: [root({ state: "removing" }), dana] })).toEqual([]);
       expect(filing({ role: undefined })).toEqual([]);
     });
+  });
+});
+
+describe("the words said where they show, kept here with the rest (SPEC §27)", () => {
+  it("says the Share row of the listing a document syncs through, and what removing it does", () => {
+    expect(listingOnGitHub("acme/handbook")).toBe("on GitHub: acme/handbook");
+    expect(removalWords("acme/handbook")).toBe("Removing it also removes it from acme/handbook on GitHub. GitHub's history keeps it.");
+    expect(removalWords(undefined)).toBe("Removing it also removes it from the repository on GitHub. GitHub's history keeps it.");
+  });
+
+  it("says the comments banner's count and the version they stayed on, word for word", () => {
+    expect(leftBehindWords(3, "v2")).toBe("This version came from GitHub. 3 open comments stay on v2, where they were made.");
+    expect(leftBehindWords(1, "v2")).toBe("This version came from GitHub. 1 open comment stays on v2, where it was made.");
   });
 });

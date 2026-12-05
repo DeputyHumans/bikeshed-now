@@ -4,17 +4,11 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { DocVersion } from "../types";
-import { leftBehindWords, useLeftBehind } from "./useLeftBehind";
+import { leftBehindWords } from "../workspace/sync";
+import { useLeftBehind } from "./useLeftBehind";
 
 const v = (versionId: string, extra: Record<string, unknown> = {}) => ({ versionId, ...extra }) as unknown as DocVersion;
 const SHA = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
-
-describe("the words of the comments banner", () => {
-  it("says the count and the version they stayed on, word for word", () => {
-    expect(leftBehindWords(3, "v2")).toBe("This version came from GitHub. 3 open comments stay on v2, where they were made.");
-    expect(leftBehindWords(1, "v2")).toBe("This version came from GitHub. 1 open comment stays on v2, where it was made.");
-  });
-});
 
 describe("the comments banner's facts", () => {
   const versions = [v("v1"), v("v2"), v("v3", { github: { commit: SHA }, threadsLeftBehind: 2, parentVersion: "v2" })];

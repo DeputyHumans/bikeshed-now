@@ -77,7 +77,7 @@
 import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { isExpired, isPurged, isTrashed, isUnpublished, visibilityOf as docVisibility, type DocAclData } from "../acl";
+import { isPurged, isTrashed, isUnpublished } from "../acl";
 import { storedPlacements } from "../audience";
 import { asDocId, docRef } from "../address";
 import { credentialIn, isAgentInstructions } from "../credentials";
@@ -86,7 +86,7 @@ import { safeSegment } from "../http";
 import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
 import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
 import { Paused, READ_PAUSES, readHead, readMappingTrees, type PauseReason, type TreeEntry } from "./branch";
-import { branchPath, publicNow, visibilityOf } from "./connect";
+import { branchPath, publicNow, repoMayHold, visibilityOf } from "./connect";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { shapeOf, type InboundHold } from "./inbound";
 import { layoutOf, type LayoutOutput } from "./layout";
@@ -800,26 +800,17 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
 
 /**
  * Whether a document listed here by somebody else may go to this
- * connection's repository: any one to a private repository; to a public or
- * internal one, only one public itself now, by its own setting or its home
- * folder's, read for it alone (ruling R47), and never one past its date,
- * whatever reaches it (ruling R55). A listing never makes it public
- * (ADR 0055).
+ * connection's repository, by the rule a filing's dry run answers too
+ * (`repoMayHold`, rulings R47, R55), each home folder read for it alone.
  */
 function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise<boolean> {
   /** Each home folder read once for the whole of what this check is asked. */
   const homes = new Map<string, Promise<DocumentData | undefined>>();
-  return async (data) => {
-    if (s.conn.visibility === "private") return true;
-    const now = s.p.now();
-    if (isExpired(data as DocAclData, now)) return false;
-    if (docVisibility(data as DocAclData) === "public") return true;
-    const homeId = data.folderId;
-    if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
+  const home = (homeId: string) => {
     if (!homes.has(homeId)) homes.set(homeId, s.p.db.collection("folders").doc(homeId).get().then((snap) => snap.data()));
-    const home = await homes.get(homeId);
-    return !!home && publicNow(home, now);
+    return homes.get(homeId)!;
   };
+  return (data) => repoMayHold(s.conn.visibility, data, home, s.p.now());
 }
 
 /**

@@ -80,6 +80,12 @@ export interface FilingOutcome {
   gains: AccessShift[];
   loses: AccessShift[];
   dryRun: boolean;
+  /**
+   * A dry run filing somebody else's document in a synced folder, giving its
+   * people access: whether that folder's repository would withhold it, by the
+   * send's own rule (SPEC §27).
+   */
+  github?: { withheld: boolean };
 }
 
 /**

@@ -243,6 +243,83 @@ test("accepted suggestions hold accepted", async () => {
   assert.ok(w.doc("plan").draft, "the draft stays");
 });
 
+// What each way out of a Bikeshed gate does to GitHub's waiting change, which the gate's words say (app/src/workspace/sync.ts
+// itemWords): only a pass brings it in, and none of these starts one (github-triggers.test.js), so it is the next pass's.
+
+/** A document held for a pending suggestion, GitHub's edit waiting: the suggestion's record, to decide. */
+async function heldForSuggestion() {
+  const w = await sentPlan();
+  w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: false, suggestion: { state: "pending" }, anchor: { exact: "Plan" } });
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["held", "suggestion", "docs/plan.md"]);
+  w.clock += MIN;
+  return { w, s1: w.store.get("docs/plan/versions/v1/annotations/s1") };
+}
+
+for (const decided of ["rejected", "withdrawn"]) {
+  test(`a suggestion ${decided} lets GitHub's waiting change in at the next pass`, async () => {
+    const { w, s1 } = await heldForSuggestion();
+    Object.assign(s1, { resolved: true, suggestion: { state: decided } });
+    await w.pass();
+    assert.equal(w.doc("plan").currentVersion, "v2");
+    assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, edited on GitHub\n");
+    assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+  });
+}
+
+test("a suggestion accepted saves a draft, so GitHub's waiting change stays out, held as a change on both sides", async () => {
+  const { w, s1 } = await heldForSuggestion();
+  Object.assign(s1, { resolved: true, suggestion: { state: "accepted" } });
+  w.store.get("docs/plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1", "nothing over the draft");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n", "and GitHub's change stays on GitHub");
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("accepted suggestions' draft published is a newer version here, so GitHub's waiting change stays out, held as a change on both sides", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const sha = gitSha("# Plan, edited on GitHub\n");
+  w.tap({
+    before: (req, path) => {
+      if (path.endsWith(`/git/blobs/${sha}`) && !w.store.get("docs/plan").draft && w.doc("plan").currentVersion === "v1") {
+        w.store.set("docs/plan/versions/v1/annotations/s1", { resolved: true, suggestion: { state: "accepted" }, anchor: { exact: "Plan" } });
+        w.store.get("docs/plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+      }
+    },
+  });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["held", "accepted", "docs/plan.md"]);
+  // The draft is published, as Save as new version does: a version, and the draft gone.
+  delete w.store.get("docs/plan").draft;
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan, as accepted\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.equal(textOf(w, "plan", "v2", "index.md"), "# Plan, as accepted\n", "Bikeshed's version, not GitHub's");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n");
+});
+
+test("an editor closed with a draft left keeps GitHub's waiting change out, held as a change on both sides", async () => {
+  const w = await sentPlan();
+  w.rtdb = { status: { plan: { peers: { s1: { uid: "u-ana", email: "ana@example.com", mode: "edit" } } } }, editAccess: { plan: { "ana@example,com": true } } };
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["held", "editing", "docs/plan.md"]);
+  w.rtdb = { status: {}, editAccess: {} };
+  w.store.get("docs/plan").draft = { baseVersion: "v1", entry: "index.html", storagePrefix: "docs/plan/drafts/one" };
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").currentVersion, "v1");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.files()["docs/plan.md"], "# Plan, edited on GitHub\n");
+  assert.deepEqual(gitWrites(w), []);
+});
+
 test("an expired document holds expired", async () => {
   const w = await sentPlan();
   w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);

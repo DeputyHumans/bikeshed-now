@@ -60,8 +60,8 @@ export function MoveDialog({
   /** A document shared with this person, which they file in a folder of theirs while its home stays its owner's. */
   filing?: boolean;
   ownerName?: string;
-  /** For a filing: where the document stands with GitHub and who can read it, which decide what filing it there does. */
-  doc?: Pick<DocMeta, "sync" | "visibility" | "folderId">;
+  /** For a filing: where the document stands with GitHub; whether a repository takes it is the dry run's to say. */
+  doc?: Pick<DocMeta, "sync" | "folderId">;
   /** Who is moving it: only folders they can edit are offered. */
   me?: string;
   /** For a filing: the most its folder's people may get, the filer's own role, or null when they may give nothing. */
@@ -129,13 +129,13 @@ export function MoveDialog({
 
   const from = currentFolderId ? folders.find((f) => f.folderId === currentFolderId) : null;
   const to = target ? folders.find((f) => f.folderId === target) : null;
-  // A filing goes to GitHub only when it gives that folder's people access, and the dry run says whether it does.
+  // A filing goes to GitHub only when it gives that folder's people access and its repository takes it: the dry run says both.
   const onGitHub =
     target === currentFolderId
       ? []
       : filing
         ? doc && preview
-          ? filingWords({ target: to, role: preview.role, doc, current: from, folders })
+          ? filingWords({ target: to, role: preview.role, doc, current: from, folders, withheld: preview.github?.withheld })
           : []
         : moveWords(from, to, folders);
   const shownRole: Role | "none" = role ?? preview?.role ?? "none";

@@ -129,10 +129,15 @@ describe("a document somebody listed in a synced folder", () => {
     expect(run(placed({ state: "synced", version: "v2" }), "dana@example.com").result.current.chip?.explanation).toBe("On GitHub through Dana's Handbook");
   });
 
-  it("tells an editor why a public repository holds it, and what to do", () => {
-    const { result } = run(placed({ state: "held", reason: "public-repo" }), "dana@example.com");
-    expect(result.current.chip?.explanation).toBe("acme/handbook is public and this document isn't, so it isn't on GitHub.");
-    expect(result.current.banner?.fix).toBe("Its owner can make it public, or it can be taken out of Dana's Handbook.");
+  it("tells an editor why a public or internal repository holds it, by the repository's visibility, and what to do", () => {
+    const under = (visibility: string) => {
+      const root = { ...ROOT, sync: { ...ROOT.sync, visibility } } as unknown as FolderMeta;
+      return renderHook(() => useSyncNotice(placed({ state: "held", reason: "public-repo" }), [root, DANA], "dana@example.com", "u-sam")).result.current;
+    };
+    expect(under("public").chip?.explanation).toBe("acme/handbook is public and this document isn't, so it isn't on GitHub.");
+    expect(under("public").banner?.fix).toBe("Its owner can make it public, or it can be taken out of Dana's Handbook.");
+    expect(under("internal").chip?.explanation).toBe("acme/handbook is internal and this document isn't public, so it isn't on GitHub.");
+    expect(under("internal").banner?.fact).toBe("acme/handbook is internal and this document isn't public, so it isn't on GitHub.");
   });
 
   it("names the person who added it, or says you", () => {
