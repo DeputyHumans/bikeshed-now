@@ -346,7 +346,7 @@ async function startWorld() {
 /** Each document's place on GitHub now, kept with every place it has had. */
 function remember(w, M, s) {
   M.step += 1;
-  if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace") && s.outcome === "done") M.movedAt.set(s.id, M.step);
+  if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace" || s.k === "race-move") && (s.outcome === "done" || s.outcome === "raced")) M.movedAt.set(s.id, M.step);
   for (const id of M.ids) {
     // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new.
     const r = w.item(id);
@@ -563,6 +563,14 @@ function generate(w, M, rnd) {
       const d = L.docs.get(id);
       const into = [...L.folders].filter(([fid, f]) => !f.trashed && f.place?.root === d.place.root && fid !== d.place.folderId).map(([fid]) => fid);
       return { k: "bs-move", id, folder: pick(rnd, into) };
+    }],
+    // Its owner moves it while a pass is under way, after the pass listed it, out of every tree sometimes: GitHub's move never
+    // overwrites it (ruling R87).
+    [3, movable.length > 0, () => {
+      const id = pick(rnd, movable);
+      const d = L.docs.get(id);
+      const into = [...L.folders].filter(([fid, f]) => !f.trashed && f.place?.root === d.place.root && fid !== d.place.folderId).map(([fid]) => fid);
+      return { k: "race-move", id, folder: d.place.root === "hb" && rnd() < 0.3 ? "plain" : pick(rnd, into), dt };
     }],
     // A listing: added, or moved, in a live folder of the lister's own or in Guides, giving that folder's people a role or nothing; or taken out.
     [3, Object.keys(LISTERS).some((id) => L.docs.get(id) && !L.docs.get(id).trashed), () => {
@@ -889,6 +897,35 @@ async function exec(w, M, s) {
     case "crash-on":
       w.clock += s.dt;
       return (await passDyingOn(w, s.key)) ? "crashed" : "done";
+    case "race-move": {
+      const d = w.doc(s.id);
+      if (!d || d.trashed) return "skip";
+      const move = async () => {
+        try {
+          await lib.management().moveDocument(ctxOf(w, whoOf(d.ownerUid)), s.id, s.folder);
+          return true;
+        } catch (error) {
+          if (error instanceof lib.management().ManagementError) return false;
+          throw error;
+        }
+      };
+      // As the pass first asks GitHub's compare, once it has listed both sides; a pass that asks none meets the move after it.
+      let raced = null;
+      w.tap({
+        before: async (req, path) => {
+          if (raced === null && req.method === "GET" && path.includes("/compare/")) raced = await move();
+          return undefined;
+        },
+      });
+      w.clock += s.dt;
+      try {
+        await w.pass();
+      } finally {
+        lib.client().setTransport(w.gh.transport);
+      }
+      if (raced === null) return (await w.run(move)) ? "done" : "refused";
+      return raced ? "raced" : "refused";
+    }
     case "drain":
       w.clock += s.dt;
       await w.drain();
@@ -905,7 +942,7 @@ async function exec(w, M, s) {
   }
 }
 
-const PASSES = new Set(["pass", "kick", "dup", "crash", "crash-on", "drain"]);
+const PASSES = new Set(["pass", "kick", "dup", "crash", "crash-on", "race-move", "drain"]);
 
 // --- What must hold ----------------------------------------------------------------------
 
@@ -1020,12 +1057,19 @@ function checkStep(w, M, s, before, after) {
     // Bikeshed moves a document's files on GitHub only where Bikeshed had moved it.
     const gb = before.gh.get(id);
     const ga = after.gh.get(id);
-    if (pass && gb && ga && gb.loc !== ga.loc && b.place?.layout === gb.loc) out.push(`${id} moved on GitHub from ${gb.loc} to ${ga.loc}, though Bikeshed had it at ${gb.loc}`);
+    // A move its owner made while the step's pass ran is Bikeshed's: the pass may send it where Bikeshed has it now.
+    const ownMove = s.k === "race-move" && s.id === id && s.outcome === "raced" && a.place?.layout === ga?.loc;
+    if (pass && gb && ga && gb.loc !== ga.loc && b.place?.layout === gb.loc && !ownMove) out.push(`${id} moved on GitHub from ${gb.loc} to ${ga.loc}, though Bikeshed had it at ${gb.loc}`);
     // Nor does it write a document to GitHub where GitHub already has it somewhere else.
     if (pass && ga && ga.places.size > 1 && (gb?.places.size ?? 0) < ga.places.size) out.push(`${id} is on GitHub twice now, at ${[...ga.places].join(" and ")}`);
-    // Nor any of a document with nowhere to sync from: no home in a tree, and no listing that gives anybody a role there.
-    if (pass && !a.place && ga && ga.all.some((p) => gb?.shas[p] !== ga.shas[p])) out.push(`${id} has nowhere to sync from, yet GitHub was given ${ga.all.filter((p) => gb?.shas[p] !== ga.shas[p]).join(", ")}`);
+    // Nor any of a document with nowhere to sync from: no home in a tree, and no listing that gives anybody a role there. One its
+    // owner moved out while the step's pass ran was listed in its tree by that pass, which may still send what it listed; the next
+    // takes it back off, which the end checks.
+    const movedOut = s.k === "race-move" && s.id === id && s.outcome === "raced";
+    if (pass && !a.place && !movedOut && ga && ga.all.some((p) => gb?.shas[p] !== ga.shas[p])) out.push(`${id} has nowhere to sync from, yet GitHub was given ${ga.all.filter((p) => gb?.shas[p] !== ga.shas[p]).join(", ")}`);
   }
+  // A move its owner made while the pass ran stands: nothing GitHub did moves it back or elsewhere in that pass (ruling R87).
+  if (s.k === "race-move" && s.outcome === "raced" && w.doc(s.id)?.folderId !== s.folder) out.push(`${s.id} was moved to ${s.folder} during the pass, yet the pass left it in ${w.doc(s.id)?.folderId}`);
   if (pass) {
     for (const [id, a] of after.folders) {
       const b = before.folders.get(id);
@@ -1062,7 +1106,9 @@ function checkStep(w, M, s, before, after) {
           const b = before.docs.get(id);
           const elsewhere = before.records.get(id)?.root;
           const theirs = elsewhere !== undefined && elsewhere !== r && after.mappings[elsewhere]?.state === "connected";
-          if (b?.place?.root === r && !theirs && b.sync !== a.sync) out.push(`${id}'s status went from ${b.sync} to ${a.sync} while ${r} was left paused ${after.mappings[r].reason}`);
+          // Its owner's own move in the step, which writes its marker, is no pass's doing.
+          const moved = s.k === "race-move" && s.id === id && s.outcome !== "refused";
+          if (b?.place?.root === r && !theirs && !moved && b.sync !== a.sync) out.push(`${id}'s status went from ${b.sync} to ${a.sync} while ${r} was left paused ${after.mappings[r].reason}`);
         }
         if (before.trees[r] !== after.trees[r] && before.mappings[r].state === "paused") out.push(`${r}'s folder on GitHub changed while it was paused`);
       }
@@ -1071,7 +1117,8 @@ function checkStep(w, M, s, before, after) {
       const gone = [...after.docs]
         .filter(([id, a]) => {
           const b = before.docs.get(id);
-          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r);
+          // One its owner moved out in the step is Bikeshed's move, never a deletion the breaker weighs.
+          return b && !b.trashed && b.place?.root === r && (a.trashed || a.place?.root !== r) && !(s.k === "race-move" && s.id === id && !a.trashed);
         })
         .map(([id]) => id);
       const live = Math.max(liveWithRecord(before, r), liveWithRecord(after, r) + gone.length);
@@ -1276,7 +1323,7 @@ test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never
 });
 
 /** The steps added for the final review's findings, each of which must actually run, done, in enough seeds to mean something. */
-const FINAL_REVIEW_STEPS = ["gh-cross", "gh-move-rename", "gh-dir-rename moved"];
+const FINAL_REVIEW_STEPS = ["gh-cross", "gh-move-rename", "gh-dir-rename moved", "race-move raced"];
 /** A pass dying right after a write to one item must actually die in enough seeds for the steps above to meet it. */
 const CRASH_ON = "crash-on";
 
@@ -1287,8 +1334,10 @@ test("each step the final review added runs in at least 10 seeds", async (t) => 
     for (let i = 0; i < SEEDS; i++) lists.push(await runQuietly(FIRST_SEED + i));
   }
   for (const k of FINAL_REVIEW_STEPS) {
+    // A word after the kind is a flag the step carries, or, for a race, the outcome that says it met the pass.
     const [kind, flag] = k.split(" ");
-    const seeds = lists.filter((r) => r.steps.some((s) => s.k === kind && (!flag || s[flag]) && s.outcome === "done")).length;
+    const met = (s) => (flag === "raced" ? s.outcome === "raced" : s.outcome === "done" && (!flag || s[flag]));
+    const seeds = lists.filter((r) => r.steps.some((s) => s.k === kind && met(s))).length;
     t.diagnostic(`${k}: ${seeds} of ${SEEDS} seeds`);
     assert.ok(seeds >= 10, `${k} ran in ${seeds} seeds`);
   }

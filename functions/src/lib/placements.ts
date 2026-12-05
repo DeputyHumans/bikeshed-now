@@ -94,11 +94,14 @@ export interface FileRequest {
  * place does (ruling R59); a document's home is never moved so. `fileName`,
  * GitHub's name for it there, kept as it came, is given in the same write,
  * on the terms a rename has, so no moment lies between the move and the
- * rename (ruling R88).
+ * rename (ruling R88). `fromName` is its file's name as the pass read it: a
+ * name Bikeshed gave it since refuses the move as a listing moved meanwhile
+ * does, with a 409 carrying `{ changed: true }` (ruling R87).
  */
 export interface Following {
   movedFrom: string;
   fileName?: string;
+  fromName?: string;
 }
 
 export interface FileOutcome {
@@ -283,7 +286,9 @@ export async function fileDocument(
     const placements = storedPlacements(current);
     const mine = placements.find((p) => p.byUid === uid) ?? null;
     if (following) {
-      if (mine?.folderId !== following.movedFrom) throw new ManagementError(409, "its listing is not where GitHub moved it from any more", {}, true);
+      // Moved, or renamed, in Bikeshed since the pass read it: Bikeshed's change, which the next pass reads afresh (ruling R87).
+      if (mine?.folderId !== following.movedFrom) throw new ManagementError(409, "its listing is not where GitHub moved it from any more", { changed: true }, true);
+      if (following.fromName !== undefined && current.fileName !== following.fromName) throw new ManagementError(409, "its file is not named as the pass read it any more", { changed: true }, true);
       // It keeps the role it gives there, as it stands now.
       asked = grantedRole(grantsOf(current), folderRef(following.movedFrom));
     }

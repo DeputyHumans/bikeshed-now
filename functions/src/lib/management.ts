@@ -43,6 +43,11 @@ export function refuseTrashed(kind: ResourceKind, data: DocumentData): void {
   if (isTrashed(data)) throw new ManagementError(409, kind === "document" ? TRASHED_WRITE : TRASHED_FOLDER, { trashed: true });
 }
 const stamp = () => FieldValue.serverTimestamp();
+/** A sync pass's judgement of what it writes, as the writing transaction reads it: words when it changed since the pass read it (ruling R87). */
+function refuseChanged(unless: ((current: DocumentData) => string | null) | undefined, current: DocumentData): void {
+  const changed = unless?.(current);
+  if (changed) throw new ManagementError(409, changed, { changed: true });
+}
 
 /**
  * A document or folder the caller may manage (owner) or at least read; 404
@@ -492,19 +497,24 @@ export const ONLY_OWNER_MOVES = "only its owner can move that document: moving i
  * refused in. `fileName` is a name from GitHub, kept as it came, that the
  * same write gives its file, with its `file.renamed` event, so a sync pass
  * following GitHub's move and rename of it leaves no moment between the two
- * (ruling R88); only a sync pass passes it. Answers the folder it went to,
- * null for the root.
+ * (ruling R88); only a sync pass passes it. `unless` is a sync pass's
+ * judgement of the document as the writing transaction reads it, as the
+ * Trash's is: words when it changed since the pass read it, a move made
+ * meanwhile say, which refuse the move with a 409 that carries
+ * `{ changed: true }` and writes nothing (ruling R87). Answers the folder it
+ * went to, null for the root.
  */
 export async function moveDocument(
   ctx: ManagementContext,
   docId: string,
   folderId: unknown,
-  { loaded, target: resolved, notOwner = ONLY_OWNER_MOVES, write, fileName }: {
+  { loaded, target: resolved, notOwner = ONLY_OWNER_MOVES, write, fileName, unless }: {
     loaded?: { ref: DocumentReference; data: DocumentData };
     target?: Extract<FolderTarget, { ok: true }>;
     notOwner?: string;
     write?: (change: Change, events: () => EventInput[]) => Promise<void>;
     fileName?: string;
+    unless?: (current: DocumentData) => string | null;
   } = {},
 ): Promise<{ folderId: string | null }> {
   const { ref, data } = loaded ?? (await load(ctx, "document", docId, false));
@@ -533,6 +543,7 @@ export async function moveDocument(
   const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
   const rename = renamed !== null && renamed !== from ? { fileName: renamed } : {};
   const change: Change = (current) => {
+    refuseChanged(unless, current);
     const placements = storedPlacements(current);
     const kept = placements.filter((p) => p.folderId !== target.id);
     if (kept.length === placements.length || target.id === null) return { folderId: target.id, ...rename };
@@ -547,6 +558,20 @@ export async function moveDocument(
   if (write) await write(change, events);
   else await persistDocMembership(ctx.db, ref, change, events);
   return { folderId: target.id };
+}
+
+/** A folder's change written by merge, or, judged by `unless` against the folder a transaction reads, in that transaction. */
+async function written(db: Firestore, ref: DocumentReference, patch: Record<string, unknown>, unless?: (current: DocumentData) => string | null): Promise<void> {
+  if (!unless) {
+    await ref.set(patch, { merge: true });
+    return;
+  }
+  await db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data() ?? {};
+    refuseChanged(unless, current);
+    refuseTrashed("folder", current);
+    tx.set(ref, patch, { merge: true });
+  });
 }
 
 /** The folders beneath `id` that are not in the Trash, as `folderNameProblems` takes them: one query, on `ancestors`. */
@@ -603,9 +628,12 @@ export function untypedName(raw: unknown, what: string): string {
  * somebody typed must work on every computer; one from GitHub is kept as it
  * came (N2, N6).
  * The name and its `file.renamed` event, for editors, are one batch. The name
- * it already has changes nothing.
+ * it already has changes nothing. `unless`, a sync pass's, is its judgement
+ * of the document as a transaction reads it, which then writes the two
+ * instead: words refuse the rename with a 409 carrying `{ changed: true }`
+ * (ruling R87).
  */
-export async function renameFile(ctx: ManagementContext, docId: string, fileName: string, { typed }: { typed: boolean }): Promise<void> {
+export async function renameFile(ctx: ManagementContext, docId: string, fileName: string, { typed, unless }: { typed: boolean; unless?: (current: DocumentData) => string | null }): Promise<void> {
   const { ref, data } = await load(ctx, "document", docId, false);
   if (!isDocEditor(data as DocAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
   refuseTrashed("document", data);
@@ -621,6 +649,16 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
   // Listed by somebody else in the synced folder it syncs through: its name is that folder's too (ruling R46).
   const via = viaOf(data);
   if (via !== null && via !== data.folderId) await refuseDocumentNamesake(ctx.db, name, via, ref.id);
+  if (unless) {
+    await ctx.db.runTransaction(async (tx) => {
+      const current = (await tx.get(ref)).data() ?? {};
+      refuseChanged(unless, current);
+      refuseTrashed("document", current);
+      tx.update(ref, { fileName: name });
+      addEvent(tx, ref, { type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: name } });
+    });
+    return;
+  }
   const batch = ctx.db.batch();
   batch.update(ref, { fileName: name });
   addEvent(batch, ref, { type: "file.renamed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: name } });
@@ -634,9 +672,12 @@ export async function renameFile(ctx: ManagementContext, docId: string, fileName
  * nothing beside it may have it in any case (N5). `name` with a move, which
  * only a sync pass passes, gives it GitHub's name in the same write as its
  * new parent, so a pass following GitHub's move and rename of it leaves no
- * moment between the two (ruling R88).
+ * moment between the two (ruling R88). `unless`, a sync pass's too, is its
+ * judgement of the folder as a transaction reads it, which then writes the
+ * change: words refuse it with a 409 carrying `{ changed: true }`, a parent
+ * or a name Bikeshed gave it since the pass read it say (ruling R87).
  */
-export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}, { typed = true, name: renameTo }: { typed?: boolean; name?: string } = {}) {
+export async function organizeFolder(ctx: ManagementContext, id: string, op: "rename" | "move", args: Record<string, unknown> = {}, { typed = true, name: renameTo, unless }: { typed?: boolean; name?: string; unless?: (current: DocumentData) => string | null } = {}) {
   const { ref, data, maintainer } = await load(ctx, "folder", id, false);
   if (!maintainer && !canEditFolder(data as FolderAclData, ctx.caller.uid, ctx.caller.emailLower)) throw new ManagementError(403, "you cannot edit that folder");
   // Moving a folder is sharing everything in it: its new parent's members,
@@ -652,7 +693,7 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
     // Its own marker, read already, says it is inside a synced tree, so a rename outside every tree reads
     // nothing more. A mapped folder's own name is no name in the repository: its path is the mapping's (SPEC §27).
     if (markerOf(data) && !isMappingRoot(id, data) && typeof data.parentId === "string") await refuseSyncedName(ctx.db, name, data.parentId, { self: id, typed });
-    await ref.set({ name, slug: slugify(name), updatedAt: stamp() }, { merge: true });
+    await written(ctx.db, ref, { name, slug: slugify(name), updatedAt: stamp() }, unless);
   } else {
     const renamed = renameTo === undefined ? undefined : typed ? renameTo.trim() : untypedName(renameTo, "a folder's name");
     if (typed && renamed !== undefined && (!renamed || renamed.length > 120)) bad("folder name is required (up to 120 characters)");
@@ -669,7 +710,7 @@ export async function organizeFolder(ctx: ManagementContext, id: string, op: "re
       if (markerOf(data)?.root !== target.marker.root) await refuseIncoming(ctx.db, id, name, target.id);
       else await refuseSyncedName(ctx.db, name, target.id, { self: id, typed: typed && renamed !== undefined });
     }
-    await ref.set({ parentId: target.id, ...(renamed !== undefined ? { name: renamed, slug: slugify(renamed) } : {}), updatedAt: stamp() }, { merge: true });
+    await written(ctx.db, ref, { parentId: target.id, ...(renamed !== undefined ? { name: renamed, slug: slugify(renamed) } : {}), updatedAt: stamp() }, unless);
     await recomputeSubtree(ctx.db, id);
   }
   const fresh = await ref.get();

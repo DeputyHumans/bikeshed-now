@@ -322,6 +322,8 @@ class Run {
   /** Mappings the breaker paused this loop: the send leaves them alone. */
   private readonly tripped = new Set<string>();
   private wrote = false;
+  /** A relocation Bikeshed overtook during the pass: nothing is sent this loop, and the next decides it afresh (ruling R87). */
+  private overtaken = false;
 
   constructor(
     private readonly s: IngestPass,
@@ -453,6 +455,9 @@ class Run {
 
     await this.flushHashes();
     await this.settleMoved();
+    // What Bikeshed changed under a relocation is decided by the next loop, from both sides as they are then, before anything is sent:
+    // sent now, it would be sent as Bikeshed's change alone, with nothing of GitHub's that this loop read.
+    if (this.overtaken) waits = true;
     // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop, and at once when GitHub has changed
     // the folder since: what a later push removed there was never asked about.
     const waiting = new Set(actions.filter((a) => isDeletion(a) && !take.has(unitOf(a))).map((a) => this.rootOf(a)));
@@ -769,14 +774,20 @@ class Run {
     await this.writeMoved([[a.docId, target]]);
     // GitHub's new name, given in the same write as the move, so no moment lies between the two (ruling R88).
     let rename = a.fileName !== d.data.fileName ? a.fileName : undefined;
+    // Where this pass read it, which each write checks in its own transaction: a move or a rename Bikeshed made meanwhile is never
+    // overwritten (ruling R87). A listing's folder is its owner's listing's, which filing checks as `movedFrom`.
+    const listedName = typeof d.data.fileName === "string" ? d.data.fileName : undefined;
+    const home = d.placed ? (typeof d.data.folderId === "string" ? d.data.folderId : null) : d.folderId;
+    const unless = (cur: DocumentData) =>
+      (cur.folderId ?? null) !== home || (cur.fileName ?? undefined) !== listedName ? "it moved or was renamed in Bikeshed since this pass read it" : null;
     try {
       if (a.kind !== "rename") {
         const folderId = await this.folderAt(a.toDir, ctx, rec.root);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
-          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId, rename !== undefined ? { fileName: rename } : {});
-          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(rename !== undefined ? { fileName: rename } : {}) });
+          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId, { unless, ...(rename !== undefined ? { fileName: rename } : {}) });
+          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(listedName !== undefined ? { fromName: listedName } : {}), ...(rename !== undefined ? { fileName: rename } : {}) });
           else throw new ManagementError(409, "it is no longer listed here as this pass read it");
           this.wrote = this.p.worked = true;
           d.folderId = folderId;
@@ -785,14 +796,29 @@ class Run {
       }
       if (rename !== undefined) {
         await guard(this.p);
-        await renameFile(ctx, a.docId, rename, { typed: false });
+        await renameFile(ctx, a.docId, rename, { typed: false, unless });
         this.wrote = this.p.worked = true;
       }
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
+      if (error.detail.changed === true) return this.leftAsItIs(a.docId);
       this.hold(a.docId, this.refusedPlace(a.docId, error, target));
       memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
     }
+  }
+
+  /**
+   * A relocation Bikeshed overtook during the pass, a move or a rename made
+   * there since this pass read it: Bikeshed's state stands, nothing holds
+   * it, its record keeps GitHub's place written ahead and its mapping the
+   * head it compared from, and nothing is sent this loop, so the next loop
+   * reads both sides afresh (ruling R87).
+   */
+  private leftAsItIs(unit: string): void {
+    console.warn(`[github] ingest: changed in Bikeshed during the pass, ${this.p.connId} ${unit.startsWith("folder:") ? "folder" : unit}`);
+    this.wrote = true;
+    this.overtaken = true;
+    this.wait(unit);
   }
 
   private async moveFolder(a: Extract<InboundAction, { kind: "moveFolder" }>, memory: Map<string, Outcome>): Promise<void> {
@@ -806,18 +832,21 @@ class Run {
       .map(([docId, rec]) => [docId, to + pathOf(rec).slice(f.dir.length)] as [string, string]);
     for (const [docId, target] of members) this.movedWant.set(docId, target);
     await this.writeMoved(members);
+    // Where this pass read it, which the write checks in its own transaction: a move or a rename Bikeshed made meanwhile stands (ruling R87).
+    const listed = { parentId: f.parentId, name: f.name };
+    const unless = (cur: DocumentData) => ((cur.parentId ?? null) !== listed.parentId || cur.name !== listed.name ? "it moved or was renamed in Bikeshed since this pass read it" : null);
     try {
       const parent = await this.folderAt(a.toDir, ctx, f.root);
       // Its new parent and GitHub's name for it are one write, so no moment lies between the two (ruling R88).
       const rename = a.name !== f.name ? a.name : undefined;
       if (parent !== f.parentId) {
         await guard(this.p);
-        await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false, ...(rename !== undefined ? { name: rename } : {}) });
+        await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false, unless, ...(rename !== undefined ? { name: rename } : {}) });
         this.wrote = this.p.worked = true;
         f.parentId = parent;
       } else if (rename !== undefined) {
         await guard(this.p);
-        await organizeFolder(ctx, a.folderId, "rename", { name: rename }, { typed: false });
+        await organizeFolder(ctx, a.folderId, "rename", { name: rename }, { typed: false, unless });
         this.wrote = this.p.worked = true;
       }
       if (rename !== undefined) f.name = rename;
@@ -830,6 +859,7 @@ class Run {
       }
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
+      if (error.detail.changed === true) return this.leftAsItIs(`folder:${a.folderId}`);
       const held: [string, InboundHoldEntry][] = [];
       for (const [docId, target] of members) {
         this.hold(docId, this.refusedPlace(docId, error, target));

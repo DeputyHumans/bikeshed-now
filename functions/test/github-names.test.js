@@ -605,6 +605,30 @@ test("organizeFolder moving a folder with GitHub's name gives it both in one wri
   assert.equal(u.store.get("folders/notes-reports").name, "reports");
 });
 
+test("a sync pass's moves and renames refuse, writing nothing, when what the transaction reads is not what the pass read (ruling R87)", async () => {
+  const moved = () => "it moved or was renamed in Bikeshed since this pass read it";
+  const rows = [
+    ["moveDocument", (w) => moveDocument(asGithub(w), "hb-guide", "reports", { unless: moved })],
+    ["moveDocument with a name", (w) => moveDocument(asGithub(w), "hb-guide", "reports", { fileName: "x.md", unless: moved })],
+    ["renameFile", (w) => renameFile(asGithub(w), "hb-guide", "x.md", { typed: false, unless: moved })],
+    ["organizeFolder move", (w) => organizeFolder(asGithub(w), "notes-reports", "move", { parent: "reports" }, { typed: false, unless: moved })],
+    ["organizeFolder rename", (w) => organizeFolder(asGithub(w), "reports", "rename", { name: "Records" }, { typed: false, unless: moved })],
+  ];
+  for (const [label, act] of rows) {
+    const w = world();
+    const before = w.snapshot();
+    await assert.rejects(act(w), (e) => (assert.deepEqual([e.status, e.message, e.detail], [409, moved(), { changed: true }], label), true));
+    assert.equal(w.snapshot(), before, `${label}: nothing written`);
+  }
+  // What the transaction reads is what the judgement sees: the record as it stands, never the pass's copy.
+  const w = world();
+  const seen = [];
+  await renameFile(asGithub(w), "hb-guide", "x.md", { typed: false, unless: (cur) => (seen.push(cur.fileName), null) });
+  await organizeFolder(asGithub(w), "reports", "rename", { name: "Records" }, { typed: false, unless: (cur) => (seen.push(cur.name), null) });
+  assert.deepEqual(seen, ["guide.md", "Reports"]);
+  assert.deepEqual([w.store.get("docs/hb-guide").fileName, w.store.get("folders/reports").name], ["x.md", "Records"]);
+});
+
 /**
  * A document moving costs what it did at 8909692f, before the document checks,
  * unless it has a file name and goes into a synced folder (O3). The world is

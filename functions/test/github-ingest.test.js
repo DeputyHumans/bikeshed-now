@@ -505,6 +505,64 @@ for (const editor of [true, false]) {
   });
 }
 
+/** Ana, in her own browser. */
+const anasCtx = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", email: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
+/** Run `act` once, as GitHub's compare is first asked for: while the pass is under way, after it listed what it moves. */
+function duringThePass(w, act) {
+  let done = false;
+  w.tap({
+    before: async (req, path) => {
+      if (done || req.method !== "GET" || !path.includes("/compare/")) return undefined;
+      done = true;
+      await act();
+      return undefined;
+    },
+  });
+  return () => assert.equal(done, true, "it happened during the pass");
+}
+
+test("GitHub's move never overwrites a move its owner made during the pass, out of the synced folder included (ruling R87)", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/Guides/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Guides/plan.md" } });
+  const happened = duringThePass(w, () => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "plain"));
+  await w.pass();
+  happened();
+  assert.equal(w.doc("plan").folderId, "plain", "her move out stands");
+  assert.equal(w.doc("plan").sync, undefined, "and it is marked by no tree");
+  assert.deepEqual(w.doc("plan").members, ["ana@example.com"]);
+  assert.equal(w.files()["docs/Guides/plan.md"], undefined, "it left the tree, so GitHub's copy goes from where GitHub put it (ruling R64)");
+  assert.equal(w.files()["docs/plan.md"], undefined, "and nothing is sent back");
+  assert.equal(eventsOf(w, "plan").filter((e) => e.actor?.channel === "github").length, 0, "GitHub wrote nothing of it");
+});
+
+test("GitHub's rename never overwrites a name given in Bikeshed during the pass: Bikeshed's name wins, and it waits as changed on both sides (ruling R87)", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/roadmap.md" } });
+  const happened = duringThePass(w, () => require("../lib/lib/management.js").renameFile(anasCtx(w), "plan", "mine.md", { typed: true }));
+  await w.pass();
+  happened();
+  assert.equal(w.doc("plan").fileName, "mine.md");
+  assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "changed-on-github"]);
+  assert.equal(w.item("plan").moved, "docs/roadmap.md", "GitHub's place stays known");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/other.md", "docs/roadmap.md"], "nothing sent beside GitHub's copy");
+});
+
+test("GitHub's rename of a folder never overwrites a name or a parent given in Bikeshed during the pass (ruling R87)", async () => {
+  const w = world();
+  w.publish("a", "guides", { title: "A", ...md("# A\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/Guides/a.md": null, "docs/Archive/a.md": "# A\n" }, { renames: { "docs/Guides/a.md": "docs/Archive/a.md" } });
+  const happened = duringThePass(w, () => require("../lib/lib/management.js").organizeFolder(anasCtx(w), "guides", "rename", { name: "Manuals" }));
+  await w.pass();
+  happened();
+  assert.deepEqual([w.store.get("folders/guides").name, w.store.get("folders/guides").parentId], ["Manuals", "hb"], "her name stands");
+  assert.equal(w.doc("a").folderId, "guides");
+  assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"], "moved on both sides, Bikeshed's place wins");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Archive/a.md", "docs/other.md"], "nothing sent beside GitHub's copy");
+});
+
 test("a move into a folder Bikeshed lacks makes the folder with GitHub's name, and a second pass makes no other", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": null, "docs/other.md": null, "docs/Old notes/plan.md": "# Plan\n", "docs/Old notes/other.md": "# Other\n" });
