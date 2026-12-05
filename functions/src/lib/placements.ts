@@ -8,6 +8,7 @@ import {
   canManageSharing,
   canRead,
   frozenWrite,
+  isDocEditor,
   isPurged,
   memberRole,
   reshareOn,
@@ -15,8 +16,8 @@ import {
   type DocAclData,
   type FolderAclData,
 } from "./acl";
-import { folderRef, GRANT_LIST, grantsOf, isFolderRef, ROLES, roleRank, ROLE_WORDS, type Role, type RoleGrants } from "./access";
-import { storedPlacements, type StoredPlacement } from "./audience";
+import { folderRef, GRANT_LIST, grantedRole, grantsOf, isFolderRef, ROLES, roleRank, ROLE_WORDS, withoutPrincipal, type Role, type RoleGrants } from "./access";
+import { placementFields, storedPlacements } from "./audience";
 import { eventActor, type EventInput } from "./events";
 import {
   findGrantsForFolder,
@@ -27,9 +28,13 @@ import {
   type Change,
   type Membership,
 } from "./folders";
-import { ManagementError, said, type ManagementContext } from "./management";
+import { ManagementError, moveDocument, refuseDocumentNamesake, said, untypedName, type ManagementContext } from "./management";
 import { maintainsPlatform, platformRootOf } from "./platform";
 import { asDocId, docRef as docRefOf } from "./address";
+import { githubSync } from "../config";
+import { repoMayHold } from "./github/connect";
+import { Moved } from "./github/kicks";
+import { safeSegment } from "./http";
 import { linkProofFor } from "./linkgrant";
 
 type DocRef = admin.firestore.DocumentReference;
@@ -82,6 +87,23 @@ export interface FileRequest {
   dryRun?: boolean;
 }
 
+/**
+ * How a sync pass files a listing GitHub moved (SPEC §27): the caller's own,
+ * from `movedFrom`. It moves only while it is still there, and keeps its age,
+ * so it stays the listing the document syncs through, as a role changed in
+ * place does (ruling R59); a document's home is never moved so. `fileName`,
+ * GitHub's name for it there, kept as it came, is given in the same write,
+ * on the terms a rename has, so no moment lies between the move and the
+ * rename (ruling R88). `fromName` is its file's name as the pass read it: a
+ * name Bikeshed gave it since refuses the move as a listing moved meanwhile
+ * does, with a 409 carrying `{ changed: true }` (ruling R87).
+ */
+export interface Following {
+  movedFrom: string;
+  fileName?: string;
+  fromName?: string;
+}
+
 export interface FileOutcome {
   /** Its home moved, the caller's listing came, moved or went, or a listing was taken out. */
   kind: "home" | "placed" | "unplaced";
@@ -93,6 +115,15 @@ export interface FileOutcome {
   gains: AccessShift[];
   loses: AccessShift[];
   dryRun: boolean;
+  /**
+   * Only for the browser's dry run filing somebody else's document in a
+   * synced folder while giving that folder's people access, never an agent's
+   * (O4): `through`, the folder it would sync through instead, its home or an
+   * older listing (ruling R45), or else whether that folder's repository
+   * would withhold it (`public-repo`), as the send decides it, `paused` while
+   * the flag is off (SPEC §27).
+   */
+  github?: { withheld: boolean; paused?: true } | { through: string };
 }
 
 function roleIn(m: Membership, email: string): Role | null {
@@ -117,20 +148,9 @@ export function accessShifts(previous: Membership, next: Membership): { gains: A
   return { gains, loses };
 }
 
-/** Every grant list without one principal. */
-function withoutPrincipal(grants: RoleGrants, principal: string): RoleGrants {
-  const out = { ...grants };
-  for (const role of ROLES) out[GRANT_LIST[role]] = grants[GRANT_LIST[role]].filter((p) => p !== principal);
-  return out;
-}
-
 /** How many folders give their people access, by distinct `folder:` grant. */
 function grantingFolders(grants: RoleGrants): number {
   return new Set(ROLES.flatMap((role) => grants[GRANT_LIST[role]].filter(isFolderRef))).size;
-}
-
-function listed(placements: StoredPlacement[]) {
-  return { placements, placedIn: placements.map((p) => p.folderId) };
 }
 
 function parseRole(raw: unknown): Role | null | undefined {
@@ -147,16 +167,18 @@ async function addressOf(read: Parameters<Change>[1], db: admin.firestore.Firest
   return typeof email === "string" && email ? email : "someone else";
 }
 
-/** Commit a change, or only compute it, and say what it changes. */
+/** Commit a change, or only compute it, and say what it changes; a dry run also hands `previewed` what its marker would become. */
 async function apply(
   ctx: ManagementContext,
   ref: DocRef,
   change: Change,
   events: (before: Data) => EventInput[],
   dryRun: boolean,
+  previewed?: (sync: Record<string, unknown>) => void,
 ): Promise<{ gains: AccessShift[]; loses: AccessShift[] }> {
   if (dryRun) {
-    const { previous, next } = await previewDocMembership(ctx.db, ref, change);
+    const { previous, next, sync } = await previewDocMembership(ctx.db, ref, change);
+    previewed?.(sync);
     return accessShifts(previous, next);
   }
   let shifts = { gains: [] as AccessShift[], loses: [] as AccessShift[] };
@@ -187,6 +209,7 @@ export async function fileDocument(
   ctx: ManagementContext,
   found: { id: string; ref: DocRef; data: Data },
   request: FileRequest,
+  following?: Following,
 ): Promise<FileOutcome> {
   const { ref, data } = found;
   const { uid, emailLower } = ctx.caller;
@@ -212,23 +235,17 @@ export async function fileDocument(
   if (!target.ok) throw new ManagementError(target.status, target.error, {}, true);
 
   if (owner) {
+    if (following) throw new ManagementError(409, "its owner keeps it at home: only a listing follows GitHub", {}, true);
     if (request.role !== undefined) throw new ManagementError(400, "`role` is for filing someone else's document: its owner shares it in Share", {}, true);
-    const fromFolder = typeof data.folderId === "string" ? data.folderId : null;
-    // Its home now holds it, with everyone there at their own role: a
-    // listing there would say it twice and cap what the home gives.
-    const change: Change = (current) => {
-      const placements = storedPlacements(current);
-      const kept = placements.filter((p) => p.folderId !== target.id);
-      if (kept.length === placements.length || target.id === null) return { folderId: target.id };
-      return { folderId: target.id, ...listed(kept), ...withoutPrincipal(grantsOf(current), folderRef(target.id)) };
-    };
-    const shifts = await apply(
-      ctx,
-      ref,
-      change,
-      () => (fromFolder === target.id ? [] : [{ type: "doc.moved", audience: "editors", actor: eventActor(ctx.actor), data: { from: fromFolder, to: target.id } }]),
-      dryRun,
-    );
+    // Its home moves as every home move does, a sync pass's too: its
+    // synced folder's names and marker, and a listing there taken out
+    // (moveDocument, SPEC §27). Written here, so a dry run only previews it.
+    let shifts: { gains: AccessShift[]; loses: AccessShift[] } = { gains: [], loses: [] };
+    await moveDocument(ctx, found.id, request.folder, {
+      loaded: { ref, data },
+      target,
+      write: async (change, events) => { shifts = await apply(ctx, ref, change, events, dryRun); },
+    });
     return { kind: "home", folder: target.id, role: null, ...shifts, dryRun };
   }
 
@@ -246,7 +263,18 @@ export async function fileDocument(
     return { kind: "unplaced", folder: null, role: null, gains: [], loses: [], dryRun };
   }
 
-  const asked = parseRole(request.role);
+  // GitHub's name for it where its listing moves: renamed as anybody who can edit it may rename it, and no name another item in its
+  // home, or in the folder it syncs through now, has (renameFile).
+  const named = following?.fileName === undefined ? undefined : untypedName(following.fileName, "a file's name");
+  const was = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
+  const renameTo = named !== undefined && named !== was ? named : undefined;
+  if (renameTo !== undefined) {
+    if (!isDocEditor(data as DocAclData, uid, emailLower)) throw new ManagementError(403, "you cannot rename that document's file");
+    if (typeof data.folderId === "string") await refuseDocumentNamesake(ctx.db, renameTo, data.folderId, ref.id);
+    if (target.id !== null && target.marker) await refuseDocumentNamesake(ctx.db, renameTo, target.id, ref.id);
+  }
+
+  let asked = parseRole(request.role);
   let from: string | null = null;
   let gave: Role | null = null;
   const change: Change = async (current, read) => {
@@ -257,6 +285,13 @@ export async function fileDocument(
     }
     const placements = storedPlacements(current);
     const mine = placements.find((p) => p.byUid === uid) ?? null;
+    if (following) {
+      // Moved, or renamed, in Bikeshed since the pass read it: Bikeshed's change, which the next pass reads afresh (ruling R87).
+      if (mine?.folderId !== following.movedFrom) throw new ManagementError(409, "its listing is not where GitHub moved it from any more", { changed: true }, true);
+      if (following.fromName !== undefined && current.fileName !== following.fromName) throw new ManagementError(409, "its file is not named as the pass read it any more", { changed: true }, true);
+      // It keeps the role it gives there, as it stands now.
+      asked = grantedRole(grantsOf(current), folderRef(following.movedFrom));
+    }
     from = mine?.folderId ?? null;
     const there = target.id === null ? null : placements.find((p) => p.folderId === target.id) ?? null;
     if (there && there.byUid !== uid) {
@@ -282,17 +317,69 @@ export async function fileDocument(
       }
       grants = { ...grants, [GRANT_LIST[gave]]: [...grants[GRANT_LIST[gave]], folderRef(target.id)].sort() };
     }
-    const next = target.id === null ? others : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
-    return { ...listed(next), ...grants };
+    // Filed again where it is listed already, with another role: the same listing, as old as it was. Its age decides which
+    // listing it syncs through (SPEC §27, ruling R59), and a role is not a new filing. Nor is following GitHub's move of it.
+    const next =
+      target.id === null ? others
+      : mine?.folderId === target.id ? placements
+      : following && mine ? [...others, { ...mine, folderId: target.id }]
+      : [...others, { folderId: target.id, byUid: uid, at: Timestamp.now() }];
+    return { ...placementFields(next), ...grants, ...(renameTo !== undefined ? { fileName: renameTo } : {}) };
   };
+  let next: Record<string, unknown> | undefined;
   const shifts = await apply(
     ctx,
     ref,
     change,
-    () => (from === target.id && gave === null ? [] : [{ type: "doc.placed", audience: "editors", actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
+    () => [
+      ...(from === target.id && gave === null ? [] : [{ type: "doc.placed" as const, audience: "editors" as const, actor: eventActor(ctx.actor), data: { from, to: target.id, role: gave } }]),
+      ...(renameTo !== undefined ? [{ type: "file.renamed" as const, audience: "editors" as const, actor: eventActor(ctx.actor), data: { from: was, to: renameTo } }] : []),
+    ],
     dryRun,
+    (sync) => { next = sync; },
   );
-  return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun };
+  // What the Move dialog says of GitHub is the server's own decision, asked only of a folder in a synced tree (O3), and only
+  // for the browser: an agent's channel gets what it did before, so no agent-facing answer reads a marker (O4).
+  const browser = ctx.actor.channel === "web";
+  const github = dryRun && browser && target.id !== null && gave !== null && target.marker ? await githubThere(ctx, target.id, target.marker.conn, next, data) : undefined;
+  return { kind: target.id === null ? "unplaced" : "placed", folder: target.id, role: gave, ...shifts, dryRun, ...(github ? { github } : {}) };
+}
+
+/**
+ * What filing a document in a synced folder would do on GitHub, as the write
+ * and the send decide it, so the Move dialog never promises a send that won't
+ * happen, nor warns of one that will. One copy goes, through its sync home
+ * (ruling R45): its home in a synced tree, or the oldest listing that gives
+ * access. When that would be another folder, held or refused there or not,
+ * nothing goes from this one: `through` names it, from the marker the dry run
+ * worked out with no read of its own. Otherwise, whether this folder's
+ * repository would withhold it, by the rule the send holds it by
+ * (`repoMayHold`, rulings R47, R55): its connection is read, and the
+ * document's home folder only when that decides; nothing for a connection
+ * that is gone. While the flag is off it adds `paused`: the tree waits, as a
+ * paused one does.
+ */
+async function githubThere(
+  ctx: ManagementContext,
+  folderId: string,
+  conn: string,
+  next: Record<string, unknown> | undefined,
+  data: Data,
+): Promise<{ withheld: boolean; paused?: true } | { through: string } | undefined> {
+  const marker = next?.sync;
+  if (marker !== null && typeof marker === "object" && !(marker instanceof FieldValue)) {
+    // A `via` it keeps or gains is the listing it syncs through; none, or one being deleted, means its home.
+    const via = (marker as Record<string, unknown>).via;
+    const through = typeof via === "string" ? via : typeof data.folderId === "string" ? data.folderId : null;
+    if (through !== null && through !== folderId) return { through };
+  }
+  if (!safeSegment(conn)) return undefined;
+  const found = (await ctx.db.collection("githubConnections").doc(conn).get()).data();
+  if (!found) return undefined;
+  const home = async (folderId: string) => (await ctx.db.collection("folders").doc(folderId).get()).data();
+  const withheld = !(await repoMayHold(found.visibility, data, home, Date.now()));
+  // Turning the flag off pauses and deletes nothing: nothing goes until it is on again, and then this does.
+  return githubSync() === "off" ? { withheld, paused: true } : { withheld };
 }
 
 /** Take a listing out of one folder: its filer, or anybody it is shared with who can edit that folder. */
@@ -309,7 +396,7 @@ async function unplace(ctx: ManagementContext, found: { id: string; ref: DocRef;
     if (there.byUid !== uid && !canEditFolder(folder, uid, emailLower)) {
       throw said("only whoever added it there, and whoever can edit that folder, can take it out");
     }
-    return { ...listed(placements.filter((p) => p !== there)), ...withoutPrincipal(grantsOf(current), folderRef(folderId)) };
+    return { ...placementFields(placements.filter((p) => p !== there)), ...withoutPrincipal(grantsOf(current), folderRef(folderId)) };
   };
   const shifts = await apply(
     ctx,
@@ -334,15 +421,19 @@ export async function forgetFolder(db: admin.firestore.Firestore, folderId: stri
   ]);
   const ids = [...new Set([...listing.docs.map((d) => d.id), ...granting])];
   let pruned = 0;
+  // A listing that was a document's sync home goes with the folder: each connection a copy left or went to is kicked as it
+  // joins and once more at the end (rulings R58, R62).
+  const moved = new Moved(db, folderId);
   for (const id of ids) {
     const ref = docRefOf(db, asDocId(id));
     const snap = await ref.get();
     if (!snap.exists || isPurged(snap.data())) continue;
     await persistDocMembership(db, ref, (current) => ({
-      ...listed(storedPlacements(current).filter((p) => p.folderId !== folderId)),
+      ...placementFields(storedPlacements(current).filter((p) => p.folderId !== folderId)),
       ...withoutPrincipal(grantsOf(current), folderRef(folderId)),
-    }));
+    }), undefined, { moved });
     pruned += 1;
   }
+  await moved.finish();
   return pruned;
 }

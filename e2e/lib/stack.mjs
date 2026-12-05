@@ -113,6 +113,18 @@
  * through the shim, then (after /config, which starts a function worker) a
  * worker's preload line naming the shim (rec.storageShim.redirect), and
  * probes the preconditions through the shim. Capability `storage-shim`.
+ *
+ * FAKE GITHUB (lib/github-fake.mjs, `--github-fake`): the aux also runs a
+ * fake GitHub on `githubFake` (spare6). The start makes the stack an App
+ * (githubFakeConfig: an RSA key pair, an App id, client id, slug, client and
+ * webhook secrets); the functions get the flag `superadmins`, a second
+ * superadmin, the App's values and both bases at the fake in .env.local and
+ * its three secrets in .secret.local; the fake reads
+ * <tree>/.e2e/github-fake.json. Readiness requires the aux to name the fake,
+ * then (after /config) a ping to <hosting>/github/webhook signed with the
+ * webhook secret to answer 200, which it does only once the github function
+ * holds the flag, the App and all three secrets (rec.githubFake.ready).
+ * Capability `github-fake`.
  */
 
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -120,7 +132,7 @@ import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { E2E_DIR, STACKS_DIR, LOCKS_DIR, ensureDir, logsDir, newRunId, runDir as runDirFor, stackDir as stackDirFor } from "./paths.mjs";
 import { allocateBlock, isPidAlive, lockIsLive, updateLockFile, releaseLockFile } from "./ports.mjs";
 import { materializeTree, removeTree } from "./tree.mjs";
@@ -140,6 +152,7 @@ import { initialLease, lifetimeConfig, ownerAlive, ownerIdentity, ownerStarts, r
 import { admitStack } from "./admission.mjs";
 import { probeStoragePreconditions, storagePreconditionsLine } from "./storage-preconditions.mjs";
 import { STORAGE_SHIM_ROLE, STORAGE_SHIM_SPARE, describeStorageShimPreload, installStorageShimPreload, readStorageShimLog, shimRedirects, storageShimEnv } from "./storage-shim.mjs";
+import { GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_ROLE, GITHUB_FAKE_SPARE, githubFakeConfig, readGithubFakeConfig, writeGithubFakeConfig } from "./github-fake.mjs";
 import { spawnWatchdog, watchdogPollMs } from "./watchdog.mjs";
 
 export const EMULATORS = ["auth", "firestore", "database", "functions", "hosting", "storage"];
@@ -149,17 +162,20 @@ export const READY_TIMEOUT_MS = 240_000;
 export const AUX_ROLES = Object.freeze({ gate: "spare8", rtdbProxy: "spare9" });
 /** The spare-pool role the Storage shim takes over, renamed (lib/storage-shim.mjs). */
 export const STORAGE_SHIM_ROLES = Object.freeze({ [STORAGE_SHIM_ROLE]: STORAGE_SHIM_SPARE });
+/** The spare-pool role the fake GitHub takes over, renamed (lib/github-fake.mjs). */
+export const GITHUB_FAKE_ROLES = Object.freeze({ [GITHUB_FAKE_ROLE]: GITHUB_FAKE_SPARE });
 /** The aux process's heap cap (it holds a few small servers; the shim streams bodies). */
 export const AUX_HEAP_MB = 64;
 
 /**
  * A block's named ports with the aux roles taken out of the spare pool: with
- * `gates`, `rtdbProxy` or `storageShim`, `spare8` becomes `gate`; with
- * `rtdbProxy`, `spare9` becomes `rtdbProxy`; with `storageShim`, `spare7`
- * becomes `storageShim`. Unchanged (the same object) without any.
+ * `gates`, `rtdbProxy`, `storageShim` or `githubFake`, `spare8` becomes
+ * `gate`; with `rtdbProxy`, `spare9` becomes `rtdbProxy`; with
+ * `storageShim`, `spare7` becomes `storageShim`; with `githubFake`, `spare6`
+ * becomes `githubFake`. Unchanged (the same object) without any.
  */
-export function withAuxPorts(ports, { gates = false, rtdbProxy = false, storageShim = false } = {}) {
-  if (!gates && !rtdbProxy && !storageShim) return ports;
+export function withAuxPorts(ports, { gates = false, rtdbProxy = false, storageShim = false, githubFake = false } = {}) {
+  if (!gates && !rtdbProxy && !storageShim && !githubFake) return ports;
   const out = { ...ports };
   const take = (role, from) => {
     if (!Number.isInteger(out[from])) throw new Error(`the block has no ${from} for the aux role ${role}`);
@@ -171,6 +187,7 @@ export function withAuxPorts(ports, { gates = false, rtdbProxy = false, storageS
     take(role, from);
   }
   if (storageShim) for (const [role, from] of Object.entries(STORAGE_SHIM_ROLES)) take(role, from);
+  if (githubFake) for (const [role, from] of Object.entries(GITHUB_FAKE_ROLES)) take(role, from);
   return out;
 }
 
@@ -495,7 +512,7 @@ export async function waitReady(rec, { timeoutMs = READY_TIMEOUT_MS, log } = {})
       try {
         body = JSON.parse(r.text);
       } catch {}
-      return { ok: r.status === 200 && body?.ok === true && (!rec.aux.proxy || body?.proxy?.port === p.rtdbProxy) && (!rec.aux.storageShim || body?.storageShim?.port === p.storageShim), status: r.status, body };
+      return { ok: r.status === 200 && body?.ok === true && (!rec.aux.proxy || body?.proxy?.port === p.rtdbProxy) && (!rec.aux.storageShim || body?.storageShim?.port === p.storageShim) && (!rec.aux.githubFake || body?.githubFake?.port === p.githubFake), status: r.status, body };
     });
     rec.aux.health = health.body;
     if (rec.aux.proxy) {
@@ -511,7 +528,7 @@ export async function waitReady(rec, { timeoutMs = READY_TIMEOUT_MS, log } = {})
       });
     }
     marks.aux = Date.now() - t0;
-    say(log, `ready: aux on ${p.gate}${rec.aux.proxy ? `, RTDB proxy ${p.rtdbProxy} → ${p.database}` : ""}${rec.aux.storageShim ? `, Storage shim ${p.storageShim} → ${p.storage}` : ""} (${marks.aux} ms)`);
+    say(log, `ready: aux on ${p.gate}${rec.aux.proxy ? `, RTDB proxy ${p.rtdbProxy} → ${p.database}` : ""}${rec.aux.storageShim ? `, Storage shim ${p.storageShim} → ${p.storage}` : ""}${rec.aux.githubFake ? `, fake GitHub ${p.githubFake}` : ""} (${marks.aux} ms)`);
   }
 
   // The tree's RTDB rules, read back from every namespace they are bound to,
@@ -553,6 +570,24 @@ export async function waitReady(rec, { timeoutMs = READY_TIMEOUT_MS, log } = {})
     rec.storageShim.redirect = { ok: seen.ok, workers: seen.workers, redirected: seen.redirected };
     marks.storageShim = Date.now() - t0;
     say(log, `ready: function workers dial Storage through the shim on ${p.storageShim} (${seen.redirected} worker(s) so far; ${marks.storageShim} ms)`);
+  }
+
+  // The github function holds the fake's App: a ping signed with the webhook
+  // secret answers 200 only once the flag, the App's values and all three
+  // secrets reached it (a 404 is "not configured", a 401 a secret that differs).
+  if (rec.aux?.githubFake) {
+    const { webhookSecret } = readGithubFakeConfig(join(rec.treeDir, GITHUB_FAKE_CONFIG_IN_TREE));
+    const body = Buffer.from(JSON.stringify({ zen: `e2e readiness ${rec.runId}`, hook_id: 0 }));
+    const signature = `sha256=${createHmac("sha256", webhookSecret).update(body).digest("hex")}`;
+    const ping = await until(rec, `a signed ping to <hosting>/github/webhook answers 200 (the github function holds the fake GitHub's App)`, deadline, async () => {
+      const r = await probe(u(p.hosting, "/github/webhook"), { method: "POST", headers: { "content-type": "application/json", "x-github-event": "ping", "x-github-delivery": randomBytes(16).toString("hex"), "x-hub-signature-256": signature }, body }, 15000);
+      if (r.status === 404 || r.status === 401) throw new Error(`stack ${rec.runId} not ready: the github function answered a signed ping ${r.status} (${r.status === 404 ? "sync is not configured there: the flag, the App's values or a secret did not reach it" : "the webhook secret it holds is not the fake's"})`);
+      return { ok: r.status === 200, status: r.status };
+    }, 1000);
+    rec.githubFake.ready = true;
+    rec.githubFake.ping = ping.status;
+    marks.githubFake = Date.now() - t0;
+    say(log, `ready: the github function holds the fake GitHub's App (signed ping 200; ${marks.githubFake} ms)`);
   }
 
   // The shim round trip: a canary that must land in Mailpit, then is removed.
@@ -634,6 +669,7 @@ export function landingMediaFiles(dir, appEnv = {}) {
  * @param {boolean} [o.rtdbProxy]    the app dials the Database emulator through the aux process's TCP proxy (lib/stackaux.mjs)
  * @param {boolean} [o.gates]        run the gate service (implied by an amplify-* patch set; lib/gates.mjs)
  * @param {boolean} [o.storageShim]  the functions reach Storage through the aux process's Storage shim (lib/storage-shim.mjs)
+ * @param {boolean} [o.githubFake]   the aux process runs a fake GitHub, and the functions hold an App pointed at it (lib/github-fake.mjs)
  * @param {object} [o.jvmHeap]       {firestore, database, other} MiB, each at most its ceiling (jvm.mjs)
  * @param {number} [o.ttlHours]      a kept stack's first lease, in hours (lifetime.mjs; default 4)
  * @param {(msg:string)=>void} [o.log]
@@ -643,9 +679,9 @@ export function landingMediaFiles(dir, appEnv = {}) {
  * @returns {Promise<{record:object, target:object, targetFile:string}>}
  *   Rejects with code E2E_ADMISSION when memory or a stack slot never came (admission.mjs).
  */
-export async function startStack({ runId = newRunId(), tree = "HEAD", install = false, keep = false, keepUi = false, patchSets = [], emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, jvmHeap = null, ttlHours = null, landingMedia = null, log, signal = null, onRecord = null } = {}) {
+export async function startStack({ runId = newRunId(), tree = "HEAD", install = false, keep = false, keepUi = false, patchSets = [], emailOff = false, appEnv = {}, rtdbProxy = false, gates = false, storageShim = false, githubFake = false, jvmHeap = null, ttlHours = null, landingMedia = null, log, signal = null, onRecord = null } = {}) {
   signal?.throwIfAborted();
-  const options = normalizeStackOptions({ emailOff, appEnv, rtdbProxy, gates, storageShim });
+  const options = normalizeStackOptions({ emailOff, appEnv, rtdbProxy, gates, storageShim, githubFake });
   const media = landingMediaFiles(landingMedia, options.appEnv);
   // What the stack runs: the gate service is asked for, or an amplify set needs it.
   options.gates = stackGates({ gates: options.gates, patchSets });
@@ -703,8 +739,8 @@ export async function startStack({ runId = newRunId(), tree = "HEAD", install = 
     rmSync(sd, { recursive: true, force: true }); // nothing started: the slot is free again
     throw err;
   }
-  const ports = withAuxPorts(block.named, { gates: options.gates, rtdbProxy: options.rtdbProxy, storageShim: options.storageShim });
-  const auxed = options.gates || options.rtdbProxy || options.storageShim;
+  const ports = withAuxPorts(block.named, { gates: options.gates, rtdbProxy: options.rtdbProxy, storageShim: options.storageShim, githubFake: options.githubFake });
+  const auxed = options.gates || options.rtdbProxy || options.storageShim || options.githubFake;
   const rec = {
     ...base,
     projectId: PROJECT_ID,
@@ -736,8 +772,8 @@ export async function startStack({ runId = newRunId(), tree = "HEAD", install = 
     options,
     // The landing story's files, copied into the build (--landing-media); null without.
     landingMedia: media,
-    // The aux process's ports and what it serves (lib/stackaux.mjs); null without --gates/--rtdb-proxy/--storage-shim.
-    aux: auxed ? { url: `http://127.0.0.1:${ports.gate}`, control: ports.gate, gates: options.gates, proxy: options.rtdbProxy ? ports.rtdbProxy : null, storageShim: options.storageShim ? ports.storageShim : null } : null,
+    // The aux process's ports and what it serves (lib/stackaux.mjs); null without --gates/--rtdb-proxy/--storage-shim/--github-fake.
+    aux: auxed ? { url: `http://127.0.0.1:${ports.gate}`, control: ports.gate, gates: options.gates, proxy: options.rtdbProxy ? ports.rtdbProxy : null, storageShim: options.storageShim ? ports.storageShim : null, githubFake: options.githubFake ? ports.githubFake : null } : null,
     jvm: { heapMb: heap, ...jvmPaths(sd) },
     debugLogs: { maxBytes: debugMaxBytes },
     admission,
@@ -776,8 +812,12 @@ export async function startStack({ runId = newRunId(), tree = "HEAD", install = 
     rec.rtdbBinding = fb.database;
     // With --rtdb-proxy the web SDK's database port is the proxy's (the emulator stays where firebase.json pins it).
     patchAppConfig(rec.treeDir, options.rtdbProxy ? { ...ports, database: ports.rtdbProxy } : ports, fb.defaults);
-    const env = writeFunctionsEnv(rec.treeDir, ports, { emailOff: options.emailOff, gateUrl: options.gates ? rec.aux.url : null });
+    // A fresh App for the fake GitHub: its secrets go to the tree's functions/.secret.local and nowhere else.
+    const github = options.githubFake ? githubFakeConfig({ hostingPort: ports.hosting, fakePort: ports.githubFake }) : null;
+    const env = writeFunctionsEnv(rec.treeDir, ports, { emailOff: options.emailOff, gateUrl: options.gates ? rec.aux.url : null, github });
     ensureDir(join(rec.treeDir, ".e2e"), "tree state dir");
+    // What the fake reads (no private key); readiness adds `ready`.
+    if (github) rec.githubFake = { port: ports.githubFake, config: writeGithubFakeConfig(rec.treeDir, github.fake), ready: false };
     writeFileSync(join(rec.treeDir, ".e2e", "shim-key"), `${env.apiKey}\n`, { mode: 0o600 });
     rec.shimKeyRef = ".e2e/shim-key";
     // Before the patch sets, so a controls set can patch the stack's copy.
@@ -830,6 +870,7 @@ export async function startStack({ runId = newRunId(), tree = "HEAD", install = 
         "--control", String(ports.gate),
         ...(rec.aux.proxy ? ["--rtdb-proxy", String(ports.rtdbProxy), "--upstream", String(ports.database)] : []),
         ...(rec.aux.storageShim ? ["--storage-shim", String(ports.storageShim), "--storage-upstream", String(ports.storage)] : []),
+        ...(rec.aux.githubFake ? ["--github-fake", String(ports.githubFake), "--github-config", rec.githubFake.config] : []),
       ], { cwd: rec.treeDir, env: buildEnv({ path: sysPath, tmpdir: rec.tmpDir, home: rec.homeDir, set: { ...marked, ...guarded } }), logFile: rec.logs.aux });
       rec.processes.push({ name: "aux", ...aux });
       saveRecord(rec);

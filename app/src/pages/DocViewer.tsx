@@ -64,6 +64,8 @@ import { contentBase, readingSandboxed, readsDraft, type FrameMode } from "../vi
 import { EditToolbar } from "../wysiwyg/EditToolbar";
 import { ViewerToolbar } from "../components/ViewerToolbar";
 import { ViewerBanners } from "../components/ViewerBanners";
+import { useLeftBehind } from "../viewer/useLeftBehind";
+import { useSyncNotice } from "../viewer/useSyncNotice";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
 import { acceptSuggestion, claimSuggestion, rejectSuggestion, releaseSuggestion, suggestEdit } from "../suggestions";
@@ -100,6 +102,7 @@ import type { Handoff } from "../agent/send";
 import { UsePanel } from "../components/UsePanel";
 import { UseDesignDialog } from "../components/UseDesignDialog";
 import { useFirstPublishNotice } from "../viewer/firstPublish";
+import { itemAudience, repoOf, rootOf } from "../workspace/sync";
 import { signUpFor, useIntents } from "../viewer/intents";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { DesignDialog } from "../components/DesignDialog";
@@ -357,10 +360,16 @@ export function DocViewer({
 
   // Who reads a copy once it is published: its folder's readers, as filing anything there shares it.
   const filedIn = doc.meta?.folderId ? folders.find((f) => f.folderId === doc.meta?.folderId) : undefined;
-  const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower) : undefined;
+  const filedRoot = rootOf(filedIn?.sync, folders);
+  const firstPublish = unpublished ? firstPublishWords(filedIn, emailLower, filedRoot) : undefined;
+  // Where it stands with GitHub: a chip for every reader, with its fact. In the viewer a version
+  // still on its way reads Syncing. Only the people who can fix it are told how (SPEC §27).
+  const { chip: syncChip, banner: syncBannerShown } = useSyncNotice(doc.meta, trail.folders, emailLower, user?.uid);
+  // A version brought in from GitHub that replaced one with open comments: they stay where they were made.
+  const leftBehind = useLeftBehind(doc.versions, doc.currentVersion);
   const openShare = useCallback(() => setDialog("share"), []);
   /** Said once it is out: who can read it, and its status, which opens Share. */
-  const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare);
+  const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare, filedRoot);
 
   // The member record, or the projection a public or link reader gets: either
   // says whether this is a fork, and neither says of what (SPEC §21).
@@ -1505,6 +1514,7 @@ export function DocViewer({
           title={doc.title}
           folderId={trail.folderId}
           folders={trail.folders}
+          sync={syncChip}
           kind={trail.kind}
           signedIn={signedIn}
           design={
@@ -1590,6 +1600,8 @@ export function DocViewer({
         </div>
       ) : null}
       <ViewerBanners
+        sync={syncBannerShown}
+        leftBehind={leftBehind ? { ...leftBehind, onOpen: () => navigate(`/d/${docId}/${leftBehind.version}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`) } : null}
         trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
         unpublished={
           unpublished && firstPublish
@@ -1825,6 +1837,7 @@ export function DocViewer({
           me={emailLower ?? undefined}
           visibility={visibilityStateOf(doc.meta)}
           filed={readership(filedIn, emailLower)}
+          github={itemAudience(doc.meta.sync ?? filedIn?.sync, folders)}
           onClose={() => setDialog(null)}
           onChanged={() => {}}
         />
@@ -1864,6 +1877,8 @@ export function DocViewer({
           uses={isOwner && isTemplate ? (doc.meta?.stats?.uses ?? 0) : undefined}
           madeFrom={isOwner ? madeFrom : null}
           design={binding?.design ?? null}
+          githubRepo={repoOf(doc.meta?.sync, trail.folders)}
+          emailLower={emailLower}
           onClose={() => setDialog(null)}
         />
       ) : null}

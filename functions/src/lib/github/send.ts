@@ -1,0 +1,2121 @@
+// SPDX-License-Identifier: Apache-2.0
+// Sending a pass's changes to GitHub: what each synced document holds, one commit the App makes, the write-ahead record, and how each item stands afterwards (SPEC §27).
+
+/**
+ * Once per cycle, over every connected mapping of the connection at once:
+ *
+ * 1. **Gather.** List each tree (lib/github/tree.ts), or take ingest's
+ *    listing when it wrote nothing since (lib/github/ingest.ts), give a
+ *    document going out for the first time its file name, and lay out each
+ *    live document's current version (lib/github/layout.ts), one its record
+ *    has as a directory staying one. A mapping whose root folder is
+ *    not public now, under a repository recorded as public or internal,
+ *    pauses `visibility` before anything beneath it is read. A file's git
+ *    SHA comes from the item's `gitOf` cache, then from the SHAs kept for the
+ *    connection, read only for the files the layout sends that the cache
+ *    doesn't name, then from its bytes. A file Bikeshed would send that lands
+ *    as an AGENTS.md, CLAUDE.md or GEMINI.md, judged by its path on the
+ *    branch, is read for a credential unless GitHub agreed it at that path.
+ * 2. **Plan** against the branch's head and each mapping's own part of its
+ *    tree, read once a loop (lib/github/branch.ts; lib/github/outbound.ts),
+ *    by ingest when it read the same paths, each document ingest couldn't
+ *    bring home held for its reason, and take whole groups into this loop's
+ *    commit within its budgets (`pack`); the rest wait for the next loop,
+ *    which `dirty` asks for.
+ * 3. **Execute.** Blobs, then the tree on `base_tree` with text inline and
+ *    its deletions first, then the repository's visibility read live, then
+ *    the commit, with no author and no committer, so GitHub signs it as the
+ *    App; each of these POSTs a second after the last ended. Then the
+ *    write-ahead record `pending`, the visibility read live again, the lease
+ *    checked, and the branch fast-forwarded. Only then are the item records
+ *    written, each version the commit carried for the first time named by it
+ *    (`github.commit`), then each document's status and each mapping's
+ *    attention list.
+ *
+ * The lease is checked before every write to GitHub, and a pass that lost it
+ * stops. A branch update GitHub refuses is judged by the head, never by its
+ * words: moved, the loop starts over, from ingest when it read the branch
+ * this loop, so GitHub's change comes home before anything is planned
+ * against it, and otherwise from the new head, three times a pass at most;
+ * not moved, the connection pauses `protected`. A read that finds another
+ * head than ingest read starts the loop over the same way. A blob, tree or
+ * commit GitHub refuses for good pauses it `write-refused`, judged by the
+ * status alone. A mapping's part of the branch too large to read whole
+ * pauses it `tree-too-large`, a branch GitHub doesn't have `branch-gone`, and
+ * a read of the branch or of a tree GitHub refuses for good `read-refused`.
+ * Each is tried again by a later kick, or at once on Sync now
+ * (`SEND_PAUSES`), and clears when that works: no request of ours GitHub
+ * refuses for good is retried by the trigger; a retry that finds nothing
+ * waiting to be sent clears the pause too. None of them removes anything.
+ *
+ * Every pass moves a commit forward, and the next keeps what it did: each git
+ * SHA worked out, and whether the file is text, is kept by the file's own key
+ * for a week (`hashes`) and in its item's record once it goes (`gitOf`), and
+ * each blob uploaded is remembered (`blobs`) and named in the tree rather
+ * than sent: it isn't sent again within 24 h, unless GitHub refuses the tree
+ * once with no recent reset. A tree GitHub refuses with 422 while it names
+ * remembered blobs may be GitHub no longer holding one, or anything else, and
+ * its answer doesn't say which. So it forgets every remembered blob, notes
+ * when (`blobsForgottenAt`) and sends them again, with no pause, unless the
+ * last forgetting was under a day ago or every blob the tree named was
+ * remembered since: then the connection pauses `write-refused`. Any push that
+ * lands clears the note, and so does a loop that finds nothing to write.
+ * Reading what Bikeshed holds stops 300 s after the invocation's start,
+ * keeping what it worked out; no blob starts after the pass's deadline; and
+ * no write starts that could run past 520 s: the pass hands over each time,
+ * and a continuation carries on. A write has 10 s and a second more per
+ * megabyte it sends, at most 240 s. A commit carries at most 300 paths,
+ * 20 MiB of inline text and 200 MiB of blobs, every binary file and every
+ * text file over 512 KiB counted, and documents whose records hold 4,000
+ * entries between them, though a group larger than that goes alone;
+ * a file over 100 MB stays home, `too-large`. Anything else no retry would
+ * change skips sending this cycle with a log line. Nothing is read or
+ * written outside a connected tree (O3), and no token, file, address or
+ * commit body is ever logged.
+ */
+
+import type { DocumentData, DocumentReference, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { createHash } from "node:crypto";
+import { isPurged, isTrashed, isUnpublished } from "../acl";
+import { storedPlacements } from "../audience";
+import { asDocId, docRef } from "../address";
+import { credentialIn, isAgentInstructions } from "../credentials";
+import { kindOf } from "../folders";
+import { safeSegment } from "../http";
+import { versionFiles, type ListingBucket, type VersionFile } from "../storage";
+import { forgetInstallationToken, GithubError, installationApi, type GithubApi } from "./client";
+import { descendsFrom, Paused, READ_PAUSES, readHead, readMappingTrees, type PauseReason, type TreeEntry } from "./branch";
+import { branchPath, publicNow, repoMayHold, visibilityOf } from "./connect";
+import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { shapeOf, type InboundHold } from "./inbound";
+import { layoutOf, type LayoutOutput } from "./layout";
+import { connectionRef, leaseOf, ours, stillOurs, type LeaseRun } from "./lease";
+import { markerOf } from "./marker";
+import { changesOf, commitMessage, displayName, SOMEONE, usesConventional, type DocLine } from "./message";
+import { directoryForm, nameKey, seedFileName, type SeedFormat } from "./names";
+import { commitGroups, keepsRecord, planOutbound, rollupOf, type Attention, type Rollup, type Plan, type PlanFile, type PlanItem, type PlanRecord, type PlanWrite, type PlannedItem } from "./outbound";
+import { folderNameRefusals, listTree, type ListedDoc, type TreeListing } from "./tree";
+
+/** The most paths one commit changes. */
+export const MAX_PATHS = 300;
+/** The most text one commit carries inline; past it, text goes as blobs. */
+export const MAX_INLINE_BYTES = 20 * 1024 * 1024;
+/** The largest file sent inline in the tree, when it is text. */
+export const INLINE_FILE_BYTES = 512 * 1024;
+/** GitHub refuses a file over this, so it is never sent. */
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+/** How long a `protected` pause waits before any kick tries again; Sync now tries at once. */
+export const PROTECTED_RETRY_MS = 10 * 60 * 1000;
+/** How often a pass may start again from a head that moved, in one pass. */
+export const MAX_RESTARTS = 3;
+/** How long a branch too large to read waits before any kick tries again; Sync now tries at once. */
+export const TREE_RETRY_MS = 60 * 60 * 1000;
+/**
+ * The connection's pauses sending makes, each with how long it waits before
+ * any kick tries again; Sync now tries at once. A reach of the repository
+ * never clears one: only sending again, or reading the branch whole, does. A
+ * branch gone is read again on every kick: one put back announces itself with
+ * a push, and its words don't ask for Sync now.
+ */
+export const SEND_PAUSES: Readonly<Record<string, number>> = {
+  protected: PROTECTED_RETRY_MS,
+  "write-refused": PROTECTED_RETRY_MS,
+  "tree-too-large": TREE_RETRY_MS,
+  "branch-gone": 0,
+  "read-refused": PROTECTED_RETRY_MS,
+};
+/**
+ * One write's time: 10 s for the request itself, and at most 240 s however
+ * much it sends. A commit whose blobs take longer than one pass is still
+ * made: each blob uploaded is remembered, so the next pass sends only the
+ * rest (`BLOB_MEMORY_MS`).
+ */
+const WRITE_BASE_MS = 10 * 1000;
+const WRITE_MAX_MS = 240 * 1000;
+/** The most a commit sends as blobs, every binary file and every text file over 512 KiB counted; a group larger than this goes alone. */
+export const MAX_COMMIT_BLOB_BYTES = 200 * 1024 * 1024;
+/** No write starts that could run past this, from the invocation's start: the trigger stops the pass at 540 s. */
+export const HARD_STOP_MS = 520 * 1000;
+/** Reading what Bikeshed holds stops this long after the invocation's start, keeping what it worked out, and a continuation carries on. */
+export const GATHER_STOP_MS = 300 * 1000;
+/** How long a blob uploaded for a commit not made yet is taken for being on GitHub: past it, it is uploaded again. */
+export const BLOB_MEMORY_MS = 24 * 60 * 60 * 1000;
+/** Computed git SHAs are written this many at a time, and whatever is left when reading stops. */
+const HASH_BATCH = 50;
+/** How long a git SHA worked out from a file's bytes is kept for a file no item's record names yet (a TTL policy on `expireAt`). */
+export const HASH_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
+/** After remembered blobs are forgotten for a tree GitHub refused, this long passes before another such refusal forgets them again. */
+export const FORGET_AGAIN_MS = 24 * 60 * 60 * 1000;
+/** How long after one blob, tree or commit POST ends the next may start: GitHub asks for a second between requests that make content. */
+export const POST_SPACING_MS = 1000;
+
+/** How long a write of `bytes` may take: 10 s, and 1 s more per megabyte, at most 240 s. */
+export function writeTimeoutMs(bytes: number): number {
+  return Math.min(WRITE_MAX_MS, WRITE_BASE_MS + Math.ceil(Math.max(0, bytes) / 1_000_000) * 1000);
+}
+/** How long a reading of whether the branch writes conventional subjects is kept. */
+const CONVENTIONAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * The most record entries, a path and its git SHA each, the documents a commit
+ * carries may hold between them: the write-ahead record names each one's whole
+ * file list, and Firestore keeps a record to 1 MiB, which this holds it well
+ * inside. A group larger than this goes alone; one document holds at most
+ * 2,000 files (§24).
+ */
+export const MAX_COMMIT_RECORD_ENTRIES = 4000;
+/**
+ * What the documents a commit carries may weigh between them in the write-ahead
+ * record, by `recordBytes` over their paths and each one's main path, which it
+ * names beside them: a path's entry holds the path itself, so long folder
+ * names weigh as much as many files. A group larger than this goes alone.
+ */
+export const MAX_COMMIT_RECORD_BYTES = 512 * 1024;
+/**
+ * A document whose own record would weigh more than this, by
+ * `itemRecordBytes`, is refused `paths-too-long`: its old record stays. The
+ * rest of a record, its root, main path, version, commit and time, and its
+ * name in Firestore, comes to a few kilobytes at most, so this keeps every
+ * record well inside Firestore's 1 MiB.
+ */
+export const MAX_ITEM_RECORD_BYTES = 768 * 1024;
+/**
+ * What an entry of `paths` weighs besides its path, in an item's record and in
+ * the write-ahead record alike, as `storedBytes` counts it: the path is a key,
+ * its bytes and 1, and its value a git SHA, 40 hex characters and 1, so 42.
+ */
+const RECORD_ENTRY_OVERHEAD = 42;
+/** What an entry of `gitOf` weighs besides its key's bytes: the key's 1, and `{ gitSha, text }`, 7 + 41 + 5 + 1 = 54, so 55. */
+const GIT_OF_ENTRY_OVERHEAD = 55;
+/** The weight of the `paths` entries naming these repository paths: each path's UTF-8 bytes and `RECORD_ENTRY_OVERHEAD`. */
+export const recordBytes = (paths: Iterable<string>): number => {
+  let n = 0;
+  for (const p of paths) n += Buffer.byteLength(p) + RECORD_ENTRY_OVERHEAD;
+  return n;
+};
+/**
+ * What an item's record weighs by `storedBytes` but for its few other fields
+ * and its name: its `paths`, and its `gitOf`, one entry for each key, each
+ * key's own bytes counted. A key is a file's SHA-256, 64 bytes, or, for a
+ * version stored under its own prefix, its Storage key, which holds up to
+ * 111 bytes of prefix (`docs/<60-character id>/bundles/<uuid>/`) and the 256
+ * of its path in the version (§24): too long and too varied to estimate.
+ */
+export function itemRecordBytes(paths: Iterable<string>, gitOfKeys: Iterable<string>): number {
+  let n = recordBytes(paths);
+  for (const k of gitOfKeys) n += Buffer.byteLength(k) + GIT_OF_ENTRY_OVERHEAD;
+  return n;
+}
+/** Writes per transaction: well inside what Firestore takes in one. */
+const RECORD_CHUNK = 200;
+/** What one transaction of records may weigh, by `storedBytes`: well inside Firestore's 10 MiB request. */
+export const RECORD_CHUNK_BYTES = 4 * 1024 * 1024;
+const STATUS_CHUNK = 100;
+/** Small files read while hashing are kept for the commit, up to this much in a pass. */
+const KEPT_BYTES = 64 * 1024 * 1024;
+
+const DELETE = FieldValue.delete();
+const GIT_SHA = /^[0-9a-f]{40}$/;
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Repository path parts joined with single slashes, as the layout joins them. */
+const joinRepo = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+/** A folder's name by its directory on the branch: as this pass knows it, else the directory's own last name, which a folder's name is. */
+const folderNameAt = (g: Pick<Gathered, "dirNames">, dir: string): string | undefined => g.dirNames.get(dir) ?? (dir === "" ? undefined : dir.slice(dir.lastIndexOf("/") + 1));
+const millisOf = (v: unknown): number | null => {
+  const ms = (v as { toMillis?: () => number } | null | undefined)?.toMillis?.();
+  return typeof ms === "number" && Number.isFinite(ms) ? ms : null;
+};
+
+/** What a pass needs of Storage: a version's listing, and a file's bytes. */
+export interface SendBucket extends ListingBucket {
+  file(name: string): { download(): Promise<[Buffer, ...unknown[]]> };
+}
+
+/** The attempt sending: its lease, its clock, and what it has done so far. */
+export interface SendPass extends LeaseRun {
+  db: Firestore;
+  connId: string;
+  /** Whether the pass has done a chunk of work, so its deadline counts. */
+  worked: boolean;
+  /** How often this pass has started again from a head that moved. */
+  restarts: number;
+  /** When the pass stops starting work (ms): no blob starts after it. */
+  deadline: number;
+  /** When the invocation must be done with GitHub (ms): no write starts that could run past it. */
+  hardStop: number;
+  /** When reading what Bikeshed holds stops (ms), once it has worked out something to keep. */
+  gatherStop: number;
+  /** Waits `ms`: the timer in a deployment, a stand-in in tests. */
+  sleep: (ms: number) => Promise<void>;
+  /** When this pass's last blob, tree or commit POST ended (ms), so the next waits its second. */
+  lastPostAt?: number;
+}
+
+/** What sending asks of the reconciler, which owns mappings and roots. */
+export interface SendHooks {
+  settleMapping(folderId: string, decide: (mapping: DocumentData, conn: DocumentData) => Record<string, unknown> | null): Promise<unknown>;
+  refreshRoots(): Promise<void>;
+  /** Past the pass's deadline, once it has done some work. */
+  past(): boolean;
+}
+
+export interface Send {
+  p: SendPass;
+  conn: DocumentData;
+  /** Every connected mapping, by its root folder's id, in a stable order. */
+  mappings: [string, DocumentData][];
+  bucket: () => SendBucket;
+  hooks: SendHooks;
+  /** What ingest couldn't bring home, by document: each is held for it (lib/github/ingest.ts). */
+  holds?: Readonly<Record<string, { reason: InboundHold; detail?: string[] }>>;
+  /** The trees and records ingest listed this loop, when it wrote nothing since: they are this loop's too. */
+  listed?: Listed;
+  /** The branch as ingest read it this loop, for the first plan when it read the same paths: ingest writes nothing to GitHub. */
+  read?: BranchRead;
+}
+
+/** What a loop lists of Bikeshed: each connected tree, and every record of the connection. */
+export interface Listed {
+  /** Each connected mapping's path, by its root, but for any paused while it was listed. */
+  roots: Map<string, string>;
+  listings: { root: string; listing: TreeListing }[];
+  records: Map<string, ItemRecord>;
+}
+
+/** The branch as one read of it found it: its head, every entry beneath `paths`, and which of `paths` are folders there as spelled, with each one's tree SHA. */
+export interface BranchRead {
+  paths: string[];
+  head: { sha: string; tree: string };
+  github: Map<string, TreeEntry>;
+  folders: ReadonlyMap<string, string>;
+}
+
+export type SendOutcome = "done" | "deadline" | "lost";
+
+/** What a file's bytes are, kept for good: they never change under the key they are kept by. */
+interface Hashed {
+  gitSha: string;
+  text: boolean;
+}
+
+/**
+ * What was last agreed for an item: `githubConnections/{conn}/items/{docId}`.
+ * `gitOf` holds what its current version's files are, by SHA-256 or, for a
+ * version stored under its own prefix, by Storage key, so a pass reads
+ * nothing else for them. `moved` is ingest's: GitHub's place for a document
+ * whose rename waits, or is under way; a record written with new paths has
+ * none, and one held keeps it.
+ */
+export interface ItemRecord {
+  root: string;
+  path?: string;
+  paths: Record<string, string>;
+  version: string | null;
+  commit?: string;
+  at?: unknown;
+  gitOf?: Record<string, Hashed>;
+  moved?: string;
+  /**
+   * An import's record: the head its mapping compared from when GitHub's
+   * change came in with it. While the mapping still compares from there, it
+   * hasn't finished the head this record agrees (ruling R73).
+   */
+  over?: string;
+  /**
+   * For a document somebody else listed here, who added the listing it was
+   * sent through: its removal's line names them (ruling R77), and a folder's
+   * pause finds by it what may no longer be in a public repository (ruling R76).
+   */
+  by?: string;
+}
+
+/** Where one file Bikeshed would send comes from, and whether it is text that may go inline. */
+interface Source {
+  key: string;
+  gitSha: string;
+  size?: number;
+  text?: boolean;
+}
+
+/** A live document as gathered. */
+interface Live {
+  docId: string;
+  root: string;
+  version: DocumentData;
+  sources: Map<string, Source>;
+  /** The cache its record gets: its current version's files only, so it never grows past them. */
+  gitOf: Record<string, Hashed>;
+}
+
+interface Gathered {
+  items: PlanItem[];
+  records: Map<string, ItemRecord>;
+  live: Map<string, Live>;
+  /** Every document found in a connected tree, in the Trash or not: only these ever get a status. */
+  listed: Map<string, DocumentData>;
+  gone: Set<string>;
+  /** Each connected mapping's path, by its root. */
+  roots: Map<string, string>;
+  /** The mapping paths the branch is read beneath: each mapping's this pass sends. */
+  read: string[];
+  /** Each folder beneath a connected root, by its parent, for the rollup. */
+  parents: Map<string, string>;
+  /** Each document listed in a folder here by somebody other than its owner: that folder's name, and who listed it there (ruling R48). */
+  placed: Map<string, { folder: string; by: string | null }>;
+  /** Each folder's name by its directory on the branch, as far as this pass's listings know them, for a commit line naming where a file went from. */
+  dirNames: Map<string, string>;
+}
+
+/** The pass lost its lease: it stops, and moves nothing. */
+export class LeaseLost extends Error {
+  constructor() {
+    super("the lease was lost");
+    this.name = "LeaseLost";
+  }
+}
+
+/** The pass is out of time for the next write: it hands over, and a continuation sends. */
+class HandOver extends Error {
+  constructor() {
+    super("out of time for the next write");
+    this.name = "HandOver";
+  }
+}
+
+/** A write's time, when there is that much left before the hard stop; otherwise the pass hands over before starting it. */
+function within(p: SendPass, ms: number): number {
+  if (p.hardStop - p.now() < ms) throw new HandOver();
+  return ms;
+}
+
+/** Something no retry changes stops this cycle's sending, and only that: the reason is a word for the log. */
+class Skip extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(`outbound skipped: ${reason}`);
+    this.name = "Skip";
+    this.reason = reason;
+  }
+}
+
+const refused = (error: unknown): error is GithubError => error instanceof GithubError && error.permanent;
+
+async function guard(p: SendPass): Promise<void> {
+  if (!(await stillOurs(p.db, p.connId, p))) throw new LeaseLost();
+}
+
+export function recordOf(data: DocumentData | undefined): ItemRecord | null {
+  if (!data || typeof data.root !== "string" || !data.paths || typeof data.paths !== "object" || Array.isArray(data.paths)) return null;
+  const paths: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data.paths as Record<string, unknown>)) if (typeof v === "string") paths[k] = v;
+  const gitOf: Record<string, Hashed> = {};
+  if (data.gitOf && typeof data.gitOf === "object") {
+    for (const [k, v] of Object.entries(data.gitOf as Record<string, unknown>)) {
+      const h = v as { gitSha?: unknown; text?: unknown } | null;
+      // Anything else, a bare SHA an earlier build wrote among them, is a miss: worked out again, and written in this shape.
+      if (h && typeof h.gitSha === "string" && GIT_SHA.test(h.gitSha) && typeof h.text === "boolean") gitOf[k] = { gitSha: h.gitSha, text: h.text };
+    }
+  }
+  return {
+    root: data.root,
+    ...(typeof data.path === "string" ? { path: data.path } : {}),
+    paths,
+    version: typeof data.version === "string" ? data.version : null,
+    ...(typeof data.commit === "string" ? { commit: data.commit } : {}),
+    ...(data.at !== undefined ? { at: data.at } : {}),
+    gitOf,
+    ...(typeof data.moved === "string" && data.moved !== "" ? { moved: data.moved } : {}),
+    ...(typeof data.over === "string" && data.over !== "" ? { over: data.over } : {}),
+    ...(typeof data.by === "string" && data.by !== "" ? { by: data.by } : {}),
+  };
+}
+
+const sameMap = (a: Record<string, string>, b: Record<string, string>) => {
+  const x = Object.keys(a);
+  return x.length === Object.keys(b).length && x.every((k) => Object.hasOwn(b, k) && b[k] === a[k]);
+};
+const sameGitOf = (a: Record<string, Hashed>, b: Record<string, Hashed>) => {
+  const x = Object.keys(a);
+  return x.length === Object.keys(b).length && x.every((k) => Object.hasOwn(b, k) && b[k].gitSha === a[k].gitSha && b[k].text === a[k].text);
+};
+/** What an item's record says a file is, by the key its cache keeps it under. */
+const cachedIn = (record: ItemRecord | undefined, key: string): Hashed | undefined => (record?.gitOf && Object.hasOwn(record.gitOf, key) ? record.gitOf[key] : undefined);
+
+/** A path's directory when several files, the file when one: where an item without a recorded path is. */
+export function mainPath(paths: string[]): string {
+  if (paths.length === 0) return "";
+  if (paths.length === 1) return paths[0];
+  const split = paths.map((p) => p.split("/"));
+  const common: string[] = [];
+  for (let i = 0; split.every((s) => i < s.length - 1 && s[i] === split[0][i]); i++) common.push(split[0][i]);
+  return common.join("/");
+}
+
+/** Bytes from Storage, the small ones kept for the commit that may follow. */
+class Reader {
+  private kept = new Map<string, Buffer>();
+  private size = 0;
+  private opened: SendBucket | null = null;
+  constructor(private readonly open: () => SendBucket) {}
+  bucket(): SendBucket {
+    return (this.opened ??= this.open());
+  }
+  async bytes(key: string): Promise<Buffer> {
+    const hit = this.kept.get(key);
+    if (hit) return hit;
+    const [data] = await this.bucket().file(key).download();
+    const bytes = Buffer.from(data);
+    if (bytes.length <= INLINE_FILE_BYTES && this.size + bytes.length <= KEPT_BYTES) {
+      this.kept.set(key, bytes);
+      this.size += bytes.length;
+    }
+    return bytes;
+  }
+}
+
+const missing = (error: unknown) => (error as { code?: unknown } | null)?.code === 404;
+
+/** A file's key among the hashes kept: its SHA-256, or for a file of an older version, a hash of its Storage key, which never changes either. */
+const hashKey = (f: VersionFile) => f.sha256 ?? `k-${createHash("sha256").update(f.key).digest("hex")}`;
+/** A file's key in its item's `gitOf`: its SHA-256, or for a file of an older version, its Storage key. */
+const cacheKeyOf = (f: VersionFile) => f.sha256 ?? f.key;
+
+/**
+ * The git SHAs worked out from a file's bytes, kept at
+ * `githubConnections/{conn}/hashes/{key}` as each is computed, a few at a
+ * time, so a pass that stops reading part way leaves them for the next, and
+ * no file is read twice for its SHA. Each expires a week after it was worked
+ * out (`expireAt`): by then its item's record holds it, or it is worked out
+ * again.
+ */
+class Hashes {
+  private known = new Map<string, Hashed>();
+  private unsaved = new Map<string, Hashed & { expireAt: Timestamp }>();
+  /** How many this pass has worked out from bytes. */
+  computed = 0;
+  constructor(
+    private readonly db: Firestore,
+    private readonly connId: string,
+    private readonly now: () => number,
+  ) {}
+  private ref(key: string) {
+    return connectionRef(this.db, this.connId).collection("hashes").doc(key);
+  }
+  /** Read those kept for `keys`, a hundred at a time. */
+  async load(keys: string[]): Promise<void> {
+    const wanted = [...new Set(keys)].filter((k) => !this.known.has(k));
+    for (let i = 0; i < wanted.length; i += 100) {
+      const chunk = wanted.slice(i, i + 100);
+      const snaps = await this.db.getAll(...chunk.map((k) => this.ref(k)));
+      snaps.forEach((snap, j) => {
+        const v = snap.data();
+        if (snap.exists && typeof v?.gitSha === "string" && GIT_SHA.test(v.gitSha) && typeof v.text === "boolean") this.known.set(chunk[j], { gitSha: v.gitSha, text: v.text });
+      });
+    }
+  }
+  get(key: string): Hashed | undefined {
+    return this.known.get(key);
+  }
+  async put(key: string, value: Hashed): Promise<void> {
+    this.known.set(key, value);
+    this.unsaved.set(key, { ...value, expireAt: Timestamp.fromMillis(this.now() + HASH_MEMORY_MS) });
+    this.computed += 1;
+    if (this.unsaved.size >= HASH_BATCH) await this.flush();
+  }
+  async flush(): Promise<void> {
+    while (this.unsaved.size > 0) {
+      const batch = this.db.batch();
+      const chunk = [...this.unsaved].slice(0, RECORD_CHUNK);
+      for (const [key, value] of chunk) batch.set(this.ref(key), value);
+      await batch.commit();
+      for (const [key] of chunk) this.unsaved.delete(key);
+    }
+  }
+}
+
+// --- Gathering ------------------------------------------------------------------------
+
+/**
+ * Give each document here that has no file name its name, once, in its
+ * folder's transaction: what its folder's other documents and subfolders are
+ * called is read with it, so two seeded at once never collide, and a
+ * document yields to a folder (lib/github/names.ts). A document listed here
+ * by somebody else, whose sync home this folder is, is named and counted
+ * here as one at home is (ruling R46). A name already there is kept. Never
+ * moves `updatedAt`: a name is not an edit.
+ */
+async function seedFolder(db: Firestore, folderId: string, wanted: { id: string; format: SeedFormat }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < wanted.length; i += RECORD_CHUNK) {
+    const chunk = wanted.slice(i, i + RECORD_CHUNK).sort((a, b) => byString(a.id, b.id));
+    const named = await db.runTransaction(async (tx) => {
+      const folders = await tx.get(db.collection("folders").where("parentId", "==", folderId));
+      const home = await tx.get(db.collection("docs").where("folderId", "==", folderId));
+      const listed = await tx.get(db.collection("docs").where("sync.via", "==", folderId));
+      const taken = new Set<string>();
+      for (const f of folders.docs) {
+        const d = f.data();
+        if (!isTrashed(d) && !isPurged(d) && typeof d.name === "string") taken.add(nameKey(d.name));
+      }
+      const docs = [...home.docs, ...listed.docs.filter((d) => d.data().folderId !== folderId)];
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      for (const d of docs) {
+        const x = d.data();
+        if (!isTrashed(x) && !isPurged(x) && typeof x.fileName === "string" && x.fileName !== "") taken.add(nameKey(x.fileName));
+      }
+      const made = new Map<string, string>();
+      for (const w of chunk) {
+        const snap = byId.get(w.id);
+        const x = snap?.data();
+        if (!snap || !x || isTrashed(x) || isPurged(x)) continue;
+        if (typeof x.fileName === "string" && x.fileName !== "") {
+          made.set(w.id, x.fileName);
+          continue;
+        }
+        const name = seedFileName(String(x.title ?? ""), kindOf(x), w.format, taken);
+        taken.add(nameKey(name));
+        tx.update(snap.ref, { fileName: name });
+        made.set(w.id, name);
+      }
+      return made;
+    });
+    for (const [k, v] of named) out.set(k, v);
+  }
+  return out;
+}
+
+interface Candidate {
+  doc: ListedDoc;
+  root: string;
+  versionId: string;
+  folderName?: string;
+  /** Listed here by somebody else, and not public while the repository is: named, never read or sent. */
+  withheld?: true;
+}
+
+/**
+ * Each connected tree, listed whole (lib/github/tree.ts), and every record of
+ * the connection: what ingest plans from and the send gathers from, read once
+ * a loop when ingest writes nothing. A mapping whose root folder is not
+ * public now, under a repository recorded as public or internal, pauses
+ * `visibility` before anything beneath it is read. A listing that can't be
+ * finished is no listing: `deadline` past the pass's deadline, else `skip`.
+ */
+export async function listMapped(s: Pick<Send, "p" | "conn" | "mappings" | "hooks">): Promise<Listed | "deadline" | "skip"> {
+  const { p } = s;
+  const roots = new Map(s.mappings.map(([id, m]) => [id, typeof m.path === "string" ? m.path : ""]));
+  // As the cycle's start judges it: a public or internal repository takes only a folder public now. One made less public since that
+  // check pauses here, before anything beneath it is read, so nothing it holds now is ever uploaded.
+  const admit = (root: DocumentData) => s.conn.visibility === "private" || publicNow(root, p.now());
+  const listings = [];
+  for (const [root, path] of [...roots]) {
+    const listing = await listTree(p.db, root, p.connId, path, s.hooks.past, admit);
+    if (listing.closed) {
+      // Its records stay as they are, owning their paths, and it is not sent this loop: the next cycle's check sees the pause.
+      await s.hooks.settleMapping(root, (m, conn) => (ours(p, conn.lease) && m.state === "connected" ? { state: "paused", reason: "visibility", cursor: DELETE, walk: DELETE } : null));
+      roots.delete(root);
+      console.warn(`[github] outbound held: ${p.connId} visibility`);
+      continue;
+    }
+    if (!listing.complete) return s.hooks.past() ? "deadline" : "skip";
+    listings.push({ root, listing });
+  }
+  const records = new Map<string, ItemRecord>();
+  for (const d of (await connectionRef(p.db, p.connId).collection("items").get()).docs) {
+    const r = recordOf(d.data());
+    if (r) records.set(d.id, r);
+  }
+  return { roots, listings, records };
+}
+
+async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered | "deadline" | "skip"> {
+  const { p } = s;
+  const mapped = s.listed ?? (await listMapped(s));
+  if (mapped === "deadline" || mapped === "skip") return mapped;
+  const { roots, listings, records } = mapped;
+
+  const listed = new Map<string, DocumentData>();
+  const parents = new Map<string, string>();
+  for (const { listing } of listings) for (const f of listing.folders) if (f.parentId !== null) parents.set(f.id, f.parentId);
+  /** Documents accounted for in a connected tree: live, or kept as they are because they can't be read now. */
+  const seen = new Set<string>();
+  const candidates: Candidate[] = [];
+  // One copy: a document at home in any tree here is that tree's alone, and one listed is listed once (ruling R45).
+  const atHome = new Set(listings.flatMap(({ listing }) => listing.docs.filter((d) => !d.placed).map((d) => d.id)));
+  const placed = new Map<string, { folder: string; by: string | null }>();
+  /** The tree each listed document is in: one whose record is another tree's has left that tree (ruling R64). */
+  const listedIn = new Map<string, string>();
+  /** Listed documents a public repository may not hold: each stands held, and what it sent goes (ruling R47). */
+  const withheld: { doc: ListedDoc; root: string }[] = [];
+  /** Listed documents whose record is a folder's this pass leaves alone: each waits for it (rulings R65, R70). */
+  const waiting: { doc: ListedDoc; root: string; rec: ItemRecord }[] = [];
+  const isPublic = publicDoc(s);
+  for (const { root, listing } of listings) {
+    const refusals = folderNameRefusals(listing);
+    const names = new Map(listing.folders.map((f) => [f.id, f.name]));
+    for (const d of listing.docs) {
+      if (d.placed && (atHome.has(d.id) || placed.has(d.id))) continue;
+      listed.set(d.id, d.data);
+      listedIn.set(d.id, root);
+      if (d.placed) {
+        const by = storedPlacements(d.data).find((x) => x.folderId === d.folderId)?.byUid;
+        placed.set(d.id, { folder: names.get(d.folderId) ?? "", by: typeof by === "string" && by !== "" ? by : null });
+      }
+      // In the Trash, deleted for ever, or a template's copy never published: not here, so gone.
+      if (isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      // Its record is a folder's this pass leaves alone, paused or tripped: so is it, wherever it syncs from now, its record and
+      // its files there as they were, until that folder is sent again (ruling R65). It says it waits for that folder (ruling R70).
+      // A pause freezes its folder on GitHub, so even one that may not be in a public repository waits; once the folder is sent
+      // again, no commit for it comes before its removal (ruling R76).
+      const rec = records.get(d.id);
+      if (rec && rec.root !== root && !roots.has(rec.root)) {
+        waiting.push({ doc: d, root, rec });
+        continue;
+      }
+      seen.add(d.id);
+      const versionId = d.data.currentVersion;
+      // One a public repository may not hold leaves it at once, whatever else would keep it (rulings R47, R56).
+      const hold = d.placed && !(await isPublic(d.data));
+      if (hold) withheld.push({ doc: d, root });
+      if (typeof versionId !== "string" || !safeSegment(versionId)) continue;
+      candidates.push({ doc: d, root, versionId, ...(refusals.has(d.id) ? { folderName: refusals.get(d.id) } : {}), ...(hold ? { withheld: true as const } : {}) });
+    }
+  }
+  /**
+   * A document listed in another tree than its record's, or in none, has left that tree: what its record names goes, wherever
+   * GitHub moved it, whatever GitHub did to it (ruling R64). One in the Trash, put there itself or with its folder, or deleted, has
+   * not: GitHub's change to it is a conflict, which holds it, its record kept, for Restore to send it back (ruling R69).
+   */
+  const leaving = (docId: string, listedRoot: string | undefined, data: DocumentData | undefined): Pick<PlanItem, "leaves" | "movedTo"> => {
+    const rec = records.get(docId);
+    if (!rec || rec.root === listedRoot) return {};
+    if (!data || isTrashed(data) || isPurged(data) || isUnpublished(data)) return {};
+    const movedTo = movedFiles(rec);
+    return { leaves: true, ...(movedTo.length > 0 ? { movedTo } : {}) };
+  };
+  const versions = new Map<string, DocumentData>();
+  for (let i = 0; i < candidates.length; i += 100) {
+    const chunk = candidates.slice(i, i + 100);
+    const snaps = await p.db.getAll(...chunk.map((c) => docRef(p.db, asDocId(c.doc.id)).collection("versions").doc(c.versionId)));
+    snaps.forEach((snap, j) => {
+      const v = snap.data();
+      if (snap.exists && v && typeof v.entry === "string") versions.set(chunk[j].doc.id, v);
+    });
+  }
+  const live = candidates.filter((c) => versions.has(c.doc.id));
+  const formatOf = (v: DocumentData): SeedFormat => (v.format === "markdown" ? "markdown" : "html");
+
+  const unnamed = new Map<string, Candidate[]>();
+  for (const c of live) {
+    if (typeof c.doc.data.fileName === "string" && c.doc.data.fileName !== "") continue;
+    unnamed.set(c.doc.folderId, [...(unnamed.get(c.doc.folderId) ?? []), c]);
+  }
+  for (const [folderId, list] of [...unnamed].sort(([a], [b]) => byString(a, b))) {
+    const named = await seedFolder(p.db, folderId, list.map((c) => ({ id: c.doc.id, format: formatOf(versions.get(c.doc.id)!) })));
+    for (const c of list) if (named.has(c.doc.id)) c.doc.data.fileName = named.get(c.doc.id);
+  }
+
+  // Each version's files and where they go first. A file's SHA comes from its item's record; only the files it would send that
+  // the record doesn't name are looked up among the SHAs kept, read at once, so only what is new is ever downloaded.
+  const toLay: { c: Candidate; fileName: string; files: VersionFile[]; layout: LayoutOutput }[] = [];
+  for (const c of live) {
+    if (s.hooks.past()) return "deadline";
+    const fileName = c.doc.data.fileName;
+    // Named where it would go, and nothing of it read.
+    if (typeof fileName !== "string" || fileName === "" || c.withheld) continue;
+    try {
+      const files = await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) });
+      toLay.push({ c, fileName, files, layout: layoutFor(c, versions.get(c.doc.id)!, fileName, files, records.get(c.doc.id)) });
+    } catch (error) {
+      if (!(error instanceof Error && error.message.startsWith("invalid"))) throw error;
+      console.warn(`[github] outbound: a version's files can't be read, ${c.doc.id}`);
+    }
+  }
+  const unknown: string[] = [];
+  for (const { c, files, layout } of toLay) {
+    // Nothing of a document refused for its folder's name is read.
+    if (c.folderName !== undefined) continue;
+    const record = records.get(c.doc.id);
+    const byRel = new Map(files.map((f) => [f.rel, f]));
+    for (const { rel } of layout.paths) {
+      const f = byRel.get(rel)!;
+      if ((f.size === undefined || f.size <= MAX_FILE_BYTES) && !cachedIn(record, cacheKeyOf(f))) unknown.push(hashKey(f));
+    }
+  }
+  await hashes.load(unknown);
+  const items: PlanItem[] = [];
+  const gathered = new Map<string, Live>();
+  for (const { c, fileName, files, layout } of toLay) {
+    if (s.hooks.past()) return "deadline";
+    const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, layout, records.get(c.doc.id), reader, hashes, s.p);
+    if (!built) continue;
+    items.push(withHold({ ...built.item, ...leaving(c.doc.id, c.root, c.doc.data) }, s.holds));
+    gathered.set(c.doc.id, built.live);
+  }
+
+  // A document gone from every tree listed here is read, so its own record says whether it is in the Trash, put there with its
+  // folder perhaps, or left the tree (rulings R64, R69): only such a one costs a read.
+  const away = new Map<string, DocumentData | undefined>();
+  const unlisted = [...records].filter(([docId, rec]) => !seen.has(docId) && roots.has(rec.root) && !listed.has(docId)).map(([docId]) => docId);
+  for (let i = 0; i < unlisted.length; i += 100) {
+    const chunk = unlisted.slice(i, i + 100);
+    const snaps = await p.db.getAll(...chunk.map((id) => docRef(p.db, asDocId(id))));
+    snaps.forEach((snap, j) => away.set(chunk[j], snap.exists ? snap.data() : undefined));
+  }
+  const gone = new Set<string>();
+  for (const [docId, rec] of records) {
+    if (seen.has(docId) || !roots.has(rec.root)) continue;
+    gone.add(docId);
+    const data = listed.get(docId) ?? away.get(docId);
+    const leave = leaving(docId, listedIn.get(docId), data);
+    // In the Trash, with its record keeping where GitHub moved it: GitHub changed it, a conflict that keeps its record (ruling R72).
+    const conflict = !leave.leaves && data && isTrashed(data) ? movedFiles(rec) : [];
+    items.push(withHold({ docId, root: rec.root, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, ...leave, ...(conflict.length > 0 ? { movedTo: conflict } : {}) }, s.holds));
+  }
+  // Each waits held, naming the paused folder by its path on the branch, which its status's path lies in already; its record
+  // stays as it was, and nothing of it is written or removed (ruling R70).
+  const pausedPath = new Map<string, string | undefined>();
+  for (const { doc: d, root, rec } of waiting) {
+    if (!pausedPath.has(rec.root)) {
+      const path = (await connectionRef(p.db, p.connId).collection("mappings").doc(rec.root).get()).data()?.path;
+      pausedPath.set(rec.root, typeof path === "string" ? path : undefined);
+    }
+    const path = pausedPath.get(rec.root);
+    items.push({ docId: d.id, root, folder: d.folderId, state: "gone", ...(rec.path !== undefined ? { path: rec.path } : {}), version: null, hold: { reason: "folder-paused", ...(path ? { detail: [path] } : {}) } });
+  }
+  for (const { doc: d, root } of withheld) {
+    const fileName = d.data.fileName;
+    const path = typeof fileName === "string" && fileName !== "" ? joinRepo(d.dir, fileName) : records.get(d.id)?.path ?? d.dir;
+    const movedTo = movedFiles(records.get(d.id));
+    items.push(withHold({ docId: d.id, root, folder: d.folderId, state: "gone", path, version: null, withheld: { reason: "public-repo" }, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
+  }
+  // Every item's record is a mapping's this pass sends, whose part of the branch is read already: one whose record is a mapping
+  // it leaves alone waits above, a withheld one too, since a pause freezes its folder on GitHub (rulings R65, R76). No record
+  // outlives its mapping: a removal forgets them first.
+  const dirNames = new Map<string, string>();
+  for (const { listing } of listings) for (const f of listing.folders) dirNames.set(f.dir, f.name);
+  return { items, records, live: gathered, listed, gone, roots, read: [...new Set(roots.values())], parents, placed, dirNames };
+}
+
+/**
+ * Whether a document listed here by somebody else may go to this
+ * connection's repository, by the rule a filing's dry run answers too
+ * (`repoMayHold`, rulings R47, R55), each home folder read for it alone.
+ */
+function publicDoc(s: Pick<Send, "p" | "conn">): (data: DocumentData) => Promise<boolean> {
+  /** Each home folder read once for the whole of what this check is asked. */
+  const homes = new Map<string, Promise<DocumentData | undefined>>();
+  const home = (homeId: string) => {
+    if (!homes.has(homeId)) homes.set(homeId, s.p.db.collection("folders").doc(homeId).get().then((snap) => snap.data()));
+    return homes.get(homeId)!;
+  };
+  return (data) => repoMayHold(s.conn.visibility, data, home, s.p.now());
+}
+
+/**
+ * The files a record names at the place GitHub moved its document to, by its
+ * `moved`: each of its files at the same place relative to its main path, so
+ * a one-file document's is `moved` itself and a directory's are beneath it.
+ * None for a record GitHub moved nothing of.
+ */
+function movedFiles(record: ItemRecord | undefined): string[] {
+  if (!record || record.moved === undefined) return [];
+  const paths = Object.keys(record.paths);
+  if (paths.length === 0) return [record.moved];
+  const main = record.path ?? mainPath(paths);
+  const out = paths.flatMap((p) => (p === main ? [record.moved!] : p.startsWith(`${main}/`) ? [`${record.moved}${p.slice(main.length)}`] : []));
+  return [...new Set(out)].sort(byString);
+}
+
+/** An item ingest couldn't bring home is held for it (lib/github/ingest.ts). */
+function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
+  const hold = holds && Object.hasOwn(holds, item.docId) ? holds[item.docId] : undefined;
+  return hold ? { ...item, hold: { reason: hold.reason, ...(hold.detail ? { detail: [...hold.detail] } : {}) } } : item;
+}
+
+/**
+ * Where a live document's current version's files go (lib/github/layout.ts):
+ * a document its record has as a directory stays one, so a version GitHub
+ * shrank to its page never moves its file there.
+ */
+function layoutFor(c: Candidate, version: DocumentData, fileName: string, files: VersionFile[], record: ItemRecord | undefined): LayoutOutput {
+  return layoutOf({
+    ...(record && Object.keys(record.paths).length > 0 ? { shape: shapeOf({ path: record.path ?? mainPath(Object.keys(record.paths)), paths: record.paths }) } : {}),
+    kind: kindOf(c.doc.data),
+    format: version.format === "markdown" ? "markdown" : "html",
+    fileName,
+    dir: c.doc.dir,
+    files: files.map((f) => ({ rel: f.rel, size: f.size ?? 0, ...(f.sha256 ? { sha256: f.sha256 } : {}) })),
+    entry: typeof version.entry === "string" ? version.entry : null,
+    sourceEntry: typeof version.sourceEntry === "string" ? version.sourceEntry : null,
+  });
+}
+
+/**
+ * One live document as the plan takes it: its files by repository path with
+ * their git SHAs, its main path, and why any of it stays home. A file over
+ * 100 MB is never read, nor one of a document refused for its folder's name.
+ * A SHA is read from its item's record, or from those kept, before any byte
+ * is downloaded, and one worked out is kept at once. Past the reading's stop,
+ * once this pass has worked out one, it hands over rather than read more.
+ * Null when a file its version names is not in Storage.
+ */
+async function laidOut(
+  c: Candidate,
+  version: DocumentData,
+  fileName: string,
+  files: VersionFile[],
+  layout: LayoutOutput,
+  record: ItemRecord | undefined,
+  reader: Reader,
+  hashes: Hashes,
+  p: SendPass,
+): Promise<{ item: PlanItem; live: Live } | null> {
+  const format = version.format === "markdown" ? "markdown" : "html";
+  const entry = typeof version.entry === "string" ? version.entry : null;
+  const sourceEntry = typeof version.sourceEntry === "string" ? version.sourceEntry : null;
+  const stem = directoryForm(fileName);
+  // As layout.ts names the page, so a file it leaves out is named where it would have gone.
+  const page = sourceEntry ?? (format === "markdown" ? "index.md" : entry ?? "index.html");
+  const placed = new Map(layout.paths.map((x) => [x.rel, x.repoPath]));
+  const placeOf = (rel: string) => placed.get(rel) ?? (!layout.directory && rel === page ? joinRepo(c.doc.dir, fileName) : joinRepo(c.doc.dir, stem, rel));
+  const path = layout.directory ? joinRepo(c.doc.dir, stem) : joinRepo(c.doc.dir, fileName);
+  const byRel = new Map(files.map((f) => [f.rel, f]));
+  const agreedAt = (repoPath: string, gitSha: string) => !!record && Object.hasOwn(record.paths, repoPath) && record.paths[repoPath] === gitSha;
+  const gitOf: Record<string, Hashed> = {};
+  const sources = new Map<string, Source>();
+  const tooLarge: string[] = [];
+  const planFiles: PlanFile[] = [];
+  let refuse: PlanItem["refuse"] = c.folderName !== undefined ? { reason: "folder-name", detail: c.folderName } : undefined;
+  // One document's record is a whole path per file and a key per file's bytes; past this it would not fit in the write-ahead record
+  // with anything else, nor in Firestore's megabyte. A file too large to send is kept by no key.
+  const keys = new Set(layout.paths.map(({ rel }) => byRel.get(rel)!).filter((f) => f.size === undefined || f.size <= MAX_FILE_BYTES).map(cacheKeyOf));
+  if (!refuse && itemRecordBytes(layout.paths.map((x) => x.repoPath), keys) > MAX_ITEM_RECORD_BYTES) refuse = { reason: "paths-too-long" };
+  try {
+    for (const { repoPath, rel } of layout.paths) {
+      const f = byRel.get(rel)!;
+      if (f.size !== undefined && f.size > MAX_FILE_BYTES) {
+        tooLarge.push(repoPath);
+        continue;
+      }
+      if (refuse?.reason === "folder-name" || refuse?.reason === "paths-too-long") {
+        // Nothing of it goes: its paths are listed only so a clash with them is seen.
+        planFiles.push({ repoPath, gitSha: "" });
+        continue;
+      }
+      const cacheKey = cacheKeyOf(f);
+      const key = hashKey(f);
+      let hashed = cachedIn(record, cacheKey) ?? hashes.get(key);
+      let size = f.size;
+      if (!hashed) {
+        // Past the reading's stop, with something kept already: the next pass carries on from here.
+        if (hashes.computed > 0 && p.now() >= p.gatherStop) throw new HandOver();
+        const bytes = await reader.bytes(f.key);
+        size = f.size ?? bytes.length;
+        if (size > MAX_FILE_BYTES) {
+          tooLarge.push(repoPath);
+          continue;
+        }
+        hashed = { gitSha: gitBlobSha(bytes), text: isUtf8Text(bytes) };
+        await hashes.put(key, hashed);
+      }
+      const gitSha = hashed.gitSha;
+      gitOf[cacheKey] = { gitSha, text: hashed.text };
+      // Judged by where it lands, not by its name in the version: a page stored as index.md lands as agents.md for a title of "Agents".
+      // One agreed at this very path was read when it went; any other is read now, whatever the cache says.
+      if (!refuse && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
+        refuse = { reason: "credential", detail: repoPath };
+      }
+      planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });
+      sources.set(repoPath, { key: f.key, gitSha, text: hashed.text, ...(size !== undefined ? { size } : {}) });
+    }
+  } catch (error) {
+    if (!missing(error)) throw error;
+    console.warn(`[github] outbound: a version's file is missing from Storage, ${c.doc.id}`);
+    return null;
+  }
+  const named = layout.left.filter((l) => l.why === "name").map((l) => placeOf(l.rel));
+  const left = [...tooLarge, ...named].sort(byString);
+  const partial: PlanItem["partial"] = left.length > 0 ? { reason: tooLarge.length > 0 ? "too-large" : "name", files: left } : undefined;
+  const item: PlanItem = {
+    docId: c.doc.id,
+    root: c.root,
+    folder: c.doc.folderId,
+    state: "live",
+    layout: { paths: planFiles },
+    path,
+    version: c.versionId,
+    ...(refuse ? { refuse } : {}),
+    ...(partial ? { partial } : {}),
+  };
+  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf } };
+}
+
+// --- GitHub's side ------------------------------------------------------------------------
+
+const repoRoute = (conn: DocumentData) => `/repositories/${encodeURIComponent(String(conn.repoId))}`;
+
+/**
+ * The branch's head and the part of it beneath each of `paths`, read whole
+ * (lib/github/branch.ts), as one map of every entry that is not a directory:
+ * a blob of any mode, a link or a submodule each stands at its path, so
+ * nothing is ever written over one, and which of the paths are folders there
+ * as spelled, with each one's tree SHA. Nothing outside the paths is read. A
+ * branch GitHub doesn't have pauses the connection `branch-gone`; a part too
+ * large to read whole `tree-too-large`, and a read GitHub refuses for good
+ * `read-refused`. Read whole, a pause reading made is over, whatever is sent.
+ */
+export async function readBranch(s: Pick<Send, "p" | "conn" | "hooks">, api: GithubApi, paths: Iterable<string>): Promise<Omit<BranchRead, "paths">> {
+  const { p, conn } = s;
+  const head = await readHead(api, conn.repoId, String(conn.branch));
+  if (!head) throw new Paused("branch-gone");
+  const github = new Map<string, TreeEntry>();
+  const folders = new Map<string, string>();
+  for (const [path, view] of await readMappingTrees(api, conn.repoId, head.tree, [...paths])) {
+    if (view.tree !== null) folders.set(path, view.tree);
+    for (const [at, e] of view.entries) github.set(at, e);
+  }
+  if (conn.state === "paused" && READ_PAUSES.includes(String(conn.reason))) {
+    if (!(await patchConnection(p, unpaused(conn)))) throw new LeaseLost();
+    Object.assign(conn, { state: "active" });
+    delete conn.reason;
+    delete conn.triedAt;
+    await s.hooks.refreshRoots();
+  }
+  return { head, github, folders };
+}
+
+/**
+ * Whether the branch writes conventional subjects, read from its last 30 and
+ * kept on the connection for a day, under the lease. A list GitHub refuses
+ * for good reads as not conventional, kept a day as well, so it is not asked
+ * on every commit.
+ */
+async function conventional(s: Send, api: GithubApi, repo: string, branch: string): Promise<boolean> {
+  const now = s.p.now();
+  const kept = s.conn.conventional as { prefix?: unknown; at?: unknown } | undefined;
+  const keptAt = millisOf(kept?.at);
+  if (typeof kept?.prefix === "boolean" && keptAt !== null && keptAt <= now && now - keptAt < CONVENTIONAL_MS) return kept.prefix;
+  let prefix: boolean;
+  try {
+    const list: unknown = await api.get(`${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=30`);
+    const subjects = (Array.isArray(list) ? list : []).slice(0, 30).map((c) => String((c as { commit?: { message?: unknown } })?.commit?.message ?? "").split("\n")[0]);
+    prefix = usesConventional(subjects);
+  } catch (error) {
+    if (!refused(error)) throw error;
+    prefix = false;
+  }
+  const reading = { prefix, at: Timestamp.fromMillis(now) };
+  if (!(await patchConnection(s.p, { conventional: reading }))) throw new LeaseLost();
+  s.conn.conventional = reading;
+  return prefix;
+}
+
+// --- One loop's commit -----------------------------------------------------------------------
+
+interface Loop {
+  writes: PlanWrite[];
+  /** Items whose records and status this loop settles: those in the commit, and those that need none. */
+  applied: Set<string>;
+  /** Items in the commit. */
+  committed: Set<string>;
+  /** Some group waits for the next loop. */
+  deferred: boolean;
+}
+
+/** The file an item would send at a path, from whichever of a write's owners holds it. */
+function sourceOf(w: PlanWrite, g: Gathered): Source | undefined {
+  for (const o of w.owners) {
+    const src = g.live.get(o)?.sources.get(w.repoPath);
+    if (src && src.gitSha === w.gitSha) return src;
+  }
+  return undefined;
+}
+
+/**
+ * This loop's commit: whole groups (`commitGroups`), in order, each taken
+ * while the commit stays within 300 paths, 20 MiB of text that may go inline
+ * and 200 MiB of blobs, every binary file and every text file over 512 KiB
+ * counted, and a file the branch already has counting for nothing; and while
+ * the records of the documents it carries hold 4,000 entries and 512 KiB
+ * between them, their main paths counted too, since the write-ahead record
+ * names every one.
+ * The first group always goes, however large; whatever doesn't fit waits for
+ * the next loop. A group with no writes needs no commit, and is
+ * settled with this one.
+ */
+function pack(plan: Plan, g: Gathered, onHead: Set<string>): Loop {
+  const groups = commitGroups(plan);
+  const groupOf = new Map<string, number>();
+  groups.forEach((group, i) => group.forEach((d) => groupOf.set(d, i)));
+  const writesOf = new Map<number, PlanWrite[]>();
+  for (const w of plan.writes) {
+    const i = groupOf.get(w.owners[0])!;
+    writesOf.set(i, [...(writesOf.get(i) ?? []), w]);
+  }
+  /**
+   * What a write sends, from the plan and what was worked out about each
+   * file, never from what this pass happened to upload, so consecutive
+   * passes choose the same groups: nothing for a delete or a file the branch
+   * has, text of 512 KiB or less inline, anything else as a blob.
+   */
+  const sent = (w: PlanWrite): { inline: number; blob: number } => {
+    if (w.gitSha === null || onHead.has(w.gitSha)) return { inline: 0, blob: 0 };
+    const src = sourceOf(w, g);
+    const size = src?.size ?? 0;
+    return src?.text === true && size <= INLINE_FILE_BYTES ? { inline: size, blob: 0 } : { inline: 0, blob: size };
+  };
+  /** The paths a document's record will hold once this commit lands, which the write-ahead record names: none for one held or refused, whose record stays. */
+  const pathsOf = (d: string): string[] => {
+    const planned = plan.items[d];
+    return planned && !keepsRecord(planned) ? Object.keys(planned.paths) : [];
+  };
+  /** Its main path, which the write-ahead record names beside them: as long as its file's own, for a document that is one file. */
+  const mainOf = (d: string): string[] => (pathsOf(d).length > 0 ? [plan.items[d].path] : []);
+  const loop: Loop = { writes: [], applied: new Set(), committed: new Set(), deferred: false };
+  let inline = 0;
+  let blobBytes = 0;
+  let recordEntries = 0;
+  let recordWeight = 0;
+  groups.forEach((group, i) => {
+    const writes = writesOf.get(i) ?? [];
+    if (writes.length > 0) {
+      const sizes = writes.map(sent);
+      const text = sizes.reduce((n, x) => n + x.inline, 0);
+      const blob = sizes.reduce((n, x) => n + x.blob, 0);
+      const groupPaths = group.flatMap(pathsOf);
+      const entries = groupPaths.length;
+      const weight = recordBytes(groupPaths) + recordBytes(group.flatMap(mainOf));
+      // A budget a group adds nothing to never keeps it out, even behind a lone group larger than the budget.
+      const full =
+        loop.writes.length + writes.length > MAX_PATHS ||
+        (text > 0 && inline + text > MAX_INLINE_BYTES) ||
+        (blob > 0 && blobBytes + blob > MAX_COMMIT_BLOB_BYTES) ||
+        (entries > 0 && (recordEntries + entries > MAX_COMMIT_RECORD_ENTRIES || recordWeight + weight > MAX_COMMIT_RECORD_BYTES));
+      if (loop.writes.length > 0 && full) {
+        loop.deferred = true;
+        return;
+      }
+      loop.writes.push(...writes);
+      inline += text;
+      blobBytes += blob;
+      recordEntries += entries;
+      recordWeight += weight;
+      for (const d of group) loop.committed.add(d);
+    }
+    for (const d of group) if (plan.items[d]) loop.applied.add(d);
+  });
+  loop.writes.sort((a, b) => byString(a.repoPath, b.repoPath));
+  return loop;
+}
+
+/** What each committed document's line says, and the subject's note and place. */
+async function describe(s: Send, g: Gathered, plan: Plan, loop: Loop, github: Map<string, unknown>, prefix: boolean): Promise<string> {
+  const carried = [...new Set(loop.writes.flatMap((w) => w.owners))].filter((d) => plan.items[d]).sort(byString);
+  const lines: { docId: string; path: string; what: string; uid: string | null; addedTo?: string }[] = [];
+  let updated: string | null = null;
+  for (const docId of carried) {
+    const planned = plan.items[docId];
+    const old = g.records.get(docId);
+    const live = g.live.get(docId);
+    const hadPaths = old ? Object.keys(old.paths) : [];
+    const publisher = (live?.version.publishedBy as { uid?: unknown } | undefined)?.uid;
+    // A document somebody else listed here is theirs to answer for on GitHub, whoever wrote it: only they are named (ruling R48).
+    const placed = g.placed.get(docId);
+    const who = (uid: unknown): { uid: string | null; addedTo?: string } =>
+      placed ? { uid: placed.by, addedTo: placed.folder } : { uid: typeof uid === "string" && uid !== "" ? uid : null };
+    if (hadPaths.length === 0) {
+      lines.push({ docId, path: planned.path, what: "added", ...who(publisher) });
+    } else if (!live || Object.keys(planned.paths).length === 0) {
+      const trashedBy = (g.listed.get(docId)?.trashed as { by?: unknown } | undefined)?.by;
+      // The file that went: its own path, or where GitHub had moved it, which its record named (ruling R60).
+      const went = loop.writes.filter((w) => w.gitSha === null && w.owners.includes(docId)).map((w) => w.repoPath);
+      const path = went.length === 0 || went.some((p) => p === planned.path || p.startsWith(`${planned.path}/`)) ? planned.path : mainPath(went);
+      // Named by its record: the folder it was sent from and whoever added it there, never the folder it is listed in now nor
+      // whoever listed it there, who may be somebody else, or another connection's (ruling R77). One sent from home is named as
+      // any document is.
+      const from = old?.by !== undefined && old.path !== undefined ? folderNameAt(g, dirOf(old.path)) : undefined;
+      if (old?.by !== undefined && from !== undefined) lines.push({ docId, path, what: "removed", uid: old.by, addedTo: from });
+      else lines.push({ docId, path, what: "removed", uid: typeof trashedBy === "string" && trashedBy !== "" ? trashedBy : null });
+    } else {
+      const was = old!.path ?? mainPath(hadPaths);
+      const newVersion = old!.version !== planned.version;
+      if (newVersion) updated = docId;
+      if (was !== planned.path) lines.push({ docId, path: planned.path, what: newVersion ? `moved from ${was} and updated` : `moved from ${was}`, ...who(newVersion ? publisher : null) });
+      else lines.push({ docId, path: planned.path, what: "updated", ...who(publisher) });
+    }
+  }
+  const names = new Map<string, string>();
+  for (const uid of new Set(lines.map((l) => l.uid).filter((u): u is string => u !== null))) {
+    const profile = await s.p.db.collection("profiles").doc(uid).get();
+    names.set(uid, displayName(profile.data()?.name));
+  }
+  const docs: DocLine[] = lines.map((l) => ({ path: l.path, what: l.what, by: l.uid ? names.get(l.uid) ?? SOMEONE : SOMEONE, ...(l.addedTo !== undefined ? { addedTo: l.addedTo } : {}) }));
+  const note = carried.length === 1 && updated !== null ? g.live.get(updated)?.version.note : undefined;
+  const roots = new Set(carried.map((d) => plan.items[d].root));
+  const only = roots.size === 1 ? g.roots.get([...roots][0]) ?? "" : "";
+  return commitMessage({
+    changes: changesOf(loop.writes, (path) => github.has(path)),
+    docs,
+    ...(typeof note === "string" && note.trim() !== "" ? { note } : {}),
+    where: only !== "" ? only : "the repository",
+    prefix,
+  });
+}
+
+/** An item's record after this loop, or null for none, or undefined when it stays as it is. */
+function nextRecord(docId: string, plan: Plan, g: Gathered, commit: string, now: Timestamp): ItemRecord | null | undefined {
+  const planned = plan.items[docId];
+  const old = g.records.get(docId);
+  const gitOf = g.live.get(docId)?.gitOf;
+  if (keepsRecord(planned)) {
+    // What was agreed stays; only the cache moves, and only on a record there already is.
+    if (!old || !gitOf || sameGitOf(old.gitOf ?? {}, gitOf)) return undefined;
+    return { ...old, gitOf };
+  }
+  if (Object.keys(planned.paths).length === 0) return old ? null : undefined;
+  const by = g.placed.get(docId)?.by ?? undefined;
+  const changed =
+    !old || old.root !== planned.root || old.path !== planned.path || old.version !== planned.version || !sameMap(old.paths, planned.paths) || old.by !== by;
+  const next: ItemRecord = {
+    root: planned.root,
+    path: planned.path,
+    paths: planned.paths,
+    version: planned.version,
+    commit: changed ? commit : old!.commit ?? commit,
+    at: changed ? now : old!.at ?? now,
+    gitOf: gitOf ?? old?.gitOf ?? {},
+    ...(by ? { by } : {}),
+  };
+  if (!changed && sameGitOf(old!.gitOf ?? {}, next.gitOf ?? {})) return undefined;
+  return next;
+}
+
+/** A connection patch that ends a pause sending made, when there is one. */
+const unpaused = (conn: DocumentData): Record<string, unknown> =>
+  conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason) ? { state: "active", reason: DELETE, triedAt: DELETE } : {};
+
+/**
+ * A landed push's connection patch, which a loop that finds nothing to write
+ * and a write-ahead record found on the branch make too: it ends a pause
+ * sending made, and clears the note of when remembered blobs were last
+ * forgotten, paused or not: the branch holds what was agreed, so what is
+ * remembered is sound again.
+ */
+const landed = (conn: DocumentData): Record<string, unknown> => ({ ...unpaused(conn), ...(conn.blobsForgottenAt !== undefined ? { blobsForgottenAt: DELETE } : {}) });
+
+/**
+ * About what Firestore counts a value as weighing: a string its UTF-8 bytes
+ * and one, a number or a time eight, a boolean or null one, a map each key's
+ * bytes and one with its value, a list its values. Close enough to keep a
+ * write well inside a limit.
+ */
+export function storedBytes(v: unknown): number {
+  if (v === null || v === undefined || typeof v === "boolean") return 1;
+  if (typeof v === "string") return Buffer.byteLength(v) + 1;
+  if (typeof v === "number" || v instanceof Timestamp) return 8;
+  if (Array.isArray(v)) return v.reduce((n: number, x: unknown) => n + storedBytes(x), 0);
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).reduce((n, [k, x]) => n + Buffer.byteLength(k) + 1 + storedBytes(x), 0);
+  return 8;
+}
+
+/**
+ * Records to write, cut into transactions of at most 200 that each weigh at
+ * most 4 MiB by `storedBytes`, in order; a record heavier than that alone
+ * goes alone. Never an empty list: a write with nothing to record still
+ * changes the connection.
+ */
+export function recordChunks<T extends [string, unknown]>(changes: T[]): T[][] {
+  const chunks: T[][] = [];
+  let bytes = 0;
+  for (const change of changes) {
+    const weight = storedBytes(change[1]) + Buffer.byteLength(change[0]) + 128;
+    const last = chunks[chunks.length - 1];
+    if (last && last.length < RECORD_CHUNK && bytes + weight <= RECORD_CHUNK_BYTES) {
+      last.push(change);
+      bytes += weight;
+    } else {
+      chunks.push([change]);
+      bytes = weight;
+    }
+  }
+  if (chunks.length === 0) chunks.push([]);
+  return chunks;
+}
+
+/**
+ * Write records, in transactions that each check the lease first, the last
+ * also changing the connection as `conn` says. False when the lease was lost:
+ * whoever holds it now settles the write-ahead record. Answers whether a
+ * pause sending made was ended.
+ */
+async function writeRecords(
+  p: SendPass,
+  changes: [string, ItemRecord | null][],
+  conn: (had: DocumentData) => Record<string, unknown>,
+): Promise<{ ours: boolean; cleared: boolean }> {
+  const connRef = connectionRef(p.db, p.connId);
+  const items = connRef.collection("items");
+  const chunks = recordChunks(changes);
+  let cleared = false;
+  for (let i = 0; i < chunks.length; i++) {
+    const last = i === chunks.length - 1;
+    const kept = await p.db.runTransaction(async (tx) => {
+      const snap = await tx.get(connRef);
+      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+      for (const [docId, record] of chunks[i]) {
+        if (record === null) tx.delete(items.doc(docId));
+        else tx.set(items.doc(docId), record);
+      }
+      if (last) {
+        const had = snap.data() ?? {};
+        const patch = conn(had);
+        cleared = "triedAt" in patch;
+        if (Object.keys(patch).length > 0) tx.update(connRef, patch);
+      }
+      return true;
+    });
+    if (!kept) return { ours: false, cleared: false };
+  }
+  return { ours: true, cleared };
+}
+
+/** The reasons whose detail names something a person can act on; a name-clash's is another document's id, which is never written. */
+const DETAILED: readonly string[] = [
+  "changed-on-github",
+  "taken-on-github",
+  "credential",
+  "too-large",
+  "name",
+  "folder-name",
+  "paths-too-long",
+  // The paused folder a document waits for, by its path on the branch (ruling R70).
+  "folder-paused",
+  // What ingest's holds name (lib/github/ingest.ts): the files of GitHub's change, the one at fault, or GitHub's new place.
+  "editing",
+  "suggestion",
+  "accepted",
+  "expired",
+  "no-access",
+  "credential-on-github",
+  "too-large-on-github",
+  "lfs-on-github",
+  "link-on-github",
+  "page-gone-on-github",
+  "moved-on-github",
+  "move-refused-on-github",
+  "invalid-on-github",
+  "unreadable-on-github",
+];
+/** How many entries a status's detail holds, and how long each is. */
+const DETAIL_ENTRIES = 5;
+const DETAIL_LENGTH = 300;
+
+/** What a planned item's status says in `detail`: its paths or names, cut to what a banner can show; none for a reason that names no file. */
+function detailOf(planned: Pick<PlannedItem, "reason" | "detail">): string[] {
+  if (planned.reason === undefined || !DETAILED.includes(planned.reason) || !planned.detail) return [];
+  return planned.detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
+}
+
+/** Deep equality of plain JSON, whatever order a map's keys come back in. */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && sameJson(x[k], y[k]));
+}
+
+/** Every field of a document's status. */
+const STATUS_FIELDS = ["state", "reason", "path", "detail", "version", "at"];
+
+/**
+ * Each document's status, written where it changed, in transactions that
+ * each check the lease. Only a document found in a connected tree or one
+ * that was and is gone from it, that still carries this connection's marker,
+ * is written: one that went to another connection's is not touched (O3). A
+ * document gone from the tree with nothing left on GitHub loses its status
+ * and keeps its marker; one the walk did not list at all, a subfolder's
+ * trashed with it for instance, is read by id under the lease to the same
+ * end (M-7), and never gets a status. Never moves `updatedAt`. A document
+ * whose record, as the tree's listing read it moments ago, needs nothing is
+ * not read again: should it have changed since, the next pass sees it.
+ */
+async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): Promise<boolean> {
+  const { p } = s;
+  const connRef = connectionRef(p.db, p.connId);
+  const now = Timestamp.fromMillis(p.now());
+  /** What a document's status needs, judged on its record: to be cleared, to be set, or nothing. */
+  const needs = (id: string, data: DocumentData | undefined): "clear" | "set" | null => {
+    const marker = markerOf(data);
+    if (!data || !marker || marker.conn !== p.connId) return null;
+    const planned = plan.items[id];
+    const had = (data.sync ?? {}) as Record<string, unknown>;
+    const clears = STATUS_FIELDS.some((k) => k in had) ? "clear" : null;
+    // Not in the tree any more, as far as the walk could say: whatever it planned, nothing of it is on GitHub to speak of.
+    if (!g.listed.has(id)) return clears;
+    // Gone from the tree, in the Trash for instance, with its files gone from the branch: there is nothing left to say. One GitHub
+    // changed since is held, and keeps saying so: its files stay on GitHub until someone decides, which its status is for.
+    if (g.gone.has(id) && planned.state === "synced") return clears;
+    const detail = detailOf(planned);
+    return had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
+  };
+  const targets = ids.filter((d) => plan.items[d] && (g.listed.has(d) ? needs(d, g.listed.get(d)) !== null : g.gone.has(d))).sort(byString);
+  for (let i = 0; i < targets.length; i += STATUS_CHUNK) {
+    const chunk = targets.slice(i, i + STATUS_CHUNK);
+    const kept = await p.db.runTransaction(async (tx) => {
+      const c = await tx.get(connRef);
+      if (!c.exists || !ours(p, c.data()?.lease)) return false;
+      const snaps: DocumentSnapshot[] = [];
+      for (const id of chunk) snaps.push(await tx.get(docRef(p.db, asDocId(id))));
+      chunk.forEach((id, j) => {
+        const need = needs(id, snaps[j].data());
+        if (need === "clear") tx.set(snaps[j].ref, { sync: Object.fromEntries(STATUS_FIELDS.map((k) => [k, DELETE])) }, { merge: true });
+        else if (need === "set") {
+          const planned = plan.items[id];
+          const detail = detailOf(planned);
+          tx.set(
+            snaps[j].ref,
+            { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, detail: detail.length > 0 ? detail : DELETE, version: planned.version ?? DELETE, at: now } },
+            { merge: true },
+          );
+        }
+      });
+      return true;
+    });
+    if (!kept) return false;
+  }
+  return true;
+}
+
+/** One entry of a mapping's attention list: the document, how it stands, its path, and what its reason names, cut as its own status's `detail` is, so the manage view names the file or folder at fault and never only the document's path. */
+export function attentionEntry(a: Attention, planned: Pick<PlannedItem, "reason" | "detail"> | undefined): { docId: string; state: string; reason: string; path: string; detail?: string[] } {
+  const detail = planned ? detailOf(planned) : [];
+  return { docId: a.docId, state: a.state, reason: a.reason, path: a.path, ...(detail.length > 0 ? { detail } : {}) };
+}
+
+/** Each mapping this loop sent for, its attention list, at most 50 items that aren't synced, and the exact rollup beside it, written where they changed: one paused while gathering keeps its own. */
+async function writeAttention(s: Send, attention: Attention[], items: Readonly<Record<string, PlannedItem>>, rollups: ReadonlyMap<string, Rollup>, roots: Iterable<string>): Promise<void> {
+  for (const root of roots) {
+    const list = attention.filter((a) => a.root === root).map((a) => attentionEntry(a, items[a.docId]));
+    const rollup = rollups.get(root);
+    await s.hooks.settleMapping(root, (m, conn) => {
+      if (!ours(s.p, conn.lease)) return null;
+      const had = Array.isArray(m.attention) ? m.attention : [];
+      const patch: Record<string, unknown> = {};
+      if (!sameJson(had, list)) patch.attention = list.length > 0 ? list : DELETE;
+      if (!sameJson(m.rollup, rollup)) patch.rollup = rollup ?? DELETE;
+      return Object.keys(patch).length > 0 ? patch : null;
+    });
+  }
+}
+
+/**
+ * Before the connection's head moves on to `next`, each mapping this loop
+ * didn't serve (`served`; none, for a commit a pass left behind) that has no
+ * `seenSha` of its own takes the head as it stands, under the lease. A
+ * mapping's compare then never starts past a head it hasn't read: one paused
+ * meanwhile, for the breaker, a folder gone from GitHub or any other reason,
+ * still sees what GitHub renamed while it waited (SPEC §27). False when the
+ * pass no longer holds the lease.
+ */
+async function keepBases(p: SendPass, hooks: Pick<SendHooks, "settleMapping">, served: ReadonlySet<string> | null, next: string): Promise<boolean> {
+  const ids = (await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id).sort(byString);
+  for (const id of ids) {
+    if (served?.has(id)) continue;
+    let held = true;
+    await hooks.settleMapping(id, (m, c) => {
+      held = ours(p, c.lease);
+      const head = c.headSha;
+      return held && m.seenSha === undefined && typeof head === "string" && head !== "" && head !== next ? { seenSha: head } : null;
+    });
+    if (!held) return false;
+  }
+  return true;
+}
+
+/** Settle this loop: the records, then statuses and attention, the connection told the head it agrees with. */
+async function settleLoop(s: Send, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+  if (s.conn.headSha !== commit && !(await keepBases(s.p, s.hooks, new Set(s.mappings.map(([id]) => id)), commit))) return false;
+  const now = Timestamp.fromMillis(s.p.now());
+  const changes: [string, ItemRecord | null][] = [];
+  for (const docId of [...loop.applied].sort(byString)) {
+    const next = nextRecord(docId, plan, g, commit, now);
+    if (next !== undefined) changes.push([docId, next]);
+  }
+  const done = await writeRecords(s.p, changes, (had) => ({
+    ...(had.pending !== undefined ? { pending: DELETE } : {}),
+    ...(had.headSha !== commit ? { headSha: commit } : {}),
+    ...(loop.deferred ? { dirty: true } : {}),
+    ...landed(had),
+  }));
+  if (!done.ours) return false;
+  if (done.cleared) await s.hooks.refreshRoots();
+  if (!(await stampLoop(s.p, g, plan, loop, commit))) return false;
+  if (!(await writeStatuses(s, g, plan, [...loop.applied]))) return false;
+  await writeAttention(s, plan.attention, plan.items, rollupOf(plan.items, g.parents), g.roots.keys());
+  return true;
+}
+
+/** The documents a commit writes files of, which it carries. */
+const carriedBy = (loop: Loop) => new Set(loop.writes.filter((w) => w.gitSha !== null).flatMap((w) => w.owners));
+
+/**
+ * The version a commit carried for the first time, when it did: one whose
+ * document the commit writes files of, and whose record agreed another
+ * version before it.
+ */
+function firstCarried(p: SendPass, docId: string, carried: boolean, had: ItemRecord | null | undefined, version: string | null | undefined): DocumentReference | null {
+  if (!carried || typeof version !== "string" || !safeSegment(version) || had?.version === version) return null;
+  return docRef(p.db, asDocId(docId)).collection("versions").doc(version);
+}
+
+/** Each version this loop's landed commit carried for the first time. */
+async function stampLoop(p: SendPass, g: Gathered, plan: Plan, loop: Loop, commit: string): Promise<boolean> {
+  const carried = carriedBy(loop);
+  const refs: DocumentReference[] = [];
+  for (const docId of [...loop.committed].sort(byString)) {
+    const planned = plan.items[docId];
+    if (!planned || keepsRecord(planned)) continue;
+    const ref = firstCarried(p, docId, carried.has(docId), g.records.get(docId), planned.version);
+    if (ref) refs.push(ref);
+  }
+  return stampVersions(p, refs, commit);
+}
+
+/**
+ * Each version a landed commit carried for the first time names it, as
+ * `github.commit`, whether the pass that made it settles it or the next one
+ * finds it landed (`settlePending`). A version that names a commit already,
+ * the GitHub commit it came from or an earlier one of Bikeshed's, keeps it.
+ * Under the lease, a hundred at a time; a loop with nothing to write carried
+ * nothing. False when the lease was lost.
+ */
+async function stampVersions(p: SendPass, refs: DocumentReference[], commit: string): Promise<boolean> {
+  const connRef = connectionRef(p.db, p.connId);
+  for (let i = 0; i < refs.length; i += STATUS_CHUNK) {
+    const chunk = refs.slice(i, i + STATUS_CHUNK);
+    const kept = await p.db.runTransaction(async (tx) => {
+      const c = await tx.get(connRef);
+      if (!c.exists || !ours(p, c.data()?.lease)) return false;
+      const snaps: DocumentSnapshot[] = [];
+      for (const ref of chunk) snaps.push(await tx.get(ref));
+      for (const snap of snaps) if (snap.exists && snap.data()?.github === undefined) tx.update(snap.ref, { github: { commit } });
+      return true;
+    });
+    if (!kept) return false;
+  }
+  return true;
+}
+
+/**
+ * Pause the connection for something sending met, while this pass holds the
+ * lease. The write-ahead record goes, since the branch did not move; but not
+ * for a branch that can't be read, which can't say whether it moved: the pass
+ * that reads it settles the record.
+ */
+async function pauseConnection(s: Send, reason: PauseReason | "protected"): Promise<void> {
+  const unread = reason === "branch-gone" || reason === "read-refused";
+  if (!(await patchConnection(s.p, { state: "paused", reason, triedAt: Timestamp.fromMillis(s.p.now()), ...(unread ? {} : { pending: DELETE }) }))) throw new LeaseLost();
+  // A token minted before the App's access changed would be refused again: the next try asks for a new one.
+  if (reason === "write-refused" || reason === "read-refused") forgetInstallationToken(Number(s.conn.installationId), Number(s.conn.repoId));
+  await s.hooks.refreshRoots();
+  console.warn(`[github] outbound ${reason === "tree-too-large" || reason === "branch-gone" ? "paused" : "refused"}: ${s.p.connId} ${reason}`);
+}
+
+/**
+ * Wait out what is left of the second after this pass's last content POST
+ * ended, the wait counting against the hard stop with the time a write of
+ * `bytes` needs: one that could not finish after it is never started.
+ */
+async function pace(p: SendPass, bytes: number): Promise<void> {
+  const wait = p.lastPostAt === undefined ? 0 : Math.max(0, p.lastPostAt + POST_SPACING_MS - p.now());
+  within(p, wait + writeTimeoutMs(bytes));
+  if (wait > 0) await p.sleep(wait);
+}
+
+/**
+ * A write to GitHub with the time its body needs, started only when that
+ * much is left before the hard stop, and at least a second after this pass's
+ * last one ended: GitHub asks that requests making content be spaced so.
+ * One GitHub refuses for good, by its status alone, pauses the connection.
+ */
+async function write(p: SendPass, api: GithubApi, path: string, body: unknown, bytes: number): Promise<any> {
+  await pace(p, bytes);
+  const timeoutMs = writeTimeoutMs(bytes);
+  try {
+    return await api.post(path, body, { timeoutMs });
+  } catch (error) {
+    if (refused(error)) throw new Paused("write-refused", error.status);
+    throw error;
+  } finally {
+    p.lastPostAt = p.now();
+  }
+}
+
+/**
+ * End a pause sending made, when a retry finds nothing waiting to be sent:
+ * no connected mapping, or none with an item. The roots then show each
+ * mapping's own state. `lost` when this pass no longer holds the lease.
+ */
+export async function clearSendPause(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots">): Promise<"done" | "lost"> {
+  if (Object.keys(unpaused(conn)).length === 0) return "done";
+  const ref = connectionRef(p.db, p.connId);
+  // Read again where it is changed: only a connection still paused for that same reason is cleared.
+  const done = await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return "lost" as const;
+    const now = snap.data() ?? {};
+    if (now.state !== "paused" || now.reason !== conn.reason) return "unchanged" as const;
+    tx.update(ref, unpaused(now));
+    return "cleared" as const;
+  });
+  if (done === "lost") return "lost";
+  if (done === "unchanged") return "done";
+  Object.assign(conn, { state: "active" });
+  delete conn.reason;
+  delete conn.triedAt;
+  await hooks.refreshRoots();
+  return "done";
+}
+
+const blobsOf = (p: SendPass) => connectionRef(p.db, p.connId).collection("blobs");
+
+/** Of `shas`, those uploaded for a commit not made yet, under a day ago, with when: GitHub has them, so they are not sent again. */
+async function rememberedBlobs(p: SendPass, shas: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const wanted = [...new Set(shas)];
+  const now = p.now();
+  for (let i = 0; i < wanted.length; i += 100) {
+    const chunk = wanted.slice(i, i + 100);
+    const snaps = await p.db.getAll(...chunk.map((sha) => blobsOf(p).doc(sha)));
+    snaps.forEach((snap, j) => {
+      const at = millisOf(snap.data()?.at);
+      if (snap.exists && at !== null && at <= now && now - at < BLOB_MEMORY_MS) out.set(chunk[j], at);
+    });
+  }
+  return out;
+}
+
+/** Remember a blob just uploaded, under the lease, for a day: a pass that hands over before its commit leaves it for the next. */
+async function rememberBlob(p: SendPass, sha: string): Promise<void> {
+  const ref = connectionRef(p.db, p.connId);
+  const now = p.now();
+  const kept = await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    tx.set(blobsOf(p).doc(sha), { at: Timestamp.fromMillis(now), expireAt: Timestamp.fromMillis(now + BLOB_MEMORY_MS) });
+    return true;
+  });
+  if (!kept) throw new LeaseLost();
+}
+
+/**
+ * Forget remembered blobs, in transactions that each check the lease first:
+ * `shas`, once a commit holds them, or every one, when GitHub may no longer
+ * have one. The last transaction also changes the connection as `conn` says.
+ * The rest expire on their own. Throws `LeaseLost`, having forgotten nothing
+ * more, when this pass no longer holds the lease.
+ */
+export async function forgetBlobs(p: SendPass, shas?: Iterable<string>, conn: Record<string, unknown> = {}): Promise<void> {
+  const connRef = connectionRef(p.db, p.connId);
+  const refs = shas ? [...new Set(shas)].map((sha) => blobsOf(p).doc(sha)) : (await blobsOf(p).get()).docs.map((d) => d.ref);
+  const chunks: (typeof refs)[] = [];
+  for (let i = 0; i < refs.length; i += RECORD_CHUNK) chunks.push(refs.slice(i, i + RECORD_CHUNK));
+  if (chunks.length === 0 && Object.keys(conn).length > 0) chunks.push([]);
+  for (let i = 0; i < chunks.length; i++) {
+    const last = i === chunks.length - 1;
+    const kept = await p.db.runTransaction(async (tx) => {
+      const snap = await tx.get(connRef);
+      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+      for (const r of chunks[i]) tx.delete(r);
+      if (last && Object.keys(conn).length > 0) tx.update(connRef, conn);
+      return true;
+    });
+    if (!kept) throw new LeaseLost();
+  }
+}
+
+/**
+ * Whether a tree GitHub refused with 422, naming blobs remembered at
+ * `rememberedAt`, forgets every remembered blob to send them again. Not when
+ * the last forgetting (`lastMs`) was under a day ago, nor when every one of
+ * them was remembered since it: GitHub's answer doesn't say why it refused,
+ * and a refusal that outlasts sending them again is not about them.
+ */
+export function forgetsRemembered(lastMs: number | null, rememberedAt: Iterable<number>, nowMs: number): boolean {
+  if (lastMs === null) return true;
+  if (nowMs - lastMs < FORGET_AGAIN_MS) return false;
+  return [...rememberedAt].some((at) => at < lastMs);
+}
+
+/** The write-ahead record, written only while this pass holds the lease, which it extends. */
+async function writePending(p: SendPass, pending: Record<string, unknown>): Promise<boolean> {
+  const ref = connectionRef(p.db, p.connId);
+  return p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    tx.update(ref, { pending, lease: leaseOf(p) });
+    return true;
+  });
+}
+
+/** Change the connection while this pass holds the lease. */
+async function patchConnection(p: SendPass, patch: Record<string, unknown>): Promise<boolean> {
+  const ref = connectionRef(p.db, p.connId);
+  return p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    tx.update(ref, patch);
+    return true;
+  });
+}
+
+/**
+ * The repository as it is now, read just before the commit is made and again
+ * just before the branch would move: when it is public or internal, every
+ * mapping the commit carries something of must have a public folder. Each
+ * that doesn't pauses `visibility`, no commit is made or the branch stays,
+ * and the next loop sends the rest. One recorded as private that GitHub now
+ * says isn't is recorded as it is, and nothing moves either: this loop chose
+ * the documents listed in its folders for a private repository, and the next
+ * chooses again (ruling R57). So does a document somebody else filed here
+ * whose files the commit carries, read again with its home folder, that such
+ * a repository may no longer hold, made private or past its date since this
+ * loop chose it: no commit is made or the branch stays, and the next loop
+ * withholds it. Archived, nothing moves.
+ */
+async function visibilityBlocks(s: Send, api: GithubApi, repo: string, roots: Set<string>, filed: string[]): Promise<boolean> {
+  const { p } = s;
+  let now: { archived?: unknown; visibility?: unknown; private?: unknown } | null;
+  try {
+    now = await api.get(repo);
+  } catch (error) {
+    if (refused(error)) throw new Skip(`repository-${error.status}`);
+    throw error;
+  }
+  if (now?.archived === true) throw new Skip("archived");
+  const visibility = visibilityOf(now ?? {});
+  if (visibility === "private") return false;
+  const blocked: string[] = [];
+  for (const root of [...roots].sort(byString)) {
+    const folder = (await p.db.collection("folders").doc(root).get()).data();
+    if (!folder || !publicNow(folder, p.now())) blocked.push(root);
+  }
+  if (blocked.length === 0) {
+    // Its roots may stay, but this loop chose which listed documents go by the repository being private (`publicDoc`):
+    // what GitHub says now is kept, and the loop starts again, deciding on it (ruling R57).
+    if (s.conn.visibility !== "private") {
+      // Each document filed here that the commit carries, as it and its home folder are now, read for this alone.
+      const home = async (homeId: string) => (await p.db.collection("folders").doc(homeId).get()).data();
+      for (const docId of [...filed].sort(byString)) {
+        const data = (await docRef(p.db, asDocId(docId)).get()).data();
+        if (data && (await repoMayHold(visibility, data, home, p.now()))) continue;
+        if (!(await patchConnection(p, { pending: DELETE, dirty: true }))) throw new LeaseLost();
+        console.warn(`[github] outbound restarted: ${p.connId} withheld`);
+        return true;
+      }
+      return false;
+    }
+    if (!(await patchConnection(p, { pending: DELETE, visibility, private: now?.private === true, dirty: true }))) throw new LeaseLost();
+    console.warn(`[github] outbound restarted: ${p.connId} visibility`);
+    return true;
+  }
+  for (const root of blocked) {
+    await s.hooks.settleMapping(root, (m, conn) => (ours(p, conn.lease) && m.state === "connected" ? { state: "paused", reason: "visibility", cursor: DELETE, walk: DELETE } : null));
+  }
+  if (!(await patchConnection(p, { pending: DELETE, visibility, private: now?.private === true, dirty: true }))) throw new LeaseLost();
+  console.warn(`[github] outbound held: ${p.connId} visibility`);
+  return true;
+}
+
+/**
+ * The branch moved after ingest read it this loop: the loop starts over, so
+ * ingest brings home what GitHub changed before the send plans again, and a
+ * commit only ever lands on a head ingest has read. It counts as one of the
+ * pass's three restarts, and asks for the next loop with `dirty`.
+ */
+async function startOver(s: Send): Promise<SendOutcome> {
+  if (s.p.restarts >= MAX_RESTARTS) return "deadline";
+  s.p.restarts += 1;
+  if (!(await patchConnection(s.p, { dirty: true }))) throw new LeaseLost();
+  return "done";
+}
+
+/** Plan and send, from the head as it is, until a commit lands, nothing is left to send, or the head keeps moving. */
+async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcome> {
+  const { p, conn } = s;
+  const api = installationApi(Number(conn.installationId), Number(conn.repoId));
+  const repo = repoRoute(conn);
+  const branch = String(conn.branch);
+  const records: Record<string, PlanRecord> = {};
+  for (const [docId, r] of g.records) records[docId] = { paths: r.paths, version: r.version };
+  // Ingest read the branch this loop: the first plan takes that read when it was of just these paths, and a restart reads again.
+  let read = s.read && new Set(s.read.paths).size === new Set(g.read).size && g.read.every((path) => s.read!.paths.includes(path)) ? s.read : undefined;
+  for (;;) {
+    const { head, github } = read ?? (await readBranch(s, api, g.read));
+    read = undefined;
+    // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
+    if (s.read && head.sha !== s.read.head.sha) return startOver(s);
+    const plan = planOutbound({ items: g.items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
+    if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
+    // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.
+    const orphans = plan.orphans.filter((d) => g.roots.has(g.records.get(d)?.root ?? ""));
+    if (orphans.length > 0) console.warn(`[github] outbound: ${orphans.length} records name no document here, on ${p.connId}`);
+    const onHead = new Set([...github.values()].map((e) => e.sha));
+    const loop = pack(plan, g, onHead);
+    if (loop.writes.length === 0) {
+      if (!(await settleLoop(s, g, plan, loop, head.sha))) throw new LeaseLost();
+      return "done";
+    }
+
+    const modeOf = (path: string) => (github.get(path)?.mode === "100755" ? "100755" : "100644");
+    const entries: Record<string, unknown>[] = [];
+    let inline = 0;
+    // A blob an earlier pass uploaded for this commit is taken to be on GitHub still: it is named rather than sent.
+    const remembered = await rememberedBlobs(p, loop.writes.filter((w) => w.gitSha !== null && !onHead.has(w.gitSha)).map((w) => w.gitSha as string));
+    const usedRemembered = new Map<string, number>();
+    const uploaded = new Set<string>();
+    for (const w of loop.writes) {
+      const at = { path: w.repoPath, mode: modeOf(w.repoPath), type: "blob" };
+      if (w.gitSha === null || onHead.has(w.gitSha)) {
+        entries.push({ ...at, sha: w.gitSha });
+        continue;
+      }
+      if (remembered.has(w.gitSha)) {
+        usedRemembered.set(w.gitSha, remembered.get(w.gitSha)!);
+        entries.push({ ...at, sha: w.gitSha });
+        continue;
+      }
+      const src = sourceOf(w, g);
+      if (!src) throw new Skip("no-source");
+      const bytes = await reader.bytes(src.key);
+      if (gitBlobSha(bytes) !== w.gitSha) throw new Skip("bytes-changed");
+      if (bytes.length <= INLINE_FILE_BYTES && inline + bytes.length <= MAX_INLINE_BYTES && isUtf8Text(bytes)) {
+        inline += bytes.length;
+        entries.push({ ...at, content: bytes.toString("utf8") });
+        continue;
+      }
+      // A blob is the long part of a commit: none starts once the pass's deadline has come.
+      if (p.now() >= p.deadline) throw new HandOver();
+      await guard(p);
+      const content = bytes.toString("base64");
+      const made = await write(p, api, `${repo}/git/blobs`, { content, encoding: "base64" }, content.length + 64);
+      if (made?.sha !== w.gitSha) throw new Skip("blob-sha");
+      await rememberBlob(p, w.gitSha);
+      onHead.add(w.gitSha);
+      uploaded.add(w.gitSha);
+      entries.push({ ...at, sha: w.gitSha });
+    }
+    await guard(p);
+    // Deletions first, then the rest in path order: a path given up is gone before one that needs its place is added.
+    const treeBody = { base_tree: head.tree, tree: [...entries.filter((e) => e.sha === null), ...entries.filter((e) => e.sha !== null)] };
+    let tree: { sha?: unknown } | null;
+    try {
+      tree = await write(p, api, `${repo}/git/trees`, treeBody, Buffer.byteLength(JSON.stringify(treeBody)));
+    } catch (error) {
+      // A 422 for a tree that names remembered blobs may be GitHub not having one any more: forget them all and send them again,
+      // with no pause, unless they were forgotten under a day ago or all remembered since. Then it is a refusal, and pauses.
+      if (!(error instanceof Paused && error.status === 422 && usedRemembered.size > 0)) throw error;
+      const last = millisOf((await connectionRef(p.db, p.connId).get()).data()?.blobsForgottenAt);
+      if (!forgetsRemembered(last, usedRemembered.values(), p.now())) throw error;
+      await forgetBlobs(p, undefined, { blobsForgottenAt: Timestamp.fromMillis(p.now()), dirty: true });
+      console.warn(`[github] outbound: remembered blobs forgotten, ${p.connId}`);
+      return "done";
+    }
+    if (typeof tree?.sha !== "string" || tree.sha === "") throw new GithubError("GitHub named no tree", 0, false);
+    const message = await describe(s, g, plan, loop, github, await conventional(s, api, repo, branch));
+    const roots = new Set(loop.writes.flatMap((w) => w.owners).filter((d) => plan.items[d]).map((d) => plan.items[d].root));
+    // Somebody else's documents whose files this commit carries: each read again with its home folder before the commit and the move.
+    const filed = [...carriedBy(loop)].filter((d) => g.placed.has(d));
+    // Read live before the commit is made, not only before the branch moves: GitHub serves a commit by its SHA, even one no branch
+    // names, and its page shows its whole change, so none is ever made in a repository more people can read than its folders.
+    // The second GitHub asks for is waited out first: the read of the repository, the lease check and the commit then follow one another with nothing between.
+    const commitBytes = Buffer.byteLength(message) + 256;
+    await pace(p, commitBytes);
+    p.lastPostAt = undefined;
+    if (await visibilityBlocks(s, api, repo, roots, filed)) return "done";
+    await guard(p);
+    const made = await write(p, api, `${repo}/git/commits`, { message, tree: tree.sha, parents: [head.sha] }, commitBytes);
+    const commit = made?.sha;
+    if (typeof commit !== "string" || commit === "") throw new GithubError("GitHub named no commit", 0, false);
+
+    const now = Timestamp.fromMillis(p.now());
+    const pendingItems: Record<string, unknown>[] = [];
+    const removed: string[] = [];
+    const carried = carriedBy(loop);
+    for (const docId of [...loop.committed].sort(byString)) {
+      const planned = plan.items[docId];
+      // A held or refused item agrees nothing new, so the record names only what this commit changes.
+      const next = planned && !keepsRecord(planned) ? nextRecord(docId, plan, g, commit, now) : undefined;
+      if (next === null) removed.push(docId);
+      // Whether the commit writes its files, so a pass that finds the commit landed names it on the version it carried.
+      else if (next) pendingItems.push({ docId, root: next.root, path: next.path ?? "", paths: next.paths, version: next.version, ...(next.by ? { by: next.by } : {}), ...(carried.has(docId) ? { carried: true } : {}) });
+    }
+    if (!(await writePending(p, { commit, parent: head.sha, items: pendingItems, removed, at: now }))) throw new LeaseLost();
+    // The branch's move is a write like the rest: the second after the commit's POST is waited out here, before the last read, so
+    // the read, the lease check and the move follow one another with nothing between.
+    await pace(p, 256);
+    if (await visibilityBlocks(s, api, repo, roots, filed)) return "done";
+    await guard(p);
+    try {
+      // GitHub names a branch in a ref's path with its slashes as they are, each part encoded.
+      await api.patch(`${repo}/git/refs/heads/${branchPath(branch)}`, { sha: commit, force: false }, { timeoutMs: within(p, writeTimeoutMs(256)) });
+    } catch (error) {
+      if (!refused(error)) throw error;
+      // GitHub's words are undocumented: the head alone says what happened.
+      const after = await readHead(api, conn.repoId, branch);
+      if (after?.sha !== commit) {
+        if (after?.sha !== head.sha) {
+          if (s.read) return startOver(s);
+          if (p.restarts >= MAX_RESTARTS) return "deadline";
+          p.restarts += 1;
+          continue;
+        }
+        await pauseConnection(s, "protected");
+        return "done";
+      }
+    }
+    p.worked = true;
+    if (!(await settleLoop(s, g, plan, loop, commit))) throw new LeaseLost();
+    // On the branch now: what was remembered for this commit is no longer needed.
+    await forgetBlobs(p, [...usedRemembered.keys(), ...uploaded]);
+    return "done";
+  }
+}
+
+/**
+ * A pause freezes its folder on GitHub: nothing a pass commits touches it,
+ * not even a document that may no longer be in this public or internal
+ * repository, whose copy there stays until the folder syncs again; no commit
+ * for that document then comes before its removal (ruling R76). Meanwhile
+ * such a document says so, held `folder-paused`, naming the paused folder by
+ * its path on the branch, its record as it was. Only for a public or internal
+ * repository, but then on every pass, every record of each paused folder is
+ * read, a page at a time, and the documents only of those naming a listing
+ * (`by`): a document at home there is as public as its folder, whose own reach
+ * pauses it `visibility`. So a paused folder of many records costs as many
+ * reads each pass. The documents are read a chunk at a time and each home
+ * folder once, stopping at the pass's deadline once something is done, as
+ * every walk of a pass does; a status is written,
+ * under the lease, only where it doesn't read so already, so a quiet pass
+ * writes nothing. `lost` when the pass no longer holds the lease.
+ */
+export async function holdPausedWithheld(p: SendPass, conn: DocumentData, paused: [string, DocumentData][]): Promise<"done" | "deadline" | "lost"> {
+  if (conn.visibility === "private" || paused.length === 0) return "done";
+  const isPublic = publicDoc({ p, conn });
+  const connRef = connectionRef(p.db, p.connId);
+  const due = () => p.worked && p.now() >= p.deadline;
+  for (const [root, m] of paused) {
+    const path = typeof m.path === "string" ? m.path : "";
+    let last: string | undefined;
+    for (;;) {
+      if (due()) return "deadline";
+      let page = connRef.collection("items").where("root", "==", root).orderBy(FieldPath.documentId()).limit(RECORD_CHUNK);
+      if (last !== undefined) page = page.startAfter(last);
+      const got = (await page.get()).docs;
+      const listings = got.flatMap((d) => {
+        const rec = recordOf(d.data());
+        return rec?.by !== undefined ? [[d.id, rec] as const] : [];
+      });
+      const snaps = listings.length > 0 ? await p.db.getAll(...listings.map(([docId]) => docRef(p.db, asDocId(docId)))) : [];
+      for (const [j, [docId, rec]] of listings.entries()) {
+        const data = snaps[j].data();
+        if (!data || markerOf(data)?.conn !== p.connId || isTrashed(data) || isPurged(data) || isUnpublished(data) || (await isPublic(data))) continue;
+        const want = { state: "held", reason: "folder-paused", path: rec.path ?? mainPath(Object.keys(rec.paths)), ...(path !== "" ? { detail: [path] } : {}), ...(rec.version !== null ? { version: rec.version } : {}) };
+        const says = (now: DocumentData | undefined) => {
+          const had = (now?.sync ?? {}) as Record<string, unknown>;
+          return had.state === want.state && had.reason === want.reason && had.path === want.path && had.version === want.version && sameJson(had.detail ?? [], want.detail ?? []);
+        };
+        // Already so, as most passes find it: nothing to write, and no transaction.
+        if (says(data)) continue;
+        const kept = await p.db.runTransaction(async (tx) => {
+          const c = await tx.get(connRef);
+          if (!c.exists || !ours(p, c.data()?.lease)) return false;
+          const snap = await tx.get(docRef(p.db, asDocId(docId)));
+          const now = snap.data();
+          if (markerOf(now)?.conn !== p.connId || says(now)) return true;
+          tx.set(snap.ref, { sync: { ...want, detail: want.detail ?? DELETE, version: want.version ?? DELETE, at: Timestamp.fromMillis(p.now()) } }, { merge: true });
+          return true;
+        });
+        if (!kept) return "lost";
+      }
+      p.worked = true;
+      if (got.length < RECORD_CHUNK) break;
+      last = got[got.length - 1].id;
+    }
+  }
+  return "done";
+}
+
+/**
+ * Send what the connected mappings hold that GitHub does not, in one commit
+ * for this loop, and settle how each item stands. `deadline` hands the pass
+ * over, and `lost` says another attempt holds the lease.
+ */
+export async function sendOutbound(s: Send): Promise<SendOutcome> {
+  if (s.mappings.length === 0) return "done";
+  const reader = new Reader(s.bucket);
+  const hashes = new Hashes(s.p.db, s.p.connId, () => s.p.now());
+  try {
+    let g: Awaited<ReturnType<typeof gather>>;
+    try {
+      g = await gather(s, reader, hashes);
+    } finally {
+      // Whatever was worked out is kept, however the reading ended.
+      await hashes.flush();
+    }
+    if (g === "deadline") return "deadline";
+    if (g === "skip") {
+      console.warn(`[github] outbound skipped: ${s.p.connId} listing`);
+      return "done";
+    }
+    if (g.items.length === 0) {
+      // Nothing of these mappings to send or settle, so GitHub is not asked: only lists that went stale are emptied,
+      // and a pause sending made has nothing left waiting behind it.
+      if ((await clearSendPause(s.p, s.conn, s.hooks)) === "lost") return "lost";
+      await writeAttention(s, [], {}, new Map(), g.roots.keys());
+      return "done";
+    }
+    return await execute(s, g, reader);
+  } catch (error) {
+    if (error instanceof LeaseLost) return "lost";
+    if (error instanceof HandOver) return "deadline";
+    if (error instanceof Paused) {
+      try {
+        await pauseConnection(s, error.reason);
+      } catch (lost) {
+        if (lost instanceof LeaseLost) return "lost";
+        throw lost;
+      }
+      return "done";
+    }
+    if (error instanceof Skip) {
+      console.warn(`[github] outbound skipped: ${s.p.connId} ${error.reason}`);
+      return "done";
+    }
+    throw error;
+  }
+}
+
+// --- The write-ahead record, and a mapping removed ----------------------------------------------
+
+interface Pending {
+  commit: string;
+  /** Each record the commit agrees, as the pass would have written it, who added a listing's included (ruling R77). */
+  items: { docId: string; root: string; path: string; paths: Record<string, string>; version: string | null; by?: string; carried: boolean }[];
+  removed: string[];
+}
+
+function pendingOf(v: unknown): Pending | null {
+  const x = v as { commit?: unknown; items?: unknown; removed?: unknown } | null | undefined;
+  if (!x || typeof x.commit !== "string" || x.commit === "" || !Array.isArray(x.items) || !Array.isArray(x.removed)) return null;
+  const items: Pending["items"] = [];
+  for (const raw of x.items) {
+    const i = raw as { docId?: unknown; root?: unknown; path?: unknown; paths?: unknown; version?: unknown; by?: unknown; carried?: unknown };
+    if (typeof i?.docId !== "string" || i.docId === "" || i.docId.includes("/") || typeof i.root !== "string" || !i.paths || typeof i.paths !== "object") return null;
+    const paths: Record<string, string> = {};
+    for (const [k, s] of Object.entries(i.paths as Record<string, unknown>)) if (typeof s === "string") paths[k] = s;
+    items.push({ docId: i.docId, root: i.root, path: typeof i.path === "string" ? i.path : "", paths, version: typeof i.version === "string" ? i.version : null, ...(typeof i.by === "string" && i.by !== "" ? { by: i.by } : {}), carried: i.carried === true });
+  }
+  const removed = x.removed.filter((d): d is string => typeof d === "string" && d !== "" && !d.includes("/"));
+  return { commit: x.commit, items, removed };
+}
+
+/**
+ * At the start of a cycle, settle a write-ahead record a pass left: its
+ * commit is the branch's head, or below it, GitHub having moved on since it
+ * landed, so the branch moved and the records were never written, and they
+ * are written now, each version the commit carried named by it as the pass
+ * would have, and the connection's head is that commit, so what GitHub
+ * changed after it, a file it added renamed say, comes home as any change
+ * does; otherwise the record is dropped, since nothing it names reached the
+ * branch. Whether it is below the head is GitHub's compare's to say, and one
+ * GitHub can't give, other than a wait it asks for, drops it, logged, so a
+ * failing compare never holds a connection up. Left as it is while GitHub
+ * can't be asked, refuses to show the branch, or has no such branch: the
+ * branch put back at the commit settles it. A record of a mapping removed
+ * meanwhile is not brought back: its removal forgot what it agreed. `lost`
+ * when this pass no longer holds the lease, and must stop.
+ */
+export async function settlePending(p: SendPass, conn: DocumentData, hooks: Pick<SendHooks, "refreshRoots" | "settleMapping">): Promise<"done" | "lost"> {
+  const pending = pendingOf(conn.pending);
+  if (!pending) {
+    if (conn.pending !== undefined && !(await patchConnection(p, { pending: DELETE }))) return "lost";
+    return "done";
+  }
+  let head: { sha: string } | null;
+  const api = installationApi(Number(conn.installationId), Number(conn.repoId));
+  try {
+    head = await readHead(api, conn.repoId, String(conn.branch));
+  } catch (error) {
+    // GitHub refuses to show the branch: the record waits for a pass that can read it.
+    if (error instanceof Paused) return "done";
+    throw error;
+  }
+  // A branch gone can't say whether it moved: one put back at the commit still needs its records, and one made again elsewhere
+  // has another head, which drops the record then.
+  if (head === null) return "done";
+  // A push since the commit landed: still the pass's own work, which only its records say Bikeshed made.
+  let below = false;
+  if (head.sha !== pending.commit) {
+    try {
+      below = await descendsFrom(api, conn.repoId, pending.commit, head.sha);
+    } catch (error) {
+      if (!(error instanceof GithubError) || (!error.permanent && (error.status === 429 || error.retryAfter !== undefined))) throw error;
+      console.warn(`[github] outbound: a write-ahead record couldn't be compared, ${p.connId} ${error.status}`);
+    }
+  }
+  if (head.sha !== pending.commit && !below) {
+    const ref = connectionRef(p.db, p.connId);
+    const kept = await p.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+      if ((snap.data()?.pending as { commit?: unknown } | undefined)?.commit === pending.commit) tx.update(ref, { pending: DELETE });
+      return true;
+    });
+    return kept ? "done" : "lost";
+  }
+  const items = connectionRef(p.db, p.connId).collection("items");
+  const mapped = new Set((await connectionRef(p.db, p.connId).collection("mappings").get()).docs.map((d) => d.id));
+  const now = Timestamp.fromMillis(p.now());
+  const changes: [string, ItemRecord | null][] = [];
+  const stamps: DocumentReference[] = [];
+  for (const i of pending.items) {
+    if (!mapped.has(i.root)) continue;
+    const had = recordOf((await items.doc(i.docId).get()).data());
+    changes.push([i.docId, { root: i.root, path: i.path, paths: i.paths, version: i.version, commit: pending.commit, at: now, gitOf: had?.gitOf ?? {}, ...(i.by ? { by: i.by } : {}) }]);
+    const ref = firstCarried(p, i.docId, i.carried, had, i.version);
+    if (ref) stamps.push(ref);
+  }
+  for (const docId of pending.removed) changes.push([docId, null]);
+  // Which mappings the pass that left it had read is not known: every one with no base of its own keeps the head as it stands.
+  if (!(await keepBases(p, hooks, null, pending.commit))) return "lost";
+  const done = await writeRecords(p, changes, (had) => ({
+    ...((had.pending as { commit?: unknown } | undefined)?.commit === pending.commit ? { pending: DELETE } : {}),
+    headSha: pending.commit,
+    ...landed(had),
+  }));
+  if (!done.ours) return "lost";
+  if (done.cleared) await hooks.refreshRoots();
+  // As the pass that made it would have: each version the commit carried for the first time names it.
+  if (!(await stampVersions(p, stamps, pending.commit))) return "lost";
+  return "done";
+}
+
+/**
+ * A mapping removed: the records of what its items last agreed with GitHub
+ * go, and nothing is sent. What it sent stays on GitHub, and each document
+ * keeps its file name, unused (O5).
+ */
+export async function forgetItems(db: Firestore, connId: string, folderId: string): Promise<number> {
+  const got = await connectionRef(db, connId).collection("items").where("root", "==", folderId).get();
+  for (let i = 0; i < got.docs.length; i += RECORD_CHUNK) {
+    const batch = db.batch();
+    for (const d of got.docs.slice(i, i + RECORD_CHUNK)) batch.delete(d.ref);
+    await batch.commit();
+  }
+  return got.docs.length;
+}

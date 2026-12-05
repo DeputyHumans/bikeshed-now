@@ -535,6 +535,7 @@ export function ExplorerPanel({
               folders={folders}
               filing={moving.ownerEmail !== me}
               ownerName={personName({ uid: moving.ownerUid, email: moving.ownerEmail })}
+              doc={moving}
               me={me}
               upTo={moving.ownerEmail === me ? null : ((cap) => (cap === null || cap === "owner" ? null : cap))(shareCapOf(moving, me))}
               onClose={() => setMoving(null)}

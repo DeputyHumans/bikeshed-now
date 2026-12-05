@@ -140,6 +140,77 @@ test("the same files again mint nothing, and write nothing", async () => {
   });
 });
 
+// --- What GitHub's changes need of an update (SPEC §27) --------------------
+
+const notes = "notes beside the deck";
+const overlayOf = (files) => ({ files: files.map(([rel, data]) => ({ rel, data: Buffer.from(data) })) });
+
+test("reviseDocument removes the listed files and keeps the rest", async () => {
+  const files = [["index.html", page], ["img/chart.png", chart], ["notes.txt", notes]];
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef, writes, reads }) => {
+    const next = "<!doctype html><title>Deck</title><p>notes gone</p><img src=img/chart.png>";
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", overlay: overlayOf([["index.html", next]]), remove: ["notes.txt", "never-there.png"], actor, authorEmail: actor.email });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    assert.deepEqual(store.get("docs/d/versions/v2").files, ["img/chart.png", "index.html"], "notes.txt is gone, and a path the version never held is no matter");
+    assert.equal(store.get("docs/d/versions/v2").hashes[0], sha(chart), "the chart is carried as it was");
+    assert.deepEqual(result.changes, { changed: 1, unchanged: 1, removed: 1 });
+    assert.deepEqual(writes, [`docs/d/blobs/${sha(next)}`]);
+    assert.deepEqual(reads, [], "nothing it carries or drops is read");
+  });
+  // A removal alone is a version too: the page and the rest carried as they are.
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef, writes }) => {
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", overlay: overlayOf([]), remove: ["img/chart.png"], actor, authorEmail: actor.email });
+    assert.equal(result.versionId, "v2", JSON.stringify(result));
+    assert.deepEqual(store.get("docs/d/versions/v2").files, ["index.html", "notes.txt"]);
+    assert.deepEqual(writes, [], "nothing new to store");
+  });
+});
+
+test("reviseDocument refuses to remove the page", async () => {
+  const files = [["index.html", page], ["img/chart.png", chart]];
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef, writes }) => {
+    const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", overlay: overlayOf([]), remove: ["img/chart.png", "index.html"], actor, authorEmail: actor.email });
+    assert.deepEqual(result, { error: "index.html is the page, and a version can't go without its page" });
+    assert.equal(store.has("docs/d/versions/v2"), false);
+    assert.deepEqual(writes, []);
+  });
+  // A Markdown document's page is its source, and its rendering goes with it.
+  const md = { ...storedRecord([["index.md", "# Deck"], ["index.html", "<h1>Deck</h1>"]]), format: "markdown", sourceEntry: "index.md" };
+  for (const rel of ["index.md", "index.html"]) {
+    await world(md, new Map(), async ({ db, store, docRef }) => {
+      const result = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", overlay: overlayOf([]), remove: [rel], actor, authorEmail: actor.email });
+      assert.deepEqual(result, { error: `${rel} is the page, and a version can't go without its page` }, rel);
+      assert.equal(store.has("docs/d/versions/v2"), false, rel);
+    });
+  }
+});
+
+test("versionFields land on the minted version only", async () => {
+  const files = [["index.html", page], ["img/chart.png", chart]];
+  const commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+  await world(storedRecord(files), storedObjects(files), async ({ db, store, docRef }) => {
+    const next = "<!doctype html><title>Deck</title><p>from GitHub</p>";
+    const fields = { github: { commit }, threadsLeftBehind: 2 };
+    const minted = await reviseDocument({ db, docRef, baseVersion: "v1", title: "Deck", overlay: overlayOf([["index.html", next]]), versionFields: fields, actor, authorEmail: actor.email });
+    assert.equal(minted.versionId, "v2", JSON.stringify(minted));
+    const v2 = store.get("docs/d/versions/v2");
+    assert.deepEqual([v2.github, v2.threadsLeftBehind], [{ commit }, 2]);
+    assert.deepEqual([v2.versionId, v2.origin, v2.publishedBy, v2.publishedByEmail], ["v2", "upload", actor, actor.email], "the record's own fields are its own");
+
+    // The same bytes again mint nothing, and write nothing of these either.
+    const again = await reviseDocument({ db, docRef, baseVersion: "v2", title: "Deck", overlay: overlayOf([["index.html", next]]), versionFields: { github: { commit: "f".repeat(40) }, threadsLeftBehind: 9 }, actor, authorEmail: actor.email });
+    assert.deepEqual([again.deduped, again.versionId], [true, "v2"]);
+    assert.deepEqual([store.get("docs/d/versions/v2").github, store.get("docs/d/versions/v2").threadsLeftBehind], [{ commit }, 2], "nothing written on a dedup");
+    assert.equal(store.get("docs/d/versions/v1").github, undefined);
+
+    // Only those two, in their shapes: nothing else rides in on them.
+    const third = "<!doctype html><title>Deck</title><p>third</p>";
+    const odd = await reviseDocument({ db, docRef, baseVersion: "v2", title: "Deck", overlay: overlayOf([["index.html", third]]), versionFields: { github: { commit: 7, extra: true }, threadsLeftBehind: -1, publishedByEmail: "someone@example.com", origin: "fork" }, actor, authorEmail: actor.email });
+    const v3 = store.get(`docs/d/versions/${odd.versionId}`);
+    assert.deepEqual([odd.versionId, v3.github, v3.threadsLeftBehind, v3.publishedByEmail, v3.origin], ["v3", undefined, undefined, actor.email, "upload"]);
+  });
+});
+
 test("a draft commit writes only the page it edited", async () => {
   const files = [["index.html", page], ["img/chart.png", chart]];
   const objects = storedObjects(files);

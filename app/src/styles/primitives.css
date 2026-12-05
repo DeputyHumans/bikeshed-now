@@ -228,6 +228,10 @@
    and `.chip` already resets everything a button would bring except the cursor. */
 button.expiry-chip { cursor: pointer; }
 /* The version chip opens the document's details. */
+button.sync-chip { cursor: pointer; }
+.sync-chip[data-sync="refused"],
+.sync-chip[data-sync="partial"],
+.sync-chip[data-sync="attention"] { color: var(--color-warn); }
 button.version-chip { cursor: pointer; }
 button.version-chip:hover { color: var(--color-ink); border-color: var(--color-ink-muted); }
 
@@ -299,6 +303,16 @@ button.badge-automated {
 /* A copy made from a template, not published yet (SPEC §26). */
 .banner-unpublished { background: var(--color-accent-soft); border-color: rgba(75, 61, 209, 0.24); }
 .banner-aside { color: var(--color-ink-muted); }
+/* A banner's button keeps its words. Beside a long sentence a flex item
+   shrinks, and on a touch screen base.css's 44px floor stands in for the
+   min-content floor that kept a label whole, so "Open on GitHub ↗" spilled
+   out over the sentence. On a phone the sentence takes the width and the
+   button goes beneath it when both do not fit, as the address notice does. */
+.banner > .btn { flex: none; }
+@media (max-width: 600px) {
+  .banner { flex-wrap: wrap; }
+  .banner > span { flex: 1 1 24ch; }
+}
 
 .spinner {
   display: inline-block;

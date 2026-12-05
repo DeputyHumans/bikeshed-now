@@ -27,7 +27,7 @@ import {
   sortDocs,
   type SortKey,
 } from "../workspace/tree";
-import { personName, usePeople } from "../people";
+import { givenName, personName, usePeople } from "../people";
 import { isLayout, useViewChoice, type Layout, type ViewChoice } from "../workspace/prefs";
 import {
   NO_FILTERS,
@@ -53,6 +53,8 @@ import { Menu, type MenuEntry } from "../components/Menu";
 import { MoreMenu } from "../components/MoreMenu";
 import { MoveDialog } from "../components/MoveDialog";
 import { ExpiryChip } from "../components/ExpiryChip";
+import { SyncChip } from "../components/SyncChip";
+import { adderOf, docChip, folderChips, itemAudience, notOnGitHub, rootOf, visibilityWarning, type ChipWords } from "../workspace/sync";
 import { SharePanel, type ShareTarget } from "../components/SharePanel";
 import {
   BuiltInChip,
@@ -94,6 +96,8 @@ import { builtInFolders, usePlatform, withPlatform } from "../workspace/platform
 import { UsePanel, type UseTarget } from "../components/UsePanel";
 import { MakeTemplateDialog } from "../components/MakeTemplateDialog";
 import { FolderDesignDialog } from "../components/FolderDesignDialog";
+import { GitHubDialog, type GitHubStart } from "../components/GitHubDialog";
+import { githubAvailability, insideSyncedTree, syncRootOf, type GitHubReturn } from "../github";
 import { catalogueItems, readership, USE_INTENT, type CatalogueItem, type Readership } from "../templates";
 import type { DocMeta, FolderMeta, Marking, Role, TeamMeta, UserRecord } from "../types";
 
@@ -143,8 +147,11 @@ function DocCard({
   showKind = false,
   builtIn = false,
   twinAddress = null,
+  sync = null,
 }: {
   doc: DocMeta;
+  /** Where it stands with GitHub; none for an item with no marker. */
+  sync?: ChipWords | null;
   /** The level its folder's reach gives it, when the folder is one this account can read. */
   through: "unlisted" | "public" | null;
   menu: MenuEntry[];
@@ -220,6 +227,7 @@ function DocCard({
             away next Tuesday, and the only place they would without opening
             it. */}
         <ExpiryChip expiresAt={doc.expiresAt} onOpen={onShare} level={doc.visibility ?? "private"} />
+        {sync ? <SyncChip words={sync} /> : null}
         {doc.stats?.views ? (
           <span className="doc-card-stat numeric">
             <Icon name="eye" size={12} /> {doc.stats.views}
@@ -248,7 +256,7 @@ function DocCard({
 /** The card's line about its current version, from the record's summary of it. */
 function CardUpdated({ doc }: { doc: DocMeta }) {
   const s = currentSummary(doc);
-  return <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} />;
+  return <UpdatedLine words={s.words} at={s.at} via={viaOf(s.latest)} channel={s.latest?.channel} />;
 }
 
 /**
@@ -265,8 +273,11 @@ function FolderCard({
   onShare,
   builtIn = false,
   droppable = true,
+  sync = [],
 }: {
   folder: FolderMeta;
+  /** Its state and what needs attention beneath it. */
+  sync?: ChipWords[];
   menu: MenuEntry[];
   onFiles: (picks: Promise<Pick[]>, folderId: string) => void;
   /** The owner's way to the date behind the chip; absent for anyone else. */
@@ -304,6 +315,9 @@ function FolderCard({
         {folder.visibility && folder.visibility !== "private" ? (
           <ExpiryChip expiresAt={folder.expiresAt ?? null} onOpen={onShare} of="folder" />
         ) : null}
+        {sync.map((words) => (
+          <SyncChip key={words.kind} words={words} />
+        ))}
         {builtIn ? null : (
           <span className="doc-card-stat">
             {folder.members.length} {folder.members.length === 1 ? "person" : "people"}
@@ -314,7 +328,17 @@ function FolderCard({
   );
 }
 
-export function DocList({ view: given = "everything" }: { view?: Exclude<WorkspaceView, "folder"> } = {}) {
+export function DocList({
+  view: given = "everything",
+  githubReturn = null,
+  onGithubReturnTaken,
+}: {
+  view?: Exclude<WorkspaceView, "folder">;
+  /** Back from GitHub to this folder, as the route read it from the address and took it out (App.tsx `FolderRoute`, SPEC §27). */
+  githubReturn?: { folderId: string; start: GitHubReturn } | null;
+  /** Called once the dialog has it, so a later mount does not open it again. */
+  onGithubReturnTaken?: () => void;
+} = {}) {
   const params = useParams();
   // A folder's address names it; everything else is the kind of page routed here.
   const view: WorkspaceView = params.folderId ? "folder" : given;
@@ -351,6 +375,12 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const [templating, setTemplating] = useState<DocMeta | null>(null);
   /** The Documents folder "Folder design…" is open on, by id: read live from the list. */
   const [designing, setDesigning] = useState<string | null>(null);
+  /** The folder Connect to GitHub… is open on, by id, read live from the list, and where the dialog starts (SPEC §27). */
+  const [github, setGithub] = useState<{ folderId: string; start: GitHubStart } | null>(null);
+  /** Whether this account may sync with GitHub here. No until the server says yes. */
+  const [githubOn, setGithubOn] = useState(false);
+  /** GitHub's website as the server names it, for links there. */
+  const [githubWeb, setGithubWeb] = useState<string | undefined>(undefined);
   // "Start from a template" in a Documents folder says where the new document goes.
   const putIn = (location.state as { putIn?: string | null } | null)?.putIn ?? null;
 
@@ -388,6 +418,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     manages: boolean;
     /** Who its folder lets read it, worded as the viewer's Share words it (SPEC §26). */
     filed?: Readership;
+    /** Who reads it on GitHub too, and for a synced root the warning on its visibility (SPEC §27). */
+    github?: { line: string; who: string; via?: string; repo?: string };
+    syncWarning?: string;
   } | null>(null);
   const [moving, setMoving] = useState<{
     kind: "doc" | "folder";
@@ -397,6 +430,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     space: Kind;
     /** A document shared with this account: filed in a folder of theirs, its home left alone (ADR 0055). */
     filing?: { ownerName: string; upTo: Role | null };
+    /** The document, for what filing it does on GitHub. */
+    doc?: DocMeta;
   } | null>(null);
   /** The document a new version is being uploaded to, by id: read live from the list. */
   const [revising, setRevising] = useState<string | null>(null);
@@ -485,6 +520,46 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
     if (found) openUse(found);
     else navigate(`/d/${encodeURIComponent(useId)}?${USE_INTENT}=1`);
   }, [useId, catalogue, setQuery, navigate, openUse]);
+
+  // Asked once this account owns a folder, since only a folder's owner is
+  // ever offered it; anyone else's workspace never asks. The answer is kept
+  // for the tab, per account (SPEC §27).
+  const ownsAFolder = useMemo(() => folders.some((f) => f.ownerEmail === emailLower), [folders, emailLower]);
+  useEffect(() => {
+    if (!ownsAFolder || !emailLower || githubOn) return;
+    let live = true;
+    void githubAvailability(emailLower).then((answer) => {
+      if (live && answer.available) {
+        setGithubOn(true);
+        setGithubWeb(answer.web);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [ownsAFolder, emailLower, githubOn]);
+
+  // Back from GitHub: the route has already taken the state and the code out
+  // of the address. The dialog opens, and exchanges the code once, only when
+  // the server says sync is on for this account: anyone can make a link that
+  // looks like a way back, and where sync is off no screen may show anything
+  // of GitHub (SPEC §27, O1). Otherwise the return is dropped without a word.
+  useEffect(() => {
+    if (!githubReturn || !emailLower) return;
+    let live = true;
+    void githubAvailability(emailLower).then((answer) => {
+      if (!live) return;
+      if (answer.available) {
+        setGithubOn(true);
+        setGithubWeb(answer.web);
+        setGithub(githubReturn);
+      }
+      onGithubReturnTaken?.();
+    });
+    return () => {
+      live = false;
+    };
+  }, [githubReturn, onGithubReturnTaken, emailLower]);
 
   // Fetched again on every visit to Recent: a read moves with every minute
   // somebody spends in a document, and none of it is live.
@@ -639,6 +714,15 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   );
 
   const folderById = useMemo(() => new Map(allFolders.map((f) => [f.folderId, f])), [allFolders]);
+
+  // Back from GitHub, or carrying on, for a folder the person's list does not
+  // hold once it has loaded: trashed meanwhile, or no longer theirs. Said in
+  // words, since the dialog has no folder to open on (SPEC §27).
+  useEffect(() => {
+    if (!github || github.start.kind === "open" || foldersLoading || folderById.has(github.folderId)) return;
+    setGithub(null);
+    toast.error("That folder isn't here any more, so it couldn't be connected.");
+  }, [github, foldersLoading, folderById, toast]);
   // Two documents in this list with one title: what tells each apart (SPEC §13).
   const twins = useMemo(() => twinMarks(visibleDocs), [visibleDocs]);
 
@@ -666,7 +750,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const manages = (item: { ownerEmail: string }, folder: string | null | undefined) =>
     item.ownerEmail === emailLower || (keeps && isBuiltIn(folder));
 
-  const shareDoc = (doc: DocMeta) =>
+  const shareDoc = (doc: DocMeta) => {
+    const filedIn = doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined;
     setSharing({
       target: {
         kind: "doc",
@@ -686,8 +771,11 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       },
       visibility: visibilityStateOf(doc),
       manages: manages(doc, doc.folderId),
-      filed: readership(doc.folderId ? allFolders.find((f) => f.folderId === doc.folderId) : undefined, emailLower ?? ""),
+      filed: readership(filedIn, emailLower ?? ""),
+      // Its own marker, or its folder's: the first-publish notice says the same.
+      github: itemAudience(doc.sync ?? filedIn?.sync, allFolders),
     });
+  };
 
   const shareFolder = (folder: FolderMeta) =>
     setSharing({
@@ -704,6 +792,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
       },
       visibility: folderVisibilityStateOf(folder),
       manages: manages(folder, folder.folderId),
+      github: itemAudience(folder.sync, allFolders),
+      syncWarning: visibilityWarning(folder) ?? undefined,
     });
 
   // A search reaches into every folder, so what it finds says where each is.
@@ -740,6 +830,23 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
   const current = folderId ? folderById.get(folderId) : undefined;
   // The space this page is in: its root's, or the open folder's.
   const spaceKind: Kind = rootKind ?? kindOf(current);
+  // Inside a synced folder everything is on GitHub, so a chip on each item would say nothing: only what is not, and the folders' rollups, show.
+  // Recent, Shared with me and the spaces' roots hold items from anywhere, so they never go quiet.
+  const syncQuiet = view === "folder" && current !== undefined && (syncRootOf(current) !== null || insideSyncedTree(current));
+  // Who added a document that goes to GitHub through somebody's listing, for the words of a hold that names them.
+  usePeople(allDocs.flatMap((d) => { const by = adderOf(d); return by && by !== user?.uid ? [{ uid: by, email: "" }] : []; }));
+  // In a synced folder, a document listed there that is not on GitHub through it says so, from what this list holds and nothing more (O3).
+  const docSync = (doc: DocMeta) =>
+    (view === "folder" ? notOnGitHub(doc, current, allFolders) : null) ??
+    docChip(doc, rootOf(doc.sync, allFolders), {
+      quiet: syncQuiet,
+      viewer: false,
+      folders: allFolders,
+      uid: user?.uid,
+      nameOf: (uid) => givenName({ uid, email: "" }),
+    });
+  const folderSync = (folder: FolderMeta) => folderChips(folder, allFolders, { quiet: syncQuiet });
+  const headerSync = view === "folder" && current ? folderChips(current, allFolders, { quiet: false }) : [];
   const currentFolderName = current?.name ?? SPACE[spaceKind].name;
   const uploadSpace = spaceKind === "document" ? undefined : (SPACE[spaceKind].param as "templates" | "designs");
   uploadSpaceRef.current = uploadSpace;
@@ -821,7 +928,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
             title: doc.title,
             folderId: owns ? (doc.folderId ?? null) : (doc.placements?.find((p) => p.byUid === user?.uid)?.folderId ?? null),
             space: kindOf(doc),
-            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap } }),
+            ...(owns ? {} : { filing: { ownerName: nameOf(doc), upTo: cap === null || cap === "owner" ? null : cap }, doc }),
           });
         },
       },
@@ -909,6 +1016,17 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
             onSelect: () => setDesigning(folder.folderId),
           }]
         : []),
+      // Its owner's alone, and hidden from everyone else rather than
+      // disabled, so a workspace that never syncs looks as it always did.
+      // Never on what is built in, nor beneath a synced folder; on a synced
+      // folder itself, it opens the connection (SPEC §27).
+      ...(githubOn && folder.ownerEmail === emailLower && !isBuiltIn(folder.folderId) && !insideSyncedTree(folder)
+        ? [{
+            id: "github",
+            label: syncRootOf(folder) ? "GitHub…" : "Connect to GitHub…",
+            onSelect: () => setGithub({ folderId: folder.folderId, start: { kind: "open" } }),
+          }]
+        : []),
       { id: "sep", separator: true },
       {
         id: "trash",
@@ -976,6 +1094,9 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           ) : (
             <Breadcrumb folderId={folderId} folders={allFolders} kind={spaceKind} />
           )}
+          {headerSync.map((words) => (
+            <SyncChip key={words.kind} words={words} />
+          ))}
           {current && (ownsCurrent || headerEntries.length > 0) ? (
             <div className="workspace-head-actions">
               {ownsCurrent ? (
@@ -1197,6 +1318,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                     owner={ownerLabel(folder, folder.folderId)}
                     builtIn={isBuiltIn(folder.folderId)}
                     droppable={!isBuiltIn(folder.folderId) || keeps}
+                    sync={folderSync(folder)}
                   />
                 ))}
                 {shownDocs.map((doc) => {
@@ -1216,6 +1338,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                       showKind={spansFolders}
                       builtIn={isBuiltIn(doc.folderId)}
                       twinAddress={twins.get(doc.docId)?.address ?? null}
+                      sync={docSync(doc)}
                     />
                   );
                 })}
@@ -1236,6 +1359,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                         onShare={manages(folder, folder.folderId) ? () => shareFolder(folder) : undefined}
                         builtIn={isBuiltIn(folder.folderId)}
                         droppable={!isBuiltIn(folder.folderId) || keeps}
+                        sync={folderSync(folder)}
                       />
                     ))}
                   </div>
@@ -1258,6 +1382,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
                           showKind={spansFolders}
                           builtIn={isBuiltIn(doc.folderId)}
                           twinAddress={twins.get(doc.docId)?.address ?? null}
+                          sync={docSync(doc)}
                         />
                       );
                     })}
@@ -1360,6 +1485,8 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           me={emailLower ?? undefined}
           visibility={sharing.visibility}
           filed={sharing.filed}
+          github={sharing.github}
+          syncWarning={sharing.syncWarning}
           onClose={() => setSharing(null)}
           onChanged={() => {}}
         />
@@ -1384,6 +1511,24 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
         />
       ) : null}
 
+      {/* Hidden while Share is open on a folder it asked to be made public,
+          and back where it was once Share closes. */}
+      {github && !sharing && folderById.get(github.folderId) ? (
+        <GitHubDialog
+          folder={folderById.get(github.folderId)!}
+          folders={folders}
+          me={me}
+          builtIn={builtIn}
+          start={github.start}
+          web={githubWeb}
+          onShare={(target, carryOn) => {
+            setGithub({ folderId: github.folderId, start: carryOn });
+            shareFolder(target);
+          }}
+          onClose={() => setGithub(null)}
+        />
+      ) : null}
+
       {templating ? (
         <MakeTemplateDialog
           doc={{ id: templating.docId, title: templating.title, version: templating.currentVersion }}
@@ -1402,6 +1547,7 @@ export function DocList({ view: given = "everything" }: { view?: Exclude<Workspa
           folders={folders}
           filing={Boolean(moving.filing)}
           ownerName={moving.filing?.ownerName}
+          doc={moving.doc}
           upTo={moving.filing?.upTo ?? null}
           me={me}
           onClose={() => setMoving(null)}

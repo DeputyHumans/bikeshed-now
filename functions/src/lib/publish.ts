@@ -29,7 +29,7 @@ import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES, bucketName } fro
 import { isStageable, storeStaged, type StagedFile, type StagingBucket } from "./staging";
 import { emptyGrants } from "./access";
 import type { Actor } from "./actor";
-import { publishedViaOf } from "./versions";
+import { publishedViaOf, versionFieldsOf, type VersionFields } from "./versions";
 import { type BundleFile, type ListedFile } from "./hash";
 import {
   assertNotWithdrawing,
@@ -96,6 +96,7 @@ import type { DesignBinding } from "./design/apply";
 import { isStoredLayout, versionObjectKey, type VersionFile } from "./storage";
 import { AGENTS_FILE, instructionsOf, templateAgentsWarnings } from "./instructions";
 import { addressRef, asDocId, docRef as docRefOf, type DocId } from "./address";
+import { inheritedMarker, type SyncMarker } from "./github/marker";
 
 type Db = admin.firestore.Firestore;
 
@@ -349,10 +350,23 @@ export async function reviseDocument(args: {
   k?: string | null;
   editorsOnly?: boolean;
   note?: string;
+  /**
+   * Paths of the base version to leave out, with an overlay only (SPEC §27):
+   * what GitHub removed from a document. A path the version does not hold is
+   * no matter; the page is refused, since a version is never without it.
+   */
+  remove?: string[];
+  /** Recorded on the version when one is minted, and on nothing when the update is the head again (SPEC §27). */
+  versionFields?: VersionFields;
+  /** Refused as stale when the document holds a draft as the version is minted, so it never replaces one (SPEC §27). */
+  noDraft?: boolean;
+  /** Read and written in the transaction that makes the version current (SPEC §27); see `commitNewVersion`. */
+  alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
   const { docRef, baseVersion, extracted, overlay } = args;
   const docId = asDocId(docRef.id);
   if (!extracted === !overlay) throw new Error("reviseDocument takes a bundle or an overlay");
+  if (args.remove?.length && !overlay) throw new Error("reviseDocument removes files from an overlay only");
   const snap = baseVersion ? await docRef.collection("versions").doc(baseVersion).get() : null;
   const v = snap?.exists ? snap.data() ?? {} : null;
   const entry = typeof v?.entry === "string" ? safeBundleRelPath(v.entry) : null;
@@ -374,6 +388,13 @@ export async function reviseDocument(args: {
   let compiled: CompiledBundle | { error: string };
   let placed: Array<{ sent: string; at: string; added?: true }> | undefined;
   if (overlay) {
+    if (args.remove?.length) {
+      // The page, and for Markdown the rendering made from it, go only with the document.
+      const page = [pagePath(base), base.entry].find((rel) => args.remove!.includes(rel));
+      if (page) return { error: `${page} is the page, and a version can't go without its page` };
+      const gone = new Set(args.remove);
+      base.files = base.files.filter((f) => !gone.has(f.rel));
+    }
     let files = overlay.files;
     if (overlay.byName) {
       const resolved = resolveLoose(base.files.map((f) => f.rel), files, base);
@@ -421,6 +442,9 @@ export async function reviseDocument(args: {
     editorsOnly: args.editorsOnly,
     baseVersion,
     ...(args.note ? { note: args.note } : {}),
+    ...(args.versionFields ? { versionFields: args.versionFields } : {}),
+    ...(args.noDraft ? { noDraft: true } : {}),
+    ...(args.alongside ? { alongside: args.alongside } : {}),
   });
   if (!("versionId" in committed)) return committed;
   const warnings = await agentsWarnings(docRef, compiled.files);
@@ -594,6 +618,8 @@ export interface PublishInput {
   title: string;
   folderId: string | null;
   parentMembership: Membership | null;
+  /** The folder's GitHub sync marker, from the same resolved target as `parentMembership` (SPEC §27). Required, so no caller can forget it. */
+  parentMarker: SyncMarker | null;
   marking?: unknown;
   /**
    * The id the publisher asked for, already checked with `isValidDocId`. If it
@@ -690,6 +716,8 @@ export async function publishNewDocument(
     ...emptyGrants(),
     ...membership,
     folderId: input.folderId,
+    // Filed inside a synced tree, it is part of it from its first version (SPEC §27).
+    ...inheritedMarker(docId, { sync: input.parentMarker }, null),
     visibility: "private",
     publicEdit: false,
     trusted: false,
@@ -785,6 +813,9 @@ export interface UpdateResult {
  * It replaces the draft, so it is refused while anybody is in the editor, and
  * once it is current it drops what the draft left behind (SPEC §6a, §6b).
  */
+/** What a caller reads in the transaction that mints a version, answering what it writes there (`commitNewVersion`). */
+export type Alongside = (tx: admin.firestore.Transaction, versionId: string) => Promise<((tx: admin.firestore.Transaction) => void) | null>;
+
 export async function commitNewVersion(args: {
   db: Db;
   docRef: admin.firestore.DocumentReference;
@@ -795,6 +826,23 @@ export async function commitNewVersion(args: {
   editorsOnly?: boolean;
   baseVersion: string | null;
   note?: string;
+  /** Written on the version this mints, never on a deduplicated one (SPEC §27). */
+  versionFields?: VersionFields;
+  /**
+   * A document holding a draft refuses this as stale, read where the version
+   * becomes current: what GitHub sends comes in only over what was agreed,
+   * never over a draft somebody saved meanwhile (SPEC §27). No other caller
+   * asks it, so every other update replaces a draft as it always has.
+   */
+  noDraft?: boolean;
+  /**
+   * Read in the transaction that makes the version current, after its own
+   * checks, and what it answers written there with the version: what GitHub
+   * sends and the record of its agreement land together or not at all, so no
+   * crash between them ever reads the import as Bikeshed's change (SPEC §27).
+   * What it throws refuses the version. No other caller asks it.
+   */
+  alongside?: Alongside;
 }): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal> {
   const { db, docRef, compiled } = args;
   const docId = asDocId(docRef.id);
@@ -860,9 +908,13 @@ export async function commitNewVersion(args: {
       await assertWriteAuthority(tx, docRef, cur.data() ?? {}, { uid: args.actor.uid ?? "", emailLower: args.authorEmail }, { k: args.k, editorsOnly: args.editorsOnly });
       if (await anyOpenThread(tx, docRef, base, "suggestions")) throw new Error("PENDING");
       if (await anyAcceptedInDraft(tx, docRef, base, cur.data())) throw new Error("ACCEPTED");
+      if (args.noDraft && cur.data()?.draft != null) throw new Error("DRAFTED");
       replacedDraft = cur.data()?.draft;
       retiredEpoch = String(cur.data()?.liveEpoch ?? "initial");
+      // Its reads come before any write, as a transaction's must.
+      const along = args.alongside ? await args.alongside(tx, versionId) : null;
       await mintVersion(tx);
+      along?.(tx);
       candidateMayHaveCommitted = true;
     });
   } catch (e) {
@@ -879,6 +931,13 @@ export async function commitNewVersion(args: {
     if (reason === "ACCEPTED") {
       const held = await refuseIfAcceptedInDraft(docRef, base);
       if (held) return held;
+    }
+    if (reason === "DRAFTED") {
+      return {
+        error: "Somebody saved a draft of this document while this one was uploading. Read it, then update it again.",
+        status: 409,
+        currentVersion: String((await docRef.get()).data()?.currentVersion ?? ""),
+      };
     }
     if (reason === "STALE" || reason === "CONFLICT" || reason === "PENDING" || reason === "ACCEPTED") {
       const fresh = await docRef.get();
@@ -914,6 +973,7 @@ export async function commitNewVersion(args: {
       ...(compiled.design ? { design: compiled.design } : {}),
       ...(compiled.description ? { description: compiled.description } : {}),
       ...(args.note ? { note: args.note } : {}),
+      ...versionFieldsOf(args.versionFields),
       ...stored,
       parentVersion: args.baseVersion,
       origin: "upload",

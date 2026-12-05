@@ -1,0 +1,906 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a push changed in documents Bikeshed already syncs, decided from both sides and the record between them (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { planInbound, trips, shapeOf } = require("../lib/lib/github/inbound.js");
+const { layoutOf } = require("../lib/lib/github/layout.js");
+
+// Git SHAs, one letter each, so a row reads as which content is where.
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const C = "c".repeat(40);
+const D = "d".repeat(40);
+const E = "e".repeat(40);
+const L = "f".repeat(40);
+
+/** A branch's entries: a SHA alone is an ordinary file; anything else is given whole. */
+const blob = (sha, mode = "100644") => ({ sha, mode, type: "blob" });
+const link = (sha) => ({ sha, mode: "120000", type: "blob" });
+const submodule = (sha) => ({ sha, mode: "160000", type: "commit" });
+const branch = (entries) => new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? blob(v) : v]));
+
+/** Dana connected `docs` to her root folder R; Lee files documents into it too. */
+const DANA = "dana";
+const LEE = "lee";
+const mapping = (extra = {}) => ({ folderId: "R", path: "docs", ownerUid: DANA, live: 10, ...extra });
+const ROOT = { R: { parentId: null, name: "docs", dir: "docs", ownerUid: DANA } };
+const folder = (parentId, name, dir, ownerUid = DANA) => ({ parentId, name, dir, ownerUid });
+
+/** A one-file Markdown document in the root, as its record left it, nobody having changed it since. */
+const doc = (extra = {}) => ({ root: "R", folder: "R", ownerUid: DANA, live: true, currentVersion: "v1", draft: false, page: "index.md", shape: "file", fileName: "plan.md", ...extra });
+const dirDoc = (fileName, extra = {}) => doc({ shape: "directory", fileName, ...extra });
+const rec = (path, paths, extra = {}) => ({ root: "R", path, paths, version: "v1", ...extra });
+
+function input({ docs, records, github, renames = { R: [] }, folders = {}, mappings = [mapping()] }) {
+  return { mappings, docs, records, github: branch(github), renames, folders: { ...ROOT, ...folders } };
+}
+
+const NO_DELETES = { R: { count: 0, items: [] } };
+const plan = ({ actions = [], holds = {}, deletes = NO_DELETES, leftAt = {} } = {}) => ({ actions, holds, deletes, leftAt });
+const revise = (docId, put, remove = [], baseVersion = "v1") => ({ kind: "revise", docId, put: put.map(([repoPath, rel, sha]) => ({ repoPath, rel, sha })), remove, baseVersion });
+
+/** Every input a test below plans, for the property that spelling and order change nothing. */
+const cases = [];
+function check(name, row, want) {
+  cases.push(row);
+  assert.deepEqual(planInbound(row), want, name);
+}
+
+// A directory document, docs/plan/, with its page and two pictures.
+const PLAN_DIR = { "docs/plan/index.md": A, "docs/plan/a.png": B, "docs/plan/b.png": C };
+
+test("an edit on GitHub only revises with exactly the changed files", () => {
+  check(
+    "a directory document and a one-file document, each edited",
+    input({
+      docs: { d1: dirDoc("plan.md"), d2: doc({ fileName: "notes.md" }) },
+      records: { d1: rec("docs/plan", PLAN_DIR), d2: rec("docs/notes.md", { "docs/notes.md": A }) },
+      github: { ...PLAN_DIR, "docs/plan/a.png": D, "docs/notes.md": B },
+    }),
+    plan({ actions: [revise("d1", [["docs/plan/a.png", "a.png", D]]), revise("d2", [["docs/notes.md", "index.md", B]])] }),
+  );
+});
+
+test("an edit on both sides plans nothing", () => {
+  check(
+    "a newer version, a saved draft, and the Trash each count as Bikeshed changing it",
+    input({
+      docs: { d1: doc({ currentVersion: "v2" }), d2: doc({ fileName: "b.md", draft: true }), d3: doc({ fileName: "c.md", live: false }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": A }), d3: rec("docs/c.md", { "docs/c.md": A }) },
+      github: { "docs/plan.md": B, "docs/c.md": C },
+    }),
+    plan(),
+  );
+});
+
+test("a file removed inside a directory document is removed from the version", () => {
+  const { "docs/plan/b.png": _, ...rest } = PLAN_DIR;
+  check(
+    "b.png gone",
+    input({ docs: { d1: dirDoc("plan.md") }, records: { d1: rec("docs/plan", PLAN_DIR) }, github: rest }),
+    plan({ actions: [revise("d1", [], ["b.png"])] }),
+  );
+});
+
+test("a file added inside a directory document is put", () => {
+  check(
+    "a picture added in a subdirectory, beside files every folder leaves out and a generated copy",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", PLAN_DIR) },
+      github: { ...PLAN_DIR, "docs/plan/img/c.png": D, "docs/plan/.DS_Store": E, "docs/plan/node_modules/x.js": E, "docs/plan/_design/tokens.css": E },
+    }),
+    plan({ actions: [revise("d1", [["docs/plan/img/c.png", "img/c.png", D]])] }),
+  );
+});
+
+test("a design's written files on GitHub are not its", () => {
+  const DESIGN = { "docs/brand/DESIGN.md": A, "docs/brand/fonts/a.woff2": B };
+  check(
+    "index.html, exports/ and _design/ beside a design's sources",
+    input({
+      docs: { d1: dirDoc("brand", { kind: "design", page: "DESIGN.md" }) },
+      records: { d1: rec("docs/brand", DESIGN) },
+      github: { ...DESIGN, "docs/brand/index.html": E, "docs/brand/exports/tailwind.css": E, "docs/brand/_design/tokens.css": E },
+    }),
+    plan(),
+  );
+  check(
+    "the same files in a document are its, but for _design/, which no document sends",
+    input({
+      docs: { d1: dirDoc("deck.html", { page: "index.html" }) },
+      records: { d1: rec("docs/deck", { "docs/deck/index.html": A, "docs/deck/app.css": B }) },
+      github: { "docs/deck/index.html": A, "docs/deck/app.css": B, "docs/deck/exports/x.css": E, "docs/deck/_design/tokens.css": E },
+    }),
+    plan({ actions: [revise("d1", [["docs/deck/exports/x.css", "exports/x.css", E]])] }),
+  );
+});
+
+test("a file added beside a one-file document is not its", () => {
+  check(
+    "docs/plan.png and docs/plan/x.png beside docs/plan.md",
+    input({ docs: { d1: doc() }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: { "docs/plan.md": A, "docs/plan.png": B, "docs/plan/x.png": C } }),
+    plan(),
+  );
+});
+
+test("a case twin of a document's path is not its", () => {
+  check(
+    "Docs/plan/ and docs/Plan/ beside docs/plan/, and Docs/a.md where docs/a.md was",
+    input({
+      docs: { d1: dirDoc("plan.md"), d2: doc({ fileName: "a.md" }) },
+      records: { d1: rec("docs/plan", PLAN_DIR), d2: rec("docs/a.md", { "docs/a.md": A }) },
+      github: { ...PLAN_DIR, "Docs/plan/x.png": D, "docs/Plan/y.png": D, "Docs/a.md": A },
+      renames: { R: null },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d2" }], deletes: { R: { count: 1, items: [{ docId: "d2", path: "docs/a.md" }] } } }),
+  );
+});
+
+test("a rename in the same folder renames the file", () => {
+  check(
+    "a one-file document, and a directory document keeping its page's extension in its file name",
+    input({
+      docs: { d1: doc(), d2: dirDoc("deck.html", { page: "index.html" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/deck", { "docs/deck/index.html": B, "docs/deck/app.css": C }) },
+      github: { "docs/guide.md": A, "docs/slides/index.html": B, "docs/slides/app.css": C },
+      renames: { R: [["docs/plan.md", "docs/guide.md"], ["docs/deck/index.html", "docs/slides/index.html"], ["docs/deck/app.css", "docs/slides/app.css"]] },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "guide.md" }, { kind: "rename", docId: "d2", fileName: "slides.html" }] }),
+  );
+});
+
+test("a rename into another folder moves it", () => {
+  check(
+    "docs/plan.md to docs/archive/plan.md",
+    input({
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "docs/archive/plan.md": A },
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"]] },
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs/archive", fileName: "plan.md" }] }),
+  );
+});
+
+test("a rename with an edit moves it and revises it", () => {
+  check(
+    "a one-file document renamed into another folder and edited in the same commit",
+    input({
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "docs/archive/plan-v2.md": B },
+      renames: { R: [["docs/plan.md", "docs/archive/plan-v2.md"]] },
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs/archive", fileName: "plan-v2.md" }, revise("d1", [["docs/archive/plan-v2.md", "index.md", B]])] }),
+  );
+  check(
+    "a directory document renamed with one picture edited, one deleted and one added",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", PLAN_DIR) },
+      github: { "docs/guide/index.md": A, "docs/guide/a.png": D, "docs/guide/c.png": E },
+      renames: { R: [["docs/plan/index.md", "docs/guide/index.md"], ["docs/plan/a.png", "docs/guide/a.png"]] },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "guide.md" }, revise("d1", [["docs/guide/a.png", "a.png", D], ["docs/guide/c.png", "c.png", E]], ["b.png"])] }),
+  );
+});
+
+test("a vanished document with compare unusable is a deletion", () => {
+  check(
+    "the same bytes elsewhere make no rename when compare can't be used",
+    input({
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "docs/archive/plan.md": A },
+      renames: { R: null },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] } } }),
+  );
+});
+
+test("a rename out of every synced folder is a deletion", () => {
+  check(
+    "docs/plan.md to elsewhere/plan.md, which no mapping reads, though the read holds it there",
+    input({
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "elsewhere/plan.md": A },
+      renames: { R: [["docs/plan.md", "elsewhere/plan.md"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] } } }),
+  );
+});
+
+/** Dana's second mapping on the same branch: `ben` to her folder S. */
+const OTHER = { folderId: "S", path: "ben", ownerUid: DANA, live: 10 };
+const OTHER_ROOT = { S: { parentId: null, name: "ben", dir: "ben", ownerUid: DANA } };
+
+test("a rename into another mapping's folder is a deletion in its own, behind the breaker, and the file there is new to that mapping (ruling R85)", () => {
+  check(
+    "docs/plan.md to ben/plan.md, both mappings Dana's",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc() },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/plan.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "a folder of docs moved whole into ben's: each document gone from its own mapping, never a folder moved across",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md" }) },
+      records: { d1: rec("docs/notes/a.md", { "docs/notes/a.md": A }), d2: rec("docs/notes/b.md", { "docs/notes/b.md": B }) },
+      github: { "ben/notes/a.md": A, "ben/notes/b.md": B },
+      renames: { R: [["docs/notes/a.md", "ben/notes/a.md"], ["docs/notes/b.md", "ben/notes/b.md"]], S: [] },
+      folders: { ...OTHER_ROOT, F: folder("R", "notes", "docs/notes") },
+    }),
+    plan({ actions: [{ kind: "trashFolder", folderId: "F" }], deletes: { R: { count: 2, items: [{ docId: "d1", path: "docs/notes/a.md" }, { docId: "d2", path: "docs/notes/b.md" }] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "someone else's document renamed into ben's waits removed-on-github, which no move of its owner's can answer there",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ ownerUid: LEE }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ holds: { d1: { reason: "removed-on-github" } }, deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+  );
+  check(
+    "a document that left Dana's tree, renamed on GitHub into ben's: its record keeps no place in ben's to remove",
+    input({
+      mappings: [mapping(), OTHER],
+      docs: { d1: doc({ root: "X", folder: "X" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "ben/plan.md": A },
+      renames: { R: [["docs/plan.md", "ben/plan.md"]], S: [] },
+      folders: OTHER_ROOT,
+    }),
+    plan({ deletes: { R: { count: 0, items: [] }, S: { count: 0, items: [] } } }),
+  );
+});
+
+test("someone else's document removed holds removed-on-github, and moved holds moved-on-github, but edited revises", () => {
+  check(
+    "three of Lee's documents in Dana's folder",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "a.md" }), d2: doc({ ownerUid: LEE, fileName: "b.md" }), d3: doc({ ownerUid: LEE, fileName: "c.md" }) },
+      records: { d1: rec("docs/a.md", { "docs/a.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }), d3: rec("docs/c.md", { "docs/c.md": C }) },
+      github: { "docs/x/b.md": B, "docs/c.md": D },
+      renames: { R: [["docs/b.md", "docs/x/b.md"]] },
+    }),
+    plan({
+      actions: [revise("d3", [["docs/c.md", "index.md", D]])],
+      holds: { d1: { reason: "removed-on-github" }, d2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" } },
+      // Only Lee can put d1 in the Trash, so the breaker, which guards what a pass would trash, doesn't count it.
+      deletes: NO_DELETES,
+    }),
+  );
+});
+
+test("a directory document whose page is gone while other files remain holds page-gone-on-github", () => {
+  const { "docs/plan/index.md": _, ...rest } = PLAN_DIR;
+  check(
+    "index.md gone, the pictures still there",
+    input({ docs: { d1: dirDoc("plan.md") }, records: { d1: rec("docs/plan", PLAN_DIR) }, github: rest }),
+    plan({ holds: { d1: { reason: "page-gone-on-github", detail: ["docs/plan/index.md"] } } }),
+  );
+});
+
+test("a document Bikeshed moved that GitHub moved elsewhere holds changed-on-github, remembering GitHub's place", () => {
+  const folders = { F: folder("R", "notes", "docs/notes"), G: folder("R", "archive", "docs/archive") };
+  check(
+    "moved to notes in Bikeshed and to archive on GitHub",
+    input({
+      docs: { d1: doc({ folder: "F" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "docs/archive/plan.md": A },
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"]] },
+      folders,
+    }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md" } } }),
+  );
+  check(
+    "moved to archive on both sides, GitHub editing it too: no move, but the edit comes in",
+    input({
+      docs: { d1: doc({ folder: "G" }), d2: doc({ folder: "G", fileName: "b.md" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }) },
+      github: { "docs/archive/plan.md": A, "docs/archive/b.md": C },
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"], ["docs/b.md", "docs/archive/b.md"]] },
+      folders,
+    }),
+    plan({ actions: [revise("d2", [["docs/archive/b.md", "index.md", C]])] }),
+  );
+  check(
+    "moved in Bikeshed, edited in place on GitHub: revised as usual",
+    input({
+      docs: { d1: doc({ folder: "F" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) },
+      github: { "docs/plan.md": B },
+      folders,
+    }),
+    plan({ actions: [revise("d1", [["docs/plan.md", "index.md", B]])] }),
+  );
+});
+
+test("a recorded moved keeps its hold whatever compare says now", () => {
+  check(
+    "compare unusable: Lee's document stays held at GitHub's place, Dana's moves there, one moved back is nothing",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "b.md" }), d2: doc({ fileName: "c.md" }), d3: doc({ ownerUid: LEE, fileName: "e.md" }) },
+      records: {
+        d1: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }),
+        d2: rec("docs/c.md", { "docs/c.md": C }, { moved: "docs/x/c.md" }),
+        d3: rec("docs/e.md", { "docs/e.md": E }, { moved: "docs/x/e.md" }),
+      },
+      github: { "docs/x/b.md": B, "docs/x/c.md": C, "docs/e.md": E },
+      renames: { R: null },
+    }),
+    plan({
+      actions: [{ kind: "move", docId: "d2", toDir: "docs/x", fileName: "c.md" }],
+      holds: { d1: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" } },
+    }),
+  );
+  check(
+    "moved on again since: compare's rename from GitHub's last place is followed",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "b.md" }) },
+      records: { d1: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }) },
+      github: { "docs/y/b.md": B },
+      renames: { R: [["docs/x/b.md", "docs/y/b.md"]] },
+    }),
+    plan({ holds: { d1: { reason: "moved-on-github", detail: ["docs/y/b.md"], moved: "docs/y/b.md" } } }),
+  );
+});
+
+test("a rename that meets a draft is held with moved, and comes in as a move once the draft is gone, with compare unusable", () => {
+  const records = { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }), d3: rec("docs/c.md", { "docs/c.md": C }) };
+  const github = { "docs/archive/plan.md": D, "docs/archive/b.md": B, "docs/archive/c.md": C };
+  check(
+    "renamed on GitHub while Bikeshed has a draft, a newer version, and the document in the Trash",
+    input({
+      docs: { d1: doc({ draft: true }), d2: doc({ fileName: "b.md", currentVersion: "v2" }), d3: doc({ fileName: "c.md", live: false }) },
+      records,
+      github,
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"], ["docs/b.md", "docs/archive/b.md"], ["docs/c.md", "docs/archive/c.md"]] },
+    }),
+    plan({
+      holds: {
+        d1: { reason: "changed-on-github", detail: ["docs/plan.md"], moved: "docs/archive/plan.md" },
+        d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md" },
+        d3: { reason: "changed-on-github", detail: ["docs/c.md"], moved: "docs/archive/c.md" },
+      },
+    }),
+  );
+  const moved = (id, path) => ({ ...records[id], moved: path });
+  check(
+    "the draft gone and the Trash left, compare unusable: the recorded moved comes in as a move, with GitHub's edit; the newer version still waits",
+    input({
+      docs: { d1: doc(), d2: doc({ fileName: "b.md", currentVersion: "v2" }), d3: doc({ fileName: "c.md" }) },
+      records: { d1: moved("d1", "docs/archive/plan.md"), d2: moved("d2", "docs/archive/b.md"), d3: moved("d3", "docs/archive/c.md") },
+      github,
+      renames: { R: null },
+    }),
+    plan({
+      actions: [
+        { kind: "move", docId: "d1", toDir: "docs/archive", fileName: "plan.md" },
+        { kind: "move", docId: "d3", toDir: "docs/archive", fileName: "c.md" },
+        revise("d1", [["docs/archive/plan.md", "index.md", D]]),
+      ],
+      holds: { d2: { reason: "changed-on-github", detail: ["docs/b.md"], moved: "docs/archive/b.md" } },
+    }),
+  );
+});
+
+test("a document a pass already took to the place its record keeps is followed from there when GitHub renames it again, never held as Bikeshed's change", () => {
+  check(
+    "renamed to roadmap.md, its record not caught up, then renamed again to final.md",
+    input({
+      docs: { d1: doc({ fileName: "roadmap.md" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/roadmap.md" }) },
+      github: { "docs/final.md": A },
+      renames: { R: [["docs/roadmap.md", "docs/final.md"]] },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "final.md" }] }),
+  );
+  check(
+    "moved into Guides, its record not caught up, then renamed there: a rename where it is now",
+    input({
+      docs: { d1: doc({ folder: "G" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/Guides/plan.md" }) },
+      github: { "docs/Guides/roadmap.md": A },
+      renames: { R: [["docs/Guides/plan.md", "docs/Guides/roadmap.md"]] },
+      folders: { G: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "roadmap.md" }] }),
+  );
+  check(
+    "moved into Guides, its record not caught up, then moved back up with a new name: a move from where it is now",
+    input({
+      docs: { d1: doc({ folder: "G" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/Guides/plan.md" }) },
+      github: { "docs/roadmap.md": A },
+      renames: { R: [["docs/Guides/plan.md", "docs/roadmap.md"]] },
+      folders: { G: folder("R", "Guides", "docs/Guides") },
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs", fileName: "roadmap.md" }] }),
+  );
+});
+
+test("a recorded moved whose files went back to the recorded path ends the hold with no move", () => {
+  check(
+    "Lee's document back and edited, Dana's back as agreed, and one back while Bikeshed has a draft",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "b.md" }), d2: doc({ fileName: "c.md" }), d3: doc({ fileName: "e.md", draft: true }) },
+      records: {
+        d1: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }),
+        d2: rec("docs/c.md", { "docs/c.md": C }, { moved: "docs/x/c.md" }),
+        d3: rec("docs/e.md", { "docs/e.md": E }, { moved: "docs/x/e.md" }),
+      },
+      github: { "docs/b.md": D, "docs/c.md": C, "docs/e.md": A },
+      renames: { R: [["docs/x/b.md", "docs/b.md"], ["docs/x/c.md", "docs/c.md"], ["docs/x/e.md", "docs/e.md"]] },
+    }),
+    plan({ actions: [revise("d1", [["docs/b.md", "index.md", D]])] }),
+  );
+  check(
+    "the same with compare unusable: Lee's document is revised where it is, never read as removed",
+    input({
+      docs: { d1: doc({ ownerUid: LEE, fileName: "b.md" }), d2: doc({ fileName: "c.md" }) },
+      records: { d1: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }), d2: rec("docs/c.md", { "docs/c.md": C }, { moved: "docs/x/c.md" }) },
+      github: { "docs/b.md": D, "docs/c.md": E },
+      renames: { R: null },
+    }),
+    plan({ actions: [revise("d1", [["docs/b.md", "index.md", D]]), revise("d2", [["docs/c.md", "index.md", E]])] }),
+  );
+});
+
+test("a folder renamed on GitHub is one moveFolder", () => {
+  check(
+    "docs/notes/ to docs/guides/, with a subfolder and an edit inside",
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: dirDoc("b.md", { folder: "G" }) },
+      records: { d1: rec("docs/notes/a.md", { "docs/notes/a.md": A }), d2: rec("docs/notes/sub/b", { "docs/notes/sub/b/index.md": B, "docs/notes/sub/b/x.png": C }) },
+      github: { "docs/guides/a.md": D, "docs/guides/sub/b/index.md": B, "docs/guides/sub/b/x.png": C },
+      renames: { R: [["docs/notes/a.md", "docs/guides/a.md"], ["docs/notes/sub/b/index.md", "docs/guides/sub/b/index.md"], ["docs/notes/sub/b/x.png", "docs/guides/sub/b/x.png"]] },
+      folders: { F: folder("R", "notes", "docs/notes"), G: folder("F", "sub", "docs/notes/sub") },
+    }),
+    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "docs", name: "guides" }, revise("d1", [["docs/guides/a.md", "index.md", D]])] }),
+  );
+  check(
+    "into a folder Bikeshed already has, the documents move one by one",
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }) },
+      records: { d1: rec("docs/notes/a.md", { "docs/notes/a.md": A }) },
+      github: { "docs/guides/a.md": A },
+      renames: { R: [["docs/notes/a.md", "docs/guides/a.md"]] },
+      folders: { F: folder("R", "notes", "docs/notes"), H: folder("R", "guides", "docs/guides") },
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs/guides", fileName: "a.md" }] }),
+  );
+});
+
+// ── A place a rename may not land on ────────────────────────────────────
+
+const deck = (fileName, extra = {}) => dirDoc(fileName, { page: "index.html", ...extra });
+const gone = (docId, path) => ({ R: { count: 1, items: [{ docId, path }] } });
+
+test("a directory document deleted while one of its files moved into another directory document is a deletion", () => {
+  check(
+    "deck A gone, its logo moved into deck B",
+    input({
+      docs: { a: deck("a.html"), b: deck("b.html") },
+      records: { a: rec("docs/a", { "docs/a/index.html": A, "docs/a/app.css": B, "docs/a/logo.png": C }), b: rec("docs/b", { "docs/b/index.html": D, "docs/b/app.css": E }) },
+      github: { "docs/b/index.html": D, "docs/b/app.css": E, "docs/b/logo.png": C },
+      renames: { R: [["docs/a/logo.png", "docs/b/logo.png"]] },
+    }),
+    plan({ actions: [revise("b", [["docs/b/logo.png", "logo.png", C]]), { kind: "trash", docId: "a" }], deletes: gone("a", "docs/a") }),
+  );
+});
+
+test("a page moved up into its folder's directory is no rename of its document", () => {
+  check(
+    "docs/notes/plan/index.md to docs/notes/index.md, the picture removed, the folder holding another document",
+    input({
+      docs: { p: dirDoc("plan.md", { folder: "N" }), o: doc({ folder: "N", fileName: "other.md" }) },
+      records: { p: rec("docs/notes/plan", { "docs/notes/plan/index.md": A, "docs/notes/plan/x.png": B }), o: rec("docs/notes/other.md", { "docs/notes/other.md": C }) },
+      github: { "docs/notes/index.md": A, "docs/notes/other.md": C },
+      renames: { R: [["docs/notes/plan/index.md", "docs/notes/index.md"]] },
+      folders: { N: folder("R", "notes", "docs/notes") },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "p" }], deletes: gone("p", "docs/notes/plan") }),
+  );
+});
+
+test("a directory document deleted while one of its files moved elsewhere is a deletion, not a page gone", () => {
+  check(
+    "deck A gone, its logo moved into docs/assets",
+    input({
+      docs: { a: deck("a.html") },
+      records: { a: rec("docs/a", { "docs/a/index.html": A, "docs/a/logo.png": C }) },
+      github: { "docs/assets/logo.png": C, "docs/assets/other.png": D },
+      renames: { R: [["docs/a/logo.png", "docs/assets/logo.png"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "a" }], deletes: gone("a", "docs/a") }),
+  );
+});
+
+test("a folder whose document moved into another directory document is not moved onto it", () => {
+  check(
+    "docs/old/a.md to docs/b/a.md, inside deck B",
+    input({
+      docs: { a: doc({ folder: "O", fileName: "a.md" }), b: deck("b.html") },
+      records: { a: rec("docs/old/a.md", { "docs/old/a.md": A }), b: rec("docs/b", { "docs/b/index.html": C, "docs/b/app.css": D }) },
+      github: { "docs/b/a.md": A, "docs/b/index.html": C, "docs/b/app.css": D },
+      renames: { R: [["docs/old/a.md", "docs/b/a.md"]] },
+      folders: { O: folder("R", "old", "docs/old") },
+    }),
+    plan({ actions: [revise("b", [["docs/b/a.md", "a.md", A]]), { kind: "trashFolder", folderId: "O" }], deletes: gone("a", "docs/old/a.md") }),
+  );
+});
+
+test("a rename onto a folder's directory is refused", () => {
+  check(
+    "docs/plan/ renamed whole to docs/empty/, an empty folder's directory",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", { "docs/plan/index.md": A, "docs/plan/a.png": B }) },
+      github: { "docs/empty/index.md": A, "docs/empty/a.png": B },
+      renames: { R: [["docs/plan/index.md", "docs/empty/index.md"], ["docs/plan/a.png", "docs/empty/a.png"]] },
+      folders: { E: folder("R", "empty", "docs/empty") },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: gone("d1", "docs/plan") }),
+  );
+});
+
+test("a rename onto a path another record names is refused, even one whose document is gone", () => {
+  check(
+    "docs/a.md renamed to docs/B.md, which a lingering record names as docs/b.md",
+    input({
+      docs: { a: doc({ fileName: "a.md" }) },
+      records: { a: rec("docs/a.md", { "docs/a.md": A }), x: rec("docs/b.md", { "docs/b.md": B }) },
+      github: { "docs/B.md": A },
+      renames: { R: [["docs/a.md", "docs/B.md"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "a" }], deletes: gone("a", "docs/a.md") }),
+  );
+});
+
+test("a rename onto a directory holding a path another record names is refused", () => {
+  check(
+    "docs/plan/ renamed to docs/x/, where a lingering record names docs/x/y.md",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", { "docs/plan/index.md": A, "docs/plan/a.png": B }), x: rec("docs/x/y.md", { "docs/x/y.md": C }) },
+      github: { "docs/x/index.md": A, "docs/x/a.png": B, "docs/x/y.md": C },
+      renames: { R: [["docs/plan/index.md", "docs/x/index.md"], ["docs/plan/a.png", "docs/x/a.png"]] },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: gone("d1", "docs/plan") }),
+  );
+});
+
+// ── What keeps a folder from moving as one ──────────────────────────────
+
+/** docs/notes/ moved to docs/guides/ on GitHub, with two documents in it. */
+const notes = ({ docs, records = {}, folders = {} }) =>
+  input({
+    docs,
+    records: { a: rec("docs/notes/a.md", { "docs/notes/a.md": A }), b: rec("docs/notes/b.md", { "docs/notes/b.md": B }), ...records },
+    github: { "docs/guides/a.md": A, "docs/guides/b.md": B },
+    renames: { R: [["docs/notes/a.md", "docs/guides/a.md"], ["docs/notes/b.md", "docs/guides/b.md"]] },
+    folders: { F: folder("R", "notes", "docs/notes"), ...folders },
+  });
+const toGuides = (docId, fileName) => ({ kind: "move", docId, toDir: "docs/guides", fileName });
+
+test("a folder holding someone else's document never moves as one", () => {
+  check(
+    "Lee's document beside Dana's",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md" } } }),
+  );
+});
+
+test("a folder someone else owns never moves as one", () => {
+  check(
+    "Lee's folder holding Dana's documents",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, folders: { F: folder("R", "notes", "docs/notes", LEE) } }),
+    plan({ actions: [toGuides("a", "a.md"), toGuides("b", "b.md")] }),
+  );
+});
+
+test("a folder holding a document Bikeshed changed never moves as one", () => {
+  check(
+    "a draft on b",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", draft: true }) } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/guides/b.md" } } }),
+  );
+});
+
+test("a folder holding a document whose rename already waits never moves as one", () => {
+  check(
+    "a's record keeps GitHub's place from an earlier push",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, records: { a: rec("docs/notes/a.md", { "docs/notes/a.md": A }, { moved: "docs/guides/a.md" }) } }),
+    plan({ actions: [toGuides("a", "a.md"), toGuides("b", "b.md")] }),
+  );
+});
+
+test("a folder whose recorded document Bikeshed keeps in another folder at the same directory never moves as one", () => {
+  check(
+    "two folders claim docs/notes, a in one and b in the other",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "X", fileName: "b.md" }) }, folders: { X: folder("R", "notes", "docs/notes") } }),
+    plan({ actions: [toGuides("a", "a.md"), toGuides("b", "b.md")] }),
+  );
+});
+
+test("a folder holding a document Bikeshed moved within it since its record never moves as one", () => {
+  check(
+    "a moved into the subfolder sub in Bikeshed",
+    notes({ docs: { a: doc({ folder: "G", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md" }) }, folders: { G: folder("F", "sub", "docs/notes/sub") } }),
+    plan({ actions: [toGuides("b", "b.md")], holds: { a: { reason: "changed-on-github", detail: ["docs/notes/a.md"], moved: "docs/guides/a.md" } } }),
+  );
+});
+
+test("a folder emptied of the owner's documents is one trashFolder", () => {
+  check(
+    "docs/old/ gone, with a subfolder",
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md" }), d3: doc({ folder: "G", fileName: "c.md" }) },
+      records: { d1: rec("docs/old/a.md", { "docs/old/a.md": A }), d2: rec("docs/old/b.md", { "docs/old/b.md": B }), d3: rec("docs/old/sub/c.md", { "docs/old/sub/c.md": C }) },
+      github: { "docs/keep.md": A },
+      folders: { F: folder("R", "old", "docs/old"), G: folder("F", "sub", "docs/old/sub") },
+    }),
+    plan({
+      actions: [{ kind: "trashFolder", folderId: "F" }],
+      deletes: { R: { count: 3, items: [{ docId: "d1", path: "docs/old/a.md" }, { docId: "d2", path: "docs/old/b.md" }, { docId: "d3", path: "docs/old/sub/c.md" }] } },
+    }),
+  );
+});
+
+test("a folder holding another's document is trashed document by document", () => {
+  check(
+    "Dana's and Lee's documents in docs/old/, both gone",
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) },
+      records: { d1: rec("docs/old/a.md", { "docs/old/a.md": A }), d2: rec("docs/old/b.md", { "docs/old/b.md": B }) },
+      github: {},
+      folders: { F: folder("R", "old", "docs/old") },
+    }),
+    plan({
+      actions: [{ kind: "trash", docId: "d1" }],
+      holds: { d2: { reason: "removed-on-github" } },
+      deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/old/a.md" }] } },
+    }),
+  );
+  check(
+    "a document Bikeshed has not sent yet keeps its folder",
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "new.md", currentVersion: "v3" }) },
+      records: { d1: rec("docs/old/a.md", { "docs/old/a.md": A }) },
+      github: {},
+      folders: { F: folder("R", "old", "docs/old") },
+    }),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/old/a.md" }] } } }),
+  );
+});
+
+test("two places compare names for one path are no rename, so a stale pair would cancel a real one", () => {
+  // What ingest must never hand the plan: an older range's rename of a path a document used before, beside the real one.
+  const row = (renames) =>
+    input({ docs: { d2: doc({ fileName: "x.md" }) }, records: { d2: rec("docs/x.md", { "docs/x.md": A }) }, github: { "docs/z.md": A, "docs/y.md": B }, renames: { R: renames } });
+  check("the bases' pair alone", row([["docs/x.md", "docs/z.md"]]), plan({ actions: [{ kind: "rename", docId: "d2", fileName: "z.md" }] }));
+  check(
+    "with an older range's pair for the same path",
+    row([["docs/x.md", "docs/z.md"], ["docs/x.md", "docs/y.md"]]),
+    plan({ actions: [{ kind: "trash", docId: "d2" }], deletes: { R: { count: 1, items: [{ docId: "d2", path: "docs/x.md" }] } } }),
+  );
+});
+
+// ── A document somebody else listed here (ADR 0055, decision 3, rulings R45–R49) ──────────────
+
+test("a listing gone from GitHub is taken out of its folder, whoever made it, never put in the Trash, and counts for the breaker", () => {
+  check(
+    "Lee's document Dana listed, and Dana's own document Lee listed, both gone",
+    input({
+      docs: { p1: doc({ ownerUid: LEE, placedBy: DANA, fileName: "a.md" }), p2: doc({ placedBy: LEE, fileName: "b.md" }), d3: doc({ fileName: "c.md" }) },
+      records: { p1: rec("docs/a.md", { "docs/a.md": A }), p2: rec("docs/b.md", { "docs/b.md": B }), d3: rec("docs/c.md", { "docs/c.md": C }) },
+      github: { "docs/c.md": C },
+    }),
+    plan({
+      actions: [{ kind: "unplace", docId: "p1" }, { kind: "unplace", docId: "p2" }],
+      deletes: { R: { count: 2, items: [{ docId: "p1", path: "docs/a.md" }, { docId: "p2", path: "docs/b.md" }] } },
+    }),
+  );
+  check(
+    "one Bikeshed changed too is left to the send",
+    input({ docs: { p1: doc({ ownerUid: LEE, placedBy: DANA, currentVersion: "v2" }) }, records: { p1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: {} }),
+    plan(),
+  );
+});
+
+test("a listing GitHub renamed is renamed where it is, and moved only when the mapping's owner made it and the document isn't hers", () => {
+  check(
+    "four listings, renamed or moved on GitHub",
+    input({
+      docs: {
+        p1: doc({ ownerUid: LEE, placedBy: DANA, fileName: "a.md" }),
+        p2: doc({ ownerUid: LEE, placedBy: LEE, fileName: "b.md" }),
+        p3: doc({ ownerUid: LEE, placedBy: LEE, fileName: "c.md" }),
+        p4: doc({ placedBy: DANA, fileName: "d.md" }),
+      },
+      records: { p1: rec("docs/a.md", { "docs/a.md": A }), p2: rec("docs/b.md", { "docs/b.md": B }), p3: rec("docs/c.md", { "docs/c.md": C }), p4: rec("docs/d.md", { "docs/d.md": D }) },
+      github: { "docs/x/a2.md": A, "docs/x/b.md": B, "docs/c2.md": C, "docs/x/d.md": D },
+      renames: { R: [["docs/a.md", "docs/x/a2.md"], ["docs/b.md", "docs/x/b.md"], ["docs/c.md", "docs/c2.md"], ["docs/d.md", "docs/x/d.md"]] },
+    }),
+    plan({
+      // Dana's listing of Lee's document moves; Lee's waits for Lee; a name is anybody's who may edit it; and a document of her own is
+      // only ever moved home by its owner, never through a listing.
+      actions: [{ kind: "place", docId: "p1", toDir: "docs/x", fileName: "a2.md" }, { kind: "rename", docId: "p3", fileName: "c2.md" }],
+      holds: {
+        p2: { reason: "moved-on-github", detail: ["docs/x/b.md"], moved: "docs/x/b.md" },
+        p4: { reason: "moved-on-github", detail: ["docs/x/d.md"], moved: "docs/x/d.md" },
+      },
+    }),
+  );
+});
+
+test("a folder holding a listing of somebody else's document moves and goes to the Trash as one, where their document at home keeps it", () => {
+  check(
+    "Lee's document Lee listed in docs/notes/, beside Dana's, the folder renamed",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE, placedBy: LEE }) } }),
+    plan({ actions: [{ kind: "moveFolder", folderId: "F", toDir: "docs", name: "guides" }] }),
+  );
+  check(
+    "the same with Lee's document at home there",
+    notes({ docs: { a: doc({ folder: "F", fileName: "a.md" }), b: doc({ folder: "F", fileName: "b.md", ownerUid: LEE }) } }),
+    plan({ actions: [toGuides("a", "a.md")], holds: { b: { reason: "moved-on-github", detail: ["docs/guides/b.md"], moved: "docs/guides/b.md" } } }),
+  );
+  const gone = (b) =>
+    input({
+      docs: { d1: doc({ folder: "F", fileName: "a.md" }), d2: doc({ folder: "F", fileName: "b.md", ownerUid: LEE, ...b }) },
+      records: { d1: rec("docs/old/a.md", { "docs/old/a.md": A }), d2: rec("docs/old/b.md", { "docs/old/b.md": B }) },
+      github: {},
+      folders: { F: folder("R", "old", "docs/old") },
+    });
+  const both = { R: { count: 2, items: [{ docId: "d1", path: "docs/old/a.md" }, { docId: "d2", path: "docs/old/b.md" }] } };
+  check("Lee's listing in docs/old/, both gone: the folder goes, the listing with it, both counted", gone({ placedBy: LEE }), plan({ actions: [{ kind: "trashFolder", folderId: "F" }], deletes: both }));
+  check(
+    "Lee's document at home in docs/old/: only its owner can put it in the Trash",
+    gone({}),
+    plan({ actions: [{ kind: "trash", docId: "d1" }], holds: { d2: { reason: "removed-on-github" } }, deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/old/a.md" }] } } }),
+  );
+});
+
+test("a symlink and a submodule are left alone, and an LFS pointer is a blob the read judges", () => {
+  // Only a pointer's bytes say it is one, and the plan has none: ingest reads the blob it is told to put and leaves a pointer alone.
+  check(
+    "a link, a submodule and a pointer added inside a directory document",
+    input({
+      docs: { d1: dirDoc("plan.md") },
+      records: { d1: rec("docs/plan", PLAN_DIR) },
+      github: { ...PLAN_DIR, "docs/plan/latest": link(E), "docs/plan/vendor": submodule(E), "docs/plan/big.bin": L },
+    }),
+    plan({ actions: [revise("d1", [["docs/plan/big.bin", "big.bin", L]])] }),
+  );
+  check(
+    "an executable is an ordinary file",
+    input({ docs: { d1: doc() }, records: { d1: rec("docs/plan.md", { "docs/plan.md": A }) }, github: { "docs/plan.md": blob(B, "100755") } }),
+    plan({ actions: [revise("d1", [["docs/plan.md", "index.md", B]])] }),
+  );
+});
+
+test("a recorded file turned into a symlink or a submodule holds the document and imports nothing of it", () => {
+  check(
+    "a picture turned into a link beside an edit, and a one-file document turned into a submodule",
+    input({
+      docs: { d1: dirDoc("plan.md"), d2: doc({ fileName: "x.md" }) },
+      records: { d1: rec("docs/plan", PLAN_DIR), d2: rec("docs/x.md", { "docs/x.md": A }) },
+      github: { ...PLAN_DIR, "docs/plan/index.md": D, "docs/plan/a.png": link(E), "docs/x.md": submodule(E) },
+    }),
+    plan({ holds: { d1: { reason: "link-on-github", detail: ["docs/plan/a.png"] }, d2: { reason: "link-on-github", detail: ["docs/x.md"] } } }),
+  );
+});
+
+test("trips: 1 of 2 no, 2 of 10 yes, 2 of 11 no, 6 of 100 yes, 5 of 100 no", () => {
+  assert.equal(trips(1, 2), false);
+  assert.equal(trips(2, 10), true);
+  assert.equal(trips(2, 11), false);
+  assert.equal(trips(6, 100), true);
+  assert.equal(trips(5, 100), false);
+});
+
+test("the directory shape sticks when GitHub leaves only the page", () => {
+  const row = input({ docs: { d1: dirDoc("plan.md") }, records: { d1: rec("docs/plan", PLAN_DIR) }, github: { "docs/plan/index.md": A } });
+  check("only index.md left", row, plan({ actions: [revise("d1", [], ["a.png", "b.png"])] }));
+  // The record says it is a directory, and so it stays one, at the same path, once its version holds only its page.
+  assert.equal(shapeOf(row.records.d1), "directory");
+  assert.equal(shapeOf(rec("docs/plan.md", { "docs/plan.md": A })), "file");
+  const page = { kind: "document", format: "markdown", fileName: "plan.md", dir: "docs", entry: "index.html", sourceEntry: "index.md", files: [{ rel: "index.md", size: 1 }, { rel: "index.html", size: 1 }] };
+  assert.deepEqual(layoutOf({ ...page, shape: "directory" }).paths, [{ repoPath: "docs/plan/index.md", rel: "index.md" }]);
+  assert.deepEqual(layoutOf(page).paths, [{ repoPath: "docs/plan.md", rel: "index.md" }], "without a shape it would become a file");
+});
+
+// ── Spelling and order ──────────────────────────────────────────────────
+
+/** Names every rule reads, kept as they are: a page, what layout leaves out, and what a design writes. */
+const KEPT = new Set(["index.md", "index.html", "DESIGN.md", "AGENTS.md", "_design", "exports", "node_modules", ".DS_Store"]);
+/** Respells a path's every segment but those, each letter becoming another with its case kept, its extension kept, so twins stay twins and every sort order changes. */
+const respell = (p) =>
+  p.split("/").map((seg) => {
+    if (KEPT.has(seg)) return seg;
+    const dot = seg.lastIndexOf(".");
+    const [stem, ext] = dot > 0 ? [seg.slice(0, dot), seg.slice(dot)] : [seg, ""];
+    return stem.replace(/[a-z]/gi, (c) => {
+      const swapped = String.fromCharCode(219 - c.toLowerCase().charCodeAt(0));
+      return c === c.toLowerCase() ? swapped : swapped.toUpperCase();
+    }) + ext;
+  }).join("/");
+
+function respelled(row) {
+  const paths = (o) => Object.fromEntries(Object.entries(o).map(([p, sha]) => [respell(p), sha]));
+  return {
+    mappings: row.mappings.map((m) => ({ ...m, path: respell(m.path) })),
+    docs: Object.fromEntries(Object.entries(row.docs).map(([id, d]) => [id, { ...d, fileName: respell(d.fileName), page: respell(d.page) }])),
+    records: Object.fromEntries(Object.entries(row.records).map(([id, r]) => [id, { ...r, path: respell(r.path), paths: paths(r.paths), ...(r.moved ? { moved: respell(r.moved) } : {}) }])),
+    github: new Map([...row.github].map(([p, e]) => [respell(p), e])),
+    renames: Object.fromEntries(Object.entries(row.renames).map(([m, list]) => [m, list && list.map(([a, b]) => [respell(a), respell(b)])])),
+    folders: Object.fromEntries(Object.entries(row.folders).map(([id, f]) => [id, { ...f, name: respell(f.name), dir: respell(f.dir) }])),
+  };
+}
+
+/** A plan with every path renamed by `map`, each list in an order no spelling decides. */
+function substance(p, map = (x) => x) {
+  const sorted = (list) => [...list].sort();
+  const action = (a) => {
+    if (a.kind === "revise") return { ...a, put: a.put.map((f) => ({ repoPath: map(f.repoPath), rel: map(f.rel), sha: f.sha })).sort((x, y) => (x.repoPath < y.repoPath ? -1 : 1)), remove: sorted(a.remove.map(map)) };
+    if (a.kind === "rename") return { ...a, fileName: map(a.fileName) };
+    if (a.kind === "move" || a.kind === "place") return { ...a, toDir: map(a.toDir), fileName: map(a.fileName) };
+    if (a.kind === "moveFolder") return { ...a, toDir: map(a.toDir), name: map(a.name) };
+    return a;
+  };
+  return {
+    actions: p.actions.map(action),
+    holds: Object.fromEntries(Object.entries(p.holds).map(([id, h]) => [id, { ...h, ...(h.detail ? { detail: sorted(h.detail.map(map)) } : {}), ...(h.moved ? { moved: map(h.moved) } : {}) }])),
+    deletes: Object.fromEntries(Object.entries(p.deletes).map(([m, d]) => [m, { count: d.count, items: d.items.map((i) => ({ ...i, path: map(i.path) })).sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0)) }])),
+    leftAt: Object.fromEntries(Object.entries(p.leftAt).map(([id, at]) => [id, map(at)])),
+  };
+}
+
+/** A small seeded generator, so a failure names its case and comes back the same. */
+function prng(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+function shuffled(list, seed) {
+  const out = [...list];
+  const rnd = prng(seed);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+const reorder = (o, seed) => Object.fromEntries(shuffled(Object.entries(o), seed));
+
+test("the plan is the same however paths are spelled or ordered", () => {
+  assert.ok(cases.length >= 25, `every table above is a case: ${cases.length}`);
+  cases.forEach((row, n) => {
+    const p = planInbound(row);
+    assert.deepEqual(substance(planInbound(respelled(row))), substance(p, respell), `respelled case ${n}`);
+    const reordered = {
+      mappings: shuffled(row.mappings, n + 1),
+      docs: reorder(row.docs, n + 2),
+      records: reorder(row.records, n + 3),
+      github: new Map(shuffled([...row.github], n + 4)),
+      renames: Object.fromEntries(shuffled(Object.entries(row.renames), n + 5).map(([m, list]) => [m, list && shuffled(list, n + 6)])),
+      folders: reorder(row.folders, n + 7),
+    };
+    assert.deepEqual(planInbound(reordered), p, `reordered case ${n}`);
+  });
+});

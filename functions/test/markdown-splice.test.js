@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: Apache-2.0
+// A save spliced into the Markdown source keeps the bytes of every block the editor did not change (SPEC §11).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync, readdirSync } = require("node:fs");
+const { join } = require("node:path");
+
+const { renderMarkdown } = require("../lib/lib/markdown/render.js");
+const { htmlToMarkdown } = require("../lib/lib/markdown/serialize.js");
+const { splitFrontMatter } = require("../lib/lib/markdown/frontmatter.js");
+const { spliceMarkdown, SPLICE_MAX_CHARS, clearSpliceAnalyses } = require("../lib/lib/markdown/splice.js");
+const render = require("../lib/lib/markdown/render.js");
+
+const FIXTURES = join(__dirname, "fixtures", "markdown");
+const fixture = (name) => readFileSync(join(FIXTURES, name), "utf8");
+const SAMPLE = join(__dirname, "..", "..", "content", "markdown-reference", "bundle", "index.md");
+
+const allSources = () => [
+  ...readdirSync(FIXTURES)
+    .filter((f) => f.endsWith(".md"))
+    .map((name) => [name, fixture(name)]),
+  ["hand-authored.md, crlf", fixture("hand-authored.md").replace(/\n/g, "\r\n")],
+  ["content/markdown-reference", readFileSync(SAMPLE, "utf8")],
+];
+
+const lines = (s) => s.split(/\r\n|\n/);
+
+/** The editor's HTML with one unique word replaced. */
+function edit(html, from, to) {
+  assert.equal(html.split(from).length, 2, `${from} must occur exactly once in the page`);
+  return html.replace(from, to);
+}
+
+/** What a Markdown file means, as the product reads it back. */
+const meaning = (md) => htmlToMarkdown(renderMarkdown(md).html);
+
+const HAND = () => fixture("hand-authored.md");
+const PARA_WORDA = [
+  "The second paragraph wraps as well, and it carries the word",
+  "the tests change: WORDA sits alone on this middle line, so",
+  "an edit to it should rewrite this paragraph and nothing else.",
+].join("\n");
+const PARA_DELETE = "A short paragraph that the delete test removes: DELETEME,\nwrapped over two lines.";
+const STAR_LIST = "* A star bullet\n* Another star bullet\n* A third, which the list test edits: LISTWORD";
+const FIRST_PARA_END = "and it links to the [project page][ref] the way people do.";
+
+test("the limit is a million characters", () => {
+  assert.equal(SPLICE_MAX_CHARS, 1_000_000);
+});
+
+test("a base between half a million and a million characters still splices", () => {
+  const big = "---\ntitle: x\n---\n" + `${"long ".repeat(2_000).trim()}\n\n`.repeat(61) + "para\n";
+  assert.ok(big.length > 600_000 && big.length < 1_000_000);
+  const html = renderMarkdown(big).html.replace("<p>para</p>", "<p>para edited</p>");
+  assert.deepEqual(spliceMarkdown(big, html), { markdown: big.replace(/para\n$/, "para edited\n"), spliced: true });
+});
+
+test("a base's analysis is kept by its name, and used only for the same body", (t) => {
+  clearSpliceAnalyses();
+  const src = HAND();
+  const html = edit(renderMarkdown(src).html, "WORDA", "WORDB");
+  const parsed = [];
+  const parse = render.parseMarkdown;
+  t.mock.method(render, "parseMarkdown", (text, env) => (parsed.push(text), parse(text, env)));
+  const uncached = spliceMarkdown(src, html);
+  const parses = parsed.length;
+  assert.ok(parsed.includes(splitFrontMatter(src).body), "an uncached splice parses its base");
+
+  parsed.length = 0;
+  assert.deepEqual(spliceMarkdown(src, html, { cacheKey: "d@v1/index.md" }), uncached);
+  assert.equal(parsed.length, parses, "the first save under a name works the base out");
+  parsed.length = 0;
+  const further = edit(renderMarkdown(src).html, "LISTWORD", "LISTEDIT");
+  assert.deepEqual(spliceMarkdown(src, further, { cacheKey: "d@v1/index.md" }), spliceMarkdown(src, further));
+  parsed.length = 0;
+  spliceMarkdown(src, further, { cacheKey: "d@v1/index.md" });
+  assert.ok(!parsed.includes(splitFrontMatter(src).body), "a later save under the same name does not parse the base again");
+
+  // The same name with another body is worked out afresh, never answered from the other's analysis.
+  const other = src.replace("WORDA", "WORDC");
+  const otherHtml = edit(renderMarkdown(other).html, "LISTWORD", "LISTEDIT");
+  assert.deepEqual(spliceMarkdown(other, otherHtml, { cacheKey: "d@v1/index.md" }), spliceMarkdown(other, otherHtml));
+  // An untouched page under a kept name is still the base, byte for byte.
+  assert.deepEqual(spliceMarkdown(src, renderMarkdown(src).html, { cacheKey: "d@v1/index.md" }), { markdown: src, spliced: true });
+});
+
+test("every source splices the same with its analysis kept as without", () => {
+  clearSpliceAnalyses();
+  for (const [name, src] of allSources()) {
+    const html = renderMarkdown(src).html.replace(/(<p>)(\w+)/, "$1Edited $2");
+    const key = `k@v1/${name}`;
+    const plain = spliceMarkdown(src, html);
+    assert.deepEqual(spliceMarkdown(src, html, { cacheKey: key }), plain, name);
+    assert.deepEqual(spliceMarkdown(src, html, { cacheKey: key }), plain, `${name}, from the cache`);
+  }
+});
+
+test("an untouched page returns the base byte for byte", () => {
+  for (const [name, src] of allSources()) {
+    const r = spliceMarkdown(src, renderMarkdown(src).html);
+    assert.equal(r.markdown, src, name);
+    assert.equal(r.spliced, true, name);
+  }
+});
+
+test("a one-word edit changes only its own block", () => {
+  const src = HAND();
+  assert.equal(src.split("WORDA").length, 2, "the fixture holds WORDA exactly once");
+  const r = spliceMarkdown(src, edit(renderMarkdown(src).html, "WORDA", "WORDB"));
+  assert.equal(r.spliced, true);
+  const out = r.markdown;
+  const a = lines(src);
+  const b = lines(out);
+  let prefixLen = 0;
+  while (prefixLen < a.length && prefixLen < b.length && a[prefixLen] === b[prefixLen]) prefixLen++;
+  let suffixLen = 0;
+  while (
+    suffixLen < a.length - prefixLen &&
+    suffixLen < b.length - prefixLen &&
+    a[a.length - 1 - suffixLen] === b[b.length - 1 - suffixLen]
+  ) suffixLen++;
+  // WORDA sits in a paragraph wrapped over 3 lines; only those may differ.
+  assert.ok(prefixLen + suffixLen >= a.length - 3, `${prefixLen} + ${suffixLen} < ${a.length} - 3:\n${out}`);
+  // And what replaced them is that paragraph, re-serialised onto one line.
+  assert.deepEqual(b.slice(prefixLen, b.length - suffixLen), [
+    "The second paragraph wraps as well, and it carries the word the tests change: WORDB sits alone on this middle line, so an edit to it should rewrite this paragraph and nothing else.",
+  ]);
+  assert.ok(out.startsWith(splitFrontMatter(src).prefix));
+});
+
+test("crlf and final newline survive", () => {
+  const src = HAND().replace(/\n/g, "\r\n");
+  const r = spliceMarkdown(src, edit(renderMarkdown(src).html, "WORDA", "WORDB"));
+  const out = r.markdown;
+  assert.equal(r.spliced, true);
+  assert.match(out, /WORDB/);
+  assert.doesNotMatch(out.replace(/\r\n/g, ""), /\n/);
+  assert.ok(out.endsWith("\r\n"));
+  assert.ok(out.startsWith(splitFrontMatter(src).prefix));
+});
+
+test("insert and delete keep other blocks verbatim", () => {
+  const src = HAND();
+  const html = renderMarkdown(src).html;
+
+  // A paragraph typed after the first one: everything else is byte for byte the base.
+  const inserted = spliceMarkdown(src, edit(html, "the way people do.</p>", "the way people do.</p>\n<p>New para.</p>"));
+  assert.equal(inserted.spliced, true);
+  assert.equal(inserted.markdown, src.replace(`${FIRST_PARA_END}\n\n`, `${FIRST_PARA_END}\n\nNew para.\n\n`));
+
+  // A paragraph removed: it and one of its blank lines go, nothing else moves.
+  const para = /<p>A short paragraph that the delete test removes: DELETEME,\nwrapped over two lines\.<\/p>\n/;
+  assert.match(html, para);
+  const deleted = spliceMarkdown(src, html.replace(para, ""));
+  assert.equal(deleted.spliced, true);
+  assert.equal(deleted.markdown, src.replace(`${PARA_DELETE}\n\n`, ""));
+});
+
+test("a reference-style link in an untouched paragraph stays reference-style", () => {
+  const src = HAND();
+  const html = edit(renderMarkdown(src).html, "WORDA", "WORDB");
+  // Today's whole-file save writes every link inline, so this test means something.
+  assert.doesNotMatch(htmlToMarkdown(html), /\]\[ref\]/);
+  const out = spliceMarkdown(src, html).markdown;
+  assert.match(out, /\[project page\]\[ref\]/);
+  assert.match(out, /^\[ref\]: https:\/\/example\.org\/project$/m);
+  assert.doesNotMatch(out, /\]\(https:\/\/example\.org\/project\)/);
+});
+
+test("editing one item of a * list changes only that list", () => {
+  const src = HAND();
+  assert.ok(src.includes(STAR_LIST));
+  const r = spliceMarkdown(src, edit(renderMarkdown(src).html, "LISTWORD", "LISTEDIT"));
+  assert.equal(r.spliced, true);
+  // The list is one top-level block, so it is re-serialised whole, with `-` bullets;
+  // every other byte of the file is the base's.
+  const dashes = "- A star bullet\n- Another star bullet\n- A third, which the list test edits: LISTEDIT";
+  assert.equal(r.markdown, src.replace(STAR_LIST, dashes));
+});
+
+test("the same page saved twice gives the same markdown, and re-splicing a draft changes nothing", () => {
+  const src = HAND();
+  const html = edit(renderMarkdown(src).html, "WORDA", "WORDB");
+  const first = spliceMarkdown(src, html);
+  const second = spliceMarkdown(src, html);
+  assert.deepEqual(second, first);
+  assert.equal(first.spliced, true);
+  // The draft, rendered and saved again with nothing changed, is the draft.
+  const again = spliceMarkdown(first.markdown, renderMarkdown(first.markdown).html);
+  assert.deepEqual(again, { markdown: first.markdown, spliced: true });
+  // And a further edit on the draft keeps the draft's other blocks too.
+  const further = spliceMarkdown(first.markdown, edit(renderMarkdown(first.markdown).html, "LISTWORD", "LISTEDIT"));
+  assert.equal(further.spliced, true);
+  assert.ok(further.markdown.includes("WORDB sits alone"));
+  assert.ok(further.markdown.includes(PARA_DELETE));
+});
+
+test("front matter only, or empty, plus a typed paragraph", () => {
+  const cases = [
+    ["---\ntitle: x\n---\n", "---\ntitle: x\n---\nTyped here.\n"],
+    ["---\ntitle: x\n---\n\n", "---\ntitle: x\n---\n\nTyped here.\n"],
+    // Closed at the very end of the file: the paragraph still goes below the fence.
+    ["---\ntitle: x\n---", "---\ntitle: x\n---\nTyped here.\n"],
+    ["", "Typed here.\n"],
+  ];
+  for (const [base, expected] of cases) {
+    const html = renderMarkdown(base).html;
+    assert.ok(html.includes("<main>\n"));
+    const r = spliceMarkdown(base, html.replace("<main>\n", "<main>\n<p>Typed here.</p>\n"));
+    assert.deepEqual(r, { markdown: expected, spliced: true }, JSON.stringify(base));
+    assert.equal(splitFrontMatter(r.markdown).prefix, splitFrontMatter(base).prefix + (base.endsWith("---") ? "\n" : ""));
+  }
+});
+
+test("a failed check or an oversize base falls back with the front matter kept", () => {
+  const big = "---\ntitle: x\n---\n" + "para\n\n".repeat(200_001);
+  const r = spliceMarkdown(big, renderMarkdown("# changed\n").html);
+  assert.equal(r.spliced, false);
+  assert.equal(r.reason, "fallback-oversize");
+  assert.ok(r.markdown.startsWith("---\ntitle: x\n---\n"));
+  assert.equal(r.markdown, "---\ntitle: x\n---\n# changed\n");
+
+  // A splice the check refuses: the code block, kept as written, would read as part of the list.
+  const base = "---\ntitle: x\n---\n- item\n\nPara\n\n    code\n";
+  const html = renderMarkdown(base).html.replace("<p>Para</p>\n", "");
+  const refused = spliceMarkdown(base, html);
+  assert.deepEqual(refused, { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false, reason: "fallback-refused" });
+});
+
+test("a fallback keeps a crlf file crlf", () => {
+  const noLoneLf = (s) => assert.doesNotMatch(s.replace(/\r\n/g, ""), /\n/, JSON.stringify(s.slice(0, 80)));
+
+  // The check refuses the splice.
+  const base = "---\r\ntitle: x\r\n---\r\n- item\r\n\r\nPara\r\n\r\n    code\r\n";
+  const html = renderMarkdown(base).html.replace("<p>Para</p>\n", "");
+  const refused = spliceMarkdown(base, html);
+  assert.deepEqual(refused, {
+    markdown: "---\r\ntitle: x\r\n---\r\n- item\r\n\r\n```\r\ncode\r\n```\r\n",
+    spliced: false,
+    reason: "fallback-refused",
+  });
+  noLoneLf(refused.markdown);
+  assert.equal(meaning(refused.markdown), meaning("---\ntitle: x\n---\n" + htmlToMarkdown(html)));
+
+  // The base is over the limit.
+  const big = "---\r\ntitle: x\r\n---\r\n" + "para\r\n\r\n".repeat(125_001);
+  const oversize = spliceMarkdown(big, renderMarkdown("# changed\n\nText.\n").html);
+  assert.deepEqual(oversize, { markdown: "---\r\ntitle: x\r\n---\r\n# changed\r\n\r\nText.\r\n", spliced: false, reason: "fallback-oversize" });
+  noLoneLf(oversize.markdown);
+});
+
+test("an edit over the limit falls back with the front matter kept", () => {
+  // A small base and a pasted edit of more than a million characters: aligning
+  // it would cost several times the whole-file save, so it is that save.
+  const base = "---\ntitle: x\n---\nShort.\n";
+  const words = "word ".repeat(200_001).trim();
+  const html = edit(renderMarkdown(base).html, "<p>Short.</p>", `<p>Short.</p>\n<p>${words}</p>`);
+  const whole = htmlToMarkdown(html);
+  assert.ok(whole.length > SPLICE_MAX_CHARS);
+  assert.deepEqual(spliceMarkdown(base, html), { markdown: "---\ntitle: x\n---\n" + whole, spliced: false, reason: "fallback-oversize" });
+});
+
+test("a splice that would change the meaning is refused", () => {
+  // Deleting the paragraph leaves the list and the indented code block both
+  // unchanged, so both keep their source lines, but "    code" after a list
+  // item is a second paragraph of that item, not code.
+  const base = "- item\n\nPara\n\n    code\n";
+  const html = renderMarkdown(base).html.replace("<p>Para</p>\n", "");
+  const whole = htmlToMarkdown(html);
+  assert.equal(whole, "- item\n\n```\ncode\n```\n");
+  const r = spliceMarkdown(base, html);
+  assert.deepEqual(r, { markdown: whole, spliced: false, reason: "fallback-refused" });
+  assert.equal(meaning(r.markdown), meaning(whole));
+});
+
+test("a definition beside an insertion stays a definition", () => {
+  // A definition at the very top, then a paragraph typed above the first block:
+  // without a blank line between them, `"Quoted"` would become the definition's title.
+  const top = "[r]: https://example.com/\nSee [a][r].\n";
+  const topHtml = edit(renderMarkdown(top).html, "<p>See", '<p>"Quoted"</p>\n<p>See');
+  assert.deepEqual(spliceMarkdown(top, topHtml), {
+    markdown: '[r]: https://example.com/\n\n"Quoted"\n\nSee [a][r].\n',
+    spliced: true,
+  });
+
+  // A definition straight after the last block, then a paragraph typed at the end:
+  // without a blank line before it, the definition would continue that paragraph.
+  const end = "See [a][r].\n\n# Heading\n[r]: https://example.com/\n";
+  const endHtml = edit(renderMarkdown(end).html, "</h1>", "</h1>\n<p>After.</p>");
+  assert.deepEqual(spliceMarkdown(end, endHtml), {
+    markdown: "See [a][r].\n\n# Heading\n\nAfter.\n\n[r]: https://example.com/\n",
+    spliced: true,
+  });
+});
+
+// 5,001 blocks on each side: 25,010,001 pairs, past the cap if all of them had to be aligned.
+const LONG = "---\ntitle: x\n---\n" + Array.from({ length: 5001 }, (_, i) => `p${i}`).join("\n\n") + "\n";
+
+test("a long document with a one-word edit still splices", () => {
+  // The identical blocks before and after the edit are matched first; only the
+  // one differing block is left to align, far under the cap.
+  const html = edit(renderMarkdown(LONG).html, "<p>p2500</p>", "<p>p2500 edited</p>");
+  assert.deepEqual(spliceMarkdown(LONG, html), {
+    markdown: LONG.replace("\n\np2500\n\n", "\n\np2500 edited\n\n"),
+    spliced: true,
+  });
+});
+
+test("too many differing blocks to align falls back", () => {
+  // Editing the first and the last block leaves every block between them to align.
+  let html = edit(renderMarkdown(LONG).html, "<p>p0</p>", "<p>p0 edited</p>");
+  html = edit(html, "<p>p5000</p>", "<p>p5000 edited</p>");
+  assert.deepEqual(spliceMarkdown(LONG, html), { markdown: "---\ntitle: x\n---\n" + htmlToMarkdown(html), spliced: false, reason: "fallback-block-pairs" });
+});
+
+test("a block inserted beside a definition in the middle of a file keeps it there", () => {
+  const src = fixture("mid-definitions.md");
+  const html = edit(renderMarkdown(src).html, "and wraps over two lines.</p>", "and wraps over two lines.</p>\n<p>Inserted.</p>");
+  const r = spliceMarkdown(src, html);
+  assert.equal(r.spliced, true);
+  assert.equal(r.markdown, src.replace("\n\n[spec]:", "\n\nInserted.\n\n[spec]:"));
+});
+
+test("deleting the paragraph before a definition keeps the definition", () => {
+  const src = fixture("mid-definitions.md");
+  const para = /<p>The second paragraph cites <a href="https:\/\/example\.com\/guide" title="The guide">the guide<\/a>,\nalso wrapped: DELETEPARA sits in it\.<\/p>\n/;
+  const html = renderMarkdown(src).html;
+  assert.match(html, para);
+  const r = spliceMarkdown(src, html.replace(para, ""));
+  assert.equal(r.spliced, true);
+  assert.equal(r.markdown, src.replace("The second paragraph cites [the guide][guide],\nalso wrapped: DELETEPARA sits in it.\n\n", ""));
+  // The last paragraph still links through it.
+  assert.match(renderMarkdown(r.markdown).html, /<a href="https:\/\/example\.com\/guide" title="The guide">the guide<\/a>\nonce more/);
+});
+
+test("deleting the first block keeps the definition after it", () => {
+  const src = "Intro cites [x][x]\nand wraps.\n\n[x]: https://example.com/x\n\nLater cites [x][x].\n";
+  const html = renderMarkdown(src).html.replace(/<p>Intro[\s\S]*?<\/p>\n/, "");
+  assert.deepEqual(spliceMarkdown(src, html), { markdown: "[x]: https://example.com/x\n\nLater cites [x][x].\n", spliced: true });
+});
+
+test("deleting the last block keeps the definitions at the foot of the file", () => {
+  const src = HAND();
+  const footnote = /<p>\[\^1\]: The source, as a footnote definition\.<\/p>\n/;
+  const html = renderMarkdown(src).html;
+  assert.match(html, footnote);
+  const r = spliceMarkdown(src, html.replace(footnote, ""));
+  assert.equal(r.spliced, true);
+  assert.equal(r.markdown, src.replace("[^1]: The source, as a footnote definition.\n\n", ""));
+  assert.match(r.markdown, /\[project page\]\[ref\]/);
+  assert.match(r.markdown, /^\[ref\]: https:\/\/example\.org\/project$/m);
+});
+
+test("a splice means what today's save means", () => {
+  for (const [name, src] of allSources()) {
+    const html = renderMarkdown(src).html.replace(/(<p>)(\w+)/, "$1Edited $2");
+    assert.notEqual(html, renderMarkdown(src).html, name);
+    const r = spliceMarkdown(src, html);
+    assert.equal(meaning(r.markdown), meaning(htmlToMarkdown(html)), name);
+    assert.match(r.markdown, /Edited /, name);
+    assert.ok(r.markdown.startsWith(splitFrontMatter(src).prefix), name);
+  }
+});

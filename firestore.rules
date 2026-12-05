@@ -347,6 +347,35 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- GitHub sync (SPEC §27) --------------------------------------------
+    // All server-only. The catch-all below refuses them too; each block says
+    // why. Whoever can read a synced folder learns that it syncs from the
+    // `sync` marker on the folder's own record, never from these.
+
+    // A repository and branch with its mappings and per-item state: it names repositories, paths and who mapped each.
+    match /githubConnections/{connId} {
+      allow read, write: if false;
+      // Zero segments match too: this also covers the connection record itself.
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // The unique claim on a repository path that keeps mappings apart: a client could take a path or block one.
+    match /githubPaths/{claim} {
+      allow read, write: if false;
+    }
+
+    // A change waiting for the reconciler: a client could flood it, or learn what changed where.
+    match /githubKicks/{kickId} {
+      allow read, write: if false;
+    }
+
+    // A connect flow between Bikeshed and GitHub, keyed by its OAuth state: whoever read one could finish it.
+    match /githubLinks/{state} {
+      allow read, write: if false;
+    }
+
     // --- Folders (SPEC §13) -----------------------------------------------
     // Sharing containers that nest. Effective `members` is denormalized
     // server-side (self + every ancestor's grants), so read/list mirror docs.

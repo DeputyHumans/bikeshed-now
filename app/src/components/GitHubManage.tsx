@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+// The manage view of a GitHub connection: where each folder syncs, its state in words, what needs attention, and the changes its owner may make (SPEC §27).
+
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+
+import {
+  applyDeletes,
+  connectionStatus,
+  disconnect,
+  GITHUB_WEB,
+  goToGitHub,
+  onGitHubUrl,
+  pauseMapping,
+  putBack,
+  removeMapping,
+  resumeMapping,
+  startConnect,
+  syncNow,
+  syncRootOf,
+  type ConnectionStatus,
+  type MappingLine,
+} from "../github";
+import { ApiError } from "../api";
+import type { FolderMeta } from "../types";
+import { attentionFact, mappingLine, pathWords, pausedWords, pauseWhy, removedLine, stateWords, type Shown } from "../workspace/sync";
+import { Icon } from "./Icon";
+import { Modal } from "./Modal";
+import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
+
+/** What the manage view needs of the dialog's props. */
+export interface ManageProps {
+  folder: FolderMeta;
+  folders: readonly FolderMeta[];
+  web?: string;
+  onClose: () => void;
+}
+
+// --- Managing --------------------------------------------------------------------
+
+type Asking = { kind: "remove"; line: MappingLine } | { kind: "disconnect" };
+
+/** A consequential change, asked inline: what it does, and that it deletes nothing. */
+function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; children: ReactNode; yes: string; busy: boolean; onYes: () => void; onNo: () => void }) {
+  const id = useId();
+  return (
+    <div className="banner banner-warn" role="group" aria-labelledby={id}>
+      <div>
+        <p>
+          <strong id={id}>{title}</strong>
+        </p>
+        <p>{children}</p>
+        <div className="member-actions">
+          <button type="button" className="btn btn-danger btn-sm" disabled={busy} aria-busy={busy} onClick={onYes}>
+            {yes}
+          </button>
+          <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={onNo}>
+            Keep syncing
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What needs attention on a mapping, as the server listed it: each document's
+ * repository path, then the fact its reason states, naming the file or folder
+ * its entry names (`attentionFact`), then how many more there are than the
+ * list holds. The count is the mapping's own, exact; the list is its first
+ * few (SPEC §27). The colon after the path is text, so a screen reader hears
+ * the two apart.
+ */
+function Attention({ line }: { line: MappingLine }) {
+  const items = line.attention ?? [];
+  if (items.length === 0) return null;
+  const more = (line.attentionCount ?? items.length) - items.length;
+  return (
+    <ul className="sync-attention share-sub">
+      {items.map((a) => (
+        <li key={a.docId}>
+          {a.path ? <span className="sync-attention-path">{`${a.path}: `}</span> : null}
+          {attentionFact(a)}
+        </li>
+      ))}
+      {more > 0 ? <li>{`and ${more} more`}</li> : null}
+    </ul>
+  );
+}
+
+export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }: ManageProps) {
+  // The connection this dialog manages, as the root it opened on names it.
+  const [conn] = useState(() => syncRootOf(folder)?.conn ?? null);
+  const [status, setStatus] = useState<ConnectionStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  // Read again after each change: the answer is the server's, and the reconciler's to move.
+  const [reads, setReads] = useState(0);
+  const ids = useId();
+
+  useEffect(() => {
+    let live = true;
+    connectionStatus(folder.folderId).then(
+      (s) => {
+        if (live) setStatus(s);
+      },
+      (e: unknown) => {
+        if (live) setError(messageOf(e));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [folder.folderId, reads]);
+
+  const perform = async (what: string, run: () => Promise<unknown>, leaving = false, name = folder.name) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(what);
+    setError(null);
+    try {
+      await run();
+      if (leaving) return;
+      setAsking(null);
+      setReads((n) => n + 1);
+    } catch (e) {
+      // A pause the system made comes with its code, which the app says in its own words; a code it doesn't know keeps the server's sentence.
+      const repo = status?.repoFullName ?? "the repository";
+      setError(
+        e instanceof ApiError && e.status === 409 && e.reason && pauseWhy(e.reason, repo, name, true, status?.branch) !== null
+          ? pausedWords(e.reason, repo, name, true, status?.branch)
+          : messageOf(e),
+      );
+    }
+    inFlight.current = false;
+    setBusy(null);
+  };
+
+  const addFolder = () =>
+    void perform(
+      "add",
+      async () => {
+        const { url } = await startConnect({ folderId: folder.folderId });
+        goToGitHub(url);
+      },
+      true,
+    );
+
+  /**
+   * Each root's live state over the server's answer, which the reconciler
+   * moves on from. A mapping's root carries its marker for as long as the
+   * mapping lasts, and a removal ends with both gone, so a folder whose live
+   * marker no longer names this connection is disconnected, whatever the
+   * server last said: removed from another tab or by another manager, or
+   * connected again elsewhere, there is nothing left to do here. A folder the
+   * person's list doesn't hold has only the server's answer to go on.
+   */
+  const now = (line: MappingLine): { state: Shown; reason?: string } => {
+    const live = line.folderId === folder.folderId ? folder : folders.find((f) => f.folderId === line.folderId);
+    if (live && syncRootOf(live)?.conn !== conn) return { state: "disconnected" };
+    return liveState(live) ?? line;
+  };
+
+  const done = (
+    <button type="button" className="btn btn-primary" onClick={onClose}>
+      Done
+    </button>
+  );
+
+  let body: ReactNode;
+  if (!status) {
+    body = error ? null : <p role="status">Reading where it syncs…</p>;
+  } else if (!status.owner) {
+    // Someone who can read it but not manage it: where it syncs, and nothing
+    // to change. The folder's owner always manages it, whoever connected it,
+    // so this is a list gone stale. Its state is the root's live one, as on
+    // the rows of those who manage it.
+    const shown = liveState(folder) ?? status;
+    body = (
+      <>
+        <h3>{`${status.repoFullName} · ${status.branch}`}</h3>
+        <p>{`${folder.name} syncs with ${pathWords(status.path)} on ${status.branch} of ${status.repoFullName}.`}</p>
+        <p className="share-sub">{stateWords(shown.state, shown.reason, status.repoFullName, folder.name, false, status.branch)}</p>
+        <p className="field-hint">Only the folder's owner can change how it syncs.</p>
+      </>
+    );
+  } else {
+    const repo = status.repoFullName;
+    const lines = status.mappings ?? [];
+    body = (
+      <>
+        <h3>{`${repo} · ${status.branch}`}</h3>
+        <ul className="member-list">
+          {lines.map((line, i) => {
+            const { state, reason } = now(line);
+            const described = `${ids}-line-${i}`;
+            const one = busy !== null;
+            // A pause of the person's own is Resume's; one the system made, Sync now's, once its cause is put right.
+            const mine = state === "paused" && reason === "by-owner";
+            // The breaker's answers, while GitHub's removals wait on them; Put them back on GitHub also answers a folder gone from GitHub.
+            const removed = state === "paused" ? line.deletes : undefined;
+            const gone = state === "paused" && reason === "path-gone";
+            // Sync now would act on this pause alone, which only its two answers end: they stand in its place.
+            const answersOnly = state === "paused" && reason === "deletes";
+            return (
+              <li key={line.folderId} className="member-row">
+                <Icon name="sync" size={16} />
+                <span className="share-principal">
+                  <span className="share-name" id={described}>
+                    {mappingLine(repo, status.branch, line.path, line.name)}
+                  </span>
+                  <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
+                  {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
+                  <span className="share-sub">
+                    {"On GitHub: "}
+                    <a href={onGitHubUrl(web, repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
+                      {pathWords(line.path)}
+                    </a>
+                  </span>
+                  {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
+                  {state !== "disconnected" ? <Attention line={line} /> : null}
+                </span>
+                {/* Two answers and Remove… are wider than a phone: they wrap (dialogs.css). */}
+                <span className="member-actions member-actions-wrap">
+                  {mine ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("resume", () => resumeMapping(line.folderId), false, line.name)}>
+                      Resume
+                    </button>
+                  ) : state === "marking" || state === "connected" ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("pause", () => pauseMapping(line.folderId), false, line.name)}>
+                      Pause
+                    </button>
+                  ) : null}
+                  {removed ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("applyDeletes", () => applyDeletes(line.folderId), false, line.name)}>
+                      Put them in the Trash
+                    </button>
+                  ) : null}
+                  {removed || gone ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("putBack", () => putBack(line.folderId), false, line.name)}>
+                      Put them back on GitHub
+                    </button>
+                  ) : null}
+                  {/* At Connecting too: a pass that stalled is started again by it, where Pause then Resume was the only way. */}
+                  {state === "marking" || state === "connected" || (state === "paused" && !mine && !answersOnly) ? (
+                    <button type="button" className="btn btn-sm" aria-describedby={described} disabled={one} onClick={() => void perform("sync", () => syncNow(line.folderId), false, line.name)}>
+                      Sync now
+                    </button>
+                  ) : null}
+                  {state !== "removing" && state !== "disconnected" ? (
+                    <button type="button" className="btn btn-quiet btn-sm" aria-describedby={described} disabled={one} onClick={() => setAsking({ kind: "remove", line })}>
+                      Remove…
+                    </button>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {asking?.kind === "remove" ? (
+          <Ask
+            title={`Stop syncing ${asking.line.name}?`}
+            yes="Remove"
+            busy={busy === "remove"}
+            onYes={() => void perform("remove", () => removeMapping(asking.line.folderId), false, asking.line.name)}
+            onNo={() => setAsking(null)}
+          >
+            {`Nothing is deleted on either side: ${asking.line.name} keeps its documents here, and ${pathWords(asking.line.path)} keeps its files on GitHub. They stop changing each other.`}
+          </Ask>
+        ) : null}
+        <p className="field-hint">Comments, suggestions and sharing stay in Bikeshed.</p>
+        <div className="danger-zone">
+          {asking?.kind === "disconnect" ? (
+            <Ask
+              title={`Disconnect from ${repo}?`}
+              yes="Disconnect"
+              busy={busy === "disconnect"}
+              onYes={() => void perform("disconnect", () => disconnect(folder.folderId))}
+              onNo={() => setAsking(null)}
+            >
+              {`${lines.length === 1 ? "Your folder stops" : `Your ${lines.length} folders stop`} syncing with ${repo} on ${status.branch}. Nothing is deleted on either side: each folder keeps its documents here, and the repository keeps its files on GitHub.`}
+            </Ask>
+          ) : (
+            <button type="button" className="btn btn-danger btn-sm" disabled={busy !== null} onClick={() => setAsking({ kind: "disconnect" })}>
+              Disconnect…
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <Modal
+      title={`“${folder.name}” on GitHub`}
+      wide
+      onClose={onClose}
+      footer={
+        status?.owner ? (
+          <>
+            <button type="button" className="btn" disabled={busy !== null} aria-busy={busy === "add"} onClick={addFolder}>
+              Add a folder
+            </button>
+            <span className="spacer" />
+            {done}
+          </>
+        ) : (
+          done
+        )
+      }
+    >
+      {error ? <ErrorBanner>{error}</ErrorBanner> : null}
+      {body}
+    </Modal>
+  );
+}

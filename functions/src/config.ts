@@ -148,6 +148,47 @@ export function superadmins(): ReadonlySet<string> {
 }
 
 /**
+ * Who may use GitHub sync (SPEC §27): `BIKESHED_GITHUB_SYNC`, `off`,
+ * `superadmins` or `everyone`. Read on each call, trimmed and lower-cased; absent
+ * or anything else, a misspelling included, means `off`, so a typo can never
+ * widen who may use it.
+ */
+export function githubSync(): "off" | "superadmins" | "everyone" {
+  const v = (process.env.BIKESHED_GITHUB_SYNC ?? "").trim().toLowerCase();
+  return v === "superadmins" || v === "everyone" ? v : "off";
+}
+
+/*
+ * The GitHub App's three secrets. `github` binds all three and
+ * `githubReconcile` the private key alone (endpoints/runtime.ts,
+ * endpoints/triggers.ts). Every functions deploy checks that each one exists
+ * and has a version, bound or not, as for any declared secret; only the
+ * emulator skips the check. `setup.mjs` creates each holding a single space,
+ * which reads as no value, so never delete one while it is declared here.
+ */
+/** The GitHub App's private key, for signing the app's own token. */
+export const GITHUB_APP_PRIVATE_KEY = defineSecret("GITHUB_APP_PRIVATE_KEY");
+/** The secret GitHub signs webhook deliveries with. */
+export const GITHUB_WEBHOOK_SECRET = defineSecret("GITHUB_WEBHOOK_SECRET");
+/** The GitHub App's OAuth client secret. */
+export const GITHUB_CLIENT_SECRET = defineSecret("GITHUB_CLIENT_SECRET");
+
+/** The GitHub App's id (`BIKESHED_GITHUB_APP_ID`). Deployment configuration, never committed; empty when unset. */
+export function githubAppId(): string {
+  return (process.env.BIKESHED_GITHUB_APP_ID ?? "").trim();
+}
+
+/** The GitHub App's OAuth client id (`BIKESHED_GITHUB_CLIENT_ID`). Deployment configuration; empty when unset. */
+export function githubClientId(): string {
+  return (process.env.BIKESHED_GITHUB_CLIENT_ID ?? "").trim();
+}
+
+/** The GitHub App's URL slug (`BIKESHED_GITHUB_APP_SLUG`), which names its install page. Deployment configuration; empty when unset. */
+export function githubAppSlug(): string {
+  return (process.env.BIKESHED_GITHUB_APP_SLUG ?? "").trim();
+}
+
+/**
  * The identity issuers whose assertions may connect an app for one of this
  * deployment's people (ADR 0026): `BIKESHED_ID_JAG_ISSUERS`, exact https issuer
  * URLs separated by commas or spaces. Kept byte for byte, because the `iss` of

@@ -24,12 +24,21 @@ export class ConflictError extends Error {
 }
 
 export class ApiError extends Error {
+  /** What a refusal lists beside its sentence, when the server lists any: the names it will not take (SPEC §27). */
+  readonly names?: string[];
+  /** A code beside the sentence, for a refusal the app says in its own words: a pause the system made (SPEC §27). */
+  readonly reason?: string;
+
   constructor(
     message: string,
     readonly status: number,
+    names?: string[],
+    reason?: string,
   ) {
     super(message);
     this.name = "ApiError";
+    if (names && names.length > 0) this.names = names;
+    if (reason) this.reason = reason;
   }
 }
 
@@ -83,6 +92,59 @@ export async function get<T>(
     credentials: "same-origin",
   });
   return reply<T>(res, opts);
+}
+
+/** What a 401 to a decision made with the ID token says: the token on screen ran out, or the account changed. */
+export const SIGN_IN_AGAIN = "Your sign-in has expired. Sign in again to continue.";
+
+export interface IdTokenOptions {
+  /** Shown for a 403 that carries no words of the server's. */
+  forbidden?: string;
+  /** Shown for a 404 that carries no words of the server's. */
+  notFound?: string;
+}
+
+/**
+ * POST JSON as the account on screen, with its Firebase ID token and without
+ * the session cookie: for a decision bound to exactly that account, which
+ * neither the cookie nor a personal access token may make. The consent page
+ * and GitHub sync's ops both send theirs through here (SPEC §19, §27).
+ *
+ * A 401 always reads as an expired sign-in. Otherwise the server's words are
+ * shown as they are; a bare 403 or 404, which says nothing about what exists,
+ * takes the caller's.
+ */
+export async function postWithIdToken<T>(
+  path: string,
+  body: unknown,
+  idToken: string,
+  opts: IdTokenOptions = {},
+): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(body),
+    // Never the cookie: the token is the only credential such a decision may carry.
+    credentials: "omit",
+  });
+  if (res.ok) return (await res.json()) as T;
+  if (res.status === 401) throw new ApiError(SIGN_IN_AGAIN, 401);
+  let message = "";
+  let names: string[] | undefined;
+  let reason: string | undefined;
+  try {
+    const body = (await res.json()) as { error?: unknown; names?: unknown; reason?: unknown };
+    if (typeof body.reason === "string" && body.reason !== "") reason = body.reason;
+    if (typeof body.error === "string") message = body.error;
+    if (Array.isArray(body.names) && body.names.every((n) => typeof n === "string")) names = body.names as string[];
+  } catch {
+    /* keep the fallback below */
+  }
+  const bare = res.status === 403 ? opts.forbidden : res.status === 404 ? opts.notFound : undefined;
+  throw new ApiError(message || bare || `That didn't work (${res.status}).`, res.status, names, reason);
 }
 
 /** The JSON of a success, or the error a person can act on. */

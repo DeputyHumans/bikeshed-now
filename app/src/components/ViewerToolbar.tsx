@@ -12,6 +12,8 @@ import { AccountMenu } from "./AccountMenu";
 import { Breadcrumb } from "./Breadcrumb";
 import { ExpiryChip, expiryWords } from "./ExpiryChip";
 import { ForkChip } from "./ForkChip";
+import { SyncChip } from "./SyncChip";
+import type { ChipWords } from "../workspace/sync";
 import { Icon, type IconName } from "./Icon";
 import { MoreMenu } from "./MoreMenu";
 import { PresenceBar } from "./PresenceBar";
@@ -153,6 +155,7 @@ export function ViewerToolbar({
   design,
   onDetails,
   expiresAt,
+  sync,
   expiryOf = "document",
   expiryLevel,
   onExpiry,
@@ -218,6 +221,8 @@ export function ViewerToolbar({
   design?: { title: string; onOpen: () => void } | null;
   /** The chip's tap: the document's details. Absent, the chip is only a label. */
   onDetails?: () => void;
+  /** Where it stands with GitHub, for every reader; absent for a document with no marker. */
+  sync?: ChipWords | null;
   /** When the content stops being served; null or absent for never. */
   expiresAt?: DocMeta["expiresAt"] | number | null;
   /** Whose date that is: the document's, or the folder link this reader came through. */
@@ -433,6 +438,7 @@ export function ViewerToolbar({
         </div>
         {/* The one chip that stays: a date in its last week is worth the room. */}
         {urgent ? <ExpiryChip expiresAt={expiresAt ?? null} onOpen={onExpiry} of={expiryOf} level={expiryLevel} /> : null}
+        {sync ? <SyncChip words={sync} /> : null}
         <div className="viewer-account">
           <AccountMenu extra={goTo} />
         </div>
@@ -476,6 +482,7 @@ export function ViewerToolbar({
           is a fact about this document, and for most of its life not an
           urgent one. */}
       <ExpiryChip expiresAt={expiresAt ?? null} onOpen={onExpiry} of={expiryOf} level={expiryLevel} />
+      {sync ? <SyncChip words={sync} /> : null}
       {onOpenForks ? (
         <ForkChip
           forked={forked === true}

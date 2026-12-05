@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { viaOf } from "../provenance";
 import { ToastProvider } from "./Toast";
-import { ViaBadge } from "./ViaBadge";
+import { ViaBadge, badgeWord } from "./ViaBadge";
 
 function mount(via: string | null, onParentClick = () => {}) {
   return render(
@@ -35,6 +35,32 @@ describe("the agent badge", () => {
   it("says the same of a record from before the words were stored", () => {
     mount(viaOf({ channel: "mcp" }));
     expect(screen.getByRole("button", { name: "agent" }).getAttribute("title")).toBe("Published through MCP, not by a person in the browser");
+  });
+
+  it("says GitHub for channel github, never agent, with what GitHub stored as its title", () => {
+    const via = "GitHub, pushed by @dana-k (1a2b3c4)";
+    render(
+      <ToastProvider>
+        <ViaBadge via={viaOf({ channel: "github", via })} channel="github" title={`Published through ${via}, not by a person in the browser`} />
+      </ToastProvider>,
+    );
+    const chip = screen.getByRole("button", { name: "GitHub", description: via });
+    expect(chip.textContent).toBe("GitHub");
+    expect(chip.getAttribute("title")).toBe(via);
+    expect(screen.queryByRole("button", { name: "agent" })).toBeNull();
+    fireEvent.click(chip);
+    expect(screen.getByText(via, { selector: ":not(button)" })).toBeTruthy();
+    expect(badgeWord("github")).toBe("GitHub");
+    expect(badgeWord("app")).toBe("agent");
+  });
+
+  it("says GitHub for a GitHub record stored without its words", () => {
+    render(
+      <ToastProvider>
+        <ViaBadge via={viaOf({ channel: "github" })} channel="github" title="unused" />
+      </ToastProvider>,
+    );
+    expect(screen.getByRole("button", { name: "GitHub" }).getAttribute("title")).toBe("GitHub");
   });
 
   it("is nothing at all for a person in the browser", () => {

@@ -15,8 +15,13 @@ const { FieldValue: DefaultFieldValue } = require("firebase-admin/firestore");
  * document fails, an `update` of a missing one fails, and a transaction that
  * reads after it has written throws, as the real one does. A fake looser than
  * the real thing is how a test passes while the bug is live.
+ *
+ * A transaction runs again when a document it read, or the result of a query
+ * it ran, has changed by the time it commits. `trackQueries: false` drops the
+ * second half, so a test can prove that two transactions are kept apart by the
+ * documents they both read and write, whatever a store does for a query.
  */
-function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
+function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue, trackQueries = true } = {}) {
   const store = new Map();
   for (const [path, data] of Object.entries(initial)) store.set(path, clone(data));
   const revisions = new Map();
@@ -303,7 +308,7 @@ function fakeFirestore(initial = {}, { FieldValue = DefaultFieldValue } = {}) {
             if (writes.length > 0) throw new Error("fake: a transaction must read before it writes");
             if (target._matches) {
               const docs = target._matches();
-              queries.push([target, queryVersion(target)]);
+              if (trackQueries) queries.push([target, queryVersion(target)]);
               return { docs, empty: docs.length === 0 };
             }
             if (!reads.has(target.path)) reads.set(target.path, version(target.path));

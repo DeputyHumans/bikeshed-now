@@ -1,0 +1,14 @@
+{
+  "oracle": "A43.2 sync is offered only to the accounts the flag lets in",
+  "what": "githubAllowed lets in every signed-in account whenever the flag is not off, so superadmins means everyone",
+  "target": {
+    "spec": "e2e/specs/functional/a43-github-connect.spec.mjs",
+    "case": "A43.2 an account that isn't a superadmin is told sync is off and is offered no Connect to GitHub… on a folder it owns"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "sync is off for an account the flag does not let in"
+  }
+}

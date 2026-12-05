@@ -1,0 +1,11 @@
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -680,7 +680,7 @@
+       gitOf[cacheKey] = { gitSha, text: hashed.text };
+       // Judged by where it lands, not by its name in the version: a page stored as index.md lands as agents.md for a title of "Agents".
+       // One agreed at this very path was read when it went; any other is read now, whatever the cache says.
+-      if (!refuse && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
++      if (!refuse && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn("")) {
+         refuse = { reason: "credential", detail: repoPath };
+       }
+       planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });

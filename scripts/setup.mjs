@@ -294,6 +294,38 @@ function main() {
   }
 
   /**
+   * The GitHub App's three secrets, for the same reason as the email one.
+   *
+   * `github` binds all three and `githubReconcile` the private key, and every
+   * functions deploy checks each secret the code declares with `defineSecret`,
+   * bound or not; a deploy without a terminal fails on one that does not
+   * exist, and only the emulator skips the check. So they must exist before the first deploy that declares them, and
+   * this runs before step 7's deploy. Each holds a single space until
+   * `github-app.mjs` registers the App and writes the real values as new
+   * versions; the sync flag, not the secret, decides whether any of it is used.
+   */
+  console.log("\n      GitHub App secrets (a single space = not registered yet)");
+  for (const name of ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"]) {
+    if (DRY) {
+      console.log(`  # ensure secret ${name} in ${projectId}`);
+      console.log(`  $ gcloud secrets describe ${name} --project=${projectId}`);
+      console.log(
+        `  $ printf ' ' | gcloud secrets create ${name} --replication-policy=automatic --data-file=- --project=${projectId}`,
+      );
+    } else if (probe("gcloud", ["secrets", "describe", name, `--project=${projectId}`, ...gcloudAcct])) {
+      console.log(`  ${name}: already exists, leaving it alone.`);
+    } else {
+      console.log(`  ${name}: creating, holding a single space (not registered yet)...`);
+      const made = spawnSync(
+        "gcloud",
+        ["secrets", "create", name, "--replication-policy=automatic", "--data-file=-", `--project=${projectId}`, ...gcloudAcct],
+        { input: " ", stdio: ["pipe", "inherit", "inherit"] },
+      );
+      if (made.status !== 0) fail(`could not create the ${name} secret`);
+    }
+  }
+
+  /**
    * The RUNTIME service account's permissions.
    *
    * Google stopped granting the default compute service account broad roles on

@@ -1,0 +1,1313 @@
+// SPDX-License-Identifier: Apache-2.0
+// Bringing home what a push changed in documents Bikeshed already syncs: each mapping's part of the branch read, the change planned, and written through Bikeshed's own paths as the folder's owner (SPEC §27).
+
+/**
+ * Once per loop, before sending, over every connected mapping of the
+ * connection at once:
+ *
+ * 1. **Read.** Each connected tree and every record, listed as the send
+ *    lists them (`listMapped`, shared with the send when nothing here wrote);
+ *    then, when a record lies in one, the branch's head and each mapping's
+ *    own part of its tree (`readBranch`, shared with the send's first plan),
+ *    and GitHub's compare from the head each mapping last read (`seenSha`)
+ *    and from the head the connection last agreed (`headSha`), where they
+ *    differ from this one: the first keeps what a mapping couldn't take yet,
+ *    the second sees a file Bikeshed's own commit made renamed since; one
+ *    GitHub fails three times to give is none, so that loop follows no rename
+ *    from it, and nothing stalls (ruling R86). A
+ *    mapping only ever compares from a head it has read: one the breaker
+ *    paused waits at the head that paused it, and one no loop reads, paused
+ *    for any reason or gone from GitHub, keeps the head it had, which the
+ *    send writes on it before the connection's moves on (lib/github/send.ts).
+ *    A document whose files on GitHub are exactly what its record agreed has
+ *    nothing to bring home, so only the others' versions are read.
+ * 2. **Plan** (lib/github/inbound.ts). A mapping whose folder on the branch
+ *    is gone while its records name files there pauses `path-gone` first, and
+ *    is planned no part of; one paused so whose folder is back resumes. A
+ *    mapping whose deletions trip the breaker pauses `deletes` and puts
+ *    nothing in the Trash, and an answer its manager gave is spent
+ *    (lib/github/breaker.ts). The send leaves a mapping paused here alone.
+ * 3. **Take** at most 100 documents and 200 MiB of GitHub's files a loop, by
+ *    the sizes GitHub lists, in the plan's order; a file GitHub lists no size
+ *    for counts once read. The rest waits for the next loop, which `dirty`
+ *    asks for, and nothing is sent until it has been taken: what the send
+ *    would say of it now is not so. What a document came to earlier in the
+ *    pass, held or left for later, is kept for the next loop only while the
+ *    head is the one it was read at.
+ * 4. **Read GitHub's files** before anything is written, so what they are
+ *    decides before any of a document's change is made, and a file Bikeshed
+ *    won't take holds all of it, a rename included. A gate in Bikeshed is met
+ *    only as the change is written, and a rename, which is no edit, comes in
+ *    even when one then holds the edit (step 5). A file over 25 MB that isn't
+ *    a picture, a film or a recording, or over 100 MB that is, holds it
+ *    `too-large-on-github`, by the size GitHub lists or the read's cap, and
+ *    so does a change whose files come to more than a version holds, weighed
+ *    by the sizes GitHub lists before any is read; an
+ *    AGENTS.md, CLAUDE.md or GEMINI.md holding a credential
+ *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`;
+ *    and a file GitHub refuses, fails three times to serve in the time its
+ *    size needs, or serves as other bytes `unreadable-on-github`, so one file
+ *    never holds up the rest of the connection (ruling R86). A Markdown
+ *    document's rendering is Bikeshed's to make, so one found on GitHub is
+ *    never taken.
+ * 5. **Write** in the plan's order, folders moved, documents moved, renamed,
+ *    revised, folders put in the Trash, then documents, each as the
+ *    mapping's owner on channel `github`, through the same functions and
+ *    gates as any change, the lease checked before each. A revise is
+ *    `reviseDocument` with the files that differ and those GitHub removed,
+ *    editors only, naming GitHub's head and the open threads it leaves on
+ *    its base, and never over a draft saved since this pass read the
+ *    document. Its record, what it agrees with GitHub, is written in the
+ *    transaction that makes the version current, under the lease: GitHub's
+ *    place for it and each of its files there at GitHub's head, so a pass
+ *    that stops after it, a mapping the breaker pauses in the same loop or
+ *    a move Bikeshed made meanwhile never reads the import as Bikeshed's
+ *    change. Whatever refuses it holds it: someone in the editor
+ *    `editing`, a pending suggestion `suggestion`, accepted suggestions in a
+ *    draft `accepted`, its expiry `expired`, edit rights `no-access`, a
+ *    version over Bikeshed's caps `too-large-on-github`, and anything else
+ *    about what GitHub's files are, a DESIGN.md that won't compile for
+ *    instance, `invalid-on-github`, naming the file. A version or a draft
+ *    Bikeshed made meanwhile holds nothing: the next pass decides again. A
+ *    move or rename refused for expiry is `expired`, for edit rights on the
+ *    item itself `no-access`, and for anything else, a name taken there or a
+ *    folder the owner can't put it in, `move-refused-on-github`, naming
+ *    GitHub's place, logged. A move that comes with a new name, a document's, a
+ *    listing's or a folder's, is one write (ruling R88). A folder GitHub
+ *    names that Bikeshed lacks is made with GitHub's name. A document goes to the Trash only as the Trash's own
+ *    transaction finds it, unchanged since this pass read it, and a folder
+ *    only while nothing inside it changed so; one Bikeshed changed meanwhile
+ *    stays, held by nothing, so the send sees the change. A document somebody
+ *    else listed here is only ever that listing (ADR 0055): GitHub's move
+ *    moves the owner's own listing, keeping its role and age, and GitHub's
+ *    deletion takes it out of the folder, each through `fileDocument` as any
+ *    filing is, only while it is still listed where this pass read it; one
+ *    taken out meanwhile stays as Bikeshed has it, and anything else refusing
+ *    it holds it as a move's refusal does. Its home is never moved, and it is
+ *    never put in the Trash.
+ * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
+ *    (`hashes`), so the send reads none of them back; GitHub's place on the
+ *    record of a document whose rename waits, or that left its tree (`moved`,
+ *    ruling R64), written before a move is made so a pass that stops part way
+ *    never reads it as gone, and cleared once nothing of it is there; and, for
+ *    each mapping whose every document was decided and taken this loop, the
+ *    breaker's paused one included, the head read (`seenSha`), unless its
+ *    compare starts there already; one with something left pins the head it
+ *    compared from, so the send moving the connection's head loses nothing of
+ *    it.
+ *
+ * The send that follows in the same loop finds an import already agreed, and
+ * sends only what Bikeshed changed besides, a move it made, with every file
+ * GitHub has of the document; the holds go to it, and it holds each document
+ * for its reason. A send that
+ * meets another head than the one read here starts the loop over, so a
+ * commit only ever lands on a head whose changes came home first. Nothing is
+ * written to GitHub here, and no token, file or address is logged.
+ */
+
+import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { createHash } from "node:crypto";
+import { MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
+import { isPurged, isTrashed, isUnpublished } from "../acl";
+import { githubActor, githubVia } from "../actor";
+import { asDocId, docRef } from "../address";
+import { storedPlacements } from "../audience";
+import { credentialIn, isAgentInstructions } from "../credentials";
+import { createFolderRecord, kindOf, resolveFolderTarget } from "../folders";
+import { safeSegment } from "../http";
+import { ManagementError, moveDocument, organizeFolder, refuseSyncedName, renameFile, type ManagementContext } from "../management";
+import { fileDocument, type FileRequest, type Following } from "../placements";
+import { reviseDocument } from "../publish";
+import { isStageable } from "../staging";
+import { trashDocument, trashFolder } from "../trash";
+import { compareCommits, Paused, type TreeEntry } from "./branch";
+import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
+import { GithubError, installationApi, type GithubApi } from "./client";
+import { gitBlobSha, isUtf8Text } from "./gitsha";
+import { IMPORTED_MODES, leftOut, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { connectionRef, ours, stillOurs } from "./lease";
+import { isOtherRoot } from "./marker";
+import { directoryForm } from "./names";
+import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendHooks, type SendPass } from "./send";
+
+/** The most documents, a folder counting as one, a loop of ingest takes; the rest wait for the next loop. */
+export const INGEST_DOCUMENTS = 100;
+/** The most of GitHub's files a loop of ingest reads, by the sizes GitHub lists. */
+export const INGEST_BYTES = 200 * 1024 * 1024;
+/** An LFS pointer: a blob this small at most, whose text begins so. */
+const LFS_POINTER_BYTES = 1024;
+const LFS_POINTER = "version https://git-lfs.github.com/spec/";
+/** How many entries a hold's detail holds, and how long each is, as a status's. */
+const DETAIL_ENTRIES = 5;
+const DETAIL_LENGTH = 300;
+/** Records changed per transaction. */
+const CHUNK = 100;
+/** How often a read GitHub fails for a moment is asked for, and how long apart. */
+const READ_TRIES = 3;
+const READ_WAITS_MS = [1000, 2000];
+/** How long a read of a file of `bytes` may take, its body included: 10 s, and 1 s more per megabyte begun, at most 240 s, as a write's. */
+export const readTimeoutMs = (bytes: number) => writeTimeoutMs(bytes);
+/** No time left before the hard stop to ask GitHub. */
+class Late extends Error {}
+/** A wait GitHub asks for, a 429 or a refusal that names how long: kept on the connection as any is, never asked through. */
+const asksToWait = (error: GithubError) => !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
+/** What `reviseDocument` says of a version over Bikeshed's caps (SPEC §24). */
+const OVER_CAPS = /^a version can |is over 25 MB/;
+
+const DELETE = FieldValue.delete();
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const join = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+const imported = (e: TreeEntry | undefined): e is TreeEntry => !!e && e.type === "blob" && IMPORTED_MODES.includes(e.mode);
+const cut = (detail: string[]) => detail.slice(0, DETAIL_ENTRIES).map((d) => [...d].slice(0, DETAIL_LENGTH).join(""));
+
+/** Why a document waits, and what that names, as the send is told it. */
+export interface Hold {
+  reason: InboundHold;
+  detail?: string[];
+}
+
+/** What a unit of work came to earlier in this pass, kept so a later loop goes on to the rest rather than trying it again. */
+interface Outcome {
+  holds: [string, InboundHoldEntry][];
+}
+
+export interface IngestPass {
+  /** The pass, and what each unit of work it refused came to across its loops, for the head it read then. */
+  p: SendPass & { ingested?: { head: string; units: Map<string, Outcome> } };
+  conn: DocumentData;
+  /** Every connected mapping, and every one paused `path-gone`, which is read again, by its root folder's id, in a stable order. */
+  mappings: [string, DocumentData][];
+  hooks: SendHooks;
+}
+
+export interface Ingested {
+  holds: Record<string, Hold>;
+  outcome: "done" | "deadline" | "lost";
+  /** The loop took less than all GitHub changed: `dirty` is set, and the next loop takes the rest, then sends. */
+  waits?: true;
+  /** What was listed, when nothing was written since: the send's too. */
+  listed?: Listed;
+  /** The branch as read. */
+  read?: BranchRead;
+  /** The mappings the send serves this loop: those connected, and one whose folder is back on GitHub, less any this loop paused. */
+  mappings: [string, DocumentData][];
+}
+
+/** Bring home what GitHub changed, for every connected mapping (see the top of this file). `lost` says another attempt holds the lease. */
+export async function ingestConnection(s: IngestPass): Promise<Ingested> {
+  if (s.mappings.length === 0) return { holds: {}, outcome: "done", mappings: [] };
+  try {
+    return await ingest(s);
+  } catch (error) {
+    if (error instanceof LeaseLost) return { holds: {}, outcome: "lost", mappings: [] };
+    throw error;
+  }
+}
+
+async function guard(p: SendPass): Promise<void> {
+  if (!(await stillOurs(p.db, p.connId, p))) throw new LeaseLost();
+}
+
+/** A record's main path: its own, or for one written before it was kept, what its files say. */
+const pathOf = (rec: ItemRecord) => rec.path ?? mainPath(Object.keys(rec.paths));
+const shapeOfRecord = (rec: ItemRecord) => shapeOf({ path: pathOf(rec), paths: rec.paths });
+
+/** The page of a version: the file a one-file document is. */
+const pageOf = (v: DocumentData) =>
+  typeof v.sourceEntry === "string" ? v.sourceEntry : v.format === "markdown" ? "index.md" : typeof v.entry === "string" ? v.entry : "index.html";
+
+/** A Markdown document's rendering, which Bikeshed makes from its Markdown and never takes from GitHub. */
+const isRendering = (rel: string, v: DocumentData) =>
+  typeof v.entry === "string" && rel === v.entry && rel !== pageOf(v) && (typeof v.sourceEntry === "string" || v.format === "markdown");
+
+/** The branch's entries in path order, so what lies beneath a directory is found without walking them all. */
+class Entries {
+  private sorted: string[];
+  constructor(readonly all: Map<string, TreeEntry>) {
+    this.sorted = [...all.keys()].sort(byString);
+  }
+  beneath(dir: string): string[] {
+    const prefix = dir === "" ? "" : `${dir}/`;
+    let lo = 0;
+    let hi = this.sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.sorted[mid] < prefix) lo = mid + 1;
+      else hi = mid;
+    }
+    const out: string[] = [];
+    for (let i = lo; i < this.sorted.length && this.sorted[i].startsWith(prefix); i++) out.push(this.sorted[i]);
+    return out;
+  }
+  /** Whether a place holds a document's files: its file, or anything it could own beneath its directory. */
+  holds(place: string, shape: "file" | "directory"): boolean {
+    if (shape === "file") return imported(this.all.get(place));
+    return place !== "" && this.beneath(place).some((p) => imported(this.all.get(p)));
+  }
+  /** Whether GitHub holds exactly what a record agreed, at its place, and nothing else of it there: nothing to bring home. */
+  agrees(rec: ItemRecord): boolean {
+    if (rec.moved !== undefined) return false;
+    const path = pathOf(rec);
+    const same = (p: string, sha: string) => {
+      const e = this.all.get(p);
+      return imported(e) && e.sha === sha;
+    };
+    if (Object.hasOwn(rec.paths, path)) return same(path, rec.paths[path]);
+    if (path === "") return false;
+    return Object.entries(rec.paths).every(([p, sha]) => same(p, sha)) && this.beneath(path).every((p) => Object.hasOwn(rec.paths, p));
+  }
+}
+
+async function ingest(s: IngestPass): Promise<Ingested> {
+  const { conn } = s;
+  const connected = s.mappings.filter(([, m]) => m.state === "connected");
+  const listed = await listMapped(s);
+  if (listed === "deadline") return { holds: {}, outcome: "deadline", mappings: connected };
+  // An unfinished listing is no listing: a document it missed would read as gone. The send finds the same.
+  if (listed === "skip") return { holds: {}, outcome: "done", mappings: connected };
+  const { roots, records } = listed;
+  /** What the send serves: what is still listed once a folder gone from GitHub or a trip has left its mapping out. */
+  const serving = () => s.mappings.filter(([id]) => roots.has(id));
+  // Only documents both sides have come home in this stage: with no record in a connected tree, GitHub is not asked.
+  const mine = new Map([...records].filter(([, r]) => roots.has(r.root) && (Object.keys(r.paths).length > 0 || r.moved !== undefined)));
+  if (mine.size === 0) {
+    // No record names a file: a folder put back from GitHub has nothing to let go.
+    await putBackEvery(s.p, s.hooks, s.mappings, listed, null);
+    await settleGone(s.p, s.hooks, s.mappings, listed, null);
+    return { holds: {}, outcome: "done", listed, mappings: serving() };
+  }
+  const api = installationApi(Number(conn.installationId), Number(conn.repoId));
+  const paths = [...roots.values()];
+  let branch: Awaited<ReturnType<typeof readBranch>>;
+  try {
+    branch = await readBranch(s, api, paths);
+  } catch (error) {
+    // The send reads it again, and pauses the connection for what it finds.
+    if (!(error instanceof Paused)) throw error;
+    await settleGone(s.p, s.hooks, s.mappings, listed, null);
+    return { holds: {}, outcome: "done", listed, mappings: serving() };
+  }
+  const read: BranchRead = { paths, ...branch };
+  // Put them back on GitHub for a folder still gone from GitHub: its records let go of their files before anything is decided.
+  await putBackEvery(s.p, s.hooks, s.mappings, listed, branch.folders);
+  // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed.
+  await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
+  for (const [docId, r] of mine) if (!roots.has(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
+  const run = new Run(s, api, listed, mine, read);
+  return { ...(await run.go()), mappings: serving() };
+}
+
+/** A unit of work: a document, or a folder moved or put in the Trash whole. */
+const unitOf = (a: InboundAction) => ("docId" in a ? a.docId : `folder:${a.folderId}`);
+/** A document or a folder put in the Trash, or a listing taken out of its folder: what the breaker weighs. */
+const isDeletion = (a: InboundAction) => a.kind === "trash" || a.kind === "trashFolder" || a.kind === "unplace";
+
+/** One loop's ingest, from what was listed and read. */
+class Run {
+  private readonly p: IngestPass["p"];
+  private readonly db: Firestore;
+  private readonly head: { sha: string; tree: string };
+  private readonly entries: Entries;
+  private readonly mappingData: Map<string, DocumentData>;
+  /** Each listed document, with the root of the tree it was listed in, and whether it is a listing of somebody else's there. */
+  private readonly docs = new Map<string, { data: DocumentData; folderId: string; root: string; placed?: true }>();
+  /** Each listed folder, with the root of its tree. */
+  private readonly folders = new Map<string, { parentId: string | null; name: string; dir: string; ownerUid: string; root: string }>();
+  /** Each folder by its directory, as it is now: made and moved folders included. */
+  private readonly atDir = new Map<string, string>();
+  /** The current version of each document GitHub changed. */
+  private readonly versions = new Map<string, DocumentData>();
+  private readonly via: string;
+  /** What this loop holds, by document. */
+  private readonly holds = new Map<string, InboundHoldEntry>();
+  /** Each record's `moved` as it now stands, where this loop wrote it. */
+  private readonly movedNow = new Map<string, string | undefined>();
+  /** GitHub's place for each document this loop moved or held with one. */
+  private readonly movedWant = new Map<string, string>();
+  /** The git SHAs of the files brought in, by the SHA-256 of their bytes. */
+  private readonly hashes = new Map<string, { gitSha: string; text: boolean }>();
+  /** Mappings with something left for a later loop or pass: their `seenSha` stays. */
+  private readonly unfinished = new Set<string>();
+  /** Documents whose `moved` this loop leaves as it found it. */
+  private readonly untouched = new Set<string>();
+  /** Mappings the breaker paused this loop: the send leaves them alone. */
+  private readonly tripped = new Set<string>();
+  private wrote = false;
+  /** A relocation Bikeshed overtook during the pass: nothing is sent this loop, and the next decides it afresh (ruling R87). */
+  private overtaken = false;
+
+  constructor(
+    private readonly s: IngestPass,
+    private readonly api: GithubApi,
+    private readonly listed: Listed,
+    private readonly mine: Map<string, ItemRecord>,
+    private readonly read: BranchRead,
+  ) {
+    this.p = s.p;
+    this.db = s.p.db;
+    this.head = read.head;
+    this.entries = new Entries(read.github);
+    this.mappingData = new Map(s.mappings);
+    for (const { root, listing } of listed.listings) {
+      for (const f of listing.folders) {
+        this.folders.set(f.id, { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid, root });
+        this.atDir.set(f.dir, f.id);
+      }
+      for (const d of listing.docs) this.docs.set(d.id, { data: d.data, folderId: d.folderId, root, ...(d.placed ? { placed: true as const } : {}) });
+    }
+    const push = s.conn.lastPush as { login?: unknown; after?: unknown } | undefined;
+    this.via = githubVia(push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" ? push.login : null, this.head.sha);
+  }
+
+  private mapping(root: string) {
+    const m = this.mappingData.get(root) ?? {};
+    return { ownerUid: String(m.ownerUid ?? ""), ownerEmail: String(m.ownerEmail ?? "").toLowerCase() };
+  }
+
+  /** The mapping's owner, acting through GitHub. */
+  private ctxOf(root: string): ManagementContext {
+    const m = this.mapping(root);
+    return { db: this.db, caller: { uid: m.ownerUid, emailLower: m.ownerEmail, channel: "github", tokenId: `github:${root}` }, actor: githubActor(m, root, this.via) };
+  }
+
+  async go(): Promise<Omit<Ingested, "mappings">> {
+    await this.readVersions();
+    let input: InboundInput;
+    try {
+      input = await this.input();
+    } catch (error) {
+      if (error instanceof Late) return { holds: {}, outcome: "deadline" };
+      throw error;
+    }
+    const plan = planInbound(input);
+    for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
+    // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
+    for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
+
+    // Each mapping's deletions go to the Trash only on the breaker's verdict (lib/github/breaker.ts).
+    const verdicts = await this.breaker(plan);
+    const actions = plan.actions.filter((a) => !isDeletion(a) || verdicts.get(this.rootOf(a)) === "trash");
+
+    // What this loop takes: units in the plan's order, up to the budget. One this pass already tried keeps what it came to, but only
+    // at the head it was tried at: another head may have moved on whatever it came to, and is decided afresh.
+    if (this.p.ingested?.head !== this.head.sha) this.p.ingested = { head: this.head.sha, units: new Map() };
+    const memory = this.p.ingested.units;
+    const units = [...new Set(actions.map(unitOf))];
+    const revises = new Map(actions.flatMap((a) => (a.kind === "revise" ? [[a.docId, a] as const] : [])));
+    const take = new Set<string>();
+    let waits = false;
+    for (const u of units) {
+      const was = memory.get(u);
+      if (was) {
+        for (const [docId, hold] of was.holds) this.hold(docId, hold);
+        continue;
+      }
+      if (waits || take.size >= INGEST_DOCUMENTS) {
+        waits = true;
+        this.wait(u);
+        continue;
+      }
+      take.add(u);
+    }
+    /** GitHub's place for each document the plan moves or renames on its own. */
+    const relocated = new Map<string, string>();
+    for (const a of actions) if (a.kind === "move" || a.kind === "place" || a.kind === "rename") relocated.set(a.docId, this.targetOf(a, this.mine.get(a.docId)!));
+
+    // GitHub's files, read before anything is written, within the loop's bytes.
+    const ready = new Map<string, { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] }>();
+    let bytes = 0;
+    for (const u of units) {
+      if (!take.has(u)) continue;
+      const revise = revises.get(u);
+      if (!revise || this.holds.has(u)) continue;
+      const sizeOf = (f: { repoPath: string }) => this.read.github.get(f.repoPath)?.size ?? 0;
+      const put = revise.put.filter((f) => !isRendering(f.rel, this.versions.get(u) ?? {}));
+      const listedBytes = put.reduce((n, f) => n + sizeOf(f), 0);
+      // More than a version may hold, as GitHub lists it: it waits, naming its largest file, and nothing of it is read.
+      if (listedBytes > MAX_VERSION_BYTES) {
+        const largest = [...put].sort((x, y) => sizeOf(y) - sizeOf(x) || byString(x.repoPath, y.repoPath))[0];
+        const moved = relocated.get(u);
+        this.hold(u, { reason: "too-large-on-github", detail: [largest.repoPath], ...(moved !== undefined ? { moved } : {}) });
+        memory.set(u, { holds: [[u, this.holds.get(u)!]] });
+        continue;
+      }
+      // The first unit of a loop goes however large (but never past a version's cap); a later one waits for a loop of its own.
+      if (bytes > 0 && bytes + listedBytes > INGEST_BYTES) {
+        // This one and every unit after it wait.
+        waits = true;
+        for (const later of units.slice(units.indexOf(u))) if (take.delete(later)) this.wait(later);
+        break;
+      }
+      const got = await this.fetch(revise);
+      bytes += got.bytes;
+      if (got.late) {
+        // Too little time left before the hard stop to read it. With nothing read yet, the pass hands over, and the continuation,
+        // with time of its own, starts with it; otherwise it and every unit after it wait for the next loop.
+        if (ready.size === 0) {
+          await this.flushHashes();
+          return { holds: {}, outcome: "deadline" };
+        }
+        waits = true;
+        for (const later of units.slice(units.indexOf(u))) if (take.delete(later)) this.wait(later);
+        break;
+      } else if (got.hold) {
+        // Nothing of GitHub's change comes in, its move or rename included, which waits with it.
+        const moved = relocated.get(u);
+        this.hold(u, { ...got.hold, ...(moved !== undefined ? { moved } : {}) });
+        memory.set(u, { holds: [[u, this.holds.get(u)!]] });
+      } else if (got.ready) ready.set(u, got.ready);
+    }
+
+    // Each change, in the plan's order, the lease checked before each write.
+    for (const a of actions) {
+      const u = unitOf(a);
+      if (!take.has(u)) continue;
+      if ("docId" in a && this.holds.has(a.docId)) continue;
+      if (this.s.hooks.past()) {
+        await this.flushHashes();
+        return { holds: {}, outcome: "deadline" };
+      }
+      if (a.kind === "moveFolder") await this.moveFolder(a, memory);
+      else if (a.kind === "move" || a.kind === "place" || a.kind === "rename") await this.relocate(a, memory);
+      else if (a.kind === "revise") await this.revise(a, ready.get(a.docId), memory);
+      else if (a.kind === "trashFolder") await this.trashFolder(a);
+      else if (a.kind === "unplace") await this.unplace(a, memory);
+      else await this.trash(a);
+    }
+
+    await this.flushHashes();
+    await this.settleMoved();
+    // What Bikeshed changed under a relocation is decided by the next loop, from both sides as they are then, before anything is sent:
+    // sent now, it would be sent as Bikeshed's change alone, with nothing of GitHub's that this loop read.
+    if (this.overtaken) waits = true;
+    // Put them in the Trash is spent once none of the deletions it allowed waits for a later loop, and at once when GitHub has changed
+    // the folder since: what a later push removed there was never asked about.
+    const waiting = new Set(actions.filter((a) => isDeletion(a) && !take.has(unitOf(a))).map((a) => this.rootOf(a)));
+    for (const [root, v] of verdicts) {
+      const m = this.mappingData.get(root) ?? {};
+      if (v === "trash" && m.allowDeletes !== undefined && (!waiting.has(root) || !answers(m.allowDeletes, this.treeOf(root)))) await spend(this.p, this.s.hooks, root, "allowDeletes");
+    }
+    // Each mapping whose every document was decided and taken now starts its compare from this head, and one that starts there
+    // already writes nothing. One with something left keeps the head it compared from, even once the send moves the connection's.
+    // One this loop paused for the breaker was decided here too, its edits and renames taken: it waits at this head, and no loop
+    // reads it until it is answered.
+    for (const root of this.listed.roots.keys()) {
+      const base = this.baseOf(root);
+      const seen = this.unfinished.has(root) ? base : this.head.sha;
+      if (seen === null || seen === this.mappingData.get(root)?.seenSha || (!this.unfinished.has(root) && base === this.head.sha)) continue;
+      const tripped = this.tripped.has(root);
+      await this.s.hooks.settleMapping(root, (m, c) =>
+        ours(this.p, c.lease) && (m.state === "connected" || (tripped && m.state === "paused" && m.reason === "deletes")) && m.seenSha !== seen ? { seenSha: seen } : null,
+      );
+    }
+    if (waits) await this.markDirty();
+    leaveOut(this.listed, this.tripped);
+    const holds: Record<string, Hold> = {};
+    for (const [docId, h] of [...this.holds].sort(([a], [b]) => byString(a, b))) holds[docId] = { reason: h.reason, ...(h.detail && h.detail.length > 0 ? { detail: cut(h.detail) } : {}) };
+    return { holds, outcome: "done", ...(waits ? { waits: true as const } : {}), ...(this.wrote ? {} : { listed: this.listed }), read: this.read };
+  }
+
+  /** Whether the plan decides a record as one of its tree's (lib/github/inbound.ts): its document is listed there, or in the Trash wherever it is. */
+  private decides(docId: string, rec: ItemRecord): boolean {
+    const d = this.docs.get(docId);
+    return d !== undefined && (d.root === rec.root || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data));
+  }
+
+  /** The SHA of a mapping's folder on the branch as this loop read it, which an answer to the breaker stands on. */
+  private treeOf(root: string): string | undefined {
+    const path = this.listed.roots.get(root);
+    return path === undefined ? undefined : this.read.folders.get(path);
+  }
+
+  /** The mapping a deletion is in, or "" when it is in none listed. */
+  private rootOf(a: InboundAction): string {
+    return (a.kind === "trashFolder" ? this.folders.get(a.folderId)?.root : "docId" in a ? this.mine.get(a.docId)?.root : undefined) ?? "";
+  }
+
+  /**
+   * Each mapping's verdict on the deletions planned for it, acted on: a trip
+   * pauses it, and Put them back on GitHub lets each of their records go of its
+   * files and of any hold, so the send adds them again, and is spent.
+   */
+  private async breaker(plan: InboundPlan): Promise<Map<string, Verdict>> {
+    const live = this.liveCounts();
+    const out = new Map<string, Verdict>();
+    for (const root of this.listed.roots.keys()) {
+      const deletes = plan.deletes[root] ?? { count: 0, items: [] };
+      const m = this.mappingData.get(root) ?? {};
+      const tree = this.treeOf(root);
+      const v = verdict(deletes.count, live.get(root) ?? 0, m, tree);
+      out.set(root, v);
+      // Put them back on GitHub about the folder before GitHub changed it: spent, and the deletions weighed as any are.
+      if (v === "trash" && m.putBack !== undefined && !answers(m.putBack, tree) && (m.putBack as { every?: unknown }).every !== true) await spend(this.p, this.s.hooks, root, "putBack");
+      if (v === "trip") {
+        await tripBreaker(this.p, this.s.hooks, root, deletes, this.head.sha, tree);
+        this.tripped.add(root);
+      } else if (v === "putBack") {
+        const docIds = deletes.items.map((i) => i.docId);
+        await letGo(this.db, this.p.connId, docIds, this.p);
+        letGoListed(this.listed.records, docIds);
+        for (const docId of docIds) this.holds.delete(docId);
+        await spend(this.p, this.s.hooks, root, "putBack");
+      }
+    }
+    return out;
+  }
+
+  /** A document held, with GitHub's place when its rename waits. */
+  private hold(docId: string, hold: InboundHoldEntry): void {
+    this.holds.set(docId, { reason: hold.reason, ...(hold.detail ? { detail: hold.detail } : {}), ...(hold.moved !== undefined ? { moved: hold.moved } : {}) });
+    if (hold.moved !== undefined) this.movedWant.set(docId, hold.moved);
+  }
+
+  /** A document whose relocation was written ahead keeps that place while it is held for something else. */
+  private keepMoved(docId: string): { moved?: string } {
+    const moved = this.movedWant.get(docId);
+    return moved !== undefined ? { moved } : {};
+  }
+
+  /** A unit left for a later loop: its mapping keeps the head it read, and its records their `moved`. */
+  private wait(u: string): void {
+    if (u.startsWith("folder:")) {
+      const f = this.folders.get(u.slice("folder:".length));
+      if (f) {
+        this.unfinished.add(f.root);
+        for (const [docId, rec] of this.mine) if (pathOf(rec).startsWith(`${f.dir}/`)) this.untouched.add(docId);
+      }
+    } else {
+      this.unfinished.add(this.mine.get(u)?.root ?? "");
+      this.untouched.add(u);
+    }
+  }
+
+  /** Each mapping's live documents with a record, which the breaker counts against. */
+  private liveCounts(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const [docId, d] of this.docs) {
+      const rec = this.mine.get(docId);
+      if (!rec || isTrashed(d.data) || isPurged(d.data) || isUnpublished(d.data)) continue;
+      out.set(rec.root, (out.get(rec.root) ?? 0) + 1);
+    }
+    return out;
+  }
+
+  /** The current version of each listed document whose files GitHub changed; the rest have nothing to bring home. */
+  private async readVersions(): Promise<void> {
+    const wanted: [string, string][] = [];
+    for (const [docId, rec] of this.mine) {
+      const d = this.docs.get(docId);
+      const v = d?.data.currentVersion;
+      if (!d || typeof v !== "string" || !safeSegment(v) || this.entries.agrees(rec)) continue;
+      wanted.push([docId, v]);
+    }
+    for (let i = 0; i < wanted.length; i += CHUNK) {
+      const chunk = wanted.slice(i, i + CHUNK);
+      const snaps = await this.db.getAll(...chunk.map(([docId, v]) => docRef(this.db, asDocId(docId)).collection("versions").doc(v)));
+      snaps.forEach((snap, j) => {
+        const data = snap.data();
+        if (snap.exists && data) this.versions.set(chunk[j][0], data);
+      });
+    }
+  }
+
+  /** The plan's input: every listed document and folder, every record, and GitHub's side with compare's renames. */
+  private async input(): Promise<InboundInput> {
+    const docs: Record<string, InboundDoc> = {};
+    for (const [docId, d] of this.docs) {
+      const rec = this.listed.records.get(docId);
+      const v = this.versions.get(docId);
+      docs[docId] = {
+        root: d.root,
+        folder: d.folderId,
+        ownerUid: String(d.data.ownerUid ?? ""),
+        live: !isTrashed(d.data) && !isPurged(d.data) && !isUnpublished(d.data),
+        currentVersion: typeof d.data.currentVersion === "string" ? d.data.currentVersion : null,
+        draft: d.data.draft !== undefined && d.data.draft !== null,
+        page: v ? pageOf(v) : "",
+        shape: rec && Object.keys(rec.paths).length > 0 ? shapeOfRecord(rec) : "file",
+        fileName: typeof d.data.fileName === "string" ? d.data.fileName : "",
+        kind: kindOf(d.data),
+        ...(d.placed ? { placedBy: storedPlacements(d.data).find((p) => p.folderId === d.folderId)?.byUid ?? "" } : {}),
+      };
+    }
+    const records: InboundInput["records"] = {};
+    for (const [docId, rec] of this.listed.records) {
+      records[docId] = { root: rec.root, path: pathOf(rec), paths: rec.paths, version: rec.version, ...(rec.moved !== undefined ? { moved: rec.moved } : {}) };
+    }
+    const folders: InboundInput["folders"] = {};
+    for (const [id, f] of this.folders) folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid };
+    const live = this.liveCounts();
+    const mappings = [...this.listed.roots].map(([folderId, path]) => ({ folderId, path, ownerUid: this.mapping(folderId).ownerUid, live: live.get(folderId) ?? 0 }));
+    return { mappings, docs, records, github: this.read.github, renames: await this.renames(), folders };
+  }
+
+  /**
+   * Compare's renames for each mapping, from the head it last read
+   * (`seenSha`) and from the head the connection last agreed (`headSha`), both
+   * where they differ: the first sees what GitHub renamed while a send started
+   * again from a head that moved, and the second what GitHub renamed of a file
+   * Bikeshed's own commit made after ingest read the head. Null when neither
+   * can say: no base yet, history rewritten, or too many files.
+   *
+   * An import its mapping hasn't finished is compared from the head it was
+   * agreed at too, and only for its own files: one whose record was written
+   * while the mapping compared from the head it still compares from (`over`,
+   * ruling R73), a head this mapping read and wrote with the import (rulings
+   * R42, R43), when nothing of it is where its record says, nor where a
+   * rename that waits put it, and no compare from the mapping's bases lists
+   * any of its files at all, so they came after those heads. A compare from
+   * an older head names the path GitHub renamed first, never the one the
+   * record agrees. A record held over from a pass its mapping finished, a
+   * removal waiting for its owner say, is never compared so, however old
+   * its head. Only its own files' renames are taken from such a compare, and
+   * the bases list none of those, so a range in which a path was used twice
+   * can never cancel or replace a rename the bases name.
+   */
+  private async renames(): Promise<Record<string, [string, string][] | null>> {
+    const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }>>();
+    // A compare GitHub can't give, after three tries, is no compare: that loop follows no rename from that base, and one it would
+    // have reads as a removal, behind the breaker, as after history rewritten (ruling R86). Out of time for the first try, the pass
+    // hands over instead, since a compare it never asked for says nothing.
+    const COMPARE_TIMEOUT_MS = 10_000;
+    const ask = async (base: string) => {
+      const got = await this.patiently(COMPARE_TIMEOUT_MS, () => compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
+      if ("late" in got) throw new Late();
+      if ("value" in got) return got.value;
+      console.warn(`[github] ingest: GitHub's compare can't be had, ${this.p.connId} ${got.failed.status}`);
+      return { usable: false, renames: [] as [string, string][], paths: [] as string[] };
+    };
+    const compare = (base: string) => {
+      if (!asked.has(base)) asked.set(base, ask(base));
+      return asked.get(base)!;
+    };
+    const out: Record<string, [string, string][] | null> = {};
+    for (const root of this.listed.roots.keys()) {
+      const bases = [...new Set([this.mappingData.get(root)?.seenSha, this.s.conn.headSha].filter((b): b is string => typeof b === "string" && b !== ""))];
+      if (bases.length === 0) {
+        out[root] = null;
+        continue;
+      }
+      let usable = false;
+      const found: [string, string][] = [];
+      /** Every path the bases' compares list: one of them is a file those compares account for. */
+      const listed = new Set<string>();
+      for (const base of bases) {
+        if (base === this.head.sha) {
+          usable = true;
+          continue;
+        }
+        const c = await compare(base);
+        if (!c.usable) continue;
+        usable = true;
+        found.push(...c.renames);
+        for (const path of c.paths) listed.add(path);
+      }
+      if (!usable) {
+        out[root] = null;
+        continue;
+      }
+      const base = this.baseOf(root);
+      for (const rec of this.mine.values()) {
+        if (rec.root !== root || rec.over === undefined || rec.over !== base) continue;
+        if (typeof rec.commit !== "string" || rec.commit === this.head.sha || bases.includes(rec.commit)) continue;
+        const own = Object.keys(rec.paths);
+        if (own.length === 0 || own.some((path) => listed.has(path))) continue;
+        const shape = shapeOfRecord(rec);
+        if (this.entries.holds(pathOf(rec), shape) || (rec.moved !== undefined && this.entries.holds(rec.moved, shape))) continue;
+        const c = await compare(rec.commit);
+        if (!c.usable) continue;
+        // Its own files' renames only, none of which the bases list, so none can cancel or replace a rename they name.
+        const mine = new Set(own);
+        found.push(...c.renames.filter(([from]) => mine.has(from)));
+      }
+      out[root] = found;
+    }
+    return out;
+  }
+
+  /** The head a mapping's compare starts from when it has read none of its own: the one the connection last agreed. */
+  private baseOf(root: string): string | null {
+    const seen = this.mappingData.get(root)?.seenSha;
+    if (typeof seen === "string" && seen !== "") return seen;
+    return typeof this.s.conn.headSha === "string" && this.s.conn.headSha !== "" ? this.s.conn.headSha : null;
+  }
+
+  /**
+   * GitHub's files for a revise, every one of them, before anything is
+   * written: held for a credential, then an LFS pointer, then a size. Each
+   * read has the time the size GitHub lists for it needs (`readTimeoutMs`),
+   * and none starts that could run past the hard stop (`late`). A file GitHub
+   * refuses for good, fails to serve three times, or whose bytes aren't the
+   * blob named, holds the document `unreadable-on-github`, naming it, and the
+   * rest of the connection goes on (ruling R86); a wait GitHub asks for is
+   * thrown, so the connection waits as it asked. A Markdown document's
+   * rendering is left out.
+   */
+  private async fetch(a: Extract<InboundAction, { kind: "revise" }>): Promise<{ bytes: number; hold?: Hold; late?: true; ready?: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } }> {
+    const v = this.versions.get(a.docId) ?? {};
+    const put = a.put.filter((f) => !isRendering(f.rel, v));
+    const rec = this.mine.get(a.docId)!;
+    const detail = [...put.map((f) => f.repoPath), ...a.remove.map((rel) => (shapeOfRecord(rec) === "file" ? pathOf(rec) : join(pathOf(rec), rel)))].sort(byString);
+    if (put.length === 0 && a.remove.length === 0) return { bytes: 0 };
+    const order = [...put.filter((f) => isAgentInstructions(f.repoPath)), ...put.filter((f) => !isAgentInstructions(f.repoPath))];
+    const got = new Map<string, Buffer>();
+    let bytes = 0;
+    let lfs: string | undefined;
+    let large: string | undefined;
+    for (const f of order) {
+      const cap = isStageable(f.rel) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES;
+      const size = this.read.github.get(f.repoPath)?.size;
+      if (size !== undefined && size > cap) {
+        large ??= f.repoPath;
+        continue;
+      }
+      let data: Buffer;
+      const unreadable = { reason: "unreadable-on-github" as const, detail: [f.repoPath] };
+      try {
+        const got = await this.patiently(readTimeoutMs(size ?? cap), (timeoutMs) =>
+          this.api.raw(`/repositories/${encodeURIComponent(String(this.s.conn.repoId))}/git/blobs/${encodeURIComponent(f.sha)}`, { maxBytes: cap, timeoutMs }),
+        );
+        if ("late" in got) return { bytes, late: true };
+        if ("failed" in got) {
+          console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${got.failed.status}`);
+          return { bytes, hold: unreadable };
+        }
+        data = got.value;
+      } catch (error) {
+        if (error instanceof GithubError && error.tooLarge) {
+          large ??= f.repoPath;
+          continue;
+        }
+        if (error instanceof GithubError && error.permanent) {
+          console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${error.status}`);
+          return { bytes, hold: unreadable };
+        }
+        throw error;
+      }
+      bytes += size ?? data.length;
+      if (gitBlobSha(data) !== f.sha) {
+        console.warn(`[github] ingest: a file is not the blob named, ${this.p.connId} ${a.docId}`);
+        return { bytes, hold: unreadable };
+      }
+      if (isAgentInstructions(f.repoPath) && credentialIn(data.toString("utf8"))) return { bytes, hold: { reason: "credential-on-github", detail: [f.repoPath] } };
+      if (data.length <= LFS_POINTER_BYTES && data.toString("utf8").startsWith(LFS_POINTER)) lfs ??= f.repoPath;
+      got.set(f.repoPath, data);
+    }
+    if (lfs !== undefined) return { bytes, hold: { reason: "lfs-on-github", detail: [lfs] } };
+    if (large !== undefined) return { bytes, hold: { reason: "too-large-on-github", detail: [large] } };
+    return { bytes, ready: { overlay: put.map((f) => ({ rel: f.rel, data: got.get(f.repoPath)! })), remove: a.remove, detail } };
+  }
+
+  /**
+   * A read GitHub may fail for a moment: asked up to three times, a second
+   * and then two apart, each only while the time it may take is left before
+   * the hard stop. A lasting refusal, or a wait GitHub asks for, is thrown at
+   * once; `failed` when the third fails too, or the time for another runs
+   * out, and `late` when there was no time for the first.
+   */
+  private async patiently<T>(timeoutMs: number, read: (timeoutMs: number) => Promise<T>): Promise<{ value: T } | { failed: GithubError } | { late: true }> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if (this.p.hardStop - this.p.now() < timeoutMs) throw new Late();
+        return { value: await read(timeoutMs) };
+      } catch (error) {
+        if (error instanceof Late) return attempt === 0 ? { late: true } : { failed: new GithubError("out of time to ask GitHub again", 0, false) };
+        if (!(error instanceof GithubError) || error.permanent || asksToWait(error)) throw error;
+        if (attempt + 1 >= READ_TRIES) return { failed: error };
+        await this.p.sleep(READ_WAITS_MS[attempt]);
+      }
+    }
+  }
+
+  /** Where a relocated document lands on GitHub: its main path, a rename's in the directory Bikeshed has it in now. */
+  private targetOf(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, rec: ItemRecord): string {
+    const dir = a.kind === "rename" ? (this.folders.get(this.docs.get(a.docId)?.folderId ?? "")?.dir ?? dirOf(pathOf(rec))) : a.toDir;
+    return join(dir, shapeOfRecord(rec) === "directory" ? directoryForm(a.fileName) : a.fileName);
+  }
+
+  /**
+   * A move or rename Bikeshed refused waits, naming GitHub's place: for its
+   * expiry `expired`, for edit rights on the item itself `no-access`, and for
+   * anything else, the folder GitHub moved it to one the owner can't put it
+   * in, or a name taken there, `move-refused-on-github`.
+   */
+  private refusedPlace(docId: string, error: ManagementError, target: string): InboundHoldEntry {
+    console.warn(`[github] ingest refused: ${this.p.connId} ${docId} ${error.status}`);
+    const reason: InboundHold = error.detail.expired === true ? "expired" : error.status === 403 && error.detail.destination !== true ? "no-access" : "move-refused-on-github";
+    return { reason, detail: [target], moved: target };
+  }
+
+  /**
+   * The folder at a directory of a mapping, as `folderAt` finds or makes it,
+   * and, when it isn't where the item is now, one the owner may put something
+   * in: a refusal here is about where GitHub put it, never the item, and says
+   * so as `destination`.
+   */
+  private async destination(dir: string, ctx: ManagementContext, root: string, now: string | null): Promise<string> {
+    try {
+      const folderId = await this.folderAt(dir, ctx, root);
+      if (folderId === now) return folderId;
+      const target = await resolveFolderTarget(this.db, folderId, ctx.caller);
+      if (!target.ok) throw new ManagementError(target.status, target.error);
+      return folderId;
+    } catch (error) {
+      if (error instanceof ManagementError) throw new ManagementError(error.status, error.message, { ...error.detail, destination: true });
+      throw error;
+    }
+  }
+
+  private async relocate(a: Extract<InboundAction, { kind: "move" | "place" | "rename" }>, memory: Map<string, Outcome>): Promise<void> {
+    const rec = this.mine.get(a.docId)!;
+    const d = this.docs.get(a.docId)!;
+    const target = this.targetOf(a, rec);
+    const ctx = this.ctxOf(rec.root);
+    // Written ahead: a pass that stops after the move still knows where GitHub put it, however far compare has moved on.
+    this.movedWant.set(a.docId, target);
+    await this.writeMoved([[a.docId, target]]);
+    // GitHub's new name, given in the same write as the move, so no moment lies between the two (ruling R88).
+    let rename = a.fileName !== d.data.fileName ? a.fileName : undefined;
+    // Where this pass read it, which each write checks in its own transaction: a move or a rename Bikeshed made meanwhile is never
+    // overwritten (ruling R87). A listing's folder is its owner's listing's, which filing checks as `movedFrom`.
+    const listedName = typeof d.data.fileName === "string" ? d.data.fileName : undefined;
+    const home = d.placed ? (typeof d.data.folderId === "string" ? d.data.folderId : null) : d.folderId;
+    const unless = (cur: DocumentData) =>
+      (cur.folderId ?? null) !== home || (cur.fileName ?? undefined) !== listedName ? "it moved or was renamed in Bikeshed since this pass read it" : null;
+    try {
+      if (a.kind !== "rename") {
+        const folderId = await this.destination(a.toDir, ctx, rec.root, d.folderId);
+        if (folderId !== d.folderId) {
+          await guard(this.p);
+          // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
+          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId, { unless, ...(rename !== undefined ? { fileName: rename } : {}) });
+          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(listedName !== undefined ? { fromName: listedName } : {}), ...(rename !== undefined ? { fileName: rename } : {}) });
+          else throw new ManagementError(409, "it is no longer listed here as this pass read it");
+          this.wrote = this.p.worked = true;
+          d.folderId = folderId;
+          rename = undefined;
+        }
+      }
+      if (rename !== undefined) {
+        await guard(this.p);
+        await renameFile(ctx, a.docId, rename, { typed: false, unless });
+        this.wrote = this.p.worked = true;
+      }
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error;
+      if (error.detail.changed === true) return this.leftAsItIs(a.docId);
+      this.hold(a.docId, this.refusedPlace(a.docId, error, target));
+      memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
+    }
+  }
+
+  /**
+   * A relocation Bikeshed overtook during the pass, a move or a rename made
+   * there since this pass read it: Bikeshed's state stands, nothing holds
+   * it, its record keeps GitHub's place written ahead and its mapping the
+   * head it compared from, and nothing is sent this loop, so the next loop
+   * reads both sides afresh (ruling R87).
+   */
+  private leftAsItIs(unit: string): void {
+    console.warn(`[github] ingest: changed in Bikeshed during the pass, ${this.p.connId} ${unit.startsWith("folder:") ? "folder" : unit}`);
+    this.wrote = true;
+    this.overtaken = true;
+    this.wait(unit);
+  }
+
+  private async moveFolder(a: Extract<InboundAction, { kind: "moveFolder" }>, memory: Map<string, Outcome>): Promise<void> {
+    const f = this.folders.get(a.folderId)!;
+    const ctx = this.ctxOf(f.root);
+    const to = join(a.toDir, a.name);
+    // What moves with it is what the plan decided in it: a record whose document left the tree is no part of it, and keeps the
+    // place its own rename found (`leftAt`), so the send removes its files where GitHub has them (ruling R64).
+    const members = [...this.mine]
+      .filter(([docId, rec]) => pathOf(rec).startsWith(`${f.dir}/`) && this.decides(docId, rec))
+      .map(([docId, rec]) => [docId, to + pathOf(rec).slice(f.dir.length)] as [string, string]);
+    for (const [docId, target] of members) this.movedWant.set(docId, target);
+    await this.writeMoved(members);
+    // Where this pass read it, which the write checks in its own transaction: a move or a rename Bikeshed made meanwhile stands (ruling R87).
+    const listed = { parentId: f.parentId, name: f.name };
+    const unless = (cur: DocumentData) => ((cur.parentId ?? null) !== listed.parentId || cur.name !== listed.name ? "it moved or was renamed in Bikeshed since this pass read it" : null);
+    try {
+      const parent = await this.destination(a.toDir, ctx, f.root, f.parentId);
+      // Its new parent and GitHub's name for it are one write, so no moment lies between the two (ruling R88).
+      const rename = a.name !== f.name ? a.name : undefined;
+      if (parent !== f.parentId) {
+        await guard(this.p);
+        await organizeFolder(ctx, a.folderId, "move", { parent }, { typed: false, unless, ...(rename !== undefined ? { name: rename } : {}) });
+        this.wrote = this.p.worked = true;
+        f.parentId = parent;
+      } else if (rename !== undefined) {
+        await guard(this.p);
+        await organizeFolder(ctx, a.folderId, "rename", { name: rename }, { typed: false, unless });
+        this.wrote = this.p.worked = true;
+      }
+      if (rename !== undefined) f.name = rename;
+      // Where it and everything in it are now, for a folder a later move names.
+      for (const [id, g] of this.folders) {
+        if (g.dir !== f.dir && !g.dir.startsWith(`${f.dir}/`)) continue;
+        this.atDir.delete(g.dir);
+        g.dir = to + g.dir.slice(f.dir.length);
+        this.atDir.set(g.dir, id);
+      }
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error;
+      if (error.detail.changed === true) return this.leftAsItIs(`folder:${a.folderId}`);
+      const held: [string, InboundHoldEntry][] = [];
+      for (const [docId, target] of members) {
+        this.hold(docId, this.refusedPlace(docId, error, target));
+        held.push([docId, this.holds.get(docId)!]);
+      }
+      memory.set(`folder:${a.folderId}`, { holds: held });
+    }
+  }
+
+  /**
+   * The folder at a directory of mapping `rootId`, as Bikeshed has it now,
+   * made with GitHub's name, under the lease, wherever one is missing on the
+   * way down from the deepest folder there is. A name Bikeshed refuses there
+   * throws, and so does a directory outside that mapping: nothing moves into
+   * another mapping's folder (ruling R85).
+   */
+  private async folderAt(dir: string, ctx: ManagementContext, rootId: string): Promise<string> {
+    const path = this.listed.roots.get(rootId);
+    if (path === undefined || !(path === "" || dir === path || dir.startsWith(`${path}/`))) throw new ManagementError(404, "that directory is in no folder of this mapping");
+    const found = this.atDir.get(dir);
+    if (found !== undefined) return found;
+    const root: [string, string] = [rootId, path];
+    let at = root[1];
+    let id = root[0];
+    for (const name of (root[1] === "" ? dir : dir.slice(root[1].length + 1)).split("/").filter((n) => n !== "")) {
+      const next = join(at, name);
+      const there = this.atDir.get(next);
+      if (there !== undefined) {
+        [at, id] = [next, there];
+        continue;
+      }
+      await guard(this.p);
+      await refuseSyncedName(this.db, name, id, { typed: false });
+      const target = await resolveFolderTarget(this.db, id, ctx.caller);
+      if (!target.ok) throw new ManagementError(target.status, target.error);
+      const made = await createFolderRecord(this.db, ctx.caller, name, target);
+      this.wrote = this.p.worked = true;
+      this.folders.set(made.folderId, { parentId: id, name, dir: next, ownerUid: ctx.caller.uid, root: root[0] });
+      this.atDir.set(next, made.folderId);
+      [at, id] = [next, made.folderId];
+    }
+    return id;
+  }
+
+  private async revise(a: Extract<InboundAction, { kind: "revise" }>, ready: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } | undefined, memory: Map<string, Outcome>): Promise<void> {
+    if (!ready) return;
+    const rec = this.mine.get(a.docId)!;
+    const d = this.docs.get(a.docId)!;
+    const m = this.mapping(rec.root);
+    const ref = docRef(this.db, asDocId(a.docId));
+    const itemRef = connectionRef(this.db, this.p.connId).collection("items").doc(a.docId);
+    let agreed: ItemRecord | null = null;
+    await guard(this.p);
+    const threads = (await ref.collection("versions").doc(a.baseVersion).collection("annotations").where("resolved", "==", false).count().get()).data().count;
+    const result = await reviseDocument({
+      db: this.db,
+      docRef: ref,
+      baseVersion: a.baseVersion,
+      title: String(d.data.title ?? a.docId),
+      overlay: { files: ready.overlay },
+      ...(ready.remove.length > 0 ? { remove: ready.remove } : {}),
+      actor: this.ctxOf(rec.root).actor,
+      authorEmail: m.ownerEmail,
+      editorsOnly: true,
+      versionFields: { github: { commit: this.head.sha }, threadsLeftBehind: threads },
+      // A draft saved since this pass read the document is Bikeshed's change: refused as stale, it is never replaced.
+      noDraft: true,
+      // What was agreed is written with the version, under the lease, so the import is never read as Bikeshed's own change.
+      alongside: async (tx, versionId) => {
+        // Each attempt of the transaction decides afresh: one run again that finds no record keeps nothing of the one before.
+        agreed = null;
+        const c = await tx.get(connectionRef(this.db, this.p.connId));
+        if (!c.exists || !ours(this.p, c.data()?.lease)) throw new LeaseLost();
+        const item = await tx.get(itemRef);
+        if (!item.exists) return null;
+        agreed = this.agreement(a, rec, ready, versionId);
+        const record = agreed;
+        return (t) => t.set(itemRef, record);
+      },
+    });
+    if ("versionId" in result) {
+      if (!result.deduped) this.wrote = this.p.worked = true;
+      for (const f of ready.overlay) this.hashes.set(createHash("sha256").update(f.data).digest("hex"), { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) });
+      if (agreed) {
+        // Its place is settled: its record names where GitHub has it, so nothing of it is left for this loop's `moved`.
+        this.mine.set(a.docId, agreed);
+        this.untouched.add(a.docId);
+      }
+      return;
+    }
+    const refusal = result as Record<string, unknown>;
+    const reason: InboundHold | "stale" | null =
+      "pendingSuggestions" in refusal ? "suggestion"
+      : "acceptedInDraft" in refusal ? "accepted"
+      : "currentVersion" in refusal || refusal.trashed === true ? "stale"
+      : refusal.status === 403 ? "no-access"
+      : refusal.expired === true ? "expired"
+      : refusal.status === 409 && !("matches" in refusal) ? "editing"
+      : refusal.status === undefined && OVER_CAPS.test(String(refusal.error ?? "")) ? "too-large-on-github"
+      : "invalid-on-github";
+    // A version Bikeshed made meanwhile: the next pass decides again, from both sides as they are then.
+    if (reason === "stale") return;
+    // Refused for what GitHub's files are, a DESIGN.md that won't compile for instance: it waits, naming the file, and the next pass tries again.
+    const detail = reason === "invalid-on-github" ? [this.invalidFile(a, ready, String(refusal.error ?? ""))] : ready.detail;
+    if (reason === "invalid-on-github") console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId}`);
+    this.hold(a.docId, { reason, detail, ...this.keepMoved(a.docId) });
+    memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
+  }
+
+  /**
+   * The record an import agrees, as the send would write it on finding the
+   * two sides equal: GitHub's place for the document, and each file of the
+   * new version GitHub holds there with its git SHA, at GitHub's head. A
+   * document Bikeshed moved keeps GitHub's place, so the send moves every
+   * file GitHub has of it, one GitHub added included.
+   */
+  private agreement(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, ready: { overlay: { rel: string; data: Buffer }[]; remove: string[] }, versionId: string): ItemRecord {
+    const v = this.versions.get(a.docId) ?? {};
+    const shape = shapeOfRecord(rec);
+    const page = pageOf(v);
+    const place = this.placeOfRevise(a, rec, shape, page);
+    const gone = new Set(ready.remove);
+    const rels = new Set<string>([...(Array.isArray(v.files) ? (v.files as string[]) : [page]), ...ready.overlay.map((f) => f.rel)]);
+    const paths: Record<string, string> = {};
+    for (const rel of [...rels].sort(byString)) {
+      if (gone.has(rel) || isRendering(rel, v) || leftOut(rel, kindOf(this.docs.get(a.docId)?.data ?? {}))) continue;
+      if (shape === "file" && rel !== page) continue;
+      const at = shape === "file" ? place : join(place, rel);
+      const e = this.read.github.get(at);
+      if (imported(e)) paths[at] = e.sha;
+    }
+    const shas = new Set(Object.values(paths));
+    const gitOf = Object.fromEntries(Object.entries(rec.gitOf ?? {}).filter(([, g]) => shas.has(g.gitSha)));
+    for (const f of ready.overlay) gitOf[createHash("sha256").update(f.data).digest("hex")] = { gitSha: gitBlobSha(f.data), text: isUtf8Text(f.data) };
+    // Which head its mapping compared from: until it compares from another, this import is unfinished (ruling R73).
+    const over = this.baseOf(rec.root);
+    // Who added the listing at the place this record names, whom its removal names (ruling R77): the record's own, unless the
+    // listing it is synced through now is the one at that place, when it is that listing's adder.
+    const listing = this.docs.get(a.docId);
+    const dir = listing?.placed ? this.folders.get(listing.folderId)?.dir : undefined;
+    const fileName = typeof listing?.data.fileName === "string" ? listing.data.fileName : "";
+    const listedHere = dir !== undefined && fileName !== "" && join(dir, shape === "directory" ? directoryForm(fileName) : fileName) === place;
+    const added = listedHere ? storedPlacements(listing!.data).find((x) => x.folderId === listing!.folderId)?.byUid : undefined;
+    const by = listedHere ? (typeof added === "string" && added !== "" ? added : undefined) : rec.by;
+    return {
+      root: rec.root,
+      path: place,
+      paths,
+      version: versionId,
+      commit: this.head.sha,
+      at: Timestamp.fromMillis(this.p.now()),
+      gitOf,
+      ...(over !== null ? { over } : {}),
+      ...(by !== undefined ? { by } : {}),
+    };
+  }
+
+  /** Where GitHub has a document a revise brings home: where this loop moved it, where its changed files are, or of the places its record names, the one its page is at. */
+  private placeOfRevise(a: Extract<InboundAction, { kind: "revise" }>, rec: ItemRecord, shape: "file" | "directory", page: string): string {
+    const moved = this.movedWant.get(a.docId);
+    if (moved !== undefined) return moved;
+    const f = a.put[0];
+    if (f) return shape === "file" ? f.repoPath : f.repoPath.slice(0, f.repoPath.length - f.rel.length - 1);
+    for (const at of [rec.moved, pathOf(rec)]) if (at !== undefined && imported(this.entries.all.get(shape === "file" ? at : join(at, page)))) return at;
+    return pathOf(rec);
+  }
+
+  /**
+   * The file a refusal Bikeshed has no reason for is about: one of the
+   * change's files its words name, else the page when the change holds it,
+   * else the change's first file.
+   */
+  private invalidFile(a: Extract<InboundAction, { kind: "revise" }>, ready: { overlay: { rel: string }[]; detail: string[] }, error: string): string {
+    const sent = a.put.filter((f) => ready.overlay.some((o) => o.rel === f.rel));
+    const named = (rel: string) => new RegExp(`(^|[\\s"'“(])${rel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[\\s"'”),.:;])`).test(error);
+    const page = pageOf(this.versions.get(a.docId) ?? {});
+    return (sent.find((f) => named(f.rel)) ?? sent.find((f) => f.rel === page))?.repoPath ?? ready.detail[0];
+  }
+
+  /**
+   * File a document as the mapping's owner, as the Move dialog files it
+   * (lib/placements.ts), from its record as it is now: a listing moved, or
+   * taken out of a folder.
+   */
+  private async file(ctx: ManagementContext, docId: string, request: FileRequest, following?: Following): Promise<void> {
+    const ref = docRef(this.db, asDocId(docId));
+    const snap = await ref.get();
+    const data = snap.data();
+    // Deleted since this pass read it: Bikeshed's change, which the next pass sees, never a refusal of edit rights.
+    if (!snap.exists || !data) throw new ManagementError(404, `no document with id "${docId}"`, { gone: true });
+    await fileDocument(ctx, { id: docId, ref, data }, request, following);
+  }
+
+  /**
+   * GitHub's deletion of a document somebody else listed here: the listing
+   * is taken out of its folder, as its maker or whoever can edit that folder
+   * may, and the document stays where its owner keeps it. One no longer
+   * listed there, put in the Trash or deleted meanwhile, is Bikeshed's
+   * change: it stays as Bikeshed has it, held by nothing, so the send sees
+   * it, and its mapping keeps the head it compared from. Anything else
+   * refusing it holds it: edit rights `no-access`, its expiry `expired`.
+   */
+  private async unplace(a: Extract<InboundAction, { kind: "unplace" }>, memory: Map<string, Outcome>): Promise<void> {
+    const rec = this.mine.get(a.docId)!;
+    const d = this.docs.get(a.docId)!;
+    await guard(this.p);
+    try {
+      if (!d.placed) throw new ManagementError(409, "it is no longer listed here as this pass read it");
+      await this.file(this.ctxOf(rec.root), a.docId, { removeFrom: d.folderId });
+      this.wrote = this.p.worked = true;
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error;
+      console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId} ${error.status}`);
+      if ((error.status === 409 && error.detail.expired !== true) || error.detail.gone === true) {
+        this.wait(a.docId);
+        return;
+      }
+      this.hold(a.docId, { reason: error.detail.expired === true ? "expired" : "no-access", detail: [pathOf(rec)] });
+      memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
+    }
+  }
+
+  /**
+   * GitHub's deletion, as the Trash's own transaction reads the document: one
+   * Bikeshed changed since this pass read it, a newer version, a draft, no
+   * longer live, or in another folder, which may be no synced folder at all,
+   * stays where it is, held by nothing, so the send sees Bikeshed's change,
+   * and its mapping keeps the head it compared from (ruling R67). A listing of
+   * somebody else's is never put in the Trash.
+   */
+  private async trash(a: Extract<InboundAction, { kind: "trash" }>): Promise<void> {
+    const rec = this.mine.get(a.docId)!;
+    const listed = this.docs.get(a.docId);
+    const changed = (cur: DocumentData) =>
+      !listed || listed.placed || cur.folderId !== listed.folderId || cur.currentVersion !== rec.version || (cur.draft !== undefined && cur.draft !== null) || isPurged(cur) || isUnpublished(cur)
+        ? "it changed in Bikeshed since this pass read it"
+        : null;
+    await guard(this.p);
+    try {
+      await trashDocument(this.ctxOf(rec.root), a.docId, { unless: changed });
+      this.wrote = this.p.worked = true;
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error;
+      console.warn(`[github] ingest refused: ${this.p.connId} ${a.docId} ${error.status}`);
+      this.wait(a.docId);
+    }
+  }
+
+  /**
+   * GitHub's removal of a folder, it and each document and folder inside
+   * judged as the Trash's own writes read them: a document this pass read in
+   * the same folder, live and still at its record's version with no draft and
+   * live, or in the Trash or unpublished and still so; a folder this pass read
+   * under the same parent, the removed one included. Anything else, one it
+   * never read included, is Bikeshed's change, so the folder stays where it
+   * is, held by nothing, the send sees the change, and its mapping keeps the
+   * head it compared from. Another mapping's root inside, which mappings never
+   * are, is no part of it, and stays.
+   */
+  private async trashFolder(a: Extract<InboundAction, { kind: "trashFolder" }>): Promise<void> {
+    const f = this.folders.get(a.folderId)!;
+    const live = (d: DocumentData) => !isTrashed(d) && !isPurged(d) && !isUnpublished(d);
+    const drafted = (d: DocumentData) => d.draft !== undefined && d.draft !== null;
+    const CHANGED = "something in it changed in Bikeshed since this pass read it";
+    const changed = ({ id, data }: { id: string; data: DocumentData }) => {
+      const listed = this.docs.get(id);
+      const rec = this.mine.get(id);
+      // A listing names somebody else's folder: the home this pass read it in is its own record's.
+      const home = listed?.placed ? listed.data.folderId : listed?.folderId;
+      const same = !listed || data.folderId !== home
+        ? false
+        : live(listed.data)
+          ? !!rec && live(data) && data.currentVersion === rec.version && !drafted(data)
+          : !live(data) && isTrashed(data) === isTrashed(listed.data) && data.currentVersion === listed.data.currentVersion;
+      return same ? null : CHANGED;
+    };
+    const moved = ({ id, data }: { id: string; data: DocumentData }) => {
+      const listed = this.folders.get(id);
+      return listed && data.parentId === listed.parentId ? null : CHANGED;
+    };
+    await guard(this.p);
+    try {
+      await trashFolder(this.ctxOf(f.root), a.folderId, { unless: changed, unlessFolder: moved, leave: ({ data }) => isOtherRoot(f.root, data) });
+      this.wrote = this.p.worked = true;
+    } catch (error) {
+      if (!(error instanceof ManagementError)) throw error;
+      console.warn(`[github] ingest refused: ${this.p.connId} folder ${error.status}`);
+      this.wait(`folder:${a.folderId}`);
+    }
+  }
+
+  /**
+   * Each decided record's `moved` as this loop leaves it: GitHub's place while
+   * a rename waits or is under way, and none once nothing of it is there. A
+   * record of a document left for a later loop keeps what it has.
+   */
+  private async settleMoved(): Promise<void> {
+    const changes: [string, string | undefined][] = [];
+    for (const [docId, rec] of this.mine) {
+      if (this.untouched.has(docId)) continue;
+      const now = this.movedNow.has(docId) ? this.movedNow.get(docId) : rec.moved;
+      const want = this.movedWant.get(docId) ?? (now !== undefined && !this.entries.holds(now, shapeOfRecord(rec)) ? undefined : now);
+      if (want !== now) changes.push([docId, want]);
+    }
+    await this.writeMoved(changes);
+  }
+
+  /** Write records' `moved` under the lease, each only where its record still is, and the listing the send may take says the same. */
+  private async writeMoved(changes: [string, string | undefined][]): Promise<void> {
+    const todo = changes.filter(([docId, value]) => (this.movedNow.has(docId) ? this.movedNow.get(docId) : this.mine.get(docId)?.moved) !== value);
+    const items = connectionRef(this.db, this.p.connId).collection("items");
+    for (let i = 0; i < todo.length; i += CHUNK) {
+      const chunk = todo.slice(i, i + CHUNK);
+      const kept = await this.db.runTransaction(async (tx) => {
+        const c = await tx.get(connectionRef(this.db, this.p.connId));
+        if (!c.exists || !ours(this.p, c.data()?.lease)) return false;
+        const snaps: DocumentSnapshot[] = [];
+        for (const [docId] of chunk) snaps.push(await tx.get(items.doc(docId)));
+        chunk.forEach(([, value], j) => {
+          if (snaps[j].exists) tx.update(snaps[j].ref, { moved: value ?? DELETE });
+        });
+        return true;
+      });
+      if (!kept) throw new LeaseLost();
+      for (const [docId, value] of chunk) {
+        this.movedNow.set(docId, value);
+        const rec = this.listed.records.get(docId);
+        if (rec && value === undefined) delete rec.moved;
+        else if (rec && value !== undefined) rec.moved = value;
+      }
+    }
+  }
+
+  /** Keep each imported file's git SHA where the send looks first, for a week, as the send keeps those it works out. */
+  private async flushHashes(): Promise<void> {
+    const all = [...this.hashes];
+    this.hashes.clear();
+    const expireAt = Timestamp.fromMillis(this.p.now() + HASH_MEMORY_MS);
+    for (let i = 0; i < all.length; i += CHUNK) {
+      const batch = this.db.batch();
+      for (const [key, value] of all.slice(i, i + CHUNK)) batch.set(connectionRef(this.db, this.p.connId).collection("hashes").doc(key), { ...value, expireAt });
+      await batch.commit();
+    }
+  }
+
+  /** Ask for another loop, under the lease. */
+  private async markDirty(): Promise<void> {
+    const ref = connectionRef(this.db, this.p.connId);
+    const kept = await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || !ours(this.p, snap.data()?.lease)) return false;
+      if (snap.data()?.dirty !== true) tx.update(ref, { dirty: true });
+      return true;
+    });
+    if (!kept) throw new LeaseLost();
+  }
+}

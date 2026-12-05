@@ -12,6 +12,8 @@
     { "name": "an operator script", "actor": { "channel": "operator" }, "via": "an operator script" },
     { "name": "a document's date, when it made the document private", "actor": { "channel": "system", "via": "its end date" }, "via": "its end date" },
     { "name": "the date's change, stored without its words", "actor": { "channel": "system" }, "via": "its end date" },
+    { "name": "GitHub, acting as a synced folder's owner, with who pushed", "actor": { "channel": "github", "via": "GitHub, pushed by @dana-k (1a2b3c4)" }, "via": "GitHub, pushed by @dana-k (1a2b3c4)" },
+    { "name": "GitHub, stored without its words", "actor": { "channel": "github" }, "via": "GitHub" },
     { "name": "empty stored words fall back", "actor": { "channel": "mcp", "via": "" }, "via": "MCP" },
     { "name": "a channel neither side knows names itself", "actor": { "channel": "pager" }, "via": "pager" }
   ]

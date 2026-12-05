@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The functions nobody calls: Firestore triggers and the two schedules (SPEC §2, §4, §14, §19).
+// The functions nobody calls: Firestore triggers and the two schedules (SPEC §2, §4, §14, §19, §27).
 
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions/v2";
-import { REGION, RESEND_API_KEY } from "../config";
+import { GITHUB_APP_PRIVATE_KEY, REGION, RESEND_API_KEY, githubSync } from "../config";
+import { Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
+import { inheritedMarker, markerOf } from "../lib/github/marker";
+import { kick } from "../lib/github/kicks";
+import { runPass } from "../lib/github/reconcile";
 import { runMove, type MoveJob } from "../lib/accountmove";
 import { purgeExpired } from "../lib/purge";
 import { expireDue } from "../lib/expire";
@@ -16,6 +20,7 @@ import { syncPublicProjection } from "../lib/publicdoc";
 import { annotationEvents, commentEvents, recordTriggered, versionEvents } from "../lib/events";
 import { db } from "./runtime";
 import { asDocId, docRef as docRefOf } from "../lib/address";
+import { isPurged } from "../lib/acl";
 
 // ---------------------------------------------------------------------------
 // Comment notifications — the only non-HTTP function in the codebase
@@ -276,5 +281,158 @@ export const recordCommentEvent = onDocumentCreated(
     const { versionId, annId, commentId } = event.params;
     const docId = asDocId(event.params.docId);
     await recordTriggered(db(), docId, event.id, commentEvents(versionId, annId, commentId, event.data?.data()));
+  },
+);
+
+// ---------------------------------------------------------------------------
+// GitHub sync: what changed inside a synced tree (SPEC §27)
+// ---------------------------------------------------------------------------
+
+const SYNC_EVENTS = new Set(["version.published", "version.withdrawn", "doc.moved", "doc.placed", "doc.trashed", "doc.restored"]);
+
+/** The events whose `from` is a folder the document left, whose tree may have held its copy: a move of its home, and of a listing (ADR 0055). */
+const LEAVES_A_FOLDER = new Set(["doc.moved", "doc.placed"]);
+
+const idOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/**
+ * A document's first version: the connection to kick, from its own marker or,
+ * when it has none, from its folder's, which it is then given. The document
+ * and its folder are read in the transaction that writes the marker, so one
+ * moved out of the tree, or deleted forever, while this runs is read again and
+ * left alone, never handed the marker of a folder it has left; and the
+ * transaction's read is the only read of the document, so it is still two.
+ */
+async function firstVersion(firestore: Firestore, docRef: DocumentReference): Promise<string | null> {
+  return firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    const data = snap.data();
+    const own = markerOf(data);
+    if (own) return own.conn;
+    const folderId = idOf(data?.folderId);
+    if (!snap.exists || isPurged(data) || !folderId) return null;
+    const folder = (await tx.get(firestore.collection("folders").doc(folderId))).data();
+    const marker = markerOf(folder);
+    if (!marker) return null;
+    // Merge, and not `updatedAt`: marking a document is not an edit to it.
+    tx.set(docRef, inheritedMarker(docRef.id, folder, data), { merge: true });
+    return marker.conn;
+  });
+}
+
+/**
+ * Every version, move, Trash and restore already writes an event to the
+ * document's log, so one trigger on the log sees every path that does it,
+ * the ones added later included, and no write path carries a hook. It turns
+ * what it sees inside a tree into a kick for that tree's connection
+ * (lib/github/kicks.ts). Whether to look at all is settled from the event
+ * alone, with no read: the flag, the event's type and who made it. A change
+ * GitHub itself made (`channel: "github"`) is not news. An event it does look
+ * at costs one read of the document, and writes nothing outside a tree.
+ *
+ * A move reads the folder it left too, since the document now says only where
+ * it is, and so does a listing somebody else added, moved or took out
+ * (`doc.placed`), whose tree may have been where it synced from (ruling R45):
+ * at most two reads. And a document's first version (`v1`) with no marker,
+ * from a path that made it without one (the operator's
+ * `scripts/publish.mjs --folder`), is settled from its folder in a
+ * transaction, `firstVersion` above.
+ *
+ * `retry: true`: a lost kick is a tree that stays behind. Retrying is safe
+ * because a kick is created under the event and the connection, and a
+ * redelivery finds it.
+ */
+export const githubDocEvents = onDocumentCreated(
+  { document: "docs/{docId}/events/{eventId}", region: REGION, retry: true },
+  async (event) => {
+    if (githubSync() === "off") return;
+    const ev = event.data?.data() as { type?: unknown; version?: unknown; actor?: { channel?: unknown }; data?: { from?: unknown } } | undefined;
+    if (!ev || typeof ev.type !== "string" || !SYNC_EVENTS.has(ev.type)) return;
+    if (ev.actor?.channel === "github") return;
+    const docId = asDocId(event.params.docId);
+    const type = ev.type;
+    const firestore = db();
+    const docRef = docRefOf(firestore, docId);
+    const done = new Set<string>();
+    const ask = async (conn: string) => {
+      if (done.has(conn)) return;
+      done.add(conn);
+      await kick(firestore, event.id, { conn, source: "doc", ref: docId, type, at: Timestamp.now() });
+    };
+    // A document is made with `v1`, so the event itself says it is the first version: the folder is read for no other.
+    if (type === "version.published" && ev.version === "v1") {
+      const conn = await firstVersion(firestore, docRef);
+      if (conn) await ask(conn);
+      return;
+    }
+    const own = markerOf((await docRef.get()).data());
+    if (own) await ask(own.conn);
+    if (LEAVES_A_FOLDER.has(type)) {
+      const from = idOf(ev.data?.from);
+      if (from) {
+        const left = markerOf((await firestore.collection("folders").doc(from).get()).data());
+        if (left) await ask(left.conn);
+      }
+    }
+  },
+);
+
+/**
+ * A folder inside a tree changes name, place, Trash state, reach or owner, or
+ * gains or loses the tree's marker: its tree needs another look, and so does
+ * the tree it left. A new owner is a mapping's owner check to make again, as
+ * when an account moves to a new address. Compared on the two sides of the
+ * write with no read, and a folder in no tree, before or after, costs nothing.
+ */
+export const githubFolderWrites = onDocumentWritten(
+  { document: "folders/{folderId}", region: REGION, retry: true },
+  async (event) => {
+    if (githubSync() === "off") return;
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    const was = markerOf(before);
+    const is = markerOf(after);
+    if (!was && !is) return;
+    const same = (k: string) => JSON.stringify(before?.[k] ?? null) === JSON.stringify(after?.[k] ?? null);
+    const moved = ["name", "parentId", "trashed", "reach", "ownerEmail"].some((k) => !same(k)) || JSON.stringify(was) !== JSON.stringify(is);
+    if (!moved) return;
+    const firestore = db();
+    const folderId = event.params.folderId;
+    for (const conn of new Set([was?.conn, is?.conn])) {
+      if (conn) await kick(firestore, event.id, { conn, source: "folder", ref: folderId, type: "folder.write", at: Timestamp.now() });
+    }
+  },
+);
+
+/**
+ * One pass of the reconciler for each kick (lib/github/reconcile.ts), which
+ * holds the connection's lease, so one branch has one pass at a time and a
+ * kick that finds it held leaves `dirty` for the holder to loop on. The lease
+ * is `{ holder, run, until }`: the holder is the event's id, which a retry
+ * keeps, and the run is each attempt's own. A pass that died without letting
+ * go, at the timeout or out of memory, is retried. While its lease is live,
+ * the retry finds the same holder in another run, and throws, so the platform
+ * delivers again with backoff; once the lease expires, ten minutes being
+ * longer than the 540-second timeout, the retry takes it. A second delivery of
+ * the event, or a timed-out instance still running beside its retry, is
+ * refused the same way, so the lease stays with one pass. Only the attempt
+ * whose holder and run it names lets it go or hands it over.
+ *
+ * `retry: true`: a transient failure, GitHub's or Firestore's, is thrown, and
+ * the retried pass carries on, since every step writes only what changes; a
+ * lasting one from GitHub is a pause, never a retry. 540 seconds, of which a
+ * pass uses 480 before a continuation kick carries on, and 2 GiB, the size
+ * sending to GitHub needs (lib/github/send.ts), set before sending was built
+ * so that it added no second change to the pin. It binds the App's private key alone: it acts as the App, never as
+ * a person, and needs neither the webhook's secret nor the client's. Like
+ * every trigger that retries, it deploys by name only with `--force`, which
+ * the deploy passes (functions/test/wiring.test.js).
+ */
+export const githubReconcile = onDocumentCreated(
+  { document: "githubKicks/{id}", region: REGION, retry: true, timeoutSeconds: 540, memory: "2GiB", secrets: [GITHUB_APP_PRIVATE_KEY] },
+  async (event) => {
+    const k = event.data?.data() as { conn?: unknown; source?: unknown; ref?: unknown; type?: unknown } | undefined;
+    if (!k || typeof k.conn !== "string") return;
+    await runPass(db(), k.conn, { kick: { source: k.source, ref: k.ref, type: k.type }, holder: event.id });
   },
 );

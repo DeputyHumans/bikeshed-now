@@ -1,6 +1,6 @@
 --- a/functions/src/lib/markdown/serialize.ts
 +++ b/functions/src/lib/markdown/serialize.ts
-@@ -309,5 +309,5 @@
+@@ -446,5 +446,5 @@
   */
  function parkComments(html: string): string {
 -  return html.replace(/<!--([\s\S]*?)-->/g, (_all, body: string) => {

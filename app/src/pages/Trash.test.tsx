@@ -125,6 +125,79 @@ describe("the Trash page", () => {
     expect(screen.getByRole("link", { name: "Acme" }).getAttribute("href")).toBe("/d/acme");
   });
 
+  describe("what a row says about GitHub", () => {
+    /** A mapping's root, as the reconciler leaves its marker. */
+    const rootFolder = (folderId: string, name: string, extra: Record<string, unknown> = {}) =>
+      ({ folderId, name, parentId: null, sync: { root: folderId, conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", ...extra } }) as unknown as FolderMeta;
+    const along = (folderId: string, name: string, ms: number) => mark(ms, { folderId, name });
+    /** A row's lines that mention GitHub. */
+    const said = (title: string) =>
+      Array.from(screen.getByText(title).closest("li")!.querySelectorAll(".trash-name > .caption"))
+        .map((c) => c.textContent!)
+        .filter((t) => t.includes("GitHub"));
+
+    it("under a mapped root in the Trash, what went with it stays on GitHub, and the root's own row says its sync is paused", () => {
+      // The review's probe: Handbook in the Trash, Plans and Memo with it.
+      mount();
+      deliver({
+        folders: [
+          { ...rootFolder("hb", "Handbook", { state: "paused", reason: "trashed" }), trashed: mark(5) } as FolderMeta,
+          { folderId: "plans", name: "Plans", parentId: "hb", trashed: along("hb", "Handbook", 5), sync: { root: "hb", conn: "c1" } } as unknown as FolderMeta,
+        ],
+        docs: [
+          { docId: "memo", title: "Memo", folderId: "hb", trashed: along("hb", "Handbook", 5), sync: { root: "hb", conn: "c1", state: "synced", version: "v1" } } as unknown as DocMeta,
+          { docId: "free", title: "Free", trashed: mark(2) } as unknown as DocMeta,
+        ],
+      });
+      expect(said("Handbook")).toEqual(["Its sync with GitHub is paused while it's in the Trash."]);
+      expect(said("Plans")).toEqual(["It stays on GitHub while Handbook is in the Trash."]);
+      expect(said("Memo")).toEqual(["It stays on GitHub while Handbook is in the Trash."]);
+      expect(said("Free")).toEqual([]);
+    });
+
+    it("says it was removed, and that Restore sends it back, only under a root it can see that is connected and not in the Trash", () => {
+      mount();
+      deliver({
+        folders: [
+          rootFolder("hb", "Handbook"),
+          { folderId: "plans", name: "Plans", parentId: "hb", trashed: mark(4), sync: { root: "hb", conn: "c1" } } as unknown as FolderMeta,
+        ],
+        docs: [{ docId: "memo", title: "Memo", folderId: "hb", trashed: mark(3), sync: { root: "hb", conn: "c1", state: "synced", version: "v1" } } as unknown as DocMeta],
+      });
+      expect(said("Plans")).toEqual(["Removed from GitHub with it. Restore sends it back."]);
+      expect(said("Memo")).toEqual(["Removed from GitHub with it. Restore sends it back."]);
+    });
+
+    it("under a paused root, says it stays on GitHub while that root isn't syncing", () => {
+      mount();
+      deliver({
+        folders: [rootFolder("hb", "Handbook", { state: "paused", reason: "visibility" })],
+        docs: [{ docId: "memo", title: "Memo", folderId: "hb", trashed: mark(3), sync: { root: "hb", conn: "c1", state: "synced", version: "v1" } } as unknown as DocMeta],
+      });
+      expect(said("Memo")).toEqual(["It stays on GitHub while Handbook isn't syncing."]);
+    });
+
+    it("under a root the list doesn't hold, says what Bikeshed does, never that it is done", () => {
+      mount();
+      deliver({ docs: [{ docId: "memo", title: "Memo", trashed: mark(3), sync: { root: "elsewhere", conn: "c1", state: "synced", version: "v1" } } as unknown as DocMeta] });
+      expect(said("Memo")).toEqual(["If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."]);
+    });
+
+    it("for a document that never reached GitHub, says so and promises no Restore", () => {
+      mount();
+      deliver({
+        folders: [rootFolder("hb", "Handbook")],
+        docs: [
+          { docId: "keys", title: "Keys", folderId: "hb", trashed: mark(3), sync: { root: "hb", conn: "c1", state: "refused", reason: "credential", detail: ["docs/keys/.env"] } } as unknown as DocMeta,
+          { docId: "older", title: "Older", folderId: "hb", trashed: mark(2), sync: { root: "hb", conn: "c1", state: "refused", reason: "credential", version: "v1" } } as unknown as DocMeta,
+        ],
+      });
+      expect(said("Keys")).toEqual(["It was never on GitHub."]);
+      // Refused with an earlier version on GitHub: that version goes, and Restore would be refused again.
+      expect(said("Older")).toEqual(["Removed from GitHub with it."]);
+    });
+  });
+
   it("restores the item a row names, with its kind", async () => {
     mount();
     deliver({ folders: [{ folderId: "q3", name: "Q3", trashed: mark(2) } as unknown as FolderMeta] });

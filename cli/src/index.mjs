@@ -212,9 +212,10 @@ What you can publish
   Scripts run once a person trusts the document in the app: its owner for
   everyone, any reader for themselves. Each update sandboxes it again. Images,
   stylesheets and fonts from other sites load either way. Markdown is
-  CommonMark with tables, strikethrough and task lists: Mermaid, math,
-  footnotes and front matter show as typed: the deployment's
-  /skills/bs-publish/references/markdown.md has the full list.
+  CommonMark with tables, strikethrough, task lists and GitHub alerts. Front
+  matter at the top is read, never shown; Mermaid, math and footnotes show as
+  typed: the deployment's /skills/bs-publish/references/markdown.md has the
+  full list.
   A DESIGN.md, or a folder or .zip with one at its root, is a design system:
   the server compiles it, and its checks are printed. An error keeps it off
   every document until it is fixed. An AGENTS.md is never the page.

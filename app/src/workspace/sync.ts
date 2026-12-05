@@ -1,0 +1,747 @@
+// SPDX-License-Identifier: Apache-2.0
+// Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings and the comments banner (SPEC §27).
+
+import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, Role, SyncMarker, SyncState } from "../types";
+import type { GitHubRepo } from "../github";
+import type { IconName } from "../components/Icon";
+import { isTrashed } from "../trash";
+
+/**
+ * Nothing else in the app spells a sync sentence. The server says a reason as
+ * a code and these words say it, so there is one copy to keep right.
+ */
+
+/** "Handbook", "Handbook and Policies", "Handbook, Policies and Eng notes". */
+function listed(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The marker of a folder that is a mapping's root, or null: only a root carries `isRoot`, naming itself. */
+function rootMarker(folder: Pick<FolderMeta, "folderId" | "sync"> | null | undefined): SyncMarker | null {
+  const sync = folder?.sync;
+  return sync && sync.isRoot === true && sync.conn && sync.root === folder.folderId ? sync : null;
+}
+
+/** The repository an item's root names, or null where the root isn't in the list or names none: a link to a commit needs it. */
+export function repoOf(sync: { root: string } | undefined, folders: readonly FolderMeta[]): string | null {
+  return rootMarker(rootOf(sync, folders))?.repo ?? null;
+}
+
+/** A mapping being disconnected, by its root's marker: it sends nothing more, so no sentence may promise that it will. */
+export function disconnecting(root: FolderMeta | null | undefined): boolean {
+  return rootMarker(root)?.state === "removing";
+}
+
+/** The root folder an item's marker names, if the person's list holds it. A shared item may sit in a tree whose root they cannot see. */
+export function rootOf(marker: { root: string } | undefined, folders: readonly FolderMeta[]): FolderMeta | null {
+  if (!marker) return null;
+  return folders.find((f) => f.folderId === marker.root) ?? null;
+}
+
+/**
+ * Why a mapping is paused and what to fix, as words that follow "is paused:",
+ * or null for a reason this page does not know. Every reason but the owner's
+ * own is the reconciler's to clear, and a pass checks it again on Sync now,
+ * so where that button is beside the words (`act`), they end by saying to
+ * choose it once the cause is put right (functions/src/lib/github/mappings.ts
+ * `why`). A branch's rules, a folder gone from GitHub and many documents
+ * removed at once say what to do instead: the last ends only by one of the
+ * two answers the manage view offers in Sync now's place.
+ */
+export function pauseWhy(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string | null {
+  const then = act ? ", then choose Sync now" : "";
+  switch (reason) {
+    case "by-owner":
+      // Neutral: whoever manages it may have paused it, its owner or the person who connected it.
+      return "it was paused by hand. Resume it to carry on.";
+    case "flag-off":
+      return `GitHub sync was turned off on this Bikeshed. Wait until it's back on${then}.`;
+    case "app-removed":
+      return `Bikeshed's GitHub App can't reach ${repo} any more. Install the App on ${repo} again${then}.`;
+    case "repo-gone":
+      return `${repo} was deleted, or Bikeshed's GitHub App can't see it any more. Bring it back${then}; if it's gone for good, remove this folder's sync.`;
+    case "archived":
+      return `${repo} is archived on GitHub. Unarchive it${then}.`;
+    case "protected":
+      // Sync now sits beside it, as for every pause the system makes, and says only what to put right: Bikeshed tries again by itself.
+      return `GitHub refused Bikeshed's push to ${branch || "the branch"}. Let Bikeshed's App bypass the branch's rules, or connect another branch.`;
+    case "write-refused":
+      return `GitHub refused Bikeshed's write to ${repo}. Check that Bikeshed's App can still write to it${then}.`;
+    case "tree-too-large":
+      // A synced folder's own part of the branch is read whole; the rest of the branch, however large, never is.
+      return `A folder synced with ${branch || "the branch"} holds more files on GitHub than Bikeshed can list at once. Keep fewer files in it, or sync a smaller folder${then}.`;
+    case "visibility":
+      return `${repo} can be read by more people on GitHub than ${name} can here. Make ${name} public, or the repository private${then}.`;
+    case "trashed":
+      return `${name} is in the Trash. Restore it${then}.`;
+    case "owner":
+      return `${name} syncs as the account that connected it, which no longer owns it, or can't sign in or use GitHub sync. Put that right${act ? `${then};` : ","} or remove this folder's sync and connect it again yourself.`;
+    case "branch-gone":
+      // The reconciler clears it when the branch is back, or the connection moves to another: Sync now is not what ends it.
+      return `${branch || "The branch"} is gone from ${repo}. Nothing was removed here. Put the branch back, or connect another branch.`;
+    case "read-refused":
+      return `GitHub refused to let Bikeshed read ${branch || "the branch"} in ${repo}. Check that Bikeshed's App can still read it${then}.`;
+    case "path-gone":
+      // Both clear without Sync now: a push putting it back, Put them back on GitHub, or a removal.
+      return `Its folder on GitHub is gone from ${branch || "the branch"}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.`;
+    case "deletes":
+      return "GitHub removed many of its documents at once, so nothing was removed here yet. Choose Put them in the Trash to remove them here too, or Put them back on GitHub.";
+    default:
+      return null;
+  }
+}
+
+/** What a `deletes` pause names in the manage view: how many documents GitHub removed, from where, and in which commit. */
+export const removedLine = (count: number, path: string, head: string) => `GitHub removed ${count} documents from ${pathWords(path)} in ${head.slice(0, 7)}.`;
+
+/** A paused mapping's state line: the pause, and what to fix; with `act`, then Sync now, which sits beside it. */
+export function pausedWords(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
+  if (reason === "by-owner") return "Paused. Resume it to carry on.";
+  const why = pauseWhy(reason, repo, name, act, branch);
+  return why ? `Paused. ${why}` : "Paused.";
+}
+
+/**
+ * Who can read a repository on GitHub, by its visibility, in the connect
+ * dialog. Its sentences name the repository, since a person is choosing one
+ * there; `WHO` below says the same of an item whose line already names it, so
+ * its words leave the repository out.
+ */
+export function onGitHub(repo: GitHubRepo): string {
+  if (repo.visibility === "public") return `Public: ${repo.fullName}. Anyone can read it.`;
+  if (repo.visibility === "internal") return `Internal: ${repo.fullName}. Everyone in its organisation on GitHub can read it.`;
+  return `Private: ${repo.fullName}. Only the people with access to it on GitHub can read it.`;
+}
+
+const WHO: Record<string, string> = {
+  public: "Public: anyone can read it.",
+  internal: "Internal: everyone in its organisation on GitHub can read it.",
+  private: "Private: only the people with access to it on GitHub can read it.",
+};
+const WHO_UNKNOWN = "Who can read it there is set on GitHub.";
+
+/** Where an item's repository is said, or its fallback: the repository when the root is known, else GitHub. */
+export function gitHubAudience(root: FolderMeta | null): { line: string; who: string } | null {
+  if (!root) return { line: "GitHub", who: WHO_UNKNOWN };
+  const marker = rootMarker(root);
+  if (!marker?.repo) return null;
+  return { line: `${marker.repo} on GitHub`, who: (marker.visibility && WHO[marker.visibility]) || WHO_UNKNOWN };
+}
+
+/** The first-publish sentence, after the readership's. */
+export function audienceSentence(root: FolderMeta | null): string {
+  const repo = rootMarker(root)?.repo;
+  return repo ? `It also goes to ${repo} on GitHub.` : "It also goes to GitHub.";
+}
+
+/** The audience an item with a marker has on GitHub, or undefined for one with none (O2). The root unknown to the caller reads as GitHub alone. */
+export function itemAudience(
+  sync: { root: string; conn?: string; via?: string } | undefined,
+  folders: readonly FolderMeta[],
+): { line: string; who: string; via?: string; repo?: string } | undefined {
+  if (!sync?.conn) return undefined;
+  const audience = gitHubAudience(rootOf(sync, folders)) ?? gitHubAudience(null)!;
+  if (!sync.via) return audience;
+  // A listing carries it: the Share dialog says which, and where.
+  const repo = rootMarker(rootOf(sync, folders))?.repo;
+  return { ...audience, via: sync.via, ...(repo ? { repo } : {}) };
+}
+
+/** The warning on a synced root whose repository more people can read than the folder, or null for anything else. */
+export function visibilityWarning(folder: Pick<FolderMeta, "folderId" | "name" | "sync">): string | null {
+  const marker = rootMarker(folder);
+  if (!marker || (marker.visibility !== "public" && marker.visibility !== "internal")) return null;
+  return `${marker.repo ?? "The repository"} is ${marker.visibility} on GitHub, so ${folder.name} has to stay public. Any other choice pauses its sync.`;
+}
+
+/**
+ * What moving an item from one folder to another does on GitHub, one sentence
+ * for each thing it does; none when neither folder is in a synced tree, or in
+ * one whose mapping is being disconnected, which sends nothing more.
+ */
+export function moveWords(from: FolderMeta | null | undefined, to: FolderMeta | null | undefined, folders: readonly FolderMeta[]): string[] {
+  const sending = (f: FolderMeta | null | undefined) => (f?.sync?.conn && !disconnecting(rootOf(f.sync, folders)) ? f.sync : undefined);
+  const a = sending(from);
+  const b = sending(to);
+  if (a && b && a.root === b.root) return ["It moves on GitHub too."];
+  const lines: string[] = [];
+  if (a && from) {
+    const repo = rootMarker(rootOf(a, folders))?.repo;
+    lines.push(`Moving it out of ${from.name} removes it from ${repo ? `${repo} on GitHub` : "GitHub"}. Its history there stays.`);
+  }
+  if (b && to) {
+    const root = rootOf(b, folders);
+    const repo = rootMarker(root)?.repo;
+    lines.push(`Moving it into ${to.name} sends it to ${repo ? `${repo} on GitHub` : "GitHub"}. ${(gitHubAudience(root) ?? gitHubAudience(null))!.who}`);
+  }
+  return lines;
+}
+
+/** Whether a synced folder is one a document can go to: in a tree, whose mapping is not being taken apart. */
+function sendsTo(folder: FolderMeta | null | undefined, folders: readonly FolderMeta[]): boolean {
+  return Boolean(folder?.sync?.conn) && !disconnecting(rootOf(folder!.sync, folders));
+}
+
+/** The principals a document's grant lists hold, for the folder grants a listing gives (ADR 0055). */
+const grantedTo = (doc: Partial<Pick<DocMeta, "viewers" | "editors" | "suggesters" | "approvers">>, folderId: string) =>
+  [doc.viewers, doc.editors, doc.suggesters, doc.approvers].some((list) => list?.includes(`folder:${folderId}`));
+
+/**
+ * Why a document listed in this synced folder is not on GitHub through it, or
+ * null. Decided only from what a list already holds: its placements, its
+ * `folder:` grants and its marker, so nothing here asks the server for
+ * anything (O3). It says "not on GitHub" only where that is certain: no marker
+ * and no grant for this folder, or a marker of a mapping that carries it
+ * already and is in step. A grant with no marker yet, or a document held,
+ * says nothing here, and its own chip speaks.
+ */
+export function notOnGitHub(
+  doc: Pick<DocMeta, "folderId" | "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements" | "viewers" | "editors" | "suggesters" | "approvers">>,
+  folder: FolderMeta | null | undefined,
+  folders: readonly FolderMeta[],
+): ChipWords | null {
+  if (!folder || !sendsTo(folder, folders) || doc.unpublished || isTrashed(doc)) return null;
+  if (doc.folderId === folder.folderId || !doc.placements?.some((p) => p.folderId === folder.folderId)) return null;
+  const label = "Not on GitHub";
+  const sync = doc.sync;
+  if (sync?.conn) {
+    if (sync.via === folder.folderId || sync.state !== "synced") return null;
+    const name = folders.find((f) => f.folderId === (sync.via ?? doc.folderId))?.name;
+    return { kind: "notsent", label, explanation: name ? `It's on GitHub through ${name}.` : "It's on GitHub through another folder.", icon: "sync" };
+  }
+  if (sync || grantedTo(doc, folder.folderId)) return null;
+  return { kind: "notsent", label, explanation: `Added without giving ${folder.name}'s people access, so it isn't on GitHub.`, icon: "sync" };
+}
+
+/**
+ * Why a repository withholds a document somebody else listed in it, by the
+ * repository's visibility on its root's marker: public or internal, it takes
+ * only a document public now (`public-repo`, SPEC §27). Where that visibility
+ * isn't known here, or reads private while the hold stands, a pass behind,
+ * only what the hold itself makes certain is said.
+ */
+function withholding(repo: string, visibility: string | undefined): string {
+  if (visibility === "public") return `${repo} is public and this document isn't`;
+  if (visibility === "internal") return `${repo} is internal and this document isn't public`;
+  return `${repo} isn't private, and this document isn't public`;
+}
+
+/** What taking a document out of the listing it syncs through does on GitHub: in Share, on that listing's row, and in Move. */
+export const removalWords = (repo: string | undefined) => `Removing it also removes it from ${repo ?? "the repository"} on GitHub. GitHub's history keeps it.`;
+
+/** What Share adds to the row of the listing a document syncs through, after who added it. */
+export const listingOnGitHub = (repo: string) => `on GitHub: ${repo}`;
+
+/**
+ * What filing a shared document in a folder does on GitHub, before it is done,
+ * from what the dry run says: what its people get (`role`; undefined until it
+ * has answered), and, for a synced folder, `github`. That is `through`, the
+ * folder it would sync through instead, since one copy goes and its home in a
+ * synced tree or its oldest listing that gives access comes first, held or
+ * refused there or not (ruling R45); or else `withheld`, whether the folder's
+ * repository would withhold it by the send's own rule: a public or internal
+ * repository takes only a document public now, by its own level or its home
+ * folder's, and never one past its date, with `paused` while GitHub sync is
+ * turned off. Without that answer no send is promised. The listing it
+ * replaces carries nothing once it is gone.
+ */
+export function filingWords(args: {
+  target: FolderMeta | null | undefined;
+  role: Role | null | undefined;
+  doc: Pick<DocMeta, "sync" | "folderId">;
+  current: FolderMeta | null | undefined;
+  folders: readonly FolderMeta[];
+  github?: { withheld: boolean; paused?: true } | { through: string };
+}): string[] {
+  const { target, role, doc, current, folders, github } = args;
+  if (role === undefined) return [];
+  const lines: string[] = [];
+  // Only a document GitHub holds is "on GitHub": one held or refused through a listing is not there.
+  const sync = doc.sync?.conn && doc.sync.state === "synced" ? doc.sync : undefined;
+  if (sync && current && sync.via === current.folderId && target?.folderId !== current.folderId) {
+    lines.push(removalWords(rootMarker(rootOf(sync, folders))?.repo));
+  }
+  if (!target || !sendsTo(target, folders)) return lines;
+  const root = rootOf(target.sync, folders);
+  const nameOf = (folderId: string | null | undefined) => folders.find((f) => f.folderId === folderId)?.name ?? "another folder";
+  // The listing being replaced is not "elsewhere": it is going.
+  const elsewhere = sync && !(current && sync.via === current.folderId) ? sync : undefined;
+  if (github && "through" in github) {
+    // On GitHub through that very folder, it says so; held, refused or not yet sent there, only that it syncs through it.
+    if (elsewhere && (elsewhere.via ?? doc.folderId) === github.through) return [...lines, `It's already on GitHub through ${nameOf(github.through)}, so it won't go again.`];
+    return [...lines, `It won't go to GitHub from ${target.name}: it syncs through ${nameOf(github.through)} instead.`];
+  }
+  if (!github && elsewhere) return [...lines, `It's already on GitHub through ${nameOf(elsewhere.via ?? doc.folderId)}, so it won't go again.`];
+  if (role === null) return [...lines, `It won't go to GitHub, since ${target.name}'s people get no access.`];
+  const marker = rootMarker(root);
+  if (!github) return lines;
+  if (github.withheld) return [...lines, `It won't go to GitHub: ${withholding(marker?.repo ?? "the repository", marker?.visibility)}.`];
+  // A paused mapping, or GitHub sync turned off, which the dry run says: nothing goes until it syncs again, and then this does.
+  if (marker?.state === "paused" || github.paused) return [...lines, `It goes to ${marker?.repo ?? "the repository"} on GitHub once ${target.name} syncs again.`];
+  return [...lines, audienceSentence(root)];
+}
+
+/** What a chip says: its label, the sentence behind it, and its mark. */
+export interface ChipWords {
+  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention" | "notsent";
+  label: string;
+  explanation: string;
+  icon: IconName;
+}
+
+const NOT_AS_HERE = "It isn't on GitHub as it is here.";
+
+/** When GitHub's waiting change comes in once nothing in Bikeshed holds it: the next pass, which these two start. */
+const NEXT_PASS = "the change comes in the next time the document is opened, or at the next push to GitHub.";
+
+/** Every reason and every state the app words, so what a list from the server says is narrowed rather than cast. */
+const REASONS: Record<ItemReason, true> = {
+  editing: true,
+  suggestion: true,
+  accepted: true,
+  expired: true,
+  "no-access": true,
+  "credential-on-github": true,
+  "too-large-on-github": true,
+  "lfs-on-github": true,
+  "link-on-github": true,
+  "invalid-on-github": true,
+  "unreadable-on-github": true,
+  "page-gone-on-github": true,
+  "removed-on-github": true,
+  "moved-on-github": true,
+  "move-refused-on-github": true,
+  "changed-on-github": true,
+  "taken-on-github": true,
+  credential: true,
+  "folder-name": true,
+  "name-clash": true,
+  name: true,
+  "too-large": true,
+  "paths-too-long": true,
+  "public-repo": true,
+  "folder-paused": true,
+};
+const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
+const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
+const isState = (s: unknown): s is ItemState => typeof s === "string" && Object.hasOwn(STATES, s);
+
+/** Names a reason's words may need that the marker does not hold: the repository and who can read it there, the folder that lists the document, and who added it. */
+export interface ItemContext {
+  repo?: string;
+  visibility?: string;
+  folder?: string;
+  adder?: string;
+}
+
+/**
+ * The fact a reason states, and what to do about it. A chip shows the fact
+ * alone; a banner for owners and editors adds the fix. `{file}` is the first
+ * entry of `detail`, or `path` when the record names nothing else.
+ */
+export function itemWords(
+  reason: ItemReason | undefined,
+  state: ItemState | undefined,
+  sync: Pick<DocSync, "path" | "detail"> & { via?: string },
+  ctx: ItemContext = {},
+): { fact: string; fix: string } {
+  // A document listed in somebody's folder syncs through that listing: three of its reasons are said for the folder and the person who added it.
+  const placed = typeof sync.via === "string" && sync.via !== "";
+  const where = ctx.folder ?? "that folder";
+  const detail = (sync.detail ?? []).filter((d) => typeof d === "string" && d !== "");
+  const file = detail[0] ?? sync.path ?? "";
+  const named = detail.length > 0 ? detail : sync.path ? [sync.path] : [];
+  const files = listed(named);
+  const many = named.length > 1;
+  // GitHub's change "to a.md", or just GitHub's change where the record names no file; and a file at the head of a sentence.
+  const to = file ? ` to ${file}` : "";
+  const aFile = file || "A file";
+  switch (reason) {
+    // Only a pass brings GitHub's change in, and none of these ways out starts one: opening the document asks for one, and
+    // a push to the branch starts one. A draft, or a newer version, is a change here too, and GitHub's change never overwrites one.
+    case "editing":
+      return { fact: `Someone is editing it in Bikeshed, so GitHub's change${to} waits until they've finished.`, fix: `Once the editor is closed and no draft is left, ${NEXT_PASS} A draft keeps it waiting, since the document changed here too.` };
+    case "suggestion":
+      return {
+        fact: `A suggestion is waiting on it in Bikeshed, so GitHub's change${to} waits.`,
+        fix: `Once the suggestion is rejected or withdrawn, ${NEXT_PASS} Accepting it keeps the change waiting, since the document then changes here too.`,
+      };
+    case "accepted":
+      return { fact: `Accepted suggestions are waiting in its draft, so GitHub's change${to} waits.`, fix: "Publishing the draft keeps the change waiting, since the document then changes here too." };
+    case "expired":
+      return { fact: `It has expired in Bikeshed, so GitHub's change${to} waits.`, fix: "Change or clear its expiry." };
+    case "no-access":
+      return {
+        fact: `The person who connected this folder can't edit it, so GitHub's change${to} waits.`,
+        fix: placed ? `Give them edit access, or take it out of ${where}.` : "Give them edit access, or move it out of this synced folder.",
+      };
+    case "credential-on-github":
+      return { fact: `${aFile} on GitHub looks like it holds a password or key, so Bikeshed won't take this change.`, fix: "Remove it from the file on GitHub." };
+    case "too-large-on-github":
+      return { fact: `${aFile} on GitHub is larger than Bikeshed takes, so this change waits.`, fix: "Make it smaller on GitHub." };
+    case "lfs-on-github":
+      return { fact: `${aFile} is in Git LFS on GitHub, which Bikeshed can't read, so this change waits.`, fix: "Keep it in the repository itself, not in LFS." };
+    case "link-on-github":
+      return { fact: `${aFile} on GitHub is now a link or a submodule, which Bikeshed can't take, so this change waits.`, fix: "Make it an ordinary file on GitHub again." };
+    case "invalid-on-github":
+      return { fact: `Bikeshed can't take GitHub's change${to} as it stands, so it waits.`, fix: "Correct the file on GitHub, and the change comes in." };
+    case "unreadable-on-github":
+      // GitHub refused the file, or didn't serve it in time three times over: every pass asks again.
+      return {
+        fact: file ? `Bikeshed couldn't read ${file} from GitHub, so GitHub's change waits.` : "Bikeshed couldn't read a file of GitHub's change, so it waits.",
+        fix: "Bikeshed tries again with the next change on either side, the next time the document is opened, or on Sync now.",
+      };
+    case "page-gone-on-github":
+      return {
+        fact: file ? `Its page, ${file}, is gone from GitHub, but other files of it are still there.` : "Its page is gone from GitHub, but other files of it are still there.",
+        fix: "Put the page back on GitHub, or remove the rest there too.",
+      };
+    case "removed-on-github":
+      return {
+        fact: "It was removed from GitHub, and only its owner can put it in the Trash here.",
+        fix: "Its owner can put it in the Trash, or move it out of this synced folder to keep it.",
+      };
+    case "moved-on-github":
+      return {
+        fact: file
+          ? `It was moved on GitHub to ${file}, and only ${placed ? (ctx.adder ?? "the person who added it") : "its owner"} can move it here.`
+          : `It was moved on GitHub, and only ${placed ? (ctx.adder ?? "the person who added it") : "its owner"} can move it here.`,
+        fix: placed ? "They can move it to match, or it can be moved back on GitHub." : "Its owner can move it to match, or it can be moved back on GitHub.",
+      };
+    case "move-refused-on-github":
+      // Its owner's own, or the place itself: a name taken there, or a folder they can't put it in. What's in the way, moving it says.
+      return {
+        fact: file ? `It was moved on GitHub to ${file}, and Bikeshed couldn't make the same move here, so GitHub's change waits.` : "It was moved on GitHub, and Bikeshed couldn't make the same move here, so GitHub's change waits.",
+        fix: "Try moving it there in Bikeshed to see what's in the way, or move it back on GitHub.",
+      };
+    case "public-repo":
+      return {
+        fact: `${withholding(ctx.repo ?? "The repository", ctx.visibility)}, so it isn't on GitHub.`,
+        fix: `Its owner can make it public, or it can be taken out of ${where}.`,
+      };
+    case "folder-paused": {
+      // The folder on GitHub that waits, by its path: never the document's own, which `file` would fall back to.
+      const paused = pathWords(detail[0] ?? "");
+      return {
+        fact: `It waits until ${paused} on GitHub syncs again, and its copy there stays as it is until then.`,
+        fix: `Whoever manages ${paused} can answer its question or resume it.`,
+      };
+    }
+    case "changed-on-github":
+      return {
+        fact: `${file || "A file"} was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.`,
+        fix: "Open it on GitHub to see the change.",
+      };
+    case "taken-on-github":
+      return {
+        fact: `There's already a file at ${file || "that path"} on GitHub that Bikeshed didn't put there, and Bikeshed won't overwrite it.`,
+        fix: "Move or delete it on GitHub, and this document goes there next time.",
+      };
+    case "credential":
+      return {
+        fact: `${file || "A file"} looks like it holds a password or key, so none of this document goes to GitHub.`,
+        fix: "Take it out and publish a new version.",
+      };
+    case "folder-name":
+      return {
+        fact: file ? `A folder above it, ${file}, has a name GitHub can't use, so none of this document goes there.` : "A folder above it has a name GitHub can't use, so none of this document goes there.",
+        fix: "Rename that folder.",
+      };
+    case "name-clash":
+      return {
+        fact: sync.path
+          ? `Its name on GitHub, ${sync.path}, clashes with another item's in the same folder, so it isn't sent.`
+          : "Its name on GitHub clashes with another item's in the same folder, so it isn't sent.",
+        fix: "Move one of them to another folder.",
+      };
+    case "name":
+      if (files === "") {
+        return {
+          fact:
+            state === "partial"
+              ? "GitHub can't take the names of some of its files, so they stay in Bikeshed. The rest of the document is on GitHub."
+              : "GitHub can't take the names of some of its files, so none of this document goes there.",
+          fix: "Rename them in a new version.",
+        };
+      }
+      if (!many) {
+        return {
+          fact:
+            state === "partial"
+              ? `GitHub can't take this file name, so it stays in Bikeshed: ${files}. The rest of the document is on GitHub.`
+              : `GitHub can't take this file name, so none of this document goes there: ${files}.`,
+          fix: "Rename it in a new version.",
+        };
+      }
+      return {
+        fact:
+          state === "partial"
+            ? `GitHub can't take these file names, so they stay in Bikeshed: ${files}. The rest of the document is on GitHub.`
+            : `GitHub can't take these file names, so none of this document goes there: ${files}.`,
+        fix: "Rename them in a new version.",
+      };
+    case "too-large":
+      return many
+        ? {
+            fact: `${files} are over GitHub's 100 MB limit, so they stay in Bikeshed. The rest of the document is on GitHub.`,
+            fix: "Make them smaller in a new version, or leave them here.",
+          }
+        : {
+            fact: `${files || "A file"} is over GitHub's 100 MB limit, so it stays in Bikeshed. The rest of the document is on GitHub.`,
+            fix: "Make it smaller in a new version, or leave it here.",
+          };
+    case "paths-too-long":
+      return {
+        fact: "Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.",
+        fix: "Shorten the names of the folders above it.",
+      };
+    default:
+      return { fact: NOT_AS_HERE, fix: "" };
+  }
+}
+
+/**
+ * One entry of a mapping's attention list, as the manage view says it: its
+ * reason's fact, naming what the entry's `detail` names and never the
+ * document's path, which the view prints before it. An entry written before
+ * `detail` was carried names nothing ("A file", "A folder above it"), and a
+ * reason or state the app doesn't know is said as any unknown reason is.
+ */
+export function attentionFact(a: { state: string; reason: string; detail?: readonly unknown[] }): string {
+  const detail = (a.detail ?? []).filter((d): d is string => typeof d === "string");
+  return itemWords(isReason(a.reason) ? a.reason : undefined, isState(a.state) ? a.state : undefined, { detail }).fact;
+}
+
+/**
+ * What a banner says, or null: the fact then the fix, only to the people who
+ * can act on it (an owner or an editor) and only for a document that is held,
+ * refused or partly sent. A reader sees the chip and its fact, never this,
+ * and nobody sees it on a document in the Trash, whose row there says what
+ * happened. `link` is true where Open on GitHub ↗ belongs: the reason is a
+ * change made there, and the repository, branch and path to open are known.
+ */
+export function syncBanner(
+  doc: Pick<DocMeta, "sync" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
+  root: FolderMeta | null,
+  canFix: boolean,
+  names: { folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null } = {},
+): { fact: string; fix: string; link: { repo: string; branch: string; path: string } | null } | null {
+  const sync = doc.sync;
+  if (!canFix || !sync || doc.unpublished || isTrashed(doc)) return null;
+  if (sync.state !== "held" && sync.state !== "refused" && sync.state !== "partial") return null;
+  const words = itemWords(sync.reason, sync.state, sync, contextOf({ sync, placements: doc.placements }, root, names));
+  const marker = rootMarker(root);
+  // Every fix that is done on GitHub takes people there, and never to a page GitHub would 404 (ruling R53). A document removed from
+  // GitHub links to the mapping's folder, since the folder that held it may have held it alone, and git keeps no empty folder. A
+  // page gone while its document's other files stay links to the folder holding that document's directory, which they keep there,
+  // else the mapping's folder. Any other links to the file its hold names, else the mapping's folder. A hold Bikeshed keeps for
+  // itself (someone editing, a suggestion, an expiry, no access) has nothing to do there.
+  const there = typeof sync.reason === "string" && sync.reason.endsWith("-on-github");
+  const named = (sync.detail ?? []).find((d) => typeof d === "string" && d !== "");
+  const parent = typeof sync.path === "string" && sync.path.includes("/") ? sync.path.slice(0, sync.path.lastIndexOf("/")) : "";
+  const at =
+    sync.reason === "removed-on-github" ? marker?.path ?? ""
+    : sync.reason === "page-gone-on-github" ? parent || marker?.path || ""
+    : named ?? marker?.path ?? "";
+  const link = there && marker?.repo && marker.branch ? { repo: marker.repo, branch: marker.branch, path: at } : null;
+  return { ...words, link };
+}
+
+const GITHUB_ON = (repo: string | undefined) => (repo ? `On GitHub in ${repo}.` : "On GitHub.");
+
+/**
+ * A chip's fact: its reason's, except that a credential's names no file.
+ * Every member who can read the document sees its chip, so the chip never
+ * points at the file holding a secret; the banner and the manage view, for
+ * the people who can fix it, still say where it is.
+ */
+const chipFact = (sync: DocSync, ctx: ItemContext) =>
+  itemWords(sync.reason, sync.state, sync.reason === "credential" || sync.reason === "credential-on-github" ? {} : sync, ctx).fact;
+
+/** The names a placed document's words need, from what the list holds; none for a document syncing through its own home. */
+function contextOf(
+  doc: Pick<DocMeta, "sync" | "placements">,
+  root: FolderMeta | null,
+  opts: { folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null },
+): ItemContext {
+  const via = doc.sync?.via;
+  const ctx: ItemContext = {};
+  const marker = rootMarker(root);
+  if (marker?.repo) ctx.repo = marker.repo;
+  if (marker?.visibility) ctx.visibility = marker.visibility;
+  if (!via) return ctx;
+  const folder = opts.folders?.find((f) => f.folderId === via)?.name;
+  if (folder) ctx.folder = folder;
+  const by = doc.placements?.find((p) => p.folderId === via)?.byUid;
+  if (by) ctx.adder = by === opts.uid ? "you" : (opts.nameOf?.(by) ?? "someone");
+  return ctx;
+}
+
+/** The person who added a placed document where its marker says, for a caller that asks for their name to be loaded. */
+export function adderOf(doc: Pick<DocMeta, "sync" | "placements">): string | undefined {
+  const via = doc.sync?.via;
+  return via ? doc.placements?.find((p) => p.folderId === via)?.byUid : undefined;
+}
+
+/** A mapping's state as a chip, for the states that are not "connected". */
+function mappingChip(root: FolderMeta | null): ChipWords | null {
+  const marker = rootMarker(root);
+  if (!root || !marker) return null;
+  const repo = marker.repo ?? "GitHub";
+  if (marker.state === "paused") {
+    return { kind: "paused", label: "Paused", explanation: pausedWords(marker.reason, marker.repo ?? "the repository", root.name, false, marker.branch), icon: "pause" };
+  }
+  if (marker.state === "marking") {
+    return { kind: "connecting", label: "Connecting", explanation: `Bikeshed is connecting ${root.name} to ${repo}.`, icon: "sync" };
+  }
+  if (marker.state === "removing") {
+    return {
+      kind: "disconnecting",
+      label: "Disconnecting",
+      explanation: `Bikeshed is disconnecting ${root.name} from GitHub. Nothing is deleted on either side.`,
+      icon: "sync",
+    };
+  }
+  return null;
+}
+
+/**
+ * The chip a document wears, or none. In order: no marker, an unpublished
+ * copy, or a document in the Trash, put there itself or with its folder,
+ * none, since whether its files leave GitHub depends on its mapping, which
+ * its row in the Trash says (`trashWords`); the mapping's own state; held,
+ * refused or partial; in the viewer, where the root is known, a version that
+ * has not reached GitHub reads Syncing, since only a known root can show the
+ * mapping is syncing at all; and only then GitHub, which needs the state
+ * synced and this very version, so a list never says GitHub for what may not
+ * be there.
+ */
+export function docChip(
+  doc: Pick<DocMeta, "sync" | "currentVersion" | "unpublished" | "trashed"> & Partial<Pick<DocMeta, "placements">>,
+  root: FolderMeta | null,
+  opts: { quiet: boolean; viewer: boolean; folders?: readonly FolderMeta[]; uid?: string; nameOf?: (uid: string) => string | null },
+): ChipWords | null {
+  const sync = doc.sync;
+  if (!sync || doc.unpublished || isTrashed(doc)) return null;
+  const mapping = mappingChip(root);
+  if (mapping) return mapping;
+  const ctx = contextOf(doc, root, opts);
+  if (sync.state === "held") return { kind: "waiting", label: "Waiting", explanation: chipFact(sync, ctx), icon: "clock" };
+  if (sync.state === "refused") return { kind: "refused", label: "Refused", explanation: chipFact(sync, ctx), icon: "alert" };
+  if (sync.state === "partial") return { kind: "partial", label: "Partly sent", explanation: chipFact(sync, ctx), icon: "alert" };
+  const current = sync.state === "synced" && sync.version === doc.currentVersion;
+  // A known root here is connected: mappingChip answered every other state above.
+  if (opts.viewer && !current && rootMarker(root)) {
+    return { kind: "syncing", label: "Syncing", explanation: "This version is on its way to GitHub.", icon: "sync" };
+  }
+  if (current && !opts.quiet) {
+    const through = sync.via && ctx.folder ? `On GitHub through ${ctx.folder}` : GITHUB_ON(rootMarker(root)?.repo);
+    return { kind: "github", label: "GitHub", explanation: through, icon: "sync" };
+  }
+  return null;
+}
+
+/** A mapped root's row in the Trash: its mapping pauses, and a paused mapping's files stay on GitHub. */
+const TRASHED_ROOT = "Its sync with GitHub is paused while it's in the Trash.";
+
+/**
+ * What the Trash says about GitHub on an item's row, or null for one with no
+ * marker. Only a pass of a connected mapping takes anything off GitHub, so
+ * "Removed" is said only where the item's root is known, isn't in the Trash
+ * and is connected. Under a root in the Trash or one not syncing its files
+ * stay; under a root the person's list doesn't hold, the line says what
+ * Bikeshed does, never what it did. A document whose status shows it never
+ * reached GitHub says so; one held there stays, as Bikeshed never overwrites
+ * a change made on GitHub; and Restore is said to send back only what a
+ * refusal won't keep home again. A mapped root's own row says only that its
+ * sync is paused.
+ */
+export function trashWords(
+  item: Pick<FolderMeta, "folderId" | "sync"> | Pick<DocMeta, "docId" | "sync">,
+  folders: readonly FolderMeta[],
+): string | null {
+  const sync = item.sync;
+  if (!sync?.conn) return null;
+  if (!("docId" in item) && rootMarker(item)) return TRASHED_ROOT;
+  const status = "docId" in item ? item.sync : undefined;
+  if (status?.state && !status.version) return "It was never on GitHub.";
+  if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
+  const back = status?.state !== "refused";
+  const root = rootOf(sync, folders);
+  if (!root) return back ? "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back." : "If its sync with GitHub is running, Bikeshed takes it off GitHub.";
+  if (isTrashed(root)) return `It stays on GitHub while ${root.name} is in the Trash.`;
+  if (rootMarker(root)?.state !== "connected") return `It stays on GitHub while ${root.name} isn't syncing.`;
+  return back ? "Removed from GitHub with it. Restore sends it back." : "Removed from GitHub with it.";
+}
+
+/** The documents a folder holds that are not on GitHub as they are here: the root's own count, a folder beneath it its own entry. */
+function attentionOf(folder: FolderMeta, root: FolderMeta | null): number {
+  const marker = rootMarker(root);
+  if (!root || !marker?.attention) return 0;
+  if (root.folderId === folder.folderId) return marker.attention.count;
+  return marker.attention.folders?.[folder.folderId] ?? 0;
+}
+
+/** What a folder wears: at most its state, then a rollup of what needs attention. */
+export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], opts: { quiet: boolean }): ChipWords[] {
+  if (!folder.sync) return [];
+  const root = rootMarker(folder) ? folder : rootOf(folder.sync, folders);
+  const chips: ChipWords[] = [];
+  const state = mappingChip(root);
+  if (state) chips.push(state);
+  else if (!opts.quiet) {
+    const marker = rootMarker(root);
+    if (root && marker && root.folderId === folder.folderId) {
+      if (marker.state === "connected") chips.push({ kind: "github", label: "GitHub", explanation: GITHUB_ON(marker.repo), icon: "sync" });
+    } else {
+      const repo = marker?.repo;
+      chips.push({
+        kind: "github",
+        label: "GitHub",
+        explanation: `Everything in ${folder.name} syncs with ${repo ? `${repo} on GitHub` : "GitHub"}.`,
+        icon: "sync",
+      });
+    }
+  }
+  const n = attentionOf(folder, root);
+  if (n > 0) {
+    chips.push({
+      kind: "attention",
+      label: n === 1 ? "1 needs attention" : `${n} need attention`,
+      explanation:
+        n === 1
+          ? `1 document in ${folder.name} isn't on GitHub as it is here. Open it to see why.`
+          : `${n} documents in ${folder.name} aren't on GitHub as they are here. Open them to see why.`,
+      icon: "alert",
+    });
+  }
+  return chips;
+}
+
+export const pathWords = (path: string) => (path === "" ? "the whole repository" : path);
+
+/** One mapping as a line: the repository, its branch and path, and the folder it syncs with. */
+export const mappingLine = (repo: string, branch: string, path: string, name: string) => `${repo} · ${branch} · ${pathWords(path)} ⇄ ${name}`;
+
+/** A mapping's state as a row shows it: the marker's, or `disconnected` once its root's marker no longer names the connection. */
+export type Shown = SyncState | "disconnected";
+
+const STATE_WORDS: Record<Shown, string> = {
+  marking: "Connecting",
+  connected: "Connected",
+  paused: "Paused",
+  removing: "Disconnecting",
+  disconnected: "Disconnected. It no longer syncs with GitHub.",
+};
+
+export function stateWords(state: Shown, reason: string | undefined, repo: string, name: string, act = true, branch?: string): string {
+  return state === "paused" ? pausedWords(reason, repo, name, act, branch) : (STATE_WORDS[state] ?? state);
+}
+
+/** The comments banner on a version brought in from GitHub: how many open comments stayed, and on which version they were made. */
+export function leftBehindWords(count: number, base: string): string {
+  return count === 1
+    ? `This version came from GitHub. 1 open comment stays on ${base}, where it was made.`
+    : `This version came from GitHub. ${count} open comments stay on ${base}, where they were made.`;
+}

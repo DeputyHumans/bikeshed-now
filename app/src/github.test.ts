@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: Apache-2.0
+// GitHub sync's client: offered only when the server says so, every op sent as the account on screen, and refusals in words (SPEC §27).
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { auth } = vi.hoisted(() => ({
+  auth: { currentUser: null as null | { getIdToken: () => Promise<string> } },
+}));
+vi.mock("./firebase", () => ({ auth, db: {}, rtdb: null }));
+
+import { postWithIdToken } from "./api";
+import {
+  branchRules,
+  connect,
+  commitUrl,
+  connectionStatus,
+  disconnect,
+  finishConnect,
+  forgetGitHubAvailability,
+  gitHubReturnOf,
+  githubAvailability,
+  goToGitHub,
+  insideSyncedTree,
+  nudge,
+  onGitHubUrl,
+  pauseMapping,
+  removeMapping,
+  resumeMapping,
+  startConnect,
+  stripGitHubReturnFromAddress,
+  syncNow,
+  syncRootOf,
+  verifiedRepos,
+  withoutGitHubReturn,
+} from "./github";
+import type { FolderMeta } from "./types";
+
+interface Sent {
+  url: string;
+  method: string;
+  authorization: string | null;
+  credentials: RequestCredentials | undefined;
+  body: unknown;
+}
+
+let sent: Sent[] = [];
+let answer: (url: string) => Response = () => new Response("{}", { status: 200 });
+
+beforeEach(() => {
+  forgetGitHubAvailability();
+  sent = [];
+  answer = () => new Response("{}", { status: 200 });
+  auth.currentUser = { getIdToken: async () => "id-token-u1" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      sent.push({
+        url,
+        method: init?.method ?? "GET",
+        authorization: new Headers(init?.headers).get("Authorization"),
+        credentials: init?.credentials,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      return answer(url);
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe("whether GitHub sync is offered", () => {
+  it("asks GET /github, with the session cookie and no ID token", async () => {
+    answer = () => json({ available: true });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: true, web: "https://github.com" });
+    expect(sent).toEqual([{ url: "/github?", method: "GET", authorization: null, credentials: "same-origin", body: undefined }]);
+  });
+
+  it("keeps the server's web address only when it is an http or https one", async () => {
+    for (const [web, want] of [
+      ["http://127.0.0.1:9999", "http://127.0.0.1:9999"],
+      ["https://git.example.com/", "https://git.example.com"],
+      ["javascript:alert(1)", "https://github.com"],
+      ["not a url", "https://github.com"],
+      [7, "https://github.com"],
+      [undefined, "https://github.com"],
+    ] as const) {
+      forgetGitHubAvailability();
+      answer = () => json({ available: true, web });
+      expect(await githubAvailability("me@example.com"), String(web)).toEqual({ available: true, web: want });
+    }
+  });
+
+  it("links through the server's web address", () => {
+    expect(onGitHubUrl("http://127.0.0.1:9999", "acme/handbook", "main", "docs")).toBe("http://127.0.0.1:9999/acme/handbook/tree/main/docs");
+  });
+
+  it("carries a refusal's reason code on the error", async () => {
+    answer = () => json({ error: "Nope.", reason: "archived" }, 409);
+    await expect(resumeMapping("plans")).rejects.toSatisfy((e: { reason?: unknown }) => e.reason === "archived");
+    answer = () => json({ error: "Nope." }, 409);
+    await expect(resumeMapping("plans")).rejects.toSatisfy((e: { reason?: unknown }) => e.reason === undefined);
+  });
+
+  it("is off when the server says anything but a plain yes", async () => {
+    for (const reply of [json({ available: false }), json({ available: "yes" }), json({}), new Response("<html>", { status: 200 })]) {
+      forgetGitHubAvailability();
+      answer = () => reply;
+      expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
+    }
+  });
+
+  it("is off when the server cannot be asked or refuses, rather than failing the page", async () => {
+    answer = () => new Response("", { status: 503 });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
+  });
+
+  it("is asked once per account for the tab, again for another account or once forgotten, and never kept from a failure", async () => {
+    answer = () => json({ available: true });
+    await Promise.all([githubAvailability("me@example.com"), githubAvailability("me@example.com")]);
+    await githubAvailability("me@example.com");
+    expect(sent).toHaveLength(1);
+    await githubAvailability("dana@example.com");
+    expect(sent).toHaveLength(2);
+    forgetGitHubAvailability();
+    await githubAvailability("me@example.com");
+    expect(sent).toHaveLength(3);
+    forgetGitHubAvailability();
+    answer = () => new Response("", { status: 503 });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: false, web: "https://github.com" });
+    answer = () => json({ available: true });
+    expect(await githubAvailability("me@example.com")).toEqual({ available: true, web: "https://github.com" });
+    expect(sent).toHaveLength(5);
+  });
+});
+
+describe("each op", () => {
+  it("posts its body to /github with the account's ID token", async () => {
+    await startConnect({ folderId: "plans" });
+    await startConnect({ folderId: "plans", install: true });
+    await finishConnect("STATE", "CODE");
+    await verifiedRepos("STATE");
+    await connect({ state: "STATE", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/plans" }] });
+    await connectionStatus("plans");
+    await pauseMapping("plans");
+    await resumeMapping("plans");
+    await removeMapping("plans");
+    await syncNow("plans");
+    await disconnect("plans");
+    // The ID token is the only credential: the session cookie is never sent with a decision.
+    expect(sent.map((s) => [s.url, s.method, s.authorization, s.credentials])).toEqual(Array(11).fill(["/github", "POST", "Bearer id-token-u1", "omit"]));
+    expect(sent.map((s) => s.body)).toEqual([
+      { op: "start", folderId: "plans" },
+      { op: "start", folderId: "plans", install: true },
+      { op: "finish", state: "STATE", code: "CODE" },
+      { op: "verified", state: "STATE" },
+      { op: "connect", state: "STATE", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/plans" }] },
+      { op: "status", folderId: "plans" },
+      { op: "pause", folderId: "plans" },
+      { op: "resume", folderId: "plans" },
+      { op: "remove", folderId: "plans" },
+      { op: "syncNow", folderId: "plans" },
+      { op: "disconnect", folderId: "plans" },
+    ]);
+  });
+
+  it("asks about a branch's rules with the ID token, and carries the names a refusal lists", async () => {
+    answer = () => json({ rules: true });
+    expect(await branchRules({ state: "STATE", repoId: 7, branch: "release/1.0" })).toEqual({ rules: true });
+    expect(sent[sent.length - 1]).toMatchObject({ url: "/github", authorization: "Bearer id-token-u1", credentials: "omit", body: { op: "branch", state: "STATE", repoId: 7, branch: "release/1.0" } });
+    answer = () => json({ error: "These names won't work.", names: ["a:b", "CON"] }, 409);
+    await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs" }] })).rejects.toMatchObject({ status: 409, names: ["a:b", "CON"] });
+    answer = () => json({ error: "No." }, 409);
+    await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs" }] })).rejects.toSatisfy((e: { names?: unknown }) => e.names === undefined);
+  });
+
+  it("links a path on a branch, each segment encoded and the branch's slashes kept", () => {
+    expect(onGitHubUrl("https://github.com", "acme/handbook", "main", "docs/plans")).toBe("https://github.com/acme/handbook/tree/main/docs/plans");
+    expect(onGitHubUrl("https://github.com", "acme/handbook", "release/1.0", "")).toBe("https://github.com/acme/handbook/tree/release/1.0");
+    expect(onGitHubUrl("https://github.com", "acme/handbook", "a b/c#d", "x y/é?")).toBe("https://github.com/acme/handbook/tree/a%20b/c%23d/x%20y/%C3%A9%3F");
+  });
+
+  it("asks nothing while nobody is signed in, and says to sign in again", async () => {
+    auth.currentUser = null;
+    await expect(pauseMapping("plans")).rejects.toThrow("Your sign-in has expired. Sign in again to continue.");
+    expect(sent).toEqual([]);
+  });
+
+  it("shows the server's words for a refusal", async () => {
+    answer = () => json({ error: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing." }, 409);
+    await expect(connect({ state: "S", repoId: 7, branch: "main", mappings: [{ folderId: "plans", path: "docs/handbook" }] })).rejects.toMatchObject({
+      status: 409,
+      message: "docs/handbook on main already has pages. Connecting to a folder that has pages comes with importing.",
+    });
+  });
+
+  it("puts a bare 404 or 403 in words of its own, since the server says nothing about what exists", async () => {
+    answer = () => new Response(null, { status: 404 });
+    await expect(finishConnect("S", "C")).rejects.toThrow("That connection to GitHub has run out, or was already used. Start again from the folder.");
+    await expect(verifiedRepos("S")).rejects.toThrow("That connection to GitHub has run out, or was already used. Start again from the folder.");
+    await expect(connectionStatus("plans")).rejects.toThrow("This folder isn't synced with GitHub any more.");
+    await expect(startConnect({ folderId: "plans" })).rejects.toThrow("GitHub sync isn't available for this folder.");
+    answer = () => new Response(null, { status: 403 });
+    await expect(removeMapping("plans")).rejects.toThrow("Only the folder's owner, or the person who connected it, can change how it syncs.");
+    await expect(startConnect({ folderId: "plans" })).rejects.toThrow("Only the folder's owner can connect it to GitHub.");
+  });
+});
+
+describe("the ID-token post the consent page and GitHub's ops share", () => {
+  it("sends the token as a bearer, and says a 401 is an expired sign-in whatever the server wrote", async () => {
+    answer = () => json({ error: "Sign in to continue." }, 401);
+    await expect(postWithIdToken("/oauth/consent", { action: "describe" }, "tok")).rejects.toMatchObject({
+      status: 401,
+      message: "Your sign-in has expired. Sign in again to continue.",
+    });
+    expect(sent[0]).toEqual({ url: "/oauth/consent", method: "POST", authorization: "Bearer tok", credentials: "omit", body: { action: "describe" } });
+  });
+
+  it("falls back to the status when the server gives no words and the caller has none", async () => {
+    answer = () => new Response("oops", { status: 500 });
+    await expect(postWithIdToken("/oauth/consent", {}, "tok", { notFound: "gone" })).rejects.toThrow("That didn't work (500).");
+  });
+});
+
+describe("the way back from GitHub", () => {
+  it("reads a code to exchange, or a refusal, from the address's fragment, which no server is sent", () => {
+    expect(gitHubReturnOf("#github=STATE&code=CODE")).toEqual({ kind: "finish", state: "STATE", code: "CODE" });
+    expect(gitHubReturnOf("#github=failed")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("#github=STATE")).toEqual({ kind: "failed" });
+    expect(gitHubReturnOf("#top")).toBeNull();
+    expect(gitHubReturnOf("")).toBeNull();
+  });
+
+  it("takes both out of the address bar at once, keeping the query and the history entry's state", () => {
+    window.history.replaceState({ usr: null, key: "k1", idx: 0 }, "", "/folder/plans?k=key#github=STATE&code=CODE");
+    stripGitHubReturnFromAddress();
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/folder/plans?k=key");
+    expect(window.history.state).toEqual({ usr: null, key: "k1", idx: 0 });
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("takes both parameters out of the fragment, and only them", () => {
+    expect(withoutGitHubReturn("#github=STATE&code=CODE")).toBe("");
+    expect(withoutGitHubReturn("#github=STATE&code=CODE&k=key")).toBe("#k=key");
+    expect(withoutGitHubReturn("#code=CODE")).toBe("");
+    expect(withoutGitHubReturn("#top")).toBeNull();
+    expect(withoutGitHubReturn("")).toBeNull();
+  });
+});
+
+describe("leaving for GitHub", () => {
+  it("refuses an address that is not a web page", () => {
+    expect(() => goToGitHub("javascript:alert(1)")).toThrow();
+    expect(() => goToGitHub("/relative")).toThrow();
+  });
+});
+
+describe("where a folder stands", () => {
+  const folder = (over: Partial<FolderMeta>) => ({ folderId: "plans", ...over }) as FolderMeta;
+
+  it("is a mapping's root only when its marker names it as the root", () => {
+    const root = folder({ sync: { root: "plans", conn: "c1", isRoot: true, state: "connected", repo: "acme/handbook", branch: "main", path: "docs" } });
+    expect(syncRootOf(root)?.repo).toBe("acme/handbook");
+    expect(insideSyncedTree(root)).toBe(false);
+  });
+
+  it("is inside a synced tree when its marker names another root", () => {
+    const inside = folder({ sync: { root: "handbook", conn: "c1" } });
+    expect(syncRootOf(inside)).toBeNull();
+    expect(insideSyncedTree(inside)).toBe(true);
+    // A stale isRoot that names another folder is still inside, never a root.
+    expect(insideSyncedTree(folder({ sync: { root: "handbook", conn: "c1", isRoot: true } }))).toBe(true);
+  });
+
+  it("is neither without a marker", () => {
+    expect(syncRootOf(folder({}))).toBeNull();
+    expect(insideSyncedTree(folder({}))).toBe(false);
+  });
+});
+
+describe("a commit's address", () => {
+  it("is the web address, the repository and the full commit, and falls back to GitHub's own for an address that isn't a web one", () => {
+    const sha = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+    expect(commitUrl("https://git.test/", "acme/handbook", sha)).toBe(`https://git.test/acme/handbook/commit/${sha}`);
+    expect(commitUrl("javascript:alert(1)", "acme/handbook", sha)).toBe(`https://github.com/acme/handbook/commit/${sha}`);
+    expect(commitUrl("https://git.test", "acme/hand book", sha)).toBe(`https://git.test/acme/hand%20book/commit/${sha}`);
+  });
+});
+
+describe("the nudge", () => {
+  it("posts the document as the account on screen, whatever the answer, and never throws", async () => {
+    answer = () => new Response(null, { status: 204 });
+    await expect(nudge("d1")).resolves.toBeUndefined();
+    answer = () => new Response(null, { status: 404 });
+    await expect(nudge("d1")).resolves.toBeUndefined();
+    expect(sent.map((s) => [s.url, s.method, s.authorization, s.credentials, s.body])).toEqual(Array(2).fill(["/github", "POST", "Bearer id-token-u1", "omit", { op: "nudge", docId: "d1" }]));
+  });
+
+  it("asks nothing of someone with no token", async () => {
+    auth.currentUser = null;
+    await nudge("d1");
+    expect(sent).toEqual([]);
+  });
+});

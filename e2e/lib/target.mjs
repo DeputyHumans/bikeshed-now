@@ -25,12 +25,14 @@
  *                  enforces the tree's RTDB rules), plus measurement-id and
  *                  export-mark-default with those options, and patch:<set> for
  *                  every patch set applied to the tree
- *   options        {emailOff, appEnv, rtdbProxy, gates, storageShim} as the stack was built
- *                  (lib/options.mjs); with gates, rtdbProxy or storageShim, stack.ports has
- *                  `gate` (and `rtdbProxy`, `storageShim`) in place of spare8 (and spare9,
- *                  spare7): the aux process's (lib/stackaux.mjs). storageUrl stays the
- *                  Storage emulator's own port on every stack; the shim is the functions'
- *                  (lib/storage-shim.mjs storageShim(target))
+ *   options        {emailOff, appEnv, rtdbProxy, gates, storageShim, githubFake} as the stack
+ *                  was built (lib/options.mjs); with gates, rtdbProxy, storageShim or
+ *                  githubFake, stack.ports has `gate` (and `rtdbProxy`, `storageShim`,
+ *                  `githubFake`) in place of spare8 (and spare9, spare7, spare6): the aux
+ *                  process's (lib/stackaux.mjs). storageUrl stays the Storage emulator's
+ *                  own port on every stack; the shim is the functions' (lib/storage-shim.mjs
+ *                  storageShim(target)); the fake GitHub is githubFake(target)'s
+ *                  (lib/github-fake.mjs)
  *   patches        the patch sets applied to the tree, in order (e2e/patches/<set>);
  *                  for a target.json written before this field, loadTarget()
  *                  reads them from the run's stack.json, and null means
@@ -81,7 +83,7 @@ export function localTarget(stack) {
     hubUrl: u(p.hub),
     bucket: stack.bucket,
     capabilities: capabilitiesFor(stack),
-    options: { emailOff: !!stack.options?.emailOff, appEnv: { ...(stack.options?.appEnv ?? {}) }, rtdbProxy: !!stack.options?.rtdbProxy, gates: !!stack.options?.gates, storageShim: !!stack.options?.storageShim },
+    options: { emailOff: !!stack.options?.emailOff, appEnv: { ...(stack.options?.appEnv ?? {}) }, rtdbProxy: !!stack.options?.rtdbProxy, gates: !!stack.options?.gates, storageShim: !!stack.options?.storageShim, githubFake: !!stack.options?.githubFake },
     patches: patchSetsOf(stack),
     mail: { mailpitUrl: u(p.mailpit), shimUrl: u(p.shim) },
     stack: {

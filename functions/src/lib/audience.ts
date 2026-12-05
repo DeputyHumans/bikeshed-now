@@ -341,6 +341,11 @@ export function storedPlacements(data: object | null | undefined): StoredPlaceme
   );
 }
 
+/** The fields a document's placements are stored in: the list, and its folder ids for the `placedIn` query. */
+export function placementFields(placements: StoredPlacement[]): { placements: StoredPlacement[]; placedIn: string[] } {
+  return { placements, placedIn: placements.map((p) => p.folderId) };
+}
+
 /**
  * Every folder a document is filed in by somebody other than its owner, for
  * its share panel (SPEC §13). Read by its members; names nothing they could

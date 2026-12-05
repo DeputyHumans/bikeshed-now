@@ -1,0 +1,12 @@
+--- a/functions/src/lib/github/send.ts
++++ b/functions/src/lib/github/send.ts
+@@ -675,8 +675,8 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
+   const toLay: { c: Candidate; fileName: string; files: VersionFile[]; layout: LayoutOutput }[] = [];
+   for (const c of live) {
+     if (s.hooks.past()) return "deadline";
+-    const fileName = c.doc.data.fileName;
++    const fileName = typeof c.doc.data.address === "string" && c.doc.data.address !== "" ? `${c.doc.data.address}${versions.get(c.doc.id)!.format === "markdown" ? ".md" : ".html"}` : c.doc.data.fileName;
+     // Named where it would go, and nothing of it read.
+     if (typeof fileName !== "string" || fileName === "" || c.withheld) continue;
+     try {
+       const files = await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) });

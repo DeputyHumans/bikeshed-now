@@ -4,6 +4,7 @@
 import { get, post } from "./api";
 import { breadcrumbFor } from "./workspace/tree";
 import { liveReach } from "./visibility";
+import { audienceSentence, disconnecting } from "./workspace/sync";
 import type { DocThumb, FolderMeta } from "./types";
 
 /**
@@ -264,7 +265,8 @@ const PRIVATE: Readership = { words: "only you", level: "private", label: "Priva
  * Who reads a document filed in `folder` once it is published, and the status
  * that says so: its folder's reach and members, as filing anything there
  * shares it (SPEC §13, §17). One function, so the notice after a first publish
- * and the Share dialog it opens say the same thing.
+ * and the Share dialog it opens say the same thing. Who reads it on GitHub is
+ * said beside it, by `alsoOnGitHub` here and by Share's own row.
  */
 export function readership(folder: FolderMeta | null | undefined, me: string): Readership {
   if (!folder) return PRIVATE;
@@ -285,23 +287,43 @@ export function audienceOf(folder: FolderMeta | null | undefined, me: string): s
   return readership(folder, me).words;
 }
 
+/**
+ * The sentence that follows who reads it, for a folder in a synced tree:
+ * where it also goes on GitHub. None outside one, and none while its mapping
+ * is being disconnected, which sends nothing more. A marker whose root the
+ * caller cannot see still says GitHub, without the repository.
+ */
+function alsoOnGitHub(folder: FolderMeta | null | undefined, root: FolderMeta | null): string | null {
+  if (!folder?.sync?.conn || disconnecting(root)) return null;
+  return audienceSentence(root);
+}
+
 /** The notice after a copy's first publish: who can read it, and its status as the way to Share. */
-export function firstPublishNotice(folder: FolderMeta | null | undefined, me: string): { message: string; label: string; icon: Readership["icon"] } {
+export function firstPublishNotice(
+  folder: FolderMeta | null | undefined,
+  me: string,
+  root: FolderMeta | null = null,
+): { message: string; label: string; icon: Readership["icon"] } {
   const r = readership(folder, me);
-  return { message: `Published. ${r.words.charAt(0).toUpperCase()}${r.words.slice(1)} can read it.`, label: r.label, icon: r.icon };
+  const also = alsoOnGitHub(folder, root);
+  return { message: `Published. ${r.words.charAt(0).toUpperCase()}${r.words.slice(1)} can read it.${also ? ` ${also}` : ""}`, label: r.label, icon: r.icon };
 }
 
 /** What the first publish button says it will do. */
-export function firstPublishWords(folder: FolderMeta | null | undefined, me: string): string {
-  return `Publish: ${audienceOf(folder, me)} will be able to read it`;
+export function firstPublishWords(folder: FolderMeta | null | undefined, me: string, root: FolderMeta | null = null): string {
+  const also = alsoOnGitHub(folder, root);
+  return `Publish: ${audienceOf(folder, me)} will be able to read it${also ? `. ${also.replace(/\.$/, "")}` : ""}`;
 }
 
 /** The Use panel's line under "Put in". */
-export function putInWords(folder: FolderMeta | null | undefined, me: string): string {
+export function putInWords(folder: FolderMeta | null | undefined, me: string, root: FolderMeta | null = null): string {
   const who = audienceOf(folder, me);
-  return who === "only you"
-    ? "Only you can read it until you publish it, and only you after."
-    : `Only you can read it until you publish it. Then ${who} will be able to.`;
+  const also = alsoOnGitHub(folder, root);
+  const base =
+    who === "only you"
+      ? "Only you can read it until you publish it, and only you after."
+      : `Only you can read it until you publish it. Then ${who} will be able to.`;
+  return also ? `${base} ${also}` : base;
 }
 
 // --- The requests ---------------------------------------------------------------

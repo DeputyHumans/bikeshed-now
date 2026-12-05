@@ -639,6 +639,7 @@ export const DOCUMENT_TOOLS: ToolDefinition[] = [
         title,
         folderId: target.id,
         parentMembership: target.membership,
+        parentMarker: target.marker,
         ...(wantedId ? { docId: wantedId } : {}),
         ...(note ? { note } : {}),
       });

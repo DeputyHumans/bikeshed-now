@@ -1,0 +1,14 @@
+{
+  "oracle": "A43.1 a signed push makes exactly one kick, and its redelivery none",
+  "what": "the webhook keys each kick by the delivery and a random suffix, so a redelivered push kicks the connection again",
+  "target": {
+    "spec": "e2e/specs/functional/a43-github-connect.spec.mjs",
+    "case": "A43.1 a folder's owner connects it to GitHub through the fake round trip, is refused a public repository for a folder that isn't public, sees it connected once the reconciler marks the tree, a signed push makes one kick, and Disconnect clears every marker"
+  },
+  "stack": [
+    "--github-fake"
+  ],
+  "expect": {
+    "message": "still exactly one webhook kick"
+  }
+}

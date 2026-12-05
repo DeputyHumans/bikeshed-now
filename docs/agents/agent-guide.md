@@ -72,7 +72,7 @@ Each job's steps are a file this deployment serves. Read the one your job needs 
 |---|---|
 | Publish a write-up or revise one: formats, a page's files, its id, where it is filed, handing back the link, versions, forks | `https://<deployment>/skills/bs-publish/SKILL.md` |
 | Write a slide deck, or posts, ads and screens as artboards | `https://<deployment>/skills/bs-publish/references/decks.md` |
-| What Markdown renders, and what shows as typed | `https://<deployment>/skills/bs-publish/references/markdown.md` |
+| What Markdown renders, what it reads but never shows, and what shows as typed | `https://<deployment>/skills/bs-publish/references/markdown.md` |
 | Watch a document and answer its comments; raise a point; suggest an edit; decide suggestions as an approver | `https://<deployment>/skills/bs-comment/SKILL.md` |
 | Choose a folder, organise a workspace, the Trash | `https://<deployment>/skills/bs-folder/SKILL.md` |
 | Who can read, suggest, edit or approve; visibility, links, expiry; embedding a document in another site | `https://<deployment>/skills/bs-share/SKILL.md` |
@@ -289,7 +289,7 @@ Bikeshed has three spaces, each with its own folders: **Documents**, **Templates
 | A page and its files: stylesheets, scripts, fonts, pictures, video | `publish_document` with `files` beside `content`; or a folder or a `.zip` through `bikeshed publish <folder>` | The page, with every file at the relative path it is referenced by. `index.html` or `index.md` opens, or the only page there is |
 | A `DESIGN.md` | `publish_document` with `"format": "design"`; or `bikeshed publish` | A design system, compiled, with its checks |
 
-A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. Over MCP, `files` may come to 10 MB: text types as text, binary ones as base64 without a `data:` prefix. A folder or a zip leaves out every name starting with a dot (`.env`, `.git/`), node_modules, `__MACOSX/` and `Thumbs.db`. Markdown is CommonMark with tables, strikethrough and task lists; Mermaid, math, footnotes and front matter show as typed: `https://<deployment>/skills/bs-publish/references/markdown.md` has the full list.
+A version may be 500 MB and 2,000 files, each path at most 256 bytes. A picture, a film or a recording may be 200 MB, and everything else comes to 25 MB in all. Over MCP, `files` may come to 10 MB: text types as text, binary ones as base64 without a `data:` prefix. A folder or a zip leaves out every name starting with a dot (`.env`, `.git/`), node_modules, `__MACOSX/` and `Thumbs.db`. Markdown is CommonMark with tables, strikethrough, task lists and GitHub alerts; front matter at the top is read and never shown, and Mermaid, math and footnotes show as typed: `https://<deployment>/skills/bs-publish/references/markdown.md` has the full list.
 
 ## What you cannot do, and why
 

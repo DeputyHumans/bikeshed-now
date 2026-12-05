@@ -9,7 +9,7 @@ import { SharePanel, type ShareTarget } from "./SharePanel";
 import { ToastProvider } from "./Toast";
 import { endOfDayMs } from "../expiry";
 import { folderShareUrl, shareUrl, type VisibilityState } from "../visibility";
-import type { AccessChange, AccessState, DocAccess, Inheritance } from "../access";
+import type { AccessChange, AccessState, DocAccess, Inheritance, Placement } from "../access";
 import { firstPublishNotice, readership } from "../templates";
 import type { FolderMeta, InheritedGrant, InheritedReach, TeamMeta, Visibility } from "../types";
 
@@ -535,6 +535,38 @@ describe("access that comes through a folder", () => {
   });
 });
 
+describe("who reads it on GitHub", () => {
+  const PRIVATE_REPO = { line: "acme/handbook on GitHub", who: "Private: only the people with access to it on GitHub can read it." };
+
+  test("a synced document shows a row after the owner, and an unsynced one shows none (O2)", () => {
+    const { unmount } = renderShare({ github: PRIVATE_REPO });
+    const rows = Array.from(document.querySelectorAll(".share-list > li"));
+    expect(rows[0].textContent).toContain("Owner");
+    expect(rows[1].textContent).toBe("acme/handbook on GitHubPrivate: only the people with access to it on GitHub can read it.");
+    unmount();
+    renderShare();
+    expect(document.querySelector("[data-github]")).toBeNull();
+    expect(document.querySelectorAll(".share-list > li")).toHaveLength(1);
+  });
+
+  test("a marker whose root is unknown says GitHub alone", () => {
+    renderShare({ github: { line: "GitHub", who: "Who can read it there is set on GitHub." } });
+    expect(screen.getByText("GitHub")).toBeTruthy();
+    expect(screen.getByText("Who can read it there is set on GitHub.")).toBeTruthy();
+  });
+
+  const FOLDER: ShareTarget = { ...DOC, kind: "folder", id: "hb", title: "Handbook" };
+  const warning = "acme/handbook is public on GitHub, so Handbook has to stay public. Any other choice pauses its sync.";
+
+  test("the visibility warning shows for the synced root a caller names, and nowhere else", () => {
+    const { unmount } = renderShare({ target: FOLDER, visibility: PRIVATE, syncWarning: warning });
+    expect(screen.getByText(warning)).toBeTruthy();
+    unmount();
+    renderShare({ target: FOLDER, visibility: PRIVATE });
+    expect(document.querySelector("[data-sync-warning]")).toBeNull();
+  });
+});
+
 describe("everyone it is shared with opens Share (SPEC §2, ADR 0055)", () => {
   const SHARED: ShareTarget = {
     ...DOC,
@@ -646,6 +678,31 @@ describe("everyone it is shared with opens Share (SPEC §2, ADR 0055)", () => {
     const role = screen.getByRole("combobox", { name: "Access for Design" });
     fireEvent.change(role, { target: { value: "none" } });
     await waitFor(() => expect(setAccess).toHaveBeenCalledWith("d1", { remove: ["folder:Fd"] }));
+  });
+
+  describe("a listing that carries it to GitHub", () => {
+    const placements: Placement[] = [
+      { folderId: "Fd", path: "Handbook", byUid: "u-bob", by: "bob@example.com", at: 1, role: "viewer", people: ["a@example.com", "b@example.com"], mine: false, canRemove: true },
+      { folderId: "Fe", path: "Design", byUid: "u-cy", by: "cy@example.com", at: 2, role: "viewer", people: ["a@example.com"], mine: false, canRemove: true },
+    ];
+    const github = { line: "acme/handbook on GitHub", who: "Private: only the people with access to it on GitHub can read it.", via: "Fd", repo: "acme/handbook" };
+    const show = async () => {
+      readAccess.mockResolvedValueOnce({ grants: [], reach: [], placements });
+      renderShare({ visibility: PRIVATE, me: "owner@example.com", github, target: { ...DOC, viewers: ["folder:Fd", "folder:Fe"] } });
+      return { handbook: (await screen.findByText("Handbook")).closest("li") as HTMLElement, design: screen.getByText("Design").closest("li") as HTMLElement };
+    };
+
+    test("says which listing sends it, and where", async () => {
+      const { handbook, design } = await show();
+      expect(handbook.textContent).toContain("Added by bob@example.com · 2 people · on GitHub: acme/handbook");
+      expect(design.textContent).not.toContain("on GitHub");
+    });
+
+    test("says that removing it takes it off GitHub, and that its history stays, on that listing alone", async () => {
+      const { handbook, design } = await show();
+      expect(handbook.textContent).toContain("Removing it also removes it from acme/handbook on GitHub. GitHub's history keeps it.");
+      expect(design.textContent).not.toContain("Removing it also removes it");
+    });
   });
 
   test("removing somebody who still reads it through a team says so, and takes that away too in one click", async () => {

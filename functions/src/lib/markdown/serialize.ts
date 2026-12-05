@@ -20,14 +20,20 @@ const turndownGfm = require("turndown-plugin-gfm") as {
  *
  * The contract this must satisfy
  * ------------------------------
- * `md -> html -> md'` may normalize: `*` bullets become `-`, setext headings
- * become ATX, an indented code block becomes a fenced one, a reference link
- * becomes inline, a hard-wrapped paragraph becomes one line. That first pass is
- * visible at a version boundary, which is the honest place for it.
+ * This file is the whole-file save, and it is now the fallback. A browser save
+ * goes through `splice.ts` first, which keeps the source lines of every block
+ * the editor did not change and accepts its result only if it means exactly
+ * what this file's output means (ADR 0052). So the rules below decide what an
+ * edited block looks like, and what the whole file looks like whenever the
+ * splice declines.
  *
- * `md' -> html' -> md''` must change NOTHING. Idempotence after the first pass
- * is the whole contract, and it is what keeps editing a Markdown document from
- * degrading it one save at a time.
+ * Written whole, `md -> html -> md'` may normalize: `*` bullets become `-`,
+ * setext headings become ATX, an indented code block becomes a fenced one, a
+ * reference link becomes inline, a hard-wrapped paragraph becomes one line.
+ *
+ * `md' -> html' -> md''` must change NOTHING. Idempotence is what keeps a
+ * whole-file save from degrading a document one save at a time, and it is what
+ * lets the splice compare the two by meaning.
  *
  * Normalization must also never be LOSSY. Bugs of that shape are fixed
  * explicitly below — strikethrough emitted with a single tilde, raw HTML
@@ -52,6 +58,9 @@ const GENERATED_ELEMENTS = new Set([
   "em", "strong", "s", "del", "a", "img", "hr", "br",
   "table", "thead", "tbody", "tr", "th", "td",
 ]);
+
+/** The classes the renderer puts on a GitHub alert's blockquote. */
+const ALERT_CLASS = /(?:^|\s)markdown-alert-(note|tip|important|warning|caution)(?:\s|$)/;
 
 /** The placeholder a comment is parked in while turndown walks the tree. */
 const COMMENT_ATTR = "data-md-comment";
@@ -102,6 +111,8 @@ const BLOCK_PARENTS = new Set([
  */
 interface MinimalNode {
   nodeName: string;
+  nodeType?: number;
+  nodeValue?: string | null;
   id?: string;
   type?: string;
   checked?: boolean;
@@ -111,6 +122,9 @@ interface MinimalNode {
   nextSibling?: MinimalNode | null;
   children?: ArrayLike<MinimalNode>;
   getAttribute?: (name: string) => string | null;
+  setAttribute?: (name: string, value: string) => void;
+  removeAttribute?: (name: string) => void;
+  childNodes?: ArrayLike<MinimalNode>;
 }
 
 function asNode(node: unknown): MinimalNode {
@@ -128,6 +142,51 @@ function tagOf(node: MinimalNode): string {
   return (node.nodeName || "").toLowerCase();
 }
 
+const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
+/** The elements a line break cannot leave: what Markdown writes as a block of its own, a cell, a list item. */
+const BREAK_BLOCKS = new Set([
+  ...HEADINGS, "p", "li", "td", "th", "blockquote", "pre", "div", "section", "main",
+  "article", "aside", "header", "footer", "nav", "figure", "figcaption", "details",
+  "summary", "dd", "dt", "body", "x-turndown",
+]);
+
+/** The block a node stands in, or null at the root. */
+function blockOf(node: MinimalNode): MinimalNode | null {
+  for (let p = node.parentNode ?? null; p; p = p.parentNode ?? null) {
+    if (BREAK_BLOCKS.has(tagOf(p))) return p;
+  }
+  return null;
+}
+
+/** Elements that are content with no text: an image, a control, a drawing. */
+const REPLACED = new Set(["img", "input", "svg", "video", "audio", "iframe", "object", "embed", "canvas", "picture", "math", "hr"]);
+
+/** Whether a node shows anything: text other than whitespace, or an element that is content in itself. */
+function shows(node: MinimalNode): boolean {
+  // Unicode whitespace, a non-breaking space among it, is not content: an editor leaves one after a last break.
+  if (node.nodeType === 3) return /\S/u.test(node.nodeValue ?? "");
+  if (node.nodeType !== 1) return false;
+  const tag = tagOf(node);
+  if (tag === "br") return false;
+  if (REPLACED.has(tag)) return true;
+  return Array.from(node.childNodes ?? []).some(shows);
+}
+
+/** Elements that start a block of their own in Markdown, so the line before them ends there. */
+const LINE_ENDERS = new Set([...BREAK_BLOCKS, "ul", "ol", "dl", "table", "hr"]);
+
+/** Whether anything shows after `node` on its line: before the end of `block`, or a nested block such as a list. */
+function contentAfter(node: MinimalNode, block: MinimalNode | null): boolean {
+  for (let n: MinimalNode | null = node; n && n !== block; n = n.parentNode ?? null) {
+    for (let s = n.nextSibling ?? null; s; s = s.nextSibling ?? null) {
+      if (s.nodeType === 1 && LINE_ENDERS.has(tagOf(s))) return false;
+      if (shows(s)) return true;
+    }
+  }
+  return false;
+}
+
 function createService(): TurndownService {
   const service = new TurndownService({
     headingStyle: "atx",
@@ -138,7 +197,6 @@ function createService(): TurndownService {
     emDelimiter: "*",
     strongDelimiter: "**",
     linkStyle: "inlined",
-    br: "  ",
     preformattedCode: true,
     /**
      * Turndown treats an element with no text content as "blank" and drops it,
@@ -158,6 +216,42 @@ function createService(): TurndownService {
   });
 
   service.use(turndownGfm.gfm);
+
+  // turndown escapes `[` and `]` in text. A footnote reference or definition
+  // (`[^label]`) is written by the author that way and must come back so.
+  // Not when `(` or `[` follows: `\[^1\](x)` is literal text, and bare it would
+  // become a link. (`:` is handled by the reference rule in render.ts.)
+  const escapeText = service.escape.bind(service);
+  service.escape = (text: string) =>
+    escapeText(text).replace(/\\\[\^([^\]\\\s]+)\\\](?![(\[])/g, "[^$1]");
+
+  // markdown-it writes a column's alignment as `style="text-align:…"`;
+  // turndown-plugin-gfm reads only an `align` attribute. Lend it one for the
+  // length of the row, on the DOM turndown is converting, so a table that is
+  // kept as authored HTML is never touched.
+  const gfmRow = service.rules.array.find((r) => r.filter === "tr");
+  if (gfmRow) {
+    const replacement = gfmRow.replacement as (c: string, n: unknown, o: unknown) => string;
+    service.addRule("tableRowAlignment", {
+      filter: "tr",
+      replacement: (content, node, options) => {
+        const lent: MinimalNode[] = [];
+        for (const cell of Array.from(asNode(node).childNodes ?? []) as MinimalNode[]) {
+          if (!cell.getAttribute || cell.getAttribute("align")) continue;
+          const m = /(?:^|;)\s*text-align:\s*(left|center|right)\s*(?:;|$)/i.exec(cell.getAttribute("style") ?? "");
+          if (m) {
+            cell.setAttribute?.("align", m[1].toLowerCase());
+            lent.push(cell);
+          }
+        }
+        try {
+          return replacement(content, node, options);
+        } finally {
+          for (const c of lent) c.removeAttribute?.("align");
+        }
+      },
+    });
+  }
 
   // Rules are consulted in REVERSE order of registration, so everything added
   // below overrides both turndown's defaults and the GFM plugin.
@@ -193,6 +287,50 @@ function createService(): TurndownService {
   service.addRule("strikethrough", {
     filter: ["del", "s"],
     replacement: (content) => (content.trim() ? `~~${content}~~` : ""),
+  });
+
+  // GitHub alerts. The renderer turns `> [!NOTE]` into a classed blockquote with
+  // a title paragraph; write the marker back, and let the title go, or the
+  // round trip would print the word "Note" into the quote.
+  service.addRule("alertTitle", {
+    filter: nodeFilter(
+      (node) =>
+        tagOf(node) === "p" &&
+        /(^|\s)markdown-alert-title(\s|$)/.test(node.getAttribute?.("class") ?? ""),
+    ),
+    replacement: () => "",
+  });
+  service.addRule("alertBlockquote", {
+    filter: nodeFilter(
+      (node) =>
+        tagOf(node) === "blockquote" &&
+        ALERT_CLASS.test(node.getAttribute?.("class") ?? ""),
+    ),
+    replacement: (content, node) => {
+      const type = ALERT_CLASS.exec(asNode(node).getAttribute?.("class") ?? "")?.[1] ?? "note";
+      const body = content.replace(/^\n+|\n+$/g, "");
+      const lines = body === "" ? [] : body.split("\n").map((l) => (l === "" ? ">" : `> ${l}`));
+      return `\n\n> [!${type.toUpperCase()}]\n${lines.join("\n")}${lines.length ? "\n" : ""}\n`;
+    },
+  });
+
+  // A line break, written by where it stands. A backslash before a line break
+  // is a hard break only between content: a `<br>` the editor leaves at the
+  // end of a block (an empty line after Enter, a Shift+Enter at the end of a
+  // line) would otherwise print a visible backslash. A heading is one line, so
+  // a break there is a space, and a table row is one line, so a cell keeps the
+  // tag, which markdown-it passes through as HTML.
+  service.addRule("hardBreak", {
+    filter: "br",
+    replacement: (_content, node) => {
+      const n = asNode(node);
+      const block = blockOf(n);
+      if (!contentAfter(n, block)) return "";
+      const tag = block ? tagOf(block) : "";
+      if (HEADINGS.has(tag)) return " ";
+      if (tag === "td" || tag === "th") return "<br>";
+      return "\\\n";
+    },
   });
 
   // GFM task list items. The renderer emits a disabled checkbox; turn it back

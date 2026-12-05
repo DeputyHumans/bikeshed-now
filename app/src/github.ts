@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: Apache-2.0
+// GitHub sync from the app: whether it is offered, the way to GitHub and back, and what a folder's owner does with a connection (SPEC §27).
+
+import { ApiError, SIGN_IN_AGAIN, get, postWithIdToken, type IdTokenOptions } from "./api";
+import { auth } from "./firebase";
+import type { FolderMeta, SyncMarker, SyncState } from "./types";
+
+/**
+ * Asking is the session cookie's, as every read is. Every op is a decision,
+ * so it is the account on screen's: its ID token, from this page, as the
+ * consent page sends its own (functions/src/endpoints/github.ts). Nothing
+ * here keeps a GitHub token, or ever sees one.
+ */
+
+/** A repository the person proved they can push to with Bikeshed's GitHub App (functions/src/lib/github/connect.ts). */
+export interface GitHubRepo {
+  id: number;
+  fullName: string;
+  private: boolean;
+  visibility: "public" | "private" | "internal";
+  defaultBranch: string;
+  installationId: number;
+}
+
+/** Who the person is on GitHub, and every repository they may connect, kept by the server for half an hour. */
+export interface Verified {
+  login: string;
+  repos: GitHubRepo[];
+  /** GitHub had more than the server reads, 1,000 to an installation, so a repository may be missing from `repos`. */
+  incomplete?: true;
+}
+
+/** One folder paired with one path in the repository; `""` is the whole repository. */
+export interface MappingChoice {
+  folderId: string;
+  path: string;
+}
+
+/** What `connect` made: every folder marking, the reconciler's from then on. */
+export interface Connected {
+  repo: string;
+  branch: string;
+  mappings: { folderId: string; path: string; state: SyncState }[];
+}
+
+/** One mapping on a connection that the caller manages, having connected it or owning its folder, as `status` lists them. */
+export interface MappingLine {
+  folderId: string;
+  name: string;
+  path: string;
+  state: SyncState;
+  reason?: string;
+  /** For a manager: the documents of this mapping that are not on GitHub as they are here, the first 50, each with what its reason names (SPEC §27). A list written before `detail` was carried has none. */
+  attention?: { docId: string; state: string; reason: string; path?: string; detail?: string[] }[];
+  /** Exact, where `attention` holds at most 50. */
+  attentionCount?: number;
+  /** While it is paused `deletes`: how many documents GitHub removed at once, and the head that removed them. */
+  deletes?: { count: number; head: string };
+}
+
+/**
+ * Where a folder syncs, for anyone who can read it. Whoever manages it, the
+ * person who connected it or the folder's owner, also gets `owner` and every
+ * mapping they manage on the connection, and nobody else's.
+ */
+export interface ConnectionStatus {
+  repoFullName: string;
+  branch: string;
+  path: string;
+  state: SyncState;
+  reason?: string;
+  owner?: boolean;
+  mappings?: MappingLine[];
+}
+
+/** This tab's answers, per account: whether sync is on is the deployment's, not the page's, so it is asked once. */
+const availability = new Map<string, Promise<Availability>>();
+
+/** GitHub's own address, where the server names none a page may link to. */
+export const GITHUB_WEB = "https://github.com";
+
+/** Whether sync is on, and the address of GitHub's website, which an e2e stack points at its stand-in. */
+export interface Availability {
+  available: boolean;
+  web: string;
+}
+
+/** The server's web address when it is an http or https one, else GitHub's own. */
+function webOf(value: unknown): string {
+  if (typeof value !== "string") return GITHUB_WEB;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? value.replace(/\/+$/, "") : GITHUB_WEB;
+  } catch {
+    return GITHUB_WEB;
+  }
+}
+
+/**
+ * Whether `account` may sync with GitHub here: only a plain yes from the
+ * server is one. Anything else, a refusal, an outage or a page from before
+ * sync existed, is no, so the item never shows where the ops would refuse.
+ * Asked once per account for the tab, however often the workspace mounts;
+ * a failure is not kept, so the next mount asks again.
+ */
+export function githubAvailability(account: string): Promise<Availability> {
+  const known = availability.get(account);
+  if (known) return known;
+  const asked = get<{ available?: unknown; web?: unknown }>("/github", {}).then(
+    (answer) => ({ available: answer?.available === true, web: webOf(answer?.web) }),
+    () => {
+      availability.delete(account);
+      return { available: false, web: GITHUB_WEB };
+    },
+  );
+  availability.set(account, asked);
+  return asked;
+}
+
+/** Forget every answer: what one account may do is not what the next may (App.tsx, as people.ts forgets names). */
+export function forgetGitHubAvailability(): void {
+  availability.clear();
+}
+
+/**
+ * Where GitHub's way back left the folder's page: a code to exchange once, or
+ * a refusal (functions/src/lib/github/connect.ts `returnAddress`). Both come
+ * in the address's fragment, which no browser sends a server, so the folder
+ * page's own request, and whatever logs or caches it, never holds the code.
+ */
+export type GitHubReturn = { kind: "finish"; state: string; code: string } | { kind: "failed" };
+
+/** The fragment's parameters, `#github=…&code=…` read as a query. */
+const fragment = (hash: string) => new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+
+/** What a folder page's fragment says about a way back from GitHub, or null when it says nothing. */
+export function gitHubReturnOf(hash: string): GitHubReturn | null {
+  const params = fragment(hash);
+  const github = params.get("github");
+  if (github === null) return null;
+  const code = params.get("code");
+  return github !== "failed" && code ? { kind: "finish", state: github, code } : { kind: "failed" };
+}
+
+/**
+ * Take both out of the address bar during render, keeping the history entry's
+ * state, as `captureAuthorizeRequest` does for `/connect`: before any effect,
+ * the router's or analytics', has run, whatever the sign-in gate says.
+ */
+export function stripGitHubReturnFromAddress(): void {
+  const hash = withoutGitHubReturn(window.location.hash);
+  if (hash === null) return;
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+}
+
+/** The fragment without `github` and `code`, or null when it holds neither. A folder's page has no other use for a code. */
+export function withoutGitHubReturn(hash: string): string | null {
+  const params = fragment(hash);
+  if (!params.has("github") && !params.has("code")) return null;
+  params.delete("github");
+  params.delete("code");
+  const rest = params.toString();
+  return rest ? `#${rest}` : "";
+}
+
+/** A flow that ran out, or whose code was exchanged already: the server says only 404. */
+const GONE = "That connection to GitHub has run out, or was already used. Start again from the folder.";
+const NOT_SYNCED = "This folder isn't synced with GitHub any more.";
+const NOT_YOURS = "Only the folder's owner, or the person who connected it, can change how it syncs.";
+const FLOW: IdTokenOptions = { notFound: GONE };
+const MANAGING: IdTokenOptions = { notFound: NOT_SYNCED, forbidden: NOT_YOURS };
+
+async function op<T>(body: Record<string, unknown>, words: IdTokenOptions): Promise<T> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new ApiError(SIGN_IN_AGAIN, 401);
+  return postWithIdToken<T>("/github", body, token, words);
+}
+
+/** The address of GitHub's sign-in, or with `install` its page for installing the App on a repository, for this folder's flow. */
+export function startConnect({ folderId, install = false }: { folderId: string; install?: boolean }): Promise<{ url: string }> {
+  return op({ op: "start", folderId, ...(install ? { install: true } : {}) }, {
+    notFound: "GitHub sync isn't available for this folder.",
+    forbidden: "Only the folder's owner can connect it to GitHub.",
+  });
+}
+
+/** Back from GitHub: the code exchanged, once, for who the person is there and what they can push to. */
+export function finishConnect(state: string, code: string): Promise<Verified> {
+  return op({ op: "finish", state, code }, FLOW);
+}
+
+/** The same answer again, for a dialog that carries on with a flow already finished. */
+export function verifiedRepos(state: string): Promise<Verified> {
+  return op({ op: "verified", state }, FLOW);
+}
+
+export function connect(choice: { state: string; repoId: number; branch: string; mappings: MappingChoice[] }): Promise<Connected> {
+  return op({ op: "connect", state: choice.state, repoId: choice.repoId, branch: choice.branch, mappings: choice.mappings }, FLOW);
+}
+
+/** Whether GitHub holds pushes to this branch to rules, asked before connecting so Confirm can say so (functions/src/lib/github/connect.ts `branchRules`). */
+export function branchRules(choice: { state: string; repoId: number; branch: string }): Promise<{ rules: boolean }> {
+  return op({ op: "branch", state: choice.state, repoId: choice.repoId, branch: choice.branch }, FLOW);
+}
+
+/**
+ * Where a mapping is on GitHub's website, a link to its path on the branch:
+ * each segment encoded, the branch's too, so a `/` in either stays one.
+ * `web` is the server's, GitHub's own site unless a test stands one in.
+ */
+export function onGitHubUrl(web: string, repoFullName: string, branch: string, path: string): string {
+  const parts = (s: string) => s.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
+  return `${webOf(web)}/${parts(repoFullName)}/tree/${parts(branch)}${path.replace(/^\/+|\/+$/g, "") === "" ? "" : `/${parts(path)}`}`;
+}
+
+/** Where a commit is on GitHub's website, `{web}/{repo}/commit/{sha}`, each part of the repository encoded. */
+export function commitUrl(web: string, repoFullName: string, sha: string): string {
+  const repo = repoFullName.split("/").filter((p) => p !== "").map(encodeURIComponent).join("/");
+  return `${webOf(web)}/${repo}/commit/${encodeURIComponent(sha)}`;
+}
+
+/**
+ * Opening a synced document asks for a pass over its connection, so what
+ * GitHub changed since is there by the time the person looks again. Fire and
+ * forget: the answer is 204 or a bare 404 and either way nothing is shown, and
+ * a failure is the person's no concern. Only a document that carries a marker
+ * is ever asked about (functions/src/lib/github/mappings.ts `nudge`).
+ */
+export async function nudge(docId: string): Promise<void> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) await postWithIdToken<unknown>("/github", { op: "nudge", docId }, token, {});
+  } catch {
+    /* nothing to say: a 204 has no body to read, and a refusal changes nothing on screen */
+  }
+}
+
+export function connectionStatus(folderId: string): Promise<ConnectionStatus> {
+  return op({ op: "status", folderId }, MANAGING);
+}
+
+export function pauseMapping(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "pause", folderId }, MANAGING);
+}
+
+/** Refused, in words, for a pause the system made: that one is Sync now's, once its cause is put right. */
+export function resumeMapping(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "resume", folderId }, MANAGING);
+}
+
+export function removeMapping(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "remove", folderId }, MANAGING);
+}
+
+/** One more walk of a connected folder, or for a paused one, a pass that checks its pause again. */
+export function syncNow(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "syncNow", folderId }, MANAGING);
+}
+
+/** Put them in the Trash: ends a `deletes` pause, and the next pass trashes what GitHub removed, up to the count it saw. */
+export function applyDeletes(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "applyDeletes", folderId }, MANAGING);
+}
+
+/** Put them back on GitHub: ends a `deletes` or `path-gone` pause, and the next pass sends what GitHub removed again. */
+export function putBack(folderId: string): Promise<{ state: SyncState; reason?: string }> {
+  return op({ op: "putBack", folderId }, MANAGING);
+}
+
+/** Every mapping of this connection that the caller manages, and nobody else's. */
+export function disconnect(folderId: string): Promise<{ mappings: { folderId: string; state: string }[] }> {
+  return op({ op: "disconnect", folderId }, MANAGING);
+}
+
+/**
+ * Leave for GitHub. The address is the server's, which may name the
+ * emulator's stand-in rather than github.com, so only its kind is checked:
+ * a web page, never a script.
+ */
+export function goToGitHub(url: string): void {
+  const protocol = new URL(url).protocol;
+  if (protocol !== "https:" && protocol !== "http:") throw new Error("That isn't an address on the web.");
+  window.location.assign(url);
+}
+
+const filled = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/** The marker of the mapping this folder is the root of, or null: only the root carries `isRoot`, naming itself. */
+export function syncRootOf(folder: Pick<FolderMeta, "folderId" | "sync"> | null | undefined): SyncMarker | null {
+  const sync = folder?.sync;
+  return sync && filled(sync.conn) && sync.isRoot === true && sync.root === folder.folderId ? sync : null;
+}
+
+/** Beneath a synced folder: its marker names another folder as the root. */
+export function insideSyncedTree(folder: Pick<FolderMeta, "folderId" | "sync">): boolean {
+  return filled(folder.sync?.root) && filled(folder.sync?.conn) && syncRootOf(folder) === null;
+}

@@ -44,7 +44,7 @@ import { dirname, join } from "node:path";
 import { PATCHES_DIR, assertPath } from "./paths.mjs";
 import { assertStackPort } from "./ports.mjs";
 import { GATE_ENV, isAmplifySet, readAmplify } from "./gates.mjs";
-import { E2E_SUPERADMIN } from "./accounts.mjs";
+import { E2E_SECOND_SUPERADMIN, E2E_SUPERADMIN } from "./accounts.mjs";
 
 export const PROJECT_ID = "demo-bikeshed";
 export const BUCKET = "demo-bikeshed-content";
@@ -210,6 +210,44 @@ function envLine(key, value) {
   return `${key}="${value}"\n`;
 }
 
+/** The escapes firebase-tools' dotenv parser undoes inside double quotes (functions/env.js). */
+const DOTENV_ESCAPES = { "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\v": "\\v", '"': '\\"', "'": "\\'" };
+
+/** A secret line for .secret.local: double-quoted, every newline and quote escaped, so a PEM survives the parser whole. */
+export function secretLine(key, value) {
+  if (!/^[A-Z][A-Z0-9_]*$/.test(key)) throw new Error(`not a secret's name: ${JSON.stringify(key)}`);
+  if (typeof value !== "string" || value.trim() === "") throw new Error(`${key}: a secret line holds a value`);
+  return `${key}="${value.replace(/[\\\n\r\t\v"']/g, (c) => DOTENV_ESCAPES[c])}"\n`;
+}
+
+/** The GitHub values a stack's functions may be given (lib/github-fake.mjs githubFakeConfig), and nothing else. */
+const GITHUB_ENV_KEYS = ["BIKESHED_GITHUB_SYNC", "BIKESHED_GITHUB_APP_ID", "BIKESHED_GITHUB_CLIENT_ID", "BIKESHED_GITHUB_APP_SLUG", "BIKESHED_GITHUB_API_BASE", "BIKESHED_GITHUB_WEB_BASE"];
+const GITHUB_SECRET_KEYS = ["GITHUB_APP_PRIVATE_KEY", "GITHUB_WEBHOOK_SECRET", "GITHUB_CLIENT_SECRET"];
+
+/**
+ * Check `github` ({env, secrets}) as writeFunctionsEnv writes it: every key,
+ * the flag `superadmins`, both bases at the fake's own port `fakePort` (the
+ * block role `githubFake`), every secret set.
+ */
+function githubLines(github, fakePort) {
+  const env = github?.env ?? {};
+  const secrets = github?.secrets ?? {};
+  assertStackPort(fakePort);
+  if (JSON.stringify(Object.keys(env).sort()) !== JSON.stringify([...GITHUB_ENV_KEYS].sort())) throw new Error(`github env must be exactly ${GITHUB_ENV_KEYS.join(", ")}`);
+  if (JSON.stringify(Object.keys(secrets).sort()) !== JSON.stringify([...GITHUB_SECRET_KEYS].sort())) throw new Error(`github secrets must be exactly ${GITHUB_SECRET_KEYS.join(", ")}`);
+  if (env.BIKESHED_GITHUB_SYNC !== "superadmins") throw new Error(`BIKESHED_GITHUB_SYNC on a stack is superadmins, got ${JSON.stringify(env.BIKESHED_GITHUB_SYNC)}`);
+  for (const k of ["BIKESHED_GITHUB_API_BASE", "BIKESHED_GITHUB_WEB_BASE"]) {
+    const m = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(String(env[k]));
+    if (!m) throw new Error(`${k} must be http://127.0.0.1:<port>, got ${JSON.stringify(env[k])}`);
+    assertStackPort(Number(m[1]));
+    if (Number(m[1]) !== fakePort) throw new Error(`${k} must be the fake GitHub's port ${fakePort}, got ${m[1]}`);
+  }
+  return {
+    env: GITHUB_ENV_KEYS.map((k) => envLine(k, String(env[k]))).join(""),
+    secrets: GITHUB_SECRET_KEYS.map((k) => secretLine(k, String(secrets[k]))).join(""),
+  };
+}
+
 /**
  * functions/.env.local and functions/.secret.local for the copy.
  *
@@ -223,9 +261,16 @@ function envLine(key, value) {
  * `gateUrl` (a gated stack only: http://127.0.0.1:<gate>) adds E2E_GATE_URL,
  * which an amplify set's server pause points read; without it they fail
  * closed.
- * @returns {{origin:string, shim:string, apiKey:string, emailOff:boolean, gateUrl:string|null}}
+ *
+ * `github` (a `--github-fake` stack only: lib/github-fake.mjs
+ * githubFakeConfig's {env, secrets}, both bases at `ports.githubFake` and the
+ * flag `superadmins`, or a throw) adds the six BIKESHED_GITHUB_* values to
+ * .env.local, a second superadmin (E2E_SECOND_SUPERADMIN) to
+ * BIKESHED_SUPERADMINS, and the App's three secrets to .secret.local, each
+ * double-quoted with its newlines escaped, which firebase-tools' parser undoes.
+ * @returns {{origin:string, shim:string, apiKey:string, emailOff:boolean, gateUrl:string|null, github:boolean}}
  */
-export function writeFunctionsEnv(treeDir, ports, { mailFrom = MAIL_FROM, apiKey = `re_e2e_${randomBytes(12).toString("hex")}`, emailOff = false, gateUrl = null } = {}) {
+export function writeFunctionsEnv(treeDir, ports, { mailFrom = MAIL_FROM, apiKey = `re_e2e_${randomBytes(12).toString("hex")}`, emailOff = false, gateUrl = null, github = null } = {}) {
   const dir = assertPath(join(treeDir, "functions"), "functions dir");
   if (!existsSync(join(dir, "package.json"))) throw new Error(`${dir} is not the functions package`);
   const origin = `http://127.0.0.1:${assertStackPort(ports.hosting)}`;
@@ -236,18 +281,20 @@ export function writeFunctionsEnv(treeDir, ports, { mailFrom = MAIL_FROM, apiKey
     envLine("BIKESHED_BUCKET", BUCKET) +
     envLine("RESEND_BASE_URL", shim) +
     envLine("BIKESHED_MAIL_FROM", mailFrom) +
-    // The one account that may trust a document for everyone (ADR 0021).
-    envLine("BIKESHED_SUPERADMINS", E2E_SUPERADMIN);
+    // The one account that may trust a document for everyone (ADR 0021); with
+    // the fake GitHub, a second, so two accounts may both use sync (A43).
+    envLine("BIKESHED_SUPERADMINS", github ? `${E2E_SUPERADMIN},${E2E_SECOND_SUPERADMIN}` : E2E_SUPERADMIN);
+  const gh = github ? githubLines(github, ports.githubFake) : null;
   let gate = null;
   if (gateUrl != null) {
     const m = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(String(gateUrl));
     if (!m) throw new Error(`the gate URL must be http://127.0.0.1:<port>, got ${JSON.stringify(gateUrl)}`);
     gate = `http://127.0.0.1:${assertStackPort(Number(m[1]))}`;
   }
-  writeFileSync(join(dir, ".env.local"), env + (gate ? envLine(GATE_ENV, gate) : ""));
+  writeFileSync(join(dir, ".env.local"), env + (gate ? envLine(GATE_ENV, gate) : "") + (gh ? gh.env : ""));
   if (!/^re_e2e_[0-9a-f]+$/.test(apiKey)) throw new Error("the stack's Resend key must be a dummy re_e2e_… value");
-  writeFileSync(join(dir, ".secret.local"), emailOff ? `RESEND_API_KEY=" "\n` : `RESEND_API_KEY=${apiKey}\n`);
-  return { origin, shim, apiKey, emailOff: !!emailOff, gateUrl: gate };
+  writeFileSync(join(dir, ".secret.local"), (emailOff ? `RESEND_API_KEY=" "\n` : `RESEND_API_KEY=${apiKey}\n`) + (gh ? gh.secrets : ""), { mode: 0o600 });
+  return { origin, shim, apiKey, emailOff: !!emailOff, gateUrl: gate, github: Boolean(gh) };
 }
 
 /** Parse a dotenv file the simple way app/.env.example is written. */

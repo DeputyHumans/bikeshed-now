@@ -1,11 +1,11 @@
 {
-  "oracle": "Markdown idempotence after the first pass: md'' === md' through the browser's serialization (A10.4)",
+  "oracle": "an edited block is written by the serializer once and then never changes: md'' === md' plus the second edit through the browser's serialization (A10.4)",
   "what": "<section> is no longer treated as the renderer's own structure, so it is kept as raw HTML and every save wraps it in one more section",
   "target": {
     "spec": "e2e/specs/functional/a10-markdown.spec.mjs",
-    "case": "A10.4 idempotence after the first pass: md' (the first in-app save of the markdown-reference sample) equals md'' (the draft the editor writes from md' published and saved unchanged)"
+    "case": "A10.4 an edited block is written by the serializer once and then never changes: md' (a save that edits the lines sharing a block with a script, a style, a textarea and a comment) keeps each byte for byte, and md'' (md' published alone, the same lines edited again) is md' plus that edit"
   },
   "expect": {
-    "message": "md'' === md' \\(SPEC §11\\)"
+    "message": "md'' === md' plus the second edit \\(SPEC §11\\)"
   }
 }

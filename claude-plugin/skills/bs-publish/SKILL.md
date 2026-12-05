@@ -73,7 +73,7 @@ Without a title from you, a Markdown document is named by its first `#` heading 
 
 ## Write Markdown unless you need HTML
 
-Markdown is rendered on the server into a self-contained page with sections, a print stylesheet and no external requests, and `get_document` hands the Markdown source back, so the round trip is lossless and your context does not fill with somebody's stylesheet. Choose HTML when Markdown cannot say it: a slide deck, an inline diagram, a layout. What Markdown renders, what shows as typed (front matter, diagram fences, math, footnotes, bare URLs) and what to write instead: https://bikeshed.now/skills/bs-publish/references/markdown.md.
+Markdown is rendered on the server into a self-contained page with sections, a print stylesheet and no external requests, and `get_document` hands the Markdown source back, so the round trip is lossless and your context does not fill with somebody's stylesheet. Choose HTML when Markdown cannot say it: a slide deck, an inline diagram, a layout. What Markdown renders, what it reads but never shows (front matter), what shows as typed (diagram fences, math, footnotes, bare URLs) and what to write instead: https://bikeshed.now/skills/bs-publish/references/markdown.md.
 
 In an HTML page's head, put a `<title>`, which is its default title, and a `<meta name="description">` and an absolute `og:image`, which become the link preview when it is shared. Declare `<meta charset="utf-8">`: HTML is served without a charset, and a browser left to guess may garble anything outside ASCII.
 

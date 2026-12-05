@@ -41,6 +41,8 @@ type Writer = admin.firestore.WriteBatch | admin.firestore.Transaction;
  * parses this union from the source (e2e/lib/changes.mjs), so it holds no
  * comment. `doc.placed` is somebody other than its owner listing it in a
  * folder of theirs, moving that listing, or taking it out (ADR 0055).
+ * `file.renamed` is a document's file name, its name in its folder and on
+ * GitHub (SPEC §27, ADR 0053).
  */
 export type EventType =
   | "version.published"
@@ -65,7 +67,8 @@ export type EventType =
   | "doc.trashed"
   | "doc.restored"
   | "access.changed"
-  | "fork.created";
+  | "fork.created"
+  | "file.renamed";
 
 /** Who may read an event: every reader, the document's editors, or its owner alone. */
 export type EventAudience = "readers" | "editors" | "owner";

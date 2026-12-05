@@ -52,6 +52,14 @@ describe("each row in words", () => {
     expect(describeActivity(granted)).toBe("gave a@example.com access and removed b@example.com");
   });
 
+  it("says a file's name changed as its file, apart from its title", () => {
+    const renamed = row({ type: "file.renamed", by: "own@example.com", channel: "github", via: "GitHub, pushed by @dana-k (1a2b3c4)", automated: true, from: "guide.md", to: "Field Guide.md" });
+    expect(describeActivity(renamed)).toBe("renamed its file to Field Guide.md");
+    expect(describeActivity(row({ type: "doc.renamed", to: "Field Guide" }))).toBe("renamed it to “Field Guide”");
+    expect(viaOf(renamed)).toBe("GitHub, pushed by @dana-k (1a2b3c4)");
+    expect(viaOf({ channel: "github" })).toBe("GitHub");
+  });
+
   it("says an address changed as an address, never as a move between folders", () => {
     expect(describeActivity(row({ type: "doc.addressed", from: "plan", to: "q3-plan" }))).toBe("changed its address from /d/plan to /d/q3-plan");
   });

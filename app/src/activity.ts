@@ -104,6 +104,9 @@ export function describeActivity(item: ActivityItem): string {
       return `withdrew the suggestion on ${quoted(item.quote)}`;
     case "doc.renamed":
       return `renamed it to ${quoted(item.to)}`;
+    case "file.renamed":
+      // Its name in its folder and on GitHub, not its title (SPEC §27, ADR 0053).
+      return `renamed its file to ${String(item.to ?? "")}`;
     case "doc.moved":
       return `moved it from ${place(item.from)} to ${place(item.to)}`;
     case "doc.placed": {

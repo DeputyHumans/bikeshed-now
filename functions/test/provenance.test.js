@@ -7,7 +7,7 @@ const admin = require("firebase-admin");
 
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { actedThrough, actorFrom, isAutomated, viaLabel } = require("../lib/lib/actor.js");
+const { actedThrough, actorFrom, githubActor, githubVia, isAutomated, viaLabel } = require("../lib/lib/actor.js");
 const { originOf, publishedViaOf } = require("../lib/lib/versions.js");
 const { appendEditSession } = require("../lib/lib/draft.js");
 const { projectPublicDoc, projectReader } = require("../lib/lib/publicdoc.js");
@@ -58,6 +58,28 @@ test("an app is always called an app, whatever name it registered under", () => 
   assert.equal(viaLabel("app", "x".repeat(500)).length, "“” (connected app)".length + 120, "bounded");
   assert.equal(viaLabel("operator"), "an operator script");
   assert.equal(viaLabel("web", "anything"), undefined);
+});
+
+test("viaLabel and the badge say GitHub for channel github", () => {
+  // GitHub acts as a synced folder's owner (SPEC §27): the owner's uid and
+  // address, its own channel, a token id naming the folder, and words saying
+  // who pushed which head when the webhook told us, else the head alone.
+  const head = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+  assert.equal(viaLabel("github"), "GitHub");
+  assert.equal(viaLabel("github", "anything"), "GitHub", "no name of anybody's makes it read as something else");
+  assert.equal(githubVia("dana-k", head), "GitHub, pushed by @dana-k (1a2b3c4)");
+  assert.equal(githubVia(null, head), "GitHub (1a2b3c4)");
+  assert.deepEqual(githubActor({ ownerUid: "u-dana", ownerEmail: "dana@example.com" }, "f-handbook", githubVia("dana-k", head)), {
+    uid: "u-dana",
+    email: "dana@example.com",
+    channel: "github",
+    tokenId: "github:f-handbook",
+    via: "GitHub, pushed by @dana-k (1a2b3c4)",
+  });
+  assert.equal(isAutomated({ channel: "github" }), true, "not a person in the browser");
+  assert.deepEqual(actedThrough({ channel: "github", via: "GitHub (1a2b3c4)" }), { channel: "github", via: "GitHub (1a2b3c4)" });
+  assert.deepEqual(actedThrough({ channel: "github" }), { channel: "github", via: "GitHub" }, "a record stored without its words");
+  assert.equal(publishedViaOf("upload", { channel: "github" }), "github", "a version GitHub made says so in the old field too");
 });
 
 test("a version says how its content arrived apart from who sent it, and the old field follows from both", () => {
@@ -136,7 +158,7 @@ test("absent headers produce no key at all, rather than an empty string", () => 
 test("automation is exactly everything that is not the web channel", () => {
   const base = { uid: "u", email: "a@example.com" };
   assert.equal(isAutomated({ ...base, channel: "web" }), false);
-  for (const channel of ["cli", "mcp", "api", "app", "operator"]) {
+  for (const channel of ["cli", "mcp", "api", "app", "operator", "github"]) {
     assert.equal(isAutomated({ ...base, channel }), true, channel);
   }
 });
