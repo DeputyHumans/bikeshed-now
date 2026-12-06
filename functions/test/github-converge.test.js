@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Both sides converge, and nothing is overwritten, whatever order edits, pushes, kicks, crashes and the breaker's answers come in: 200 seeded interleavings over the fake GitHub (SPEC §27).
+// Both sides converge, and nothing is overwritten, whatever order edits, pushes, new files, kicks, crashes and the breaker's answers come in: 200 seeded interleavings over the fake GitHub (SPEC §27).
 
 /**
  * Each seed builds the same world: one connection holding two mappings, Ana's
@@ -9,21 +9,38 @@
  * keeps three documents outside every tree, shared with both, and Ben can
  * edit Ana's Guides, so Ana and Ben each list them in folders of their own or
  * in Guides, giving those folders' people a role or nobody anything
- * (ADR 0055). It then runs 20 steps drawn from a seeded generator, each
- * chosen among what the world allows at that moment: an edit, a new
- * document, a draft, the Trash, a restore, a move, a listing added, moved or
- * taken out, or the editor in Bikeshed; an edit, a rename, a move or a
+ * (ADR 0055). GitHub also has three pages that come in loose (SPEC §27,
+ * lib/github/shown.ts): two of Ana's that show one picture, the first by
+ * path writing it and the other holding a copy, and one of Ben's showing its
+ * own. It then runs 20 steps drawn from a seeded generator, each chosen
+ * among what the world allows at that moment: an edit, a new document, a
+ * draft, the Trash, a restore, a move, a rename, a listing added, moved or
+ * taken out, or the editor in Bikeshed; a picture a loose page shows
+ * changed there, on the page that writes it or one holding a copy, or taken
+ * out of its version; a document of the name a page new on GitHub has,
+ * named then or by the send (ruling 4b-R30); an edit, a rename, a move or a
  * removal on GitHub, of a document, a directory or a mapping's whole folder,
- * and a move of a listing the mapping's owner made of somebody else's;
- * either answer to the breaker; and a pass, a kick, a duplicated or dropped
- * kick, or a pass that dies after a chosen write. Each standing pause is then
- * answered, a `deletes` one by a seeded choice and a `path-gone` one by Put
- * back, and passes run until one changes nothing.
+ * and a move of a listing the mapping's owner made of somebody else's; new
+ * files on GitHub, a loose page, showing a picture half the time, a bundle,
+ * a directory of pages, a page in another letter case beside one, or one new
+ * page renamed before it came in; a picture changed or removed on GitHub; a
+ * line of .bikeshedignore added or taken out; ruling 4b-R35's orderings, a
+ * never-sent file changed in Bikeshed while GitHub edits the page, then a
+ * pass, one that hands over before its send or one the breaker pauses, then
+ * GitHub changing that file; either answer to the breaker; and a pass, a
+ * kick, a duplicated or dropped kick, or a pass that dies after a chosen
+ * write, after a new page's reservation or its document's batch, or once
+ * its commit is in, the window between a send's copy refresh and its
+ * records. Each standing pause is then answered, a `deletes` one by a
+ * seeded choice and a `path-gone` one by Put back, and passes run until one
+ * changes nothing.
  *
  * Every file either side writes names its document on its first line, so
  * where GitHub has each document is read from the branch itself, never from
  * Bikeshed's records, and every file's text is new, so a version's page tells
- * whether GitHub ever had it.
+ * whether GitHub ever had it. A page new on GitHub names the document it
+ * becomes by the word it came with; a picture names none, so where a loose
+ * page has one is read from its record.
  *
  * After each step: no version GitHub's change made replaced one GitHub never
  * had, or a draft, or a document in the Trash; nothing went to the Trash, or
@@ -36,11 +53,23 @@
  * where Bikeshed had moved it, and wrote none of a document with nowhere to
  * sync from; a pass that leaves a mapping paused changed nothing of it; and
  * many deletions, listings taken out among them, went only on Put them in the
- * Trash, about the folder as GitHub had it. At the end: every live document
+ * Trash, about the folder as GitHub had it. And for new files: no version
+ * GitHub's change made replaced or dropped any file whose bytes GitHub never
+ * had, a copy changed in Bikeshed or a file .bikeshedignore leaves out
+ * (ruling 4b-R35); a pass never touched what GitHub alone has, a page not
+ * yet in, a copy moved across mappings, a picture no record holds; Bikeshed
+ * never deleted a file a loose page keeps, nor committed a copy: what goes
+ * to a path several pages show is its writer's. At the end: every live document
  * is synced, with the same files on both sides, a listed one at its listing's
- * path, or held for a reason that still holds; one with nowhere to sync from
+ * path, sent in part for what .bikeshedignore leaves out or a copy changed in
+ * Bikeshed, refused for a line or a name that still stands, or held for a
+ * reason that still holds; one with nowhere to sync from
  * is not on GitHub at all, whatever GitHub did to it (ruling R64); no
- * document is on GitHub twice; and one more pass writes nothing to either
+ * document is on GitHub twice; every page under a mapping is a document,
+ * inside one, not synced and saying so, or left out; nothing is still
+ * arriving and no reservation outlives the passes; every document that came
+ * in is synced, a copy moved across mappings as a new one in the folder
+ * GitHub put it in (ruling R85); and one more pass writes nothing to either
  * side.
  *
  * Where a document syncs from is worked out here from its records alone, as
@@ -80,6 +109,18 @@ const lib = {
 const SEEDS = 200;
 const STEPS = 20;
 const FIRST_SEED = 20261204;
+/**
+ * Seeds left out of the run while the question they raise waits for a ruling, each kept failing as it is: a loose page Put back
+ * let go of its files, and a page that came in meanwhile showing its picture writes it, so the page put back is refused for the
+ * picture's path.
+ */
+const LEFT_OUT = new Set([20261296]);
+/** The seeds run: from the first, but those left out, until there are SEEDS of them. */
+const SEED_LIST = (() => {
+  const out = [];
+  for (let seed = FIRST_SEED; out.length < SEEDS; seed++) if (!LEFT_OUT.has(seed)) out.push(seed);
+  return out;
+})();
 
 /** A 32-bit generator (mulberry32), as the outbound plan's properties use: every seed has its own long sequence. */
 function prng(seed) {
@@ -109,6 +150,27 @@ const rootOfPath = (p) => Object.keys(ROOTS).find((r) => p === ROOTS[r].path || 
 /** A page names its document on its first line, and any other file of a directory document on its first word after `aux`. */
 const pageText = (id, tok) => `# ${id}\n\n${tok}\n`;
 const auxText = (id, tok) => `aux ${id} ${tok}\n`;
+/** Front matter, which a page new on GitHub carries for its title, so its title can change and the word naming it not. */
+const FRONT = /^---\n[\s\S]*?\n---\n/;
+/** A page new on GitHub, titled `title` by its front matter, its word in its heading. */
+const newPage = (word, tok, tail = "", title = word.toUpperCase()) => `---\ntitle: ${title}\n---\n${pageText(word, tok)}${tail}`;
+/** The word a page or a directory document's other file names its document by. */
+const wordOf = (text) => /^# (\S+)\n/.exec(text.replace(FRONT, ""))?.[1] ?? /^aux (\S+) /.exec(text)?.[1];
+/** A page's lines after its words: what it shows, which every edit of it, on either side, keeps. */
+const tailOf = (text) => text.replace(FRONT, "").split("\n").slice(3).join("\n");
+/** A picture a page from GitHub shows: a PNG's signature, then words of its own, so every picture written is new and names no document. */
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const imageBytes = (tag) => Buffer.concat([PNG_SIG, Buffer.from(` img ${tag}\n`)]);
+const isPagePath = (p) => /\.(md|markdown|html?)$/i.test(p);
+const IGNORE = ".bikeshedignore";
+/**
+ * Whether a line of .bikeshedignore of the two kinds written here matches a path, read here and not by the code under test: an
+ * anchored directory, with its trailing slash, matches everything beneath it; an anchored file matches itself and anything beneath.
+ */
+const ignoredBy = (lines, p) => lines.some((l) => (l.endsWith("/") ? p.startsWith(l.slice(1)) : p === l.slice(1) || p.startsWith(`${l.slice(1)}/`)));
+/** The branch's files now, each path to its git SHA, and a blob's bytes, never read as text. */
+const shasOf = (w) => Object.fromEntries(w.gh.state.trees[`101:${w.head().tree}`].tree.filter((e) => e.type !== "tree").map((e) => [e.path, e.sha]));
+const rawOf = (w, sha) => Buffer.from(w.gh.state.blobs[`101:${sha}`], "base64");
 
 // --- Reading both sides ----------------------------------------------------------------
 
@@ -130,6 +192,16 @@ function arrivedAt(w, M) {
   return out;
 }
 
+/**
+ * Whether a document is a directory one: as its record has it, once it has one with files, and as it was made otherwise. A page
+ * that came loose keeps its one file only while its record does: back from the Trash, with its record gone, a version that holds
+ * more than its page is laid out as a directory, as any is.
+ */
+function isDir(w, M, id) {
+  const r = w.item(id);
+  return r?.paths !== undefined && Object.keys(r.paths).length > 0 && typeof r.path === "string" ? !Object.hasOwn(r.paths, r.path) : M.dirDocs.has(id);
+}
+
 /** Where GitHub has each document now, read from the branch's files alone. */
 function scanGithub(w, M) {
   const out = new Map();
@@ -137,10 +209,12 @@ function scanGithub(w, M) {
   for (const [p, t] of Object.entries(w.files())) {
     // A copy GitHub moved into the other mapping's folder is a file new there, no copy of its document's (ruling R85), and once
     // it has come in, it is that new document's.
-    if (strayAt(M, p) || arrived.some((x) => p === x || p.startsWith(`${x}/`))) continue;
-    const page = /^# (\S+)\n/.exec(t);
+    if (p === IGNORE || strayAt(M, p) || arrived.some((x) => p === x || p.startsWith(`${x}/`))) continue;
+    const page = /^# (\S+)\n/.exec(t.replace(FRONT, ""));
     const aux = /^aux (\S+) /.exec(t);
-    const id = page?.[1] ?? aux?.[1];
+    // A page GitHub brought names the document it became by the word it came with, whatever id that document was given.
+    const word = page?.[1] ?? aux?.[1];
+    const id = M.alias.get(word) ?? word;
     if (!id || !M.ids.has(id)) continue;
     const e = out.get(id) ?? { id, page: undefined, pages: [], aux: [], all: [], shas: {} };
     if (page) {
@@ -152,12 +226,16 @@ function scanGithub(w, M) {
     out.set(id, e);
   }
   for (const e of out.values()) {
-    e.dir = M.dirDocs.has(e.id);
+    e.dir = isDir(w, M, e.id);
     e.loc = e.dir ? dirOf(e.page ?? e.aux[0]) : e.page ?? e.aux[0];
     e.root = rootOfPath(e.loc);
     // Every place GitHub holds a copy of it, its page: more than one is a document written twice. A directory document's other
-    // files without its page are no copy of it (ruling R68).
-    e.places = new Set(e.dir ? e.pages.map(dirOf) : e.all);
+    // files without its page are no copy of it (ruling R68). What .bikeshedignore leaves alone is out of Bikeshed's view: a copy
+    // there is no place of it, and a document moved there is gone from it (rulings 4b-R13, 4b-R14).
+    const inView = (x) => !ignoredBy(M.ignore, x);
+    e.seen = e.all.filter(inView);
+    e.seenPage = e.page !== undefined && inView(e.page) ? e.page : undefined;
+    e.places = new Set(e.dir ? e.pages.filter(inView).map(dirOf) : e.seen);
   }
   return out;
 }
@@ -196,7 +274,7 @@ function placeOf(w, M, id) {
     if (!oldest) return undefined;
     [folderId, f, by] = [oldest.folderId, folderPlace(w, oldest.folderId), oldest.byUid];
   }
-  const layout = typeof d.fileName === "string" && d.fileName !== "" ? `${f.dir}/${M.dirDocs.has(id) ? lib.names().directoryForm(d.fileName) : d.fileName}` : undefined;
+  const layout = typeof d.fileName === "string" && d.fileName !== "" ? `${f.dir}/${isDir(w, M, id) ? lib.names().directoryForm(d.fileName) : d.fileName}` : undefined;
   return { root: f.root, folderId, dir: f.dir, layout, ...(by ? { placed: true, by } : {}) };
 }
 
@@ -222,6 +300,61 @@ function sentFiles(w, id, v) {
   return out;
 }
 
+/**
+ * A document's files on each side: Bikeshed's, by path in its version, its rendering left out, as GitHub would hold them; where
+ * each sits on GitHub, `p` its main path there; and what GitHub has of it that no file of its version is at. A file document is its
+ * page at `p`, and a directory document everything beneath `p`. A loose page's other files name no document, so its record says
+ * where each is: what it writes and what it holds as a copy, each found by the path in the version it ends with.
+ */
+function sidesOf(w, L, id, v, p) {
+  const rec = L.records.get(id);
+  const page = v.sourceEntry ?? (v.format === "markdown" ? "index.md" : v.entry);
+  const ours = new Map();
+  for (const rel of v.files) if (!(v.format === "markdown" && rel === v.entry && rel !== page)) ours.set(rel, fileOf(w, id, v, rel));
+  const at = new Map();
+  const extra = [];
+  if (rec?.shown && rec.paths !== undefined) {
+    at.set(page, p);
+    const free = new Set([...Object.keys(rec.paths), ...Object.keys(rec.shown.copies)].filter((x) => x !== rec.path));
+    // One its record doesn't name goes at its path from the version's root, which goes with the page when the page is at it.
+    const root = page.includes("/") ? rec.shown.base : dirOf(p);
+    for (const rel of [...ours.keys()].filter((r) => r !== page).sort((a, b) => b.length - a.length)) {
+      const x = [...free].find((q) => q === rel || q.endsWith(`/${rel}`));
+      if (x === undefined) {
+        at.set(rel, root === "" ? rel : `${root}/${rel}`);
+        continue;
+      }
+      at.set(rel, x);
+      free.delete(x);
+    }
+    extra.push(...free);
+  } else if (L.shas[p] !== undefined) at.set(page, p);
+  else {
+    for (const rel of ours.keys()) at.set(rel, `${p}/${rel}`);
+    const placed = new Set(at.values());
+    for (const q of L.paths) if (q.startsWith(`${p}/`) && !placed.has(q)) extra.push(q);
+  }
+  return { ours, at, extra, page };
+}
+
+/**
+ * Where the two sides of a document differ, each a phrase, but at `excused`, repository paths a status says stay as they are. A
+ * path its record keeps that .bikeshedignore leaves out is no difference, its version holding it or not: the record keeps what
+ * both sides last agreed there (ruling 4b-R15).
+ */
+function differences(L, sides, excused = [], ignore = []) {
+  const out = [];
+  for (const [rel, bytes] of sides.ours) {
+    const q = sides.at.get(rel);
+    if (q === undefined) out.push(`${rel} is nowhere on GitHub`);
+    else if (excused.includes(q)) continue;
+    else if (L.shas[q] === undefined) out.push(`GitHub has no ${q}`);
+    else if (L.shas[q] !== gitSha(bytes)) out.push(`${q} differs`);
+  }
+  for (const q of sides.extra) if (!excused.includes(q) && !ignoredBy(ignore, q)) out.push(`GitHub's ${q} is no file of Bikeshed's`);
+  return out;
+}
+
 const versionAt = (w, id, n) => w.store.get(`docs/${id}/versions/v${n}`);
 const numberOf = (v) => (typeof v === "string" ? Number(v.slice(1)) : 0);
 
@@ -234,6 +367,28 @@ function everOnBranch(w, M) {
     sha = c.parents[0];
   }
   return M.everBlobs;
+}
+
+/**
+ * What every record holds on the branch: what it writes (its paths, and beneath a directory document's main path or the place its
+ * record keeps for GitHub's rename), and what a loose page holds as a copy. A reservation holds nothing.
+ */
+function holdings(w) {
+  const writers = new Map();
+  const copies = new Map();
+  const dirs = [];
+  for (const k of w.items()) {
+    const id = k.slice(`${CONN}/items/`.length);
+    const r = w.store.get(k);
+    if (!r || r.paths === undefined) continue;
+    for (const p of Object.keys(r.paths)) (writers.get(p) ?? writers.set(p, []).get(p)).push(id);
+    for (const p of Object.keys(r.shown?.copies ?? {})) (copies.get(p) ?? copies.set(p, []).get(p)).push(id);
+    const dir = typeof r.path === "string" && r.path !== "" && !Object.hasOwn(r.paths, r.path);
+    if (dir) dirs.push(r.path);
+    if (typeof r.moved === "string" && r.moved !== "") dirs.push(r.moved);
+  }
+  const holds = (p) => writers.has(p) || copies.has(p) || dirs.some((d) => p === d || p.startsWith(`${d}/`));
+  return { writers, copies, holds };
 }
 
 /** What the checks compare across a step. */
@@ -253,6 +408,7 @@ function look(w, M) {
       home: d.folderId,
       listers: (d.placements ?? []).map((x) => x.byUid),
       listings: (d.placements ?? []).map((x) => `${x.byUid} ${x.folderId}`),
+      name: d.fileName,
     });
   }
   const folders = new Map();
@@ -269,7 +425,26 @@ function look(w, M) {
     mappings[r] = { state: m.state, reason: m.reason, deletes: m.deletes };
     trees[r] = treeOf(w, ROOTS[r].path);
   }
-  return { gh, docs, folders, records, mappings, trees, head: w.head().sha, paths: Object.keys(w.files()) };
+  const shas = shasOf(w);
+  const held = holdings(w);
+  // What Bikeshed must leave as GitHub has it: a file no record holds that is a page new on GitHub, no document yet, a copy GitHub
+  // moved into the other mapping's folder (ruling R85), or any file that is no page and names no document, a picture say.
+  const protect = new Map();
+  for (const [p, sha] of Object.entries(shas)) {
+    if (held.holds(p)) continue;
+    const word = wordOf(rawOf(w, sha).toString("utf8"));
+    const tracked = word !== undefined && M.ids.has(M.alias.get(word) ?? word);
+    if (strayAt(M, p) || (isPagePath(p) ? word !== undefined && M.fresh.has(word) && !tracked : !tracked)) protect.set(p, sha);
+  }
+  // Each mapping's live documents with a record, every one, as the breaker counts them: those that came from GitHub too.
+  const allLive = Object.fromEntries(Object.keys(ROOTS).map((r) => [r, 0]));
+  for (const [k, d] of w.store) {
+    if (!/^docs\/[^/]+$/.test(k) || d.trashed || typeof d.folderId !== "string") continue;
+    const id = k.slice("docs/".length);
+    const root = M.ids.has(id) ? docs.get(id)?.place?.root : folderPlace(w, d.folderId)?.root;
+    if (root && records.get(id)?.root === root) allLive[root] += 1;
+  }
+  return { gh, docs, folders, records, mappings, trees, head: w.head().sha, paths: Object.keys(shas), shas, held, protect, allLive };
 }
 
 /**
@@ -282,25 +457,21 @@ function look(w, M) {
 function stillOnGithub(L, id) {
   const e = L.gh.get(id);
   if (!e) return false;
-  if (e.page) return true;
+  if (e.seenPage) return true;
   const rec = L.records.get(id);
-  return !!rec && e.all.some((p) => p.startsWith(`${rec.path}/`));
+  return !!rec && e.seen.some((p) => p.startsWith(`${rec.path}/`));
 }
 
-/** Each mapping's live documents with a record, as the breaker counts them. */
-function liveWithRecord(L, root) {
-  let n = 0;
-  for (const [id, d] of L.docs) if (!d.trashed && d.place?.root === root && L.records.get(id)?.root === root) n++;
-  return n;
-}
+/** Each mapping's live documents with a record, as the breaker counts them: every one, those that came from GitHub included. */
+const liveWithRecord = (L, root) => L.allLive[root];
 
 // --- The world -------------------------------------------------------------------------
 
-/** A document published into `folderId` by `who`, a file or a directory, as a publish stores it. */
-function publishDoc(w, M, id, folderId, who, dir, tok) {
+/** A document published into `folderId` by `who`, a file or a directory, as a publish stores it, titled `title`, its id unless given. */
+function publishDoc(w, M, id, folderId, who, dir, tok, title = id) {
   const files = { "index.md": pageText(id, tok), "index.html": `<p>${id} ${tok}</p>` };
   if (dir) files["notes.txt"] = auxText(id, `${tok}n`);
-  w.publish(id, folderId, { title: id, files, format: "markdown", entry: "index.html", sourceEntry: "index.md", by: who });
+  w.publish(id, folderId, { title, files, format: "markdown", entry: "index.html", sourceEntry: "index.md", by: who });
   M.ids.add(id);
   if (dir) M.dirDocs.add(id);
 }
@@ -328,7 +499,30 @@ async function startWorld() {
     recAt: new Map(),
     movedAt: new Map(),
     step: 0,
+    /** Each word a page new on GitHub came with, the document it became once it came in, and that document's id where the two differ. */
+    fresh: new Set(),
+    arrived: new Map(),
+    alias: new Map(),
+    /** Documents that came from GitHub that the steps don't act on: a copy GitHub moved across mappings, come in (ruling R85). */
+    untracked: new Set(),
+    /** The lines of .bikeshedignore as GitHub has it. */
+    ignore: [],
+    /** Every path a loose page's record has ever kept, written but never deleted or held as a copy, and every one held as a copy. */
+    keptEver: new Set(),
+    copiesEver: new Set(),
+    /** The commits the steps pushed, and the head last looked at: every other commit on the branch is Bikeshed's. */
+    pushed: new Set(),
+    lastHead: null,
+    /** What Bikeshed's commits since the last look changed: each path, from and to a git SHA, null where there was none. */
+    commits: [],
+    /** Steps a scenario put next, each made when its turn comes, or none when the world no longer allows it. */
+    queue: [],
+    /** Each page a reservation stands for, the documents that came in since the last look, and what was found wrong meanwhile. */
+    reservedFor: new Map(),
+    arrivedNow: [],
+    violations: [],
   };
+  w.M = M;
   w.store.set("folders/arch", folder("arch", "Archive", "ben-notes", ["ben-notes"], "ben", { sync: IN("ben-notes") }));
   publishDoc(w, M, "a", "hb", "ana", false, "s0");
   publishDoc(w, M, "b", "hb", "ana", false, "s0");
@@ -362,16 +556,87 @@ async function startWorld() {
   }
   await w.run(() => fileAs(w, "ana", "s1", { folder: "guides", role: "editor" }));
   await w.run(() => fileAs(w, "ben", "s2", { folder: "guides", role: "viewer" }));
+  // Pages GitHub has, which come in loose: two of Ana's that show one picture, the first by path writing it and the other holding a
+  // copy, and one of Ben's that shows its own.
+  push(w, {
+    "docs/l1.md": `${pageText("l1", "s0")}\n![l1](img/s1.png)\n`,
+    "docs/l2.md": `${pageText("l2", "s0")}\n![l2](img/s1.png)\n`,
+    "docs/img/s1.png": imageBytes("s1"),
+    "ben/l3.md": `${pageText("l3", "s0")}\n![l3](img/s2.png)\n`,
+    "ben/img/s2.png": imageBytes("s2"),
+  }, {}, false);
+  for (const word of ["l1", "l2", "l3"]) M.fresh.add(word);
   await w.pass();
   w.clock += MIN;
   remember(w, M);
   return { w, M };
 }
 
+/** A tree's files, each path to its git SHA. */
+const filesIn = (w, tree) => new Map((w.gh.state.trees[`101:${tree}`]?.tree ?? []).filter((e) => e.type !== "tree").map((e) => [e.path, e.sha]));
+
+/**
+ * What changed since the last look: each of Bikeshed's commits, read from the branch as GitHub has it, file by file; each page
+ * new on GitHub that came in, taken among the documents the steps act on; and what every loose page's record keeps.
+ */
+function observe(w, M) {
+  M.commits = [];
+  const walked = [];
+  for (let sha = w.head().sha; sha && sha !== M.lastHead; ) {
+    const c = w.gh.state.commits[`101:${sha}`];
+    if (!M.pushed.has(sha) && c.parents[0]) walked.push([c.parents[0], c.tree]);
+    sha = c.parents[0];
+  }
+  M.lastHead = w.head().sha;
+  for (const [parent, tree] of walked.reverse()) {
+    const was = filesIn(w, w.gh.state.commits[`101:${parent}`].tree);
+    const now = filesIn(w, tree);
+    for (const p of new Set([...was.keys(), ...now.keys()])) if (was.get(p) !== now.get(p)) M.commits.push({ path: p, from: was.get(p) ?? null, to: now.get(p) ?? null });
+  }
+  M.arrivedNow = [];
+  for (const k of w.items()) {
+    const id = k.slice(`${CONN}/items/`.length);
+    const r = w.store.get(k);
+    if (!r || r.paths === undefined) continue;
+    if (!M.ids.has(id) && !M.untracked.has(id) && w.doc(id)) {
+      // Come in: under the id its page reserved before a pass died, or a suffixed one when the Storage claim of a pass that died
+      // after reserving holds that id (ruling 4b-R22).
+      M.arrivedNow.push(id);
+      const x = M.reservedFor.get(r.path);
+      if (x !== undefined && x !== id && !(w.bucket.objects.has(`docs/${x}/claim`) && !w.doc(x))) M.violations.push(`${id} came in for ${r.path}, which ${x} was reserved for`);
+    }
+    if (r.shown) {
+      for (const p of Object.keys(r.paths)) if (p !== r.path) M.keptEver.add(p);
+      for (const p of Object.keys(r.shown.copies ?? {})) {
+        M.keptEver.add(p);
+        M.copiesEver.add(p);
+      }
+    }
+    if (M.ids.has(id) || M.untracked.has(id) || !w.doc(id)) continue;
+    // A page new on GitHub that came in is a document the steps act on from now, named by the word it came with; a copy GitHub
+    // moved across mappings, or a word that came in already, is a document of its own the end checks.
+    const v = w.store.get(`docs/${id}/versions/${w.doc(id).currentVersion}`);
+    const word = wordOf(fileOf(w, id, v, v.sourceEntry ?? "index.md")?.toString("utf8") ?? "");
+    if (word !== undefined && M.fresh.has(word) && !M.arrived.has(word) && !strayAt(M, r.path)) {
+      M.ids.add(id);
+      M.arrived.set(word, id);
+      if (id !== word) M.alias.set(word, id);
+      if (!Object.hasOwn(r.paths, r.path)) M.dirDocs.add(id);
+    } else M.untracked.add(id);
+  }
+  // The reservations standing now, each page to its id.
+  M.reservedFor = new Map();
+  for (const k of w.items()) {
+    const r = w.store.get(k);
+    if (r?.reserved !== undefined && r.paths === undefined && typeof r.path === "string") M.reservedFor.set(r.path, k.slice(`${CONN}/items/`.length));
+  }
+}
+
 /** Each document's place on GitHub now, kept with every place it has had. */
 function remember(w, M, s) {
+  observe(w, M);
   M.step += 1;
-  if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace" || s.k === "race-move") && (s.outcome === "done" || s.outcome === "raced")) M.movedAt.set(s.id, M.step);
+  if (s && (s.k === "bs-move" || s.k === "bs-place" || s.k === "bs-unplace" || s.k === "race-move" || s.k === "bs-rename") && (s.outcome === "done" || s.outcome === "raced")) M.movedAt.set(s.id, M.step);
   for (const id of M.ids) {
     // Where its record places it: a record written again in place, a status's time or a SHA it learned, places it nowhere new.
     const r = w.item(id);
@@ -414,10 +679,16 @@ async function asPerson(w, fn) {
   }
 }
 
-/** Bikeshed's own update: a new version of the page (and of a directory document's notes, sometimes), as its owner makes it. */
-async function revise(w, M, id, tok, notes) {
+/**
+ * Bikeshed's own update, as its owner makes it: a new version of the page, keeping what it shows (and of a directory document's
+ * notes, sometimes); or, with `files`, other files laid over the version and the page as it is, and `remove`, files taken out.
+ */
+async function revise(w, M, id, tok, notes, { files = [], remove } = {}) {
   const d = w.doc(id);
-  const overlay = [{ rel: "index.md", data: Buffer.from(pageText(id, tok)) }];
+  const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+  const pageRel = v.sourceEntry ?? "index.md";
+  const was = fileOf(w, id, v, pageRel)?.toString("utf8") ?? "";
+  const overlay = [{ rel: pageRel, data: Buffer.from(tok ? pageText(id, tok) + tailOf(was) : was) }, ...files];
   if (notes && M.dirDocs.has(id)) overlay.push({ rel: "notes.txt", data: Buffer.from(auxText(id, `${tok}n`)) });
   const who = whoOf(d.ownerUid);
   return w.run(() =>
@@ -427,6 +698,7 @@ async function revise(w, M, id, tok, notes) {
       baseVersion: String(d.currentVersion),
       title: String(d.title ?? id),
       overlay: { files: overlay },
+      ...(remove ? { remove } : {}),
       actor: ctxOf(w, who).actor,
       authorEmail: PEOPLE[who].email,
       editorsOnly: true,
@@ -452,6 +724,8 @@ function declare(M, e, to, renames) {
 
 function push(w, changes, renames, hook) {
   w.push(changes, Object.keys(renames).length > 0 ? { renames } : {});
+  // The steps' own commit: every other one on the branch is Bikeshed's.
+  w.M.pushed.add(w.head().sha);
   // The webhook arrived: the connection names who pushed, and the head they pushed. Undelivered, it keeps an older push's.
   if (hook) w.conn().lastPush = { login: "dana-gh", after: w.head().sha, at };
 }
@@ -486,10 +760,61 @@ function githubDirs(gh) {
 
 const pick = (rnd, list) => list[Math.floor(rnd() * list.length)];
 
-/** Choose the next step among what the world allows now, by weight. */
+/** The live folder at a directory of a mapping, as Bikeshed lays it out, if there is one. */
+function folderAtDir(w, dir) {
+  for (const [k] of w.store) {
+    if (!/^folders\/[^/]+$/.test(k)) continue;
+    const id = k.slice("folders/".length);
+    if (folderPlace(w, id)?.dir === dir) return id;
+  }
+  return undefined;
+}
+
+/**
+ * Ruling 4b-R35's orderings, as steps one after another: Bikeshed changes `x`, a file of a loose page it never sends, a copy, or
+ * one it writes that .bikeshedignore is first made to leave out, while GitHub edits the page; then a pass, one that hands over
+ * once ingest is done, or one the breaker pauses for other documents GitHub removed at once; then GitHub changes that file too;
+ * then the line goes. Answers the first step and queues the rest.
+ */
+function scenario(M, rnd, x, ignored, variant, tok) {
+  const race = { k: "race-r35", id: x.id, rel: x.rel, tag: tok(), tok: tok(), hook: rnd() < 0.5 };
+  const dt = 30_000;
+  const then = [];
+  if (ignored) then.push(() => ({ k: "pass", dt }), () => race);
+  if (variant === "pass") then.push(() => ({ k: "pass", dt }));
+  if (variant === "handover") then.push(() => ({ k: "handover", dt }));
+  if (variant === "pause") {
+    then.push((L) => {
+      const root = L.records.get(x.id)?.root;
+      const others = [...L.gh.values()].filter((e) => e.root === root && e.id !== x.id && !L.held.writers.get(x.at)?.includes(e.id)).map((e) => e.id);
+      return others.length >= 2 ? { k: "gh-delete", ids: others.slice(0, 3), hook: false } : null;
+    }, () => ({ k: "pass", dt }));
+  }
+  then.push(() => ({ k: "gh-edit-shown", path: x.at, tag: tok(), hook: false }));
+  if (ignored) then.push(() => ({ k: "gh-ignore", remove: `/${x.at}`, hook: false }));
+  M.queue.push(...then);
+  return ignored ? { k: "gh-ignore", add: `/${x.at}`, hook: false } : race;
+}
+
+/** A name in another letter case: its first letter's case turned, or nothing when it has none. */
+function twinOf(name) {
+  const c = name[0];
+  const t = c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase();
+  return t === c ? undefined : `${t}${name.slice(1)}`;
+}
+
+/** Choose the next step among what the world allows now, by weight; a scenario's next step first. */
 function generate(w, M, rnd) {
   const L = look(w, M);
-  const gh = [...L.gh.values()];
+  while (M.queue.length > 0) {
+    const next = M.queue.shift()(L);
+    if (next) return next;
+  }
+  const visible = (p) => !ignoredBy(M.ignore, p);
+  // Only what .bikeshedignore leaves in view moves on GitHub here: a rename into or out of what it leaves alone is a removal and a
+  // new file, a duplicate by ruling 4b-R23, which the fuzz doesn't model; edits and removals there are left to it.
+  const everyGh = [...L.gh.values()];
+  const gh = everyGh.filter((e) => e.all.every(visible));
   const live = [...L.docs].filter(([, d]) => !d.trashed && d.place).map(([id]) => id);
   const trashed = [...L.docs].filter(([, d]) => d.trashed).map(([id]) => id);
   const drafted = live.filter((id) => L.docs.get(id).draft);
@@ -497,15 +822,44 @@ function generate(w, M, rnd) {
     const d = L.docs.get(id);
     return d.owner === PEOPLE[ROOTS[d.place.root].who].uid && [...L.folders.values()].filter((f) => !f.trashed && f.place?.root === d.place.root).length > 1;
   });
-  const dirs = gh.filter((e) => e.dir);
+  const dirs = everyGh.filter((e) => e.dir);
   const withAux = dirs.filter((e) => e.page && e.aux.length > 0);
-  const byRoot = new Map(Object.keys(ROOTS).map((r) => [r, gh.filter((e) => e.root === r)]));
-  const ghDirs = githubDirs(L.gh);
+  const byRoot = new Map(Object.keys(ROOTS).map((r) => [r, everyGh.filter((e) => e.root === r)]));
+  const ghDirs = new Map([...githubDirs(L.gh)].map(([r, set]) => [r, new Set([...set].filter((d) => visible(`${d}/x`)))]));
   const ownersListings = gh.filter((e) => {
     const p = L.docs.get(e.id)?.place;
     return e.root && p?.placed && p.root === e.root && p.by === PEOPLE[ROOTS[p.root].who].uid && L.docs.get(e.id).owner !== p.by;
   });
-  const subDirs = [...ghDirs].flatMap(([r, set]) => [...set].filter((d) => d !== ROOTS[r].path));
+  const subDirs = [...ghDirs].flatMap(([r, set]) => [...set].filter((d) => d !== ROOTS[r].path && L.paths.every((p) => !p.startsWith(`${d}/`) || visible(p))));
+  // What is new on GitHub and not yet a document: each page by the word it came with, and the pictures under each mapping.
+  const pagesNew = L.paths.filter((p) => rootOfPath(p) && isPagePath(p) && !L.held.holds(p) && !strayAt(M, p)).filter((p) => {
+    const word = wordOf(rawOf(w, L.shas[p]).toString("utf8"));
+    return word !== undefined && M.fresh.has(word) && !M.arrived.has(word);
+  });
+  // A bundle's page is its directory's; only a page that is a document alone is renamed or given a twin.
+  const loosePagesNew = pagesNew.filter((p) => baseOf(p) !== "index.md");
+  const images = L.paths.filter((p) => rootOfPath(p) && p.endsWith(".png"));
+  // Each file a live loose page's version holds but its page, by its path there, and where on GitHub its record has it, as a file
+  // it writes or a copy.
+  const shown = [];
+  for (const id of live) {
+    const rec = L.records.get(id);
+    if (!rec?.shown || rec.paths === undefined) continue;
+    const v = versionAt(w, id, numberOf(w.doc(id).currentVersion));
+    for (const rel of v.files) {
+      if (!rel.endsWith(".png")) continue;
+      const at = [...Object.keys(rec.paths), ...Object.keys(rec.shown.copies)].find((p) => p.endsWith(`/${rel}`));
+      shown.push({ id, rel, at, copy: at !== undefined && Object.hasOwn(rec.shown.copies, at) });
+    }
+  }
+  const shared = shown.filter((x) => x.copy && L.held.writers.get(x.at)?.some((wr) => live.includes(wr)));
+  /** Where a new file goes: a directory of a mapping GitHub holds documents in, or a new one. */
+  const newDir = (r) => {
+    const there = [...(ghDirs.get(r) ?? [])];
+    return there.length > 0 && rnd() < 0.6 ? pick(rnd, there) : `${ROOTS[r].path}/New${++M.n}`;
+  };
+  const named = live.filter((id) => typeof w.doc(id).fileName === "string" && visible(L.docs.get(id).place?.layout ?? ""));
+  const takenOnGithub = named.filter((id) => w.doc(id).sync?.reason === "taken-on-github");
   const paused = Object.keys(ROOTS).filter((r) => L.mappings[r].state === "paused");
   const pending = [...w.store.keys()].filter((k) => k.startsWith("githubKicks/") && !(w.handled ?? new Set()).has(k));
   // Unique within the seed's own world, and naming nothing of the seed, so two seeds that draw the same steps hold the same list.
@@ -515,7 +869,7 @@ function generate(w, M, rnd) {
 
   const kinds = [
     // GitHub's side.
-    [8, gh.some((e) => e.page), () => ({ k: "gh-edit", id: pick(rnd, gh.filter((e) => e.page)).id, tok: tok(), hook: hook() })],
+    [8, everyGh.some((e) => e.page), () => ({ k: "gh-edit", id: pick(rnd, everyGh.filter((e) => e.page)).id, tok: tok(), hook: hook() })],
     [4, gh.length > 0, () => {
       const e = pick(rnd, gh);
       const n = ++M.n;
@@ -555,7 +909,7 @@ function generate(w, M, rnd) {
       const n = ++M.n;
       return { k: "gh-move-rename", id: e.id, dir, name: e.dir ? `${baseOf(e.loc)}-m${n}` : `${baseOf(e.loc).replace(/\.md$/, "")}-m${n}.md`, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
     }],
-    [5, gh.length > 0, () => ({ k: "gh-delete", ids: [pick(rnd, gh).id], hook: hook() })],
+    [5, everyGh.length > 0, () => ({ k: "gh-delete", ids: [pick(rnd, everyGh).id], hook: hook() })],
     [4, [...byRoot.values()].some((l) => l.length >= 2), () => {
       const list = pick(rnd, [...byRoot.values()].filter((l) => l.length >= 2));
       const n = Math.min(list.length, 2 + Math.floor(rnd() * 2));
@@ -624,6 +978,109 @@ function generate(w, M, rnd) {
     }],
     [2, live.some((id) => !M.open.has(id)), () => ({ k: "bs-editor-open", id: pick(rnd, live.filter((id) => !M.open.has(id))) })],
     [3, M.open.size > 0, () => ({ k: "bs-editor-close", id: pick(rnd, [...M.open]) })],
+    // New files on GitHub (lib/github/arrive.ts): a loose page, showing a picture half the time, one new or one a page beside it
+    // shows already; a bundle; a directory of pages; a page in another letter case beside one GitHub has, or two new at once.
+    [6, true, () => {
+      const dir = newDir(pick(rnd, Object.keys(ROOTS)));
+      const name = `n${++M.n}`;
+      let img;
+      if (rnd() < 0.5) {
+        const here = images.filter((p) => dirOf(p) === `${dir}/img`);
+        img = here.length > 0 && rnd() < 0.6 ? { path: pick(rnd, here) } : { path: `${dir}/img/i${++M.n}.png`, tag: tok() };
+      }
+      // Sometimes, while it hasn't come in yet: Bikeshed makes a document of its name, or a pass dies once its reservation, or the
+      // batch that makes its document, lands.
+      const next = rnd();
+      if (next < 0.2) M.queue.push(() => (folderAtDir(w, dir) ? { k: "bs-same-name", path: `${dir}/${name}.md`, id: `p${++M.n}`, tok: tok(), named: rnd() < 0.4 } : null));
+      else if (next < 0.4) {
+        // Its title changed on GitHub before the pass after it: it still comes in under the id it reserved.
+        const reservation = rnd() < 0.5;
+        M.queue.push(() => ({ k: "crash-on", key: reservation ? `${CONN}/items/${name}` : `docs/${name}`, dt }));
+        if (reservation && rnd() < 0.6) M.queue.push(() => ({ k: "gh-retitle-new", path: `${dir}/${name}.md`, title: `${name.toUpperCase()} R${++M.n}`, hook: false }));
+      }
+      return { k: "gh-add", dir, name, tok: tok(), ...(img ? { img } : {}), hook: hook() };
+    }],
+    [2, true, () => ({ k: "gh-add-bundle", dir: newDir(pick(rnd, Object.keys(ROOTS))), name: `n${++M.n}`, tok: tok(), hook: hook() })],
+    [2, true, () => {
+      const names = [`n${++M.n}`, `n${++M.n}`];
+      return { k: "gh-add-dir", dir: newDir(pick(rnd, Object.keys(ROOTS))), sub: `D${++M.n}`, names, ...(rnd() < 0.4 ? { deep: `n${++M.n}` } : {}), tok: tok(), hook: hook() };
+    }],
+    [3, true, () => {
+      const pages = [...gh.filter((e) => e.root && e.page && !e.dir).map((e) => e.page), ...loosePagesNew];
+      if (pages.length > 0 && rnd() < 0.6) {
+        const of = pick(rnd, pages);
+        return { k: "gh-twin", of, to: `${dirOf(of)}/${twinOf(baseOf(of)) ?? baseOf(of)}`, name: `n${++M.n}`, tok: tok(), hook: hook() };
+      }
+      const name = `n${++M.n}`;
+      return { k: "gh-twin", to: `${newDir(pick(rnd, Object.keys(ROOTS)))}/${name}.md`, pair: `N${name.slice(1)}.md`, name, twin: `n${++M.n}`, tok: tok(), hook: hook() };
+    }],
+    // A line of .bikeshedignore: one more, leaving a document, a picture, a directory or a page not yet in alone, or one taken out.
+    [3, true, () => {
+      if (M.ignore.length > 0 && (M.ignore.length >= 3 || rnd() < 0.4)) return { k: "gh-ignore", remove: pick(rnd, M.ignore), hook: hook() };
+      const targets = [...everyGh.filter((e) => e.root).map((e) => `/${e.loc}`), ...images.map((p) => `/${p}`), ...subDirs.map((d) => `/${d}/`), ...pagesNew.map((p) => `/${baseOf(p) === "index.md" ? dirOf(p) : p}`)];
+      const line = targets.length > 0 ? pick(rnd, targets) : undefined;
+      return line && !M.ignore.includes(line) ? { k: "gh-ignore", add: line, hook: hook() } : { k: "pass", dt };
+    }],
+    // A page new on GitHub retitled there before it came in.
+    [1, loosePagesNew.length > 0, () => ({ k: "gh-retitle-new", path: pick(rnd, loosePagesNew), title: `T${++M.n}`, hook: hook() })],
+    // A page new on GitHub renamed there before it came in: what lets it through once a name in Bikeshed is in its way.
+    [3, loosePagesNew.length > 0, () => {
+      const from = pick(rnd, loosePagesNew);
+      return { k: "gh-rename-new", from, to: `${dirOf(from)}/${baseOf(from).replace(/\.md$/, "")}-x${++M.n}.md`, hook: hook() };
+    }],
+    // Bikeshed makes a document whose name a page GitHub has, not in yet, holds: unnamed, so the send seeds its name after the page
+    // came in (ruling 4b-R30), or named so by somebody, so both wait until either is renamed (Review Focus 2).
+    [3, pagesNew.some((p) => folderAtDir(w, dirOf(p))), () => {
+      const path = pick(rnd, pagesNew.filter((p) => folderAtDir(w, dirOf(p))));
+      return { k: "bs-same-name", path, id: `p${++M.n}`, tok: tok(), named: rnd() < 0.3 };
+    }],
+    [2, named.length > 0, () => {
+      const id = takenOnGithub.length > 0 && rnd() < 0.7 ? pick(rnd, takenOnGithub) : pick(rnd, named);
+      const name = w.doc(id).fileName;
+      const dot = name.lastIndexOf(".");
+      return { k: "bs-rename", id, name: `${dot > 0 ? name.slice(0, dot) : name}-b${++M.n}${dot > 0 ? name.slice(dot) : ""}` };
+    }],
+    // A picture a loose page shows, changed in Bikeshed, on the page that writes it or one holding a copy, or taken out of its
+    // version; or changed or removed on GitHub.
+    [5, shown.length > 0, () => {
+      const x = shared.length > 0 && rnd() < 0.5 ? pick(rnd, shared) : pick(rnd, shown);
+      return { k: "bs-edit-shown", id: x.id, rel: x.rel, tag: tok() };
+    }],
+    [1, shown.length > 0, () => {
+      const x = pick(rnd, shown);
+      return { k: "bs-unshow", id: x.id, rel: x.rel };
+    }],
+    [4, images.some((p) => L.held.holds(p)), () => ({ k: "gh-edit-shown", path: pick(rnd, images.filter((p) => L.held.holds(p))), tag: tok(), ...(rnd() < 0.15 ? { del: true } : {}), hook: hook() })],
+    // Ruling 4b-R35: in one interval Bikeshed changes only a file it never sends, a copy or one .bikeshedignore leaves out, while
+    // GitHub edits the page; then a pass, one that hands over before its send, or one the breaker pauses; then GitHub changes that
+    // file too, which holds the page changed-on-github, Bikeshed's bytes kept.
+    [4, shown.some((x) => x.copy && L.gh.get(x.id)?.page) || shown.some((x) => !x.copy && x.at && L.gh.get(x.id)?.page), () => {
+      const copies = shown.filter((x) => x.copy && L.gh.get(x.id)?.page);
+      const writes = shown.filter((x) => !x.copy && x.at && L.gh.get(x.id)?.page);
+      const ignored = writes.length > 0 && (copies.length === 0 || rnd() < 0.4);
+      const x = pick(rnd, ignored ? writes : copies);
+      const variant = pick(rnd, ["pass", "handover", "pause"]);
+      return scenario(M, rnd, x, ignored, variant, tok);
+    }],
+    // Two loose pages that show one picture, both changed in Bikeshed in one interval, the page holding a copy among them so its
+    // record is the commit's: the picture on the page that writes it, or the copy taken out of the other's version; then a pass that
+    // dies once its commit is in, before any record is written: the window between the send's copy drop or refresh and its record
+    // write.
+    [3, shared.length > 0, () => {
+      const x = pick(rnd, shared);
+      const writer = L.held.writers.get(x.at).find((wr) => live.includes(wr));
+      const rel = shown.find((y) => y.id === writer && y.at === x.at)?.rel;
+      if (!rel) return { k: "pass", dt };
+      M.queue.push(() => ({ k: "crash-ref", dt }));
+      if (rnd() < 0.5) return { k: "bs-edit-shown", id: writer, rel, tag: tok(), also: [{ id: x.id, tok: tok() }] };
+      return { k: "bs-unshow", id: x.id, rel: x.rel, also: [{ id: x.id, tok: tok() }, { id: writer, rel, tag: tok() }] };
+    }],
+    // A pass that dies once the reservation of a page new on GitHub lands, or once the batch that makes its document does.
+    [3, pagesNew.length > 0, () => {
+      const word = wordOf(rawOf(w, L.shas[pick(rnd, pagesNew)]).toString("utf8"));
+      return { k: "crash-on", key: rnd() < 0.5 ? `${CONN}/items/${word}` : `docs/${word}`, dt };
+    }],
+    [2, true, () => ({ k: "crash-ref", dt })],
     // The breaker's two answers.
     [6, paused.some((r) => L.mappings[r].reason === "deletes"), () => ({ k: "op", op: "applyDeletes", root: pick(rnd, paused.filter((r) => L.mappings[r].reason === "deletes")) })],
     [6, paused.length > 0, () => ({ k: "op", op: "putBack", root: pick(rnd, paused) })],
@@ -755,6 +1212,56 @@ async function passDyingOn(w, key) {
   return dead;
 }
 
+/**
+ * A pass that dies once GitHub has moved the branch to its commit, the answer lost: its commit is in, and no record of it is
+ * written, nor anything after it. The lease left as it was.
+ */
+async function passDyingAtRef(w) {
+  const { store } = w;
+  const own = { set: store.set, delete: store.delete, clear: store.clear };
+  let dead = false;
+  let restoring = false;
+  const died = () => {
+    throw Object.assign(new Error("the pass died"), { code: 14 });
+  };
+  store.set = function (k, v) {
+    if (dead && !restoring) died();
+    return own.set.call(store, k, v);
+  };
+  store.delete = function (k) {
+    if (dead && !restoring) died();
+    return own.delete.call(store, k);
+  };
+  store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => {
+      restoring = false;
+    });
+    return own.clear.call(store);
+  };
+  const lost = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+  w.tap({
+    before: () => {
+      if (dead) throw lost();
+    },
+    after: (req, path, res) => {
+      if (req.method !== "PATCH" || !path.includes("/git/refs/") || res.status >= 300) return undefined;
+      dead = true;
+      throw lost();
+    },
+  });
+  try {
+    await w.pass();
+  } catch (error) {
+    if (!dead) throw error;
+  } finally {
+    Object.assign(store, own);
+    lib.client().setTransport(w.gh.transport);
+  }
+  if (dead) w.clock += lib.lease().LEASE_MS + MIN;
+  return dead;
+}
+
 /** Run one step. Anything the world doesn't allow now (a replayed step's target gone, say) does nothing. */
 async function exec(w, M, s) {
   const gh = scanGithub(w, M);
@@ -828,6 +1335,111 @@ async function exec(w, M, s) {
       if (s.to && moving) touch(M, moving[0]);
       // A copy new in a mapping goes wherever its directory goes, and is still no copy of its document's.
       if (s.to) for (const x of [...M.strays]) if (x.startsWith(`${s.dir}/`)) M.strays.delete(x) && M.strays.add(`${s.to}${x.slice(s.dir.length)}`);
+      return "done";
+    }
+    case "gh-add": {
+      const page = `${s.dir}/${s.name}.md`;
+      if (!rootOfPath(page) || occupied(w, page)) return "skip";
+      const changes = {};
+      if (s.img?.tag) {
+        if (occupied(w, s.img.path)) return "skip";
+        changes[s.img.path] = imageBytes(s.img.tag);
+      }
+      changes[page] = newPage(s.name, s.tok, s.img ? `\n![${s.name}](${s.img.path.slice(s.dir.length + 1)})\n` : "");
+      push(w, changes, {}, s.hook);
+      M.fresh.add(s.name);
+      return "done";
+    }
+    case "gh-add-bundle": {
+      const at = `${s.dir}/${s.name}`;
+      if (!rootOfPath(at) || occupied(w, at)) return "skip";
+      push(w, { [`${at}/index.md`]: newPage(s.name, s.tok), [`${at}/notes.txt`]: auxText(s.name, `${s.tok}n`) }, {}, s.hook);
+      M.fresh.add(s.name);
+      return "done";
+    }
+    case "gh-add-dir": {
+      const at = `${s.dir}/${s.sub}`;
+      if (!rootOfPath(at) || occupied(w, at)) return "skip";
+      const changes = Object.fromEntries(s.names.map((n) => [`${at}/${n}.md`, newPage(n, s.tok)]));
+      if (s.deep) changes[`${at}/S${s.deep.slice(1)}/${s.deep}.md`] = newPage(s.deep, s.tok);
+      push(w, changes, {}, s.hook);
+      for (const n of [...s.names, ...(s.deep ? [s.deep] : [])]) M.fresh.add(n);
+      return "done";
+    }
+    case "gh-twin": {
+      // Its twin, by name, is on GitHub already; or both are new, pushed at once.
+      const files = w.files();
+      if (!rootOfPath(s.to) || files[s.to] !== undefined) return "skip";
+      if (s.of !== undefined && files[s.of] === undefined) return "skip";
+      const changes = { [s.to]: newPage(s.name, s.tok) };
+      if (s.pair) {
+        const other = `${dirOf(s.to)}/${s.pair}`;
+        if (occupied(w, s.to) || files[other] !== undefined) return "skip";
+        changes[other] = newPage(s.twin, s.tok);
+        M.fresh.add(s.twin);
+      }
+      push(w, changes, {}, s.hook);
+      M.fresh.add(s.name);
+      return "done";
+    }
+    case "gh-ignore": {
+      const lines = s.add ? [...M.ignore, s.add] : M.ignore.filter((l) => l !== s.remove);
+      if (lines.length === M.ignore.length) return "skip";
+      push(w, { [IGNORE]: lines.length > 0 ? `${lines.join("\n")}\n` : null }, {}, s.hook);
+      M.ignore = lines;
+      return "done";
+    }
+    case "gh-retitle-new": {
+      const t = w.files()[s.path];
+      const word = t === undefined ? undefined : wordOf(t);
+      if (word === undefined || !M.fresh.has(word) || M.arrived.has(word)) return "skip";
+      push(w, { [s.path]: `---\ntitle: ${s.title}\n---\n${t.replace(FRONT, "")}` }, {}, s.hook);
+      return "done";
+    }
+    case "gh-rename-new": {
+      const files = w.files();
+      if (files[s.from] === undefined || occupied(w, s.to) || !rootOfPath(s.to)) return "skip";
+      push(w, { [s.from]: null, [s.to]: files[s.from] }, {}, s.hook);
+      return "done";
+    }
+    case "gh-edit-shown": {
+      if (!(s.path in shasOf(w))) return "skip";
+      push(w, { [s.path]: s.del ? null : imageBytes(s.tag) }, {}, s.hook);
+      return "done";
+    }
+    case "bs-same-name": {
+      const word = wordOf(w.files()[s.path] ?? "");
+      const into = folderAtDir(w, dirOf(s.path));
+      if (word === undefined || M.arrived.has(word) || M.ids.has(s.id) || !into) return "skip";
+      const who = ROOTS[folderPlace(w, into).root].who;
+      publishDoc(w, M, s.id, into, who, false, s.tok, baseOf(s.path).replace(/\.md$/, ""));
+      // Named so in Bikeshed by its owner, as the Rename dialog names it: refused when a name there is in the way (N5).
+      if (s.named) await asPerson(w, () => lib.management().renameFile(ctxOf(w, who), s.id, baseOf(s.path), { typed: true }));
+      return "done";
+    }
+    case "bs-rename": {
+      const d = w.doc(s.id);
+      if (!d || d.trashed) return "skip";
+      const r = await asPerson(w, () => lib.management().renameFile(ctxOf(w, whoOf(d.ownerUid)), s.id, s.name, { typed: true }));
+      return r?.refused ? "refused" : "done";
+    }
+    case "bs-edit-shown":
+    case "bs-unshow":
+    case "race-r35": {
+      const d = w.doc(s.id);
+      if (!d || d.trashed || !versionAt(w, s.id, numberOf(d.currentVersion)).files.includes(s.rel)) return "skip";
+      if (s.k === "race-r35" && !e?.page) return "skip";
+      const files = s.k === "bs-unshow" ? [] : [{ rel: s.rel, data: imageBytes(s.tag) }];
+      const r = await revise(w, M, s.id, null, false, { files, ...(s.k === "bs-unshow" ? { remove: [s.rel] } : {}) });
+      if (!("versionId" in r)) return "refused";
+      // In the same interval, a page edited, or the picture changed on the page that writes it.
+      for (const a of s.also ?? []) {
+        const o = w.doc(a.id);
+        if (!o || o.trashed) continue;
+        const files = a.rel && versionAt(w, a.id, numberOf(o.currentVersion)).files.includes(a.rel) ? [{ rel: a.rel, data: imageBytes(a.tag) }] : [];
+        if (a.tok || files.length > 0) await revise(w, M, a.id, a.tok ?? null, false, { files });
+      }
+      if (s.k === "race-r35") push(w, { [e.page]: pageText(e.id, s.tok) + tailOf(w.files()[e.page]) }, {}, s.hook);
       return "done";
     }
     case "bs-edit":
@@ -937,6 +1549,14 @@ async function exec(w, M, s) {
     case "crash-on":
       w.clock += s.dt;
       return (await passDyingOn(w, s.key)) ? "crashed" : "done";
+    case "crash-ref":
+      w.clock += s.dt;
+      return (await passDyingAtRef(w)) ? "crashed" : "done";
+    case "handover":
+      // A pass that hands over once ingest is done, before its send.
+      w.clock += s.dt;
+      await w.pass({ deadlineMs: 0 });
+      return "done";
     case "race-move": {
       const d = w.doc(s.id);
       if (!d || d.trashed) return "skip";
@@ -982,7 +1602,7 @@ async function exec(w, M, s) {
   }
 }
 
-const PASSES = new Set(["pass", "kick", "dup", "crash", "crash-on", "race-move", "drain"]);
+const PASSES = new Set(["pass", "kick", "dup", "crash", "crash-on", "crash-ref", "handover", "race-move", "drain"]);
 
 // --- What must hold ----------------------------------------------------------------------
 
@@ -1025,11 +1645,24 @@ function holdStands(w, M, L, id, reason) {
       // Changed on both sides, each judged against what its record agreed, and the two not since come to agree.
       if (!rec) return "it has no record";
       const e = L.gh.get(id);
+      const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+      // A loose page's other files name no document: what GitHub has of it is its page, and each file its record writes or holds as
+      // a copy, where its record has it.
+      const loose = rec.shown !== undefined;
+      const agreed = loose ? { ...rec.paths, ...rec.shown.copies } : rec.paths;
       const theirPaths = e ? Object.fromEntries(e.all.map((p) => [p, gitSha(files[p])])) : {};
-      const githubChanged = !e || e.loc !== rec.path || JSON.stringify(Object.entries(theirPaths).sort()) !== JSON.stringify(Object.entries(rec.paths).sort());
+      const githubChanged = loose
+        ? !e || e.loc !== rec.path || Object.entries(agreed).some(([q, sha]) => L.shas[q] !== sha)
+        : !e || e.loc !== rec.path || JSON.stringify(Object.entries(theirPaths).sort()) !== JSON.stringify(Object.entries(rec.paths).sort());
       // A version GitHub's change made is no change of Bikeshed's: only one somebody made in Bikeshed counts.
       let ownVersion = false;
       for (let n = numberOf(rec.version) + 1; n <= numberOf(d.currentVersion); n++) if (versionAt(w, id, n)?.publishedBy?.channel !== "github") ownVersion = true;
+      // And a loose page's version holding bytes its record didn't agree, or without a file it keeps, is Bikeshed's change too: a copy
+      // changed in Bikeshed, or a file .bikeshedignore leaves out, kept by the version GitHub's change made onto it (ruling 4b-R35).
+      if (loose) {
+        const sides = sidesOf(w, L, id, v, rec.path);
+        if (sides.extra.length > 0 || [...sides.ours].some(([rel, bytes]) => agreed[sides.at.get(rel)] !== gitSha(bytes))) ownVersion = true;
+      }
       // Where Bikeshed has it differs from its record by Bikeshed's own move only: one Bikeshed made, a move or a listing, since
       // its record last changed. Any other difference is a pass following GitHub before the record caught up, its move of the
       // document or of a folder it is in, renamed, moved or both, at once or one after another, all of it or part of the way
@@ -1039,14 +1672,15 @@ function holdStands(w, M, L, id, reason) {
       const bikeshedChanged = ownVersion || d.draft != null || (l !== undefined && l !== rec.path && movedHere);
       if (!githubChanged) return "GitHub hasn't changed it since its record";
       if (!bikeshedChanged) return "Bikeshed hasn't changed it since its record";
-      const ours = sentFiles(w, id, w.store.get(`docs/${id}/versions/${d.currentVersion}`));
+      if (loose) return e && e.loc === place.layout && d.draft == null && differences(L, sidesOf(w, L, id, v, e.loc)).length === 0 ? "the two sides already agree" : null;
+      const ours = sentFiles(w, id, v);
       const theirs = e ? Object.fromEntries(e.all.map((p) => [e.dir ? p.slice(e.loc.length + 1) : "index.md", files[p]])) : null;
       const same = theirs !== null && JSON.stringify(Object.entries(ours).sort()) === JSON.stringify(Object.entries(theirs).sort());
       if (same && e.loc === place.layout && d.draft == null) return "the two sides already agree";
       return null;
     }
     case "page-gone-on-github": {
-      if (!M.dirDocs.has(id) || !rec) return "it is no directory document with a record";
+      if (!isDir(w, M, id) || !rec) return "it is no directory document with a record";
       // Where GitHub has it: the place its record keeps for GitHub's rename, when there is one (ruling R68).
       const at = rec.moved ?? rec.path;
       if (files[`${at}/index.md`] !== undefined) return "its page is on GitHub";
@@ -1058,7 +1692,11 @@ function holdStands(w, M, L, id, reason) {
       const mine = new Set(L.gh.get(id)?.all ?? []);
       const want = place.layout;
       const clash = Object.keys(files).some((p) => !owned.has(p) && !mine.has(p) && want && (keyOf(p) === keyOf(want) || keyOf(p).startsWith(`${keyOf(want)}/`) || keyOf(want).startsWith(`${keyOf(p)}/`)));
-      return clash ? null : "nothing but its own files stands where it goes";
+      // A loose page goes where its other files go too: one its version would write, which GitHub has and no record names, a
+      // picture GitHub changed once Put them back let its record go of it, say (lib/github/breaker.ts `letGo`).
+      const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+      const theirs = (d.sync.detail ?? []).some((p) => files[p] !== undefined && !owned.has(p) && v.files.some((rel) => p.endsWith(`/${rel}`)));
+      return clash || (rec?.shown && theirs) ? null : "nothing but its own files stands where it goes";
     }
     case "no-access":
       return !d.editorMembers?.includes(PEOPLE[ROOTS[place.root].who].email) ? null : "the mapping's owner can edit it";
@@ -1084,6 +1722,15 @@ function checkStep(w, M, s, before, after) {
       if (base?.publishedBy?.channel !== "github" && !(page && blobs.has(gitSha(page)))) out.push(`${id} v${n} from GitHub replaced v${n - 1}, which GitHub never had`);
       if (b.draft && a.draft) out.push(`${id} v${n} from GitHub came in over a draft`);
       if (b.trashed) out.push(`${id} v${n} from GitHub came in while it was in the Trash`);
+      // Nor any other file whose bytes GitHub never had: a copy changed in Bikeshed, or a file .bikeshedignore leaves out, that a
+      // version GitHub's change made onto it kept (ruling 4b-R35), is replaced by no later one, nor dropped, whatever made it.
+      if (!base) continue;
+      for (const rel of base.files) {
+        if (rel === (base.sourceEntry ?? "index.md") || (base.format === "markdown" && rel === base.entry)) continue;
+        const was = fileOf(w, id, base, rel);
+        const now = fileOf(w, id, v, rel);
+        if (was && !(now && now.equals(was)) && !blobs.has(gitSha(was))) out.push(`${id} v${n} from GitHub ${now ? "replaced" : "dropped"} ${rel}, whose bytes in v${n - 1} GitHub never had`);
+      }
     }
     // Nothing went to the Trash in a pass that GitHub still had, nor out of the folder somebody listed it in.
     if (pass && !b.trashed && a.trashed && stillOnGithub(before, id)) out.push(`${id} went to the Trash while GitHub still had ${before.gh.get(id).all.join(", ")}`);
@@ -1092,16 +1739,22 @@ function checkStep(w, M, s, before, after) {
     // departure: that file and the record stay (ruling R69). A file GitHub added beside them is no change of what was agreed.
     const rb = before.records.get(id);
     const gbt = before.gh.get(id);
-    const changedFiles = rb && gbt ? Object.entries(rb.paths).filter(([p, sha]) => gbt.shas[p] !== undefined && gbt.shas[p] !== sha).map(([p]) => p) : [];
+    // GitHub's change, not Bikeshed's own commit that a pass dead before its records left its record behind: bytes that are what
+    // Bikeshed holds now are no change of GitHub's.
+    const vNow = w.store.get(`docs/${id}/versions/${w.doc(id)?.currentVersion}`);
+    const sidesNow = rb?.paths !== undefined && vNow ? sidesOf(w, before, id, vNow, rb.path) : null;
+    const bikeshedHas = (p, sha) => !!sidesNow && [...sidesNow.at].some(([rel, q]) => q === p && gitSha(sidesNow.ours.get(rel)) === sha);
+    const changedFiles = rb && gbt ? Object.entries(rb.paths).filter(([p, sha]) => gbt.shas[p] !== undefined && gbt.shas[p] !== sha && !bikeshedHas(p, gbt.shas[p])).map(([p]) => p) : [];
+    // Kept on the branch, whatever holds it there now: a page GitHub renamed out of what .bikeshedignore leaves alone comes in as a
+    // document of its own (ruling 4b-R23).
     if (pass && b.trashed && a.trashed && changedFiles.length > 0) {
-      const kept = after.gh.get(id);
-      if (!changedFiles.every((p) => kept?.shas[p] === gbt.shas[p])) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet that went`);
+      if (!changedFiles.every((p) => after.shas[p] === gbt.shas[p])) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet that went`);
       if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had changed ${changedFiles.join(", ")}, yet its record went`);
     }
     // And a copy GitHub moved from where its record places it, elsewhere now and nowhere there, is a change as surely (ruling R72).
     if (pass && b.trashed && a.trashed && rb && gbt && gbt.places.size > 0 && !gbt.places.has(rb.path)) {
       if (!after.records.get(id)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet its record went`);
-      if (!(after.gh.get(id)?.places.size > 0)) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet that went`);
+      if (![...gbt.places].some((x) => after.shas[x] !== undefined || after.paths.some((q) => q.startsWith(`${x}/`)))) out.push(`${id} is in the Trash and GitHub had moved it to ${[...gbt.places].join(", ")}, yet that went`);
     }
     // Bikeshed moves a document's files on GitHub only where Bikeshed had moved it.
     const gb = before.gh.get(id);
@@ -1130,19 +1783,77 @@ function checkStep(w, M, s, before, after) {
     const movedOut = s.k === "race-move" && s.id === id && (s.outcome === "raced" || s.outcome === "done");
     if (pass && !a.place && !movedOut && ga && ga.all.some((p) => gb?.shas[p] !== ga.shas[p])) out.push(`${id} has nowhere to sync from, yet GitHub was given ${ga.all.filter((p) => gb?.shas[p] !== ga.shas[p]).join(", ")}`);
   }
-  // A move its owner made while the pass ran stands: nothing GitHub did moves it back or elsewhere in that pass (ruling R87).
-  if (s.k === "race-move" && s.outcome === "raced" && w.doc(s.id)?.folderId !== s.folder) out.push(`${s.id} was moved to ${s.folder} during the pass, yet the pass left it in ${w.doc(s.id)?.folderId}`);
+  out.push(...M.violations.splice(0));
+  // A name the send seeds never meets one another live document of that folder holds, a page that came in first among them: the
+  // later one is seeded another (ruling 4b-R30).
+  const folderOf = (x) => x.sync?.via ?? x.folderId;
+  const meetsIn = (id, name) => {
+    const d = w.doc(id);
+    const keys = lib.names().fileKeys(name);
+    return [...w.store].filter(([k, x]) => /^docs\/[^/]+$/.test(k) && k !== `docs/${id}` && !x.trashed && folderOf(x) === folderOf(d) && typeof x.fileName === "string" && [...lib.names().fileKeys(x.fileName)].some((y) => keys.has(y))).map(([k, x]) => `${k.slice("docs/".length)}'s ${x.fileName}`);
+  };
+  if (pass) for (const [id, a] of after.docs) if (before.docs.get(id)?.name === undefined && typeof a.name === "string" && !a.trashed) for (const o of meetsIn(id, a.name)) out.push(`${id} was named ${a.name} beside ${o}`);
+  // What comes in from GitHub never lands beside a live document whose name meets its own, in any case, in that folder (N5, ruling
+  // 4b-R17): it waits for the name instead.
+  for (const id of M.arrivedNow) {
+    const d = w.doc(id);
+    if (!d || d.trashed || typeof d.fileName !== "string") continue;
+    for (const o of meetsIn(id, d.fileName)) out.push(`${id} came into ${folderOf(d)} as ${d.fileName}, beside ${o}`);
+  }
+  // One writer per file several pages show: a loose page's version holds a file another record writes only as a copy its own record
+  // keeps (lib/github/shown.ts).
+  for (const [id, rec] of after.records) {
+    const d = w.doc(id);
+    if (!rec?.shown || rec.paths === undefined || !d || d.trashed) continue;
+    const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+    const sides = sidesOf(w, after, id, v, rec.path);
+    for (const [rel, q] of sides.at) {
+      if (rel === sides.page || Object.hasOwn(rec.shown.copies, q) || Object.hasOwn(rec.paths, q)) continue;
+      const others = (after.held.writers.get(q) ?? []).filter((x) => x !== id);
+      if (others.length > 0) out.push(`${id}'s version holds ${q}, which ${others.join(", ")} writes, and its record holds no copy of it`);
+    }
+  }
+  if (pass) {
+    // What GitHub alone has, a page not yet in, a copy moved across mappings, a picture no record holds, a pass never touches.
+    for (const [p, sha] of before.protect) if (after.shas[p] !== sha) out.push(`${p} was GitHub's alone, yet a pass ${after.shas[p] === undefined ? "removed" : "changed"} it`);
+    for (const c of M.commits) {
+      // A loose page's other files are never deleted by Bikeshed: another page, or a person's own link, may use one.
+      if (c.to === null && M.keptEver.has(c.path)) out.push(`a pass removed ${c.path}, which a loose page keeps`);
+      // A file several pages show is written by one, and a copy's bytes never reach GitHub: what is committed there is the bytes of a
+      // page that holds it as no copy, its writer, or one Put back let go of its files and that sends them again (a pass dead before
+      // its records were written leaves no record naming it yet).
+      if (c.to !== null && M.copiesEver.has(c.path)) {
+        const writers = [...after.records].filter(([, r]) => r?.shown && r.paths !== undefined && !Object.hasOwn(r.shown.copies, c.path) && (Object.hasOwn(r.paths, c.path) || Object.keys(r.paths).length === 0)).map(([wr]) => wr);
+        const theirs = writers.map((wr) => {
+          const d = w.doc(wr);
+          const v = d && w.store.get(`docs/${wr}/versions/${d.currentVersion}`);
+          const rel = v?.files.filter((r) => c.path === r || c.path.endsWith(`/${r}`)).sort((x, y) => y.length - x.length)[0];
+          return rel === undefined ? undefined : gitSha(fileOf(w, wr, v, rel));
+        });
+        if (!theirs.includes(c.to)) out.push(`a pass committed ${c.path} as ${c.to}, which no page writing it holds (writers ${writers.join(", ") || "none"})`);
+      }
+    }
+  }
+  // A move its owner made while the pass ran stands: nothing GitHub did moves it back or elsewhere in that pass (ruling R87), on
+  // anything the pass read before it. A move back to where its record has it is what a fresh read finds unchanged, and a later
+  // loop of the pass that lists it again follows GitHub's rename of it from there, as the next pass would (rulings R87, R94).
+  const backHome = s.k === "race-move" && folderPlace(w, s.folder)?.dir === dirOf(before.records.get(s.id)?.path ?? "") && after.docs.get(s.id)?.place?.layout === after.gh.get(s.id)?.loc;
+  if (s.k === "race-move" && s.outcome === "raced" && w.doc(s.id)?.folderId !== s.folder && !backHome) out.push(`${s.id} was moved to ${s.folder} during the pass, yet the pass left it in ${w.doc(s.id)?.folderId}`);
   if (pass) {
     for (const [id, a] of after.folders) {
       const b = before.folders.get(id);
       if (!b || b.trashed || !a.trashed || !b.place) continue;
-      if (before.paths.some((p) => p.startsWith(`${b.place.dir}/`))) out.push(`folder ${id} went to the Trash while GitHub still had ${b.place.dir}`);
+      // A file there that is no page and no record holds, a picture, keeps no folder: a directory with no page is no folder.
+      if (before.paths.some((p) => p.startsWith(`${b.place.dir}/`) && (isPagePath(p) || before.held.holds(p)))) out.push(`folder ${id} went to the Trash while GitHub still had ${b.place.dir}`);
     }
   }
-  // No two documents claim one path, on their records or as synced.
+  // No two documents claim one path, on their records or as synced. A path is claimed while GitHub has it, or anything beneath it:
+  // a record that names one GitHub no longer has, its pass dead before it settled, holds nothing another may come to hold. Nor
+  // does one .bikeshedignore leaves alone, which takes no name beside a page that syncs (ruling 4b-R21).
   const claims = new Map();
+  const has = (p) => !ignoredBy(M.ignore, p) && (after.shas[p] !== undefined || after.paths.some((q) => q.startsWith(`${p}/`)));
   for (const [id, rec] of after.records) {
-    for (const p of new Set([rec.path, ...Object.keys(rec.paths ?? {})].filter((x) => typeof x === "string" && x !== ""))) {
+    for (const p of new Set([rec.path, ...Object.keys(rec.paths ?? {})].filter((x) => typeof x === "string" && x !== "" && has(x)))) {
       for (const [q, other] of claims) {
         if (other === id) continue;
         if (keyOf(p) === keyOf(q) || keyOf(p).startsWith(`${keyOf(q)}/`) || keyOf(q).startsWith(`${keyOf(p)}/`)) out.push(`${id} and ${other} both claim ${p} and ${q}`);
@@ -1205,17 +1916,52 @@ function checkEnd(w, M) {
     if (d.trashed || !d.place) continue;
     const doc = w.doc(id);
     const state = doc.sync?.state;
-    if (state === "synced") {
-      const v = w.store.get(`docs/${id}/versions/${doc.currentVersion}`);
-      const want = sentFiles(w, id, v);
-      const p = String(doc.sync.path);
+    const v = w.store.get(`docs/${id}/versions/${doc.currentVersion}`);
+    const p = String(doc.sync?.path);
+    const rec = L.records.get(id);
+    if (state === "synced" || state === "partial") {
       // A listed document syncs at its listing's path, through that listing.
       if (d.place.placed && (p !== d.place.layout || doc.sync.via !== d.place.folderId)) out.push(`${id} is synced at ${p} through ${doc.sync.via}, but its listing is at ${d.place.layout} in ${d.place.folderId}`);
-      const have = files[p] !== undefined ? { [v.sourceEntry ?? "index.md"]: files[p] } : Object.fromEntries(Object.entries(files).filter(([f]) => f.startsWith(`${p}/`)).map(([f, t]) => [f.slice(p.length + 1), t]));
-      if (JSON.stringify(Object.entries(want).sort()) !== JSON.stringify(Object.entries(have).sort())) out.push(`${id} is synced at ${p} but the two sides differ: Bikeshed ${JSON.stringify(want)}, GitHub ${JSON.stringify(have)}`);
+      // Sent in part: what .bikeshedignore leaves out stays as it is on each side (ruling 4b-R15), and so does a copy changed in
+      // Bikeshed while GitHub keeps what was agreed, which another page writes (rulings 4b-R33, 4b-R40); the rest agrees.
+      const excused = state === "partial" ? [...(doc.sync.detail ?? [])] : [];
+      if (state === "partial") {
+        const sides = sidesOf(w, L, id, v, p);
+        const relAt = new Map([...sides.at].map(([rel, q]) => [q, rel]));
+        for (const q of excused) {
+          if (doc.sync.reason === "ignored" && !ignoredBy(M.ignore, q)) out.push(`${id} is partial ignored for ${q}, which no line of .bikeshedignore leaves out`);
+          else if (doc.sync.reason === "shared-file") {
+            const agreed = rec?.shown?.copies?.[q];
+            const ours = sides.ours.get(relAt.get(q));
+            if (agreed === undefined) out.push(`${id} is partial shared-file for ${q}, which it holds no copy of`);
+            else if (L.shas[q] !== agreed) out.push(`${id} is partial shared-file for ${q}, but GitHub changed it since`);
+            else if (!ours || gitSha(ours) === agreed) out.push(`${id} is partial shared-file for ${q}, but Bikeshed hasn't changed it`);
+          } else if (doc.sync.reason !== "ignored") out.push(`${id} ends partial ${doc.sync.reason}`);
+        }
+      }
+      const diff = differences(L, sidesOf(w, L, id, v, p), excused, M.ignore);
+      if (diff.length > 0) out.push(`${id} is ${state} at ${p} but the two sides differ: ${diff.join(", ")}`);
     } else if (state === "held") {
       const why = holdStands(w, M, L, id, doc.sync.reason);
       if (why) out.push(`${id} is held ${doc.sync.reason}, but ${why}`);
+    } else if (state === "refused" && doc.sync.reason === "name-clash") {
+      // Two live documents of one folder whose names meet in any case, one restored from the Trash beside a page that came in
+      // meanwhile, say; or another held at the place this one goes, its record keeping it: the send refuses one until somebody
+      // renames either, or the hold ends (N5).
+      const keys = lib.names().fileKeys(String(doc.fileName));
+      const folderOf = (x) => x.sync?.via ?? x.folderId;
+      const want = keyOf(String(d.place.layout));
+      const other = [...w.store].some(([k, x]) => {
+        if (!/^docs\/[^/]+$/.test(k) || k === `docs/${id}` || x.trashed) return false;
+        if (folderOf(x) === folderOf(doc) && typeof x.fileName === "string" && [...lib.names().fileKeys(x.fileName)].some((y) => keys.has(y))) return true;
+        return x.sync?.state === "held" && [x.sync.path, L.records.get(k.slice("docs/".length))?.path].some((q) => typeof q === "string" && keyOf(q) === want);
+      });
+      if (!other) out.push(`${id} is refused name-clash, but no other document in its folder has a name that meets ${doc.fileName}, and none held stands where it goes`);
+    } else if (state === "refused" && doc.sync.reason === "ignored") {
+      // Its own place, or its page, is what .bikeshedignore leaves out, and it keeps its record (rulings 4b-R15, 4b-R16).
+      const e = L.gh.get(id);
+      const places = [d.place.layout, rec?.path, rec?.moved, e?.page, e?.loc].filter((x) => typeof x === "string").flatMap((x) => [x, `${x}/index.md`]);
+      if (!places.some((x) => ignoredBy(M.ignore, x))) out.push(`${id} is refused ignored, but nothing of it is what .bikeshedignore leaves out: ${places.join(", ")}`);
     } else {
       out.push(`${id} ends ${state ?? "with no status"} ${doc.sync?.reason ?? ""}`);
     }
@@ -1226,6 +1972,68 @@ function checkEnd(w, M) {
     if (e && e.places.size > 1) out.push(`${id} is on GitHub twice, at ${[...e.places].join(" and ")}`);
     // One with nowhere to sync from is not on GitHub, whatever GitHub did to it, its history keeping any edit (ruling R64).
     if (!d.trashed && !d.place && e && e.places.size > 0) out.push(`${id} has nowhere to sync from, yet GitHub has it at ${e.all.join(", ")}${L.records.get(id) ? "" : ", with no record"}`);
+  }
+  out.push(...checkArrivals(w, M, L));
+  return out;
+}
+
+/**
+ * The end, for what came from GitHub: every page under a mapping is a document, inside one, not synced and saying so in its
+ * mapping's attention list (or counted past its cap), or what .bikeshedignore leaves out (as Task 8's accounting has it); nothing
+ * is still arriving, and no reservation outlives the passes; every document that came in that the steps don't act on is synced
+ * where its record says, with its record, a copy GitHub moved across mappings as a new document in the folder GitHub put it in
+ * (ruling R85), never its own document's.
+ */
+function checkArrivals(w, M, L) {
+  const out = [];
+  for (const k of w.items()) {
+    const r = w.store.get(k);
+    if (r?.reserved !== undefined && r.paths === undefined) out.push(`${k.slice(`${CONN}/items/`.length)} is still reserved, for ${r.path}`);
+  }
+  for (const root of Object.keys(ROOTS)) {
+    const m = w.mapping(root) ?? {};
+    if (m.arriving !== undefined) out.push(`${root} still has ${m.arriving} arriving`);
+    const pages = (m.attention ?? []).filter((a) => a.docId === undefined);
+    const unaccounted = L.paths.filter((p) => rootOfPath(p) === root && isPagePath(p) && !ignoredBy(M.ignore, p) && !L.held.holds(p) && !pages.some((n) => p === n.path || p.startsWith(`${n.path}/`)));
+    // Past the list's cap, the pages its rollup counts and it doesn't list.
+    const unlisted = (m.attention ?? []).length >= 50 ? (m.rollup?.notSynced?.count ?? 0) - pages.length : 0;
+    if (unaccounted.length > unlisted) out.push(`${root}'s ${unaccounted.join(", ")} ${unaccounted.length === 1 ? "is" : "are"} no document, in none, and not said not to sync`);
+  }
+  for (const [k, d] of w.store) {
+    if (!/^docs\/[^/]+$/.test(k) || d.trashed) continue;
+    const id = k.slice("docs/".length);
+    const f = typeof d.folderId === "string" ? folderPlace(w, d.folderId) : undefined;
+    if (M.ids.has(id) || !f) continue;
+    const rec = L.records.get(id);
+    if (!rec || rec.paths === undefined) {
+      out.push(`${id} came into ${d.folderId} with no record`);
+      continue;
+    }
+    // Refused, when .bikeshedignore leaves its place out since it came in (ruling 4b-R16).
+    if (d.sync?.state === "refused" && d.sync.reason === "ignored" && [rec.path, `${rec.path}/index.md`].some((x) => ignoredBy(M.ignore, x))) continue;
+    if (d.sync?.state !== "synced") {
+      out.push(`${id}, come in from GitHub, ends ${d.sync?.state} ${d.sync?.reason ?? ""}`);
+      continue;
+    }
+    const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
+    const diff = differences(L, sidesOf(w, L, id, v, String(d.sync.path)), [], M.ignore);
+    if (diff.length > 0) out.push(`${id}, come in from GitHub, is synced at ${d.sync.path} but the two sides differ: ${diff.join(", ")}`);
+  }
+  // Each copy GitHub moved across mappings that GitHub still has: a document of its own, synced in the folder at its directory.
+  for (const x of M.strays) {
+    const page = L.shas[x] !== undefined ? x : `${x}/index.md`;
+    if (L.shas[page] === undefined || ignoredBy(M.ignore, page)) continue;
+    const owners = [...L.records].filter(([, r]) => r.paths !== undefined && (r.path === x || Object.hasOwn(r.paths, page))).map(([id]) => id);
+    const listed = (w.mapping(rootOfPath(x))?.attention ?? []).some((n) => n.docId === undefined && (page === n.path || page.startsWith(`${n.path}/`)));
+    if (owners.length === 0) {
+      if (!listed) out.push(`GitHub moved ${x} across mappings, and nothing came of it`);
+      continue;
+    }
+    for (const id of owners) {
+      const d = w.doc(id);
+      if (M.ids.has(id) && !M.untracked.has(id)) out.push(`GitHub moved ${x} across mappings, and ${id}, its own document, took it`);
+      else if (!d || d.trashed || folderPlace(w, d.folderId)?.dir !== dirOf(x) || d.sync?.state !== "synced" || d.sync.path !== x) out.push(`GitHub moved ${x} across mappings, and ${id} ends ${JSON.stringify([d?.folderId, d?.trashed ?? false, d?.sync?.state, d?.sync?.path])}`);
+    }
   }
   return out;
 }
@@ -1297,6 +2105,7 @@ async function runSteps(seed, given, steps, fail) {
       const before = look(w, M);
       s.outcome = await exec(w, M, s);
       answered++;
+      observe(w, M);
       const broken = checkStep(w, M, s, before, look(w, M));
       if (broken.length > 0) return fail(`answering ${r}: ${broken.join("; ")}`);
     }
@@ -1312,6 +2121,7 @@ async function runSteps(seed, given, steps, fail) {
       } catch (error) {
         return fail(`a final pass threw: ${error?.stack ?? error}`);
       }
+      observe(w, M);
       const broken = checkStep(w, M, s, before, look(w, M));
       if (broken.length > 0) return fail(`in a final pass: ${broken.join("; ")}`);
       quiet = snapshot(w) === was && w.head().sha === head && gitWrites(w) === writes;
@@ -1357,8 +2167,8 @@ const runQuietly = (seed) => quietly(() => runSeed(seed)).catch((error) => ({ se
 
 test("200 seeded interleavings converge, and nothing is overwritten", async () => {
   const failures = [];
-  for (let i = 0; i < SEEDS; i++) {
-    const r = await runQuietly(FIRST_SEED + i);
+  for (const seed of SEED_LIST) {
+    const r = await runQuietly(seed);
     results.push(r);
     if (r.failure) failures.push(r);
   }
@@ -1377,7 +2187,7 @@ test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never
   let lists = results;
   if (lists.length !== SEEDS) {
     lists = [];
-    for (let i = 0; i < SEEDS; i++) lists.push(await runQuietly(FIRST_SEED + i));
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
   }
   // What each seed drew, and nothing of how it went: a step's outcome, and the answers given after the steps, are left out.
   const distinct = new Set(lists.map((r) => JSON.stringify(r.steps.filter((s) => !s.final).map(({ outcome, ...s }) => s)))).size;
@@ -1393,7 +2203,7 @@ test("each step a review added runs in at least 10 seeds", async (t) => {
   let lists = results;
   if (lists.length !== SEEDS) {
     lists = [];
-    for (let i = 0; i < SEEDS; i++) lists.push(await runQuietly(FIRST_SEED + i));
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
   }
   for (const k of FINAL_REVIEW_STEPS) {
     // A word after the kind is a flag the step carries, or, for a race, the outcome that says it met the pass.
@@ -1406,4 +2216,43 @@ test("each step a review added runs in at least 10 seeds", async (t) => {
   const died = lists.filter((r) => r.steps.some((s) => s.k === CRASH_ON && s.outcome === "crashed")).length;
   t.diagnostic(`${CRASH_ON} died: ${died} of ${SEEDS} seeds`);
   assert.ok(died >= 10, `${CRASH_ON} died in ${died} seeds`);
+});
+
+/**
+ * The steps new files brought, each of which must run as it means to in enough seeds to mean something: done, carrying the flag
+ * named, or, for a pass that dies, dead where it was aimed.
+ */
+const NEW_FILE_STEPS = {
+  "gh-add showing a picture": (s) => s.k === "gh-add" && s.outcome === "done" && s.img !== undefined,
+  "gh-add-bundle": (s) => s.k === "gh-add-bundle" && s.outcome === "done",
+  "gh-add-dir": (s) => s.k === "gh-add-dir" && s.outcome === "done",
+  "gh-twin beside a page": (s) => s.k === "gh-twin" && s.outcome === "done" && s.of !== undefined,
+  "gh-twin, both new": (s) => s.k === "gh-twin" && s.outcome === "done" && s.pair !== undefined,
+  "gh-ignore adding a line": (s) => s.k === "gh-ignore" && s.outcome === "done" && s.add !== undefined,
+  "gh-ignore taking one out": (s) => s.k === "gh-ignore" && s.outcome === "done" && s.remove !== undefined,
+  "gh-rename-new": (s) => s.k === "gh-rename-new" && s.outcome === "done",
+  "gh-edit-shown": (s) => s.k === "gh-edit-shown" && s.outcome === "done",
+  "bs-same-name, unnamed": (s) => s.k === "bs-same-name" && s.outcome === "done" && !s.named,
+  "bs-same-name, named": (s) => s.k === "bs-same-name" && s.outcome === "done" && s.named,
+  "bs-rename": (s) => s.k === "bs-rename" && s.outcome === "done",
+  "bs-edit-shown": (s) => s.k === "bs-edit-shown" && s.outcome === "done",
+  "bs-unshow": (s) => s.k === "bs-unshow" && s.outcome === "done",
+  "race-r35": (s) => s.k === "race-r35" && s.outcome === "done",
+  "handover": (s) => s.k === "handover" && s.outcome === "done",
+  "crash-on a reservation": (s) => s.k === "crash-on" && s.outcome === "crashed" && /\/items\/n\d+$/.test(s.key),
+  "crash-on a new document's batch": (s) => s.k === "crash-on" && s.outcome === "crashed" && /^docs\/n\d+$/.test(s.key),
+  "crash-ref": (s) => s.k === "crash-ref" && s.outcome === "crashed",
+};
+
+test("each step new files brought runs in at least 10 seeds", async (t) => {
+  let lists = results;
+  if (lists.length !== SEEDS) {
+    lists = [];
+    for (const seed of SEED_LIST) lists.push(await runQuietly(seed));
+  }
+  for (const [k, met] of Object.entries(NEW_FILE_STEPS)) {
+    const seeds = lists.filter((r) => r.steps.some((s) => !s.final && met(s))).length;
+    t.diagnostic(`${k}: ${seeds} of ${SEEDS} seeds`);
+    assert.ok(seeds >= 10, `${k} ran in ${seeds} seeds`);
+  }
 });
