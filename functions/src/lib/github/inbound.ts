@@ -398,7 +398,57 @@ function renamedFrom(at: string, doc: InboundDoc, rels: string[], renames: Map<s
   return page ? target : null;
 }
 
-export function planInbound(input: InboundInput): InboundPlan {
+/** Where compare says what a record placed at `at` went: one file renamed, or every renamed file of a directory to one new directory, keeping its place inside. */
+function movedOn(rec: InboundRecord, at: string, rn: Map<string, string | null>): string | null {
+  if (shapeOf(rec) === "file") return rn.get(at) ?? null;
+  let target: string | null = null;
+  for (const p of Object.keys(rec.paths)) {
+    if (!beneath(rec.path, p)) continue;
+    const rel = p.slice(rec.path.length + 1);
+    const from = `${at}/${rel}`;
+    if (!rn.has(from)) continue;
+    const to = rn.get(from);
+    if (to == null || !to.endsWith("/" + rel)) return null;
+    const dir = to.slice(0, to.length - rel.length - 1);
+    if (target !== null && target !== dir) return null;
+    target = dir;
+  }
+  return target;
+}
+
+type Mapping = InboundInput["mappings"][number];
+
+/** A document the plan decides: its id, what Bikeshed holds of it, and its record. */
+type Decided = [string, InboundDoc, InboundRecord];
+
+/**
+ * The input as each part of the plan reads it, and the rules they share:
+ * where Bikeshed has a document now, whether Bikeshed changed it since its
+ * record, whether the mapping's owner may follow GitHub's rename of it, each
+ * folder's ancestors and what lies in its subtree, and where a rename may
+ * not land.
+ */
+interface Scope {
+  branch: Branch;
+  ignored: Ignored;
+  mappings: Map<string, Mapping>;
+  docs: Map<string, InboundDoc>;
+  records: Map<string, InboundRecord>;
+  folders: Map<string, InboundInput["folders"][string]>;
+  /** Compare's renames per mapping, from → to; null when compare can't be used. */
+  renames: Map<string, Map<string, string | null> | null>;
+  insideOwn: (root: string, p: string) => boolean;
+  currentPath: (doc: InboundDoc) => string | undefined;
+  bikeshedChanged: (doc: InboundDoc, rec: InboundRecord) => boolean;
+  mayFollow: (doc: InboundDoc, ownerUid: string, from: string, to: string) => boolean;
+  chain: (id: string) => string[];
+  subFolders: Map<string, string[]>;
+  subDocs: Map<string, string[]>;
+  mappingOfFolder: (id: string) => Mapping | undefined;
+  refusedPlace: (place: string, own: ReadonlySet<string>, folder?: string) => boolean;
+}
+
+function scopeOf(input: InboundInput): Scope {
   const branch = new Branch(input.github);
   const ignored: Ignored = input.ignored ?? (() => false);
   const mappings = new Map(input.mappings.map((m) => [m.folderId, m]));
@@ -444,35 +494,6 @@ export function planInbound(input: InboundInput): InboundPlan {
    */
   const mayFollow = (doc: InboundDoc, ownerUid: string, from: string, to: string) =>
     doc.placedBy === undefined ? doc.ownerUid === ownerUid : dirOf(to) === dirOf(from) || (doc.placedBy === ownerUid && doc.ownerUid !== ownerUid);
-
-  /**
-   * The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass, listed in
-   * that mapping's tree, or in the Trash wherever it is listed. One whose record is here but which is listed in no folder of it
-   * any more has left it.
-   */
-  const decided: [string, InboundDoc, InboundRecord][] = [];
-  const left: [string, InboundRecord][] = [];
-  /** Records .bikeshedignore leaves alone: planned nothing, and kept as they are. */
-  const alone = new Set<string>();
-  for (const [docId, rec] of records) {
-    if (!mappings.has(rec.root)) continue;
-    if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
-    const doc = docs.get(docId);
-    // Where its record has it, or where Bikeshed has it now, is left alone: so is it, until the send moves it out (ruling 4b-R14).
-    // So is one whose page is, at either place, since without its page a directory reads as no document at all (ruling 4b-R16).
-    const directory = shapeOf(rec) === "directory";
-    const now = doc ? currentPath(doc) : undefined;
-    const pages = [pageOfRecord(rec, doc?.page || undefined), directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
-    if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
-      alone.add(docId);
-      continue;
-    }
-    // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
-    if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
-    else left.push([docId, rec]);
-  }
-  decided.sort(([a], [b]) => byString(a, b));
-  left.sort(([a], [b]) => byString(a, b));
 
   // Each folder's ancestors, itself first, and what lies in each folder's subtree.
   const chain = (id: string): string[] => {
@@ -528,7 +549,45 @@ export function planInbound(input: InboundInput): InboundPlan {
     return false;
   };
 
-  // ── A folder moved whole ───────────────────────────────────────────────
+  return { branch, ignored, mappings, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
+}
+
+/**
+ * The documents this plan decides: those with a record that names files or a rename, in a mapping of this pass, listed in
+ * that mapping's tree, or in the Trash wherever it is listed. One whose record is here but which is listed in no folder of it
+ * any more has left it.
+ */
+function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord][]; alone: Set<string> } {
+  const { mappings, docs, records, ignored, currentPath } = s;
+  const decided: Decided[] = [];
+  const left: [string, InboundRecord][] = [];
+  /** Records .bikeshedignore leaves alone: planned nothing, and kept as they are. */
+  const alone = new Set<string>();
+  for (const [docId, rec] of records) {
+    if (!mappings.has(rec.root)) continue;
+    if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
+    const doc = docs.get(docId);
+    // Where its record has it, or where Bikeshed has it now, is left alone: so is it, until the send moves it out (ruling 4b-R14).
+    // So is one whose page is, at either place, since without its page a directory reads as no document at all (ruling 4b-R16).
+    const directory = shapeOf(rec) === "directory";
+    const now = doc ? currentPath(doc) : undefined;
+    const pages = [pageOfRecord(rec, doc?.page || undefined), directory && now !== undefined && doc?.page ? join(now, doc.page) : undefined];
+    if ([rec.path, now].some((p) => p !== undefined && p !== "" && ignored(p, directory)) || pages.some((p) => p !== undefined && ignored(p, false))) {
+      alone.add(docId);
+      continue;
+    }
+    // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
+    if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
+    else left.push([docId, rec]);
+  }
+  decided.sort(([a], [b]) => byString(a, b));
+  left.sort(([a], [b]) => byString(a, b));
+  return { decided, left, alone };
+}
+
+/** The folders GitHub moved whole, each with its new directory, and where each document in one goes with it. */
+function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<string>): { movedFolders: Map<string, string>; folderTarget: Map<string, string> } {
+  const { branch, ignored, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, chain, subFolders, subDocs, mappingOfFolder, refusedPlace } = s;
   const folderTarget = new Map<string, string>();
   /** The moved folders, by id, with their new directory. */
   const movedFolders = new Map<string, string>();
@@ -594,8 +653,51 @@ export function planInbound(input: InboundInput): InboundPlan {
     const dir = folders.get(id)!.dir;
     for (const [docId, , rec] of decided) if (beneath(dir, rec.path)) folderTarget.set(docId, next + rec.path.slice(dir.length));
   }
+  return { movedFolders, folderTarget };
+}
 
-  // ── Each document ──────────────────────────────────────────────────────
+/**
+ * Where GitHub has a document it renamed, and what it holds there: where its
+ * folder went (`inFolder`), the place its record keeps, or a rename compare
+ * names once nothing is left at its own place; each only while that place
+ * holds its files. Nulls when it is at its own place, or gone.
+ */
+function renamedTo(
+  s: Scope,
+  docId: string,
+  doc: InboundDoc,
+  rec: InboundRecord,
+  recorded: Files,
+  gone: boolean,
+  inFolder: string | undefined,
+): { target: string; there: Footprint } | { target: null; there: null } {
+  const { branch, ignored, renames, insideOwn, refusedPlace } = s;
+  const rn = renames.get(rec.root);
+  const rels = [...recorded.keys()];
+  const places: (string | null)[] = [];
+  if (inFolder !== undefined) places.push(inFolder);
+  else {
+    if (rec.moved !== undefined) places.push((rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved);
+    if (gone && rn) places.push(renamedFrom(rec.path, doc, rels, rn));
+  }
+  const self = new Set([docId]);
+  for (const place of places) {
+    // Back at its own place is no rename: compare may name the way home. Nor is a place another folder or document
+    // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
+    if (place === null || place === rec.path || !insideOwn(rec.root, place)) continue;
+    if (place !== inFolder && refusedPlace(place, self)) continue;
+    // A place .bikeshedignore leaves alone is no rename: the document reads as gone, behind the breaker.
+    if (ignored(place, doc.shape === "directory")) continue;
+    const at = footprintAt(doc, place, recorded, branch, ignored);
+    if (at.files.size === 0 && at.blocked.length === 0) continue;
+    return { target: place, there: at };
+  }
+  return { target: null, there: null };
+}
+
+/** Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). */
+function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>): Map<string, Decision> {
+  const { mappings, branch, ignored, currentPath, bikeshedChanged, mayFollow } = s;
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
     const recorded = recordedFiles(doc, rec, ignored);
@@ -605,32 +707,8 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (rec.version === null) return { kind: "none" };
     const changed = bikeshedChanged(doc, rec);
     const gone = here.files.size === 0 && here.blocked.length === 0;
-    // Where GitHub has it: where its folder went, the place its record keeps, or a rename compare names once nothing is
-    // left at its own place; each only while that place holds its files.
-    const rn = renames.get(rec.root);
-    const rels = [...recorded.keys()];
-    const places: (string | null)[] = [];
     const inFolder = folderTarget.get(docId);
-    if (inFolder !== undefined) places.push(inFolder);
-    else {
-      if (rec.moved !== undefined) places.push((rn ? renamedFrom(rec.moved, doc, rels, rn) : null) ?? rec.moved);
-      if (gone && rn) places.push(renamedFrom(rec.path, doc, rels, rn));
-    }
-    const self = new Set([docId]);
-    let target: string | null = null;
-    let there: Footprint | null = null;
-    for (const place of places) {
-      // Back at its own place is no rename: compare may name the way home. Nor is a place another folder or document
-      // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
-      if (place === null || place === rec.path || !insideOwn(rec.root, place)) continue;
-      if (place !== inFolder && refusedPlace(place, self)) continue;
-      // A place .bikeshedignore leaves alone is no rename: the document reads as gone, behind the breaker.
-      if (ignored(place, doc.shape === "directory")) continue;
-      const at = footprintAt(doc, place, recorded, branch, ignored);
-      if (at.files.size === 0 && at.blocked.length === 0) continue;
-      [target, there] = [place, at];
-      break;
-    }
+    const { target, there } = renamedTo(s, docId, doc, rec, recorded, gone, inFolder);
     if (target === null || there === null) {
       // At its own place, or gone from GitHub.
       if (changed) return { kind: "none" };
@@ -669,25 +747,12 @@ export function planInbound(input: InboundInput): InboundPlan {
   };
   const decisions = new Map<string, Decision>();
   for (const [docId, doc, rec] of decided) decisions.set(docId, decide(docId, doc, rec));
+  return decisions;
+}
 
-  // ── A document that left its tree ──────────────────────────────────────
-  /** Where compare says what a record placed at `at` went: one file renamed, or every renamed file of a directory to one new directory, keeping its place inside. */
-  const movedOn = (rec: InboundRecord, at: string, rn: Map<string, string | null>): string | null => {
-    if (shapeOf(rec) === "file") return rn.get(at) ?? null;
-    let target: string | null = null;
-    for (const p of Object.keys(rec.paths)) {
-      if (!beneath(rec.path, p)) continue;
-      const rel = p.slice(rec.path.length + 1);
-      const from = `${at}/${rel}`;
-      if (!rn.has(from)) continue;
-      const to = rn.get(from);
-      if (to == null || !to.endsWith("/" + rel)) return null;
-      const dir = to.slice(0, to.length - rel.length - 1);
-      if (target !== null && target !== dir) return null;
-      target = dir;
-    }
-    return target;
-  };
+/** GitHub's place for each record whose document left its tree, where GitHub moved it: its record keeps it as `moved`, so the send removes it there too (ruling R64). */
+function leftPlaces(s: Scope, left: [string, InboundRecord][]): Record<string, string> {
+  const { branch, ignored, renames, insideOwn, refusedPlace } = s;
   const leftAt: Record<string, string> = {};
   for (const [docId, rec] of left) {
     const holdsAt = (place: string) => (shapeOf(rec) === "file" ? branch.get(place) !== undefined : branch.beneath(place).length > 0);
@@ -705,8 +770,12 @@ export function planInbound(input: InboundInput): InboundPlan {
       break;
     }
   }
+  return leftAt;
+}
 
-  // ── A folder gone whole ────────────────────────────────────────────────
+/** The folders GitHub removed whole, the outermost only: nothing of each is left on GitHub, and every live document in it goes. */
+function wholeFolderTrash(scope: Scope, decisions: ReadonlyMap<string, Decision>): Set<string> {
+  const { branch, docs, folders, chain, subFolders, subDocs, mappingOfFolder } = scope;
   const trashedFolders = new Set<string>();
   for (const id of [...folders.keys()].sort(byString)) {
     const f = folders.get(id)!;
@@ -719,6 +788,17 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (live.length > 0 && live.every(goes)) trashedFolders.add(id);
   }
   for (const id of [...trashedFolders]) if (chain(id).slice(1).some((a) => trashedFolders.has(a))) trashedFolders.delete(id);
+  return trashedFolders;
+}
+
+export function planInbound(input: InboundInput): InboundPlan {
+  const s = scopeOf(input);
+  const { chain } = s;
+  const { decided, left, alone } = partition(s);
+  const { movedFolders, folderTarget } = wholeFolderMoves(s, decided, alone);
+  const decisions = decisionsOf(s, decided, folderTarget);
+  const leftAt = leftPlaces(s, left);
+  const trashedFolders = wholeFolderTrash(s, decisions);
   const inTrashedFolder = (doc: InboundDoc) => chain(doc.folder).some((a) => trashedFolders.has(a));
 
   // ── The plan ───────────────────────────────────────────────────────────
