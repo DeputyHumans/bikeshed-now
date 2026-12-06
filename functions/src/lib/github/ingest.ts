@@ -143,7 +143,7 @@ import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
 import { isStoredLayout, storedFiles, versionObjectKey } from "../storage";
 import { trashDocument, trashFolder } from "../trash";
-import { bringIn, isLfsPointer, type ArriveContext, type BlobRead, type Made, type PageEntry } from "./arrive";
+import { bringIn, type ArriveContext, type Made, type PageEntry, type ReadFile, type WholeRead } from "./arrive";
 import { planArrivals, type ArrivalPlan } from "./arrivals";
 import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
@@ -160,6 +160,9 @@ import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBr
 export const INGEST_DOCUMENTS = 100;
 /** The most of GitHub's files a loop of ingest reads, by the sizes GitHub lists. */
 export const INGEST_BYTES = 200 * 1024 * 1024;
+/** An LFS pointer: a blob this small at most, whose text begins so. */
+const LFS_POINTER_BYTES = 1024;
+const LFS_POINTER = "version https://git-lfs.github.com/spec/";
 /** How many entries a hold's detail holds, and how long each is, as a status's. */
 const DETAIL_ENTRIES = 5;
 const DETAIL_LENGTH = 300;
@@ -172,6 +175,8 @@ const READ_WAITS_MS = [1000, 2000];
 export const readTimeoutMs = (bytes: number) => writeTimeoutMs(bytes);
 /** No time left before the hard stop to ask GitHub. */
 class Late extends Error {}
+/** What one blob read came to. */
+type BlobRead = { data: Buffer } | { late: true } | { failed: GithubError } | { refused: GithubError } | { tooLarge: true };
 /** A wait GitHub asks for, a 429 or a refusal that names how long: kept on the connection as any is, never asked through. */
 const asksToWait = (error: GithubError) => !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
 /** How long a file or a compare GitHub still couldn't give after its tries is not asked for again (ms). */
@@ -731,9 +736,7 @@ class Run {
       over: this.baseOf(root),
       bucket: this.s.bucket ?? (() => admin.storage().bucket(bucketName()) as unknown as SendBucket),
       past: () => this.s.hooks.past(),
-      blob: (sha, size, cap) => this.blob(sha, size, cap),
-      skips: (key) => this.skips(key),
-      remember: (key) => this.remember(key),
+      readWhole: (files) => this.readWhole(files, { where: "arrive" }),
       folderAt: (dir, made) => this.folderAt(dir, ctx, root, made),
       unmake: (made) => this.unmake(made, ctx),
       nearest: (dir) => this.nearestFolder(root, dir),
@@ -767,7 +770,7 @@ class Run {
     });
   }
 
-  /** A blob as a revise reads one (`fetch`): within the time its size needs, three tries at most, never past `cap` bytes. */
+  /** A blob of `size` bytes as GitHub lists it: within the time its size needs, three tries at most, never past `cap` bytes. */
   private async blob(sha: string, size: number | undefined, cap: number): Promise<BlobRead> {
     try {
       const got = await this.patiently(readTimeoutMs(size ?? cap), (timeoutMs) =>
@@ -1044,16 +1047,8 @@ class Run {
 
   /**
    * GitHub's files for a revise, every one of them, before anything is
-   * written: held for a credential, then an LFS pointer, then a size. Each
-   * read has the time the size GitHub lists for it needs (`readTimeoutMs`),
-   * and none starts that could run past the hard stop (`late`). A file GitHub
-   * refuses for good, fails to serve three times, or whose bytes aren't the
-   * blob named, holds the document `unreadable-on-github`, naming it, and the
-   * rest of the connection goes on (ruling R86); one it failed to serve is
-   * remembered, and for an hour holds every document needing it at once,
-   * reading none of their files (ruling R89); a wait GitHub asks for is
-   * thrown, so the connection waits as it asked. A Markdown document's
-   * rendering is left out.
+   * written, the agent instructions first (`readWhole`). A Markdown
+   * document's rendering is left out.
    */
   private async fetch(a: Extract<InboundAction, { kind: "revise" }>): Promise<{ bytes: number; hold?: Hold; late?: true; ready?: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } }> {
     const v = this.versions.get(a.docId) ?? {};
@@ -1062,56 +1057,71 @@ class Run {
     const detail = [...put.map((f) => f.repoPath), ...a.remove.map((rel) => (shapeOfRecord(rec) === "file" ? pathOf(rec) : join(pathOf(rec), rel)))].sort(byString);
     if (put.length === 0 && a.remove.length === 0) return { bytes: 0 };
     const order = [...put.filter((f) => isAgentInstructions(f.repoPath)), ...put.filter((f) => !isAgentInstructions(f.repoPath))];
+    const read = await this.readWhole(order, { where: "ingest", unit: a.docId });
+    if ("late" in read) return { bytes: read.bytes, late: true };
+    if ("hold" in read) return { bytes: read.bytes, hold: read.hold };
+    return { bytes: read.bytes, ready: { overlay: put.map((f) => ({ rel: f.rel, data: read.got.get(f.repoPath)! })), remove: a.remove, detail } };
+  }
+
+  /**
+   * GitHub's files for one unit of work, a document's change or a new file
+   * (lib/github/arrive.ts), every one read in the order given before
+   * anything is written, and judged: held for a credential in an AGENTS.md,
+   * CLAUDE.md or GEMINI.md, judged by its path on the branch, then an LFS
+   * pointer, then a size, a file over 25 MB, or 100 MB for a picture, a film
+   * or a recording, by the size GitHub lists or the read's cap. Each read has
+   * the time the size GitHub lists for it needs (`readTimeoutMs`), and none
+   * starts that could run past the hard stop (`late`). A file GitHub refuses
+   * for good, fails to serve three times, or whose bytes aren't the blob
+   * named, holds it `unreadable-on-github`, naming it, and the rest of the
+   * connection goes on (ruling R86); one it failed to serve is remembered,
+   * and for an hour holds every unit needing it at once, reading none of its
+   * files (ruling R89); a wait GitHub asks for is thrown, so the connection
+   * waits as it asked. `bytes` is what was read, by the sizes GitHub lists.
+   * `where` and `unit` name it in the log, never a file or an address.
+   */
+  private async readWhole(files: ReadFile[], log: { where: string; unit?: string }): Promise<WholeRead> {
+    const named = log.unit !== undefined ? `${this.p.connId} ${log.unit}` : this.p.connId;
     // A file GitHub couldn't give under an hour ago holds it at once, and none of its files is read (ruling R89).
-    const remembered = order.find((f) => this.skips(`blob:${f.sha}`));
+    const remembered = files.find((f) => this.skips(`blob:${f.sha}`));
     if (remembered) return { bytes: 0, hold: { reason: "unreadable-on-github", detail: [remembered.repoPath] } };
     const got = new Map<string, Buffer>();
     let bytes = 0;
     let lfs: string | undefined;
     let large: string | undefined;
-    for (const f of order) {
+    for (const f of files) {
       const cap = isStageable(f.rel) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES;
       const size = this.read.github.get(f.repoPath)?.size;
       if (size !== undefined && size > cap) {
         large ??= f.repoPath;
         continue;
       }
-      let data: Buffer;
       const unreadable = { reason: "unreadable-on-github" as const, detail: [f.repoPath] };
-      try {
-        const got = await this.patiently(readTimeoutMs(size ?? cap), (timeoutMs) =>
-          this.api.raw(`/repositories/${encodeURIComponent(String(this.s.conn.repoId))}/git/blobs/${encodeURIComponent(f.sha)}`, { maxBytes: cap, timeoutMs }),
-        );
-        if ("late" in got) return { bytes, late: true };
-        if ("failed" in got) {
-          console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${got.failed.status}`);
-          await this.remember(`blob:${f.sha}`);
-          return { bytes, hold: unreadable };
-        }
-        data = got.value;
-      } catch (error) {
-        if (error instanceof GithubError && error.tooLarge) {
-          large ??= f.repoPath;
-          continue;
-        }
-        if (error instanceof GithubError && error.permanent) {
-          console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${error.status}`);
-          return { bytes, hold: unreadable };
-        }
-        throw error;
+      const blob = await this.blob(f.sha, size, cap);
+      if ("late" in blob) return { bytes, late: true };
+      if ("tooLarge" in blob) {
+        large ??= f.repoPath;
+        continue;
       }
+      if ("failed" in blob || "refused" in blob) {
+        console.warn(`[github] ${log.where}: a file can't be read, ${named} ${("failed" in blob ? blob.failed : blob.refused).status}`);
+        // One GitHub failed to serve, after its tries, isn't asked for again within the hour; one it refused is, by the next pass.
+        if ("failed" in blob) await this.remember(`blob:${f.sha}`);
+        return { bytes, hold: unreadable };
+      }
+      const data = blob.data;
       bytes += size ?? data.length;
       if (gitBlobSha(data) !== f.sha) {
-        console.warn(`[github] ingest: a file is not the blob named, ${this.p.connId} ${a.docId}`);
+        console.warn(`[github] ${log.where}: a file is not the blob named, ${named}`);
         return { bytes, hold: unreadable };
       }
       if (isAgentInstructions(f.repoPath) && credentialIn(data.toString("utf8"))) return { bytes, hold: { reason: "credential-on-github", detail: [f.repoPath] } };
-      if (isLfsPointer(data)) lfs ??= f.repoPath;
+      if (data.length <= LFS_POINTER_BYTES && data.toString("utf8").startsWith(LFS_POINTER)) lfs ??= f.repoPath;
       got.set(f.repoPath, data);
     }
     if (lfs !== undefined) return { bytes, hold: { reason: "lfs-on-github", detail: [lfs] } };
     if (large !== undefined) return { bytes, hold: { reason: "too-large-on-github", detail: [large] } };
-    return { bytes, ready: { overlay: put.map((f) => ({ rel: f.rel, data: got.get(f.repoPath)! })), remove: a.remove, detail } };
+    return { bytes, got };
   }
 
   /**

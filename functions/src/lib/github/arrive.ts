@@ -9,15 +9,15 @@
  * loop has no room for waiting for the next (`waiting`, which its mapping
  * keeps as `arriving`). For each, in this order, and all or nothing:
  *
- * 1. **Read** every file before anything is written, the page first, each as
- *    a revise reads one: an AGENTS.md, CLAUDE.md or GEMINI.md, judged by its
- *    path on the branch, holding a credential is not synced
- *    `credential-on-github`; then an LFS pointer `lfs-on-github`; then a file
- *    over 25 MB, or 100 MB for a picture, a film or a recording, or a unit
- *    over what a version holds, `too-large-on-github`, by the sizes GitHub
- *    lists before any is read. One GitHub fails to give is
- *    `unreadable-on-github`, and remembered as a revise's is, so within the
- *    hour it is said so at once, unread.
+ * 1. **Read** every file before anything is written, the page first, read
+ *    and judged as a revise's are, by the one reader ingest has for both
+ *    (`readWhole`): an AGENTS.md, CLAUDE.md or GEMINI.md, judged by its path
+ *    on the branch, holding a credential is not synced `credential-on-github`;
+ *    then an LFS pointer `lfs-on-github`; then a file over 25 MB, or 100 MB for
+ *    a picture, a film or a recording, `too-large-on-github`, and so is a unit
+ *    over what a version holds, by the sizes GitHub lists before any is read.
+ *    One GitHub fails to give is `unreadable-on-github`, and remembered as a
+ *    revise's is, so within the hour it is said so at once, unread.
  * 2. **Compile** as an upload compiles it (`compileUpload`), its page given:
  *    a loose page is `index.md` or `index.html`, whatever its name, and a
  *    bundle's files sit at their paths in its directory. A template must load
@@ -43,7 +43,8 @@
  *    id neither holds, with a suffix (ruling 4b-R22).
  *
  * A unit refused after its reservation leaves nothing: the reservation is
- * dropped and a folder made only for it deleted. Trust starts withdrawn, and
+ * dropped and a folder made only for it deleted, and so is one made for a
+ * unit that waits for a later loop, which makes it again. Trust starts withdrawn, and
  * nobody is emailed. A page that came loose keeps one file at its path from
  * the start (`shown`, ruling 4b-R19). What a unit came to is kept for the
  * rest of the pass at this head, so a later loop goes on to the rest.
@@ -52,44 +53,50 @@
  * came in, the mapping is planned again with it, so a page its twin on
  * GitHub kept out is said to wait for the document that twin became
  * (`taken-in-bikeshed`), as a pass that finds the document there says, and
- * the list the send writes stays as it is. No file or address is logged.
+ * the list the send writes stays as it is, each page counted in the folder
+ * at its directory as the loop leaves the folders, one a later unit made
+ * included. No file or address is logged.
  */
 
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES } from "../../config";
+import { MAX_BUNDLE_FILES, MAX_VERSION_BYTES } from "../../config";
 import { inHand } from "../blobs";
-import { credentialIn, isAgentInstructions } from "../credentials";
+import { isAgentInstructions } from "../credentials";
 import { compileUpload } from "../design/bundle";
 import { externalFetches } from "../design/fetches";
 import { designForNew } from "../design/restyle";
 import { resolveFolderTarget, slugify, uniqueDocId } from "../folders";
 import { ManagementError, type ManagementContext } from "../management";
 import { NameTaken, PublishRefusal, publishNewDocument } from "../publish";
-import { isStageable } from "../staging";
 import { templateRefusal } from "../templates";
 import type { ArrivalPlan } from "./arrivals";
 import { fileNameOf, type Space, type Unit } from "./classify";
-import type { GithubError } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES } from "./inbound";
 import { directoryOf, layoutOf } from "./layout";
 import { connectionRef, ours, stillOurs } from "./lease";
 import type { PageEntry } from "./outbound";
-import { LeaseLost, MAX_FILE_BYTES, type BranchRead, type SendBucket, type SendPass } from "./send";
+import { LeaseLost, type BranchRead, type SendBucket, type SendPass } from "./send";
 
 export type { PageEntry } from "./outbound";
 
-/** An LFS pointer: a blob this small at most, whose text begins so. */
-const LFS_POINTER_BYTES = 1024;
-const LFS_POINTER = "version https://git-lfs.github.com/spec/";
+/** One file of a unit as ingest reads it: where it is on the branch, its path in the version, and its git SHA. */
+export interface ReadFile {
+  repoPath: string;
+  rel: string;
+  sha: string;
+}
 
-/** Whether a file GitHub has is an LFS pointer, whose bytes are somewhere Bikeshed can't read. */
-export const isLfsPointer = (data: Buffer) => data.length <= LFS_POINTER_BYTES && data.toString("utf8").startsWith(LFS_POINTER);
-
-/** What a blob read came to, as ingest reads one (lib/github/ingest.ts). */
-export type BlobRead = { data: Buffer } | { late: true } | { failed: GithubError } | { refused: GithubError } | { tooLarge: true };
+/**
+ * What reading a unit's files whole came to (lib/github/ingest.ts, `readWhole`): every one of them by its repository path, or
+ * the hold the first that refuses it names, or no time left to read; with the bytes read, by the sizes GitHub lists.
+ */
+export type WholeRead =
+  | { bytes: number; got: Map<string, Buffer> }
+  | { bytes: number; hold: { reason: "unreadable-on-github" | "credential-on-github" | "lfs-on-github" | "too-large-on-github"; detail: string[] } }
+  | { bytes: number; late: true };
 
 /**
  * What ingest's loop holds that bringing a mapping's new files in needs: the
@@ -113,11 +120,8 @@ export interface ArriveContext {
   bucket: () => SendBucket;
   /** Past the pass's deadline, once it has done some work. */
   past(): boolean;
-  /** A blob of `size` bytes as GitHub lists it, read at most `cap` bytes, within the time its size needs, three tries at most. */
-  blob(sha: string, size: number | undefined, cap: number): Promise<BlobRead>;
-  /** Whether GitHub couldn't give `key` under an hour ago, and remembering that it couldn't now. */
-  skips(key: string): boolean;
-  remember(key: string): Promise<void>;
+  /** A unit's files read whole and judged in the order given, as a revise's are, by the one reader ingest has. */
+  readWhole(files: ReadFile[]): Promise<WholeRead>;
   /** The folder at a directory of the mapping, made under the lease where missing; each folder made is added to `made`. */
   folderAt(dir: string, made: string[]): Promise<string>;
   /** The folders made for a unit that then didn't come in, deleted while nothing has reached them. */
@@ -149,6 +153,7 @@ export interface Made {
 
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const join = (...parts: string[]) => parts.flatMap((p) => p.split("/")).filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 const MARKDOWN = /\.(md|markdown)$/i;
 const imported = (e: { type: string; mode: string } | undefined) => !!e && e.type === "blob" && IMPORTED_MODES.includes(e.mode);
 
@@ -180,7 +185,10 @@ export async function bringIn(
     // Said as the next pass finds it: with what came in, a refused unit still to come in, and the plan's own words for the rest.
     const again = made.length > 0 && outcome === "done" ? run.replan(made) : plan;
     const coming = new Set(again.actions.flatMap((a) => (a.kind === "create" ? [a.unit.path] : [])));
-    const notSynced = [...said(again), ...refused.filter((e) => coming.has(e.path))];
+    // Each counted in the folder at its directory, or the nearest above, as the loop leaves them: a page refused before a later
+    // unit made its folder is that folder's, as the next pass finds it. A unit's path is its own directory's or file's, so the
+    // folder it would go in is at the directory above it.
+    const notSynced = [...said(again), ...refused.filter((e) => coming.has(e.path))].map((e) => ({ ...e, folder: run.nearest(dirOf(e.path)) }));
     return { notSynced: notSynced.sort((a, b) => byString(a.path, b.path)), waiting, outcome };
   };
   try {
@@ -210,7 +218,7 @@ export async function bringIn(
         run.memory.set(key, entry);
         run.spent.tried += 1;
       };
-      // What needs nothing read: a file GitHub couldn't give within the hour, and a unit over what a version holds.
+      // What needs nothing read: a unit over what a version holds.
       const early = before(run, unit);
       if (early) {
         refuse(early);
@@ -259,11 +267,9 @@ const entryOf = (run: ArriveContext, unit: Unit, reason: PageEntry["reason"], de
   folder: run.nearest(unit.dir),
 });
 
-/** What refuses a unit before anything of it is read: a file GitHub couldn't give under an hour ago, or more than a version holds. */
+/** What refuses a unit before anything of it is read: more than a version holds. A file GitHub couldn't give within the hour is the reader's. */
 function before(run: ArriveContext, unit: Unit): PageEntry | null {
-  const listed = unit.files.map((p) => ({ path: p, sha: run.read.github.get(p)?.sha ?? "", size: run.read.github.get(p)?.size ?? 0 }));
-  const remembered = listed.find((f) => run.skips(`blob:${f.sha}`));
-  if (remembered) return entryOf(run, unit, "unreadable-on-github", [remembered.path], "held");
+  const listed = unit.files.map((p) => ({ path: p, size: run.read.github.get(p)?.size ?? 0 }));
   if (listed.length > MAX_BUNDLE_FILES) return entryOf(run, unit, "too-large-on-github", [unit.path]);
   if (listed.reduce((n, f) => n + f.size, 0) > MAX_VERSION_BYTES) {
     const largest = [...listed].sort((x, y) => y.size - x.size || byString(x.path, y.path))[0];
@@ -280,43 +286,13 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
   const said = (reason: PageEntry["reason"], detail?: string[], state?: PageEntry["state"]): One => ({ entry: entryOf(run, unit, reason, detail, state) });
   const invalid = (message: string) => said("invalid-on-github", [unit.page, message]);
 
-  // 1. Read, the page first, every file before anything is written.
+  // 1. Read, the page first, every file before anything is written, and judged as a revise's are.
   const order = [unit.page, ...unit.files.filter((p) => p !== unit.page)];
-  const bytes = new Map<string, Buffer>();
-  let lfs: string | undefined;
-  let large: string | undefined;
-  for (const path of order) {
-    const e = run.read.github.get(path)!;
-    const cap = isStageable(path) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES;
-    if (e.size !== undefined && e.size > cap) {
-      large ??= path;
-      continue;
-    }
-    const got = await run.blob(e.sha, e.size, cap);
-    if ("late" in got) return { late: true };
-    if ("tooLarge" in got) {
-      large ??= path;
-      continue;
-    }
-    if ("failed" in got || "refused" in got) {
-      const status = "failed" in got ? got.failed.status : got.refused.status;
-      console.warn(`[github] arrive: a file can't be read, ${run.p.connId} ${status}`);
-      // One GitHub failed to serve, after its tries, isn't asked for again within the hour; one it refused is, by the next pass.
-      if ("failed" in got) await run.remember(`blob:${e.sha}`);
-      return said("unreadable-on-github", [path], "held");
-    }
-    const data = got.data;
-    run.spent.bytes += e.size ?? data.length;
-    if (gitBlobSha(data) !== e.sha) {
-      console.warn(`[github] arrive: a file is not the blob named, ${run.p.connId}`);
-      return said("unreadable-on-github", [path], "held");
-    }
-    if (isAgentInstructions(path) && credentialIn(data.toString("utf8"))) return said("credential-on-github", [path]);
-    if (isLfsPointer(data)) lfs ??= path;
-    bytes.set(path, data);
-  }
-  if (lfs !== undefined) return said("lfs-on-github", [lfs]);
-  if (large !== undefined) return said("too-large-on-github", [large]);
+  const read = await run.readWhole(order.map((path) => ({ repoPath: path, rel: relOf(path), sha: run.read.github.get(path)!.sha })));
+  run.spent.bytes += read.bytes;
+  if ("late" in read) return { late: true };
+  if ("hold" in read) return said(read.hold.reason, read.hold.detail, read.hold.reason === "unreadable-on-github" ? "held" : "refused");
+  const bytes = read.got;
 
   // 2. Compile, as an upload of these files with this page compiles.
   const kind = unit.kind === "template" ? "template" : unit.kind === "design" ? "design" : "document";
@@ -372,6 +348,10 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
   const undo = async () => {
     await run.unmake(made);
     await drop(run, docId);
+  };
+  const waitsFor = async (): Promise<One> => {
+    await run.unmake(made);
+    return { waits: true };
   };
   const target = await (async () => {
     try {
@@ -441,9 +421,10 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
         // Its id is held, by a document or by the Storage claim of a pass that died: the reservation goes, and one neither
         // holds is reserved in its place (ruling 4b-R22).
         await drop(run, id);
-        if (attempt > 0) return { waits: true };
+        // Waiting for a later loop, which makes its folders again: none is left made only for it meanwhile.
+        if (attempt > 0) return waitsFor();
         docId = await choose(run, title, true);
-        if (!(await reserve(run, docId, unit.page))) return { waits: true };
+        if (!(await reserve(run, docId, unit.page))) return waitsFor();
         continue;
       }
       if (!(error instanceof PublishRefusal)) throw error;

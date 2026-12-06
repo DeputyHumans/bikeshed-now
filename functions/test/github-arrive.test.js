@@ -167,6 +167,78 @@ test("a single-page template from GitHub stays one file at its path when it is t
   assert.deepEqual(docsFiles(), ["docs/notes.md"]);
 });
 
+test("a page refused before a later one makes its folder counts in that folder, and the next pass writes nothing", async () => {
+  const w = world();
+  // CLAUDE.md sorts before guide.md, so it is refused before guide.md makes team; and so is an LFS bundle beside it.
+  w.push({
+    "docs/team/CLAUDE.md": `# Claude\n\nDeploy with ${token()}\n`,
+    "docs/team/Atlas/index.md": "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n",
+    "docs/team/guide.md": "# Guide\n",
+  });
+  await w.pass();
+  const [team] = folders(w, "team");
+  assert.ok(team, "guide.md made its folder");
+  assert.deepEqual(pages(w), [
+    { state: "refused", reason: "lfs-on-github", path: "docs/team/Atlas", detail: ["docs/team/Atlas/index.md"], folder: team.id },
+    { state: "refused", reason: "credential-on-github", path: "docs/team/CLAUDE.md", detail: ["docs/team/CLAUDE.md"], folder: team.id },
+  ]);
+  assert.deepEqual(w.mapping("hb").rollup, { count: 2, folders: { [team.id]: 2 }, notSynced: { count: 2, folders: { [team.id]: 2 } } });
+  const was = snapshot(w);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(snapshot(w), was, "the next pass writes nothing");
+  assert.deepEqual(gitWrites(w), []);
+});
+
+test("a unit refused once its folders are made leaves none of them", async () => {
+  const w = world();
+  w.push({ "docs/new/deep/page.md": "# Page\n" });
+  const publish = require("../lib/lib/publish.js");
+  const real = publish.publishNewDocument;
+  publish.publishNewDocument = async () => {
+    throw new publish.PublishRefusal("refused at the last step");
+  };
+  try {
+    await w.pass();
+  } finally {
+    publish.publishNewDocument = real;
+  }
+  assert.deepEqual(docIds(w), []);
+  assert.deepEqual(items(w), [], "no reservation");
+  assert.deepEqual([folders(w, "new"), folders(w, "deep")], [[], []], "no folder made only for it");
+  assert.deepEqual(pages(w), [{ state: "refused", reason: "invalid-on-github", path: "docs/new/deep/page.md", detail: ["docs/new/deep/page.md", "refused at the last step"], folder: "hb" }]);
+});
+
+test("a unit that waits for a later loop leaves no folder made for it meanwhile, and comes in", async () => {
+  const w = world();
+  w.push({ "docs/new/page.md": "# Page\n" });
+  // Its id is taken twice in a row, as by two publishes racing it: it waits, and the next loop makes it.
+  const publish = require("../lib/lib/publish.js");
+  const real = publish.publishNewDocument;
+  let taken = 0;
+  publish.publishNewDocument = async (input) => {
+    if (taken++ < 2) throw new publish.NameTaken();
+    return real(input);
+  };
+  const deleted = [];
+  const del = w.store.delete;
+  w.store.delete = function (key) {
+    if (/^folders\/[^/]+$/.test(key)) deleted.push(w.store.get(key)?.name);
+    return del.call(w.store, key);
+  };
+  try {
+    await w.pass();
+  } finally {
+    publish.publishNewDocument = real;
+    w.store.delete = del;
+  }
+  assert.deepEqual(deleted, ["new"], "the folder made for it went while it waited");
+  assert.equal(folders(w, "new").length, 1, "and was made again for it");
+  assert.deepEqual(docIds(w).map((id) => [w.doc(id).fileName, stateOf(w, id)]), [["page.md", ["synced", undefined, "docs/new/page.md"]]]);
+  assert.deepEqual(items(w).length, 1);
+});
+
 test("a directory of pages becomes a folder of documents, the folder made once", async () => {
   const w = world();
   w.push({ "docs/team/a.md": "# A\n", "docs/team/b.md": "# B\n", "docs/team/sub/c.md": "# C\n" });
