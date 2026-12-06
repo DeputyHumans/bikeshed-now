@@ -203,6 +203,45 @@ const table = [
     paths: [["docs/sub/plan.md", "index.md"]],
     left: [["index.html", "rendered"]],
   },
+  // A page that came from GitHub loose stays one file at its path (ruling 4b-R19).
+  {
+    name: "a loose template is one file at its path, never a directory of its name",
+    input: { ...base, kind: "template", fileName: "notes.md", loose: { base: "docs", copies: [], at: {} }, files: [f("index.md"), f("index.html")] },
+    directory: false,
+    paths: [["docs/notes.md", "index.md"]],
+    left: [["index.html", "rendered"]],
+  },
+  {
+    name: "a loose HTML template is one file too",
+    input: { ...base, kind: "template", format: "html", fileName: "card.html", entry: "index.html", sourceEntry: undefined, loose: { base: "docs", copies: [], at: {} }, files: [f("index.html"), f("_design/design.css")] },
+    directory: false,
+    paths: [["docs/card.html", "index.html"]],
+    left: [["_design/design.css", "generated"]],
+  },
+  {
+    name: "a loose page's other file goes beside it under its base, and it stays one file",
+    input: { ...base, loose: { base: "docs", copies: [], at: {} }, files: [f("index.md"), f("index.html"), f("img/a.png")] },
+    directory: false,
+    paths: [["docs/plan.md", "index.md"], ["docs/img/a.png", "img/a.png"]],
+    left: [["index.html", "rendered"]],
+  },
+  {
+    name: "a loose page moved goes where Bikeshed has it, a file it holds stays at its recorded path, and a copy is never sent",
+    input: {
+      ...base, dir: "notes", loose: { base: "docs", copies: ["shared/b.png"], at: { "img/a.png": "docs/img/a.png" } },
+      files: [f("index.md"), f("index.html"), f("img/a.png"), f("img/new.png"), f("shared/b.png")],
+    },
+    directory: false,
+    paths: [["notes/plan.md", "index.md"], ["docs/img/a.png", "img/a.png"], ["docs/img/new.png", "img/new.png"]],
+    left: [["index.html", "rendered"], ["shared/b.png", "copy"]],
+  },
+  {
+    name: "a loose page's directory shape changes nothing: it stays one file",
+    input: { ...base, shape: "directory", loose: { base: "docs", copies: [], at: {} }, files: [f("index.md"), f("index.html")] },
+    directory: false,
+    paths: [["docs/plan.md", "index.md"]],
+    left: [["index.html", "rendered"]],
+  },
 ];
 
 for (const row of table) {

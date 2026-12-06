@@ -19,6 +19,13 @@ import { directoryForm, isPortableName, nameKey } from "./names";
  * `plan/`. A template's or a design's is its name exactly, since it has no
  * page's extension to drop: one named `notes.md` is `notes.md/`, and comes
  * home by that name (`directoryOf`; `classify.ts` reads it back).
+ *
+ * A page that came from GitHub loose, one file in its folder, stays one file
+ * at its path whatever its version holds, a template's included
+ * (`loose`, ruling 4b-R19): its page goes where Bikeshed has it, a file its
+ * record already writes stays where it is, any other file goes beneath the
+ * directory the version's root sits at (`base`), and a copy another page
+ * writes is never sent.
  */
 
 export interface LayoutFile {
@@ -39,10 +46,16 @@ export interface LayoutInput {
   sourceEntry: string | null | undefined;
   /** How its record has it on GitHub (`inbound.ts`'s `shapeOf`): a directory stays one whatever its version holds. */
   shape?: "file" | "directory";
+  /**
+   * A page that came from GitHub loose (its record's `shown`): never a directory. `base` is the repository directory the
+   * version's root sits at; `copies` are version paths another page writes, left `copy`; `at` maps a version path to the
+   * repository path its record already has.
+   */
+  loose?: { base: string; copies: string[]; at: Record<string, string> };
 }
 
-/** Why a version's file is not sent: its rendering, something generated, something every folder leaves out, or a name that would break a clone. */
-export type LeftReason = "rendered" | "generated" | "left-out" | "name";
+/** Why a version's file is not sent: its rendering, something generated, something every folder leaves out, a name that would break a clone, or a loose page's copy of a file another page writes. */
+export type LeftReason = "rendered" | "generated" | "left-out" | "name" | "copy";
 
 export interface LayoutOutput {
   paths: { repoPath: string; rel: string }[];
@@ -69,9 +82,11 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
   const kept: LayoutFile[] = [];
   // The page a person reads and edits: the Markdown source if there is one, else the entry.
   const page = sourceEntry ?? (format === "markdown" ? "index.md" : entry ?? "index.html");
+  const copies = new Set(input.loose?.copies ?? []);
   for (const file of input.files) {
     const { rel } = file;
     if (safeBundleRelPath(rel) === null || isLeftOut(rel)) left.push({ rel, why: "left-out" });
+    else if (copies.has(rel)) left.push({ rel, why: "copy" });
     else if (rel.startsWith("_design/") || (kind === "design" && DESIGN_WRITTEN(rel))) left.push({ rel, why: "generated" });
     else if (rel !== page && rel === entry && (sourceEntry != null || format === "markdown")) left.push({ rel, why: "rendered" });
     else kept.push(file);
@@ -82,7 +97,7 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
   const pageFile = kept.find((file) => file.rel === page);
   if (pageFile && !portablePath(pageFile.rel)) {
     for (const file of kept) left.push({ rel: file.rel, why: "name" });
-    return { paths: [], directory: input.shape === "directory", left };
+    return { paths: [], directory: !input.loose && input.shape === "directory", left };
   }
   const files: LayoutFile[] = [];
   const taken = new Set<string>();
@@ -104,6 +119,12 @@ export function layoutOf(input: LayoutInput): LayoutOutput {
   for (const file of kept) {
     if (placed.has(file)) files.push(file);
     else left.push({ rel: file.rel, why: "name" });
+  }
+  const { loose } = input;
+  if (loose) {
+    // One file at its path, whatever its version holds: the page where Bikeshed has it, the rest where its record has them or beside the page.
+    const at = (rel: string) => (Object.hasOwn(loose.at, rel) ? loose.at[rel] : join(loose.base, rel));
+    return { paths: files.map((file) => ({ repoPath: file.rel === page ? join(dir, fileName) : at(file.rel), rel: file.rel })), directory: false, left };
   }
   const directory =
     input.shape === "directory" ||
