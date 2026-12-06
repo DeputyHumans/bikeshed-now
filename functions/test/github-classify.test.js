@@ -281,15 +281,48 @@ test("a known folder with an index.html now at its root stays a folder", () => {
 });
 
 test("claimed paths are never units", () => {
-  // A one-file document's record, a directory document's, and a rename waiting at GitHub's place.
-  const claimed = ["docs/plan.md", "docs/guide/index.md", "docs/guide/a.png", "docs/archive/old.md"];
-  const c = run([...claimed, "docs/new.md"], { claimed });
+  // A one-file document's record, a directory document's (its files and its main path), and a rename waiting at GitHub's place.
+  const claimed = ["docs/plan.md", "docs/guide", "docs/guide/index.md", "docs/guide/a.png", "docs/archive/old.md"];
+  const c = run([...claimed.filter((p) => p !== "docs/guide"), "docs/new.md"], { claimed });
   assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/new.md")] });
-  // A directory holding a claimed path is never a unit: what else is there comes in as it would in a folder.
+  // A directory holding a claimed file is never a unit: what else is there comes in as it would in a folder.
   const d = run(["docs/site/index.html", "docs/site/about.html", "docs/site/a.png"], { claimed: ["docs/site/about.html"] });
   assert.deepEqual(d, { ...none, units: [loose("html", "docs/site/index.html")], folders: ["docs/site"], leftAlone: ["docs/site/a.png"] });
-  // Nor is a directory a record names as its own.
-  assert.deepEqual(short(run(["docs/deck/index.html"], { claimed: ["docs/deck"] })), ["html docs/deck/index.html"]);
+});
+
+test("a claimed directory accounts for everything beneath it: nothing there is a unit, a folder, a page that won't sync or left alone (ruling 4b-R20)", () => {
+  // A record's main path with files beneath it is a directory document's: a page GitHub added there, a subdirectory, a dot-file
+  // and a file .bikeshedignore matches are all its.
+  const paths = ["docs/deck/index.html", "docs/deck/notes.md", "docs/deck/sub/index.md", "docs/deck/.DS_Store", "docs/deck/draft.tmp.md", ["docs/deck/link.md", link()]];
+  const c = run(paths, { claimed: ["docs/deck"], ignored: (p) => p.endsWith(".tmp.md") });
+  assert.deepEqual(c, none);
+  // And it is no twin of anything beside it: a page of its name comes in, for the arrivals plan to weigh against Bikeshed's names.
+  assert.deepEqual(short(run(["docs/deck/index.html", "docs/Deck.html"], { claimed: ["docs/deck"] })), ["html docs/Deck.html"]);
+});
+
+test("a synced design's index.html and exports/ on GitHub read the same on every pass over one head, reported nowhere (ruling 4b-R20)", () => {
+  const sources = ["docs/acme/DESIGN.md", "docs/acme/fonts/a.woff2"];
+  const written = ["docs/acme/index.html", "docs/acme/exports/x.html", "docs/acme/_design/tokens.css"];
+  // The pass that brings it in: what its build writes is left alone, and no page of it is reported.
+  const first = run([...sources, ...written], { space: "design" });
+  assert.deepEqual(first, { ...none, units: [unit("design", "docs/acme", "docs/acme/DESIGN.md", sources)], leftAlone: [...written].sort() });
+  // Every pass after, its record claims its files and its directory: nothing of it is anything here, and the next pass agrees.
+  const claimed = ["docs/acme", ...sources];
+  const next = run([...sources, ...written], { space: "design", claimed });
+  assert.deepEqual(next, none);
+  assert.deepEqual(run([...sources, ...written], { space: "design", claimed }), next);
+  assert.deepEqual(next.notSynced, first.notSynced);
+});
+
+test("a synced HTML bundle's _design/ page on GitHub reads the same on every pass over one head, reported nowhere (ruling 4b-R20)", () => {
+  const files = ["docs/site/index.html", "docs/site/app.css"];
+  const first = run([...files, "docs/site/_design/x.html"]);
+  assert.deepEqual(first, { ...none, units: [unit("html-bundle", "docs/site", "docs/site/index.html", files)], leftAlone: ["docs/site/_design/x.html"] });
+  const claimed = ["docs/site", ...files];
+  const next = run([...files, "docs/site/_design/x.html"], { claimed });
+  assert.deepEqual(next, none);
+  assert.deepEqual(run([...files, "docs/site/_design/x.html"], { claimed }), next);
+  assert.deepEqual(next.notSynced, first.notSynced);
 });
 
 // ── Case twins ─────────────────────────────────────────────────────────────────────────────────
@@ -310,8 +343,6 @@ test("case twins among units, folders and pages keep the first in code-unit orde
   const d = run(cafe);
   assert.equal(nameKey(cafe[0]), nameKey(cafe[1]));
   assert.deepEqual(short(d), [`markdown ${cafe[0]}`, `name-clash-on-github ${cafe[1]}`]);
-  // A link is a page among them: one that comes first keeps the name, and doesn't sync either.
-  assert.deepEqual(short(run([["docs/A.md", link()], "docs/a.md"])), ["link-on-github docs/A.md", "name-clash-on-github docs/a.md"]);
   // A directory with no page, and a non-page file, are no twin of anything.
   assert.deepEqual(short(run(["docs/IMG/x.png", "docs/img/index.md", "docs/Img"])), ["markdown-bundle docs/img"]);
 });
@@ -358,6 +389,18 @@ test("a directory with no page at or beneath it is no folder and no twin: setup.
   assert.deepEqual(c, { ...none, units: [loose("markdown", "docs/setup.md")], leftAlone: ["docs/setup/a.png", "docs/setup/img/b.png"] });
 });
 
+test("a page that will never sync takes no name: README.md beside readme.html in Templates, the template comes in and README.md stays not-a-template (ruling 4b-R21)", () => {
+  const c = run(["docs/README.md", "docs/readme.html"], { space: "template" });
+  assert.deepEqual(c, { ...none, units: [loose("template", "docs/readme.html")], notSynced: [{ path: "docs/README.md", reason: "not-a-template" }] });
+  // Nor does a link, whatever comes after it: a.md comes in beside a link A.md.
+  assert.deepEqual(short(run([["docs/A.md", link()], "docs/a.md"])), ["markdown docs/a.md", "link-on-github docs/A.md"]);
+});
+
+test("a page that will never sync takes no name: Acme.md beside a design acme/ in Design systems, the design comes in (ruling 4b-R21)", () => {
+  const c = run(["docs/Acme.md", "docs/acme/DESIGN.md"], { space: "design" });
+  assert.deepEqual(c, { ...none, units: [unit("design", "docs/acme", "docs/acme/DESIGN.md", ["docs/acme/DESIGN.md"])], notSynced: [{ path: "docs/Acme.md", reason: "not-a-design" }] });
+});
+
 test("a name loses only to one that is kept, and a folder holds its name alone, extension and all", () => {
   // B.md meets the folder B and is not kept; the folder b.md meets only B.md, so it is.
   const c = run(["docs/B/x.md", "docs/B.md", "docs/b.md/y.md"]);
@@ -396,10 +439,13 @@ const OTHER_PAGES = ["about.html", "notes.md", "sub/page.html", "README.md"];
  * or HTML, one file or a directory; templates and designs are directories,
  * their names sometimes carrying a page's extension. Not generated, as the
  * layout table can't read them back: a Markdown version holding a Markdown
- * page besides its page and a root AGENTS.md or VOICE.md; an HTML directory
- * document whose page isn't index.html or index.htm; and a directory
- * document named with `.markdown` or `.htm`, since a directory keeps no
- * extension and comes back as `.md` or `.html`.
+ * page besides its page and a root AGENTS.md or VOICE.md, and an HTML
+ * directory document whose page isn't index.html or index.htm, as the plan
+ * excludes; and two more the plan doesn't name: a directory document named
+ * with `.markdown` or `.htm`, since a directory keeps no extension and comes
+ * back as `.md` or `.html`, and a Markdown directory document whose page
+ * isn't index.md, which the narrow Markdown-bundle row reads as a folder.
+ * A loose page that shows files elsewhere (`loose`) is Task 9's case.
  */
 function generate(seed) {
   const r = prng(seed);

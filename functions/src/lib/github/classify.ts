@@ -41,18 +41,26 @@ import { fileKeys, nameKey } from "./names";
  * file that is not a page and that no unit holds, and what a unit leaves
  * out. A page that is a link is not synced, `link-on-github`, wherever it is.
  *
- * What Bikeshed already has keeps its identity. A directory that is a
- * Bikeshed folder (`known.folders`), or that holds one or a path a record
- * accounts for (`known.claimed`), stays a folder; a claimed path is no part
- * of anything here, never made again.
+ * What Bikeshed already has keeps its identity (ruling 4b-R20). A claimed
+ * path (`known.claimed`) is no part of anything here, never made again. One
+ * with anything beneath it on the branch is a directory a record accounts
+ * for, a directory document's main path, and everything beneath it is that
+ * record's, as everything beneath a directory refused as a twin is its: no
+ * unit, folder, page that won't sync or twin, and nothing left alone. A
+ * directory that is a Bikeshed folder (`known.folders`), or that holds one
+ * or a claimed path, stays a folder.
  *
  * Names beside each other in a folder are judged by the keys the item each
  * would be holds in Bikeshed (N5, ruling 4b-R17): a page's or a unit's file
  * name and its directory form (`fileKeys`), a folder's name alone
- * (`nameKey`), each in any case and normal form. Of pages and directories
- * holding a page, a directory Bikeshed already has comes first, so that it
- * stays a folder (ruling 4b-R18), then the rest in code-unit order; each is
- * kept unless its keys meet those of one kept before it. `Plan.md` beside
+ * (`nameKey`), each in any case and normal form. Only what will sync takes a
+ * name (ruling 4b-R21): a page that never will, a link, a README in
+ * Templates or Design systems, or any page directly in a folder in Design
+ * systems, keeps its own reason and stands in nobody's way. Of the rest,
+ * pages and directories holding a page, a directory Bikeshed already has
+ * comes first, so that it stays a folder (ruling 4b-R18), then the others in
+ * code-unit order; each is kept unless its keys meet those of one kept
+ * before it. `Plan.md` beside
  * `plan.md`, `guide.md` beside `guide.html`, and `guide.md` beside a
  * directory `guide/`, folder or bundle, are such twins. Each one not kept is
  * not synced, `name-clash-on-github`, naming the first kept one its keys
@@ -88,7 +96,11 @@ export interface ClassifyInput {
   entries: Map<string, InboundEntry>;
   /** What .bikeshedignore leaves alone (`BranchRead.ignored`). */
   ignored: (path: string, dir: boolean) => boolean;
-  /** Directories that are Bikeshed folders, and paths records account for. */
+  /**
+   * Directories that are Bikeshed folders, and paths records account for: each file of a record's footprint, and a directory-shaped
+   * record's main path, at its place, at `moved` and at a rename's target. A claimed path with anything beneath it on the branch is
+   * read as a directory its record accounts for whole (ruling 4b-R20).
+   */
   known: { folders: Set<string>; claimed: Set<string> };
 }
 
@@ -163,11 +175,13 @@ export function classify(input: ClassifyInput): Classified {
   for (const [path, e] of input.entries) {
     if (!path.startsWith(prefix) || known.claimed.has(path)) continue;
     const rel = path.slice(prefix.length);
+    const parts = rel.split("/");
+    // Beneath a claimed directory, a directory document's, it is that record's, whatever it is.
+    if (parts.slice(0, -1).some((_, i) => known.claimed.has(prefix + parts.slice(0, i + 1).join("/")))) continue;
     if (isLeftOut(rel) || !(imported(e) || isLink(e)) || ignoredFile(path)) {
       leftAlone.push(path);
       continue;
     }
-    const parts = rel.split("/");
     let d = top;
     for (const part of parts.slice(0, -1)) {
       let sub = d.dirs.get(part);
@@ -226,10 +240,13 @@ export function classify(input: ClassifyInput): Classified {
     units.push({ kind, dir: dirOf(d.path), name: d.name, path: d.path, page: join(d.path, page), files: files.sort(byString) });
   };
 
+  /** Why a page directly in a folder will never sync, or null for one that comes in. */
+  const neverSyncs = (name: string, e: InboundEntry): PageReason | null =>
+    !imported(e) ? "link-on-github" : space === "design" ? "not-a-design" : space === "template" && README.test(name) ? "not-a-template" : null;
+
   const pageIn = (path: string, name: string, e: InboundEntry) => {
-    if (!imported(e)) notSynced.push({ path, reason: "link-on-github" });
-    else if (space === "design") notSynced.push({ path, reason: "not-a-design" });
-    else if (space === "template" && README.test(name)) notSynced.push({ path, reason: "not-a-template" });
+    const reason = neverSyncs(name, e);
+    if (reason) notSynced.push({ path, reason });
     else {
       const kind: UnitKind = space === "template" ? "template" : MARKDOWN.test(name) ? "markdown" : "html";
       units.push({ kind, dir: dirOf(path), name, path, page: path, files: [path] });
@@ -242,8 +259,10 @@ export function classify(input: ClassifyInput): Classified {
     const named: Named[] = [];
     for (const [name, e] of d.files) {
       const path = join(d.path, name);
-      if (PAGE.test(name)) named.push({ name, path, held: false, keys: fileKeys(name), take: () => pageIn(path, name, e) });
-      else leftAlone.push(path);
+      if (!PAGE.test(name)) leftAlone.push(path);
+      // A page that will never sync takes no name, so it stands in the way of nothing that will (ruling 4b-R21).
+      else if (neverSyncs(name, e)) pageIn(path, name, e);
+      else named.push({ name, path, held: false, keys: fileKeys(name), take: () => pageIn(path, name, e) });
     }
     for (const sub of d.dirs.values()) {
       if (sub.pages === 0) {
