@@ -27,17 +27,22 @@ interface Pattern {
   kinds: readonly Kind[];
   /** The element an attribute must be inside: a tag it is in, before that tag's first `>`. */
   inside?: RegExp;
-  /** Where an unquoted address ends. */
-  ends: RegExp;
+  /** Where an unquoted address ends: one of these characters. */
+  ends: string;
 }
 
-const ATTRIBUTE_END = /[\s>]/;
+/** Whitespace, as `\s` reads it, which ends an unquoted address of every kind. */
+const SPACE = /\s/;
+/** An attribute's unquoted value ends at a character it may not hold, as HTML reads one. */
+const ATTRIBUTE_END = ">\"'<`";
 const PATTERNS: readonly Pattern[] = [
   { re: /\b(src|srcset|poster|data)\s*=\s*(["']?)\s*/gi, how: "a src=", kinds: ["html", "markdown"], ends: ATTRIBUTE_END },
   { re: /\b(href)\s*=\s*(["']?)\s*/gi, how: "a <link href>", kinds: ["html", "markdown"], inside: /<link\b/gi, ends: ATTRIBUTE_END },
-  { re: /url\((\s*)(['"]?)\s*/gi, how: "a url()", kinds: ["html", "markdown", "css"], ends: /[\s)]/ },
-  { re: /@import\s+(url\()?\s*(['"]?)\s*/gi, how: "an @import", kinds: ["html", "markdown", "css"], ends: /[\s;]/ },
-  { re: /!\[[^\]]*\]\((\s*)(<?)/gi, how: "a Markdown image", kinds: ["markdown"], ends: /[\s)]/ },
+  { re: /url\((\s*)(['"]?)\s*/gi, how: "a url()", kinds: ["html", "markdown", "css"], ends: ")\"'" },
+  { re: /@import\s+(url\()?\s*(['"]?)\s*/gi, how: "an @import", kinds: ["html", "markdown", "css"], ends: ";\"'" },
+  // Read by `markdownImages`, which finds what this finds in linear time: its `[^\]]*` would otherwise run to the end of the text
+  // from every `![` where no `]` follows.
+  { re: /!\[[^\]]*\]\((\s*)(<?)/gi, how: "a Markdown image", kinds: ["markdown"], ends: ")" },
   { re: /\b(src|data)\s*=\s*(["']?)\s*/gi, how: "an embedded page", kinds: ["html", "markdown"], inside: /<(?:iframe|object|embed)\b/gi, ends: ATTRIBUTE_END },
 ];
 
@@ -47,20 +52,62 @@ const SCANNED = PATTERNS.map((p) => p.how);
 /** Another site's address: one with `//` and maybe a scheme first, never a page's own file. */
 const EXTERNAL = /^(?:https?:)?\/\//i;
 
+/** The longest address read: far past any real one, and a bound on what one match reads. */
+const ADDRESS_MAX = 2048;
+
+/** One match of a pattern: where it starts, where its address starts, and its two captures. */
+interface Found {
+  index: number;
+  at: number;
+  name: string;
+  quote: string;
+}
+
 /** Where each match of `re` ends, for an element's opening: the tag's name ends there, and its attributes run to its first `>`. */
 function openings(text: string, re: RegExp): number[] {
   return [...text.matchAll(new RegExp(re.source, "gi"))].map((m) => m.index + m[0].length);
 }
 
-/** The address beginning at `at`, as far as its quote, or for none as far as `ends` says. */
-function addressAt(text: string, at: number, quote: string, ends: RegExp): string {
-  const close = quote === "<" ? ">" : quote;
-  if (close !== "") {
-    const end = text.indexOf(close, at);
-    return text.slice(at, end === -1 ? text.length : end).trim();
+/**
+ * Every match of the Markdown image pattern, as a global search for it
+ * finds them, each in one step: from a `![`, the first `]` after it decides,
+ * and every `![` before that `]` meets the same one, so none is read twice.
+ */
+function markdownImages(text: string): Found[] {
+  const out: Found[] = [];
+  for (let i = text.indexOf("!["); i !== -1; ) {
+    const close = text.indexOf("]", i + 2);
+    if (close === -1) break;
+    if (text[close + 1] !== "(") {
+      i = text.indexOf("![", close + 1);
+      continue;
+    }
+    let at = close + 2;
+    while (at < text.length && SPACE.test(text[at])) at++;
+    const quote = text[at] === "<" ? "<" : "";
+    at += quote.length;
+    out.push({ index: i, at, name: "", quote });
+    i = text.indexOf("![", at);
   }
+  return out;
+}
+
+/**
+ * The address beginning at `at`: as far as its quote, or for none as far as
+ * whitespace or one of `ends`, and never past `limit`, the next match of its
+ * pattern or `ADDRESS_MAX`, so no two of one pattern's addresses overlap and
+ * the whole scan reads each character a bounded number of times. Another
+ * site's address is told by its first eight characters, which no match of
+ * any pattern can start inside, so the bound never changes which ones are.
+ */
+function addressAt(text: string, at: number, limit: number, quote: string, ends: string): string {
+  const close = quote === "<" ? ">" : quote;
   let end = at;
-  while (end < text.length && !ends.test(text[end])) end++;
+  if (close !== "") {
+    while (end < limit && text[end] !== close) end++;
+    return text.slice(at, end).trim();
+  }
+  while (end < limit && !SPACE.test(text[end]) && !ends.includes(text[end])) end++;
   return text.slice(at, end);
 }
 
@@ -69,10 +116,10 @@ function addressAt(text: string, at: number, quote: string, ends: RegExp): strin
  * site's or a file's beside it, in the order they appear: each with its
  * address and how it loads, in the words `externalFetches` uses. A `srcset`
  * gives each of its entries, the first as the scanner finds it and the rest
- * as `a srcset entry`.
+ * as `a srcset entry`. It reads in time linear in the text.
  */
 export function referencesIn(text: string, kind: Kind): { url: string; how: string }[] {
-  const found: { at: number; order: number; url: string; how: string }[] = [];
+  const found: { at: number; order: number; sub: number; url: string; how: string }[] = [];
   let closes: number[] | null = null;
   /** The first `>` at or after `from`, or the text's end. */
   const closeAfter = (from: number): number => {
@@ -88,35 +135,36 @@ export function referencesIn(text: string, kind: Kind): { url: string; how: stri
   };
   PATTERNS.forEach((p, order) => {
     if (!p.kinds.includes(kind)) return;
+    const matches: Found[] =
+      p.how === "a Markdown image"
+        ? markdownImages(text)
+        : [...text.matchAll(new RegExp(p.re.source, "gi"))].map((m) => ({ index: m.index, at: m.index + m[0].length, name: m[1] ?? "", quote: m[2] ?? "" }));
     // An attribute counts only inside its element: after the element's name, before the first `>` that follows it. The
     // nearest such opening before it decides, since any earlier one's attributes end no later.
     const tags = p.inside ? openings(text, p.inside) : null;
     let tag = 0;
-    for (const m of text.matchAll(new RegExp(p.re.source, "gi"))) {
+    matches.forEach((m, k) => {
       if (tags) {
         while (tag + 1 < tags.length && tags[tag + 1] <= m.index) tag++;
-        if (tags.length === 0 || tags[tag] > m.index || closeAfter(tags[tag]) < m.index) continue;
+        if (tags.length === 0 || tags[tag] > m.index || closeAfter(tags[tag]) < m.index) return;
       }
-      const at = m.index + m[0].length;
+      const { at, quote } = m;
+      const limit = Math.min(k + 1 < matches.length ? matches[k + 1].index : text.length, at + ADDRESS_MAX);
       // `@import url(` reads as far as `url(` does.
-      const ends = p.how === "an @import" && m[1] ? /[\s)]/ : p.ends;
-      const quote = m[2] ?? "";
-      const url = addressAt(text, at, quote, ends);
-      if (p.how === "a src=" && m[1].toLowerCase() === "srcset") {
-        const quoted = quote !== "" ? url : addressAt(text, at, "", ATTRIBUTE_END);
-        const entries = quoted.split(",");
-        const first = entries[0].trim().split(/\s+/)[0];
-        if (first !== "") found.push({ at, order, url: first, how: p.how });
-        entries.slice(1).forEach((e, i) => {
+      const ends = p.how === "an @import" && m.name ? ")\"'" : p.ends;
+      const url = addressAt(text, at, limit, quote, ends);
+      if (p.how === "a src=" && m.name.toLowerCase() === "srcset") {
+        const entries = url.split(",");
+        entries.forEach((e, sub) => {
           const each = e.trim().split(/\s+/)[0];
-          if (each !== "") found.push({ at: at + i + 1, order, url: each, how: "a srcset entry" });
+          if (each !== "") found.push({ at, order, sub, url: each, how: sub === 0 ? p.how : "a srcset entry" });
         });
-        continue;
+        return;
       }
-      if (url !== "") found.push({ at, order, url, how: p.how });
-    }
+      if (url !== "") found.push({ at, order, sub: 0, url, how: p.how });
+    });
   });
-  found.sort((a, b) => a.at - b.at || a.order - b.order);
+  found.sort((a, b) => a.at - b.at || a.order - b.order || a.sub - b.sub);
   return found.map(({ url, how }) => ({ url, how }));
 }
 

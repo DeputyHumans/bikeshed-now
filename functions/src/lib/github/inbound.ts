@@ -488,6 +488,7 @@ interface Scope {
   insideOwn: (root: string, p: string) => boolean;
   currentPath: (doc: InboundDoc) => string | undefined;
   bikeshedChanged: (doc: InboundDoc, rec: InboundRecord) => boolean;
+  keptCopies: (doc: InboundDoc, rec: InboundRecord) => string[];
   mayFollow: (doc: InboundDoc, ownerUid: string, from: string, to: string) => boolean;
   chain: (id: string) => string[];
   subFolders: Map<string, string[]>;
@@ -533,10 +534,13 @@ function scopeOf(input: InboundInput): Scope {
    * agrees that holds something else there now and that the line no longer leaves alone, as a file sent while it was would be.
    */
   const bikeshedChanged = (doc: InboundDoc, rec: InboundRecord) =>
-    doc.currentVersion !== rec.version ||
-    doc.draft ||
-    !doc.live ||
-    (doc.differs ?? []).some((p) => (Object.hasOwn(rec.paths, p) || (!!rec.shown && Object.hasOwn(rec.shown.copies, p))) && !ignored(p, false));
+    doc.currentVersion !== rec.version || doc.draft || !doc.live || (doc.differs ?? []).some((p) => Object.hasOwn(rec.paths, p) && !ignored(p, false));
+  /**
+   * A loose page's copies Bikeshed changed (`differs`), which hold back GitHub's change to those files alone (ruling 4b-R33): the
+   * rest of GitHub's change comes in beside them, and one to such a copy too is a change on both sides, which waits whole.
+   */
+  const keptCopies = (doc: InboundDoc, rec: InboundRecord): string[] =>
+    rec.shown ? (doc.differs ?? []).filter((p) => Object.hasOwn(rec.shown!.copies, p) && !ignored(p, false)) : [];
   /**
    * Whether the mapping's owner may follow GitHub's rename of a document from
    * `from` to `to`: one of their own at home; or a listing, renamed where it
@@ -600,7 +604,7 @@ function scopeOf(input: InboundInput): Scope {
     return false;
   };
 
-  return { branch, ignored, mappings, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
+  return { branch, ignored, mappings, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, keptCopies, mayFollow, chain, subFolders, subDocs, mappingOfFolder, refusedPlace };
 }
 
 /**
@@ -638,7 +642,7 @@ function partition(s: Scope): { decided: Decided[]; left: [string, InboundRecord
 
 /** The folders GitHub moved whole, each with its new directory, and where each document in one goes with it. */
 function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<string>): { movedFolders: Map<string, string>; folderTarget: Map<string, string> } {
-  const { branch, ignored, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, chain, subFolders, subDocs, mappingOfFolder, refusedPlace } = s;
+  const { branch, ignored, docs, records, folders, renames, insideOwn, currentPath, bikeshedChanged, keptCopies, chain, subFolders, subDocs, mappingOfFolder, refusedPlace } = s;
   const folderTarget = new Map<string, string>();
   /** The moved folders, by id, with their new directory. */
   const movedFolders = new Map<string, string>();
@@ -685,7 +689,7 @@ function wholeFolderMoves(s: Scope, decided: Decided[], alone: ReadonlySet<strin
       if (!inside.has(doc.folder)) return false;
       if (currentPath(doc) !== rec.path) return false;
       // One Bikeshed changed, or whose rename already waits, is decided on its own.
-      if (bikeshedChanged(doc, rec)) return false;
+      if (bikeshedChanged(doc, rec) || keptCopies(doc, rec).length > 0) return false;
       if (rec.moved !== undefined) return false;
       const recorded = recordedFiles(doc, rec, ignored);
       const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch, ignored);
@@ -751,15 +755,19 @@ function renamedTo(
 
 /** Each decided document's decision, one in a folder GitHub moved whole going where the folder went (`folderTarget`). */
 function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<string, string>): Map<string, Decision> {
-  const { mappings, branch, ignored, currentPath, bikeshedChanged, mayFollow } = s;
+  const { mappings, branch, ignored, currentPath, bikeshedChanged, keptCopies, mayFollow } = s;
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
-    const recorded = recordedFiles(doc, rec, ignored);
+    // A copy Bikeshed changed is no file of this change: what GitHub did to the rest comes in beside Bikeshed's bytes for it, and
+    // GitHub's change to it too makes the whole a change on both sides (ruling 4b-R33).
+    const ownCopies = keptCopies(doc, rec);
+    const recorded = new Map([...recordedFiles(doc, rec, ignored)].filter(([, f]) => !ownCopies.includes(f.repoPath)));
     const here = footprintAt(doc, rec.path, recorded, branch, ignored);
     // Just what was agreed, where it was agreed: nothing to bring home, and any rename that waited is over.
     if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
     if (rec.version === null) return { kind: "none" };
-    const changed = bikeshedChanged(doc, rec);
+    const theirs = (p: string) => branch.get(p);
+    const changed = bikeshedChanged(doc, rec) || ownCopies.some((p) => theirs(p)?.sha !== rec.shown!.copies[p] || !imported(theirs(p)!));
     // A one-file document is gone with its page, whatever a loose page showed beside it.
     const gone = doc.shape === "file" ? !here.files.has(doc.page) && here.blocked.length === 0 : here.files.size === 0 && here.blocked.length === 0;
     const inFolder = folderTarget.get(docId);

@@ -1224,3 +1224,26 @@ test("a loose page is found renamed only where its page is: what it shows beside
     plan({ actions: [{ kind: "trash", docId: "d1" }], deletes: { R: { count: 1, items: [{ docId: "d1", path: "docs/a.md" }] } } }),
   );
 });
+
+test("a copy Bikeshed changed holds back only GitHub's change to that file: GitHub's edit to the page comes in without it, and one to the copy too waits whole (ruling 4b-R33)", () => {
+  check(
+    "GitHub edited the page alone",
+    input({ docs: { d1: looseDoc({ differs: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }),
+    plan({ actions: [revise("d1", [["docs/a.md", "index.md", D]])] }),
+  );
+  check(
+    "GitHub edited the page and a file the page writes, and deleted nothing of the copy",
+    input({ docs: { d1: looseDoc({ differs: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D, "docs/img/w.png": E } }),
+    plan({ actions: [revise("d1", [["docs/a.md", "index.md", D], ["docs/img/w.png", "img/w.png", E]])] }),
+  );
+  check(
+    "GitHub edited the page and the copy too",
+    input({ docs: { d1: looseDoc({ differs: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D, "docs/img/c.png": E } }),
+    plan(),
+  );
+  check(
+    "GitHub deleted the copy",
+    input({ docs: { d1: looseDoc({ differs: ["docs/img/c.png"] }) }, records: { d1: looseRec() }, github: { "docs/a.md": D, "docs/img/w.png": B } }),
+    plan(),
+  );
+});

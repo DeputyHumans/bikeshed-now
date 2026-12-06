@@ -135,7 +135,7 @@ import * as admin from "firebase-admin";
 import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { bucketName, MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
+import { bucketName, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES } from "../../config";
 import { canManageSharing, frozenWrite, isPurged, isTrashed, isUnpublished, type DocAclData } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
@@ -158,7 +158,7 @@ import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
 import { IMPORTED_MODES, leftOut, planInbound, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { directoryOf } from "./layout";
-import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, textKindOf } from "./shown";
+import { assignWriters, eligibility, placedAt, rootOf, scanShown, shownAgain, textKindOf, versionRoom } from "./shown";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { HASH_MEMORY_MS, LeaseLost, listMapped, mainPath, MAX_FILE_BYTES, readBranch, recordShape, writeTimeoutMs, type BranchRead, type ItemRecord, type Listed, type SendBucket, type SendHooks, type SendPass } from "./send";
@@ -415,6 +415,9 @@ interface Ready {
   loose?: { writes: Map<string, string>; copies: Map<string, string> };
 }
 
+/** The most bytes a file read from GitHub may have: 100 MB for a picture, a film or a recording, 25 MB for any other. */
+const fileCap = (rel: string): number => (isStageable(rel) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES);
+
 /** A unit of work: a document, or a folder moved or put in the Trash whole. */
 const unitOf = (a: InboundAction) => ("docId" in a ? a.docId : `folder:${a.folderId}`);
 /** A document or a folder put in the Trash, or a listing taken out of its folder: what the breaker weighs. */
@@ -467,6 +470,8 @@ class Run {
   private writers: ArriveContext["owners"] | null = null;
   /** Every path the records account for on the branch, as this loop's inbound plan has them (`InboundPlan.claims`). */
   private claimed: ReadonlySet<string> = new Set();
+  /** Each loose page's copies Bikeshed changed, which no import of GitHub's touches (ruling 4b-R33). */
+  private readonly keptCopies = new Map<string, Set<string>>();
 
   constructor(
     private readonly s: IngestPass,
@@ -789,6 +794,7 @@ class Run {
       memory,
       replan: (made) => this.arrivalPlan(root, claimed, made),
       eligible: this.shownScope(root, claimed),
+      fileCap,
       owners: this.owners(),
     };
   }
@@ -1009,6 +1015,9 @@ class Run {
       };
       const differs = rec && v ? this.differs(docId, rec, v, d.data.currentVersion) : [];
       if (differs.length > 0) docs[docId].differs = differs;
+      // A loose page's copies Bikeshed changed: GitHub's change to the rest comes in beside them (ruling 4b-R33).
+      const kept = differs.filter((p) => !!rec?.shown && Object.hasOwn(rec.shown.copies, p));
+      if (kept.length > 0) this.keptCopies.set(docId, new Set(kept));
     }
     const records: InboundInput["records"] = {};
     for (const [docId, rec] of this.listed.records) {
@@ -1201,12 +1210,29 @@ class Run {
     // A page that can't be read again keeps what it showed.
     if (text === null) return { ...none, bytes };
     const root = this.listed.roots.get(rec.root) ?? "";
-    const shown = await scanShown(at, text.toString("utf8"), async (path) => (await read(path))?.toString("utf8") ?? null, this.read.github, root, this.shownScope(rec.root, this.claimed));
+    const base = rootOf(rec.shown!.base, pageRel, at);
+    // What its version holds once GitHub's change lands, by the sizes GitHub lists where GitHub has the file and its stored size
+    // where not: a file it newly shows comes in only within its own cap and what a version holds, in the order the page shows
+    // them, and one that doesn't fit, or lies outside where its version's root sits, is never read (ruling 4b-R34).
+    const listedAt = (path: string) => this.read.github.get(path)?.size;
+    const stored = Array.isArray(v.sizes) ? (v.sizes as unknown[]) : [];
+    const sizes = new Map((Array.isArray(v.files) ? (v.files as string[]) : []).map((rel, i) => [rel, typeof stored[i] === "number" ? (stored[i] as number) : 0]));
+    for (const [p, rel] of rels) sizes.set(rel, listedAt(p) ?? sizes.get(rel) ?? 0);
+    sizes.set(pageRel, listedAt(at) ?? sizes.get(pageRel) ?? 0);
+    for (const rel of a.remove) sizes.delete(rel);
+    for (const f of a.put) sizes.set(f.rel, listedAt(f.repoPath) ?? 0);
+    const fits = versionRoom(sizes.size, [...sizes.values()].reduce((n, x) => n + x, 0), { files: MAX_BUNDLE_FILES, bytes: MAX_VERSION_BYTES, fileCap }, (path) => listedAt(path) ?? 0);
+    const admit = (path: string) => writes.has(path) || copies.has(path) || ((base === "" || path.startsWith(`${base}/`)) && fits.admit(path));
+    const shown = await scanShown(at, text.toString("utf8"), async (path) => (await read(path))?.toString("utf8") ?? null, this.read.github, root, this.shownScope(rec.root, this.claimed), admit);
     if (late) return { bytes, late: true };
     const owners = this.owners();
     const writers = assignWriters(Object.fromEntries([...owners.shows, [a.docId, { page: at, shown }]]), Object.fromEntries(owners.writing));
     const held = new Set([...(Array.isArray(v.files) ? (v.files as string[]) : []), ...writes.values(), ...copies.values()]);
-    const { drop, add } = shownAgain({ docId: a.docId, shown, root: rootOf(rec.shown!.base, pageRel, at), writes, copies, held, writers });
+    const found = shownAgain({ docId: a.docId, shown, root: base, writes, copies, held, writers });
+    // A copy Bikeshed changed stays, shown or not: Bikeshed's change to it is never dropped by GitHub's (ruling 4b-R33).
+    const kept = this.keptCopies.get(a.docId) ?? new Set<string>();
+    const drop = found.drop.filter(([p]) => !kept.has(p));
+    const add = found.add;
     for (const [p] of drop) copies.delete(p);
     // Each file it newly shows, read and judged as any file: one that can't be carried is skipped.
     const overlay: { rel: string; data: Buffer }[] = [];
@@ -1252,7 +1278,7 @@ class Run {
     let lfs: string | undefined;
     let large: string | undefined;
     for (const f of files) {
-      const cap = isStageable(f.rel) ? MAX_FILE_BYTES : MAX_BUNDLE_BYTES;
+      const cap = fileCap(f.rel);
       const size = this.read.github.get(f.repoPath)?.size;
       if (size !== undefined && size > cap) {
         large ??= f.repoPath;
@@ -1686,6 +1712,11 @@ class Run {
     ] as const) {
       for (const [p, rel] of [...(files ?? [])].sort(([x], [y]) => byString(x, y))) {
         if (gone.has(rel)) continue;
+        // A copy Bikeshed changed keeps the key of Bikeshed's bytes beside what GitHub still has, so it still reads as changed here.
+        if (this.keptCopies.get(a.docId)?.has(p)) {
+          const key = keyOf(rel);
+          if (key !== undefined) alone.add(key);
+        }
         if (this.read.ignored(p, false)) {
           if (Object.hasOwn(had, p)) to[p] = had[p];
           const key = keyOf(rel);

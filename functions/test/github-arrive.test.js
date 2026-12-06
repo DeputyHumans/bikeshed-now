@@ -928,3 +928,37 @@ test("the next pass writes nothing, with a page's shown files and another page's
   await writesNothing(w);
   await writesNothing(w, "nor the one after");
 });
+
+// --- What a loose page carries, by the sizes GitHub lists (ruling 4b-R34) ----------------------------
+
+const MiB = 1024 * 1024;
+/** Each blob GitHub was asked for, by its SHA. */
+const blobReads = (w) => w.gh.requests.filter((r) => r.method === "GET" && r.path.includes("/git/blobs/")).map((r) => r.path.slice(r.path.lastIndexOf("/") + 1));
+
+test("a file that would take a loose page's version past what a version holds, by the size GitHub lists, is never read, and the rest still comes in", async () => {
+  const w = world();
+  const films = Array.from({ length: 6 }, (_, n) => `img/v${n}.mp4`);
+  const page = `# Films\n\n${films.map((f) => `![${f}](${f})`).join("\n")}\n\n![z](img/z.png)\n`;
+  const files = { "docs/films.md": page, ...Object.fromEntries(films.map((f, n) => [`docs/${f}`, `film ${n}`])), "docs/img/z.png": PNG };
+  w.push(files, { sizes: Object.fromEntries(films.map((f) => [`docs/${f}`, 99 * MiB])) });
+  await w.pass();
+  assert.deepEqual(filesOf(w, "films", "v1"), ["img/v0.mp4", "img/v1.mp4", "img/v2.mp4", "img/v3.mp4", "img/v4.mp4", "img/z.png", "index.html", "index.md"], "five films fit 500 MB; the sixth doesn't, and what follows it still comes in");
+  assert.equal(blobReads(w).includes(gitSha("film 5")), false, "the sixth is never read");
+  assert.equal(Object.hasOwn(w.item("films").paths, "docs/img/v5.mp4"), false);
+  await writesNothing(w);
+});
+
+test("a loose page whose files don't fit what is left of the loop's bytes waits for the next loop, and then comes in", async () => {
+  const w = world();
+  const pages = { "docs/a.md": "# A\n\n![1](img/a1.mp4)\n![2](img/a2.mp4)\n", "docs/b.md": "# B\n\n![1](img/b1.mp4)\n![2](img/b2.mp4)\n" };
+  const films = ["docs/img/a1.mp4", "docs/img/a2.mp4", "docs/img/b1.mp4", "docs/img/b2.mp4"];
+  w.push({ ...pages, ...Object.fromEntries(films.map((f) => [f, f])) }, { sizes: Object.fromEntries(films.map((f) => [f, 60 * MiB])) });
+  const watch = watchArriving(w);
+  const { loops } = await w.pass();
+  watch.stop();
+  assert.ok(watch.seen.some(([arriving, docs]) => arriving === 1 && docs === docIds(w).length - 1), `b waited a loop: ${JSON.stringify(watch.seen)}`);
+  assert.ok(loops >= 2, `another loop brought it in: ${loops}`);
+  assert.deepEqual(filesOf(w, "b", "v1"), ["img/b1.mp4", "img/b2.mp4", "index.html", "index.md"], "and it came in whole");
+  assert.equal(w.mapping("hb").arriving, undefined);
+  await writesNothing(w);
+});

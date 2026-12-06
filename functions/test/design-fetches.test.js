@@ -140,3 +140,59 @@ test("externalFetches answers exactly what it answered before, on 10,000 texts m
   }
   assert.ok(found > 600, `the texts reach the refusal often enough to mean something: ${found}`);
 });
+
+test("externalFetches answers exactly what it answered before on long texts too, and on long runs of the scanner's own openers", () => {
+  const PIECES = [
+    "<img ", "<link ", "<iframe ", "<a ", "src", "srcset", "data", "href", "=", " ", "\n", ">", "\"", "'", "url(", ")", "@import ", "![", "](", "]", ",",
+    "//", "https://", "x.example/a.png", "a.png", "1x", ";", "local.css",
+  ];
+  let seed = 20261207;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  for (let i = 0; i < 40; i++) {
+    let text = "";
+    for (let n = 0; n < 2000; n++) text += PIECES[Math.floor(random() * PIECES.length)];
+    assert.deepEqual(lib().externalFetches(text), before(text), `long text ${i}`);
+  }
+  for (const opener of ["src=", "srcset=", "url(", "src=\"", "@import ", "<link href=", "<iframe src=", "data="]) {
+    for (const tail of ["", "//x.example/a.png", "a.png"]) {
+      const text = opener.repeat(20_000) + tail;
+      assert.deepEqual(lib().externalFetches(text), before(text), `${opener} × 20,000 then ${JSON.stringify(tail)}`);
+    }
+  }
+});
+
+/**
+ * The CPU milliseconds a call takes, the least of three runs, as lib/head.ts's test measures it: a busy runner stretches the wall
+ * clock, while a quadratic scan is slow in CPU time on every run.
+ */
+function timed(fn) {
+  let best = Infinity;
+  for (let run = 0; run < 3; run++) {
+    const started = process.cpuUsage();
+    fn();
+    const { user, system } = process.cpuUsage(started);
+    best = Math.min(best, (user + system) / 1000);
+  }
+  return best;
+}
+/**
+ * Four scans of a megabyte, one per kind and `externalFetches`, take about 230 ms of CPU here when they are linear; a quadratic
+ * scanner took over a minute for one of them. Three seconds leaves a slow runner under coverage room many times over, and is still
+ * twenty times below the quadratic one, so the bound separates the two without depending on how fast the machine is.
+ */
+const TIME_BUDGET_MS = 3_000;
+const MEGABYTE = 1024 * 1024;
+
+for (const opener of ["src=", "srcset=", "url(", "src=\"", "srcset='", "url('", "@import ", "<link href=", "<iframe src=", "![", "![a](<"]) {
+  test(`a megabyte of ${JSON.stringify(opener)} repeated scans in linear time, whatever it is read as`, () => {
+    const text = opener.repeat(Math.ceil(MEGABYTE / opener.length));
+    const ms = timed(() => {
+      lib().externalFetches(text);
+      for (const kind of ["html", "markdown", "css"]) lib().referencesIn(text, kind);
+    });
+    assert.ok(ms < TIME_BUDGET_MS, `took ${ms.toFixed(0)} ms`);
+  });
+}

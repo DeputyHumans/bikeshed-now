@@ -3,6 +3,7 @@
 
 import { isLeftOut, safeBundleRelPath } from "../bundle";
 import { referencesIn } from "../design/fetches";
+import { isMarkdown, isPage } from "./classify";
 import { IMPORTED_MODES } from "./inbound";
 
 /**
@@ -38,8 +39,6 @@ import { IMPORTED_MODES } from "./inbound";
 
 export const SHOWN_MAX = 200;
 
-const PAGE = /\.(md|markdown|html|htm)$/i;
-const MARKDOWN = /\.(md|markdown)$/i;
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -51,7 +50,7 @@ export type TextKind = "html" | "markdown" | "css";
 
 /** How a file is read for what it shows: a page as HTML or Markdown, a stylesheet as CSS; null for anything that shows nothing. */
 export function textKindOf(path: string): TextKind | null {
-  if (MARKDOWN.test(path)) return "markdown";
+  if (isMarkdown(path)) return "markdown";
   if (/\.html?$/i.test(path)) return "html";
   if (/\.css$/i.test(path)) return "css";
   return null;
@@ -111,7 +110,7 @@ export function eligibility(input: {
     const e = entries.get(path);
     if (!e || e.type !== "blob" || !IMPORTED_MODES.includes(e.mode)) return false;
     const rel = root === "" ? path : path.slice(root.length + 1);
-    if (PAGE.test(path) || isLeftOut(rel) || safeBundleRelPath(rel) === null || path.split("/").includes("_design")) return false;
+    if (isPage(path) || isLeftOut(rel) || safeBundleRelPath(rel) === null || path.split("/").includes("_design")) return false;
     if (ignored(path, false)) return false;
     const parts = path.split("/");
     for (let i = 1; i < parts.length; i++) if (directories.has(parts.slice(0, i).join("/"))) return false;
@@ -141,9 +140,10 @@ export function shownFrom(
 
 /**
  * Everything a page shows: its own, then what each stylesheet among them
- * shows, and no further, at most `SHOWN_MAX` in that order. `read` gives a
- * stylesheet's text, or null for one that can't be read, which shows
- * nothing.
+ * shows, and no further, at most `SHOWN_MAX` in that order. `admit` is asked
+ * of each in that order, once, and one it refuses, a file too large to carry
+ * say, is left out, and never read. `read` gives an admitted stylesheet's
+ * text, or null for one that can't be read, which shows nothing.
  */
 export async function scanShown(
   page: string,
@@ -152,24 +152,50 @@ export async function scanShown(
   entries: { has(path: string): boolean },
   root: string,
   eligible: (path: string) => boolean,
+  admit: (path: string) => boolean = () => true,
 ): Promise<string[]> {
   const kind = textKindOf(page) === "markdown" ? "markdown" : "html";
-  const own = shownFrom(text, kind, page, entries, root, eligible).slice(0, SHOWN_MAX);
-  const out = [...own];
-  const seen = new Set([page, ...own]);
-  for (const sheet of own) {
+  const out: string[] = [];
+  const seen = new Set([page]);
+  const take = (p: string) => {
+    if (out.length >= SHOWN_MAX || seen.has(p)) return;
+    seen.add(p);
+    if (admit(p)) out.push(p);
+  };
+  for (const p of shownFrom(text, kind, page, entries, root, eligible)) take(p);
+  for (const sheet of [...out]) {
     if (out.length >= SHOWN_MAX) break;
     if (textKindOf(sheet) !== "css") continue;
     const css = await read(sheet);
     if (css === null) continue;
-    for (const p of shownFrom(css, "css", sheet, entries, root, eligible)) {
-      if (out.length >= SHOWN_MAX) break;
-      if (seen.has(p)) continue;
-      seen.add(p);
-      out.push(p);
-    }
+    for (const p of shownFrom(css, "css", sheet, entries, root, eligible)) take(p);
   }
   return out;
+}
+
+/**
+ * What a version may still take, by the sizes GitHub lists, starting from
+ * `count` files and `bytes`: each file asked, in order, comes in only within
+ * its own cap, a picture, film or recording's or any other file's
+ * (`fileCap`), and within what a version holds, files and bytes; a file that
+ * doesn't fit is left out and takes nothing, and the next is asked on its own.
+ */
+export function versionRoom(
+  count: number,
+  bytes: number,
+  caps: { files: number; bytes: number; fileCap: (path: string) => number },
+  sizeOf: (path: string) => number,
+): { admit: (path: string) => boolean; bytes: () => number } {
+  return {
+    admit: (path) => {
+      const size = sizeOf(path);
+      if (size > caps.fileCap(path) || count + 1 > caps.files || bytes + size > caps.bytes) return false;
+      count += 1;
+      bytes += size;
+      return true;
+    },
+    bytes: () => bytes,
+  };
 }
 
 /**
@@ -209,7 +235,7 @@ export function relIn(base: string, path: string): string {
 
 /** A page's path in a version whose root sits at `base`: its own path from there, or `index.md` or `index.html` at the root itself. */
 export function pageRelIn(page: string, base: string): string {
-  if (dirOf(page) === base) return MARKDOWN.test(page) ? "index.md" : "index.html";
+  if (dirOf(page) === base) return isMarkdown(page) ? "index.md" : "index.html";
   return relIn(base, page);
 }
 

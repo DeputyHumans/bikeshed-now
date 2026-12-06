@@ -119,6 +119,11 @@ export interface Classified {
 
 const PAGE = /\.(md|markdown|html|htm)$/i;
 const MARKDOWN = /\.(md|markdown)$/i;
+
+/** Whether a file is a page, by its name: what every page under a mapping is accounted for as, and what no page ever shows (lib/github/shown.ts). */
+export const isPage = (name: string): boolean => PAGE.test(name);
+/** Whether a page is Markdown, by its name. */
+export const isMarkdown = (name: string): boolean => MARKDOWN.test(name);
 const README = /^readme\.(md|markdown)$/i;
 const LINK = "120000";
 /** A Markdown bundle's own Markdown pages, by their paths in it. */

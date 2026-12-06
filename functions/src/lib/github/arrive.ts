@@ -86,7 +86,7 @@ import { directoryOf, layoutOf } from "./layout";
 import { connectionRef, ours, stillOurs } from "./lease";
 import type { PageEntry } from "./outbound";
 import { LeaseLost, type BranchRead, type SendBucket, type SendPass } from "./send";
-import { assignWriters, pageRelIn, relIn, scanShown, versionRoot } from "./shown";
+import { assignWriters, pageRelIn, relIn, scanShown, versionRoot, versionRoom } from "./shown";
 
 export type { PageEntry } from "./outbound";
 
@@ -151,6 +151,8 @@ export interface ArriveContext {
   replan(made: Made[]): ArrivalPlan;
   /** Whether a loose page may show a file (lib/github/shown.ts `eligibility`). */
   eligible(path: string): boolean;
+  /** The most bytes a file at this path may have, as the reader caps it: a picture's, a film's or a recording's, or any other file's. */
+  fileCap(path: string): number;
   /**
    * Who writes what loose pages show, as this loop knows it: each repository path a record writes, by its docId, and each loose
    * page's own path and what it shows, by docId. A loose page made here adds its own, so a later one in the loop finds it.
@@ -248,7 +250,17 @@ export async function bringIn(
         waiting += 1;
         continue;
       }
-      const got = await bringOne(run, unit, a.docId);
+      // What is left of the loop's bytes for what a loose page shows, by the sizes GitHub lists; the first unit of a loop has no limit.
+      const room = run.spent.bytes > 0 ? budget.bytes - (run.spent.bytes - startBytes) : null;
+      const got = await bringOne(run, unit, a.docId, room);
+      if ("full" in got) {
+        // What it shows doesn't fit what is left of the loop: it and every unit after it wait for a loop of their own.
+        full = true;
+        taken -= 1;
+        run.spent.units -= 1;
+        waiting += 1;
+        continue;
+      }
       if ("late" in got) {
         // No time left to read it: with nothing tried yet the pass hands over; otherwise it and the rest wait for the next loop.
         if (run.spent.tried === 0) return done(waiting, "deadline");
@@ -270,7 +282,7 @@ export async function bringIn(
   }
 }
 
-type One = { made: Made } | { entry: PageEntry } | { waits: true } | { late: true };
+type One = { made: Made } | { entry: PageEntry } | { waits: true } | { late: true } | { full: true };
 
 /** A page entry for a unit that doesn't come in, in the folder at its directory or the nearest above. */
 const entryOf = (run: ArriveContext, unit: Unit, reason: PageEntry["reason"], detail?: string[], state: PageEntry["state"] = "refused"): PageEntry => ({
@@ -294,7 +306,7 @@ function before(run: ArriveContext, unit: Unit): PageEntry | null {
 }
 
 /** One unit, read, compiled, reserved, filed and published, in that order; refused at any step, nothing of it is left. */
-async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undefined): Promise<One> {
+async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undefined, room: number | null): Promise<One> {
   const loose = unit.path === unit.page;
   const kind = unit.kind === "template" ? "template" : unit.kind === "design" ? "design" : "document";
   const said = (reason: PageEntry["reason"], detail?: string[], state?: PageEntry["state"]): One => ({ entry: entryOf(run, unit, reason, detail, state) });
@@ -302,10 +314,11 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
   const heldFor = (hold: { reason: PageEntry["reason"]; detail: string[] }) => said(hold.reason, hold.detail, hold.reason === "unreadable-on-github" ? "held" : "refused");
 
   // 1. Read, the page first, every file before anything is written, and judged as a revise's are; a loose page's, then what it shows.
-  let read: Exclude<Loose, { late: true } | { hold: unknown }>;
+  let read: Exclude<Loose, { late: true } | { hold: unknown } | { full: true }>;
   if (loose) {
-    const got = await readLoose(run, unit, reserved, kind);
+    const got = await readLoose(run, unit, reserved, kind, room);
     if ("late" in got) return { late: true };
+    if ("full" in got) return { full: true };
     if ("hold" in got) return heldFor(got.hold);
     read = got;
   } else {
@@ -486,21 +499,27 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
 /** A unit's files as read: each with its path in the version, the page's, where its version's root sits, and a loose page's copies and what it shows. */
 type Loose =
   | { late: true }
+  | { full: true }
   | { hold: { reason: "unreadable-on-github" | "credential-on-github" | "lfs-on-github" | "too-large-on-github"; detail: string[] } }
   | { files: { repoPath: string; rel: string; data: Buffer }[]; pageRel: string; base: string; copies: string[]; shown: string[] };
 
 /**
  * A loose page and what it shows, read before anything is written: the page
- * first, judged as a revise's is, then each file it shows (lib/github/shown.ts
- * `scanShown`), each read and judged on its own, so one that can't be carried,
- * too large, in LFS, a link or not given by GitHub, is skipped and the page
- * comes in without it, and so is one past what a version holds, or one the
- * layout couldn't send back where it is. Its version's root is the lowest
- * directory the page and what it carries share. Each file it carries is its
- * to write but where `assignWriters` gives it to another page: that one is a
- * copy.
+ * first, judged as a revise's is, then what it shows (lib/github/shown.ts
+ * `scanShown`), best effort (ruling 4b-R34). By the sizes GitHub lists,
+ * before any is read, a file over its own cap, or one that would take the
+ * version past what a version holds, files or bytes, is left out, in the
+ * order the page shows them, and never read; and when what is left fits
+ * none of the loop's remaining bytes (`room`, null for the loop's first
+ * unit), the page waits for a loop of its own (`full`), only its page and
+ * stylesheets read. Each file is then read and judged on its own, so one in
+ * LFS, a link or not given by GitHub is skipped and the page comes in
+ * without it, as is one the layout couldn't send back where it is. Its
+ * version's root is the lowest directory the page and what it carries share.
+ * Each file it carries is its to write but where `assignWriters` gives it to
+ * another page: that one is a copy. Nothing it leaves out is kept.
  */
-async function readLoose(run: ArriveContext, unit: Unit, reserved: string | undefined, kind: "document" | "template" | "design"): Promise<Loose> {
+async function readLoose(run: ArriveContext, unit: Unit, reserved: string | undefined, kind: "document" | "template" | "design", room: number | null): Promise<Loose> {
   const markdown = MARKDOWN.test(unit.name);
   const shaOf = (path: string) => run.read.github.get(path)!.sha;
   const page = await run.readWhole([{ repoPath: unit.page, rel: markdown ? "index.md" : "index.html", sha: shaOf(unit.page) }]);
@@ -508,32 +527,35 @@ async function readLoose(run: ArriveContext, unit: Unit, reserved: string | unde
   if ("late" in page) return { late: true };
   if ("hold" in page) return { hold: page.hold };
   const pageData = page.got.get(unit.page)!;
-  const got = new Map<string, Buffer | null>();
+  const got = new Map<string, Buffer>();
+  const failed = new Set<string>();
   let late = false;
   const one = async (path: string): Promise<Buffer | null> => {
     if (got.has(path)) return got.get(path)!;
-    if (late) return null;
+    if (late || failed.has(path)) return null;
     const each = await run.readWhole([{ repoPath: path, rel: path, sha: shaOf(path) }]);
     run.spent.bytes += each.bytes;
     if ("late" in each) {
       late = true;
       return null;
     }
-    const data = "got" in each ? each.got.get(path)! : null;
-    got.set(path, data);
-    return data;
+    if (!("got" in each)) {
+      failed.add(path);
+      return null;
+    }
+    got.set(path, each.got.get(path)!);
+    return got.get(path)!;
   };
-  const shown = await scanShown(unit.page, pageData.toString("utf8"), async (path) => (await one(path))?.toString("utf8") ?? null, run.read.github, run.mapping.path, run.eligible);
+  const sizeOf = (path: string) => run.read.github.get(path)?.size ?? 0;
+  const room_ = versionRoom(1, run.read.github.get(unit.page)?.size ?? pageData.length, { files: MAX_BUNDLE_FILES, bytes: MAX_VERSION_BYTES, fileCap: run.fileCap }, sizeOf);
+  const shown = await scanShown(unit.page, pageData.toString("utf8"), async (path) => (await one(path))?.toString("utf8") ?? null, run.read.github, run.mapping.path, run.eligible, room_.admit);
+  if (late) return { late: true };
+  if (room !== null && room_.bytes() > room) return { full: true };
   let carried: string[] = [];
-  let count = 1;
-  let bytes = pageData.length;
   for (const path of shown) {
     const data = await one(path);
     if (late) return { late: true };
-    if (data === null || count + 1 > MAX_BUNDLE_FILES || bytes + data.length > MAX_VERSION_BYTES) continue;
-    count += 1;
-    bytes += data.length;
-    carried.push(path);
+    if (data !== null) carried.push(path);
   }
   const key = reserved ?? `\u0000${unit.page}`;
   const writers = assignWriters(Object.fromEntries([...run.owners.shows, [key, { page: unit.page, shown: carried }]]), Object.fromEntries(run.owners.writing));

@@ -3842,3 +3842,22 @@ test("a page newly showing a file another page writes holds a copy of it, and a 
   assert.deepEqual(gitWrites(w), []);
   await writesNothing(w);
 });
+
+test("a re-scan never takes a loose page's version past what a version holds, by the sizes GitHub lists, nor reads what doesn't fit (ruling 4b-R34)", async () => {
+  const w = world();
+  const MiB = 1024 * 1024;
+  const films = Array.from({ length: 6 }, (_, n) => `img/v${n}.mp4`);
+  const show = (list) => `# Films\n\n${list.map((f) => `![${f}](${f})`).join("\n")}\n`;
+  const sizes = Object.fromEntries(films.map((f) => [`docs/${f}`, 99 * MiB]));
+  w.push({ "docs/films.md": show(films.slice(0, 5)), ...Object.fromEntries(films.map((f, n) => [`docs/${f}`, `film ${n}`])), "docs/img/z.png": PNG }, { sizes });
+  await w.pass();
+  assert.equal(filesOf(w, "films", "v1").filter((f) => f.endsWith(".mp4")).length, 5);
+  w.gh.requests.length = 0;
+  w.push({ "docs/films.md": show([...films, "img/z.png"]) }, { sizes });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(filesOf(w, "films", "v2"), ["img/v0.mp4", "img/v1.mp4", "img/v2.mp4", "img/v3.mp4", "img/v4.mp4", "img/z.png", "index.html", "index.md"], "the sixth film doesn't fit; what follows it does");
+  const reads = w.gh.requests.filter((r) => r.method === "GET" && r.path.includes("/git/blobs/")).map((r) => r.path.slice(r.path.lastIndexOf("/") + 1));
+  assert.equal(reads.includes(gitSha("film 5")), false, "and it is never read");
+  await writesNothing(w);
+});

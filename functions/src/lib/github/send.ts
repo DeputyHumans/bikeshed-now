@@ -907,7 +907,7 @@ function keptBy(record: ItemRecord | undefined): string[] {
  * The records a hand-over changes, written under the lease (lib/github/shown.ts `handOver`): each only while its own record still
  * holds those copies with those hashes, so a record changed since is left for the next pass to weigh. `records` follows.
  */
-async function handOverRecords(p: SendPass, handed: Map<string, { paths: Record<string, string>; copies: Record<string, string> }>, records: Map<string, ItemRecord>): Promise<void> {
+export async function handOverRecords(p: SendPass, handed: Map<string, { paths: Record<string, string>; copies: Record<string, string> }>, records: Map<string, ItemRecord>): Promise<void> {
   const items = connectionRef(p.db, p.connId).collection("items");
   const ids = [...handed.keys()].sort(byString);
   for (let i = 0; i < ids.length; i += RECORD_CHUNK) {

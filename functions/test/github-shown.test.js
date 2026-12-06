@@ -253,3 +253,29 @@ test("shownAgain: a copy no longer shown leaves, what the page writes stays, and
     ],
   }, "a file outside its root, or at a path its version already holds for something else, doesn't come in");
 });
+
+test("eligibility and the classifier read a page alike: what one takes for a page, the other never shows", () => {
+  const { classify } = require("../lib/lib/github/classify.js");
+  const { eligibility } = lib();
+  const names = ["a.md", "A.MD", "b.markdown", "c.html", "d.HTM", "e.htm", "f.mdx", "g.txt", "h.png", "README.md", "i.md.png", "j.html.bak", "k.Markdown", "l.shtml", "m.xhtml", "n.MarkDown"];
+  let pages = 0;
+  for (const name of names) {
+    const path = `docs/${name}`;
+    const entries = new Map([[path, blob()]]);
+    const c = classify({ root: "docs", space: "document", entries, ignored: () => false, known: { folders: new Set(["docs"]), claimed: new Set() } });
+    const page = c.units.some((u) => u.page === path) || c.notSynced.some((n) => n.path === path);
+    if (page) pages += 1;
+    assert.equal(eligibility({ root: "docs", entries, ignored: () => false, directories: [] })(path), !page, name);
+  }
+  assert.equal(pages, 9, "both readings meet pages and files that aren't");
+});
+
+test("versionRoom admits each file within its own cap and what a version holds, by the sizes GitHub lists, and a file that doesn't fit takes nothing", () => {
+  const { versionRoom } = lib();
+  const sizes = { "a.mp4": 90, "b.mp4": 120, "c.png": 30, "d.css": 30, "e.png": 1 };
+  const room = versionRoom(1, 10, { files: 3, bytes: 140, fileCap: (p) => (p.endsWith(".css") ? 25 : 100) }, (p) => sizes[p]);
+  assert.deepEqual(Object.keys(sizes).map((p) => room.admit(p)), [true, false, true, false, false], "b over its own cap, d over a stylesheet's, e past the three files a version holds here");
+  assert.equal(room.bytes(), 130);
+  const tight = versionRoom(1, 10, { files: 10, bytes: 101, fileCap: () => 100 }, (p) => sizes[p]);
+  assert.deepEqual(["a.mp4", "c.png", "e.png"].map((p) => tight.admit(p)), [true, false, true], "c would pass what a version holds; e, after it, still fits");
+});
