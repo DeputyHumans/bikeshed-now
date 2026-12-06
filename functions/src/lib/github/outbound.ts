@@ -58,9 +58,10 @@ import { nameKey } from "./names";
 
 /**
  * Why an item isn't synced: the send's own reasons, and the holds ingest gives it. `folder-paused` is a document waiting for the
- * paused folder its record is in, wherever it syncs from now (rulings R65, R70).
+ * paused folder its record is in, wherever it syncs from now (rulings R65, R70). `ignored` is one .bikeshedignore leaves alone,
+ * refused like any refusal, so its record stays as it was until the line goes (lib/github/ignore.ts).
  */
-export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "name-clash" | "too-large" | "name" | "folder-paused" | Withheld | InboundHold;
+export type Reason = "changed-on-github" | "taken-on-github" | "credential" | "folder-name" | "paths-too-long" | "ignored" | "name-clash" | "too-large" | "name" | "folder-paused" | Withheld | InboundHold;
 
 /**
  * Why an item may not be on GitHub at all: `public-repo`, a document listed
@@ -98,8 +99,8 @@ export interface PlanItem {
   /** Its main repository path: the page's file, or the directory of a directory item. Worked out from its files when absent. */
   path?: string;
   version?: string | null;
-  /** Nothing of it goes, and what it sent before stays on GitHub untouched. */
-  refuse?: { reason: "credential" | "folder-name" | "paths-too-long"; detail?: string };
+  /** Nothing of it goes, and what it sent before stays on GitHub untouched. A gone item refused `ignored` deletes nothing either. */
+  refuse?: { reason: "credential" | "folder-name" | "paths-too-long" | "ignored"; detail?: string };
   /** The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new files don't need the place. */
   partial?: { reason: "too-large" | "name"; files: string[] };
   /** Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes nothing, and keeps its record. */

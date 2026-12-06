@@ -32,10 +32,11 @@
  * a check found the connection active, does not ask GitHub about it again.
  * A write-ahead record a pass left is settled before anything else is done
  * with GitHub. A pause sending made, `protected`, `write-refused`,
- * `tree-too-large`, `branch-gone` or `read-refused`, tries again at most once
- * in its wait (lib/github/send.ts `SEND_PAUSES`), and at once on Sync now; a
- * branch gone is read again by every kick. Reading the branch whole clears
- * the last three, and none of them removes anything.
+ * `tree-too-large`, `branch-gone`, `read-refused` or `ignore-too-large`,
+ * tries again at most once in its wait (lib/github/send.ts `SEND_PAUSES`),
+ * and at once on Sync now; a branch gone, and a .bikeshedignore over 1 MiB,
+ * are read again by every kick. Reading the branch whole, its ignore file
+ * within the limit, clears the last four, and none of them removes anything.
  *
  * Every state change is made in a transaction that reads what it changes, and
  * a mapping's root folder shows its state as the person sees it, a removal
@@ -67,7 +68,7 @@ export const BUDGET_MS = 480 * 1000;
 /** A tree is walked again until a walk changes nothing, but no more than this many times in all. */
 export const MAX_WALKS = 3;
 
-export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected" | "write-refused" | "tree-too-large" | "branch-gone" | "read-refused";
+export type ConnectionReason = "flag-off" | "app-removed" | "repo-gone" | "archived" | "protected" | "write-refused" | "tree-too-large" | "branch-gone" | "read-refused" | "ignore-too-large";
 export type MappingReason = "visibility" | "trashed" | "owner" | "by-owner" | "path-gone" | "deletes";
 export type MappingState = "marking" | "connected" | "paused" | "removing";
 /**
@@ -91,7 +92,7 @@ export const CHECK_FRESH_MS = 60 * 1000;
  */
 const QUIET_KICKS: readonly string[] = ["doc", "folder", "continue", "open"];
 const isId = (v: unknown): v is string => typeof v === "string" && v !== "" && v.length <= 1500 && !v.includes("/");
-/** Paused by something sending met: a push refused, a write refused, a tree too large to read, a branch gone, or a read refused. */
+/** Paused by something sending met: a push refused, a write refused, a tree too large to read, a branch gone, a read refused, or an ignore file too large. */
 const sendPaused = (conn: DocumentData) => conn.state === "paused" && typeof conn.reason === "string" && Object.hasOwn(SEND_PAUSES, conn.reason);
 
 export const mappingRef = (db: Firestore, connId: string, folderId: string): DocumentReference =>

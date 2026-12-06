@@ -3008,3 +3008,200 @@ test("a folder GitHub removed stays while Bikeshed files a document listed in it
   assert.equal(w.doc("travel").trashed ?? null, null, "and Sam's document, at home in it now, is never put in the Trash");
   assert.equal(w.doc("setup").trashed ?? null, null, "nor anything else in it");
 });
+
+// --- .bikeshedignore: left alone, both ways ----------------------------------------------------------
+
+/** The branch as a pass reads it beneath `paths`. */
+async function branchRead(w, paths) {
+  const { readBranch } = require("../lib/lib/github/send.js");
+  const { installationApi } = require("../lib/lib/github/client.js");
+  return w.run(() => readBranch({ p: { db: w.db, connId: C, now: () => w.clock }, conn: { ...w.conn() }, hooks: { refreshRoots: async () => {}, settleMapping: async () => {}, past: () => false } }, installationApi(7, 101), paths));
+}
+
+const docIds = (w) => [...w.store.keys()].filter((k) => /^docs\/[^/]+$/.test(k)).map((k) => k.slice("docs/".length)).sort();
+
+test("an ignored page never comes in", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  w.push({ ".bikeshedignore": "drafts/\n*.tmp.md\n", "docs/drafts/x.md": "# X\n", "docs/drafts/y.html": "<p>y</p>\n", "docs/notes.tmp.md": "# Scratch\n" });
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(docIds(w), ["plan"], "no document made");
+  assert.deepEqual(folders(w, "drafts"), [], "no folder made");
+  assert.equal(w.head().sha, head, "nothing written to GitHub");
+  assert.equal(w.files()["docs/drafts/x.md"], "# X\n");
+  // The branch as a pass reads it says so of each, which is what decides what comes in.
+  const read = await branchRead(w, ["docs"]);
+  assert.equal(read.ignored("docs/drafts/x.md", false), true);
+  assert.equal(read.ignored("docs/drafts/y.html", false), true);
+  assert.equal(read.ignored("docs/notes.tmp.md", false), true);
+  assert.equal(read.ignored("docs/plan.md", false), false);
+});
+
+/** Four documents in Guides and one beside it, all synced. */
+async function guides(w) {
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("notes", "guides", { title: "Notes", ...md("# Notes\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...html("<p>Deploy</p>\n") });
+  w.publish("faq", "guides", { title: "FAQ", ...md("# FAQ\n") });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).filter((p) => p.startsWith("docs/Guides/")).sort(), ["docs/Guides/deploy.html", "docs/Guides/faq.md", "docs/Guides/notes.md", "docs/Guides/setup.md"]);
+}
+const GUIDES = ["setup", "notes", "deploy", "faq"];
+
+/** Guides ignored, then changed on both sides while it is: GitHub edits setup and removes notes; Bikeshed revises deploy and puts faq in the Trash. */
+async function changedWhileIgnored(w) {
+  w.push({ ".bikeshedignore": "Guides/\n", "docs/Guides/setup.md": "# Setup, edited on GitHub\n", "docs/Guides/notes.md": null });
+  w.publish("deploy", "guides", { title: "Deploy", ...html("<p>Deploy, revised here</p>\n") });
+  w.doc("faq").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+}
+
+test("a synced document whose path becomes ignored keeps its record, writes nothing, deletes nothing on either side, and takes nothing from GitHub", async () => {
+  const w = world();
+  await guides(w);
+  // What each record agrees with GitHub; its cache of the current version's git SHAs (`gitOf`) moves, as any refused item's does.
+  const records = () => JSON.stringify(GUIDES.map((id) => (({ root, path, paths, version, commit, at: when }) => ({ root, path, paths, version, commit, at: when }))(w.item(id))));
+  const had = records();
+  await changedWhileIgnored(w);
+  const head = w.head().sha;
+  // Nothing taken from GitHub: no import, nothing put in the Trash, and no breaker asked.
+  assert.equal(w.doc("setup").currentVersion, "v1", "GitHub's edit doesn't come in");
+  assert.equal(w.doc("notes").trashed, undefined, "GitHub's removal doesn't put it in the Trash");
+  assert.equal(w.mapping("hb").state, "connected");
+  // Nothing written to GitHub, nothing deleted there.
+  assert.equal(w.commits()[0].message, "Edit on GitHub", "no commit after the push");
+  assert.equal(w.files()["docs/Guides/deploy.html"], "<p>Deploy</p>\n", "Bikeshed's revision stays here");
+  assert.equal(w.files()["docs/Guides/faq.md"], "# FAQ\n", "the Trash removes nothing there");
+  assert.equal(w.files()["docs/Guides/setup.md"], "# Setup, edited on GitHub\n");
+  assert.equal(w.files()["docs/Guides/notes.md"], undefined, "nothing put back");
+  // Each keeps its record, and says why it doesn't sync.
+  assert.equal(records(), had, "every record as it was");
+  for (const id of ["setup", "notes", "deploy"]) assert.deepEqual(stateOf(w, id).slice(0, 2), ["refused", "ignored"], id);
+  // And the next pass does the same: nothing.
+  const before = snapshot(w);
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), []);
+  assert.equal(w.head().sha, head);
+  assert.equal(snapshot(w), before, "nothing written in Bikeshed either");
+});
+
+test("Review Focus 4: removing the line resumes it from its record, with no conflict", async () => {
+  const w = world();
+  await guides(w);
+  await changedWhileIgnored(w);
+  // While the line stands, neither side's change has gone anywhere.
+  assert.deepEqual([w.doc("setup").currentVersion, w.files()["docs/Guides/deploy.html"]], ["v1", "<p>Deploy</p>\n"]);
+  w.push({ ".bikeshedignore": null });
+  w.clock += MIN;
+  await w.pass();
+  // Each side's change, made while it was ignored, goes the way it would have: GitHub's comes in, Bikeshed's goes out.
+  assert.equal(w.doc("setup").currentVersion, "v2");
+  assert.equal(textOf(w, "setup", "v2", "index.md"), "# Setup, edited on GitHub\n");
+  assert.ok(w.doc("notes").trashed, "GitHub's removal puts it in the Trash");
+  assert.equal(w.files()["docs/Guides/deploy.html"], "<p>Deploy, revised here</p>\n");
+  assert.equal(w.files()["docs/Guides/faq.md"], undefined, "the Trash takes it off GitHub");
+  // None of them waits on a conflict.
+  for (const id of ["setup", "deploy"]) assert.deepEqual(stateOf(w, id).slice(0, 2), ["synced", undefined], id);
+  assert.deepEqual(w.mapping("hb").attention ?? [], []);
+  assert.equal(w.mapping("hb").state, "connected");
+  // Settled: the next pass writes nothing.
+  const head = w.head().sha;
+  w.gh.requests.length = 0;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(gitWrites(w), []);
+  assert.equal(w.head().sha, head);
+});
+
+test("a file .bikeshedignore matches inside a directory document brings nothing in, and stays on GitHub", async () => {
+  const w = world();
+  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n\n![](img/a.png)\n", "index.html": "<p>Guide</p>", "img/a.png": "PNG" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  await w.pass();
+  assert.ok(Object.hasOwn(w.files(), "docs/guide/img/a.png"));
+  w.push({ ".bikeshedignore": "*.psd\n", "docs/guide/art.psd": "PSD" });
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1", "the file it matches is no file of the document's");
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["synced", undefined]);
+  assert.equal(w.head().sha, head, "and nothing removes it from GitHub");
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD");
+});
+
+test("a document GitHub moves to a place .bikeshedignore matches reads as removed, behind the breaker, and follows it nowhere", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("notes", "hb", { title: "Notes", ...md("# Notes\n") });
+  await w.pass();
+  w.push({ ".bikeshedignore": "drafts/\n", "docs/plan.md": null, "docs/drafts/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/drafts/plan.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(folders(w, "drafts"), [], "no folder made for it");
+  assert.equal(w.doc("plan").folderId, "hb", "not moved");
+  assert.ok(w.doc("plan").trashed, "in the Trash, as one moved out of the folder's sync is");
+  assert.equal(w.files()["docs/drafts/plan.md"], "# Plan\n", "and left alone on GitHub");
+});
+
+test("the breaker weighs only what syncs: documents .bikeshedignore leaves alone don't count among a folder's live documents", async () => {
+  const w = world();
+  for (const id of ["a", "b", "c"]) w.publish(id, "hb", { title: id, ...md(`# ${id}\n`) });
+  for (let i = 0; i < 8; i++) w.publish(`g${i}`, "guides", { title: `G${i}`, ...md(`# G${i}\n`) });
+  await w.pass();
+  // Two of the three that sync are removed: two in three trips it, whatever Guides holds.
+  w.push({ ".bikeshedignore": "Guides/\n", "docs/a.md": null, "docs/b.md": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  assert.equal(w.doc("a").trashed, undefined);
+  assert.equal(w.doc("b").trashed, undefined);
+});
+
+test("a folder GitHub moves whole, holding a document .bikeshedignore leaves alone, doesn't move as one: that document stays, and the rest follow one by one", async () => {
+  const w = world();
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("deploy", "guides", { title: "Deploy", ...md("# Deploy\n") });
+  await w.pass();
+  w.push(
+    { ".bikeshedignore": "setup.md\n", "docs/Guides/setup.md": null, "docs/Guides/deploy.md": null, "docs/Manuals/setup.md": "# Setup\n", "docs/Manuals/deploy.md": "# Deploy\n" },
+    { renames: { "docs/Guides/setup.md": "docs/Manuals/setup.md", "docs/Guides/deploy.md": "docs/Manuals/deploy.md" } },
+  );
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.store.get("folders/guides").name, "Guides", "the folder isn't moved");
+  assert.equal(w.doc("setup").folderId, "guides", "nor what it leaves alone");
+  const [manuals] = folders(w, "Manuals");
+  assert.equal(w.doc("deploy").folderId, manuals?.id, "the rest follows GitHub");
+});
+
+test("a folder GitHub moves into a place .bikeshedignore matches goes to the Trash, behind the breaker, and is followed nowhere", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  await w.pass();
+  w.push({ ".bikeshedignore": "drafts/\n", "docs/Guides/setup.md": null, "docs/drafts/Guides/setup.md": "# Setup\n" }, { renames: { "docs/Guides/setup.md": "docs/drafts/Guides/setup.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(folders(w, "drafts"), [], "no folder made for it");
+  assert.equal(w.store.get("folders/guides").parentId, "hb", "not moved");
+  assert.ok(w.store.get("folders/guides").trashed, "in the Trash, as a folder moved out of the sync is");
+  assert.equal(w.files()["docs/drafts/Guides/setup.md"], "# Setup\n", "and left alone on GitHub");
+});
+
+test("a document taken out of the folder's sync lets go of its copy where GitHub moved it to a place .bikeshedignore matches, and removes nothing there", async () => {
+  const w = world();
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  await w.pass();
+  await w.run(() => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "plain"));
+  w.push({ ".bikeshedignore": "drafts/\n", "docs/plan.md": null, "docs/drafts/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/drafts/plan.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/drafts/plan.md"], "# Plan\n", "left alone on GitHub");
+  assert.equal(w.item("plan"), undefined, "its record goes: nothing of it is left where it was");
+});

@@ -145,7 +145,7 @@ import { compareCommits, Paused, type TreeEntry } from "./branch";
 import { answers, leaveOut, letGo, letGoListed, putBackEvery, settleGone, spend, tripBreaker, verdict, type Verdict } from "./breaker";
 import { GithubError, installationApi, type GithubApi } from "./client";
 import { gitBlobSha, isUtf8Text } from "./gitsha";
-import { IMPORTED_MODES, leftOut, planInbound, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
+import { IMPORTED_MODES, leftOut, planInbound, recordIgnored, shapeOf, type InboundAction, type InboundDoc, type InboundHold, type InboundHoldEntry, type InboundInput, type InboundPlan } from "./inbound";
 import { connectionRef, ours, stillOurs } from "./lease";
 import { isOtherRoot } from "./marker";
 import { directoryForm } from "./names";
@@ -351,6 +351,8 @@ async function ingest(s: IngestPass): Promise<Ingested> {
   // A mapping whose folder is gone from GitHub is planned no part of: none of its documents reads as removed.
   await settleGone(s.p, s.hooks, s.mappings, listed, branch.folders);
   for (const [docId, r] of mine) if (!roots.has(r.root) || (Object.keys(r.paths).length === 0 && r.moved === undefined)) mine.delete(docId);
+  // What .bikeshedignore leaves alone is none of this loop's: its record stays as it is, its version unread (lib/github/inbound.ts).
+  for (const [docId, r] of mine) if (recordIgnored({ path: pathOf(r), paths: r.paths, ...(r.moved !== undefined ? { moved: r.moved } : {}) }, read.ignored)) mine.delete(docId);
   const run = new Run(s, api, listed, mine, read);
   return { ...(await run.go()), mappings: serving() };
 }
@@ -735,7 +737,7 @@ class Run {
     for (const [id, f] of this.folders) folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid };
     const live = this.liveCounts();
     const mappings = [...this.listed.roots].map(([folderId, path]) => ({ folderId, path, ownerUid: this.mapping(folderId).ownerUid, live: live.get(folderId) ?? 0 }));
-    return { mappings, docs, records, github: this.read.github, renames: await this.renames(), folders };
+    return { mappings, docs, records, github: this.read.github, renames: await this.renames(), folders, ignored: this.read.ignored };
   }
 
   /**

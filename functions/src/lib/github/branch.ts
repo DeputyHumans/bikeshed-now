@@ -28,11 +28,15 @@ import { GithubError, type GithubApi } from "./client";
 import { branchPath } from "./connect";
 import { nameKey } from "./names";
 
-/** Why a pass can't go on with the branch: a write GitHub refused for good, or a branch it can't show whole. */
-export type PauseReason = "write-refused" | "tree-too-large" | "branch-gone" | "read-refused";
+/**
+ * Why a pass can't go on with the branch: a write GitHub refused for good, a
+ * branch it can't show whole, or a .bikeshedignore too large to say what to
+ * leave alone (lib/github/ignore.ts).
+ */
+export type PauseReason = "write-refused" | "tree-too-large" | "branch-gone" | "read-refused" | "ignore-too-large";
 
-/** The pauses reading the branch makes: each ends on the next pass that reads the branch whole. */
-export const READ_PAUSES: readonly string[] = ["tree-too-large", "branch-gone", "read-refused"];
+/** The pauses reading the branch makes: each ends on the next pass that reads the branch whole, its .bikeshedignore within the limit. */
+export const READ_PAUSES: readonly string[] = ["tree-too-large", "branch-gone", "read-refused", "ignore-too-large"];
 
 /** GitHub refused what this cycle sends, or can't show the branch whole: the connection pauses with `reason`. */
 export class Paused extends Error {
@@ -122,6 +126,26 @@ async function listTree(api: GithubApi, repoId: number | string, sha: string, re
 const standing = (e: Listed): TreeEntry | null =>
   e.type === "blob" || e.type === "commit" ? { sha: e.sha, mode: e.mode, type: e.type, ...(e.type === "blob" && e.size !== undefined ? { size: e.size } : {}) } : null;
 
+/** Lists a tree, plain or whole, each once by its SHA for as long as it is kept. */
+export type TreeLister = (sha: string, recursive: boolean) => Promise<Listed[]>;
+
+/** A tree lister for one repository, which reads each tree once, plain or whole, by its SHA. */
+export function treeLister(api: GithubApi, repoId: number | string): TreeLister {
+  const read = new Map<string, Promise<Listed[]>>();
+  return (sha, recursive) => {
+    const key = `${sha}${recursive ? "?recursive=1" : ""}`;
+    let got = read.get(key);
+    if (!got) read.set(key, (got = listTree(api, repoId, sha, recursive)));
+    return got;
+  };
+}
+
+/** The entry that is not a directory standing directly in a tree under exactly `name`, from the tree's plain listing; undefined when there is none. */
+export async function entryIn(list: TreeLister, tree: string, name: string): Promise<TreeEntry | undefined> {
+  const e = (await list(tree, false)).find((x) => x.path === name);
+  return (e && standing(e)) ?? undefined;
+}
+
 /**
  * Each mapping's part of the branch whose head tree is `rootTree`, by its
  * path (`""` for the root, which reads the root tree whole). Each path is
@@ -130,16 +154,10 @@ const standing = (e: Listed): TreeEntry | null =>
  * spelled is a directory. A segment that isn't there in any spelling leaves
  * the mapping nothing; one that is a blob or a submodule ends that walk, and
  * stands at its own path. A tree too large to read whole, or that GitHub
- * refuses, throws `Paused`.
+ * refuses, throws `Paused`. `list` shares its reads with whoever else lists
+ * a tree of the same head.
  */
-export async function readMappingTrees(api: GithubApi, repoId: number | string, rootTree: string, paths: string[]): Promise<Map<string, TreeView>> {
-  const read = new Map<string, Promise<Listed[]>>();
-  const list = (sha: string, recursive: boolean): Promise<Listed[]> => {
-    const key = `${sha}${recursive ? "?recursive=1" : ""}`;
-    let got = read.get(key);
-    if (!got) read.set(key, (got = listTree(api, repoId, sha, recursive)));
-    return got;
-  };
+export async function readMappingTrees(api: GithubApi, repoId: number | string, rootTree: string, paths: string[], list: TreeLister = treeLister(api, repoId)): Promise<Map<string, TreeView>> {
   const out = new Map<string, TreeView>();
   for (const path of paths) {
     if (out.has(path)) continue;
@@ -150,7 +168,7 @@ export async function readMappingTrees(api: GithubApi, repoId: number | string, 
 
 const under = (at: string, name: string) => (at === "" ? name : `${at}/${name}`);
 
-async function viewOf(path: string, rootTree: string, list: (sha: string, recursive: boolean) => Promise<Listed[]>): Promise<TreeView> {
+async function viewOf(path: string, rootTree: string, list: TreeLister): Promise<TreeView> {
   const segments = path === "" ? [] : path.split("/");
   const entries = new Map<string, TreeEntry>();
   /** The directories the walk has reached, each by its own spelling of the path so far. */

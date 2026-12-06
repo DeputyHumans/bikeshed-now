@@ -3928,3 +3928,196 @@ test("a home folder made private asks for its listed documents before any docume
   assert.ok(kicksSince(w, seen).some(([conn]) => conn === C), "Travel's connection was asked before the cascade stopped");
   assert.equal(await afterKicks(w, seen), undefined);
 });
+
+// --- .bikeshedignore -----------------------------------------------------------------------
+
+/** The branch as a pass of its own reads it, beneath `paths`, with the GitHub requests it made. `p` is the pass, when a test keeps one. */
+async function readOf(w, paths, p = { db: w.db, connId: C, now: () => w.clock }) {
+  const { readBranch } = require("../lib/lib/github/send.js");
+  const { installationApi } = require("../lib/lib/github/client.js");
+  const before = w.gh.requests.length;
+  const read = await w.run(() => readBranch({ p, conn: { ...w.conn() }, hooks: { refreshRoots: async () => {}, settleMapping: async () => {}, past: () => false } }, installationApi(7, 101), paths));
+  const asked = w.gh.requests.slice(before).filter((r) => r.method === "GET");
+  return { read, trees: asked.filter((r) => r.path.includes("/git/trees/")).map((r) => r.path.replace(/^.*\/git\/trees\//, "")), blobs: asked.filter((r) => r.path.includes("/git/blobs/")).length };
+}
+
+test("the root's .bikeshedignore is taken from the root's own listing the walk reads anyway, once a pass by its SHA; none ignores nothing", async () => {
+  const w = world();
+  w.push({ "docs/a.md": "# A\n" });
+  // None: nothing is left alone, and nothing is read but the walk.
+  let got = await readOf(w, ["docs"]);
+  assert.equal(got.read.ignored("docs/a.md", false), false);
+  assert.equal(got.read.ignored("docs/drafts", true), false);
+  assert.equal(got.blobs, 0);
+  const walk = got.trees;
+  assert.equal(walk.filter((t) => !t.endsWith("?recursive=1")).length, 1, "the root's plain listing, which the walk to docs reads");
+
+  w.push({ ".bikeshedignore": "# kept on GitHub's side\ndrafts/\n" });
+  const p = { db: w.db, connId: C, now: () => w.clock };
+  got = await readOf(w, ["docs"], p);
+  assert.deepEqual(got.trees.map((t) => t.endsWith("?recursive=1")), walk.map((t) => t.endsWith("?recursive=1")), "no listing beyond the walk's");
+  assert.equal(got.blobs, 1, "the file's bytes, once");
+  assert.equal(got.read.ignored("docs/drafts/x.md", false), true, "beneath a directory it matches");
+  assert.equal(got.read.ignored("docs/drafts", true), true);
+  assert.equal(got.read.ignored("docs/a.md", false), false);
+  // Asked again in the same pass, at the same SHA: its bytes aren't.
+  got = await readOf(w, ["docs"], p);
+  assert.equal(got.blobs, 0, "once a pass by its SHA");
+  assert.equal(got.read.ignored("docs/drafts/x.md", false), true);
+  // A new pass reads it again.
+  got = await readOf(w, ["docs"]);
+  assert.equal(got.blobs, 1);
+
+  // A mapping at the root reads the root whole, the file with it, and no plain listing.
+  got = await readOf(w, [""]);
+  assert.deepEqual(got.trees.map((t) => t.endsWith("?recursive=1")), [true]);
+  assert.equal(got.read.ignored("docs/drafts/x.md", false), true);
+});
+
+test("a .bikeshedignore that is a link or a submodule ignores nothing, as git doesn't follow one", async () => {
+  for (const entry of [{ mode: "120000", type: "blob" }, { mode: "160000", type: "commit" }]) {
+    const w = world();
+    w.push({ "docs/drafts/x.md": "# X\n" });
+    const tree = w.gh.state.trees[`101:${w.head().tree}`].tree;
+    tree.push({ path: ".bikeshedignore", sha: gitSha("drafts/\n"), size: 8, ...entry });
+    w.gh.state.blobs[`101:${gitSha("drafts/\n")}`] = Buffer.from("drafts/\n").toString("base64");
+    const got = await readOf(w, ["docs"]);
+    assert.equal(got.read.ignored("docs/drafts/x.md", false), false, entry.mode);
+    assert.equal(got.blobs, 0, entry.mode);
+  }
+});
+
+test("a Bikeshed document at an ignored path is refused ignored and nothing is written", async () => {
+  const w = world();
+  fiveDocs(w);
+  w.push({ ".bikeshedignore": "Guides/\n" });
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), [".bikeshedignore", "README.md", "docs/plan.md", "docs/welcome.md"], "only what lies outside Guides goes");
+  assert.equal(w.commits()[0].message.split("\n")[0], "Update 2 files in docs");
+  const paths = { setup: "docs/Guides/setup.md", deploy: "docs/Guides/deploy.html", notes: "docs/Guides/notes.md" };
+  for (const [id, path] of Object.entries(paths)) {
+    assert.deepEqual(stateOf(w, id), ["refused", "ignored", path], id);
+    assert.equal(w.item(id), undefined, `${id}: nothing agreed for it`);
+  }
+  assert.deepEqual(
+    w.mapping("hb").attention.map((a) => [a.docId, a.state, a.reason, a.path]).sort(),
+    Object.entries(paths).map(([id, path]) => [id, "refused", "ignored", path]).sort(),
+  );
+  // A second pass sends nothing.
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, head);
+});
+
+test("an ignore file over 1 MiB pauses the connection ignore-too-large, and making it smaller clears the pause", async () => {
+  const w = world();
+  fiveDocs(w);
+  await w.pass();
+  const records = () => JSON.stringify(w.items().sort().map((p) => w.store.get(p)));
+  const statuses = () => JSON.stringify(FIVE_IDS.map((id) => w.doc(id).sync));
+  const [hadRecords, hadStatuses, sent] = [records(), statuses(), gitWrites(w)];
+  /** A file of exactly `n` bytes: one comment, which leaves nothing alone. */
+  const ofBytes = (n) => `#${"x".repeat(n - 2)}\n`;
+  w.push({ ".bikeshedignore": ofBytes(1_048_577) });
+  w.publish("plan", "hb", md("# Plan 2\n"));
+  w.clock += MIN;
+  const lines = await logs(() => w.kick("webhook", "101", "push"));
+  assert.equal(w.conn().state, "paused");
+  assert.equal(w.conn().reason, "ignore-too-large");
+  assert.equal(w.conn().triedAt.toMillis(), w.clock);
+  assert.ok(lines.warn.includes(`[github] outbound paused: ${C} ignore-too-large`), lines.warn.join("\n"));
+  assert.deepEqual(w.store.get("folders/hb").sync, ROOT("hb", "docs", "paused", { reason: "ignore-too-large", visibility: "private" }));
+  assert.equal(gitWrites(w), sent, "nothing sent");
+  assert.equal(records(), hadRecords, "every record as it was");
+  assert.equal(statuses(), hadStatuses, "every status as it was");
+  assert.equal(w.asked("GET", "/git/blobs/").length, 0, "too large by the size GitHub lists: its bytes are never read");
+  const resume = await w.op({ op: "resume", folderId: "hb" });
+  assert.deepEqual(resume.body, { error: "This folder's sync is paused by Bikeshed. Choose Sync now once its cause is put right.", reason: "ignore-too-large" });
+  // Any kick reads it again: a person's edit here, the file still too large.
+  w.clock += MIN;
+  await w.kick();
+  assert.equal(w.conn().reason, "ignore-too-large");
+  assert.equal(w.conn().triedAt.toMillis(), w.clock);
+  // Listed as small, served larger: the read's cap pauses it all the same.
+  w.push({ ".bikeshedignore": ofBytes(1_048_600) }, { sizes: { ".bikeshedignore": 100 } });
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.equal(w.conn().reason, "ignore-too-large");
+  assert.equal(w.asked("GET", "/git/blobs/").length >= 1, true, "read, and refused past its cap");
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n");
+  // Made smaller, exactly 1 MiB, on GitHub: its push clears the pause, as soon as the branch is read whole with it, whatever else the
+  // cycle meets: here the repository turns public before the branch moves.
+  w.push({ ".bikeshedignore": ofBytes(1_048_576) });
+  w.tap({ before: (req, path) => { if (req.method === "POST" && path.endsWith("/git/commits")) Object.assign(w.gh.state.repos[7][0], { visibility: "public", private: false }); } });
+  w.clock += MIN;
+  await w.kick("webhook", "101", "push");
+  assert.equal(w.conn().state, "active");
+  assert.equal(w.conn().reason, undefined);
+  assert.equal(w.conn().triedAt, undefined);
+  assert.equal(w.mapping("hb").reason, "visibility", "only the folder that isn't public waits");
+  assert.equal(w.files()["docs/plan.md"], "# Plan\n");
+  // Private again: the change goes.
+  w.tap({});
+  Object.assign(w.gh.state.repos[7][0], { visibility: "private", private: true });
+  w.clock += MIN;
+  await w.kick("op", "101", "syncNow");
+  assert.equal(w.store.get("folders/hb").sync.state, "connected");
+  assert.equal(w.files()["docs/plan.md"], "# Plan 2\n");
+});
+
+test("what .bikeshedignore matches is refused ignored, a refusal for anything else giving way, but never one a public repository may not hold, nor one waiting for a paused folder", () => {
+  const { leftAlone } = require("../lib/lib/github/send.js");
+  const { parseIgnore, ignoring } = require("../lib/lib/github/ignore.js");
+  const ignored = ignoring(parseIgnore("drafts/\n"));
+  const rec = (path, paths = [path]) => ({ root: "hb", path, paths: Object.fromEntries(paths.map((p) => [p, "1".repeat(40)])), version: "v1" });
+  const live = (docId, files, extra = {}) => ({ docId, root: "hb", state: "live", layout: { paths: files.map((repoPath) => ({ repoPath, gitSha: "2".repeat(40) })) }, path: files[0], version: "v2", ...extra });
+  const items = [
+    live("going-there", ["docs/drafts/a.md"], { partial: { reason: "too-large", files: ["docs/drafts/a.png"] } }),
+    live("coming-out", ["docs/a.md"]),
+    live("credential", ["docs/b.md"], { refuse: { reason: "credential", detail: "docs/b.md" } }),
+    live("credential-there", ["docs/drafts/b.md"], { refuse: { reason: "credential", detail: "docs/drafts/b.md" } }),
+    { ...live("picture", ["docs/guide/index.md", "docs/guide/drafts/x.png"]), path: "docs/guide" },
+    { docId: "trashed", root: "hb", state: "gone", path: "docs/drafts/c.md", version: null },
+    { docId: "withheld", root: "hb", state: "gone", path: "docs/drafts/d.md", version: null, withheld: { reason: "public-repo" } },
+    { docId: "waiting", root: "hb", state: "gone", path: "docs/drafts/e.md", version: null, hold: { reason: "folder-paused", detail: ["docs"] } },
+    live("moved", ["docs/f.md"], { movedTo: ["docs/drafts/f.md"] }),
+  ];
+  const records = new Map([
+    ["coming-out", rec("docs/drafts/a.md")],
+    ["trashed", rec("docs/drafts/c.md")],
+    ["withheld", rec("docs/drafts/d.md")],
+    ["waiting", rec("docs/drafts/e.md")],
+    ["moved", rec("docs/f.md")],
+  ]);
+  const out = Object.fromEntries(leftAlone(items, records, ignored).map((it) => [it.docId, it]));
+  for (const id of ["going-there", "coming-out", "credential-there", "picture", "trashed", "moved"]) {
+    assert.deepEqual(out[id].refuse, { reason: "ignored" }, id);
+    assert.equal(out[id].partial, undefined, id);
+  }
+  assert.deepEqual(out.credential.refuse, { reason: "credential", detail: "docs/b.md" }, "outside what it matches, as it was");
+  assert.equal(out.withheld.refuse, undefined, "a document a public repository may not hold leaves it whatever else would keep it");
+  assert.equal(out.waiting.refuse, undefined, "one waiting for a paused folder stays as it was");
+});
+
+test("reading the branch whole, its .bikeshedignore within the limit, ends an ignore-too-large pause before anything is sent; still too large, the read throws and the pause stays", async () => {
+  const { readBranch } = require("../lib/lib/github/send.js");
+  const { installationApi } = require("../lib/lib/github/client.js");
+  const w = world();
+  Object.assign(w.store.get(CONN), { state: "paused", reason: "ignore-too-large", triedAt: at, lease: { holder: "h", run: "r", until: Timestamp.fromMillis(w.clock + MIN) } });
+  let refreshed = 0;
+  const read = () =>
+    w.run(() =>
+      readBranch(
+        { p: { db: w.db, connId: C, now: () => w.clock, holder: "h", run: "r" }, conn: { ...w.conn() }, hooks: { refreshRoots: async () => { refreshed += 1; }, settleMapping: async () => {}, past: () => false } },
+        installationApi(7, 101),
+        ["docs"],
+      ));
+  w.push({ ".bikeshedignore": `#${"x".repeat(1_048_576)}\n`, "docs/a.md": "# A\n" });
+  await assert.rejects(read(), (e) => e.name === "Paused" && e.reason === "ignore-too-large");
+  assert.deepEqual([w.conn().state, w.conn().reason, refreshed], ["paused", "ignore-too-large", 0]);
+  w.push({ ".bikeshedignore": "drafts/\n" });
+  const got = await read();
+  assert.equal(got.ignored("docs/drafts/x.md", false), true);
+  assert.deepEqual([w.conn().state, w.conn().reason, w.conn().triedAt, refreshed], ["active", undefined, undefined, 1]);
+});

@@ -174,7 +174,7 @@ describe("managing a connection", () => {
   });
 
   it("renders every pause line from sync.ts, for each reason the system gives", async () => {
-    for (const reason of ["by-owner", "flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "visibility", "trashed", "owner", "path-gone", "deletes", "unknown"]) {
+    for (const reason of ["by-owner", "flag-off", "app-removed", "repo-gone", "archived", "protected", "write-refused", "tree-too-large", "ignore-too-large", "visibility", "trashed", "owner", "path-gone", "deletes", "unknown"]) {
       cleanup();
       await manage(
         { ...STATUS, state: "paused", reason, mappings: [{ folderId: "handbook", name: "Handbook", path: "docs/handbook", state: "paused", reason }] },

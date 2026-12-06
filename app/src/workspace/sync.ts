@@ -45,9 +45,10 @@ export function rootOf(marker: { root: string } | undefined, folders: readonly F
  * own is the reconciler's to clear, and a pass checks it again on Sync now,
  * so where that button is beside the words (`act`), they end by saying to
  * choose it once the cause is put right (functions/src/lib/github/mappings.ts
- * `why`). A branch's rules, a folder gone from GitHub and many documents
- * removed at once say what to do instead: the last ends only by one of the
- * two answers the manage view offers in Sync now's place.
+ * `why`). A branch's rules, a branch gone, a .bikeshedignore too large, a
+ * folder gone from GitHub and many documents removed at once say what to do
+ * instead: the last ends only by one of the two answers the manage view
+ * offers in Sync now's place.
  */
 export function pauseWhy(reason: string | undefined, repo: string, name: string, act = true, branch?: string): string | null {
   const then = act ? ", then choose Sync now" : "";
@@ -82,6 +83,9 @@ export function pauseWhy(reason: string | undefined, repo: string, name: string,
       return `${branch || "The branch"} is gone from ${repo}. Nothing was removed here. Put the branch back, or connect another branch.`;
     case "read-refused":
       return `GitHub refused to let Bikeshed read ${branch || "the branch"} in ${repo}. Check that Bikeshed's App can still read it${then}.`;
+    case "ignore-too-large":
+      // The push that makes it smaller clears it, as every kick reads it again: Sync now is not what ends it.
+      return `.bikeshedignore in ${repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.`;
     case "path-gone":
       // Both clear without Sync now: a push putting it back, Put them back on GitHub, or a removal.
       return `Its folder on GitHub is gone from ${branch || "the branch"}. Nothing was removed here. Put it back on GitHub, choose Put them back on GitHub, or remove this folder's sync.`;
@@ -292,6 +296,9 @@ export interface ChipWords {
 
 const NOT_AS_HERE = "It isn't on GitHub as it is here.";
 
+/** A document .bikeshedignore leaves alone: nothing of it goes, and nothing of it there is removed, the Trash included. */
+const IGNORED_FACT = ".bikeshedignore leaves it out, so it doesn't sync.";
+
 /** When GitHub's waiting change comes in once nothing in Bikeshed holds it: the next pass, which these two start. */
 const NEXT_PASS = "the change comes in the next time the document is opened, or at the next push to GitHub.";
 
@@ -322,6 +329,7 @@ const REASONS: Record<ItemReason, true> = {
   "paths-too-long": true,
   "public-repo": true,
   "folder-paused": true,
+  ignored: true,
 };
 const STATES: Record<ItemState, true> = { synced: true, held: true, refused: true, partial: true };
 const isReason = (r: unknown): r is ItemReason => typeof r === "string" && Object.hasOwn(REASONS, r);
@@ -422,6 +430,8 @@ export function itemWords(
         fact: `${withholding(ctx.repo ?? "The repository", ctx.visibility)}, so it isn't on GitHub.`,
         fix: `Its owner can make it public, or it can be taken out of ${where}.`,
       };
+    case "ignored":
+      return { fact: IGNORED_FACT, fix: "Remove the line that matches it from .bikeshedignore." };
     case "folder-paused": {
       // The folder on GitHub that waits, by its path: never the document's own, which `file` would fall back to.
       const paused = pathWords(detail[0] ?? "");
@@ -655,9 +665,9 @@ const TRASHED_ROOT = "Its sync with GitHub is paused while it's in the Trash.";
  * stay; under a root the person's list doesn't hold, the line says what
  * Bikeshed does, never what it did. A document whose status shows it never
  * reached GitHub says so; one held there stays, as Bikeshed never overwrites
- * a change made on GitHub; and Restore is said to send back only what a
- * refusal won't keep home again. A mapped root's own row says only that its
- * sync is paused.
+ * a change made on GitHub; one .bikeshedignore leaves alone stays too, and
+ * says why; and Restore is said to send back only what a refusal won't keep
+ * home again. A mapped root's own row says only that its sync is paused.
  */
 export function trashWords(
   item: Pick<FolderMeta, "folderId" | "sync"> | Pick<DocMeta, "docId" | "sync">,
@@ -669,6 +679,7 @@ export function trashWords(
   const status = "docId" in item ? item.sync : undefined;
   if (status?.state && !status.version) return "It was never on GitHub.";
   if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
+  if (status?.reason === "ignored") return IGNORED_FACT;
   const back = status?.state !== "refused";
   const root = rootOf(sync, folders);
   if (!root) return back ? "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back." : "If its sync with GitHub is running, Bikeshed takes it off GitHub.";

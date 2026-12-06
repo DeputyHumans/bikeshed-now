@@ -221,7 +221,8 @@ export type ItemReason =
   | "too-large"
   | "paths-too-long"
   | "public-repo"
-  | "folder-paused";
+  | "folder-paused"
+  | "ignored";
 
 /** A document's marker: its root, its connection, and how it stands. */
 export interface DocSync {

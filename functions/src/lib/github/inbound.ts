@@ -86,6 +86,16 @@ import { directoryForm, nameKey } from "./names";
  * Only files of mode 100644 and 100755 are a document's: a link or a
  * submodule is left alone. An LFS pointer is an ordinary blob until its bytes
  * are read, which ingest does, not this plan.
+ *
+ * What .bikeshedignore leaves alone (`ignored`, lib/github/ignore.ts) is
+ * none of this plan's. A record any of whose paths, its main path or the
+ * place GitHub moved it to matches is planned nothing at all, whatever GitHub
+ * did: it keeps its record, and the next plan after the line goes decides it
+ * from there. A file that matches is no document's file, so GitHub's new or
+ * changed file there brings nothing in, and a place that matches is no place
+ * a rename lands, so a document GitHub moved there reads as gone, behind the
+ * breaker, as one moved out of its mapping does. A folder holding a record
+ * left alone never moves as one.
  */
 
 export type InboundHold =
@@ -157,6 +167,8 @@ export interface InboundInput {
   renames: Record<string, [string, string][] | null>;
   /** Every folder in the mapped trees, each mapping's root included, with its directory on the branch. */
   folders: Record<string, { parentId: string | null; name: string; dir: string; ownerUid: string }>;
+  /** What .bikeshedignore leaves alone: a repository path, a directory when `dir` says so (`BranchRead.ignored`). Nothing when absent. */
+  ignored?: (path: string, dir: boolean) => boolean;
 }
 
 export type InboundAction =
@@ -293,12 +305,23 @@ function recordedFiles(doc: InboundDoc, rec: InboundRecord): Files {
   return out;
 }
 
+/** What a plan leaves alone: nothing, unless .bikeshedignore says so. */
+type Ignored = (path: string, dir: boolean) => boolean;
+
+/** Whether .bikeshedignore leaves a record alone: any of its files, its main path, or the place GitHub moved it to, matches. */
+export function recordIgnored(rec: { path: string; paths: Record<string, string>; moved?: string }, ignored: Ignored): boolean {
+  const directory = shapeOf({ path: rec.path, paths: rec.paths ?? {} }) === "directory";
+  if (Object.keys(rec.paths ?? {}).some((p) => ignored(p, false))) return true;
+  return [rec.path, rec.moved].some((p) => p !== undefined && p !== "" && ignored(p, directory));
+}
+
 /**
  * A document's footprint at a main path: a one-file document's file there,
- * or every file beneath a directory document's directory that is its. A
- * recorded file that is now a link or a submodule is `blocked`.
+ * or every file beneath a directory document's directory that is its, none
+ * that .bikeshedignore leaves alone. A recorded file that is now a link or a
+ * submodule is `blocked`.
  */
-function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branch): Footprint {
+function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branch, ignored: Ignored): Footprint {
   const files: Files = new Map();
   const blocked: string[] = [];
   if (doc.shape === "file") {
@@ -311,7 +334,7 @@ function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branc
     const rel = p.slice(at.length + 1);
     if (!imported(e)) {
       if (recorded.has(rel)) blocked.push(p);
-    } else if (!leftOut(rel, doc.kind)) {
+    } else if (!leftOut(rel, doc.kind) && !ignored(p, false)) {
       files.set(rel, { repoPath: p, sha: e.sha });
     }
   }
@@ -354,6 +377,7 @@ function renamedFrom(at: string, doc: InboundDoc, rels: string[], renames: Map<s
 
 export function planInbound(input: InboundInput): InboundPlan {
   const branch = new Branch(input.github);
+  const ignored: Ignored = input.ignored ?? (() => false);
   const mappings = new Map(input.mappings.map((m) => [m.folderId, m]));
   const docs = new Map(Object.entries(input.docs ?? {}));
   const records = new Map(Object.entries(input.records ?? {}));
@@ -400,9 +424,15 @@ export function planInbound(input: InboundInput): InboundPlan {
    */
   const decided: [string, InboundDoc, InboundRecord][] = [];
   const left: [string, InboundRecord][] = [];
+  /** Records .bikeshedignore leaves alone: planned nothing, and kept as they are. */
+  const alone = new Set<string>();
   for (const [docId, rec] of records) {
     if (!mappings.has(rec.root)) continue;
     if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
+    if (recordIgnored(rec, ignored)) {
+      alone.add(docId);
+      continue;
+    }
     const doc = docs.get(docId);
     // One in the Trash, wherever it is listed, has not left: GitHub's change to it is a conflict, decided as ever (ruling R69).
     if (doc && (doc.root === rec.root || !doc.live)) decided.push([docId, doc, rec]);
@@ -491,7 +521,9 @@ export function planInbound(input: InboundInput): InboundPlan {
         else if (next !== to.slice(0, to.length - tail.length)) parted = true;
       }
     }
-    if (parted || next === null || next === f.dir || !insideOwn(m.folderId, next)) continue;
+    if (parted || next === null || next === f.dir || !insideOwn(m.folderId, next) || ignored(next, true)) continue;
+    // A record left alone stays where it is, and so does its folder.
+    if ([...alone].some((docId) => beneath(f.dir, records.get(docId)!.path))) continue;
     // A new directory Bikeshed already has a folder for is a move into it, document by document; one another record
     // holds is no folder of this one's.
     const own = new Set([...records].filter(([, rec]) => beneath(f.dir, rec.path)).map(([docId]) => docId));
@@ -513,7 +545,7 @@ export function planInbound(input: InboundInput): InboundPlan {
       if (bikeshedChanged(doc, rec)) return false;
       if (rec.moved !== undefined) return false;
       const recorded = recordedFiles(doc, rec);
-      const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch);
+      const at = footprintAt(doc, next + rec.path.slice(f.dir.length), recorded, branch, ignored);
       if (at.files.size === 0 && at.blocked.length === 0) return true;
       lands++;
       return at.blocked.length === 0 && (doc.shape === "file" || at.files.has(doc.page));
@@ -534,7 +566,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   const decide = (docId: string, doc: InboundDoc, rec: InboundRecord): Decision => {
     const m = mappings.get(rec.root)!;
     const recorded = recordedFiles(doc, rec);
-    const here = footprintAt(doc, rec.path, recorded, branch);
+    const here = footprintAt(doc, rec.path, recorded, branch, ignored);
     // Just what was agreed, where it was agreed: nothing to bring home, and any rename that waited is over.
     if (here.blocked.length === 0 && same(diff(here.files, recorded))) return { kind: "none" };
     if (rec.version === null) return { kind: "none" };
@@ -559,7 +591,9 @@ export function planInbound(input: InboundInput): InboundPlan {
       // has: it is read as if nothing were renamed, so a deletion stays one, behind the breaker.
       if (place === null || place === rec.path || !insideOwn(rec.root, place)) continue;
       if (place !== inFolder && refusedPlace(place, self)) continue;
-      const at = footprintAt(doc, place, recorded, branch);
+      // A place .bikeshedignore leaves alone is no rename: the document reads as gone, behind the breaker.
+      if (ignored(place, doc.shape === "directory")) continue;
+      const at = footprintAt(doc, place, recorded, branch, ignored);
       if (at.files.size === 0 && at.blocked.length === 0) continue;
       [target, there] = [place, at];
       break;
@@ -632,8 +666,8 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (rn) places.push(movedOn(rec, rec.path, rn));
     const self = new Set([docId]);
     for (const place of places) {
-      // A place another folder or document has is not its to remove, whatever compare says.
-      if (place === null || place === rec.path || !insideOwn(rec.root, place) || refusedPlace(place, self) || !holdsAt(place)) continue;
+      // A place another folder or document has is not its to remove, whatever compare says, nor one .bikeshedignore leaves alone.
+      if (place === null || place === rec.path || !insideOwn(rec.root, place) || refusedPlace(place, self) || ignored(place, shapeOf(rec) === "directory") || !holdsAt(place)) continue;
       leftAt[docId] = place;
       break;
     }
