@@ -103,7 +103,11 @@
  *          moves to, whatever it refuses. Each rename moves a file the head
  *          holds to a path it doesn't, its bytes with it, before `files`
  *          are applied, so a file both renamed and given bytes is a rename
- *          with an edit; compare says each declared one is `renamed`
+ *          with an edit; compare says each declared one is `renamed`.
+ *          With `seed: true` it is the branch's first push, seeding the
+ *          scenario's tree with bytes: refused (400) once the head is no
+ *          longer the root commit the scenario named, and its message
+ *          "Seed the repository" unless one is given
  *   DELETE /github-fake/scenarios/<sid>/repos/<id>/branches/<name>
  *          → {branch, head}: the branch deleted on GitHub; its commits
  *          stay, so compare between their shas still answers, and its name
@@ -171,6 +175,8 @@ export const GIT_BODY_MAX = 140 * 1024 * 1024;
 export const HISTORY_MAX = 500;
 /** The message of the root commit each branch head a scenario names is. */
 export const ROOT_MESSAGE = "Initial commit";
+/** A seed's message, when the case gives none. */
+export const SEED_MESSAGE = "Seed the repository";
 /** The most files a compare lists, as GitHub's does; the product reads a listing this long as possibly cut. */
 export const COMPARE_FILES_MAX = 300;
 /** The most commits a compare lists, as GitHub's does. */
@@ -846,11 +852,14 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
   /**
    * A change made on GitHub: a commit on the head, as a person's push makes
    * it, that the branch moves to whatever it refuses. Each rename moves a file
-   * the head holds to a path nothing holds, before `files` are applied.
+   * the head holds to a path nothing holds, before `files` are applied. A
+   * seed is the branch's first push, onto the root commit the scenario named.
    */
-  function push(r, { branch, files = {}, renames = {}, message }) {
+  function push(r, { branch, files = {}, renames = {}, message, seed = false }) {
     const head = r.repo.branches[branch];
     if (!head) throw fakeError("E2E_GITHUB_FAKE", `no branch ${branch}`);
+    // A seed gives the scenario's tree its bytes, so it comes before anything else changes the branch.
+    if (seed && r.git.commits.get(head.sha)?.by !== "scenario") throw fakeError("E2E_GITHUB_FAKE", `a seed is ${branch}'s first push, and its head has moved since the scenario named it`);
     const isMap = (v) => v && typeof v === "object" && !Array.isArray(v);
     if (!isMap(files) || !isMap(renames)) throw fakeError("E2E_GITHUB_FAKE", "files is {path: base64 | null} and renames {from: to}");
     if (Object.keys(files).length + Object.keys(renames).length === 0) throw fakeError("E2E_GITHUB_FAKE", "a push changes at least one file");
@@ -877,7 +886,7 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
       entries.set(path, { path, mode: entries.get(path)?.mode ?? "100644", type: "blob", sha });
     }
     const tree = keepTree(r, entries.values());
-    const commit = keepCommit(r, { message: typeof message === "string" && message !== "" ? message : "Edit on GitHub", tree, parents: [head.sha], by: "push", authorSent: true, committerSent: true, renames });
+    const commit = keepCommit(r, { message: typeof message === "string" && message !== "" ? message : seed ? SEED_MESSAGE : "Edit on GitHub", tree, parents: [head.sha], by: "push", authorSent: true, committerSent: true, renames });
     r.repo.branches[branch] = { sha: commit, tree };
     return { commit, tree };
   }
@@ -1139,8 +1148,8 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
           const body = JSON.parse(text || "{}") ?? {};
           const branch = branchOf(body.branch);
           if (what === "push") {
-            const made = push(r, { branch, files: body.files ?? {}, renames: body.renames ?? {}, message: body.message });
-            log({ kind: "github-fake", scenario: r.sid, push: r.repo.id, branch, files: Object.keys(body.files ?? {}).length, renames: Object.keys(body.renames ?? {}).length });
+            const made = push(r, { branch, files: body.files ?? {}, renames: body.renames ?? {}, message: body.message, seed: body.seed === true });
+            log({ kind: "github-fake", scenario: r.sid, push: r.repo.id, branch, files: Object.keys(body.files ?? {}).length, renames: Object.keys(body.renames ?? {}).length, ...(body.seed === true ? { seed: true } : {}) });
             return send(res, 200, { ok: true, ...made });
           }
           if (!r.repo.branches[branch]) throw fakeError("E2E_GITHUB_FAKE", `no branch ${branch}`);
@@ -1197,6 +1206,10 @@ export async function startGithubFake({ listenPort = 0, host = "127.0.0.1", conf
  *                             on GitHub, `files` {path: Buffer | string |
  *                             null}, `renames` {from: to}: a new commit the
  *                             branch moves to → {commit, tree}
+ *   seed(sid, repoId, {branch, files, message})   the branch's first push,
+ *                             giving the scenario's tree its bytes (a
+ *                             scenario's own files have none) → {commit,
+ *                             tree}; refused once anything moved the head
  *   deleteBranch(sid, repoId, {branch})   the branch deleted on GitHub →
  *                             {branch, head}
  *   protect(sid, repoId, {branch, refuse, flag, rules})   the branch refusing
@@ -1250,6 +1263,11 @@ export function githubFake(target, { fetchImpl = fetch } = {}) {
       if (!renames || typeof renames !== "object" || Array.isArray(renames) || !Object.values(renames).every((v) => typeof v === "string")) throw new TypeError("githubFake.push: renames is {from: to}");
       const encoded = Object.fromEntries(Object.entries(files).map(([p, v]) => [p, v === null ? null : Buffer.from(v).toString("base64")]));
       return call("POST", `${repoPath(scenario, repoId)}/push`, { branch, files: encoded, renames, message });
+    },
+    seed(scenario, repoId, { branch, files = {}, message } = {}) {
+      if (!files || typeof files !== "object" || Array.isArray(files) || Object.values(files).some((v) => v === null)) throw new TypeError("githubFake.seed: files is {path: Buffer | string}");
+      const encoded = Object.fromEntries(Object.entries(files).map(([p, v]) => [p, Buffer.from(v).toString("base64")]));
+      return call("POST", `${repoPath(scenario, repoId)}/push`, { branch, files: encoded, message, seed: true });
     },
     deleteBranch(scenario, repoId, { branch } = {}) {
       if (typeof branch !== "string" || branch === "") throw new TypeError("githubFake.deleteBranch: branch is a branch's name");

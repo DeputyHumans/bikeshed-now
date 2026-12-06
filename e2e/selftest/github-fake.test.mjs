@@ -17,7 +17,7 @@ import { localTarget } from "../lib/target.mjs";
 import { startAux } from "../lib/stackaux.mjs";
 import { E2E_SECOND_SUPERADMIN, E2E_SUPERADMIN } from "../lib/accounts.mjs";
 import {
-  GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, ROOT_MESSAGE, commitsSince, connectionIdOf, gitBlobSha, githubFake, githubFakeConfig,
+  GITHUB_FAKE, GITHUB_FAKE_CONFIG_IN_TREE, GITHUB_FAKE_COOKIE, GITHUB_FAKE_ROLE, ROOT_MESSAGE, SEED_MESSAGE, commitsSince, connectionIdOf, gitBlobSha, githubFake, githubFakeConfig,
   githubScenario, historyFile, jwtProblem, readGithubFakeConfig, scenarioRepo, startGithubFake, withDirs, writeGithubFakeConfig,
 } from "../lib/github-fake.mjs";
 import { tempDir } from "./helpers/tmp.mjs";
@@ -389,6 +389,7 @@ test("a case's own changes: a push as GitHub would make it moves the head whatev
   assert.deepEqual([branch.commit.sha, branch.protected], [pushed.json.commit, true], "the branch's protected flag as set");
   assert.deepEqual((await call("GET", `${byName}/rules/branches/main`)).json, [{ type: "pull_request" }], "its rules as set");
   assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { files: { "nope.md": null } })).status, 400, "deleting what isn't there");
+  assert.equal((await control("POST", `/scenarios/${sid}/repos/${repo.id}/push`, { seed: true, files: { "docs/a.md": Buffer.from("a\n").toString("base64") } })).status, 400, "a seed once the head has moved");
   assert.equal((await control("PUT", `/scenarios/${sid}/repos/${repo.id}/protection`, { branch: "main", refuse: "yes" })).status, 400);
   const other = scenarioRepo(def, "acme/other");
   const { json: { sid: sid2 } } = await control("POST", "/scenarios", githubScenario({ login: "octo-else", repos: [{ fullName: "acme/else" }] }));
@@ -485,10 +486,17 @@ test("the aux process serves the fake on its own port and its scenarios, histori
   const hdef = githubScenario({ login: "octo-hist", repos: [{ fullName: "acme/hist", files: ["a.md"] }] });
   const { sid: hsid } = await client.scenario(hdef);
   const hrepo = scenarioRepo(hdef, "acme/hist");
+  const root = hdef.installations[0].repositories[0].branches.main.sha;
+  const seeded = await client.seed(hsid, hrepo.id, { files: { "docs/seed.md": "seeded\n", "docs/seed.bin": BINARY.bytes } });
+  const first = await client.history(hsid, hrepo.id);
+  assert.deepEqual([first.head, first.commits[0].message, first.commits[0].by, first.commits[0].parents], [seeded.commit, SEED_MESSAGE, "push", [root]], "a seed is the first push, onto the scenario's root commit");
+  assert.deepEqual([historyFile(first, "docs/seed.md").toString("utf8"), historyFile(first, "docs/seed.bin"), historyFile(first, "a.md")], ["seeded\n", BINARY.bytes, null], "its files with their bytes, beside the scenario's own");
+  assert.throws(() => client.seed(hsid, hrepo.id, { files: { "a.md": null } }), TypeError, "a seed deletes nothing");
   const made = await client.push(hsid, hrepo.id, { files: { "a.md": "pushed\n", "b.bin": BINARY.bytes } });
   const hist = await client.history(hsid, hrepo.id);
   assert.equal(hist.head, made.commit);
   assert.deepEqual([historyFile(hist, "a.md").toString("utf8"), historyFile(hist, "b.bin")], ["pushed\n", BINARY.bytes], "the client sends strings and Buffers as bytes");
+  await assert.rejects(client.seed(hsid, hrepo.id, { files: { "docs/late.md": "late\n" } }), (e) => e.code === "E2E_GITHUB_FAKE" && /first push/.test(e.message), "a seed once anything moved the head");
   assert.deepEqual(await client.protect(hsid, hrepo.id, { refuse: true }), { ok: true, branch: "main", refuse: true, flag: false, rules: [] });
   const renamed = await client.push(hsid, hrepo.id, { renames: { "a.md": "c.md" }, files: { "c.md": "renamed\n" } });
   assert.deepEqual((await client.history(hsid, hrepo.id)).commits[0].renames, { "a.md": "c.md" }, "the client sends a push's renames");

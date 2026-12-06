@@ -1,0 +1,13 @@
+diff --git a/functions/src/lib/github/classify.ts b/functions/src/lib/github/classify.ts
+index 303514de..45de4be3 100644
+--- a/functions/src/lib/github/classify.ts
++++ b/functions/src/lib/github/classify.ts
+@@ -229,7 +229,7 @@ export function classify(input: ClassifyInput): Classified {
+       const index = has("index.html") ? "index.html" : has("index.htm") ? "index.htm" : null;
+       if (index) return { kind: space === "document" ? "html-bundle" : "template", page: index };
+       const markdown = filesBeneath(d).filter(([, rel, e]) => imported(e) && MARKDOWN.test(rel) && holds(rel, "markdown-bundle"));
+-      if (has("index.md") && markdown.every(([, rel]) => BUNDLE_MARKDOWN.has(rel))) return { kind: space === "document" ? "markdown-bundle" : "template", page: "index.md" };
++      if (has("index.md") && markdown.every(([, rel]) => BUNDLE_MARKDOWN.has(rel)) && space !== "document") return { kind: "template", page: "index.md" };
+       return null;
+     }
+     const design = [...d.files].filter(([name, e]) => name.toLowerCase() === "design.md" && imported(e)).map(([name]) => name).sort(byString)[0];

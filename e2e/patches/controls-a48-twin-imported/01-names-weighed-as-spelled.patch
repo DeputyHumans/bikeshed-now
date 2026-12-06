@@ -1,0 +1,16 @@
+diff --git a/functions/src/lib/github/arrivals.ts b/functions/src/lib/github/arrivals.ts
+index e23f21b0..96d55e4c 100644
+--- a/functions/src/lib/github/arrivals.ts
++++ b/functions/src/lib/github/arrivals.ts
+@@ -119,9 +119,9 @@ export function planArrivals(input: ArrivalInput): ArrivalPlan {
+   const inTheWay = (folderId: string | null, dir: string, keys: ReadonlySet<string>): string | undefined => {
+     const held = folderId === null ? { documents: [], folders: [] } : namesOf(folderId);
+     const met = [
+-      ...held.documents.filter((n) => meets(fileKeys(n), keys)),
++      ...held.documents.filter((n) => meets(new Set([n]), keys)),
+       ...held.folders.filter((n) => keys.has(nameKey(n))),
+-      ...(claimedIn.get(dir) ?? []).filter((n) => meets(fileKeys(n), keys)),
++      ...(claimedIn.get(dir) ?? []).filter((n) => meets(new Set([n]), keys)),
+     ];
+     return met.sort(byString)[0];
+   };
