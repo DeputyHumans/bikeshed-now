@@ -94,6 +94,11 @@ function mount(start: GitHubStart, origin: FolderMeta = HANDBOOK, folders: Folde
 }
 
 const heading = (name: string | RegExp) => screen.findByRole("heading", { name });
+/** Confirm open, and done asking what each folder brings in: Connect waits for that answer. */
+async function confirmed() {
+  await heading("Ready to connect");
+  await waitFor(() => expect(screen.queryByText("Checking what each folder brings in…")).toBeNull());
+}
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const ops = () => posted.map((p) => p.op);
 
@@ -261,7 +266,7 @@ describe("connecting", () => {
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
-    await heading("Ready to connect");
+    await confirmed();
     return view;
   }
 
@@ -350,7 +355,7 @@ describe("connecting", () => {
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
-    await heading("Ready to connect");
+    await confirmed();
     fireEvent.click(button("Connect"));
     await heading(/^Connecting/);
     expect(screen.getByRole("status").textContent).toBe("Connecting Handbook to acme/handbook on main…");
@@ -455,12 +460,45 @@ describe("connecting", () => {
     await heading(/^Connecting/);
   });
 
+  it("asks what comes in once each time Confirm opens, even as React mounts twice, and Connect waits for the answer, whatever it is", async () => {
+    let answer: (r: Response) => void = () => {};
+    replies.preview = () => new Promise<Response>((resolve) => (answer = resolve));
+    mount({ kind: "finish", state: STATE, code: "CODE" }, HANDBOOK, FOLDERS, true);
+    await heading("Where it syncs");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+    fireEvent.click(button("Next"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await heading("Ready to connect");
+    await waitFor(() => expect(posted.filter((p) => p.op === "preview")).toHaveLength(1));
+    expect(screen.getByText("Checking what each folder brings in…").getAttribute("role")).toBe("status");
+    expect(button("Connect").disabled).toBe(true);
+    fireEvent.click(button("Connect"));
+    expect(posted.filter((p) => p.op === "connect")).toEqual([]);
+    // A failure lets Connect go: the connect itself refuses what it must.
+    act(() => answer(json({ error: "GitHub didn't answer. Try again in a moment." }, 502)));
+    await waitFor(() => expect(button("Connect").disabled).toBe(false));
+    expect(screen.queryByText("Checking what each folder brings in…")).toBeNull();
+    expect(posted.filter((p) => p.op === "preview")).toHaveLength(1);
+    // Opening Confirm again asks again, once.
+    replies.preview = () => json({ rows: [{ folderId: "handbook", path: "handbook", counts: { markdown: 0, markdownBundles: 0, html: 0, htmlBundles: 0, folders: 0, templates: 0, designs: 0, notSynced: 0, ifShown: 0, leftAlone: 0 }, notSynced: [] }] });
+    fireEvent.click(button("Back"));
+    await heading("Who can read it");
+    fireEvent.click(button("Next"));
+    await confirmed();
+    expect(posted.filter((p) => p.op === "preview")).toHaveLength(2);
+    expect(screen.getByText("Brings in nothing from handbook.")).toBeTruthy();
+    fireEvent.click(button("Connect"));
+    await heading(/^Connecting/);
+    expect(posted.filter((p) => p.op === "preview")).toHaveLength(2);
+  });
+
   it("says so in words when a folder pauses while it connects, rather than go on saying it is connecting", async () => {
     const { rerender } = await chooseHandbookRepo();
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
-    await heading("Ready to connect");
+    await confirmed();
     fireEvent.click(button("Connect"));
     await heading(/^Connecting/);
     const paused = root(HANDBOOK, "paused", "archived");
@@ -496,7 +534,7 @@ describe("New folder", () => {
     fireEvent.click(button("Next"));
     await heading("Who can read it");
     fireEvent.click(button("Next"));
-    await heading("Ready to connect");
+    await confirmed();
     fireEvent.click(button("Connect"));
     await heading(/^Connecting/);
     expect(posted.filter((p) => p.op === "connect").at(-1)?.mappings).toEqual([

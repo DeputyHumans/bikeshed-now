@@ -151,6 +151,8 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
   });
   const handbook = scenarioRepo(def, "acme/handbook");
   const site = scenarioRepo(def, "acme/site");
+  /** How often the functions read acme/handbook's whole tree, recursively, by the fake's log so far. */
+  const treeReads = (stats) => stats.requests.filter((r) => r.as === "installation" && r.path === `/repos/acme/handbook/git/trees/${def.installations[0].repositories[0].branches.main.tree}?recursive=1`).length;
   const conn = connectionIdOf(handbook.id, "main");
   const { sid } = await fake.scenario(def);
   try {
@@ -215,6 +217,10 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await dialog.getByRole("heading", { name: "Ready to connect", exact: true }).waitFor({ timeout: UI_MS });
     await dialog.getByText(`acme/handbook · main · docs/handbook ⇄ ${name}`, { exact: true }).waitFor({ timeout: UI_MS });
+    // Confirm asks what the folder brings in, and Connect waits for that answer: the tree reads GitHub has served by now are the preview's.
+    const previewed = await posts.waitFor({ path: "/github", op: "preview" }, { timeout: UI_MS });
+    assert.equal(previewed.status, 200, `preview: ${previewed.status} ${JSON.stringify(previewed.json)}`);
+    const readByPreview = treeReads(await fake.stats(sid));
     await dialog.getByRole("button", { name: "Connect", exact: true }).click();
     const connected = await posts.waitFor({ path: "/github", op: "connect" }, { timeout: UI_MS });
     assert.equal(connected.status, 200, `connect: ${connected.status} ${JSON.stringify(connected.json)}`);
@@ -291,8 +297,8 @@ scenario("A43.1 a folder's owner connects it to GitHub through the fake round tr
     const api = stats.requests.filter((r) => r.as === "user" || r.as === "installation" || r.as === "app" || (r.as === "web" && r.method === "POST"));
     assert.ok(api.some((r) => r.as === "web" && r.path === "/login/oauth/access_token"), "the code exchange is among them");
     assert.deepEqual([...new Set(api.map((r) => r.ua))], ["bikeshed"], "every request the functions sent GitHub says User-Agent: bikeshed");
-    const trees = api.filter((r) => r.path === `/repos/acme/handbook/git/trees/${def.installations[0].repositories[0].branches.main.tree}?recursive=1`);
-    assert.equal(trees.length, 1, "the one connect read the branch's whole tree once, recursively");
+    // Once per operation, never per row or per mapping: the preview's read, then connect's.
+    assert.deepEqual([readByPreview, treeReads(stats) - readByPreview], [1, 1], "the preview read the branch's whole tree once, recursively, and the one connect once more");
     const reached = readEgress(target, { since: egress }).filter((r) => /github/i.test(String(r.host ?? "")));
     assert.deepEqual(reached, [], "nothing tried to reach a real GitHub host");
   } finally {

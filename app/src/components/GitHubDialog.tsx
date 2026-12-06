@@ -141,7 +141,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       : { repoId: null, branch: "", rows: [adding ? { folderId: "", path: "" } : { folderId: folder.folderId, path: folder.slug ?? "" }] },
   );
   const [made, setMade] = useState<Connected | null>(null);
-  // What each row would bring in, asked when Confirm opens; a failure is said, and gates nothing.
+  // What each row would bring in: null while Confirm asks, then the rows, or why it failed, which is said and gates nothing.
   const [previewed, setPreviewed] = useState<{ rows: PreviewRow[] } | { error: string } | null>(null);
   // Folders New folder made here, until the person's list holds them.
   const [madeHere, setMadeHere] = useState<FolderMeta[]>([]);
@@ -215,7 +215,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     setPreviewed(null);
     preview({ state: proof.state, repoId: repo.id, branch: confirmedBranch, mappings: choices }).then(
       (answer) => {
-        if (live) setPreviewed(Array.isArray(answer?.rows) ? { rows: answer.rows } : null);
+        if (live) setPreviewed({ rows: Array.isArray(answer?.rows) ? answer.rows : [] });
       },
       (e: unknown) => {
         // Said, never a gate: the connect itself refuses what it must.
@@ -225,7 +225,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     return () => {
       live = false;
     };
-    // Asked for the rows Confirm shows, once for each time it opens.
+    // Asked for the rows Confirm shows, once for each time it opens: the dialog never mounts at Confirm, so even React's second
+    // run of a mount in development never asks twice.
   }, [confirming, proof?.state, repo?.id, confirmedBranch, choicesKey]);
 
   const go = async (install: boolean) => {
@@ -425,6 +426,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
       return row?.folderId === r.folderId ? row : undefined;
     });
     const refusals = seen.flatMap((row) => (row?.refusal ? [row.refusal] : []));
+    // Connect waits for the preview's answer, whatever it is, so the counts are seen first and connecting never races the ask.
+    const checking = previewed === null;
     return (
       <Modal
         title={title}
@@ -435,7 +438,7 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy !== null || refusals.length > 0}
+              disabled={busy !== null || checking || refusals.length > 0}
               aria-busy={busy === "connect"}
               onClick={() => void connectNow()}
             >
@@ -463,6 +466,11 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
           </div>
         ) : null}
         <h3>Ready to connect</h3>
+        {checking ? (
+          <p className="field-hint" role="status">
+            Checking what each folder brings in…
+          </p>
+        ) : null}
         <ul className="member-list">
           {draft.rows.map((r, i) => {
             const row = seen[i];
