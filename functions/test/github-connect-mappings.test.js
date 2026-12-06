@@ -2,6 +2,8 @@
 // Connecting folders to a branch: one claim per repository path, never nested on either side, decided in one transaction (SPEC §27).
 
 const { test, beforeEach, afterEach } = require("node:test");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
 const assert = require("node:assert/strict");
 const { generateKeyPairSync } = require("node:crypto");
 const { Timestamp } = require("firebase-admin/firestore");
@@ -94,7 +96,8 @@ const LINKS = () => ({
   [`githubLinks/${BEN_LINK}`]: link("u-ben", "ben-gh", 5151, [REPO.handbook]),
 });
 
-const blob = (path) => ({ path, type: "blob", sha: "b" });
+/** A file as GitHub lists one, with its mode: the classifier takes a page only of mode 100644 or 100755. */
+const blob = (path) => ({ path, mode: "100644", type: "blob", sha: "b" });
 const dir = (path) => ({ path, type: "tree", sha: "d" });
 const GITHUB = () => ({
   installations: [{ id: 7 }, { id: 8 }],
@@ -526,7 +529,7 @@ test("a path that names a file is refused", async () => {
   }
 });
 
-test("a submodule at the path or above it is refused as a file, and so is a file or pages at a path that differs only in case or Unicode form", async () => {
+test("a submodule at the path or above it is refused as a file, and so is a file at a path that differs only in case or Unicode form", async () => {
   const github = GITHUB();
   github.branches[101].cases = { sha: "c101c", tree: "t101c" };
   github.trees["101:t101c"] = {
@@ -541,8 +544,6 @@ test("a submodule at the path or above it is refused as a file, and so is a file
     ["NOTES", "notes on cases is a file, not a folder."],
     ["Notes/handbook", "notes on cases is a file, not a folder."],
     ["caf\u00e9", "Cafe\u0301 on cases is a file, not a folder."],
-    ["docs", notEmpty("docs", "cases")],
-    ["DOCS", notEmpty("DOCS", "cases")],
   ]) {
     const w = world({ github: structuredClone(github), seed: HELD });
     const before = w.snapshot();
@@ -992,13 +993,19 @@ test("preview of a path not there yet counts nothing, and with no ignore file re
   assert.equal(w.gh.requests.filter((q) => q.path.includes("/git/blobs/")).length, 0);
 });
 
-test("preview of a tree whose .bikeshedignore is over 1 MiB can't say what comes in, and says why without reading it", async () => {
+test("preview of a tree whose .bikeshedignore is over 1 MiB can't say what comes in, nor can connecting, and both say why in the pause's words without reading it", async () => {
   const github = GITHUB();
   github.trees["101:t101"].tree.push({ path: ".bikeshedignore", mode: "100644", type: "blob", sha: "big", size: 1_048_577 });
   const w = world({ github });
   const before = w.snapshot();
   const r = await w.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]));
-  assert.deepEqual(answer(r), { status: 409, body: { error: ".bikeshedignore in ana-gh/notes is over 1 MB, so Bikeshed can't tell what to leave alone. Make it smaller on GitHub." } });
+  // The pause's own words, as the app says them (app/src/workspace/sync.ts), word for word.
+  const app = readFileSync(join(__dirname, "..", "..", "app", "src", "workspace", "sync.ts"), "utf8");
+  const pause = /case "ignore-too-large":[^`]*`([^`]*)`/.exec(app)?.[1];
+  assert.equal(pause, ".bikeshedignore in ${repo} is over 1 MB, so Bikeshed can't tell what to leave alone. Nothing was changed. Make it smaller on GitHub.");
+  assert.deepEqual(answer(r), { status: 409, body: { error: pause.replace("${repo}", "ana-gh/notes") } });
+  // Connecting can't say what the path holds either, and refuses in the same words.
+  assert.deepEqual(answer(await w.op(connect(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs/handbook" }]))), answer(r));
   assert.equal(w.gh.requests.filter((q) => q.path.includes("/git/blobs/")).length, 0);
   assert.equal(w.snapshot(), before);
   // Exactly 1 MiB is read, as a pass reads it.
@@ -1008,6 +1015,95 @@ test("preview of a tree whose .bikeshedignore is over 1 MiB can't say what comes
   const ok = await at1.op(preview(ANA_LINK, REPO.notes, "main", [{ folderId: "handbook", path: "docs" }]));
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.deepEqual(at1.gh.requests.filter((q) => q.path.includes("/git/blobs/")).map((q) => q.path), ["/repos/ana-gh/notes/git/blobs/big"]);
+});
+
+/**
+ * A branch `judged` on repository 101 holding `files` (path to text, each a file of mode 100644, or to an entry), its
+ * .bikeshedignore among them when given, for the 4b-R37 cases.
+ */
+function judgedTree(files) {
+  const github = GITHUB();
+  github.branches[101].judged = { sha: "c101j", tree: "t101j" };
+  github.blobs = {};
+  const tree = [];
+  for (const [path, v] of Object.entries(files)) {
+    if (typeof v !== "string") tree.push({ path, ...v });
+    else {
+      const sha = `s${tree.length}`;
+      github.blobs[`101:${sha}`] = Buffer.from(v).toString("base64");
+      tree.push({ path, mode: "100644", type: "blob", sha });
+    }
+  }
+  github.trees["101:t101j"] = { tree };
+  return github;
+}
+
+test("a folder that isn't empty connects to a path whose only pages are ignored or left out, and connect reads the ignore file once", async () => {
+  const github = judgedTree({
+    ".bikeshedignore": "docs/drafts/\n*.wip.md\n",
+    "docs/drafts/plan.md": "# Plan\n", "docs/notes.wip.md": "# WIP\n",
+    "docs/node_modules/pkg/README.md": "# pkg\n", "docs/__MACOSX/._a.md": "x", "docs/.notes/a.md": "# a\n", "docs/.hidden.md": "# h\n",
+    "docs/logo.png": "png",
+  });
+  const w = world({ github, seed: HELD });
+  const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "docs" }]));
+  assert.deepEqual(seen.body.rows, [{ folderId: "handbook", path: "docs", counts: { ...NONE, leftAlone: 7 }, notSynced: [] }], "Brings in nothing, and nothing won't sync");
+  w.gh.requests.length = 0;
+  const r = await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "docs" }]));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(w.store.get("folders/handbook").sync.path, "docs");
+  // The installation's token is the preview's, still good.
+  assert.deepEqual(w.gh.requests.filter((q) => q.method === "GET").map((q) => q.path), [
+    "/repos/ana-gh/notes/branches/judged",
+    "/repos/ana-gh/notes/git/trees/t101j?recursive=1",
+    "/repos/ana-gh/notes/git/blobs/s0",
+  ], "the branch, the tree once and the ignore file once");
+});
+
+test("a folder that isn't empty is refused for a path whose only pages are case twins, as its preview shows one that won't sync", async () => {
+  const github = judgedTree({ "twins/Plan.md": "# Plan\n", "twins/plan.md": "# plan\n" });
+  const w = world({ github, seed: HELD });
+  const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "twins" }]));
+  assert.deepEqual(seen.body.rows[0].counts, { ...NONE, markdown: 1, notSynced: 1 });
+  assert.deepEqual(seen.body.rows[0].notSynced, [{ path: "twins/plan.md", reason: "name-clash-on-github" }]);
+  assert.equal(seen.body.rows[0].refusal, notEmpty("twins", "judged"));
+  const before = w.snapshot();
+  assert.deepEqual(answer(await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "handbook", path: "twins" }]))), { status: 409, body: { error: notEmpty("twins", "judged") } });
+  assert.equal(w.snapshot(), before);
+});
+
+test("preview and connect agree: a folder that isn't empty is refused exactly when the preview shows anything that comes in or won't sync", async () => {
+  const LINK = { mode: "120000", type: "blob", sha: "l" };
+  const cases = [
+    ["an image alone", "document", { "docs/logo.png": "png" }, false],
+    ["a page", "document", { "docs/a.md": "# A\n" }, true],
+    ["a page in a folder", "document", { "docs/team/a.md": "# A\n" }, true],
+    ["a page that is a link, which won't sync", "document", { "docs/a.md": LINK }, true],
+    ["pages only beneath node_modules or a dot-folder", "document", { "docs/node_modules/x/a.md": "# A\n", "docs/.cache/b.md": "# B\n" }, false],
+    ["pages only the ignore file matches", "document", { ".bikeshedignore": "/docs/\n", "docs/a.md": "# A\n" }, false],
+    ["a README in a Templates folder, which won't sync", "template", { "docs/README.md": "# Forms\n" }, true],
+    ["a page in a Design systems folder, which won't sync", "design", { "docs/notes.md": "# Notes\n" }, true],
+    // Another spelling of the path is another folder on GitHub: nothing of it comes in, and the send stands clear of it.
+    ["pages only under another spelling of the path", "document", { "Docs/a.md": "# A\n" }, false],
+  ];
+  for (const [label, space, files, refused] of cases) {
+    const kind = space === "document" ? {} : { kind: space };
+    const seed = { "folders/judged": folder("judged", "Judged", kind), "folders/judged-sub": folder("judged-sub", "Sub", under("judged", ["judged"])) };
+    const w = world({ github: judgedTree(files), seed });
+    const seen = await w.op(preview(ANA_LINK, REPO.notes, "judged", [{ folderId: "judged", path: "docs" }]));
+    assert.equal(seen.status, 200, `${label}: ${JSON.stringify(seen.body)}`);
+    const row = seen.body.rows[0];
+    const shows = Object.entries(row.counts).some(([k, n]) => !["folders", "leftAlone"].includes(k) && n > 0);
+    assert.equal(shows, refused, `${label}: the preview ${refused ? "shows" : "shows nothing of"} what comes in or won't sync`);
+    const r = await w.op(connect(ANA_LINK, REPO.notes, "judged", [{ folderId: "judged", path: "docs" }]));
+    if (refused) {
+      assert.deepEqual(answer(r), { status: 409, body: { error: notEmpty("docs", "judged", "Judged") } }, label);
+      assert.equal(row.refusal, r.body.error, `${label}: the preview's words are connect's`);
+    } else {
+      assert.equal(r.status, 200, `${label}: ${JSON.stringify(r.body)}`);
+      assert.equal(row.refusal, undefined, label);
+    }
+  }
 });
 
 test("preview of a tree GitHub truncates says it is too large, as connecting does, and writes nothing", async () => {

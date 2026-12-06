@@ -500,17 +500,20 @@ describe("New folder", () => {
   });
 
   it("a name the server refuses is said in the row in its words, nothing is selected, and no other name is tried", async () => {
-    const refused = "There's already a folder called “policies” there.";
-    replies.folder = () => json({ error: refused }, 409);
+    // What POST /folder refuses at a space's root: a name over 120 characters. A name another folder there has is no refusal (4b-R36).
+    const refused = "folder name is required (up to 120 characters)";
+    const long = "p".repeat(121);
+    replies.folder = () => json({ error: refused }, 400);
     await chooseHandbookRepo();
     fireEvent.click(button("Add a mapping"));
-    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: "docs/policies" } });
+    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: `docs/${long}` } });
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:document" } });
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(refused);
     expect(alert.className).toContain("field-error");
     expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("");
-    expect(posted.filter((p) => p.op === "folder")).toEqual([{ op: "folder", name: "policies", parentId: null, space: "documents" }]);
+    // Never cut short or made unique: the path's own name, once.
+    expect(posted.filter((p) => p.op === "folder")).toEqual([{ op: "folder", name: long, parentId: null, space: "documents" }]);
     expect(button("Next").disabled).toBe(true);
     // Choosing another folder clears it.
     fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "policies" } });
