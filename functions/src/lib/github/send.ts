@@ -1115,8 +1115,11 @@ function carry(plan: Plan, carried: ReadonlyMap<string, Record<string, string>>)
  * one GitHub changed to something its version doesn't hold holds it
  * `changed-on-github`, naming them, as 4a's both-changed rule says, unless
  * something holds it already; one changed only in Bikeshed leaves it partial
- * `shared-file`, naming them, unless it is partial for a reason of its own.
- * A refused or withheld one is neither. What its record keeps of its copies
+ * `shared-file`, naming them, unless it is partial for a reason of its own;
+ * one .bikeshedignore leaves out leaves it partial `ignored`, naming them
+ * beside what it writes that the line leaves out, unless it is partial for
+ * another reason (ruling 4b-R15). A refused or withheld one is none of
+ * these. What its record keeps of its copies
  * once the pass agrees them goes on its live entry, for its record.
  */
 function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, TreeEntry>, ignored: (path: string, dir: boolean) => boolean): PlanItem[] {
@@ -1131,6 +1134,11 @@ function withCopies(items: PlanItem[], g: Gathered, github: ReadonlyMap<string, 
     if (it.refuse || it.withheld || it.hold) return it;
     if (changed.length > 0) return { ...it, hold: { reason: "changed-on-github", detail: changed } };
     if (shared.length > 0 && !it.partial) return { ...it, partial: { reason: "shared-file", files: shared } };
+    // A copy .bikeshedignore leaves out stays as it is on each side, as a file it writes does, and the page says so (ruling 4b-R15).
+    const left = Object.keys(rec.shown.copies).filter((p) => live.copies.has(p) && ignored(p, false));
+    if (left.length === 0) return it;
+    if (!it.partial) return { ...it, partial: { reason: "ignored", files: left.sort(byString) } };
+    if (it.partial.reason === "ignored") return { ...it, partial: { reason: "ignored", files: [...new Set([...it.partial.files, ...left])].sort(byString) } };
     return it;
   });
 }

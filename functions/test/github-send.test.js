@@ -4423,6 +4423,23 @@ test("a copy changed in Bikeshed before the hand-over is committed after it, and
   }
 });
 
+test("a copy .bikeshedignore leaves out leaves its page partial ignored, naming it, as it leaves the page that writes it, whatever Bikeshed does to it (ruling 4b-R15)", async () => {
+  const w = await sharedWorld();
+  w.push({ ".bikeshedignore": "/docs/img/map.png\n" });
+  w.clock += MIN;
+  await w.pass();
+  for (const id of ["alpha", "beta"]) assert.deepEqual([...stateOf(w, id), w.doc(id).sync.detail], ["partial", "ignored", `docs/${id}.md`, ["docs/img/map.png"]], id);
+  // Bikeshed changes beta's copy: it stays as it is on each side, and beta still says why.
+  w.publish("beta", "hb", loosePage(SHARED["docs/beta.md"], { "img/map.png": PNG2 }));
+  const commits = w.commits().length;
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([...stateOf(w, "beta"), w.doc("beta").sync.detail], ["partial", "ignored", "docs/beta.md", ["docs/img/map.png"]]);
+  assert.equal(w.commits().length, commits, "nothing committed");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG);
+  await sendsNothing(w);
+});
+
 test("two pages arriving in one pass that show one new file: exactly one writes it, at the send's hand-over too", async () => {
   const w = world();
   w.push({ ...SHARED, "docs/gamma.md": "# Gamma\n\n![Map](img/map.png)\n" });
