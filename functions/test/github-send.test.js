@@ -2902,6 +2902,15 @@ function publicRepo(w, { alsoHome = false } = {}) {
   if (alsoHome) Object.assign(w.store.get("folders/bens"), { visibility: "public", reach: [{ folderId: "bens", visibility: "public", expiresAt: null }] });
 }
 
+/** Every commit the fake GitHub holds, on a branch or not, in no order a test may lean on. */
+const allCommits = (w) => Object.entries(w.gh.state.commits).filter(([k]) => k.startsWith("101:")).map(([k, c]) => ({ sha: k.slice(4), ...c }));
+
+/** Whether commit `c`'s tree holds `text` at `path`. */
+const carries = (w, c, path, text) => {
+  const at = w.gh.state.trees[`101:${c.tree}`].tree.find((e) => e.path === path);
+  return !!at && Buffer.from(w.gh.state.blobs[`101:${at.sha}`], "base64").toString("utf8") === text;
+};
+
 /**
  * The ways a document Dana filed in a public repository's synced folder stops being one it may hold, each made while a pass is
  * sending: its own level, its date, or its home folder's reach (rulings R47, R55).
@@ -2921,25 +2930,112 @@ for (const [what, stop] of STOPS_BEING_PUBLIC) {
       await w.pass();
       assert.equal(w.files()["docs/Guides/travel.md"], "# Travel\n", "public, it went");
       w.publish("travel", "bens", { by: "ben", ...md("# Travel, second\n") });
-      const head = w.head().sha;
       let stopped = false;
       w.tap({ before: (req, path) => { if (!stopped && req.method === "POST" && path.endsWith(route)) { stopped = true; stop(w); } } });
       w.clock += MIN;
       await w.pass();
       assert.equal(stopped, true);
-      // Before the commit is made, none is made at all: GitHub serves a commit by its SHA even when no branch names it.
-      const made = route === "/git/trees" ? Object.entries(w.gh.state.commits).map(([k, c]) => ({ sha: k.slice(4), ...c })) : w.commits();
-      for (const c of made) {
-        if (c.sha === head) break;
-        const tree = w.gh.state.trees[`101:${c.tree}`].tree;
-        const travel = tree.find((e) => e.path === "docs/Guides/travel.md");
-        assert.ok(!travel || Buffer.from(w.gh.state.blobs[`101:${travel.sha}`], "base64").toString("utf8") !== "# Travel, second\n", `${c.sha}: no commit on the branch carries its new version`);
-      }
+      // Before the commit is made, none is made at all, so every commit GitHub holds is judged, in no order and stopping at none:
+      // GitHub serves a commit by its SHA even when no branch names it. Once it is made, the branch is what must not carry it.
+      const made = route === "/git/trees" ? allCommits(w) : w.commits();
+      for (const c of made) assert.ok(!carries(w, c, "docs/Guides/travel.md", "# Travel, second\n"), `${c.sha}: no commit carries its new version`);
       assert.equal(w.files()["docs/Guides/travel.md"], undefined, "and what went is taken off");
       assert.deepEqual(stateOf(w, "travel").slice(0, 2), ["held", "public-repo"]);
     });
   }
 }
+
+// --- A document at home in a public tree is read again too (ruling R92) --------------------------------------------
+
+/** A pass whose waits take their time, so one that starts its loop over without end reaches its deadline and says so. */
+const timedPass = (w) => w.pass({ sleep: async (ms) => { w.slept.push(ms); w.clock += ms; } });
+
+/** The repository and the connection's record of it as `visibility`, Handbook and Guides public; Plain stays Ana's alone. */
+function openRepo(w, visibility) {
+  publicRepo(w);
+  if (visibility === "internal") {
+    Object.assign(w.gh.state.repos[7][0], { visibility: "internal", private: true });
+    Object.assign(w.store.get(CONN), { visibility: "internal", private: true });
+  }
+}
+
+/**
+ * Plan, at home in Guides and private itself, went to a repository made `visibility` as Guides is public. Its second version is
+ * then sent, and Ana moves it into Plain, outside every synced tree, just before GitHub is asked `route`: after the loop listed
+ * it at home, before the commit is made (`/git/trees`) or before the branch moves (`/git/commits`).
+ */
+async function movedAway(visibility, route) {
+  const w = world();
+  openRepo(w, visibility);
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  await timedPass(w);
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan\n", "at home in a public folder, it went");
+  w.publish("plan", "guides", md("# Plan, second\n"));
+  let moved = false;
+  w.tap({ before: async (req, path) => { if (!moved && req.method === "POST" && path.endsWith(route)) { moved = true; await moveDocument(ctxOf(w, "ana"), "plan", "plain"); } } });
+  w.clock += MIN;
+  const ran = await timedPass(w);
+  assert.equal(moved, true);
+  assert.equal(w.doc("plan").folderId, "plain", "moved");
+  return { w, ran };
+}
+
+for (const [visibility, a] of [["public", "a public"], ["internal", "an internal"]]) {
+  test(`a document moved into a private folder after the listing is not committed to ${a} repository`, async () => {
+    for (const route of ["/git/trees", "/git/commits"]) {
+      const { w, ran } = await movedAway(visibility, route);
+      // As for a filed document: before the commit is made, no commit GitHub holds may carry it; after, the branch may not.
+      const made = route === "/git/trees" ? allCommits(w) : w.commits();
+      for (const c of made) assert.ok(!carries(w, c, "docs/Guides/plan.md", "# Plan, second\n"), `${route}, ${c.sha}: no commit carries its new version`);
+      assert.deepEqual(ran, { outcome: "done", loops: 2 }, `${route}: the loop started again once, and the next sent what is left`);
+      assert.equal(w.files()["docs/Guides/plan.md"], undefined, `${route}: and what went left from where it was`);
+      assert.equal(w.item("plan"), undefined, route);
+    }
+  });
+}
+
+test("a document moved into a private folder after the listing is not committed, however many documents the commit carries", async () => {
+  const w = world();
+  openRepo(w, "public");
+  // A hundred go before it, so it is read again in a later read than theirs.
+  const others = Array.from({ length: 100 }, (_, i) => `a${String(i).padStart(3, "0")}`);
+  for (const id of others) w.publish(id, "guides", { title: id, ...md(`# ${id}\n`) });
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  let moved = false;
+  w.tap({ before: async (req, path) => { if (!moved && req.method === "POST" && path.endsWith("/git/trees")) { moved = true; await moveDocument(ctxOf(w, "ana"), "plan", "plain"); } } });
+  await timedPass(w);
+  assert.equal(moved, true);
+  for (const c of allCommits(w)) assert.ok(!carries(w, c, "docs/Guides/plan.md", "# Plan\n"), `${c.sha}: no commit carries it`);
+  assert.equal(Object.keys(w.files()).filter((p) => p.startsWith("docs/Guides/")).length, 100, "and the rest went");
+});
+
+test("a document left where it was still goes", async () => {
+  for (const visibility of ["public", "internal"]) {
+    const w = world();
+    openRepo(w, visibility);
+    w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+    w.publish("welcome", "hb", { title: "Welcome", ...md("# Welcome\n") });
+    assert.deepEqual(await timedPass(w), { outcome: "done", loops: 1 }, visibility);
+    w.publish("plan", "guides", md("# Plan, second\n"));
+    w.publish("welcome", "hb", md("# Welcome, second\n"));
+    w.clock += MIN;
+    assert.deepEqual(await timedPass(w), { outcome: "done", loops: 1 }, `${visibility}: read again, nothing started over`);
+    assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, second\n", visibility);
+    assert.equal(w.files()["docs/welcome.md"], "# Welcome, second\n", visibility);
+  }
+});
+
+test("a document at home past its date still goes to a public repository, as the loop chose it, and starts nothing over", async () => {
+  const w = world();
+  openRepo(w, "public");
+  w.publish("plan", "guides", { title: "Plan", ...md("# Plan\n") });
+  await timedPass(w);
+  w.publish("plan", "guides", md("# Plan, second\n"));
+  w.doc("plan").expiresAt = Timestamp.fromMillis(w.clock - 1000);
+  w.clock += MIN;
+  assert.deepEqual(await timedPass(w), { outcome: "done", loops: 1 });
+  assert.equal(w.files()["docs/Guides/plan.md"], "# Plan, second\n");
+});
 
 /**
  * The filing preview's answer, held against what the send then does with the same world: Dana's dry run of filing Ben's

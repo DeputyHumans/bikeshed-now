@@ -481,6 +481,18 @@ export async function repoMayHold(
 ): Promise<boolean> {
   if (repoVisibility === "private") return true;
   if (isExpired(data as DocAclData, nowMs)) return false;
+  return publicByHome(data, home, nowMs);
+}
+
+/**
+ * Whether a document is public now by its own level or its home folder's
+ * reach, its date aside: `repoMayHold` once the date is asked, and what the
+ * last check before a public or internal commit reads a document at home in
+ * a synced tree by, since one past its date still goes from there, as the
+ * loop chose it (ruling R92). `home` reads its home folder, asked only when
+ * that decides.
+ */
+export async function publicByHome(data: DocumentData, home: (folderId: string) => Promise<DocumentData | undefined>, nowMs: number): Promise<boolean> {
   if (docVisibility(data as DocAclData) === "public") return true;
   const homeId = data.folderId;
   if (typeof homeId !== "string" || !safeSegment(homeId)) return false;
