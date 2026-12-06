@@ -956,12 +956,31 @@ test("moveDocument logs file.renamed with the full SHA: GitHub's move with a new
   }
 });
 
+/** Run `act` with the folder's id the moment a pass makes a folder named `name`; answers that id once it has. */
+function onceMade(w, name, act) {
+  let made;
+  const own = w.store.set;
+  w.store.set = function (k, v) {
+    const out = own.call(this, k, v);
+    if (made === undefined && /^folders\/[^/]+$/.test(k) && v?.name === name) {
+      made = k.slice("folders/".length);
+      act(made);
+    }
+    return out;
+  };
+  return () => made;
+}
+/** Plan passes its date. */
+const lapses = (w) => { w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000); };
+
 test("a folder ingest made for a move that is then refused is gone again", async () => {
-  // Past its date, Plan can't be moved, so the two folders made on the way to GitHub's place for it hold nothing.
+  // Plan passes its date as the first folder on the way to GitHub's place for it is made, after the pass found it movable: the move
+  // is refused, and the two folders made for it hold nothing.
   const w = await sentPlan();
-  w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
   w.push({ "docs/plan.md": null, "docs/Archive/2026/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/2026/plan.md" } });
+  const made = onceMade(w, "Archive", () => lapses(w));
   await w.pass();
+  assert.ok(made(), "the pass made it");
   assert.deepEqual(stateOf(w, "plan"), ["held", "expired", "docs/plan.md"]);
   assert.equal(w.doc("plan").folderId, "hb");
   assert.deepEqual([...folders(w, "Archive"), ...folders(w, "2026")], [], "neither is left, in the Trash or out of it");
@@ -979,6 +998,18 @@ test("a folder ingest made for a move that is then refused is gone again", async
   assert.deepEqual(folders(v, "Archive"), [], "and nothing is left of the folder made for GitHub's move");
 });
 
+test("GitHub's move into a new folder makes none when its owner moved the document during the pass", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
+  const happened = duringThePass(w, () => require("../lib/lib/management.js").moveDocument(anasCtx(w), "plan", "plain"));
+  const writes = writesOf(w);
+  await w.pass();
+  writes.stop();
+  happened();
+  assert.equal(w.doc("plan").folderId, "plain", "her move stands");
+  assert.deepEqual(writes.folders, [], "and no folder was made for GitHub's");
+});
+
 /** A document Ben listed in folder `id` from his own, outside every tree. */
 const listedIn = (id) => ({
   docId: "listed", title: "Listed", folderId: "plain", ...owned("ben"), visibility: "private", createdAt: at, updatedAt: at,
@@ -992,21 +1023,14 @@ for (const [label, reach] of [
 ]) {
   test(`a folder ingest made for a refused move stays once Bikeshed reached it: ${label}`, async () => {
     const w = await sentPlan();
-    w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
     w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
-    // The moment the pass makes it, somebody in Bikeshed reaches it.
-    let made;
-    const own = w.store.set;
-    w.store.set = function (k, v) {
-      const out = own.call(this, k, v);
-      if (made === undefined && /^folders\/[^/]+$/.test(k) && v?.name === "Archive") {
-        made = k.slice("folders/".length);
-        reach(w, made);
-      }
-      return out;
-    };
+    // The moment the pass makes it, Plan passes its date, so the move is refused, and somebody in Bikeshed reaches the folder.
+    const madeId = onceMade(w, "Archive", (id) => {
+      lapses(w);
+      reach(w, id);
+    });
     await w.pass();
-    w.store.set = own;
+    const made = madeId();
     assert.ok(made, "the pass made it");
     assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "expired"]);
     assert.equal(w.store.has(`folders/${made}`), true, "it stays");
@@ -1016,14 +1040,14 @@ for (const [label, reach] of [
 
 test("a pass that lost its lease deletes no folder it made for a refused move", async () => {
   const w = await sentPlan();
-  w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
   w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
-  // Another attempt takes the lease as Plan is read to be moved, once the folder for it is made.
+  // As Plan is read to be moved, once the folder for it is made, it has passed its date, and another attempt has taken the lease.
   const get = w.store.get.bind(w.store);
   let taken = false;
   w.store.get = (k) => {
     if (!taken && k === "docs/plan" && folders(w, "Archive").length > 0) {
       taken = true;
+      get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
       w.store.set(CONN, { ...get(CONN), lease: { holder: "another", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) } });
     }
     return get(k);
@@ -2572,6 +2596,108 @@ test("a listing's rename leaves the listing as Bikeshed has it when the listing 
   assert.deepEqual(eventsOf(w, "travel").filter((e) => e.type === "file.renamed"), [], "GitHub renamed nothing");
   assert.notEqual(d.sync?.reason, "no-access", "and no refusal is claimed");
 });
+
+/** Each record a pass writes, but the connection and the kicks, and each folder it makes or deletes, until `stop`. */
+function writesOf(w) {
+  const own = { set: w.store.set, delete: w.store.delete };
+  const out = { writes: [], folders: [] };
+  const counted = (k) => k !== CONN && !k.startsWith("githubKicks/");
+  const isFolder = (k) => /^folders\/[^/]+$/.test(k);
+  w.store.set = function (k, v) {
+    if (counted(k)) out.writes.push(k);
+    if (isFolder(k) && !this.has(k)) out.folders.push(`made ${k}`);
+    return own.set.call(this, k, v);
+  };
+  w.store.delete = function (k) {
+    if (counted(k)) out.writes.push(k);
+    if (isFolder(k) && this.has(k)) out.folders.push(`deleted ${k}`);
+    return own.delete.call(this, k);
+  };
+  out.stop = () => Object.assign(w.store, own);
+  return out;
+}
+
+const RECENTLY = () => Timestamp.fromMillis(Date.now() - 60_000);
+for (const [label, setUp, held] of [
+  [
+    "a document past its date",
+    async () => {
+      const w = await sentPlan();
+      w.store.get("docs/plan").expiresAt = RECENTLY();
+      w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
+      return [w, "plan"];
+    },
+    ["held", "expired", "docs/plan.md"],
+  ],
+  [
+    "a document its folder's owner may not move",
+    async () => {
+      const w = await sentPlan();
+      // Bikeshed decides who may move it by the owner's address, which here is no longer the one the folder's mapping acts as.
+      w.store.get("docs/plan").ownerEmail = "ana@elsewhere.example.com";
+      w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
+      return [w, "plan"];
+    },
+    ["held", "no-access", "docs/plan.md"],
+  ],
+  [
+    "a document GitHub gives a name Bikeshed can't hold",
+    async () => {
+      const w = await sentPlan();
+      const long = `${"x".repeat(300)}.md`;
+      w.push({ "docs/plan.md": null, [`docs/Archive/${long}`]: "# Plan\n" }, { renames: { "docs/plan.md": `docs/Archive/${long}` } });
+      return [w, "plan"];
+    },
+    ["held", "move-refused-on-github", "docs/plan.md"],
+  ],
+  ...[
+    // Frozen: Sam's document passed its date.
+    ["a listing of a document frozen past its date", (w) => { w.doc("travel").expiresAt = RECENTLY(); }, "expired"],
+    // Sam keeps sharing it to himself now, so Dana may no longer give Guides' people the role her listing gives them.
+    ["a listing whose role its maker may no longer give", (w) => { w.doc("travel").reshare = false; }, "no-access"],
+    // Sam keeps another document named trips.md beside it at home, the name GitHub gives Travel.
+    ["a listing whose new name its document's home has", (w) => {
+      const { sync: _, ...travel } = w.doc("travel");
+      w.store.set("docs/trips", { ...travel, docId: "trips", title: "Trips", fileName: "trips.md", placements: [], placedIn: [] });
+    }, "move-refused-on-github", "trips.md"],
+  ].map(([what, change, reason, name = "travel.md"]) => [
+    what,
+    async () => {
+      const w = danas();
+      w.publish("setup", "guides", { title: "Setup", by: "dana", ...md("# Setup\n") });
+      await sams(w, "travel", { editors: ["dana@example.com", "ben@example.com"] });
+      await fileAs(w, "travel", { folder: "guides", role: "suggester" }, "dana");
+      await w.pass();
+      assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+      change(w);
+      w.push({ "docs/Guides/travel.md": null, [`docs/Archive/${name}`]: "# Travel\n" }, { renames: { "docs/Guides/travel.md": `docs/Archive/${name}` } });
+      w.clock += MIN;
+      return [w, "travel"];
+    },
+    ["held", reason, "docs/Guides/travel.md"],
+  ]),
+]) {
+  test(`a move Bikeshed refuses for the document itself makes no folder, and the next pass writes nothing: ${label}`, async () => {
+    const [w, id] = await setUp();
+    const first = writesOf(w);
+    await w.pass();
+    first.stop();
+    assert.deepEqual(stateOf(w, id), held);
+    assert.deepEqual(first.folders, [], "no folder made, nor one deleted");
+    assert.deepEqual(folders(w, "Archive"), []);
+    const before = snapshot(w);
+    w.gh.requests.length = 0;
+    w.clock += MIN;
+    const second = writesOf(w);
+    await w.pass();
+    second.stop();
+    assert.deepEqual(second.folders, [], "nor on the next pass");
+    assert.deepEqual(second.writes, [], "which writes nothing at all");
+    assert.equal(snapshot(w), before);
+    assert.deepEqual(gitWrites(w), []);
+    assert.deepEqual(stateOf(w, id), held);
+  });
+}
 
 /** Dana's Plan, and Sam's Travel listed by `by` in `folder`, both sent; then GitHub removes Travel, alone, which never trips the breaker. */
 async function travelRemoved(w, { by = "dana", folder: into = "hb", shares = { editors: ["dana@example.com"] } } = {}) {

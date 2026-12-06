@@ -82,9 +82,12 @@
  *    folder the owner can't put it in, `move-refused-on-github`, naming
  *    GitHub's place, logged. A move that comes with a new name, a document's, a
  *    listing's or a folder's, is one write (ruling R88). A folder GitHub
- *    names that Bikeshed lacks is made with GitHub's name, and one made for a
- *    move that then doesn't happen is deleted again, never put in the Trash,
- *    while nothing has reached it. A document goes to the Trash only as the Trash's own
+ *    names that Bikeshed lacks is made with GitHub's name, but only once
+ *    everything that would refuse the move wherever it went has been asked,
+ *    so a move refused for the document itself makes none, however often it
+ *    is planned again (ruling 4b-R7); one made for a move that then doesn't
+ *    happen is deleted again, never put in the Trash, while nothing has
+ *    reached it. A document goes to the Trash only as the Trash's own
  *    transaction finds it, unchanged since this pass read it, and a folder
  *    only while nothing inside it changed so; one Bikeshed changed meanwhile
  *    stays, held by nothing, so the send sees the change. A document somebody
@@ -121,14 +124,14 @@ import type { DocumentData, DocumentSnapshot, Firestore } from "firebase-admin/f
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { MAX_BUNDLE_BYTES, MAX_VERSION_BYTES } from "../../config";
-import { isPurged, isTrashed, isUnpublished } from "../acl";
+import { canManageSharing, frozenWrite, isPurged, isTrashed, isUnpublished, type DocAclData } from "../acl";
 import { githubActor, githubVia } from "../actor";
 import { asDocId, docRef } from "../address";
 import { storedPlacements } from "../audience";
 import { credentialIn, isAgentInstructions } from "../credentials";
 import { createFolderRecord, kindOf, resolveFolderTarget } from "../folders";
 import { safeSegment } from "../http";
-import { ManagementError, moveDocument, organizeFolder, refuseSyncedName, renameFile, type ManagementContext } from "../management";
+import { load, ManagementError, moveDocument, ONLY_OWNER_MOVES, organizeFolder, refuseDocumentNamesake, refuseSyncedName, renameFile, untypedName, type ManagementContext } from "../management";
 import { fileDocument, type FileRequest, type Following } from "../placements";
 import { reviseDocument } from "../publish";
 import { isStageable } from "../staging";
@@ -964,13 +967,15 @@ class Run {
     const made: string[] = [];
     try {
       if (a.kind !== "rename") {
+        // Whatever refuses it wherever it goes is asked before any folder is made for it, so a move that keeps being refused makes no
+        // folder at all, rather than one made and deleted again every pass, each write kicking the connection (ruling 4b-R7).
+        await this.movable(a, d, ctx, rename, unless);
         const folderId = await this.destination(a.toDir, ctx, rec.root, d.folderId, made);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
-          if (a.kind === "move" && !d.placed) await moveDocument(ctx, a.docId, folderId, { unless, ...(rename !== undefined ? { fileName: rename } : {}) });
-          else if (a.kind === "place" && d.placed) await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(listedName !== undefined ? { fromName: listedName } : {}), ...(rename !== undefined ? { fileName: rename } : {}) });
-          else throw new ManagementError(409, "it is no longer listed here as this pass read it");
+          if (a.kind === "move") await moveDocument(ctx, a.docId, folderId, { unless, ...(rename !== undefined ? { fileName: rename } : {}) });
+          else await this.file(ctx, a.docId, { folder: folderId }, { movedFrom: d.folderId, ...(listedName !== undefined ? { fromName: listedName } : {}), ...(rename !== undefined ? { fileName: rename } : {}) });
           this.wrote = this.p.worked = true;
           d.folderId = folderId;
           rename = undefined;
@@ -988,6 +993,47 @@ class Run {
       this.hold(a.docId, this.refusedPlace(a.docId, error, target));
       memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
     }
+  }
+
+  /**
+   * Every refusal of a move that doesn't depend on where it goes, asked before
+   * any folder is made for it, in the words the write itself would use, so it
+   * holds the document the same way (ruling 4b-R7). GitHub's name first, which
+   * both writes judge alike. A document at home: `moveDocument`'s checks
+   * before it looks at the folder, who may move it and frozen, then where this
+   * pass read it. A listing: `fileDocument`'s, run dry as if the listing
+   * moved to the folder it is in, which judges nothing of another folder: who
+   * may file it, frozen, its owner's own, a built-in, where this pass read it,
+   * the role it keeps and whether its maker may still give that; then GitHub's
+   * name against the document's home. The dry run is skipped when its maker
+   * may no longer file in the folder it is in, which the move itself never
+   * asks. Whatever only the folder can refuse is asked once it is there.
+   */
+  private async movable(a: Extract<InboundAction, { kind: "move" | "place" }>, d: { data: DocumentData; folderId: string; placed?: true }, ctx: ManagementContext, rename: string | undefined, unless: (cur: DocumentData) => string | null): Promise<void> {
+    if (a.kind === "move" ? d.placed : !d.placed) throw new ManagementError(409, "it is no longer listed here as this pass read it");
+    const named = rename === undefined ? undefined : untypedName(rename, "a file's name");
+    if (a.kind === "move") {
+      const { data, maintainer } = await load(ctx, "document", a.docId, false);
+      if (!maintainer && !canManageSharing(data as DocAclData, ctx.caller.emailLower)) throw new ManagementError(403, ONLY_OWNER_MOVES);
+      const frozen = frozenWrite(data as DocAclData, Date.now());
+      if (frozen) {
+        const { error, ...detail } = frozen;
+        throw new ManagementError(409, error, detail);
+      }
+      const changed = unless(data);
+      if (changed) throw new ManagementError(409, changed, { changed: true });
+      return;
+    }
+    const ref = docRef(this.db, asDocId(a.docId));
+    const snap = await ref.get();
+    const data = snap.data();
+    if (!snap.exists || !data) throw new ManagementError(404, `no document with id "${a.docId}"`, { gone: true });
+    const fromName = typeof d.data.fileName === "string" ? d.data.fileName : undefined;
+    if ((await resolveFolderTarget(this.db, d.folderId, ctx.caller, kindOf(data))).ok) {
+      await fileDocument(ctx, { id: a.docId, ref, data }, { folder: d.folderId, dryRun: true }, { movedFrom: d.folderId, ...(fromName !== undefined ? { fromName } : {}) });
+    }
+    const was = typeof data.fileName === "string" && data.fileName !== "" ? data.fileName : null;
+    if (named !== undefined && named !== was && typeof data.folderId === "string") await refuseDocumentNamesake(this.db, named, data.folderId, a.docId);
   }
 
   /**
