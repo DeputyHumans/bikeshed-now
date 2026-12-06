@@ -369,6 +369,63 @@ describe("managing a connection", () => {
     expect(spans.every((t) => t !== "" && t!.endsWith(": "))).toBe(true);
   });
 
+  it("lists a page that didn't come in as its path, a colon and the fact, with its fix beneath, beside the documents that aren't synced and in the server's order", async () => {
+    const attention = [
+      { state: "refused", reason: "not-a-template", path: "docs/handbook/README.md", folder: "handbook" },
+      { docId: "d1", state: "held", reason: "changed-on-github", path: "docs/handbook/a.md", detail: ["docs/handbook/a.md"] },
+      { state: "refused", reason: "taken-in-bikeshed", path: "docs/handbook/plan.md", detail: ["plan"], folder: "handbook" },
+      { state: "refused", reason: "no-access", path: "docs/handbook/dana", folder: "policies" },
+      { state: "refused", reason: "invalid-on-github", path: "docs/handbook/odd", detail: ["docs/handbook/odd/index.html", "its entry is missing."] },
+      { state: "held", reason: "unreadable-on-github", path: "docs/handbook/slow.md", detail: ["docs/handbook/slow.md"] },
+      { state: "refused", reason: "something-new", path: "docs/handbook/new" },
+    ];
+    await manage({ ...STATUS, mappings: [{ ...STATUS.mappings[0], attention, attentionCount: attention.length }, STATUS.mappings[1]] }, ORIGIN, "https://ghe.example.com");
+    const row = screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    const shown = within(row).queryAllByRole("listitem").map((li) => li.textContent);
+    expect(shown).toEqual([
+      "docs/handbook/README.md: A Templates folder holds only templates, so this doesn't sync.Map its folder to a Documents folder, or add it to .bikeshedignore.",
+      "docs/handbook/a.md: docs/handbook/a.md was changed on GitHub after Bikeshed last sent it. Bikeshed never overwrites a change made there, so this document's newer versions stay here for now.",
+      "docs/handbook/plan.md: plan in Bikeshed already has this name, so this doesn't come in.Rename one of them.",
+      "docs/handbook/dana: The person who connected this folder can't add documents to Policies.Give them edit access to it.",
+      "docs/handbook/odd: Bikeshed can't take it as it is: its entry is missing.Fix it on GitHub.",
+      "docs/handbook/slow.md: GitHub didn't hand it over in time, so it comes in later.Choose Sync now to try again.",
+      "docs/handbook/new: It doesn't come into Bikeshed.",
+    ]);
+    // The fix is its own line; a page links to its place on GitHub by the server's address, and a document has no link of its own.
+    expect(within(row).getAllByText("Rename one of them.")[0].className).toBe("sync-attention-fix");
+    const links = within(row).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toContainEqual(["docs/handbook/README.md", "https://ghe.example.com/acme/handbook/tree/main/docs/handbook/README.md"]);
+    expect(links.map(([t]) => t)).not.toContain("docs/handbook/a.md");
+  });
+
+  it("says how many more are coming from GitHub on the row, only while the mapping is syncing", async () => {
+    const LINE = "Bringing in 3 more from GitHub.";
+    const lines = (over: object, shown = STATUS.mappings[1]) => ({ ...STATUS, mappings: [{ ...STATUS.mappings[0], arriving: 3, ...over }, shown] });
+    await manage(lines({}));
+    const row = () => screen.getByText("acme/handbook · main · docs/handbook ⇄ Handbook").closest("li") as HTMLElement;
+    expect(within(row()).getByText(LINE)).toBeTruthy();
+    // Nothing is said of the mapping that has none.
+    expect(screen.getAllByText(LINE)).toHaveLength(1);
+    cleanup();
+    // Paused by its owner or by the system: not bringing anything in, though the count stays stored (4b-R43).
+    for (const [state, reason] of [["paused", "by-owner"], ["paused", "deletes"], ["paused", "archived"]]) {
+      await manage(lines({ state, reason }), root(HANDBOOK, state, reason));
+      expect(screen.queryByText(LINE), `${state} ${reason}`).toBeNull();
+      cleanup();
+    }
+    // The connection's pause, which the server folds into each line and the root's marker follows.
+    await manage(lines({ state: "paused", reason: "app-removed" }), root(HANDBOOK, "paused", "app-removed"));
+    expect(screen.queryByText(LINE)).toBeNull();
+    cleanup();
+    // Being taken apart: nothing more comes in.
+    await manage(lines({ state: "removing" }), root(HANDBOOK, "removing"));
+    expect(screen.queryByText(LINE)).toBeNull();
+    cleanup();
+    // The mapping resumes: the line is back.
+    await manage(lines({}), root(HANDBOOK, "marking"));
+    expect(screen.getByText(LINE)).toBeTruthy();
+  });
+
   it("drops what needs attention on a disconnected row, and keeps it while one is being disconnected", async () => {
     const attention = [{ docId: "d1", state: "refused", reason: "credential", path: "docs/x", detail: ["docs/x/AGENTS.md"] }];
     // Policies, in the person's list, carries no marker of this connection's any more: its row reads Disconnected.

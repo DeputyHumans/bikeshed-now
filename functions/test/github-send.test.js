@@ -716,7 +716,7 @@ test("a document put in the Trash is removed, by the person who trashed it, and 
   await w.pass();
   assert.equal(w.commits()[0].message, "Remove docs/plan.md\n\n- docs/plan.md: removed by Ana K");
   const s = w.doc("plan").sync;
-  assert.deepEqual(s, IN("hb"), "the marker stays, with no status");
+  assert.deepEqual(s, { ...IN("hb"), sent: true }, "the marker stays, with no status, and that it was sent");
 });
 
 test("disconnecting deletes the mapping's item records and sends nothing; the files stay on GitHub and the names on the documents", async () => {
@@ -2218,7 +2218,7 @@ test("a detail holds at most five entries of at most 300 characters, and is clea
   w.doc("odd").trashed = { at, by: "u-ana", batch: "b1" };
   w.clock += MIN;
   await w.pass();
-  assert.deepEqual(w.doc("odd").sync, IN("hb"), "state, reason, path, detail, version and at all went");
+  assert.deepEqual(w.doc("odd").sync, { ...IN("hb"), sent: true }, "state, reason, path, detail, version and at all went, and that it was sent stays");
 });
 
 test("M-7: a document in a subfolder that went to the Trash loses its status, and one that has gone to another connection is left alone", async () => {
@@ -2232,7 +2232,7 @@ test("M-7: a document in a subfolder that went to the Trash loses its status, an
   w.clock += MIN;
   await w.pass();
   assert.equal(w.files()["docs/Guides/setup.md"], undefined, "the file is gone from the repository");
-  assert.deepEqual(w.doc("setup").sync, IN("hb"), "and so is its status, the marker staying");
+  assert.deepEqual(w.doc("setup").sync, { ...IN("hb"), sent: true }, "and so is its status, the marker staying, and that it was sent");
   assert.equal(w.doc("plan").sync.state, "synced");
 
   // The same, for a document whose marker is another connection's by the time the pass clears: it is not touched.
@@ -2245,6 +2245,41 @@ test("M-7: a document in a subfolder that went to the Trash loses its status, an
   x.clock += MIN;
   await x.pass();
   assert.deepEqual(x.doc("setup").sync, elsewhere);
+});
+
+test("sync.sent is written once with a document's first record, survives a status cleared by a trashed folder, and a document never sent never has it", async () => {
+  const w = world();
+  w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  assert.equal(w.doc("setup").sync.sent, undefined, "nothing says sent before the first pass");
+  await w.pass();
+  assert.equal(w.doc("setup").sync.sent, true);
+  assert.equal(w.doc("plan").sync.sent, true);
+  // A legacy document: sent before the field existed, so its status holds a version and no `sent`. The next pass says it.
+  delete w.doc("plan").sync.sent;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("plan").sync.sent, true, "a document synced before the field existed gets it");
+  // Its status cleared by the folder going to the Trash: sent stays, nothing else does.
+  w.store.get("folders/guides").trashed = { at, by: "u-ana", batch: "b1" };
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("setup").sync, { ...IN("hb"), sent: true });
+  // One cleared before the field existed keeps its line too: the clear says it.
+  const old = world();
+  old.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  await old.pass();
+  delete old.doc("setup").sync.sent;
+  old.store.get("folders/guides").trashed = { at, by: "u-ana", batch: "b1" };
+  old.clock += MIN;
+  await old.pass();
+  assert.deepEqual(old.doc("setup").sync, { ...IN("hb"), sent: true });
+  // A document that never had a record has none to say.
+  const fresh = world();
+  fresh.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
+  fresh.store.get("folders/guides").trashed = { at, by: "u-ana", batch: "b1" };
+  await fresh.pass();
+  assert.equal(fresh.doc("setup").sync.sent, undefined);
 });
 
 /** Sixty documents beneath a folder whose name GitHub can't use, so each is refused. */

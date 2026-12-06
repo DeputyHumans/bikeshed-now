@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Every word GitHub sync says about an item, in one place: chips, reasons, pauses, audiences, filings, what connecting brings in and the comments banner (SPEC §27).
 
-import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncMarker, SyncState } from "../types";
-import type { GitHubRepo, PreviewCounts, PreviewRow } from "../github";
+import type { DocMeta, DocSync, FolderMeta, ItemReason, ItemState, PageReason, Role, SyncState } from "../types";
+import { syncRootOf as rootMarker, type GitHubRepo, type PreviewCounts, type PreviewRow } from "../github";
 import type { IconName } from "../components/Icon";
 import { isTrashed } from "../trash";
 
@@ -15,12 +15,6 @@ import { isTrashed } from "../trash";
 function listed(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-/** The marker of a folder that is a mapping's root, or null: only a root carries `isRoot`, naming itself. */
-function rootMarker(folder: Pick<FolderMeta, "folderId" | "sync"> | null | undefined): SyncMarker | null {
-  const sync = folder?.sync;
-  return sync && sync.isRoot === true && sync.conn && sync.root === folder.folderId ? sync : null;
 }
 
 /** The repository an item's root names, or null where the root isn't in the list or names none: a link to a commit needs it. */
@@ -288,7 +282,7 @@ export function filingWords(args: {
 
 /** What a chip says: its label, the sentence behind it, and its mark. */
 export interface ChipWords {
-  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention" | "notsent";
+  kind: "github" | "syncing" | "waiting" | "refused" | "partial" | "paused" | "connecting" | "disconnecting" | "attention" | "arriving" | "notsent";
   label: string;
   explanation: string;
   icon: IconName;
@@ -609,6 +603,11 @@ export function pageFact(a: { state: string; reason: string; detail?: readonly u
   return pageWords(isPageReason(a.reason) ? a.reason : undefined, { detail }, folder !== undefined ? { folder } : {}).fact;
 }
 
+/** What to do about a page entry, beneath its fact; nothing for a reason the app doesn't know. */
+export function pageFix(a: { reason: string }): string {
+  return pageWords(isPageReason(a.reason) ? a.reason : undefined, {}).fix;
+}
+
 /**
  * What a banner says, or null: the fact then the fix, only to the people who
  * can act on it (an owner or an editor) and only for a document that is held,
@@ -751,7 +750,8 @@ const TRASHED_ROOT = "Its sync with GitHub is paused while it's in the Trash.";
  * reached GitHub says so; one held there stays, as Bikeshed never overwrites
  * a change made on GitHub; one .bikeshedignore leaves alone stays too, and
  * says why; and Restore is said to send back only what a refusal won't keep
- * home again. A mapped root's own row says only that its sync is paused.
+ * home again. A document that never reached GitHub, which no `sent` says,
+ * has no line at all. A mapped root's own row says only that its sync is paused.
  */
 export function trashWords(
   item: Pick<FolderMeta, "folderId" | "sync"> | Pick<DocMeta, "docId" | "sync">,
@@ -762,6 +762,9 @@ export function trashWords(
   if (!("docId" in item) && rootMarker(item)) return TRASHED_ROOT;
   const status = "docId" in item ? item.sync : undefined;
   if (status?.state && !status.version) return "It was never on GitHub.";
+  // A document that never reached GitHub has nothing taken off it, and nothing to send back: said only of one that did. `sent` is the
+  // server's, and survives a status cleared with a trashed folder; one synced before it existed still holds the version it sent.
+  if ("docId" in item && status?.sent !== true && !status?.version) return null;
   if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
   if (status?.state === "refused" && status.reason === "ignored") return IGNORED_FACT;
   const back = status?.state !== "refused";
@@ -813,8 +816,20 @@ export function folderChips(folder: FolderMeta, folders: readonly FolderMeta[], 
       icon: "alert",
     });
   }
+  // What GitHub has that is still to come in: said of the mapping, so on its root, and only while it is syncing (4b-R43).
+  const marker = rootMarker(folder);
+  if (marker && root?.folderId === folder.folderId && isArriving(marker.state) && Number.isSafeInteger(marker.arriving) && (marker.arriving ?? 0) > 0) {
+    const line = arrivingWords(marker.arriving as number);
+    chips.push({ kind: "arriving", label: line, explanation: line, icon: "sync" });
+  }
   return chips;
 }
+
+/** What is still to come in from GitHub, as the manage view's row and the folder's header say it. */
+export const arrivingWords = (n: number) => `Bringing in ${n} more from GitHub.`;
+
+/** A mapping that is neither paused (by anyone, the connection's pause included) nor being taken apart is the one that brings things in. */
+export const isArriving = (state: string | undefined) => state === "connected" || state === "marking";
 
 export const pathWords = (path: string) => (path === "" ? "the whole repository" : path);
 

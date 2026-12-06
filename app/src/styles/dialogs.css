@@ -140,6 +140,7 @@
 /* What needs attention under a mapping on the manage view (SPEC §27): a path, then why. */
 .sync-attention { margin: var(--s-1) 0 0; padding-left: var(--s-4); }
 .sync-attention-path { display: block; color: var(--color-ink); }
+.sync-attention-fix { display: block; }
 
 .team-expansion {
   margin: 0 0 var(--s-2) var(--s-4);

@@ -2,6 +2,7 @@
 // Which open comments a version brought in from GitHub left on the one before it, for the viewer's banner, whose words are sync.ts's (SPEC §27).
 
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import type { DocVersion } from "../types";
 import { leftBehindWords } from "../workspace/sync";
 
@@ -23,4 +24,23 @@ export function useLeftBehind(versions: readonly DocVersion[], viewing: string |
     const base = typeof shown.parentVersion === "string" && shown.parentVersion !== "" ? shown.parentVersion : versions[at - 1]?.versionId;
     return base ? { words: leftBehindWords(count, base), version: base } : null;
   }, [versions, viewing]);
+}
+
+/**
+ * The banner as the viewer's strip takes it: the words, the version they stayed
+ * on, and what opening it does, which is to go to that version under the same
+ * link key, so a reader who came by a key stays within it.
+ */
+export function useLeftBehindBanner(
+  versions: readonly DocVersion[],
+  viewing: string | undefined,
+  docId: string,
+  linkKey: string,
+): { words: string; version: string; onOpen: () => void } | null {
+  const left = useLeftBehind(versions, viewing);
+  const navigate = useNavigate();
+  return useMemo(
+    () => (left ? { ...left, onOpen: () => navigate(`/d/${docId}/${left.version}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`) } : null),
+    [left, navigate, docId, linkKey],
+  );
 }

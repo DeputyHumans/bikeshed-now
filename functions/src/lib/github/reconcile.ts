@@ -135,6 +135,10 @@ function rootStatus(folderId: string, folder: DocumentData | undefined, connId: 
   // Written beside the state for the screens: who can read the repository, and how many documents of the tree need attention.
   if (typeof conn.visibility === "string" && !sameJson(had.visibility, conn.visibility)) patch.visibility = conn.visibility;
   if (typeof conn.visibility !== "string" && had.visibility !== undefined) patch.visibility = DELETE;
+  // Units of new files still to come in, for the folder's header: kept while paused, and the screen decides whether to say it.
+  const arriving = typeof mapping.arriving === "number" && mapping.arriving > 0 ? mapping.arriving : undefined;
+  if (arriving !== undefined && had.arriving !== arriving) patch.arriving = arriving;
+  if (arriving === undefined && had.arriving !== undefined) patch.arriving = DELETE;
   const rollup = mapping.rollup as { count?: unknown; folders?: unknown } | undefined;
   if (typeof rollup?.count === "number" && rollup.count > 0) {
     const folders = (rollup.folders && typeof rollup.folders === "object" ? rollup.folders : {}) as Record<string, number>;

@@ -190,6 +190,8 @@ export interface SyncMarker {
   visibility?: "public" | "private" | "internal";
   /** On a root: how many of its documents are not on GitHub as they are here, and in each folder beneath it. */
   attention?: { count: number; folders: Record<string, number> };
+  /** On a root: how many units of new files from GitHub wait for a later pass. Said only while the mapping is neither paused nor being removed. */
+  arriving?: number;
 }
 
 /** Where one document stands with GitHub, server-written beside its marker (SPEC §27). */
@@ -255,6 +257,8 @@ export interface DocSync {
   /** The version GitHub holds. */
   version?: string;
   at?: Timestamp;
+  /** True once the document first had a record on GitHub, and kept while its marker is: the Trash says GitHub of what reached it only. */
+  sent?: boolean;
 }
 
 /**

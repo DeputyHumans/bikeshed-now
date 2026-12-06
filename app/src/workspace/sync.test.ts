@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attentionFact,
+  arrivingWords,
   audienceSentence,
   docChip,
   filingWords,
@@ -380,6 +381,25 @@ describe("folders", () => {
     ]);
     expect(folderChips(folder("other", "Other", { root: "hb", conn: "c1" }), [r], { quiet: true })).toEqual([]);
   });
+  it("says how many more are coming from GitHub on the root, once, until the mapping is paused or going", () => {
+    const LINE = "Bringing in 4 more from GitHub.";
+    const r = root({ arriving: 4 });
+    expect(arrivingWords(4)).toBe(LINE);
+    expect(folderChips(r, [r], { quiet: true }).map((c) => [c.kind, c.label, c.explanation])).toEqual([["arriving", LINE, LINE]]);
+    expect(folderChips(r, [r], loud).map((c) => c.kind)).toEqual(["github", "arriving"]);
+    // After the rollup of what needs attention, which the pages that aren't synced are counted in.
+    const both = root({ arriving: 4, attention: { count: 2, folders: {} } });
+    expect(folderChips(both, [both], { quiet: true }).map((c) => c.kind)).toEqual(["attention", "arriving"]);
+    // Said of the mapping, so of its root alone: a folder beneath it has none of its own to count.
+    expect(folderChips(sub, [r, sub], { quiet: true })).toEqual([]);
+    // A paused or tripped mapping is not bringing anything in; the count stays stored, and the line comes back with the mapping.
+    for (const state of ["paused", "removing"] as const) {
+      const held = root({ state, reason: state === "paused" ? "by-owner" : undefined, arriving: 4 });
+      expect(folderChips(held, [held], loud).map((c) => c.kind), state).not.toContain("arriving");
+    }
+    expect(folderChips(root({ state: "marking", arriving: 1 }), [], loud).map((c) => c.label)).toContain("Bringing in 1 more from GitHub.");
+    expect(folderChips(root({ arriving: 0 }), [], { quiet: true })).toEqual([]);
+  });
   it("puts the state before the rollup", () => {
     const r = root({ state: "paused", attention: { count: 2, folders: {} } });
     expect(folderChips(r, [r], loud).map((c) => c.kind)).toEqual(["paused", "attention"]);
@@ -453,7 +473,12 @@ describe("the Trash", () => {
   const trashedDoc = (sync: DocSync | undefined) => ({ docId: "d", sync });
   const rows: [string, Parameters<typeof trashWords>[0], FolderMeta[], string | null][] = [
     ["a document, root connected", trashedDoc(item({ version: "v1" })), [root()], REMOVED],
-    ["a document whose status went once its files left, root connected", trashedDoc({ root: "hb", conn: "c1" }), [root()], REMOVED],
+    ["a document whose status went once its files left, root connected", trashedDoc({ root: "hb", conn: "c1", sent: true }), [root()], REMOVED],
+    // Trashed with its folder before its first pass: nothing of it ever reached GitHub, so there is nothing to say.
+    ["a document never sent, with no status", trashedDoc({ root: "hb", conn: "c1" }), [root()], null],
+    ["a document never sent, root not in the list", trashedDoc({ root: "hb", conn: "c1" }), [], null],
+    // Synced before the field existed: its status still holds the version it sent, which says as much.
+    ["a document synced before the field, its status still there", trashedDoc({ root: "hb", conn: "c1", state: "synced", version: "v1" }), [root()], REMOVED],
     ["a document sent in part, root connected", trashedDoc(item({ state: "partial", reason: "too-large", version: "v1" })), [root()], REMOVED],
     ["a subfolder, root connected", sub, [root()], REMOVED],
     ["a document, root in the Trash", trashedDoc(item({ version: "v1" })), [inTrash(root({ state: "paused", reason: "trashed" }))], "It stays on GitHub while Handbook is in the Trash."],

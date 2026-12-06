@@ -1016,6 +1016,21 @@ test("disconnect by a folder's new owner removes the mappings she manages, and n
   assert.ok(w.conn(), "Ana's mappings keep the connection");
 });
 
+test("status gives each mapping's arriving count, and its root's marker says it, while none arriving says nothing", async () => {
+  const w = world({ maps: ["handbook", "site"] });
+  await w.pass();
+  assert.equal(Object.hasOwn((await w.op({ op: "status", folderId: "handbook" })).body.mappings[0], "arriving"), false);
+  w.mapping("handbook").arriving = 7;
+  await w.pass();
+  const lines = (await w.op({ op: "status", folderId: "handbook" })).body.mappings;
+  assert.equal(lines.find((l) => l.folderId === "handbook").arriving, 7);
+  assert.equal(Object.hasOwn(lines.find((l) => l.folderId === "site"), "arriving"), false);
+  assert.equal(w.mark("folders/handbook").arriving, 7, "its root's marker says it for the folder's header");
+  delete w.mapping("handbook").arriving;
+  await w.pass();
+  assert.equal(Object.hasOwn(w.mark("folders/handbook"), "arriving"), false, "and stops when none is left");
+});
+
 test("status answers a reader of the tree, and lists only the caller's own mappings to an owner", async () => {
   const w = world({ maps: ["handbook", "site", "ben"] });
   await w.pass();

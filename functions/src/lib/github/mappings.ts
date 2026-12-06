@@ -99,9 +99,15 @@ export async function mappingStatus(ctx: ManagementContext, folderId: unknown): 
     folderId: m.id, name: folderName(m.folder), path: m.data.path, ...effectiveState(f.conn, m.data),
     attention: Array.isArray(m.data.attention) ? m.data.attention : [],
     attentionCount: typeof m.data.rollup?.count === "number" ? m.data.rollup.count : 0,
+    ...arrivingOf(m.data),
     ...removedOf(m.data),
   }));
   return { ...out, owner: true, mappings };
+}
+
+/** How many units of new files wait for a later loop, when any do. */
+function arrivingOf(m: DocumentData): { arriving?: number } {
+  return typeof m.arriving === "number" && m.arriving > 0 ? { arriving: m.arriving } : {};
 }
 
 /** While a mapping is paused `deletes`: how many documents GitHub removed, and the head that removed them. */

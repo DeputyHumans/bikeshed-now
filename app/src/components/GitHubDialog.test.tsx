@@ -543,6 +543,20 @@ describe("New folder", () => {
     ]);
   });
 
+  it("Add a mapping still adds a row when no folder is free, and its only choice is New folder", async () => {
+    mount({ kind: "finish", state: STATE, code: "CODE" }, HANDBOOK, [HANDBOOK]);
+    await heading("Where it syncs");
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "1" } });
+    expect(button("Add a mapping").disabled).toBe(false);
+    fireEvent.click(button("Add a mapping"));
+    const options = within(screen.getByLabelText("Folder 2")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Choose a folder", "New folder in Documents", "New folder in Templates", "New folder in Design systems"]);
+    replies.folder = () => json({ folderId: "made-policies", name: "policies", space: "Documents" });
+    fireEvent.change(screen.getByLabelText("Path for folder 2"), { target: { value: "docs/policies" } });
+    fireEvent.change(screen.getByLabelText("Folder 2"), { target: { value: "new:document" } });
+    await waitFor(() => expect((screen.getByLabelText("Folder 2") as HTMLSelectElement).value).toBe("made-policies"));
+  });
+
   it("a name the server refuses is said in the row in its words, nothing is selected, and no other name is tried", async () => {
     // What POST /folder refuses at a space's root: a name over 120 characters. A name another folder there has is no refusal (4b-R36).
     const refused = "folder name is required (up to 120 characters)";

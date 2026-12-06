@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // A version brought in from GitHub says how many open comments stayed on the one it replaced (SPEC §27).
 
-import { renderHook } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { DocVersion } from "../types";
 import { leftBehindWords } from "../workspace/sync";
-import { useLeftBehind } from "./useLeftBehind";
+import { ViewerBanners } from "../components/ViewerBanners";
+import { useLeftBehind, useLeftBehindBanner } from "./useLeftBehind";
 
 const v = (versionId: string, extra: Record<string, unknown> = {}) => ({ versionId, ...extra }) as unknown as DocVersion;
 const SHA = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
@@ -31,5 +34,44 @@ describe("the comments banner's facts", () => {
   it("names the version before it when the record names no parent, and none when there is nothing before", () => {
     expect(left([v("v1"), v("v2", { github: { commit: SHA }, threadsLeftBehind: 1 })], "v2")).toEqual({ words: leftBehindWords(1, "v1"), version: "v1" });
     expect(left([v("v1", { github: { commit: SHA }, threadsLeftBehind: 1 })], "v1")).toBeNull();
+  });
+});
+
+describe("the comments banner is wired to the viewer", () => {
+  const versions = [v("v1"), v("v2", { github: { commit: SHA }, threadsLeftBehind: 2, parentVersion: "v1" })];
+
+  /** What DocViewer does with the hook: the strip's `leftBehind` is its answer, at the address the reader is on. */
+  function Strip({ viewing, linkKey }: { viewing: string; linkKey: string }) {
+    const leftBehind = useLeftBehindBanner(versions, viewing, "d1", linkKey);
+    const { pathname, search } = useLocation();
+    return (
+      <>
+        <ViewerBanners leftBehind={leftBehind} />
+        <p data-testid="at">{`${pathname}${search}`}</p>
+      </>
+    );
+  }
+  const visit = (viewing: string, linkKey = "") =>
+    render(
+      <MemoryRouter initialEntries={[`/d/d1/${viewing}`]}>
+        <Routes>
+          <Route path="/d/:docId/:versionId" element={<Strip viewing={viewing} linkKey={linkKey} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it("shows the sentence on the version from GitHub, and its button opens the version they stayed on, under the same link key", () => {
+    visit("v2", "a b");
+    expect(screen.getByText(leftBehindWords(2, "v1"))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open v1" }));
+    expect(screen.getByTestId("at").textContent).toBe("/d/d1/v1?k=a%20b");
+  });
+
+  it("says nothing on the version they stayed on, and DocViewer hands the strip this hook's answer", () => {
+    visit("v1");
+    expect(screen.queryByText(/open comments? stay/)).toBeNull();
+    const source = readFileSync("src/pages/DocViewer.tsx", "utf8");
+    expect(source).toMatch(/const leftBehind = useLeftBehindBanner\(doc\.versions, doc\.currentVersion, docId, linkKey\);/);
+    expect(source).toMatch(/<ViewerBanners[^>]*\n\s*sync=\{syncBannerShown\}\n\s*leftBehind=\{leftBehind\}\n/);
   });
 });

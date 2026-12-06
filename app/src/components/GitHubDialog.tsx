@@ -508,7 +508,8 @@ function ConnectFlow({ folder, folders, me, builtIn, start, onShare, onClose }: 
     { f: folder, label: folder.name },
     ...optionsFor(0).filter((o) => o.f.folderId === draft.rows[0]?.folderId || madeHere.some((m) => m.folderId === o.f.folderId)),
   ];
-  const canAdd = draft.rows.length < MAX_ROWS && optionsFor(draft.rows.length).length > 0;
+  // A row can always be added: with no folder free, its only choice is New folder.
+  const canAdd = draft.rows.length < MAX_ROWS;
   const ready = repo !== null && draft.branch.trim() !== "" && draft.rows.length > 0 && draft.rows.every((r) => r.folderId !== "");
   const setRow = (i: number, next: Partial<DraftRow>) => {
     // A change to the row clears its refusal of New folder.

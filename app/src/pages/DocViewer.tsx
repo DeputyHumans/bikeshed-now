@@ -64,7 +64,7 @@ import { contentBase, readingSandboxed, readsDraft, type FrameMode } from "../vi
 import { EditToolbar } from "../wysiwyg/EditToolbar";
 import { ViewerToolbar } from "../components/ViewerToolbar";
 import { ViewerBanners } from "../components/ViewerBanners";
-import { useLeftBehind } from "../viewer/useLeftBehind";
+import { useLeftBehindBanner } from "../viewer/useLeftBehind";
 import { useSyncNotice } from "../viewer/useSyncNotice";
 import { SelectionFab } from "../components/SelectionFab";
 import { SuggestPopover, popoverPosition, type PopoverPosition } from "../components/SuggestPopover";
@@ -366,7 +366,7 @@ export function DocViewer({
   // still on its way reads Syncing. Only the people who can fix it are told how (SPEC §27).
   const { chip: syncChip, banner: syncBannerShown } = useSyncNotice(doc.meta, trail.folders, emailLower, user?.uid);
   // A version brought in from GitHub that replaced one with open comments: they stay where they were made.
-  const leftBehind = useLeftBehind(doc.versions, doc.currentVersion);
+  const leftBehind = useLeftBehindBanner(doc.versions, doc.currentVersion, docId, linkKey);
   const openShare = useCallback(() => setDialog("share"), []);
   /** Said once it is out: who can read it, and its status, which opens Share. */
   const announceFirstPublish = useFirstPublishNotice(filedIn, emailLower, openShare, filedRoot);
@@ -1601,7 +1601,7 @@ export function DocViewer({
       ) : null}
       <ViewerBanners
         sync={syncBannerShown}
-        leftBehind={leftBehind ? { ...leftBehind, onOpen: () => navigate(`/d/${docId}/${leftBehind.version}${linkKey ? `?k=${encodeURIComponent(linkKey)}` : ""}`) } : null}
+        leftBehind={leftBehind}
         trashed={trashed && isOwner ? { onRestore: restoreTrashed, kind } : null}
         unpublished={
           unpublished && firstPublish

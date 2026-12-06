@@ -22,7 +22,7 @@ import {
 } from "../github";
 import { ApiError } from "../api";
 import type { FolderMeta } from "../types";
-import { attentionFact, mappingLine, pathWords, pausedWords, pauseWhy, removedLine, stateWords, type Shown } from "../workspace/sync";
+import { arrivingWords, attentionFact, isArriving, mappingLine, pageFact, pageFix, pathWords, pausedWords, pauseWhy, removedLine, stateWords, type Shown } from "../workspace/sync";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 import { ErrorBanner, liveState, messageOf } from "./GitHubParts";
@@ -70,18 +70,34 @@ function Ask({ title, children, yes, busy, onYes, onNo }: { title: string; child
  * few (SPEC §27). The colon after the path is text, so a screen reader hears
  * the two apart.
  */
-function Attention({ line }: { line: MappingLine }) {
+function Attention({ line, folders, link }: { line: MappingLine; folders: readonly FolderMeta[]; link: (path: string) => string }) {
   const items = line.attention ?? [];
   if (items.length === 0) return null;
   const more = (line.attentionCount ?? items.length) - items.length;
   return (
     <ul className="sync-attention share-sub">
-      {items.map((a) => (
-        <li key={a.docId}>
-          {a.path ? <span className="sync-attention-path">{`${a.path}: `}</span> : null}
-          {attentionFact(a)}
-        </li>
-      ))}
+      {items.map((a, i) =>
+        a.docId === undefined ? (
+          // A page on GitHub that didn't come in has no document: its path is the file or folder there, and its fix is said beneath.
+          <li key={`page:${a.path ?? i}:${a.reason}`}>
+            {a.path ? (
+              <span className="sync-attention-path">
+                <a href={link(a.path)} target="_blank" rel="noopener noreferrer">
+                  {a.path}
+                </a>
+                {": "}
+              </span>
+            ) : null}
+            {pageFact(a, (id) => folders.find((f) => f.folderId === id)?.name)}
+            {pageFix(a) ? <span className="sync-attention-fix">{pageFix(a)}</span> : null}
+          </li>
+        ) : (
+          <li key={a.docId}>
+            {a.path ? <span className="sync-attention-path">{`${a.path}: `}</span> : null}
+            {attentionFact(a)}
+          </li>
+        ),
+      )}
       {more > 0 ? <li>{`and ${more} more`}</li> : null}
     </ul>
   );
@@ -212,6 +228,8 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                   </span>
                   <span className="share-sub">{stateWords(state, reason, repo, line.name, true, status.branch)}</span>
                   {removed ? <span className="share-sub">{removedLine(removed.count, line.path, removed.head)}</span> : null}
+                  {/* Still to come in, while the mapping is syncing: its count stays stored through a pause, and the line is back with it (4b-R43). */}
+                  {isArriving(state) && (line.arriving ?? 0) > 0 ? <span className="share-sub">{arrivingWords(line.arriving as number)}</span> : null}
                   <span className="share-sub">
                     {"On GitHub: "}
                     <a href={onGitHubUrl(web, repo, status.branch, line.path)} target="_blank" rel="noopener noreferrer">
@@ -219,7 +237,7 @@ export function ManageConnection({ folder, folders, web = GITHUB_WEB, onClose }:
                     </a>
                   </span>
                   {/* Once it no longer syncs, what it listed is no longer so; while it is being disconnected, it still is. */}
-                  {state !== "disconnected" ? <Attention line={line} /> : null}
+                  {state !== "disconnected" ? <Attention line={line} folders={folders} link={(path) => onGitHubUrl(web, repo, status.branch, path)} /> : null}
                 </span>
                 {/* Two answers and Remove… are wider than a phone: they wrap (dialogs.css). */}
                 <span className="member-actions member-actions-wrap">

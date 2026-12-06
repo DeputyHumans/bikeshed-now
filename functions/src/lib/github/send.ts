@@ -1747,7 +1747,9 @@ const STATUS_FIELDS = ["state", "reason", "path", "detail", "version", "at"];
  * document gone from the tree with nothing left on GitHub loses its status
  * and keeps its marker; one the walk did not list at all, a subfolder's
  * trashed with it for instance, is read by id under the lease to the same
- * end (M-7), and never gets a status. Never moves `updatedAt`. A document
+ * end (M-7), and never gets a status. A document's first record also writes
+ * `sent`, which no clear removes: the Trash says "Removed from GitHub" only of
+ * what reached it. Never moves `updatedAt`. A document
  * whose record, as the tree's listing read it moments ago, needs nothing is
  * not read again: should it have changed since, the next pass sees it.
  */
@@ -1762,13 +1764,15 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
     const planned = plan.items[id];
     const had = (data.sync ?? {}) as Record<string, unknown>;
     const clears = STATUS_FIELDS.some((k) => k in had) ? "clear" : null;
+    // Its first record says it was sent, once, for the Trash's words: a document synced before that is said at its next pass.
+    const unsaid = typeof planned.version === "string" && planned.version !== "" && had.sent !== true;
     // Not in the tree any more, as far as the walk could say: whatever it planned, nothing of it is on GitHub to speak of.
     if (!g.listed.has(id)) return clears;
     // Gone from the tree, in the Trash for instance, with its files gone from the branch: there is nothing left to say. One GitHub
     // changed since is held, and keeps saying so: its files stay on GitHub until someone decides, which its status is for.
     if (g.gone.has(id) && planned.state === "synced") return clears;
     const detail = detailOf(planned);
-    return had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
+    return !unsaid && had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
   };
   const targets = ids.filter((d) => plan.items[d] && (g.listed.has(d) ? needs(d, g.listed.get(d)) !== null : g.gone.has(d))).sort(byString);
   for (let i = 0; i < targets.length; i += STATUS_CHUNK) {
@@ -1780,13 +1784,18 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
       for (const id of chunk) snaps.push(await tx.get(docRef(p.db, asDocId(id))));
       chunk.forEach((id, j) => {
         const need = needs(id, snaps[j].data());
-        if (need === "clear") tx.set(snaps[j].ref, { sync: Object.fromEntries(STATUS_FIELDS.map((k) => [k, DELETE])) }, { merge: true });
+        if (need === "clear") {
+          // What had reached GitHub keeps saying so, though its status goes: the Trash's line is for it alone.
+          const had = (snaps[j].data()?.sync ?? {}) as Record<string, unknown>;
+          const sent = had.sent === true || (typeof had.version === "string" && had.version !== "");
+          tx.set(snaps[j].ref, { sync: { ...Object.fromEntries(STATUS_FIELDS.map((k) => [k, DELETE])), ...(sent ? { sent: true } : {}) } }, { merge: true });
+        }
         else if (need === "set") {
           const planned = plan.items[id];
           const detail = detailOf(planned);
           tx.set(
             snaps[j].ref,
-            { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, detail: detail.length > 0 ? detail : DELETE, version: planned.version ?? DELETE, at: now } },
+            { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, detail: detail.length > 0 ? detail : DELETE, version: planned.version ?? DELETE, at: now, ...(planned.version ? { sent: true } : {}) } },
             { merge: true },
           );
         }

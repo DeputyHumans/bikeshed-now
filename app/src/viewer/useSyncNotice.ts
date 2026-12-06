@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the viewer says about where a document stands with GitHub, and to whom (SPEC §27).
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { githubAvailability, nudge, onGitHubUrl } from "../github";
 import { isDocEditor as isDocEditorOf } from "../roles";
 import { givenName, usePeople } from "../people";
@@ -26,8 +26,12 @@ export function useSyncNotice(
 ): { chip: ChipWords | null; banner: { fact: string; fix: string; link: string | null } | null } {
   const docId = meta?.docId;
   const synced = Boolean(meta?.sync?.conn);
+  // Once per opening: the record changing under the reader, or flickering without its marker for a moment, is not another one.
+  const nudged = useRef<string | null>(null);
   useEffect(() => {
-    if (docId && synced) void nudge(docId);
+    if (!docId || !synced || nudged.current === docId) return;
+    nudged.current = docId;
+    void nudge(docId);
   }, [docId, synced]);
   const root = rootOf(meta?.sync, folders);
   // A document listed in somebody's folder names who added it when it is held for something only they can do.

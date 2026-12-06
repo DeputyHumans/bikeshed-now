@@ -100,6 +100,21 @@ describe("opening a document asks for a pass over its connection", () => {
     expect(github.nudge).not.toHaveBeenCalled();
   });
 
+  it("is sent once per opening: a record that loses its marker for a moment and has it again is the same opening", () => {
+    const { rerender } = renderHook(({ meta }) => useSyncNotice(meta, [ROOT], "rae@example.com"), { initialProps: { meta: held as DocMeta | null } });
+    expect(github.nudge).toHaveBeenCalledTimes(1);
+    // The record read again without its marker, then with it, as a listener's first answer or a cached one can be.
+    rerender({ meta: { ...held, sync: undefined } as unknown as DocMeta });
+    rerender({ meta: held });
+    rerender({ meta: null });
+    rerender({ meta: { ...held } });
+    expect(github.nudge).toHaveBeenCalledTimes(1);
+    // Another document is another opening, and coming back to the first is one more.
+    rerender({ meta: { ...held, docId: "d2" } as DocMeta });
+    rerender({ meta: held });
+    expect(github.nudge.mock.calls).toEqual([["d1"], ["d2"], ["d1"]]);
+  });
+
   it("asks again for another document opened in the same view, and a refused nudge changes nothing", async () => {
     github.nudge.mockRejectedValue(new Error("nope"));
     const { rerender, result } = renderHook(({ meta }) => useSyncNotice(meta, [ROOT], "rae@example.com"), { initialProps: { meta: held } });
