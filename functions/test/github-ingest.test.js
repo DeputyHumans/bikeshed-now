@@ -3184,6 +3184,37 @@ test("a Bikeshed edit to a document holding a file .bikeshedignore matches goes 
   assert.deepEqual(Object.keys(w.item("guide").paths).sort(), ["docs/guide/img/a.png", "docs/guide/index.md"]);
 });
 
+test("a directory document whose page .bikeshedignore matches is refused whole: nothing of it is written or deleted, and the rest of its files aren't sent (ruling 4b-R16)", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n", null));
+  await w.pass();
+  const had = w.item("guide");
+  w.push({ ".bikeshedignore": "index.md\n" });
+  const edited = guideWith("# Guide, edited here\n", null);
+  w.publish("guide", "hb", { ...edited, files: { ...edited.files, "img/a.png": "PNG, changed here", "img/b.png": "PNG two" } });
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, head, "nothing written to GitHub");
+  assert.equal(w.files()["docs/guide/index.md"], "# Guide\n");
+  assert.equal(w.files()["docs/guide/img/a.png"], "PNG", "the rest of it isn't sent");
+  assert.equal(w.files()["docs/guide/img/b.png"], undefined);
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["refused", "ignored"]);
+  assert.deepEqual([w.item("guide").paths, w.item("guide").version], [had.paths, had.version], "its record stays");
+});
+
+test("a directory document whose page .bikeshedignore matches takes nothing from GitHub either, and never reads as its page gone (ruling 4b-R16)", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n", null));
+  await w.pass();
+  w.push({ ".bikeshedignore": "index.md\n", "docs/guide/img/a.png": "PNG, changed on GitHub" });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("guide").currentVersion, "v1", "GitHub's change to the rest of it doesn't come in");
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["refused", "ignored"]);
+  assert.equal(w.files()["docs/guide/img/a.png"], "PNG, changed on GitHub");
+});
+
 test("a file .bikeshedignore matches that GitHub adds inside a directory document brings nothing in, and stays on GitHub", async () => {
   const w = world();
   w.publish("guide", "hb", guideWith("# Guide\n\n![](img/a.png)\n", null));

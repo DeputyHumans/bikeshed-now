@@ -365,6 +365,8 @@ interface Live {
   sources: Map<string, Source>;
   /** The cache its record gets: its current version's files only, so it never grows past them. */
   gitOf: Record<string, Hashed>;
+  /** Its page's repository path, the file a person reads and edits, as the layout names it, sent or not. */
+  page: string;
 }
 
 interface Gathered {
@@ -858,9 +860,11 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  *
  * - An item whose own place matches, where it goes now or, for one gone from
  *   its tree, where its record has it, is refused `ignored`, nothing of it
- *   written or deleted and its record kept; so is one with nothing left to
- *   send once what matches is left out. A refusal for anything else gives way
- *   to it, since none of it goes.
+ *   written or deleted and its record kept; so is one whose page matches
+ *   (`pages`), since a directory without its page reads as no document at all
+ *   (ruling 4b-R16), and one with nothing left to send once what matches is
+ *   left out. A refusal for anything else gives way to it, since none of it
+ *   goes.
  * - In any other, each file it would send that matches is left out, and the
  *   item reads `partial` `ignored` naming them, unless it is partial for a
  *   reason of its own already, which it keeps (ruling 4b-R15). A credential
@@ -880,6 +884,7 @@ export function leftAlone(
   items: PlanItem[],
   records: ReadonlyMap<string, ItemRecord>,
   ignored: (path: string, dir: boolean) => boolean,
+  pages: ReadonlyMap<string, string> = new Map(),
 ): { items: PlanItem[]; records: Record<string, PlanRecord>; carried: Map<string, Record<string, string>> } {
   const weighed: Record<string, PlanRecord> = {};
   for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version };
@@ -892,7 +897,9 @@ export function leftAlone(
     const recordedAt = rec ? rec.path ?? mainPath(Object.keys(rec.paths)) : "";
     const refused =
       it.state === "live"
-        ? (it.path !== undefined && ignored(it.path, !files.some((f) => f.repoPath === it.path))) || (files.length > 0 && matched.size === files.length)
+        ? (it.path !== undefined && ignored(it.path, !files.some((f) => f.repoPath === it.path))) ||
+          (pages.has(it.docId) && ignored(pages.get(it.docId)!, false)) ||
+          (files.length > 0 && matched.size === files.length)
         : rec !== undefined && recordedAt !== "" && ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt));
     if (refused) {
       const { refuse: _refused, partial: _partial, ...rest } = it;
@@ -1057,7 +1064,7 @@ async function laidOut(
     ...(refuse ? { refuse } : {}),
     ...(partial ? { partial } : {}),
   };
-  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf } };
+  return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf, page: placeOf(page) } };
 }
 
 // --- GitHub's side ------------------------------------------------------------------------
@@ -1917,7 +1924,7 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);
     // What .bikeshedignore leaves alone at this head is refused, its record kept, or let go of, never deleted (ruling 4b-R14).
-    const left = leftAlone(g.items, g.records, ignored);
+    const left = leftAlone(g.items, g.records, ignored, new Map([...g.live].map(([docId, l]) => [docId, l.page])));
     const plan = planOutbound({ items: left.items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
     carry(plan, left.carried);
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
