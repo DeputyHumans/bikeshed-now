@@ -786,8 +786,9 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     const inFolder = folderTarget.get(docId);
     const { target, there } = renamedTo(s, docId, doc, rec, recorded, gone, inFolder);
     if (target === null || there === null) {
-      // At its own place, or gone from GitHub.
-      if (changed) {
+      // At its own place, or gone from GitHub. A newer version only in files never sent lets GitHub's edit in (ruling 4b-R35), never
+      // its removal: the Trash's own transaction counts any newer version as Bikeshed's change, so gone, it is left to the send.
+      if (changed || (gone && bikeshedChanged(doc, rec))) {
         // A draft is a change of Bikeshed's that the send never carries, and the send weighs only the files a record names: a file
         // GitHub added beside them would read as nothing for as long as the draft stands. So it waits here, naming every file GitHub
         // changed, as an edit there waits in the send.

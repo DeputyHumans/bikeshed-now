@@ -1294,3 +1294,18 @@ test("a newer version that differs from its record only in files never sent is n
   check("a newer version that changes a file it sends", input({ docs: { d1: newer() }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }), plan());
   check("a draft beside it", input({ docs: { d1: newer({ unsent: [], draft: true }) }, records: { d1: looseRec() }, github: { ...LOOSE, "docs/a.md": D } }), plan());
 });
+
+test("a newer version that differs from its record only in files never sent lets GitHub's edit in, never its removal: gone, it is left to the send, as any newer version is (ruling 4b-R35)", () => {
+  // The Trash's own transaction counts any newer version as Bikeshed's change and refuses: planned anyway, it would be refused in
+  // every pass, and its mapping's new files, which wait for what it has to do, would never come in.
+  const newer = (extra = {}) => looseDoc({ currentVersion: "v2", unsent: [], ...extra });
+  check(
+    "Dana's own page and a listing of Lee's, each removed on GitHub with a newer version only in what is never sent",
+    input({
+      docs: { d1: newer(), d2: newer({ fileName: "b.md", ownerUid: LEE, placedBy: DANA }) },
+      records: { d1: looseRec(), d2: rec("docs/b.md", { "docs/b.md": A }, { shown: { base: "docs", copies: {} } }) },
+      github: { "docs/img/w.png": B, "docs/img/c.png": C },
+    }),
+    plan(),
+  );
+});
