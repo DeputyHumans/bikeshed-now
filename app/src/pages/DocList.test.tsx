@@ -1268,6 +1268,18 @@ describe("Recent", () => {
     expect(row("mine").textContent).toContain("by you");
   });
 
+  it("says New from GitHub of a document GitHub brought that you have not read", async () => {
+    mount("recent");
+    const arrived = published("arrived", HOUR, "me@example.com", {
+      currentVersion: "v1",
+      latest: { version: "v1", at: ts(Date.now() - HOUR), byEmail: "me@example.com", channel: "github", origin: "upload" },
+    } as Partial<DocMeta>);
+    await land([arrived, published("mine", HOUR, "me@example.com", { currentVersion: "v1", latest: { version: "v1", at: ts(Date.now() - HOUR), byEmail: "me@example.com", channel: "web", origin: "upload" } } as Partial<DocMeta>)]);
+    const chip = (title: string) => (screen.getByText(title).closest('[role="row"]') as HTMLElement).querySelector(".recent-new")?.textContent ?? null;
+    expect(chip("arrived")).toBe("New from GitHub");
+    expect(chip("mine")).toBeNull();
+  });
+
   it("narrows with filters that combine, and keeps them for the next visit", async () => {
     reading.mockImplementation(async () => new Map([["read-mine", Date.now() - HOUR], ["read-theirs", Date.now() - 2.5 * HOUR]]));
     const docs = [

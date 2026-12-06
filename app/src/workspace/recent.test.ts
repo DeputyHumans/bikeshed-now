@@ -51,6 +51,46 @@ describe("a version GitHub brought in", () => {
   });
 });
 
+describe("a document GitHub brought", () => {
+  /** Its first version, brought by a sync pass, which stamps it with the address of the account that connected the folder. */
+  const arrived = (id: string, at: number, by = ME) => {
+    const d = doc(id, at, by, { currentVersion: "v1" });
+    return { ...d, latest: { ...d.latest!, version: "v1", channel: "github" } } as DocMeta;
+  };
+
+  it('a document whose first version came from GitHub, never read by you, is new: "New from GitHub"', () => {
+    for (const by of [ME, "ana@example.com"]) {
+      const rows = recentRows([arrived("gh", NOW - HOUR, by)], new Map(), ME, NOW);
+      expect(rows[0]).toMatchObject({ why: "arrived", isNew: true, readAt: null, at: NOW - HOUR });
+      expect(filterRecent(rows, { ...NO_FILTERS, unread: true }, ME, true)).toHaveLength(1);
+    }
+    // Once you read it, it is a document you read.
+    const read = recentRows([arrived("gh", NOW - HOUR)], new Map([["gh", NOW - HOUR / 2]]), ME, NOW);
+    expect(read[0]).toMatchObject({ why: "read", isNew: false });
+  });
+
+  it("not while reads couldn't be fetched", () => {
+    const rows = recentRows([arrived("gh", NOW - HOUR)], null, ME, NOW);
+    expect(rows[0]).toMatchObject({ why: "updated", isNew: false });
+  });
+
+  it("not your own upload", () => {
+    const yours = ["web", "cli", "mcp"].map((channel) => {
+      const d = doc(`mine-${channel}`, NOW - HOUR, ME, { currentVersion: "v1", ownerEmail: ME });
+      return { ...d, latest: { ...d.latest!, version: "v1", channel } } as DocMeta;
+    });
+    const rows = recentRows(yours, new Map(), ME, NOW);
+    expect(rows.map((r) => [r.why, r.isNew])).toEqual(yours.map(() => ["updated", false]));
+    // Nor somebody else's, which you are no more told of than any document shared with you, nor a later version GitHub brought.
+    const theirs = doc("theirs", NOW - HOUR, "ana@example.com", { currentVersion: "v1" });
+    const later = { ...doc("later", NOW - HOUR), latest: { ...doc("later", NOW - HOUR).latest!, channel: "github" } } as DocMeta;
+    expect(recentRows([{ ...theirs, latest: { ...theirs.latest!, version: "v1" } } as DocMeta, later], new Map(), ME, NOW).map((r) => [r.why, r.isNew])).toEqual([
+      ["updated", false],
+      ["updated", false],
+    ]);
+  });
+});
+
 describe("recentRows", () => {
   it("merges what you read with what got a new version, newest event first, and says which put each there", () => {
     const docs = [

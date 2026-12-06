@@ -22,7 +22,7 @@ import { rememberDesign } from "./recent-designs";
 import * as admin from "firebase-admin";
 import { syncPublicProjection } from "./publicdoc";
 import { randomUUID } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type WriteBatch } from "firebase-admin/firestore";
 import { removeDraftSnapshot, retireLiveSession } from "./draft";
 import { assertWriteAuthority, WriteAuthorityError } from "./writeAuthority";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_VERSION_BYTES, bucketName } from "../config";
@@ -71,8 +71,22 @@ import {
 /** Access or expiry changed while bytes were uploading. */
 export type AuthorityRefusal = { status: 403 | 409; error: string; expired?: boolean };
 
-/** A new document's bundle is not one a version may be; said to the person, as a 400. */
-export class PublishRefusal extends Error {}
+/**
+ * A new document's bundle is not one a version may be; said to the person, as
+ * a 400. Its code says which cap or rule refused it, so a caller that is no
+ * person, a sync pass, decides by it and never by the words (SPEC §27).
+ */
+export class PublishRefusal extends Error {
+  constructor(message: string, readonly code: "too-large" | "credential" | "other" = "other") {
+    super(message);
+  }
+}
+
+/** What refused a version: over a cap, a credential in its AGENTS.md, or anything else. */
+export type RefusalCode = PublishRefusal["code"];
+
+/** A version refused for what it holds, said to whoever sent it; a refusal with no code is `other`. */
+export type Refused = { error: string; code?: RefusalCode };
 
 /** Loose files whose name two of the document's files share: which one is meant is not guessed. */
 export interface SharedNameRefusal {
@@ -223,7 +237,7 @@ export function compileRevision(
   maxBytes: number,
   /** For an archive: whether the version will carry a design's stylesheet the archive does not bring. */
   designed?: boolean,
-): CompiledBundle | { error: string } {
+): CompiledBundle | Refused {
   if (extracted.format !== base.format) {
     return {
       error: `this document is ${FORMAT_NAME[base.format]}, so an update to it cannot be ${FORMAT_NAME[extracted.format]}`,
@@ -254,7 +268,7 @@ export function compileOverlay(
   overlay: readonly NextFile[],
   fallbackTitle: string,
   maxBytes: number,
-): CompiledBundle | { error: string } {
+): CompiledBundle | Refused {
   const at = pagePath(base);
   if (base.format === "markdown" && overlay.some((f) => f.rel === base.entry)) {
     return { error: `${base.entry} is made from the Markdown; send the Markdown instead` };
@@ -286,17 +300,18 @@ export function compileOverlay(
 /**
  * What a whole version may be (SPEC §24): at most 2,000 files and 500 MB, and
  * nothing over 25 MB but a picture, a film or a recording, which only an
- * upload session can have brought.
+ * upload session can have brought. Each refusal carries its code, which a
+ * revision's refusal keeps, so a sync pass reads it there too (SPEC §27).
  */
-function withinCap(compiled: CompiledBundle, maxBytes: number): CompiledBundle | { error: string } {
+function withinCap(compiled: CompiledBundle, maxBytes: number): CompiledBundle | Required<Refused> {
   const total = compiled.files.reduce((n, f) => n + sizeOf(f), 0);
-  if (total > maxBytes) return { error: `a version can be up to ${Math.round(maxBytes / 1024 / 1024)} MB in all, and this one comes to ${Math.ceil(total / 1024 / 1024)} MB` };
-  if (compiled.files.length > MAX_BUNDLE_FILES) return { error: `a version can hold ${MAX_BUNDLE_FILES} files` };
+  if (total > maxBytes) return { error: `a version can be up to ${Math.round(maxBytes / 1024 / 1024)} MB in all, and this one comes to ${Math.ceil(total / 1024 / 1024)} MB`, code: "too-large" };
+  if (compiled.files.length > MAX_BUNDLE_FILES) return { error: `a version can hold ${MAX_BUNDLE_FILES} files`, code: "too-large" };
   const big = compiled.files.find((f) => sizeOf(f) > MAX_BUNDLE_BYTES && !isStageable(f.rel));
-  if (big) return { error: `${big.rel} is over 25 MB, and only a picture, a film or a recording may be` };
+  if (big) return { error: `${big.rel} is over 25 MB, and only a picture, a film or a recording may be`, code: "too-large" };
   // Every new version passes here, so this is where an AGENTS.md holding a credential stops (§26).
   const secret = credentialRefusal(compiled.files.filter(inHand));
-  if (secret) return { error: secret };
+  if (secret) return { error: secret, code: "credential" };
   return compiled;
 }
 
@@ -362,7 +377,7 @@ export async function reviseDocument(args: {
   noDraft?: boolean;
   /** Read and written in the transaction that makes the version current (SPEC §27); see `commitNewVersion`. */
   alongside?: Alongside;
-}): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | { error: string }> {
+}): Promise<UpdateResult | PendingRefusal | AcceptedRefusal | StaleRefusal | EditingRefusal | AuthorityRefusal | SharedNameRefusal | Refused> {
   const { docRef, baseVersion, extracted, overlay } = args;
   const docId = asDocId(docRef.id);
   if (!extracted === !overlay) throw new Error("reviseDocument takes a bundle or an overlay");
@@ -385,7 +400,7 @@ export async function reviseDocument(args: {
     files: extracted?.archive ? await keptByArchive(docId, baseVersion, v) : await baseFilesOf(docId, baseVersion, v),
   };
 
-  let compiled: CompiledBundle | { error: string };
+  let compiled: CompiledBundle | Refused;
   let placed: Array<{ sent: string; at: string; added?: true }> | undefined;
   if (overlay) {
     if (args.remove?.length) {
@@ -488,7 +503,7 @@ function leftOutOf(kept: readonly NextFile[], sent: ReadonlyArray<{ rel: string 
 }
 
 /** A design's next version: its files with these laid over them, compiled as a whole (§25). */
-async function reviseDesign(docId: DocId, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | { error: string }> {
+async function reviseDesign(docId: DocId, base: BaseBundle, overlay: readonly NextFile[], title: string): Promise<CompiledBundle | Refused> {
   const byRel = new Map<string, NextFile>();
   for (const f of base.files) byRel.set(f.rel, f);
   for (const f of overlay) byRel.set(f.rel, f);
@@ -574,8 +589,9 @@ export class NameTaken extends Error {
  * mean "taken", so the id gets a random suffix and `put` runs once more.
  *
  * `exact` asks for `wanted` and nothing else, as a fork given an address is
- * (SPEC §21): a name a record, a registry entry or a claim holds throws
- * `NameTaken` before anything is made, rather than a surprise suffix.
+ * (SPEC §21), and a document GitHub brought (SPEC §27): a name a record, a
+ * registry entry or a claim holds throws `NameTaken` before anything is made,
+ * rather than a surprise suffix.
  */
 export async function placeNewDocument(
   db: Db,
@@ -623,8 +639,8 @@ export interface PublishInput {
   marking?: unknown;
   /**
    * The id the publisher asked for, already checked with `isValidDocId`. If it
-   * is taken the document still gets made, under a suffixed id; absent, the id
-   * comes from the title.
+   * is taken the document still gets made, under a suffixed id, unless
+   * `exact`; absent, the id comes from the title.
    */
   docId?: string;
   /** What the first version says about itself, from `versionNote` (§2). */
@@ -643,6 +659,23 @@ export interface PublishInput {
   unpublished?: { template: string };
   /** What kind of item it is, when the caller says (a template); a design system is one by its compiled version. */
   kind?: "template";
+  /**
+   * With `docId`: that id and nothing else, as a document GitHub brought is
+   * made under the id reserved for it (SPEC §27). A taken id, or one a racing
+   * publish claims first in Storage, throws `NameTaken` before anything of
+   * this one is stored, instead of being given a suffix.
+   */
+  exact?: true;
+  /** Its file's name, as GitHub has it, kept as it came (SPEC §27). */
+  fileName?: string;
+  /** Recorded on its first version, as `reviseDocument`'s are on the version it mints (SPEC §27). */
+  versionFields?: VersionFields;
+  /**
+   * Writes that join the document's own batch, so they land with the
+   * document and its first version or not at all: what GitHub brought and
+   * the record of its agreement, never one without the other (SPEC §27).
+   */
+  together?: (batch: WriteBatch, versionId: string) => void;
 }
 
 export interface PublishResult {
@@ -664,17 +697,23 @@ export interface PublishResult {
  * so the viewer sandboxes the bundle's scripts until somebody with standing says
  * otherwise. The OPERATOR script (`scripts/publish.mjs`) raises it separately
  * and deliberately, with Admin credentials (SPEC §6c).
+ *
+ * A document GitHub brought (SPEC §27) is made under its reserved id
+ * (`exact`), with its file's name and its version's fields, and the record of
+ * its agreement written in its own batch (`together`). Without them a publish
+ * makes the same Firestore operations it always has (O3).
  */
 export async function publishNewDocument(
   input: PublishInput,
 ): Promise<PublishResult> {
   const { db, compiled } = input;
+  if (input.exact && input.docId === undefined) throw new Error("an exact publish names its id");
   const slug = slugify(input.title);
   const versionId = input.unpublished ? "v0" : "v1";
   const placed = withExtra(compiled, input.staged?.files ?? []);
   if ("error" in placed) throw new PublishRefusal(placed.error);
   const bounded = withinCap(placed, MAX_VERSION_BYTES);
-  if ("error" in bounded) throw new PublishRefusal(bounded.error);
+  if ("error" in bounded) throw new PublishRefusal(bounded.error, bounded.code);
   const listing = listingOf(bounded.files);
   const stored = storedRecord(listing, randomUUID());
   const { fileCount, bytes } = stored;
@@ -690,6 +729,9 @@ export async function publishNewDocument(
       if (input.copies?.length) await copyFilesInto(id, input.copies, admin.storage().bucket(bucketName()) as unknown as ForkBucket);
       if (input.staged) await storeStaged(input.staged.bucket, id, input.staged.files);
     },
+    // The claim comes first in `put`, so of two racing for one exact id the
+    // loser is refused there, having stored nothing.
+    { exact: input.exact === true },
   );
 
   const membership = computeDocMembership(
@@ -716,6 +758,7 @@ export async function publishNewDocument(
     ...emptyGrants(),
     ...membership,
     folderId: input.folderId,
+    ...(input.fileName !== undefined ? { fileName: input.fileName } : {}),
     // Filed inside a synced tree, it is part of it from its first version (SPEC §27).
     ...inheritedMarker(docId, { sync: input.parentMarker }, null),
     visibility: "private",
@@ -752,6 +795,7 @@ export async function publishNewDocument(
     ...(input.note ? { note: input.note } : {}),
     // The copy before its first publish: the change log leaves it out (lib/events.ts).
     ...(input.unpublished ? { unpublished: true } : {}),
+    ...versionFieldsOf(input.versionFields),
     ...stored,
     parentVersion: null,
     origin: "upload",
@@ -760,6 +804,7 @@ export async function publishNewDocument(
     publishedBy: input.actor,
     publishedAt: now(),
   });
+  input.together?.(batch, versionId);
   await batch.commit();
   // A design chosen for it, not inherited from its folder or template, is one its publisher applied (§25).
   if (input.binding?.reason === "chosen" && input.ownerUid) await rememberDesign(db, input.ownerUid, input.binding.id);

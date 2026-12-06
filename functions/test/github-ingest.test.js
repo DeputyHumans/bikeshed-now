@@ -2472,6 +2472,36 @@ test("a change GitHub lists as more than a version holds waits too-large-on-gith
   assert.deepEqual(names.filter((n) => w.asked("GET", `/git/blobs/${gitSha(`${n} two`)}`).length > 0), [], "nothing of it was read");
 });
 
+test("ingest maps too-large by code: a change that takes the version over Bikeshed's caps waits too-large-on-github, however the refusal is worded", async () => {
+  const publish = require("../lib/lib/publish.js");
+  const real = publish.reviseDocument;
+  const MiB = 1024 * 1024;
+  for (const words of [null, "Bikeshed can't take this version as it is"]) {
+    const w = world();
+    const names = ["a", "b", "c", "d", "e"].map((n) => `${n}.png`);
+    // 495 MiB as the version's record holds them, each a picture under its own cap; the bytes here are small.
+    w.publish("album", "hb", { title: "Album", files: { "index.md": "# Album\n", "index.html": "<p>Album</p>", ...Object.fromEntries(names.map((n) => [n, `${n} one`])) }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: Object.fromEntries(names.map((n) => [n, 99 * MiB])) });
+    await w.pass();
+    assert.deepEqual(stateOf(w, "album"), ["synced", undefined, "docs/album"]);
+    // What GitHub's change lists is well under a version's cap; what the version would come to is over it, so only the publish can say.
+    w.push({ "docs/album/index.md": "# Album, more\n", "docs/album/f.png": Buffer.alloc(6 * MiB, 1) });
+    w.clock += MIN;
+    // The control: the same refusal in other words.
+    if (words) publish.reviseDocument = async (...args) => {
+      const r = await real(...args);
+      return "error" in r && !("status" in r) ? { ...r, error: words } : r;
+    };
+    try {
+      await w.pass();
+    } finally {
+      publish.reviseDocument = real;
+    }
+    const label = words ? "reworded" : "as worded";
+    assert.equal(w.doc("album").currentVersion, "v1", label);
+    assert.deepEqual(stateOf(w, "album"), ["held", "too-large-on-github", "docs/album"], label);
+  }
+});
+
 test("a paused mapping ingests nothing", async () => {
   const w = world({ maps: ["hb", "ben"] });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });

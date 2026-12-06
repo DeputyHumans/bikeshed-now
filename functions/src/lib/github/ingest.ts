@@ -173,8 +173,6 @@ export const readTimeoutMs = (bytes: number) => writeTimeoutMs(bytes);
 class Late extends Error {}
 /** A wait GitHub asks for, a 429 or a refusal that names how long: kept on the connection as any is, never asked through. */
 const asksToWait = (error: GithubError) => !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
-/** What `reviseDocument` says of a version over Bikeshed's caps (SPEC §24). */
-const OVER_CAPS = /^a version can |is over 25 MB/;
 /** How long a file or a compare GitHub still couldn't give after its tries is not asked for again (ms). */
 export const UNREADABLE_SKIP_MS = 3_600_000;
 /** How many of those the connection remembers at most, the newest. */
@@ -1292,7 +1290,8 @@ class Run {
       : refusal.status === 403 ? "no-access"
       : refusal.expired === true ? "expired"
       : refusal.status === 409 && !("matches" in refusal) ? "editing"
-      : refusal.status === undefined && OVER_CAPS.test(String(refusal.error ?? "")) ? "too-large-on-github"
+      // A version over Bikeshed's caps (SPEC §24), by the refusal's code, never its words.
+      : refusal.code === "too-large" ? "too-large-on-github"
       : "invalid-on-github";
     // A version Bikeshed made meanwhile: the next pass decides again, from both sides as they are then.
     if (reason === "stale") return;

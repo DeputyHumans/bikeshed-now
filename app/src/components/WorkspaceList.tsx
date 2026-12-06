@@ -416,10 +416,10 @@ export function RecentReason({ row, me }: { row: RecentRow; me: string }) {
           {by ? ` by ${by}` : ""}
         </span>
       )}
-      {row.why === "updated" ? (
+      {row.why !== "read" ? (
         <ViaBadge via={via} channel={latest?.channel} title={`Published through ${via}, not by a person in the browser`} />
       ) : null}
-      {row.isNew ? <span className="chip chip-accent recent-new">New since you read it</span> : null}
+      {row.isNew ? <span className="chip chip-accent recent-new">{row.why === "arrived" ? "New from GitHub" : "New since you read it"}</span> : null}
     </>
   );
 }

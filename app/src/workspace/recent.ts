@@ -18,9 +18,9 @@ export interface RecentRow {
   updatedAt: number | null;
   /** The later of the two that fall inside the window: what the row is ordered by. */
   at: number;
-  /** Which of them put it here. */
-  why: "read" | "updated";
-  /** A version you did not publish came out after your last read. */
+  /** Which of them put it here; `arrived`, a document GitHub brought that you have not read yet (SPEC §27). */
+  why: "read" | "updated" | "arrived";
+  /** A version you did not publish came out after your last read, or GitHub brought the document and you have not read it. */
   isNew: boolean;
   /** Your own copy of a template, not published yet: these lead the list (SPEC §26). */
   unpublished?: boolean;
@@ -63,12 +63,28 @@ function publishedBy(doc: DocMeta, me: string): boolean {
 }
 
 /**
+ * Whether its first version is the current one and a sync pass brought it
+ * from GitHub (SPEC §27): a document that arrived, not one somebody
+ * published. Read from the summary as `publishedBy` reads it, so a later
+ * version, or one not summarized yet, is not one.
+ */
+function arrivedFromGitHub(doc: DocMeta): boolean {
+  const latest = currentSummary(doc).latest;
+  return !!latest && latest.channel === "github" && latest.version === "v1";
+}
+
+/**
  * Merge the workspace with your reads.
  *
  * `reads` maps a docId to your last read, or is null when your reads could not
  * be fetched, and then Recent is the new versions alone. Only documents in the
  * workspace list appear, so a read row for a document you can no longer open,
  * or one in the Trash, shows nothing (ADR 0027).
+ *
+ * A document GitHub brought that you have not read is new, as having
+ * `arrived`: a version nobody published in the browser, though it carries the
+ * address of the account that connected the folder. Only with your reads in
+ * hand, since without them nobody can say you have not read it.
  */
 export function recentRows(
   docs: readonly DocMeta[],
@@ -91,14 +107,15 @@ export function recentRows(
       continue;
     }
     if (!readIn && !updatedIn) continue;
-    const why = readIn && (!updatedIn || readAt! >= updatedAt!) ? "read" : "updated";
+    const arrived = reads !== null && readAt === null && arrivedFromGitHub(doc);
+    const why = readIn && (!updatedIn || readAt! >= updatedAt!) ? "read" : arrived ? "arrived" : "updated";
     rows.push({
       doc,
       readAt,
       updatedAt,
       at: why === "read" ? readAt! : updatedAt!,
       why,
-      isNew: readAt !== null && updatedAt !== null && updatedAt > readAt && !publishedBy(doc, me),
+      isNew: arrived || (readAt !== null && updatedAt !== null && updatedAt > readAt && !publishedBy(doc, me)),
     });
   }
   return rows.sort((a, b) => Number(Boolean(b.unpublished)) - Number(Boolean(a.unpublished)) || b.at - a.at);
