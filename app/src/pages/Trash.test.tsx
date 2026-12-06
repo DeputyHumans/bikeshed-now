@@ -183,7 +183,7 @@ describe("the Trash page", () => {
       expect(said("Memo")).toEqual(["If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."]);
     });
 
-    it("for a document that never reached GitHub, says so and promises no Restore", () => {
+    it("for a document that never reached GitHub, says nothing of GitHub and promises no Restore", () => {
       mount();
       deliver({
         folders: [rootFolder("hb", "Handbook")],
@@ -192,7 +192,7 @@ describe("the Trash page", () => {
           { docId: "older", title: "Older", folderId: "hb", trashed: mark(2), sync: { root: "hb", conn: "c1", state: "refused", reason: "credential", version: "v1" } } as unknown as DocMeta,
         ],
       });
-      expect(said("Keys")).toEqual(["It was never on GitHub."]);
+      expect(said("Keys")).toEqual([]);
       // Refused with an earlier version on GitHub: that version goes, and Restore would be refused again.
       expect(said("Older")).toEqual(["Removed from GitHub with it."]);
     });

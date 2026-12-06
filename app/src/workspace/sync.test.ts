@@ -493,15 +493,19 @@ describe("the Trash", () => {
     ["a subfolder, root not in the list", sub, [], "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back."],
     ["refused with an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [root()], "Removed from GitHub with it."],
     ["refused with an earlier version on GitHub, root not in the list", trashedDoc(item({ state: "refused", reason: "credential", version: "v1" })), [], "If its sync with GitHub is running, Bikeshed takes it off GitHub."],
-    ["refused, never sent", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [root()], "It was never on GitHub."],
+    ["refused, never sent", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [root()], null],
     // .bikeshedignore leaves it alone, so the Trash removes nothing from GitHub.
     ["left alone by .bikeshedignore, an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "ignored", version: "v1" })), [root()], ".bikeshedignore leaves it out, so it doesn't sync."],
     ["left alone by .bikeshedignore, root not in the list", trashedDoc(item({ state: "refused", reason: "ignored", version: "v1" })), [], ".bikeshedignore leaves it out, so it doesn't sync."],
-    ["left alone by .bikeshedignore, never sent", trashedDoc(item({ state: "refused", reason: "ignored", version: undefined })), [root()], "It was never on GitHub."],
+    ["left alone by .bikeshedignore, never sent", trashedDoc(item({ state: "refused", reason: "ignored", version: undefined })), [root()], null],
+    // Sent once, its status since without a version (withheld, for instance): the words of its state, never "never on GitHub".
+    ["refused after it was sent, no version now", trashedDoc(item({ state: "refused", reason: "public-repo", version: undefined, sent: true })), [root()], "Removed from GitHub with it."],
+    ["held after it was sent, no version now", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined, sent: true })), [root()], "Bikeshed never overwrites a change made on GitHub, so it stays there for now."],
+    ["left alone by .bikeshedignore after it was sent, no version now", trashedDoc(item({ state: "refused", reason: "ignored", version: undefined, sent: true })), [root()], ".bikeshedignore leaves it out, so it doesn't sync."],
     // Only a file of it left alone: the rest goes from GitHub with it, as any document sent in part.
     ["a file of it left alone by .bikeshedignore, root connected", trashedDoc(item({ state: "partial", reason: "ignored", detail: ["docs/guide/art.psd"], version: "v1" })), [root()], REMOVED],
-    ["refused, never sent, root in the Trash", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [inTrash(root())], "It was never on GitHub."],
-    ["held, never sent", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined })), [root()], "It was never on GitHub."],
+    ["refused, never sent, root in the Trash", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [inTrash(root())], null],
+    ["held, never sent", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined })), [root()], null],
     ["held, changed on GitHub", trashedDoc(item({ state: "held", reason: "changed-on-github", version: "v1" })), [root()], "Bikeshed never overwrites a change made on GitHub, so it stays there for now."],
     ["a mapped root's own row", inTrash(root({ state: "paused", reason: "trashed" })), [], "Its sync with GitHub is paused while it's in the Trash."],
     ["a mapped root's own row, before its marker says so", inTrash(root()), [], "Its sync with GitHub is paused while it's in the Trash."],

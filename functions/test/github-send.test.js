@@ -2247,7 +2247,7 @@ test("M-7: a document in a subfolder that went to the Trash loses its status, an
   assert.deepEqual(x.doc("setup").sync, elsewhere);
 });
 
-test("sync.sent is written once with a document's first record, survives a status cleared by a trashed folder, and a document never sent never has it", async () => {
+test("sync.sent is written once with a document's first record, a pass heals a status without it, it survives a status cleared by a trashed folder, and a document never sent never has it", async () => {
   const w = world();
   w.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
   w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
@@ -2255,17 +2255,21 @@ test("sync.sent is written once with a document's first record, survives a statu
   await w.pass();
   assert.equal(w.doc("setup").sync.sent, true);
   assert.equal(w.doc("plan").sync.sent, true);
-  // A legacy document: sent before the field existed, so its status holds a version and no `sent`. The next pass says it.
+  // A status written by a writer that doesn't say `sent` (the folder-paused hold is one) holds a version and no `sent`: the next pass heals it, and the one after leaves the record alone.
   delete w.doc("plan").sync.sent;
   w.clock += MIN;
   await w.pass();
-  assert.equal(w.doc("plan").sync.sent, true, "a document synced before the field existed gets it");
+  assert.equal(w.doc("plan").sync.sent, true, "the next pass says it");
+  const healed = { ...w.doc("plan").sync };
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(w.doc("plan").sync, healed, "a later pass leaves the record alone, its time included");
   // Its status cleared by the folder going to the Trash: sent stays, nothing else does.
   w.store.get("folders/guides").trashed = { at, by: "u-ana", batch: "b1" };
   w.clock += MIN;
   await w.pass();
   assert.deepEqual(w.doc("setup").sync, { ...IN("hb"), sent: true });
-  // One cleared before the field existed keeps its line too: the clear says it.
+  // A status cleared while it holds a version and no `sent` keeps its line too: the clear says it.
   const old = world();
   old.publish("setup", "guides", { title: "Setup", ...md("# Setup\n") });
   await old.pass();

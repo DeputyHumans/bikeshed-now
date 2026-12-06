@@ -761,9 +761,8 @@ export function trashWords(
   if (!sync?.conn) return null;
   if (!("docId" in item) && rootMarker(item)) return TRASHED_ROOT;
   const status = "docId" in item ? item.sync : undefined;
-  if (status?.state && !status.version) return "It was never on GitHub.";
-  // A document that never reached GitHub has nothing taken off it, and nothing to send back: said only of one that did. `sent` is the
-  // server's, and survives a status cleared with a trashed folder; one synced before it existed still holds the version it sent.
+  // A document that never reached GitHub has nothing taken off it and nothing to send back, whatever its state: it has no line at all.
+  // `sent` is the server's, and survives a status cleared with a trashed folder; an older status still holds the version it sent.
   if ("docId" in item && status?.sent !== true && !status?.version) return null;
   if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
   if (status?.state === "refused" && status.reason === "ignored") return IGNORED_FACT;

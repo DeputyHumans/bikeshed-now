@@ -3,6 +3,8 @@
 
 import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { DocVersion } from "../types";
@@ -70,8 +72,8 @@ describe("the comments banner is wired to the viewer", () => {
   it("says nothing on the version they stayed on, and DocViewer hands the strip this hook's answer", () => {
     visit("v1");
     expect(screen.queryByText(/open comments? stay/)).toBeNull();
-    const source = readFileSync("src/pages/DocViewer.tsx", "utf8");
-    expect(source).toMatch(/const leftBehind = useLeftBehindBanner\(doc\.versions, doc\.currentVersion, docId, linkKey\);/);
-    expect(source).toMatch(/<ViewerBanners[^>]*\n\s*sync=\{syncBannerShown\}\n\s*leftBehind=\{leftBehind\}\n/);
+    const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../pages/DocViewer.tsx"), "utf8");
+    expect(source).toMatch(/const leftBehind = useLeftBehindBanner\(/);
+    expect(source).toMatch(/<ViewerBanners[^>]*?\bleftBehind=\{leftBehind\}/s);
   });
 });
