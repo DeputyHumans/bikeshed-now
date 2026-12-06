@@ -406,7 +406,7 @@ scenario("A45.1 a synced folder's state shows wherever it is listed: the root's 
     now = await settled(ctx, fake, sid, repo.id, conn, docIds, "the trashed subfolder's pass");
     const left = now.docs[3];
     precondition(left?.trashed, "the subfolder's document went to the Trash with it");
-    assert.deepEqual(Object.keys(left?.sync ?? {}).sort(), ["conn", "root"], `a document trashed with its subfolder keeps its marker and no status (M-7), so nothing says it is on GitHub: ${JSON.stringify(left?.sync)}`);
+    assert.deepEqual(Object.keys(left?.sync ?? {}).sort(), ["conn", "root", "sent"], `a document trashed with its subfolder keeps its marker and that it was sent, and no status (M-7), so nothing says what its state on GitHub is: ${JSON.stringify(left?.sync)}`);
     assert.deepEqual([left.sync.root, left.sync.conn], [F.folderId, conn], "its marker is the tree's");
 
     ctx.step("the Trash says so on the subfolder's row and on its document's");
