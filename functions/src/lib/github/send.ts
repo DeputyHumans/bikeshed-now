@@ -792,8 +792,11 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     return { leaves: true, ...(movedTo.length > 0 ? { movedTo } : {}) };
   };
   // A file a loose page shows that no record writes any more goes to the first page here holding it as a copy, before anything is
-  // laid out, so that page sends it from the hash its copy agreed (lib/github/shown.ts).
-  const handed = handOver(records, (docId) => seen.has(docId) && roots.has(records.get(docId)?.root ?? ""));
+  // laid out, so that page sends it from the hash its copy agreed (lib/github/shown.ts). A loose page Put back let go of its files
+  // (lib/github/breaker.ts `letGo`) sends them again as it wrote them, so a file it wrote only looks written by nobody: until its
+  // record names its files again, no page of its folder takes one over.
+  const lettingGo = new Set([...records.values()].filter((r) => r.shown && r.version !== null && Object.keys(r.paths).length === 0).map((r) => r.root));
+  const handed = handOver(records, (docId) => seen.has(docId) && roots.has(records.get(docId)?.root ?? "") && !lettingGo.has(records.get(docId)!.root));
   if (handed.size > 0) await handOverRecords(p, handed, records);
   const versions = new Map<string, DocumentData>();
   for (let i = 0; i < candidates.length; i += 100) {

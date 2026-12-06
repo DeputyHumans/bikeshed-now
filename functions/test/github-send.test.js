@@ -4440,6 +4440,30 @@ test("a copy .bikeshedignore leaves out leaves its page partial ignored, naming 
   await sendsNothing(w);
 });
 
+test("Put them back puts two pages that show one picture back as they were: the one that wrote it writes it, the other keeps its copy", async () => {
+  // GitHub removes the folder: both pages and the picture. Put back lets every record go of its files, the writer's included, so
+  // the send adds them again; meanwhile no page takes the picture over, as if its writer had gone.
+  const w = await sharedWorld();
+  w.push({ "docs/alpha.md": null, "docs/beta.md": null, "docs/img/map.png": null });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "path-gone"]);
+  for (let i = 0; i < 3 && w.mapping("hb").state === "paused"; i++) {
+    assert.equal((await w.op({ op: "putBack", folderId: "hb" })).status, 200);
+    await w.drain();
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.equal(w.mapping("hb").state, "connected");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([stateOf(w, "alpha"), stateOf(w, "beta")], [["synced", undefined, "docs/alpha.md"], ["synced", undefined, "docs/beta.md"]]);
+  assert.deepEqual(w.item("alpha").paths, { "docs/alpha.md": gitSha(SHARED["docs/alpha.md"]), "docs/img/map.png": gitSha(PNG) }, "alpha writes it again");
+  assert.deepEqual([w.item("beta").paths, w.item("beta").shown.copies], [{ "docs/beta.md": gitSha(SHARED["docs/beta.md"]) }, { "docs/img/map.png": gitSha(PNG) }], "and beta keeps its copy");
+  assert.deepEqual(onGithub(w, "docs/img/map.png"), PNG);
+  await sendsNothing(w);
+});
+
 test("two pages arriving in one pass that show one new file: exactly one writes it, at the send's hand-over too", async () => {
   const w = world();
   w.push({ ...SHARED, "docs/gamma.md": "# Gamma\n\n![Map](img/map.png)\n" });
