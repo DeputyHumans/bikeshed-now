@@ -4161,3 +4161,17 @@ test("a credential in a file Bikeshed would send refuses the document, though an
   assert.deepEqual(stateOf(w, "g"), ["refused", "credential", "docs/g"]);
   assert.deepEqual(w.doc("g").sync.detail, ["docs/g/CLAUDE.md"], "naming the file that would have gone");
 });
+
+test("a document sent in part for a file too large names only that file, and a file .bikeshedignore matches stays out of GitHub without being named under those words", async () => {
+  const w = world();
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.publish("film", "hb", { title: "Film", files: { "index.md": "# Film\n", "index.html": "<p>Film</p>", "video.mp4": "not really a film", "art.psd": "PSD" }, format: "markdown", entry: "index.html", sourceEntry: "index.md", sizes: { "video.mp4": 150 * 1024 * 1024 } });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/film/index.md"], "# Film\n", "the rest goes");
+  assert.equal(w.files()["docs/film/art.psd"], undefined);
+  assert.equal(w.files()["docs/film/video.mp4"], undefined);
+  assert.deepEqual(stateOf(w, "film"), ["partial", "too-large", "docs/film"]);
+  assert.deepEqual(w.doc("film").sync.detail, ["docs/film/video.mp4"], "the too-large file alone");
+  assert.deepEqual(w.mapping("hb").attention[0].detail, ["docs/film/video.mp4"]);
+});

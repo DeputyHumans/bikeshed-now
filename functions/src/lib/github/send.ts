@@ -870,7 +870,8 @@ function movedFiles(record: ItemRecord | undefined): string[] {
  *   goes.
  * - In any other, each file it would send that matches is left out, and the
  *   item reads `partial` `ignored` naming them, unless it is partial for a
- *   reason of its own already, which it keeps (ruling 4b-R15). A credential
+ *   reason of its own already, whose words and files it keeps, naming none of
+ *   them (ruling 4b-R15). A credential
  *   refusal is decided again over what still goes: a credential found only in
  *   a file left out refuses nothing, and any other refuses it (`laid`).
  * - Each path its record names that matches, and each place GitHub moved it
@@ -919,13 +920,13 @@ export function leftAlone(
     }
     if (matched.size > 0) {
       const { refuse, partial, ...rest } = next;
-      const left = [...new Set([...(partial?.files ?? []), ...matched])].sort(byString);
       // A credential refusal stands for the first file still going that holds one, and for none when every such file is left out.
       const credential = (laid.get(it.docId)?.credentials ?? (refuse?.detail !== undefined ? [refuse.detail] : [])).find((p) => !matched.has(p));
       next = {
         ...rest,
         layout: { paths: files.filter((f) => !matched.has(f.repoPath)) },
-        partial: { reason: partial?.reason ?? "ignored", files: left },
+        // Partial for a reason of its own already, it keeps that reason's words and files: what it leaves out stays out silently.
+        partial: partial ?? { reason: "ignored", files: [...matched].sort(byString) },
         ...(refuse && refuse.reason !== "credential" ? { refuse } : {}),
         ...(refuse?.reason === "credential" && credential !== undefined ? { refuse: { reason: "credential", detail: credential } } : {}),
       };
