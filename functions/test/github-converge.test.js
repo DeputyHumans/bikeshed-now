@@ -1107,9 +1107,10 @@ function checkStep(w, M, s, before, after) {
       }
     }
     // Nor any of a document with nowhere to sync from: no home in a tree, and no listing that gives anybody a role there. One its
-    // owner moved out while the step's pass ran was listed in its tree by that pass, which may still send what it listed; the next
-    // takes it back off, which the end checks.
-    const movedOut = s.k === "race-move" && s.id === id && s.outcome === "raced";
+    // owner moved out while the step's pass ran was listed in its tree by that pass, which may still send what it listed; one moved
+    // out once the pass had finished (`done`: the pass asked for no compare) was sent where it then was, rightly. Either way the next
+    // pass takes it back off, which the end checks (ruling R64).
+    const movedOut = s.k === "race-move" && s.id === id && (s.outcome === "raced" || s.outcome === "done");
     if (pass && !a.place && !movedOut && ga && ga.all.some((p) => gb?.shas[p] !== ga.shas[p])) out.push(`${id} has nowhere to sync from, yet GitHub was given ${ga.all.filter((p) => gb?.shas[p] !== ga.shas[p]).join(", ")}`);
   }
   // A move its owner made while the pass ran stands: nothing GitHub did moves it back or elsewhere in that pass (ruling R87).
