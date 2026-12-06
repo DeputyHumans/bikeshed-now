@@ -103,11 +103,13 @@
  * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
  *    (`hashes`), so the send reads none of them back; GitHub's place on the
  *    record of a document whose rename waits, or that left its tree (`moved`,
- *    ruling R64), written before a move is made so a pass that stops part way
- *    never reads it as gone, and cleared once nothing of it is there; beside
- *    it, while a document waits, the place a pass took it to following GitHub
- *    before its record caught up (`followed`, ruling R93), written ahead with
- *    a move from there and cleared once the move is made; and, for
+ *    ruling R64), or that GitHub moved to where Bikeshed has it already, until
+ *    the send agrees it there, written before a move is made so a pass that
+ *    stops part way never reads it as gone, and cleared once nothing of it is
+ *    there; beside it, while a document waits, the place a pass took it to
+ *    following GitHub before its record caught up (`followed`, ruling R93),
+ *    written ahead with a move from there and cleared once the move is made;
+ *    and, for
  *    each mapping whose every document was decided and taken this loop, the
  *    breaker's paused one included, the head read (`seenSha`), unless its
  *    compare starts there already; one with something left pins the head it
@@ -460,6 +462,8 @@ class Run {
     for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
     // Where a pass took a document following GitHub, which its record keeps while it waits (ruling R93).
     for (const [docId, place] of Object.entries(plan.followed)) this.followedWant.set(docId, place);
+    // GitHub's place for a document it moved to where Bikeshed has it, which its record keeps until the send agrees it there.
+    for (const [docId, place] of Object.entries(plan.metAt)) this.movedWant.set(docId, place);
 
     // Each mapping's deletions go to the Trash only on the breaker's verdict (lib/github/breaker.ts).
     const verdicts = await this.breaker(plan);

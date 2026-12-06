@@ -1685,6 +1685,36 @@ test("a document a pass moved where GitHub put it, dying before its record caugh
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Guides/roadmap.md", "docs/other.md"]);
 });
 
+test("a document both sides moved to one place, in a loop that couldn't agree its record, follows GitHub's next rename once both compares have moved past the first, never read as removed", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  for (const d of ids(4)) w.publish(d, "hb", { title: d, ...md(`# ${d}\n`) });
+  await w.pass();
+  w.clock += MIN;
+  // Ana moves d00 into Guides as GitHub does, in a push removing two others, which trips the breaker: the send leaves the folder alone.
+  await w.run(() => require("../lib/lib/management.js").moveDocument(asPerson(w, "ana"), "d00", "guides"));
+  w.push({ "docs/d00.md": null, "docs/Guides/d00.md": "# d00\n", "docs/d02.md": null, "docs/d03.md": null }, { renames: { "docs/d00.md": "docs/Guides/d00.md" } });
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  assert.deepEqual([w.item("d00").path, w.item("d00").moved], ["docs/d00.md", "docs/Guides/d00.md"], "its record not agreed, but keeping where GitHub has it");
+  // Ben publishes in his folder, and the send's commit moves the connection's head past GitHub's move too.
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# bn\n") });
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.conn().headSha, w.head().sha);
+  // GitHub renames it, and puts back what it removed; Put them back on GitHub resumes the folder.
+  w.push({ "docs/Guides/d00.md": null, "docs/Guides/r00.md": "# d00\n", "docs/d02.md": "# d02\n", "docs/d03.md": "# d03\n" }, { renames: { "docs/Guides/d00.md": "docs/Guides/r00.md" } });
+  assert.equal(answer(await w.op({ op: "putBack", folderId: "hb" })).status, 200);
+  w.clock += MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  const d = w.doc("d00");
+  assert.equal(d.trashed, undefined, "renamed, never put in the Trash while GitHub has it");
+  assert.deepEqual([d.folderId, d.fileName], ["guides", "r00.md"]);
+  assert.deepEqual(stateOf(w, "d00"), ["synced", undefined, "docs/Guides/r00.md"]);
+  assert.deepEqual([w.item("d00").path, w.item("d00").moved], ["docs/Guides/r00.md", undefined]);
+});
+
 test("a document a pass took where GitHub moved it, dying before its record caught up, waits move-refused-on-github when GitHub's next rename is refused, pass after pass, never changed on both sides (ruling R93)", async () => {
   const w = await sentPlan();
   w.push({ "docs/plan.md": null, "docs/Guides/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Guides/plan.md" } });
@@ -2595,6 +2625,36 @@ test("GitHub moving a placed document someone else added waits moved-on-github",
   assert.deepEqual([d.folderId, d.placedIn, d.placements.map((p) => p.byUid), roleThere(d, "guides")], ["sams", ["guides"], ["u-ben"], "editor"], "Ben's listing stays where he made it");
   assert.deepEqual(folders(w, "Archive"), [], "and no folder is made for it");
   assert.deepEqual(gitWrites(w), []);
+});
+
+test("a listing both sides moved to one place while the breaker held its folder, renamed on GitHub and then taken out, leaves GitHub from where GitHub has it (ruling R64)", async () => {
+  // Seed 20261216 of the fuzz, made small.
+  const w = danas({ maps: ["hb", "ben"] });
+  for (const id of ["x1", "x2", "x3"]) w.publish(id, "hb", { title: id, by: "dana", ...md(`# ${id}\n`) });
+  await sams(w, "travel", { editors: ["dana@example.com"] });
+  await fileAs(w, "travel", { folder: "guides", role: "editor" }, "dana");
+  await w.pass();
+  // Dana moves her listing to Handbook as GitHub moves the file there, in a push removing two others: the breaker trips.
+  await fileAs(w, "travel", { folder: "hb", role: "editor" }, "dana");
+  w.push({ "docs/Guides/travel.md": null, "docs/travel.md": "# Travel\n", "docs/x1.md": null, "docs/x2.md": null }, { renames: { "docs/Guides/travel.md": "docs/travel.md" } });
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  assert.deepEqual([w.item("travel").path, w.item("travel").moved], ["docs/Guides/travel.md", "docs/travel.md"]);
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# bn\n") });
+  w.clock += MIN;
+  await w.pass();
+  // GitHub renames it and puts back what it removed; Dana takes her listing out; Put them back on GitHub resumes the folder.
+  w.push({ "docs/travel.md": null, "docs/trips.md": "# Travel\n", "docs/x1.md": "# x1\n", "docs/x2.md": "# x2\n" }, { renames: { "docs/travel.md": "docs/trips.md" } });
+  await fileAs(w, "travel", { removeFrom: "hb" }, "dana");
+  await w.run(() => manageMapping(asPerson(w, "dana"), "putBack", "hb"));
+  w.clock += MIN;
+  await w.pass();
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.mapping("hb").state, "connected");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "ben/bn.md", "docs/x1.md", "docs/x2.md", "docs/x3.md"], "nothing of it is left on GitHub, so nothing there comes home as a document of its own");
+  assert.equal(w.item("travel"), undefined);
 });
 
 test("a listing Ben made, which GitHub's folder rename carried before its record caught up, waits moved-on-github when GitHub moves it on, pass after pass, never changed on both sides (ruling R93)", async () => {

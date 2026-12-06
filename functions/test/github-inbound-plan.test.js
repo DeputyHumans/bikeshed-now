@@ -37,7 +37,7 @@ function input({ docs, records, github, renames = { R: [] }, folders = {}, mappi
 }
 
 const NO_DELETES = { R: { count: 0, items: [] } };
-const plan = ({ actions = [], holds = {}, deletes = NO_DELETES, leftAt = {}, followed = {} } = {}) => ({ actions, holds, deletes, leftAt, followed });
+const plan = ({ actions = [], holds = {}, deletes = NO_DELETES, leftAt = {}, followed = {}, metAt = {} } = {}) => ({ actions, holds, deletes, leftAt, followed, metAt });
 const revise = (docId, put, remove = [], baseVersion = "v1") => ({ kind: "revise", docId, put: put.map(([repoPath, rel, sha]) => ({ repoPath, rel, sha })), remove, baseVersion });
 
 /** Every input a test below plans, for the property that spelling and order change nothing. */
@@ -317,7 +317,7 @@ test("a document Bikeshed moved that GitHub moved elsewhere holds changed-on-git
       renames: { R: [["docs/plan.md", "docs/archive/plan.md"], ["docs/b.md", "docs/archive/b.md"]] },
       folders,
     }),
-    plan({ actions: [revise("d2", [["docs/archive/b.md", "index.md", C]])] }),
+    plan({ actions: [revise("d2", [["docs/archive/b.md", "index.md", C]])], metAt: { d1: "docs/archive/plan.md", d2: "docs/archive/b.md" } }),
   );
   check(
     "moved in Bikeshed, edited in place on GitHub: revised as usual",
@@ -328,6 +328,32 @@ test("a document Bikeshed moved that GitHub moved elsewhere holds changed-on-git
       folders,
     }),
     plan({ actions: [revise("d1", [["docs/plan.md", "index.md", B]])] }),
+  );
+});
+
+test("a document GitHub moved to where Bikeshed has it keeps GitHub's place for its record until the send agrees it there, so no later compare must find the rename again", () => {
+  const folders = { G: folder("R", "archive", "docs/archive") };
+  check(
+    "moved to archive on both sides, one of them edited on GitHub too",
+    input({
+      docs: { d1: doc({ folder: "G" }), d2: doc({ folder: "G", fileName: "b.md" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }), d2: rec("docs/b.md", { "docs/b.md": B }) },
+      github: { "docs/archive/plan.md": A, "docs/archive/b.md": C },
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"], ["docs/b.md", "docs/archive/b.md"]] },
+      folders,
+    }),
+    plan({ actions: [revise("d2", [["docs/archive/b.md", "index.md", C]])], metAt: { d1: "docs/archive/plan.md", d2: "docs/archive/b.md" } }),
+  );
+  check(
+    "its record keeps that place already, compare unusable: nothing to keep again",
+    input({
+      docs: { d1: doc({ folder: "G" }) },
+      records: { d1: rec("docs/plan.md", { "docs/plan.md": A }, { moved: "docs/archive/plan.md" }) },
+      github: { "docs/archive/plan.md": A },
+      renames: { R: null },
+      folders,
+    }),
+    plan(),
   );
 });
 
@@ -927,6 +953,7 @@ function substance(p, map = (x) => x) {
     deletes: Object.fromEntries(Object.entries(p.deletes).map(([m, d]) => [m, { count: d.count, items: d.items.map((i) => ({ ...i, path: map(i.path) })).sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0)) }])),
     leftAt: Object.fromEntries(Object.entries(p.leftAt).map(([id, at]) => [id, map(at)])),
     followed: Object.fromEntries(Object.entries(p.followed).map(([id, at]) => [id, map(at)])),
+    metAt: Object.fromEntries(Object.entries(p.metAt).map(([id, at]) => [id, map(at)])),
   };
 }
 

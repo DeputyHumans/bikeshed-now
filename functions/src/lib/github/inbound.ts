@@ -41,7 +41,12 @@ import { directoryForm, nameKey } from "./names";
  *   followed from there. When GitHub has it somewhere else again, its record
  *   keeps that place beside GitHub's new one (`followed`), so while it waits,
  *   or once a move there is refused, the place the pass took it to still
- *   reads as GitHub's, never as Bikeshed's move (ruling R93).
+ *   reads as GitHub's, never as Bikeshed's move (ruling R93). One GitHub
+ *   moved to where Bikeshed has it already only takes GitHub's edit, if any,
+ *   and its record keeps GitHub's place as `moved` (`metAt`) until the send
+ *   agrees it there: a loop that can't, its folder paused by the breaker in
+ *   the same loop, or a send that dies, would otherwise leave GitHub's next
+ *   rename to a compare that no longer starts before the first.
  * - **Gone, and not renamed**: the Trash, which counts towards the mapping's
  *   breaker, or for someone else's document `removed-on-github`, which
  *   doesn't: only its owner can put it in the Trash. One Bikeshed has changed
@@ -187,6 +192,12 @@ export interface InboundPlan {
    * its record keeps it as `followed` beside `moved` while it waits (ruling R93).
    */
   followed: Record<string, string>;
+  /**
+   * GitHub's place for a document it moved to where Bikeshed has it, while its
+   * record names another: its record keeps it as `moved` until the send agrees
+   * it there, so no later compare must find the rename again.
+   */
+  metAt: Record<string, string>;
 }
 
 /** The only modes a document's file has on GitHub. */
@@ -228,13 +239,16 @@ interface Footprint {
   blocked: string[];
 }
 
-/** `followed`, on a hold or a relocation: where a pass took it following GitHub, which its record keeps while it waits. */
+/**
+ * `followed`, on a hold or a relocation: where a pass took it following GitHub, which its record keeps while it waits. `met`, on
+ * nothing to do or a revise: GitHub's place, where Bikeshed has it too, which its record keeps until the send agrees it there.
+ */
 type Decision =
-  | { kind: "none" }
+  | { kind: "none"; met?: string }
   | { kind: "hold"; hold: InboundHoldEntry; followed?: string }
   | { kind: "trash" }
   | { kind: "unplace" }
-  | { kind: "revise"; revise: Revise }
+  | { kind: "revise"; revise: Revise; met?: string }
   | { kind: "relocate"; target: string; revise: Revise | null; from: string; followed?: string };
 
 /** The branch's entries in path order, so what lies beneath a directory is one contiguous run. */
@@ -579,7 +593,11 @@ export function planInbound(input: InboundInput): InboundPlan {
     if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target }, ...kept };
     const change = diff(there.files, recorded);
     const revise = same(change) ? null : change;
-    if (current === target) return revise ? { kind: "revise", revise } : { kind: "none" };
+    // Where Bikeshed has it: GitHub's edit comes in, if any, and its record keeps GitHub's place until the send agrees it there.
+    if (current === target) {
+      const met = rec.moved !== target ? { met: target } : {};
+      return revise ? { kind: "revise", revise, ...met } : { kind: "none", ...met };
+    }
     return { kind: "relocate", target, revise, from, ...kept };
   };
   const decisions = new Map<string, Decision>();
@@ -640,6 +658,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   const actions: InboundAction[] = [];
   const holds: Record<string, InboundHoldEntry> = {};
   const followedAt: Record<string, string> = {};
+  const metAt: Record<string, string> = {};
   const deletes: InboundPlan["deletes"] = {};
   for (const m of input.mappings) deletes[m.folderId] = { count: 0, items: [] };
   const deleting = (docId: string, rec: InboundRecord) => deletes[rec.root].items.push({ docId, path: rec.path });
@@ -650,6 +669,7 @@ export function planInbound(input: InboundInput): InboundPlan {
     const d = decisions.get(docId)!;
     const baseVersion = rec.version as string;
     if ((d.kind === "hold" || d.kind === "relocate") && d.followed !== undefined) followedAt[docId] = d.followed;
+    if ((d.kind === "none" || d.kind === "revise") && d.met !== undefined) metAt[docId] = d.met;
     if (d.kind === "hold") {
       holds[docId] = d.hold;
     } else if (d.kind === "trash" || d.kind === "unplace") {
@@ -676,5 +696,5 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  return { actions, holds, deletes, leftAt, followed: followedAt };
+  return { actions, holds, deletes, leftAt, followed: followedAt, metAt };
 }
