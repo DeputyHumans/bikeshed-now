@@ -1,11 +1,11 @@
 --- a/functions/src/lib/github/send.ts
 +++ b/functions/src/lib/github/send.ts
-@@ -680,7 +680,7 @@
-       gitOf[cacheKey] = { gitSha, text: hashed.text };
+@@ -1051,7 +1051,7 @@
        // Judged by where it lands, not by its name in the version: a page stored as index.md lands as agents.md for a title of "Agents".
-       // One agreed at this very path was read when it went; any other is read now, whatever the cache says.
--      if (!refuse && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
-+      if (!refuse && isAgentInstructions(rel) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
-         refuse = { reason: "credential", detail: repoPath };
+       // One agreed at this very path was read when it went; any other is read now, whatever the cache says. Every one is read, not
+       // just the first: .bikeshedignore may leave one out of what is sent, and any other still refuses the document (`leftAlone`).
+-      if ((!refuse || refuse.reason === "credential") && isAgentInstructions(repoPath) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
++      if ((!refuse || refuse.reason === "credential") && isAgentInstructions(rel) && !agreedAt(repoPath, gitSha) && credentialIn((await reader.bytes(f.key)).toString("utf8"))) {
+         credentials.push(repoPath);
+         refuse ??= { reason: "credential", detail: repoPath };
        }
-       planFiles.push({ repoPath, gitSha, ...(size !== undefined ? { size } : {}) });
