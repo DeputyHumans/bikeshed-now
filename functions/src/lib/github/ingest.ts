@@ -104,7 +104,10 @@
  *    (`hashes`), so the send reads none of them back; GitHub's place on the
  *    record of a document whose rename waits, or that left its tree (`moved`,
  *    ruling R64), written before a move is made so a pass that stops part way
- *    never reads it as gone, and cleared once nothing of it is there; and, for
+ *    never reads it as gone, and cleared once nothing of it is there; beside
+ *    it, while a document waits, the place a pass took it to following GitHub
+ *    before its record caught up (`followed`, ruling R93), written ahead with
+ *    a move from there and cleared once the move is made; and, for
  *    each mapping whose every document was decided and taken this loop, the
  *    breaker's paused one included, the head read (`seenSha`), unless its
  *    compare starts there already; one with something left pins the head it
@@ -377,6 +380,10 @@ class Run {
   private readonly movedNow = new Map<string, string | undefined>();
   /** GitHub's place for each document this loop moved or held with one. */
   private readonly movedWant = new Map<string, string>();
+  /** Each record's `followed` as it now stands, where this loop wrote it. */
+  private readonly followedNow = new Map<string, string | undefined>();
+  /** Where a pass took each document following GitHub, for one GitHub has somewhere else again, while no move from there is made (ruling R93). */
+  private readonly followedWant = new Map<string, string>();
   /** The git SHAs of the files brought in, by the SHA-256 of their bytes. */
   private readonly hashes = new Map<string, { gitSha: string; text: boolean }>();
   /** Mappings with something left for a later loop or pass: their `seenSha` stays. */
@@ -451,6 +458,8 @@ class Run {
     for (const [docId, hold] of Object.entries(plan.holds)) this.hold(docId, hold);
     // A document that left its tree: where GitHub has it, which its record keeps, so the send removes it there too (ruling R64).
     for (const [docId, place] of Object.entries(plan.leftAt)) this.movedWant.set(docId, place);
+    // Where a pass took a document following GitHub, which its record keeps while it waits (ruling R93).
+    for (const [docId, place] of Object.entries(plan.followed)) this.followedWant.set(docId, place);
 
     // Each mapping's deletions go to the Trash only on the breaker's verdict (lib/github/breaker.ts).
     const verdicts = await this.breaker(plan);
@@ -709,7 +718,14 @@ class Run {
     }
     const records: InboundInput["records"] = {};
     for (const [docId, rec] of this.listed.records) {
-      records[docId] = { root: rec.root, path: pathOf(rec), paths: rec.paths, version: rec.version, ...(rec.moved !== undefined ? { moved: rec.moved } : {}) };
+      records[docId] = {
+        root: rec.root,
+        path: pathOf(rec),
+        paths: rec.paths,
+        version: rec.version,
+        ...(rec.moved !== undefined ? { moved: rec.moved } : {}),
+        ...(rec.followed !== undefined ? { followed: rec.followed } : {}),
+      };
     }
     const folders: InboundInput["folders"] = {};
     for (const [id, f] of this.folders) folders[id] = { parentId: f.parentId, name: f.name, dir: f.dir, ownerUid: f.ownerUid };
@@ -949,9 +965,10 @@ class Run {
     const d = this.docs.get(a.docId)!;
     const target = this.targetOf(a, rec);
     const ctx = this.ctxOf(rec.root);
-    // Written ahead: a pass that stops after the move still knows where GitHub put it, however far compare has moved on.
+    // Written ahead: a pass that stops after the move still knows where GitHub put it, however far compare has moved on, and still
+    // reads the place an earlier pass took it to, which it moves from, as GitHub's (ruling R93).
     this.movedWant.set(a.docId, target);
-    await this.writeMoved([[a.docId, target]]);
+    await this.writeMoved([[a.docId, target, this.followedWant.get(a.docId)]]);
     // GitHub's new name, given in the same write as the move, so no moment lies between the two (ruling R88).
     let rename = a.fileName !== d.data.fileName ? a.fileName : undefined;
     // Where this pass read it, which each write checks in its own transaction: a move or a rename Bikeshed made meanwhile is never
@@ -986,6 +1003,8 @@ class Run {
         await renameFile(ctx, a.docId, rename, { typed: false, unless });
         this.wrote = this.p.worked = true;
       }
+      // Where GitHub has it now: the place it moved from is nothing its record needs.
+      this.followedWant.delete(a.docId);
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
       await this.unmake(made, ctx);
@@ -1060,7 +1079,7 @@ class Run {
       .filter(([docId, rec]) => pathOf(rec).startsWith(`${f.dir}/`) && this.decides(docId, rec))
       .map(([docId, rec]) => [docId, to + pathOf(rec).slice(f.dir.length)] as [string, string]);
     for (const [docId, target] of members) this.movedWant.set(docId, target);
-    await this.writeMoved(members);
+    await this.writeMoved(members.map(([docId, target]) => [docId, target, undefined]));
     // Where this pass read it, which the write checks in its own transaction: a move or a rename Bikeshed made meanwhile stands (ruling R87).
     const listed = { parentId: f.parentId, name: f.name };
     const unless = (cur: DocumentData) => ((cur.parentId ?? null) !== listed.parentId || cur.name !== listed.name ? "it moved or was renamed in Bikeshed since this pass read it" : null);
@@ -1421,23 +1440,35 @@ class Run {
 
   /**
    * Each decided record's `moved` as this loop leaves it: GitHub's place while
-   * a rename waits or is under way, and none once nothing of it is there. A
-   * record of a document left for a later loop keeps what it has.
+   * a rename waits or is under way, and none once nothing of it is there; and
+   * its `followed`, the place a pass took it to following GitHub, only beside
+   * a `moved` while it waits (ruling R93). A record of a document left for a
+   * later loop keeps what it has.
    */
   private async settleMoved(): Promise<void> {
-    const changes: [string, string | undefined][] = [];
+    const changes: [string, string | undefined, string | undefined][] = [];
     for (const [docId, rec] of this.mine) {
       if (this.untouched.has(docId)) continue;
       const now = this.movedNow.has(docId) ? this.movedNow.get(docId) : rec.moved;
       const want = this.movedWant.get(docId) ?? (now !== undefined && !this.entries.holds(now, shapeOfRecord(rec)) ? undefined : now);
-      if (want !== now) changes.push([docId, want]);
+      const followed = want !== undefined && this.holds.has(docId) ? this.followedWant.get(docId) : undefined;
+      if (want !== now || followed !== this.followedOf(docId)) changes.push([docId, want, followed]);
     }
     await this.writeMoved(changes);
   }
 
-  /** Write records' `moved` under the lease, each only where its record still is, and the listing the send may take says the same. */
-  private async writeMoved(changes: [string, string | undefined][]): Promise<void> {
-    const todo = changes.filter(([docId, value]) => (this.movedNow.has(docId) ? this.movedNow.get(docId) : this.mine.get(docId)?.moved) !== value);
+  /** A record's `followed` as it now stands, where this loop wrote it. */
+  private followedOf(docId: string): string | undefined {
+    return this.followedNow.has(docId) ? this.followedNow.get(docId) : this.mine.get(docId)?.followed;
+  }
+
+  /**
+   * Write records' `moved` and `followed` under the lease, each only where its
+   * record still is, and the listing the send may take says the same.
+   */
+  private async writeMoved(changes: [string, string | undefined, string | undefined][]): Promise<void> {
+    const movedOf = (docId: string) => (this.movedNow.has(docId) ? this.movedNow.get(docId) : this.mine.get(docId)?.moved);
+    const todo = changes.filter(([docId, moved, followed]) => movedOf(docId) !== moved || this.followedOf(docId) !== followed);
     const items = connectionRef(this.db, this.p.connId).collection("items");
     for (let i = 0; i < todo.length; i += CHUNK) {
       const chunk = todo.slice(i, i + CHUNK);
@@ -1446,17 +1477,21 @@ class Run {
         if (!c.exists || !ours(this.p, c.data()?.lease)) return false;
         const snaps: DocumentSnapshot[] = [];
         for (const [docId] of chunk) snaps.push(await tx.get(items.doc(docId)));
-        chunk.forEach(([, value], j) => {
-          if (snaps[j].exists) tx.update(snaps[j].ref, { moved: value ?? DELETE });
+        chunk.forEach(([docId, moved, followed], j) => {
+          if (snaps[j].exists) tx.update(snaps[j].ref, { moved: moved ?? DELETE, ...(this.followedOf(docId) !== followed ? { followed: followed ?? DELETE } : {}) });
         });
         return true;
       });
       if (!kept) throw new LeaseLost();
-      for (const [docId, value] of chunk) {
-        this.movedNow.set(docId, value);
+      for (const [docId, moved, followed] of chunk) {
+        this.movedNow.set(docId, moved);
+        this.followedNow.set(docId, followed);
         const rec = this.listed.records.get(docId);
-        if (rec && value === undefined) delete rec.moved;
-        else if (rec && value !== undefined) rec.moved = value;
+        if (!rec) continue;
+        if (moved === undefined) delete rec.moved;
+        else rec.moved = moved;
+        if (followed === undefined) delete rec.followed;
+        else rec.followed = followed;
       }
     }
   }

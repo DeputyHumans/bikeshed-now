@@ -37,7 +37,7 @@ function input({ docs, records, github, renames = { R: [] }, folders = {}, mappi
 }
 
 const NO_DELETES = { R: { count: 0, items: [] } };
-const plan = ({ actions = [], holds = {}, deletes = NO_DELETES, leftAt = {} } = {}) => ({ actions, holds, deletes, leftAt });
+const plan = ({ actions = [], holds = {}, deletes = NO_DELETES, leftAt = {}, followed = {} } = {}) => ({ actions, holds, deletes, leftAt, followed });
 const revise = (docId, put, remove = [], baseVersion = "v1") => ({ kind: "revise", docId, put: put.map(([repoPath, rel, sha]) => ({ repoPath, rel, sha })), remove, baseVersion });
 
 /** Every input a test below plans, for the property that spelling and order change nothing. */
@@ -409,7 +409,7 @@ test("a document a pass already took to the place its record keeps is followed f
       github: { "docs/final.md": A },
       renames: { R: [["docs/roadmap.md", "docs/final.md"]] },
     }),
-    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "final.md" }] }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "final.md" }], followed: { d1: "docs/roadmap.md" } }),
   );
   check(
     "moved into Guides, its record not caught up, then renamed there: a rename where it is now",
@@ -420,7 +420,7 @@ test("a document a pass already took to the place its record keeps is followed f
       renames: { R: [["docs/Guides/plan.md", "docs/Guides/roadmap.md"]] },
       folders: { G: folder("R", "Guides", "docs/Guides") },
     }),
-    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "roadmap.md" }] }),
+    plan({ actions: [{ kind: "rename", docId: "d1", fileName: "roadmap.md" }], followed: { d1: "docs/Guides/plan.md" } }),
   );
   check(
     "moved into Guides, its record not caught up, then moved back up with a new name: a move from where it is now",
@@ -431,7 +431,64 @@ test("a document a pass already took to the place its record keeps is followed f
       renames: { R: [["docs/Guides/plan.md", "docs/roadmap.md"]] },
       folders: { G: folder("R", "Guides", "docs/Guides") },
     }),
-    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs", fileName: "roadmap.md" }] }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs", fileName: "roadmap.md" }], followed: { d1: "docs/Guides/plan.md" } }),
+  );
+});
+
+test("a place a pass took a document to, following GitHub, stays GitHub's while the document waits for GitHub's next move, never read as Bikeshed's (ruling R93)", () => {
+  // Sam's document, which Lee listed in Guides; the pass took the listing with Guides when GitHub renamed it from notes, and its
+  // record never caught up: a pass died, or it waited for something else.
+  const SAM = "sam";
+  const folders = { G: folder("R", "Guides", "docs/Guides"), H: folder("R", "Archive", "docs/Archive") };
+  const listing = doc({ ownerUid: SAM, folder: "G", fileName: "b.md", placedBy: LEE });
+  const waits = { d1: { reason: "moved-on-github", detail: ["docs/b.md"], moved: "docs/b.md" } };
+  check(
+    "GitHub moves it out of Guides: it waits for Lee, its record keeping where the pass took it beside GitHub's place",
+    input({ docs: { d1: listing }, records: { d1: rec("docs/notes/b.md", { "docs/notes/b.md": B }, { moved: "docs/Guides/b.md" }) }, github: { "docs/b.md": B }, renames: { R: [["docs/Guides/b.md", "docs/b.md"]] }, folders }),
+    plan({ holds: waits, followed: { d1: "docs/Guides/b.md" } }),
+  );
+  const kept = rec("docs/notes/b.md", { "docs/notes/b.md": B }, { moved: "docs/b.md", followed: "docs/Guides/b.md" });
+  check(
+    "the next pass, compare unusable: it still waits for Lee, never changed on both sides",
+    input({ docs: { d1: listing }, records: { d1: kept }, github: { "docs/b.md": B }, renames: { R: null }, folders }),
+    plan({ holds: waits, followed: { d1: "docs/Guides/b.md" } }),
+  );
+  check(
+    "GitHub edits it there too: still waiting for Lee",
+    input({ docs: { d1: listing }, records: { d1: kept }, github: { "docs/b.md": C }, renames: { R: [] }, folders }),
+    plan({ holds: waits, followed: { d1: "docs/Guides/b.md" } }),
+  );
+  check(
+    "Lee moves the listing to Archive in Bikeshed meanwhile: changed on both sides, and where the pass took it is forgotten",
+    input({ docs: { d1: { ...listing, folder: "H" } }, records: { d1: kept }, github: { "docs/b.md": B }, renames: { R: [] }, folders }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/b.md" } } }),
+  );
+  check(
+    "Lee moves the listing where GitHub has it: nothing waits, and nothing is kept",
+    input({ docs: { d1: { ...listing, folder: "R" } }, records: { d1: kept }, github: { "docs/b.md": B }, renames: { R: [] }, folders }),
+    plan(),
+  );
+  check(
+    "Dana's own document, taken to Guides, which GitHub moves on to Archive: a move from where it is, keeping where the pass took it in case the move is refused",
+    input({
+      docs: { d1: doc({ folder: "G", fileName: "b.md" }) },
+      records: { d1: rec("docs/notes/b.md", { "docs/notes/b.md": B }, { moved: "docs/Archive/b.md", followed: "docs/Guides/b.md" }) },
+      github: { "docs/Archive/b.md": B },
+      renames: { R: null },
+      folders,
+    }),
+    plan({ actions: [{ kind: "move", docId: "d1", toDir: "docs/Archive", fileName: "b.md" }], followed: { d1: "docs/Guides/b.md" } }),
+  );
+  check(
+    "the same with a draft saved in Bikeshed since: changed on both sides, and still GitHub's place it was taken to, for when the draft goes",
+    input({
+      docs: { d1: doc({ folder: "G", fileName: "b.md", draft: true }) },
+      records: { d1: rec("docs/notes/b.md", { "docs/notes/b.md": B }, { moved: "docs/Archive/b.md", followed: "docs/Guides/b.md" }) },
+      github: { "docs/Archive/b.md": B },
+      renames: { R: null },
+      folders,
+    }),
+    plan({ holds: { d1: { reason: "changed-on-github", detail: ["docs/notes/b.md"], moved: "docs/Archive/b.md" } }, followed: { d1: "docs/Guides/b.md" } }),
   );
 });
 
@@ -847,7 +904,7 @@ function respelled(row) {
   return {
     mappings: row.mappings.map((m) => ({ ...m, path: respell(m.path) })),
     docs: Object.fromEntries(Object.entries(row.docs).map(([id, d]) => [id, { ...d, fileName: respell(d.fileName), page: respell(d.page) }])),
-    records: Object.fromEntries(Object.entries(row.records).map(([id, r]) => [id, { ...r, path: respell(r.path), paths: paths(r.paths), ...(r.moved ? { moved: respell(r.moved) } : {}) }])),
+    records: Object.fromEntries(Object.entries(row.records).map(([id, r]) => [id, { ...r, path: respell(r.path), paths: paths(r.paths), ...(r.moved ? { moved: respell(r.moved) } : {}), ...(r.followed ? { followed: respell(r.followed) } : {}) }])),
     github: new Map([...row.github].map(([p, e]) => [respell(p), e])),
     renames: Object.fromEntries(Object.entries(row.renames).map(([m, list]) => [m, list && list.map(([a, b]) => [respell(a), respell(b)])])),
     folders: Object.fromEntries(Object.entries(row.folders).map(([id, f]) => [id, { ...f, name: respell(f.name), dir: respell(f.dir) }])),
@@ -869,6 +926,7 @@ function substance(p, map = (x) => x) {
     holds: Object.fromEntries(Object.entries(p.holds).map(([id, h]) => [id, { ...h, ...(h.detail ? { detail: sorted(h.detail.map(map)) } : {}), ...(h.moved ? { moved: map(h.moved) } : {}) }])),
     deletes: Object.fromEntries(Object.entries(p.deletes).map(([m, d]) => [m, { count: d.count, items: d.items.map((i) => ({ ...i, path: map(i.path) })).sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0)) }])),
     leftAt: Object.fromEntries(Object.entries(p.leftAt).map(([id, at]) => [id, map(at)])),
+    followed: Object.fromEntries(Object.entries(p.followed).map(([id, at]) => [id, map(at)])),
   };
 }
 

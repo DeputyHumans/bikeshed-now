@@ -38,7 +38,10 @@ import { directoryForm, nameKey } from "./names";
  *   and `moved-on-github` while it is someone else's. One a pass already took
  *   to the place its record keeps, `moved`, before its record caught up, is
  *   where GitHub had it, never moved by Bikeshed: GitHub's next rename is
- *   followed from there.
+ *   followed from there. When GitHub has it somewhere else again, its record
+ *   keeps that place beside GitHub's new one (`followed`), so while it waits,
+ *   or once a move there is refused, the place the pass took it to still
+ *   reads as GitHub's, never as Bikeshed's move (ruling R93).
  * - **Gone, and not renamed**: the Trash, which counts towards the mapping's
  *   breaker, or for someone else's document `removed-on-github`, which
  *   doesn't: only its owner can put it in the Trash. One Bikeshed has changed
@@ -135,6 +138,8 @@ export interface InboundRecord {
   version: string | null;
   /** GitHub's new main path for a document whose rename waits: GitHub's rename, while that path holds its files, whatever compare says now. */
   moved?: string;
+  /** Where a pass took it following GitHub, before its record caught up, kept once `moved` names a newer place of GitHub's: GitHub's place, never Bikeshed's move (ruling R93). */
+  followed?: string;
 }
 
 export interface InboundInput {
@@ -176,6 +181,12 @@ export interface InboundPlan {
   deletes: Record<string, { count: number; items: { docId: string; path: string }[] }>;
   /** GitHub's place for a record whose document left its tree, where GitHub moved it: its record keeps it as `moved` (ruling R64). */
   leftAt: Record<string, string>;
+  /**
+   * Where a pass took a document following GitHub, before its record caught
+   * up, for one GitHub has somewhere else again, held or moved on from there:
+   * its record keeps it as `followed` beside `moved` while it waits (ruling R93).
+   */
+  followed: Record<string, string>;
 }
 
 /** The only modes a document's file has on GitHub. */
@@ -217,13 +228,14 @@ interface Footprint {
   blocked: string[];
 }
 
+/** `followed`, on a hold or a relocation: where a pass took it following GitHub, which its record keeps while it waits. */
 type Decision =
   | { kind: "none" }
-  | { kind: "hold"; hold: InboundHoldEntry }
+  | { kind: "hold"; hold: InboundHoldEntry; followed?: string }
   | { kind: "trash" }
   | { kind: "unplace" }
   | { kind: "revise"; revise: Revise }
-  | { kind: "relocate"; target: string; revise: Revise | null; from: string };
+  | { kind: "relocate"; target: string; revise: Revise | null; from: string; followed?: string };
 
 /** The branch's entries in path order, so what lies beneath a directory is one contiguous run. */
 class Branch {
@@ -552,21 +564,23 @@ export function planInbound(input: InboundInput): InboundPlan {
     }
     const current = currentPath(doc);
     // Where GitHub had it when a pass followed it there, before its record caught up: GitHub's move, never Bikeshed's, so GitHub's
-    // next one is followed from there.
-    const followed = rec.moved !== undefined && current === rec.moved;
+    // next one is followed from there. The record keeps that place as `moved` until GitHub has it somewhere else again, and then as
+    // `followed`, beside GitHub's new place, for as long as it waits (ruling R93).
+    const followed = rec.moved !== undefined && current !== undefined && (current === rec.moved || current === rec.followed);
     const from = followed ? current : rec.path;
+    const kept = followed && current !== target ? { followed: current } : {};
     if (changed || (current !== rec.path && current !== target && !followed)) {
       // Renamed on GitHub while Bikeshed changed it, or moved it somewhere else: it waits, remembering GitHub's place.
-      return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target } };
+      return { kind: "hold", hold: { reason: "changed-on-github", detail: [...recorded.values()].map((f) => f.repoPath).sort(byString), moved: target }, ...kept };
     }
     // Where its folder went, it went with it; anywhere else, only as far as the mapping's owner may follow.
-    if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target } };
-    if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target } };
-    if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target } };
+    if (current !== target && inFolder === undefined && !mayFollow(doc, m.ownerUid, from, target)) return { kind: "hold", hold: { reason: "moved-on-github", detail: [target], moved: target }, ...kept };
+    if (there.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: there.blocked, moved: target }, ...kept };
+    if (doc.shape === "directory" && !there.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(target, doc.page)], moved: target }, ...kept };
     const change = diff(there.files, recorded);
     const revise = same(change) ? null : change;
     if (current === target) return revise ? { kind: "revise", revise } : { kind: "none" };
-    return { kind: "relocate", target, revise, from };
+    return { kind: "relocate", target, revise, from, ...kept };
   };
   const decisions = new Map<string, Decision>();
   for (const [docId, doc, rec] of decided) decisions.set(docId, decide(docId, doc, rec));
@@ -625,6 +639,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   // ── The plan ───────────────────────────────────────────────────────────
   const actions: InboundAction[] = [];
   const holds: Record<string, InboundHoldEntry> = {};
+  const followedAt: Record<string, string> = {};
   const deletes: InboundPlan["deletes"] = {};
   for (const m of input.mappings) deletes[m.folderId] = { count: 0, items: [] };
   const deleting = (docId: string, rec: InboundRecord) => deletes[rec.root].items.push({ docId, path: rec.path });
@@ -634,6 +649,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   for (const [docId, doc, rec] of decided) {
     const d = decisions.get(docId)!;
     const baseVersion = rec.version as string;
+    if ((d.kind === "hold" || d.kind === "relocate") && d.followed !== undefined) followedAt[docId] = d.followed;
     if (d.kind === "hold") {
       holds[docId] = d.hold;
     } else if (d.kind === "trash" || d.kind === "unplace") {
@@ -660,5 +676,5 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  return { actions, holds, deletes, leftAt };
+  return { actions, holds, deletes, leftAt, followed: followedAt };
 }

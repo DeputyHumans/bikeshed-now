@@ -305,7 +305,10 @@ interface Hashed {
  * version stored under its own prefix, by Storage key, so a pass reads
  * nothing else for them. `moved` is ingest's: GitHub's place for a document
  * whose rename waits, or is under way; a record written with new paths has
- * none, and one held keeps it.
+ * none, and one held keeps it. `followed` is ingest's too, only beside
+ * `moved`: where a pass took the document following GitHub before its record
+ * caught up, kept once GitHub has it somewhere else again, so that place
+ * still reads as GitHub's (ruling R93).
  */
 export interface ItemRecord {
   root: string;
@@ -316,6 +319,7 @@ export interface ItemRecord {
   at?: unknown;
   gitOf?: Record<string, Hashed>;
   moved?: string;
+  followed?: string;
   /**
    * An import's record: the head its mapping compared from when GitHub's
    * change came in with it. While the mapping still compares from there, it
@@ -426,6 +430,7 @@ export function recordOf(data: DocumentData | undefined): ItemRecord | null {
     ...(data.at !== undefined ? { at: data.at } : {}),
     gitOf,
     ...(typeof data.moved === "string" && data.moved !== "" ? { moved: data.moved } : {}),
+    ...(typeof data.followed === "string" && data.followed !== "" ? { followed: data.followed } : {}),
     ...(typeof data.over === "string" && data.over !== "" ? { over: data.over } : {}),
     ...(typeof data.by === "string" && data.by !== "" ? { by: data.by } : {}),
   };
