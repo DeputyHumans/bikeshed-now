@@ -1071,6 +1071,13 @@ function generate(w, M, rnd) {
       if (rnd() < 0.5) return { k: "bs-edit-shown", id: writer, rel, tag: tok(), also: [{ id: x.id, tok: tok() }] };
       return { k: "bs-unshow", id: x.id, rel: x.rel, also: [{ id: x.id, tok: tok() }, { id: writer, rel, tag: tok() }] };
     }],
+    // A loose page to the Trash, a pass that takes it off GitHub, and back: it goes back to its old path, loose, what it shows where
+    // it was (ruling 4b-R47).
+    [2, shown.length > 0, () => {
+      const id = pick(rnd, [...new Set(shown.map((x) => x.id))]);
+      M.queue.push(() => ({ k: "pass", dt }), () => ({ k: "bs-restore", id }));
+      return { k: "bs-trash", id };
+    }],
     // A pass that dies once the reservation of a page new on GitHub lands, or once the batch that makes its document does.
     [3, pagesNew.length > 0, () => {
       const word = wordOf(rawOf(w, L.shas[pick(rnd, pagesNew)]).toString("utf8"));
@@ -1692,7 +1699,7 @@ function holdStands(w, M, L, id, reason) {
       // picture GitHub changed once Put them back let its record go of it, say (lib/github/breaker.ts `letGo`).
       const v = w.store.get(`docs/${id}/versions/${d.currentVersion}`);
       const theirs = (d.sync.detail ?? []).some((p) => files[p] !== undefined && !owned.has(p) && v.files.some((rel) => p.endsWith(`/${rel}`)));
-      return clash || (rec?.shown && theirs) ? null : "nothing but its own files stands where it goes";
+      return clash || ((rec?.shown || typeof d.sync?.base === "string") && theirs) ? null : "nothing but its own files stands where it goes";
     }
     case "no-access":
       return !d.editorMembers?.includes(PEOPLE[ROOTS[place.root].who].email) ? null : "the mapping's owner can edit it";
@@ -1970,6 +1977,16 @@ function checkEnd(w, M) {
     if (!d.trashed && !d.place && e && e.places.size > 0) out.push(`${id} has nowhere to sync from, yet GitHub has it at ${e.all.join(", ")}${L.records.get(id) ? "" : ", with no record"}`);
   }
   out.push(...checkArrivals(w, M, L));
+  // A page that came in loose stays loose while its marker stays, back from the Trash included: its record keeps the base its
+  // marker does, and lays it out as one file at its path (ruling 4b-R47).
+  for (const [k, d] of w.store) {
+    if (!/^docs\/[^/]+$/.test(k) || d.trashed || typeof d.sync?.base !== "string" || d.sync.state === "refused") continue;
+    const id = k.slice("docs/".length);
+    const rec = L.records.get(id);
+    // A record naming no file, a reservation or one Put back let go of that waits, says nothing of its shape.
+    if (!rec || rec.paths === undefined || Object.keys(rec.paths).length === 0) continue;
+    if (!rec.shown || rec.shown.base !== d.sync.base || !Object.hasOwn(rec.paths, rec.path)) out.push(`${id}'s marker keeps base ${d.sync.base}, but its record ${rec.shown ? `keeps ${rec.shown.base}` : "is no loose page's"}${Object.hasOwn(rec.paths, rec.path) ? "" : ", a directory's"}`);
+  }
   return out;
 }
 

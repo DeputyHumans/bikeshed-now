@@ -69,7 +69,7 @@ test("a page pushed to a connected folder becomes a document by the owner on cha
   assert.deepEqual(madeSince(w, before), ["travel-policy"]);
   const d = w.doc("travel-policy");
   assert.deepEqual([d.title, d.fileName, d.folderId, d.ownerUid, d.ownerEmail, d.trusted, d.currentVersion, d.kind], ["Travel policy", "travel.md", "hb", "u-ana", "ana@example.com", false, "v1", undefined]);
-  assert.deepEqual(d.sync, { ...IN("hb"), state: "synced", path: "docs/travel.md", version: "v1", at: d.sync.at, sent: true });
+  assert.deepEqual(d.sync, { ...IN("hb"), state: "synced", path: "docs/travel.md", version: "v1", at: d.sync.at, sent: true, base: "docs" }, "its marker keeps where its version's root sits, from its first batch (ruling 4b-R47)");
   const v1 = versionOf(w, "travel-policy", "v1");
   assert.deepEqual(v1.publishedBy, { uid: "u-ana", email: "ana@example.com", channel: "github", tokenId: "github:hb", via: `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` });
   assert.deepEqual(v1.github, { commit: head });
@@ -321,6 +321,66 @@ test("a crash after the Storage claim makes one document, under a suffixed id, w
   assert.deepEqual(items(w), made, "the reservation the claim held is dropped");
   assert.deepEqual(stateOf(w, made[0]), ["synced", undefined, "docs/travel.md"]);
   assert.equal([...w.store.keys()].filter((k) => /^folders\/[^/]+$/.test(k)).length, folderCount, "no folder");
+});
+
+/** A pass that dies once the first write to `key` has landed, its whole batch in, and nothing after it. */
+async function passDyingOn(w, key) {
+  const { store } = w;
+  const own = { set: store.set, delete: store.delete, clear: store.clear };
+  let dead = false;
+  let restoring = false;
+  const died = () => {
+    throw Object.assign(new Error("the pass died"), { code: 14 });
+  };
+  store.set = function (k, v) {
+    if (dead && !restoring) died();
+    const out = own.set.call(store, k, v);
+    if (k === key && !restoring) queueMicrotask(() => (dead = true));
+    return out;
+  };
+  store.delete = function (k) {
+    if (dead && !restoring) died();
+    return own.delete.call(store, k);
+  };
+  store.clear = function () {
+    restoring = true;
+    queueMicrotask(() => (restoring = false));
+    return own.clear.call(store);
+  };
+  w.tap({
+    before: () => {
+      if (dead) throw new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+    },
+  });
+  try {
+    await w.pass();
+  } catch (error) {
+    if (!dead) throw error;
+  } finally {
+    Object.assign(store, own);
+    require("../lib/lib/github/client.js").setTransport(w.gh.transport);
+  }
+  return dead;
+}
+
+test("a loose page's marker has its base from the batch that makes it: trashed before any status is written, it comes back loose (ruling 4b-R47)", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG });
+  assert.equal(await passDyingOn(w, "docs/travel"), true, "the pass dies once the batch that makes it is in");
+  assert.deepEqual([w.doc("travel").sync?.base, w.doc("travel").sync?.state, w.item("travel").shown], ["docs", undefined, { base: "docs", copies: {} }], "its base, and no status yet");
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anas(w), "travel"));
+  w.clock += lease().LEASE_MS + MIN;
+  await w.pass();
+  assert.equal(w.item("travel"), undefined);
+  await w.run(() => require("../lib/lib/trash.js").restoreDocument(anas(w), "travel"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/travel.md"]);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/img/map.png", "docs/travel.md"], "one file at its old path, nothing under docs/travel/");
+  const head = w.head().sha;
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.head().sha, head, "and nothing more to commit");
 });
 
 test("a suffixed id a Storage claim holds is never chosen (ruling 4b-R22)", async () => {
@@ -904,6 +964,7 @@ test("travel.md showing ../img/map.png comes in with the image beside it in its 
   assert.match(textOf(w, "travel", "v1", "policies/travel.html"), /src="\.\.\/img\/map\.png"/, "and its rendering shows it from where it is");
   const rec = w.item("travel");
   assert.deepEqual([rec.path, rec.paths, rec.shown], ["docs/policies/travel.md", { "docs/img/map.png": gitSha(PNG), "docs/policies/travel.md": gitSha(text) }, { base: "docs", copies: {} }]);
+  assert.equal(d.sync.base, "docs", "and so does its marker, above the page's own directory (ruling 4b-R47)");
   assert.deepEqual(gitWrites(w), []);
   await writesNothing(w);
 });

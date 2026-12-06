@@ -1,7 +1,7 @@
 --- a/functions/src/lib/github/send.ts
 +++ b/functions/src/lib/github/send.ts
-@@ -809,7 +809,7 @@
-   const toLay: { c: Candidate; fileName: string; files: VersionFile[]; layout: Laid }[] = [];
+@@ -859,7 +859,7 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
+   const listedFiles: { c: Candidate; fileName: string; files: VersionFile[] }[] = [];
    for (const c of live) {
      if (s.hooks.past()) return "deadline";
 -    const fileName = c.doc.data.fileName;

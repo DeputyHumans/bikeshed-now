@@ -69,6 +69,7 @@ import type { DocumentData, Firestore } from "firebase-admin/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { MAX_BUNDLE_FILES, MAX_VERSION_BYTES } from "../../config";
+import { asDocId, docRef } from "../address";
 import { inHand } from "../blobs";
 import { isAgentInstructions } from "../credentials";
 import { compileUpload } from "../design/bundle";
@@ -447,7 +448,7 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
         fileName,
         versionFields: { github: { commit: run.head.sha } },
         // What it agrees with GitHub, over its reservation, in the batch that makes it: never one without the other.
-        together: (batch, versionId) =>
+        together: (batch, versionId) => {
           batch.set(items.doc(id), {
             root: run.root,
             path: recordPath,
@@ -459,7 +460,10 @@ async function bringOne(run: ArriveContext, unit: Unit, reserved: string | undef
             ...(run.over !== null ? { over: run.over } : {}),
             // A page that came loose stays one file at its path (ruling 4b-R19), its version's root where it was laid out from.
             ...(loose ? { shown: { base, copies } } : {}),
-          }),
+          });
+          // And its marker keeps that root, so back from the Trash, its record gone, it is laid out loose again (ruling 4b-R47).
+          if (loose) batch.set(docRef(run.db, asDocId(id)), { sync: { base } }, { merge: true });
+        },
       });
     } catch (error) {
       if (error instanceof NameTaken) {

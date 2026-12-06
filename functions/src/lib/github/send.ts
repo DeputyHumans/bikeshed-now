@@ -801,24 +801,25 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     });
   }
   const live = candidates.filter((c) => versions.has(c.doc.id));
+  // A file a loose page's version still writes, as its layout puts it, that its record doesn't name yet stays that page's: a page Put
+  // back let go of its files (lib/github/breaker.ts `letGo`) sends them again as it wrote them, and so does one whose record lost a
+  // file the line left out (ruling 4b-R46).
+  const claims = new Map<string, string>();
+  for (const c of [...live].sort((a, b) => byString(a.doc.id, b.doc.id))) {
+    const rec = records.get(c.doc.id);
+    const fileName = c.doc.data.fileName;
+    if (!rec?.shown || rec.root !== c.root || typeof fileName !== "string" || fileName === "") continue;
+    const v = versions.get(c.doc.id)!;
+    const page = pageOfVersion(v);
+    const rels = (Array.isArray(v.files) ? (v.files as unknown[]) : []).filter((rel): rel is string => typeof rel === "string" && !renderedIn(v, rel));
+    for (const path of writesOf(rec, rels, page, joinRepo(c.doc.dir, fileName))) if (!claims.has(path)) claims.set(path, c.doc.id);
+  }
   // A file a loose page shows that no record writes any more goes to the first page here holding it as a copy, before anything is
-  // laid out, so that page sends it from the hash its copy agreed (lib/github/shown.ts). One a page's version still writes, as its
-  // layout puts it, and its record doesn't name yet stays that page's: a page Put back let go of its files (lib/github/breaker.ts
-  // `letGo`) sends them again as it wrote them, and so does one whose record lost a file the line left out (ruling 4b-R46). One
+  // laid out, so that page sends it from the hash its copy agreed (lib/github/shown.ts), unless a page still writes it as above. One
   // .bikeshedignore leaves out goes to nobody, by the lines ingest read this loop; without them, the hand-over waits for a pass that
   // has them.
   const ignoredNow = s.read?.ignored;
   if (ignoredNow) {
-    const claims = new Map<string, string>();
-    for (const c of [...live].sort((a, b) => byString(a.doc.id, b.doc.id))) {
-      const rec = records.get(c.doc.id);
-      const fileName = c.doc.data.fileName;
-      if (!rec?.shown || rec.root !== c.root || typeof fileName !== "string" || fileName === "") continue;
-      const v = versions.get(c.doc.id)!;
-      const page = pageOfVersion(v);
-      const rels = (Array.isArray(v.files) ? (v.files as unknown[]) : []).filter((rel): rel is string => typeof rel === "string" && !renderedIn(v, rel));
-      for (const path of writesOf(rec, rels, page, joinRepo(c.doc.dir, fileName))) if (!claims.has(path)) claims.set(path, c.doc.id);
-    }
     // A page whose record Put back let go of takes nothing over until its record names its page again: given a file meanwhile, it
     // would write it without its page.
     const holds = (docId: string) => seen.has(docId) && roots.has(records.get(docId)?.root ?? "") && Object.keys(records.get(docId)?.paths ?? {}).length > 0;
@@ -837,22 +838,48 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     for (const c of list) if (named.has(c.doc.id)) c.doc.data.fileName = named.get(c.doc.id);
   }
 
+  // What each path is written by now, with the hash its record agrees, or a page whose version still writes it, with the hash GitHub
+  // has there, if any: a loose page back from the Trash holds one as a copy (rulings 4b-R46, 4b-R47).
+  const writtenBy = new Map<string, { docId: string; sha?: string }>();
+  for (const docId of [...records.keys()].sort(byString)) for (const [path, sha] of Object.entries(records.get(docId)!.paths)) if (!writtenBy.has(path)) writtenBy.set(path, { docId, sha });
+  for (const [path, docId] of claims) if (!writtenBy.has(path)) writtenBy.set(path, { docId, ...(s.read?.github.has(path) ? { sha: s.read.github.get(path)!.sha } : {}) });
+  /**
+   * The base a loose page's marker keeps (`sync.base`), for one whose record keeps none, back from the Trash say: within its own
+   * mapping's path, or none (ruling 4b-R47).
+   */
+  const restoredBase = (c: Candidate): string | undefined => {
+    if (records.get(c.doc.id)?.shown) return undefined;
+    const base = (c.doc.data.sync as { base?: unknown } | undefined)?.base;
+    const path = roots.get(c.root);
+    if (typeof base !== "string" || path === undefined) return undefined;
+    return path === "" || base === path || base.startsWith(`${path}/`) ? base : undefined;
+  };
   // Each version's files and where they go first. A file's SHA comes from its item's record; only the files it would send that
   // the record doesn't name are looked up among the SHAs kept, read at once, so only what is new is ever downloaded.
-  const toLay: { c: Candidate; fileName: string; files: VersionFile[]; layout: Laid }[] = [];
+  const listedFiles: { c: Candidate; fileName: string; files: VersionFile[] }[] = [];
   for (const c of live) {
     if (s.hooks.past()) return "deadline";
     const fileName = c.doc.data.fileName;
     // Named where it would go, and nothing of it read.
     if (typeof fileName !== "string" || fileName === "" || c.withheld) continue;
     try {
-      const files = await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) });
-      toLay.push({ c, fileName, files, layout: layoutFor(c, versions.get(c.doc.id)!, fileName, files, records.get(c.doc.id)) });
+      listedFiles.push({ c, fileName, files: await versionFiles(asDocId(c.doc.id), c.versionId, versions.get(c.doc.id)!, { getFiles: (q) => reader.bucket().getFiles(q) }) });
     } catch (error) {
       if (!(error instanceof Error && error.message.startsWith("invalid"))) throw error;
       console.warn(`[github] outbound: a version's files can't be read, ${c.doc.id}`);
     }
   }
+  // Pages back from the Trash are laid out last, the first by its page's path first, each file one writes that nobody did then
+  // written by it for the rest: of two that show one, the first writes it and the other holds a copy (`assignWriters`, ruling 4b-R47).
+  const back = (x: { c: Candidate }) => restoredBase(x.c) !== undefined;
+  const pageAt = (x: { c: Candidate; fileName: string }) => joinRepo(x.c.doc.dir, x.fileName);
+  const layouts = new Map<string, Laid>();
+  for (const x of [...listedFiles.filter((x) => !back(x)), ...listedFiles.filter(back).sort((a, b) => byString(pageAt(a), pageAt(b)) || byString(a.c.doc.id, b.c.doc.id))]) {
+    const layout = layoutFor(x.c, versions.get(x.c.doc.id)!, x.fileName, x.files, records.get(x.c.doc.id), restoredBase(x.c), writtenBy);
+    layouts.set(x.c.doc.id, layout);
+    for (const path of layout.adopted ?? []) if (!writtenBy.has(path)) writtenBy.set(path, { docId: x.c.doc.id, ...(s.read?.github.has(path) ? { sha: s.read.github.get(path)!.sha } : {}) });
+  }
+  const toLay = listedFiles.map((x) => ({ ...x, layout: layouts.get(x.c.doc.id)! }));
   const unknown: string[] = [];
   for (const { c, files, layout } of toLay) {
     // Nothing of a document refused for its folder's name is read.
@@ -1176,7 +1203,7 @@ function withHold(item: PlanItem, holds: Send["holds"]): PlanItem {
 }
 
 /** A layout, and for a loose page where its version's root sits now and the repository path of each copy, by its path in the version. */
-type Laid = LayoutOutput & { root?: string; copyAt: Map<string, string> };
+type Laid = LayoutOutput & { root?: string; copyAt: Map<string, string>; restored?: Map<string, string | undefined>; adopted?: string[] };
 
 /** Whether a version's file is the rendering of its Markdown page, which the layout never sends. */
 const renderedIn = (version: DocumentData, rel: string) =>
@@ -1196,11 +1223,47 @@ const pageOfVersion = (version: DocumentData) =>
  * record writes stays where it is, and each copy is found in its version and
  * never sent (`placedAt`).
  */
-function layoutFor(c: Candidate, version: DocumentData, fileName: string, files: VersionFile[], record: ItemRecord | undefined): Laid {
+function layoutFor(
+  c: Candidate,
+  version: DocumentData,
+  fileName: string,
+  files: VersionFile[],
+  record: ItemRecord | undefined,
+  restoredBase?: string,
+  writtenBy: ReadonlyMap<string, { docId: string; sha?: string }> = new Map(),
+): Laid {
   const shape = recordShape(record);
   let loose: { base: string; copies: string[]; at: Record<string, string> } | undefined;
   const copyAt = new Map<string, string>();
-  if (record?.shown && record.root !== c.root) {
+  let restored: Map<string, string | undefined> | undefined;
+  let adopted: string[] | undefined;
+  if (restoredBase !== undefined) {
+    // Back from the Trash, its record gone, or settled without its `shown` by a pass that died: loose again from the base its marker
+    // keeps, so it goes back to its old path with what it shows where it was. A file another record writes now is its copy, at the
+    // hash that record agrees, and so is one a page Put back let go of still writes, at GitHub's hash, or its own where GitHub has
+    // none; any other is its own to write, adopted as it stands where GitHub has it (rulings 4b-R46, 4b-R47).
+    const page = pageOfVersion(version);
+    const root = rootOf(restoredBase, page, joinRepo(c.doc.dir, fileName));
+    const recordedPage = record ? (record.path ?? mainPath(Object.keys(record.paths))) : "";
+    const writes = record ? Object.keys(record.paths).filter((p) => p !== recordedPage) : [];
+    const others = files.map((f) => f.rel).filter((rel) => rel !== page && !renderedIn(version, rel));
+    const placed = placedAt(writes, others, [restoredBase, root]);
+    const at = Object.fromEntries([...placed].map(([p, rel]) => [rel, p]));
+    restored = new Map();
+    adopted = [];
+    for (const rel of others) {
+      if (Object.hasOwn(at, rel)) continue;
+      const path = joinRepo(root, rel);
+      const by = writtenBy.get(path);
+      if (by === undefined || by.docId === c.doc.id) {
+        adopted.push(path);
+        continue;
+      }
+      copyAt.set(rel, path);
+      restored.set(path, by.sha);
+    }
+    loose = { base: root, copies: [...copyAt.keys()], at };
+  } else if (record?.shown && record.root !== c.root) {
     // Moved into another synced folder: one file there too, what it shows beside it, its own to write, the other folder's left as they are.
     loose = { base: c.doc.dir, copies: [], at: {} };
   } else if (record?.shown) {
@@ -1225,7 +1288,7 @@ function layoutFor(c: Candidate, version: DocumentData, fileName: string, files:
     entry: typeof version.entry === "string" ? version.entry : null,
     sourceEntry: typeof version.sourceEntry === "string" ? version.sourceEntry : null,
   });
-  return { ...layout, ...(loose ? { root: loose.base } : {}), copyAt };
+  return { ...layout, ...(loose ? { root: loose.base } : {}), copyAt, ...(restored ? { restored } : {}), ...(adopted ? { adopted } : {}) };
 }
 
 /**
@@ -1337,7 +1400,7 @@ async function laidOut(
   const left = [...tooLarge, ...named].sort(byString);
   const partial: PlanItem["partial"] = left.length > 0 ? { reason: tooLarge.length > 0 ? "too-large" : "name", files: left } : undefined;
   // A loose page writes every file it sends but its page, and never deletes one, nor one its record writes (lib/github/shown.ts).
-  const keeps = record?.shown ? [...new Set([...planFiles.map((f) => f.repoPath).filter((x) => x !== path), ...keptBy(record)])].sort(byString) : [];
+  const keeps = record?.shown || layout.restored ? [...new Set([...planFiles.map((f) => f.repoPath).filter((x) => x !== path), ...keptBy(record)])].sort(byString) : [];
   const item: PlanItem = {
     docId: c.doc.id,
     root: c.root,
@@ -1350,8 +1413,14 @@ async function laidOut(
     ...(partial ? { partial } : {}),
     ...(keeps.length > 0 ? { keeps } : {}),
   };
-  // Moved into another synced folder, its record there is a loose page's beside it (`layoutFor`).
-  const shown = record?.shown && record.root !== c.root && layout.root !== undefined ? { shown: { base: layout.root, copies: {} } } : {};
+  // Moved into another synced folder, its record there is a loose page's beside it; back from the Trash, it is one again, from the
+  // base its marker kept, holding as copies what other records write (`layoutFor`).
+  const shown =
+    layout.restored && layout.root !== undefined
+      ? { shown: { base: layout.root, copies: Object.fromEntries([...layout.restored].flatMap(([at, sha]) => { const agreed = sha ?? copies.get(at); return agreed ? [[at, agreed]] : []; }).sort(([a], [b]) => byString(a, b))) } }
+      : record?.shown && record.root !== c.root && layout.root !== undefined
+        ? { shown: { base: layout.root, copies: {} } }
+        : {};
   return { item, live: { docId: c.doc.id, root: c.root, version, sources, gitOf, page: placeOf(page), credentials, copies, ...shown } };
 }
 
@@ -1810,8 +1879,13 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
     // changed since is held, and keeps saying so: its files stay on GitHub until someone decides, which its status is for.
     if (g.gone.has(id) && planned.state === "synced") return clears;
     const detail = detailOf(planned);
-    return !unsaid && had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
+    // A loose page's marker keeps its record's base, set where the send first sets or moves it (ruling 4b-R47).
+    const base = baseOf(id);
+    const unbased = base !== undefined && had.base !== base;
+    return !unsaid && !unbased && had.state === planned.state && had.reason === planned.reason && had.path === planned.path && had.version === (planned.version ?? undefined) && sameJson(had.detail ?? [], detail) ? null : "set";
   };
+  /** The base a loose page's record keeps once this pass agrees it, or none. */
+  const baseOf = (id: string): string | undefined => (g.live.get(id)?.shown ?? g.records.get(id)?.shown)?.base;
   const targets = ids.filter((d) => plan.items[d] && (g.listed.has(d) ? needs(d, g.listed.get(d)) !== null : g.gone.has(d))).sort(byString);
   for (let i = 0; i < targets.length; i += STATUS_CHUNK) {
     const chunk = targets.slice(i, i + STATUS_CHUNK);
@@ -1831,9 +1905,21 @@ async function writeStatuses(s: Send, g: Gathered, plan: Plan, ids: string[]): P
         else if (need === "set") {
           const planned = plan.items[id];
           const detail = detailOf(planned);
+          const base = baseOf(id);
           tx.set(
             snaps[j].ref,
-            { sync: { state: planned.state, reason: planned.reason ?? DELETE, path: planned.path, detail: detail.length > 0 ? detail : DELETE, version: planned.version ?? DELETE, at: now, ...(planned.version ? { sent: true } : {}) } },
+            {
+              sync: {
+                state: planned.state,
+                reason: planned.reason ?? DELETE,
+                path: planned.path,
+                detail: detail.length > 0 ? detail : DELETE,
+                version: planned.version ?? DELETE,
+                at: now,
+                ...(planned.version ? { sent: true } : {}),
+                ...(base !== undefined ? { base } : {}),
+              },
+            },
             { merge: true },
           );
         }

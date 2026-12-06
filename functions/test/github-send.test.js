@@ -4577,6 +4577,92 @@ test("a page Put back let go of is sent again whatever became of its copies, and
 /** Ana, acting in Bikeshed's own windows. */
 const anaActs = (w) => ({ db: w.db, caller: { uid: "u-ana", emailLower: "ana@example.com", channel: "web" }, actor: { uid: "u-ana", email: "ana@example.com", channel: "web" } });
 
+test("a loose page back from the Trash goes back to its old path, its picture where it was, and the next pass commits nothing (ruling 4b-R47)", async () => {
+  const w = world();
+  w.push({ "docs/travel.md": "# Travel\n\n![Map](img/map.png)\n", "docs/img/map.png": PNG });
+  await w.pass();
+  assert.equal(w.doc("travel").sync.base, "docs", "its marker keeps where its version's root sits");
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "travel"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.item("travel"), Object.keys(w.files()).sort()], [undefined, ["README.md", "docs/img/map.png"]], "the page goes, its picture stays");
+  assert.equal(w.doc("travel").sync.base, "docs", "and its marker keeps its base in the Trash");
+  await w.run(() => require("../lib/lib/trash.js").restoreDocument(anaActs(w), "travel"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/img/map.png", "docs/travel.md"], "one file at its old path, nothing under docs/travel/");
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/travel.md"]);
+  assert.deepEqual([Object.keys(w.item("travel").paths).sort(), w.item("travel").shown], [["docs/img/map.png", "docs/travel.md"], { base: "docs", copies: {} }], "its picture its own again, at the bytes GitHub has");
+  await sendsNothing(w);
+});
+
+test("a loose page back from the Trash while another page writes its picture holds a copy of it (ruling 4b-R47)", async () => {
+  const w = await sharedWorld();
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "alpha"));
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(Object.keys(w.item("beta").paths).sort(), ["docs/beta.md", "docs/img/map.png"], "beta took the picture over");
+  await w.run(() => require("../lib/lib/trash.js").restoreDocument(anaActs(w), "alpha"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([stateOf(w, "alpha"), stateOf(w, "beta")], [["synced", undefined, "docs/alpha.md"], ["synced", undefined, "docs/beta.md"]]);
+  assert.deepEqual([Object.keys(w.item("alpha").paths), w.item("alpha").shown], [["docs/alpha.md"], { base: "docs", copies: { "docs/img/map.png": gitSha(PNG) } }], "alpha holds it as a copy");
+  assert.deepEqual(Object.keys(w.item("beta").paths).sort(), ["docs/beta.md", "docs/img/map.png"], "beta still writes it");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/alpha.md", "docs/beta.md", "docs/img/map.png"]);
+  await sendsNothing(w);
+});
+
+test("a loose page back from the Trash while the page that took its picture over waits on Put back holds a copy, and that page comes back writing it (rulings 4b-R46, 4b-R47)", async () => {
+  const w = world();
+  w.push({ ...SHARED, "docs/other.md": "# Other\n" });
+  await w.pass();
+  await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), "alpha"));
+  for (let i = 0; i < 2; i++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  assert.deepEqual(Object.keys(w.item("beta").paths).sort(), ["docs/beta.md", "docs/img/map.png"], "beta took the picture over");
+  // GitHub removes beta and another page, the picture staying: the folder pauses, and alpha comes back meanwhile.
+  w.push({ "docs/beta.md": null, "docs/other.md": null });
+  w.clock += MIN;
+  await w.pass();
+  await w.run(() => require("../lib/lib/trash.js").restoreDocument(anaActs(w), "alpha"));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.mapping("hb").state, w.mapping("hb").reason], ["paused", "deletes"]);
+  for (let i = 0; i < 3 && w.mapping("hb").state === "paused"; i++) {
+    assert.equal((await w.op({ op: "putBack", folderId: "hb" })).status, 200);
+    await w.drain();
+    w.clock += MIN;
+    await w.pass();
+  }
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([stateOf(w, "alpha"), stateOf(w, "beta")], [["synced", undefined, "docs/alpha.md"], ["synced", undefined, "docs/beta.md"]]);
+  assert.deepEqual(Object.keys(w.item("beta").paths).sort(), ["docs/beta.md", "docs/img/map.png"], "beta writes its page and the picture again");
+  assert.deepEqual([Object.keys(w.item("alpha").paths), w.item("alpha").shown], [["docs/alpha.md"], { base: "docs", copies: { "docs/img/map.png": gitSha(PNG) } }], "alpha holds it as a copy");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/alpha.md", "docs/beta.md", "docs/img/map.png", "docs/other.md"]);
+  await sendsNothing(w);
+});
+
+test("two loose pages back from the Trash together that show one picture nobody writes: the first by path writes it, the other holds a copy (ruling 4b-R47)", async () => {
+  const w = await sharedWorld();
+  for (const id of ["alpha", "beta"]) await w.run(() => require("../lib/lib/trash.js").trashDocument(anaActs(w), id));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([w.item("alpha"), w.item("beta"), Object.keys(w.files()).sort()], [undefined, undefined, ["README.md", "docs/img/map.png"]], "the pages go, their picture stays");
+  for (const id of ["beta", "alpha"]) await w.run(() => require("../lib/lib/trash.js").restoreDocument(anaActs(w), id));
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual([stateOf(w, "alpha"), stateOf(w, "beta")], [["synced", undefined, "docs/alpha.md"], ["synced", undefined, "docs/beta.md"]]);
+  assert.deepEqual([Object.keys(w.item("alpha").paths).sort(), w.item("alpha").shown], [["docs/alpha.md", "docs/img/map.png"], { base: "docs", copies: {} }], "alpha writes it");
+  assert.deepEqual([Object.keys(w.item("beta").paths), w.item("beta").shown], [["docs/beta.md"], { base: "docs", copies: { "docs/img/map.png": gitSha(PNG) } }], "beta holds it as a copy");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/alpha.md", "docs/beta.md", "docs/img/map.png"]);
+  await sendsNothing(w);
+});
+
 test("two pages arriving in one pass that show one new file: exactly one writes it, at the send's hand-over too", async () => {
   const w = world();
   w.push({ ...SHARED, "docs/gamma.md": "# Gamma\n\n![Map](img/map.png)\n" });
@@ -4715,6 +4801,7 @@ test("a loose page moved into another synced folder goes there as one file, with
   assert.deepEqual(w.item("beta").paths, { "ben/beta.md": gitSha(SHARED["docs/beta.md"]), "ben/img/map.png": gitSha(PNG) });
   assert.deepEqual(Object.keys(w.item("alpha").paths).sort(), ["docs/alpha.md", "docs/img/map.png"]);
   assert.deepEqual(stateOf(w, "beta"), ["synced", undefined, "ben/beta.md"]);
+  assert.equal(w.doc("beta").sync.base, "ben", "its marker's base follows its record's (ruling 4b-R47)");
   await sendsNothing(w);
 });
 

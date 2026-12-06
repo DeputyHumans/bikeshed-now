@@ -202,6 +202,19 @@ test("an item keeps its sync status through a move within its connection and los
   assert.deepEqual(w.mark("docs/d"), IN_S, "to c2: only the new root and conn");
 });
 
+test("a loose page's base stays on its marker through a move within its connection and the Trash and back, and goes with a move to another (ruling 4b-R47)", async () => {
+  const status = { state: "synced", path: "docs/d.md", at: STAMP, sent: true, base: "docs" };
+  const w = world({ "docs/d": doc("d", "R", { sync: { ...IN_R, ...status } }) });
+  assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "C" })).status, 200);
+  assert.deepEqual(w.mark("docs/d"), { ...IN_R, ...status }, "within c1: kept");
+  await trashDocument(w.ctx, "d");
+  assert.equal(w.mark("docs/d").base, "docs", "in the Trash: kept");
+  await restoreDocument(w.ctx, "d");
+  assert.equal(w.mark("docs/d").base, "docs", "back: kept");
+  assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "S" })).status, 200);
+  assert.deepEqual(w.mark("docs/d"), IN_S, "to c2: gone with the rest of its status");
+});
+
 test("an item moved from one synced tree to another ends with the second tree's marker", async () => {
   const w = world();
   assert.equal((await w.web({ kind: "doc", id: "d", op: "move", targetFolderId: "S" })).status, 200);
