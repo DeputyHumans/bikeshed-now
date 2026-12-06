@@ -589,6 +589,34 @@ test("moveDocument with a name from GitHub moves and renames in one write, judgi
   assert.deepEqual([...u.store.entries()].filter(([p]) => p.startsWith("docs/loose-guide/events/")).map(([, e]) => e.type), ["doc.moved"]);
 });
 
+test("moveDocument refuses a frozen document, with a name from GitHub as without, and writes nothing", async () => {
+  const lapsed = { ...SEED, "docs/hb-guide": { ...SEED["docs/hb-guide"], expiresAt: Timestamp.fromMillis(Date.now() - 60_000) } };
+  for (const [label, seed, id, detail] of [["in the Trash", SEED, "hb-gone", { trashed: true }], ["past its date", lapsed, "hb-guide", { expired: true }]]) {
+    for (const opts of [{}, { fileName: "moved.md" }]) {
+      const w = world(seed);
+      const before = w.snapshot();
+      await assert.rejects(moveDocument(asGithub(w), id, "reports", opts), (e) => (assert.deepEqual([e.status, e.detail], [409, detail], label), true));
+      assert.equal(w.snapshot(), before, `${label} ${JSON.stringify(opts)}: nothing written`);
+    }
+  }
+});
+
+test("moveDocument answers 404 for a document or folder that is gone, and writes nothing", async () => {
+  const w = world();
+  const before = w.snapshot();
+  await assert.rejects(moveDocument(asGithub(w), "hb-never", "reports", { fileName: "x.md" }), { status: 404 });
+  await assert.rejects(moveDocument(asGithub(w), "hb-guide", "gone-folder", { fileName: "x.md" }), { status: 404, message: "destination folder not found" });
+  assert.equal(w.snapshot(), before, "nothing written");
+});
+
+test("moveDocument stamps the actor's fields on everything it logs", async () => {
+  const w = world();
+  await moveDocument(asGithub(w), "hb-guide", "reports", { fileName: "Field Guide.md" });
+  const logged = [...w.store.entries()].filter(([p]) => p.startsWith("docs/hb-guide/events/")).map(([, e]) => [e.type, e.actor]);
+  const actor = { uid: owner.uid, channel: "github", tokenId: "github:hb", via: PUSHED };
+  assert.deepEqual(logged, [["doc.moved", actor], ["file.renamed", actor]]);
+});
+
 test("organizeFolder moving a folder with GitHub's name gives it both in one write, judging the name where it goes (ruling R88)", async () => {
   const w = world();
   await organizeFolder(asGithub(w), "notes-reports", "move", { parent: "hb" }, { typed: false, name: "Archive" });

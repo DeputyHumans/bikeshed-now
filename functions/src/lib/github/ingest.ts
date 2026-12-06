@@ -14,7 +14,9 @@
  *    differ from this one: the first keeps what a mapping couldn't take yet,
  *    the second sees a file Bikeshed's own commit made renamed since; one
  *    GitHub fails three times to give is none, so that loop follows no rename
- *    from it, and nothing stalls (ruling R86). A
+ *    from it, and nothing stalls (ruling R86), and it is remembered on the
+ *    connection (`unreadable`), so for an hour no loop asks for it again
+ *    (ruling R89). A
  *    mapping only ever compares from a head it has read: one the breaker
  *    paused waits at the head that paused it, and one no loop reads, paused
  *    for any reason or gone from GitHub, keeps the head it had, which the
@@ -47,9 +49,15 @@
  *    `credential-on-github`; a file that is an LFS pointer `lfs-on-github`;
  *    and a file GitHub refuses, fails three times to serve in the time its
  *    size needs, or serves as other bytes `unreadable-on-github`, so one file
- *    never holds up the rest of the connection (ruling R86). A Markdown
- *    document's rendering is Bikeshed's to make, so one found on GitHub is
- *    never taken.
+ *    never holds up the rest of the connection (ruling R86). One it failed to
+ *    serve is remembered as a compare is, and for an hour holds every
+ *    document needing it at once, none of their files read. A read that
+ *    could run past the hard stop is not started: when the loop has tried no
+ *    document yet, the pass hands over to a continuation, and otherwise that
+ *    document and every one after it wait for the next loop, while what the
+ *    tried ones came to stands, so a continuation never spends its time on
+ *    them again (ruling R89). A Markdown document's rendering is Bikeshed's
+ *    to make, so one found on GitHub is never taken.
  * 5. **Write** in the plan's order, folders moved, documents moved, renamed,
  *    revised, folders put in the Trash, then documents, each as the
  *    mapping's owner on channel `github`, through the same functions and
@@ -74,15 +82,19 @@
  *    folder the owner can't put it in, `move-refused-on-github`, naming
  *    GitHub's place, logged. A move that comes with a new name, a document's, a
  *    listing's or a folder's, is one write (ruling R88). A folder GitHub
- *    names that Bikeshed lacks is made with GitHub's name. A document goes to the Trash only as the Trash's own
+ *    names that Bikeshed lacks is made with GitHub's name, and one made for a
+ *    move that then doesn't happen is deleted again, never put in the Trash,
+ *    while nothing has reached it. A document goes to the Trash only as the Trash's own
  *    transaction finds it, unchanged since this pass read it, and a folder
  *    only while nothing inside it changed so; one Bikeshed changed meanwhile
  *    stays, held by nothing, so the send sees the change. A document somebody
  *    else listed here is only ever that listing (ADR 0055): GitHub's move
  *    moves the owner's own listing, keeping its role and age, and GitHub's
  *    deletion takes it out of the folder, each through `fileDocument` as any
- *    filing is, only while it is still listed where this pass read it; one
- *    taken out meanwhile stays as Bikeshed has it, and anything else refusing
+ *    filing is, only while it is still listed where this pass read it, and
+ *    GitHub's rename renames it only while it is still listed there under the
+ *    name this pass read; one moved or taken out meanwhile stays as Bikeshed
+ *    has it, and anything else refusing
  *    it holds it as a move's refusal does. Its home is never moved, and it is
  *    never put in the Trash.
  * 6. **Remember** each imported file's git SHA under the SHA-256 of its bytes
@@ -154,6 +166,42 @@ class Late extends Error {}
 const asksToWait = (error: GithubError) => !error.permanent && (error.status === 429 || error.retryAfter !== undefined);
 /** What `reviseDocument` says of a version over Bikeshed's caps (SPEC §24). */
 const OVER_CAPS = /^a version can |is over 25 MB/;
+/** How long a file or a compare GitHub still couldn't give after its tries is not asked for again (ms). */
+export const UNREADABLE_SKIP_MS = 3_600_000;
+/** How many of those the connection remembers at most, the newest. */
+export const UNREADABLE_KEPT = 200;
+
+/**
+ * Whether `key`, `blob:<git SHA>` or `compare:<base>...<head>`, failed less
+ * than an hour before `now`, so it is not asked for again yet.
+ */
+export function skipsUnreadable(conn: { unreadable?: Record<string, number> }, key: string, now: number): boolean {
+  const at = conn.unreadable?.[key];
+  return typeof at === "number" && now - at < UNREADABLE_SKIP_MS;
+}
+
+/**
+ * Remember on the connection, under the lease, that GitHub couldn't give
+ * each of `keys` now, keeping the newest `UNREADABLE_KEPT`, so a pass that
+ * comes after, a continuation among them, doesn't spend its time asking
+ * again (ruling R89).
+ */
+export async function rememberUnreadable(p: SendPass, keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const ref = connectionRef(p.db, p.connId);
+  const at = p.now();
+  const kept = await p.db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !ours(p, snap.data()?.lease)) return false;
+    const had = snap.data()?.unreadable;
+    const all = new Map(Object.entries(had !== null && typeof had === "object" ? (had as Record<string, unknown>) : {}).filter((e): e is [string, number] => typeof e[1] === "number"));
+    for (const key of keys) all.set(key, at);
+    const newest = [...all].sort(([ka, a], [kb, b]) => b - a || byString(ka, kb)).slice(0, UNREADABLE_KEPT);
+    tx.update(ref, { unreadable: Object.fromEntries(newest) });
+    return true;
+  });
+  if (!kept) throw new LeaseLost();
+}
 
 const DELETE = FieldValue.delete();
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -337,6 +385,8 @@ class Run {
   private wrote = false;
   /** A relocation Bikeshed overtook during the pass: nothing is sent this loop, and the next decides it afresh (ruling R87). */
   private overtaken = false;
+  /** What GitHub couldn't give and when, as the connection remembers it and as this loop added to it. */
+  private readonly unreadable: Record<string, number>;
 
   constructor(
     private readonly s: IngestPass,
@@ -359,6 +409,19 @@ class Run {
     }
     const push = s.conn.lastPush as { login?: unknown; after?: unknown } | undefined;
     this.via = githubVia(push?.after === this.head.sha && typeof push.login === "string" && push.login !== "" ? push.login : null, this.head.sha);
+    const remembered = s.conn.unreadable as Record<string, number> | undefined;
+    this.unreadable = { ...(remembered !== null && typeof remembered === "object" ? remembered : {}) };
+  }
+
+  /** Whether GitHub couldn't give `key` under an hour ago: it isn't asked for again yet. */
+  private skips(key: string): boolean {
+    return skipsUnreadable({ unreadable: this.unreadable }, key, this.p.now());
+  }
+
+  /** GitHub still couldn't give `key` after its tries: remembered, here and on the connection, so no pass spends its time on it again within the hour. */
+  private async remember(key: string): Promise<void> {
+    this.unreadable[key] = this.p.now();
+    await rememberUnreadable(this.p, [key]);
   }
 
   private mapping(root: string) {
@@ -418,6 +481,8 @@ class Run {
     // GitHub's files, read before anything is written, within the loop's bytes.
     const ready = new Map<string, { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] }>();
     let bytes = 0;
+    /** Units this loop's reads came to something for, held or ready: only a loop that tried none hands over (ruling R89). */
+    let tried = 0;
     for (const u of units) {
       if (!take.has(u)) continue;
       const revise = revises.get(u);
@@ -431,6 +496,7 @@ class Run {
         const moved = relocated.get(u);
         this.hold(u, { reason: "too-large-on-github", detail: [largest.repoPath], ...(moved !== undefined ? { moved } : {}) });
         memory.set(u, { holds: [[u, this.holds.get(u)!]] });
+        tried += 1;
         continue;
       }
       // The first unit of a loop goes however large (but never past a version's cap); a later one waits for a loop of its own.
@@ -443,9 +509,11 @@ class Run {
       const got = await this.fetch(revise);
       bytes += got.bytes;
       if (got.late) {
-        // Too little time left before the hard stop to read it. With nothing read yet, the pass hands over, and the continuation,
-        // with time of its own, starts with it; otherwise it and every unit after it wait for the next loop.
-        if (ready.size === 0) {
+        // Too little time left before the hard stop to read it. With no unit tried yet, the pass hands over, and the continuation,
+        // with time of its own, starts with it. Otherwise it and every unit after it wait for the next loop, and what the tried
+        // ones came to stands, the ready written and the holds kept for the send, never thrown away for a continuation to pay
+        // for again (ruling R89).
+        if (tried === 0) {
           await this.flushHashes();
           return { holds: {}, outcome: "deadline" };
         }
@@ -457,7 +525,11 @@ class Run {
         const moved = relocated.get(u);
         this.hold(u, { ...got.hold, ...(moved !== undefined ? { moved } : {}) });
         memory.set(u, { holds: [[u, this.holds.get(u)!]] });
-      } else if (got.ready) ready.set(u, got.ready);
+        tried += 1;
+      } else if (got.ready) {
+        ready.set(u, got.ready);
+        tried += 1;
+      }
     }
 
     // Each change, in the plan's order, the lease checked before each write.
@@ -668,15 +740,20 @@ class Run {
   private async renames(): Promise<Record<string, [string, string][] | null>> {
     const asked = new Map<string, Promise<{ usable: boolean; renames: [string, string][]; paths: string[] }>>();
     // A compare GitHub can't give, after three tries, is no compare: that loop follows no rename from that base, and one it would
-    // have reads as a removal, behind the breaker, as after history rewritten (ruling R86). Out of time for the first try, the pass
-    // hands over instead, since a compare it never asked for says nothing.
+    // have reads as a removal, behind the breaker, as after history rewritten (ruling R86). It is remembered, so for an hour no
+    // loop asks for it again, from that base to that head, and each plans as if it had been asked and failed (ruling R89). Out of
+    // time for the first try, the pass hands over instead, since a compare it never asked for says nothing.
     const COMPARE_TIMEOUT_MS = 10_000;
+    const none = () => ({ usable: false, renames: [] as [string, string][], paths: [] as string[] });
     const ask = async (base: string) => {
+      const key = `compare:${base}...${this.head.sha}`;
+      if (this.skips(key)) return none();
       const got = await this.patiently(COMPARE_TIMEOUT_MS, () => compareCommits(this.api, this.s.conn.repoId, base, this.head.sha));
       if ("late" in got) throw new Late();
       if ("value" in got) return got.value;
       console.warn(`[github] ingest: GitHub's compare can't be had, ${this.p.connId} ${got.failed.status}`);
-      return { usable: false, renames: [] as [string, string][], paths: [] as string[] };
+      await this.remember(key);
+      return none();
     };
     const compare = (base: string) => {
       if (!asked.has(base)) asked.set(base, ask(base));
@@ -741,7 +818,9 @@ class Run {
    * and none starts that could run past the hard stop (`late`). A file GitHub
    * refuses for good, fails to serve three times, or whose bytes aren't the
    * blob named, holds the document `unreadable-on-github`, naming it, and the
-   * rest of the connection goes on (ruling R86); a wait GitHub asks for is
+   * rest of the connection goes on (ruling R86); one it failed to serve is
+   * remembered, and for an hour holds every document needing it at once,
+   * reading none of their files (ruling R89); a wait GitHub asks for is
    * thrown, so the connection waits as it asked. A Markdown document's
    * rendering is left out.
    */
@@ -752,6 +831,9 @@ class Run {
     const detail = [...put.map((f) => f.repoPath), ...a.remove.map((rel) => (shapeOfRecord(rec) === "file" ? pathOf(rec) : join(pathOf(rec), rel)))].sort(byString);
     if (put.length === 0 && a.remove.length === 0) return { bytes: 0 };
     const order = [...put.filter((f) => isAgentInstructions(f.repoPath)), ...put.filter((f) => !isAgentInstructions(f.repoPath))];
+    // A file GitHub couldn't give under an hour ago holds it at once, and none of its files is read (ruling R89).
+    const remembered = order.find((f) => this.skips(`blob:${f.sha}`));
+    if (remembered) return { bytes: 0, hold: { reason: "unreadable-on-github", detail: [remembered.repoPath] } };
     const got = new Map<string, Buffer>();
     let bytes = 0;
     let lfs: string | undefined;
@@ -772,6 +854,7 @@ class Run {
         if ("late" in got) return { bytes, late: true };
         if ("failed" in got) {
           console.warn(`[github] ingest: a file can't be read, ${this.p.connId} ${a.docId} ${got.failed.status}`);
+          await this.remember(`blob:${f.sha}`);
           return { bytes, hold: unreadable };
         }
         data = got.value;
@@ -843,11 +926,11 @@ class Run {
    * The folder at a directory of a mapping, as `folderAt` finds or makes it,
    * and, when it isn't where the item is now, one the owner may put something
    * in: a refusal here is about where GitHub put it, never the item, and says
-   * so as `destination`.
+   * so as `destination`. Each folder made on the way is added to `made`.
    */
-  private async destination(dir: string, ctx: ManagementContext, root: string, now: string | null): Promise<string> {
+  private async destination(dir: string, ctx: ManagementContext, root: string, now: string | null, made: string[]): Promise<string> {
     try {
-      const folderId = await this.folderAt(dir, ctx, root);
+      const folderId = await this.folderAt(dir, ctx, root, made);
       if (folderId === now) return folderId;
       const target = await resolveFolderTarget(this.db, folderId, ctx.caller);
       if (!target.ok) throw new ManagementError(target.status, target.error);
@@ -869,14 +952,19 @@ class Run {
     // GitHub's new name, given in the same write as the move, so no moment lies between the two (ruling R88).
     let rename = a.fileName !== d.data.fileName ? a.fileName : undefined;
     // Where this pass read it, which each write checks in its own transaction: a move or a rename Bikeshed made meanwhile is never
-    // overwritten (ruling R87). A listing's folder is its owner's listing's, which filing checks as `movedFrom`.
+    // overwritten (ruling R87). A document at home is where this pass read it while its home is that folder; a listing of somebody
+    // else's, while it is still listed in that folder, its home no part of it, as filing checks `movedFrom`.
     const listedName = typeof d.data.fileName === "string" ? d.data.fileName : undefined;
-    const home = d.placed ? (typeof d.data.folderId === "string" ? d.data.folderId : null) : d.folderId;
-    const unless = (cur: DocumentData) =>
-      (cur.folderId ?? null) !== home || (cur.fileName ?? undefined) !== listedName ? "it moved or was renamed in Bikeshed since this pass read it" : null;
+    const listedIn = d.folderId;
+    const unless = (cur: DocumentData) => {
+      const there = d.placed ? storedPlacements(cur).some((p) => p.folderId === listedIn) : (cur.folderId ?? null) === listedIn;
+      return !there || (cur.fileName ?? undefined) !== listedName ? "it moved or was renamed in Bikeshed since this pass read it" : null;
+    };
+    /** The folders made on the way to GitHub's place for it. */
+    const made: string[] = [];
     try {
       if (a.kind !== "rename") {
-        const folderId = await this.destination(a.toDir, ctx, rec.root, d.folderId);
+        const folderId = await this.destination(a.toDir, ctx, rec.root, d.folderId, made);
         if (folderId !== d.folderId) {
           await guard(this.p);
           // A document at home moves its home; one listed here by somebody else, only the listing, its owner's own.
@@ -895,6 +983,7 @@ class Run {
       }
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
+      await this.unmake(made, ctx);
       if (error.detail.changed === true) return this.leftAsItIs(a.docId);
       this.hold(a.docId, this.refusedPlace(a.docId, error, target));
       memory.set(a.docId, { holds: [[a.docId, this.holds.get(a.docId)!]] });
@@ -929,8 +1018,10 @@ class Run {
     // Where this pass read it, which the write checks in its own transaction: a move or a rename Bikeshed made meanwhile stands (ruling R87).
     const listed = { parentId: f.parentId, name: f.name };
     const unless = (cur: DocumentData) => ((cur.parentId ?? null) !== listed.parentId || cur.name !== listed.name ? "it moved or was renamed in Bikeshed since this pass read it" : null);
+    /** The folders made on the way to GitHub's place for it. */
+    const made: string[] = [];
     try {
-      const parent = await this.destination(a.toDir, ctx, f.root, f.parentId);
+      const parent = await this.destination(a.toDir, ctx, f.root, f.parentId, made);
       // Its new parent and GitHub's name for it are one write, so no moment lies between the two (ruling R88).
       const rename = a.name !== f.name ? a.name : undefined;
       if (parent !== f.parentId) {
@@ -953,6 +1044,7 @@ class Run {
       }
     } catch (error) {
       if (!(error instanceof ManagementError)) throw error;
+      await this.unmake(made, ctx);
       if (error.detail.changed === true) return this.leftAsItIs(`folder:${a.folderId}`);
       const held: [string, InboundHoldEntry][] = [];
       for (const [docId, target] of members) {
@@ -968,9 +1060,10 @@ class Run {
    * made with GitHub's name, under the lease, wherever one is missing on the
    * way down from the deepest folder there is. A name Bikeshed refuses there
    * throws, and so does a directory outside that mapping: nothing moves into
-   * another mapping's folder (ruling R85).
+   * another mapping's folder (ruling R85). Each folder made is added to `made`,
+   * in the order made, so the deepest is last.
    */
-  private async folderAt(dir: string, ctx: ManagementContext, rootId: string): Promise<string> {
+  private async folderAt(dir: string, ctx: ManagementContext, rootId: string, made: string[]): Promise<string> {
     const path = this.listed.roots.get(rootId);
     if (path === undefined || !(path === "" || dir === path || dir.startsWith(`${path}/`))) throw new ManagementError(404, "that directory is in no folder of this mapping");
     const found = this.atDir.get(dir);
@@ -989,13 +1082,48 @@ class Run {
       await refuseSyncedName(this.db, name, id, { typed: false });
       const target = await resolveFolderTarget(this.db, id, ctx.caller);
       if (!target.ok) throw new ManagementError(target.status, target.error);
-      const made = await createFolderRecord(this.db, ctx.caller, name, target);
+      const { folderId } = await createFolderRecord(this.db, ctx.caller, name, target);
       this.wrote = this.p.worked = true;
-      this.folders.set(made.folderId, { parentId: id, name, dir: next, ownerUid: ctx.caller.uid, root: root[0] });
-      this.atDir.set(next, made.folderId);
-      [at, id] = [next, made.folderId];
+      this.folders.set(folderId, { parentId: id, name, dir: next, ownerUid: ctx.caller.uid, root: root[0] });
+      this.atDir.set(next, folderId);
+      made.push(folderId);
+      [at, id] = [next, folderId];
     }
     return id;
+  }
+
+  /**
+   * The folders made for a move that then didn't happen, deleted outright,
+   * the deepest first, as the mapping's owner, under the lease: each only
+   * while its own transaction finds it as this pass made it, under the same
+   * parent with the same name and owner and not in the Trash, and empty, no
+   * document at home in it outside the Trash, no listing and no folder in it
+   * outside the Trash. A folder nobody saw never reaches anybody's Trash, and
+   * one Bikeshed reached meanwhile stays as it is.
+   */
+  private async unmake(made: string[], ctx: ManagementContext): Promise<void> {
+    for (const id of [...made].reverse()) {
+      const f = this.folders.get(id);
+      if (!f) continue;
+      const ref = this.db.collection("folders").doc(id);
+      const gone = await this.db.runTransaction(async (tx) => {
+        const c = await tx.get(connectionRef(this.db, this.p.connId));
+        if (!c.exists || !ours(this.p, c.data()?.lease)) return "lost" as const;
+        const snap = await tx.get(ref);
+        const home = await tx.get(this.db.collection("docs").where("folderId", "==", id));
+        const listed = await tx.get(this.db.collection("docs").where("placedIn", "array-contains", id));
+        const inside = await tx.get(this.db.collection("folders").where("parentId", "==", id));
+        const data = snap.data();
+        if (!snap.exists || !data || isTrashed(data) || data.parentId !== f.parentId || data.name !== f.name || data.ownerUid !== ctx.caller.uid) return false;
+        if (home.docs.some((d) => !isTrashed(d.data()) && !isPurged(d.data())) || !listed.empty || inside.docs.some((g) => !isTrashed(g.data()))) return false;
+        tx.delete(ref);
+        return true;
+      });
+      if (gone === "lost") throw new LeaseLost();
+      if (!gone) continue;
+      this.folders.delete(id);
+      this.atDir.delete(f.dir);
+    }
   }
 
   private async revise(a: Extract<InboundAction, { kind: "revise" }>, ready: { overlay: { rel: string; data: Buffer }[]; remove: string[]; detail: string[] } | undefined, memory: Map<string, Outcome>): Promise<void> {

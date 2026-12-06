@@ -9,6 +9,7 @@ const { join } = require("node:path");
 const { Timestamp } = require("firebase-admin/firestore");
 const { useWorldEnv, world, md, html, gitSha, sha256, C, CONN, MIN, at, IN, folder, owned, account } = require("./github-world.js");
 const { setTransport } = require("../lib/lib/github/client.js");
+const { UNREADABLE_KEPT, rememberUnreadable, skipsUnreadable } = require("../lib/lib/github/ingest.js");
 
 useWorldEnv();
 
@@ -434,6 +435,13 @@ test("a DESIGN.md on GitHub that won't compile holds invalid-on-github naming it
   assert.deepEqual(stateOf(w, "d"), ["synced", undefined, "docs/acme"]);
 });
 
+/** How long a blob or a compare GitHub couldn't give is not asked for again. */
+const HOUR = 60 * MIN;
+/** The SHA a GitHub path for a blob or a compare ends in: `<sha>`, or `<base>...<head>`. */
+const lastOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+/** A document holding a picture beside its Markdown, as a publish stores one. */
+const withPicture = (title) => ({ title, files: { "index.md": `# ${title}\n`, "index.html": "<p>x</p>", "a.png": Buffer.from([1, 2, 3]) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+
 /** A blob read answered as a timeout is, every time: the client's own error for it. */
 const timesOut = () => {
   const e = new Error("The operation was aborted due to timeout");
@@ -462,9 +470,9 @@ test("a file GitHub can't serve in time holds its document unreadable-on-github 
   assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"]);
   assert.equal(w.doc("plan").currentVersion, "v1");
   assert.equal(w.conn().state, "active");
-  // GitHub serves it again: the next pass takes it.
+  // GitHub serves it again: the first pass once the hour it is remembered for is over takes it.
   setTransport(w.gh.transport);
-  w.clock += MIN;
+  w.clock += HOUR;
   await w.pass();
   assert.equal(w.doc("plan").currentVersion, "v2");
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
@@ -545,6 +553,189 @@ test("a compare GitHub fails twice and gives the third time is followed", async 
   await w.pass();
   assert.equal(w.doc("plan").fileName, "roadmap.md");
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/roadmap.md"]);
+});
+
+test("three blobs GitHub can't serve in time hold their documents and let the rest through", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  for (const id of ["p1", "p2", "p3"]) w.publish(id, "hb", withPicture(id));
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben 1\n") });
+  await w.pass();
+  w.clock += MIN;
+  // Three 90 MB pictures, each read given the 96 s its size needs and taking all of it, as one GitHub never answers does.
+  const pictures = { "docs/p1/a.png": Buffer.from([4]), "docs/p2/a.png": Buffer.from([5]), "docs/p3/a.png": Buffer.from([6]) };
+  const stalled = new Set(Object.values(pictures).map(gitSha));
+  w.push({ ...pictures, "docs/other.md": "# Other, edited on GitHub\n" }, { sizes: Object.fromEntries(Object.keys(pictures).map((p) => [p, 90 * 1000 * 1000])) });
+  w.publish("bn", "ben-notes", { by: "ben", ...md("# Ben 2\n") });
+  /** Each read of a stalled picture, with the pass it was asked in. */
+  const reads = [];
+  let pass = 0;
+  w.tap({
+    before: (req, path) => {
+      if (req.method !== "GET" || !path.includes("/git/blobs/") || !stalled.has(lastOf(path))) return undefined;
+      reads.push([pass, lastOf(path)]);
+      w.clock += req.timeoutMs;
+      return timesOut();
+    },
+  });
+  for (pass = 1; pass <= 3; pass++) {
+    w.clock += MIN;
+    await w.pass();
+  }
+  for (const id of ["p1", "p2", "p3"]) assert.deepEqual(stateOf(w, id), ["held", "unreadable-on-github", `docs/${id}`], id);
+  assert.equal(w.doc("other").currentVersion, "v2", "another document's edit came in");
+  assert.equal(w.files()["ben/bn.md"], "# Ben 2\n", "Ben's folder sent");
+  assert.equal(w.conn().state, "active");
+  for (const sha of stalled) {
+    const passes = [...new Set(reads.filter(([, s]) => s === sha).map(([n]) => n))];
+    assert.equal(passes.length, 1, `each is asked for in one pass alone, not again once it failed: ${passes}`);
+  }
+  assert.deepEqual(reads.filter(([n]) => n === 3), [], "the third pass asks for none of them");
+});
+
+test("a blob that failed is read again after an hour", async () => {
+  const w = await sentPlan();
+  w.push({ "docs/plan.md": "# Plan, edited on GitHub\n" });
+  const failedAt = w.clock;
+  let reads = 0;
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/git/blobs/") ? (reads++, timesOut()) : undefined) });
+  await w.pass();
+  assert.equal(reads, 3);
+  assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"]);
+  assert.deepEqual(w.conn().unreadable, { [`blob:${gitSha("# Plan, edited on GitHub\n")}`]: failedAt }, "the connection keeps when it failed");
+  // GitHub would serve it now, but within the hour nothing asks: the document is held at once, naming the file.
+  w.tap({ before: (req, path) => { if (req.method === "GET" && path.includes("/git/blobs/")) reads++; } });
+  w.clock = failedAt + HOUR - 1;
+  await w.pass();
+  assert.equal(reads, 3, "not asked within the hour");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/plan.md"]);
+  w.clock = failedAt + HOUR;
+  await w.pass();
+  assert.equal(reads, 4, "asked again once the hour is over");
+  assert.equal(w.doc("plan").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/plan.md"]);
+});
+
+test("compares failing for two mappings plan both with no renames, and aren't asked again from the same base within an hour", async () => {
+  const w = world({ maps: ["hb", "ben"] });
+  w.publish("plan", "hb", { title: "Plan", ...md("# Plan\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  w.publish("pic", "hb", withPicture("Pic"));
+  w.publish("bn", "ben-notes", { title: "bn", by: "ben", ...md("# Ben\n") });
+  w.publish("bo", "ben-notes", { title: "bo", by: "ben", ...md("# Bo\n") });
+  await w.pass();
+  // A push of GitHub's, and an edit Bikeshed sends on top of it: each folder last read one head, and the connection agreed another.
+  w.clock += MIN;
+  w.push({ "README.md": "# Notes, again\n" });
+  w.publish("other", "hb", md("# Other, second\n"));
+  await w.pass();
+  const [seen, agreed] = [w.mapping("hb").seenSha, w.conn().headSha];
+  assert.ok(seen && agreed && seen !== agreed);
+  assert.equal(w.mapping("ben-notes").seenSha, seen);
+  // Each folder renames a document, and a picture changes, listed at 90 MB. GitHub gives neither compare.
+  w.clock += MIN;
+  w.push(
+    { "docs/plan.md": null, "docs/roadmap.md": "# Plan\n", "ben/bn.md": null, "ben/notes.md": "# Ben\n", "docs/pic/a.png": Buffer.from([4, 5, 6]) },
+    { renames: { "docs/plan.md": "docs/roadmap.md", "ben/bn.md": "ben/notes.md" }, sizes: { "docs/pic/a.png": 90 * 1000 * 1000 } },
+  );
+  const head = w.head().sha;
+  const compares = [];
+  w.tap({ before: (req, path) => (req.method === "GET" && path.includes("/compare/") ? (compares.push(lastOf(path)), { status: 504, headers: {}, body: "{}" }) : undefined) });
+  // 20 s are left before the hard stop: time to compare, too little for the picture, so the pass hands over and neither folder finishes this head.
+  const { outcome } = await w.pass({ startedAt: w.clock - 500_000 });
+  assert.equal(outcome, "continued");
+  assert.deepEqual([...compares].sort(), [...Array(3).fill(`${agreed}...${head}`), ...Array(3).fill(`${seen}...${head}`)].sort(), "each base asked three times, once for both folders");
+  assert.deepEqual(Object.keys(w.conn().unreadable ?? {}).sort(), [`compare:${agreed}...${head}`, `compare:${seen}...${head}`].sort());
+  // The continuation compares from the same bases to the same head: neither is asked again, and neither folder follows a rename.
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(compares.length, 6, "neither compare asked again");
+  assert.equal(w.doc("pic").currentVersion, "v2", "the continuation, with time of its own, takes the picture");
+  assert.equal(w.doc("plan").trashed?.by, "u-ana", "with no rename to follow, one of three gone is the Trash");
+  assert.equal(w.doc("bn").trashed?.by, "u-ben", "in Ben's folder too");
+  assert.equal(w.conn().state, "active");
+});
+
+test("a loop hands over only when it tried no unit, and keeps the holds it decided", async () => {
+  const w = await sentPlan();
+  w.publish("pic", "hb", withPicture("Pic"));
+  await w.pass();
+  w.clock += MIN;
+  // GitHub renames plan with an edit whose file it can't serve in time, and changes pic's picture, listed at 90 MB.
+  w.push(
+    { "docs/plan.md": null, "docs/roadmap.md": "# Roadmap\n", "docs/pic/a.png": Buffer.from([4, 5, 6]) },
+    { renames: { "docs/plan.md": "docs/roadmap.md" }, sizes: { "docs/pic/a.png": 90 * 1000 * 1000 } },
+  );
+  const roadmap = gitSha("# Roadmap\n");
+  const reads = [];
+  w.tap({
+    before: (req, path) => {
+      if (req.method !== "GET" || !path.includes("/git/blobs/")) return undefined;
+      reads.push(lastOf(path));
+      return lastOf(path) === roadmap ? timesOut() : undefined;
+    },
+  });
+  // 30 s before the deadline, 70 s before the hard stop: time for plan's file, too little for the picture's 96 s.
+  const { outcome, loops } = await w.pass({ startedAt: w.clock - 450_000 });
+  assert.equal(outcome, "continued");
+  assert.deepEqual(reads, [roadmap, roadmap, roadmap], "plan's file asked three times, the picture never");
+  assert.equal(loops, 2, "the loop that tried plan went on, the picture waiting for the next; that loop, trying nothing, handed over");
+  assert.equal(w.item("plan").moved, "docs/roadmap.md", "and kept what it decided of plan: GitHub's place, where its rename waits with its edit");
+  // The continuation, with time of its own, takes the picture; plan waits on GitHub's file without its being asked for again.
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.doc("pic").currentVersion, "v2");
+  assert.deepEqual(stateOf(w, "plan"), ["held", "unreadable-on-github", "docs/plan.md"]);
+  assert.deepEqual(w.doc("plan").sync.detail, ["docs/roadmap.md"]);
+  assert.equal(w.doc("plan").fileName, "plan.md", "its rename waits with it");
+  assert.deepEqual(reads.filter((s) => s === roadmap).length, 3);
+  // A unit tried is also one read and ready, which is written before the next loop, and one held, unread, for the sizes GitHub lists.
+  const names = ["a", "b", "c", "d", "e", "f"].map((n) => `${n}.png`);
+  const rows = [
+    ["ready", (v) => v.publish("other", "hb", { title: "Other", ...md("# Other\n") }), { "docs/other.md": "# Other, edited on GitHub\n" }, {}, (v) => assert.equal(v.doc("other").currentVersion, "v2", "written in the loop that read it")],
+    [
+      "held for its listed size",
+      (v) => v.publish("album", "hb", { title: "Album", files: { "index.md": "# Album\n", "index.html": "<p>Album</p>", ...Object.fromEntries(names.map((n) => [n, `${n} one`])) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" }),
+      Object.fromEntries(names.map((n) => [`docs/album/${n}`, `${n} two`])),
+      Object.fromEntries(names.map((n) => [`docs/album/${n}`, 95 * 1024 * 1024])),
+      (v) => assert.equal(v.doc("album").currentVersion, "v1"),
+    ],
+  ];
+  for (const [label, publish, change, sizes, kept] of rows) {
+    const v = world();
+    v.publish("pic", "hb", withPicture("Pic"));
+    publish(v);
+    await v.pass();
+    v.clock += MIN;
+    v.push({ ...change, "docs/pic/a.png": Buffer.from([4, 5, 6]) }, { sizes: { ...sizes, "docs/pic/a.png": 90 * 1000 * 1000 } });
+    const tried = await v.pass({ startedAt: v.clock - 450_000 });
+    assert.deepEqual([tried.outcome, tried.loops], ["continued", 2], label);
+    kept(v);
+  }
+});
+
+test("the connection remembers at most 200 failures, the newest, and only while the pass holds its lease", async () => {
+  const w = world();
+  const p = { db: w.db, connId: C, holder: "h", run: "r", now: () => w.clock, leaseMs: MIN };
+  const key = (i) => `blob:${String(i).padStart(40, "0")}`;
+  const older = Object.fromEntries(Array.from({ length: UNREADABLE_KEPT - 1 }, (_, i) => [key(i), w.clock - HOUR + i]));
+  Object.assign(w.store.get(CONN), { unreadable: older, lease: { holder: "h", run: "r", until: Timestamp.fromMillis(w.clock + MIN) } });
+  const fresh = [`blob:${"f".repeat(40)}`, `compare:${"a".repeat(40)}...${"b".repeat(40)}`, `blob:${"e".repeat(40)}`];
+  await rememberUnreadable(p, fresh);
+  const kept = w.conn().unreadable;
+  assert.equal(Object.keys(kept).length, UNREADABLE_KEPT);
+  for (const k of fresh) assert.equal(kept[k], w.clock, k);
+  assert.deepEqual([kept[key(0)], kept[key(1)], kept[key(2)]], [undefined, undefined, w.clock - HOUR + 2], "the two oldest go");
+  assert.equal(skipsUnreadable(w.conn(), fresh[0], w.clock + HOUR - 1), true);
+  assert.equal(skipsUnreadable(w.conn(), fresh[0], w.clock + HOUR), false, "an hour on, it is asked for again");
+  assert.equal(skipsUnreadable(w.conn(), `blob:${"d".repeat(40)}`, w.clock), false, "one never remembered is asked for");
+  assert.equal(skipsUnreadable({}, fresh[0], w.clock), false, "and so is everything on a connection that remembers none");
+  // Another attempt holds the lease: nothing is kept, and the pass learns it lost it.
+  w.store.get(CONN).lease = { holder: "other", run: "x", until: Timestamp.fromMillis(w.clock + MIN) };
+  const before = JSON.stringify(w.conn().unreadable);
+  await assert.rejects(rememberUnreadable(p, [`blob:${"d".repeat(40)}`]), { name: "LeaseLost" });
+  assert.equal(JSON.stringify(w.conn().unreadable), before);
 });
 
 test("a Markdown document's rendering found on GitHub is never taken into its version", async () => {
@@ -726,6 +917,97 @@ test("a rename with an edit into another folder moves the document and gives it 
   assert.equal(textOf(w, "plan", "v2", "index.md"), "# Roadmap\n");
   assert.deepEqual(stateOf(w, "plan"), ["synced", undefined, "docs/Guides/roadmap.md"]);
   assert.equal(w.doc("plan").trashed, undefined, "never trashed and made again");
+});
+
+test("moveDocument logs file.renamed with the full SHA: GitHub's move with a new name names its pusher only when their push named that head in full", async () => {
+  for (const named of [true, false]) {
+    const w = await sentPlan();
+    w.push({ "docs/plan.md": null, "docs/Guides/roadmap.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Guides/roadmap.md" } });
+    const head = w.head().sha;
+    // The webhook keeps the head a push names as GitHub gives it, in full: its first seven characters name no push.
+    w.store.get(CONN).lastPush = { login: "dana-gh", after: named ? head : head.slice(0, 7), at };
+    await w.pass();
+    const via = named ? `GitHub, pushed by @dana-gh (${head.slice(0, 7)})` : `GitHub (${head.slice(0, 7)})`;
+    const logged = eventsOf(w, "plan").filter((e) => e.actor?.channel === "github").map((e) => [e.type, e.data, e.actor.via]);
+    assert.deepEqual(logged, [["doc.moved", { from: "hb", to: "guides" }, via], ["file.renamed", { from: "plan.md", to: "roadmap.md" }, via]], `named in full: ${named}`);
+  }
+});
+
+test("a folder ingest made for a move that is then refused is gone again", async () => {
+  // Past its date, Plan can't be moved, so the two folders made on the way to GitHub's place for it hold nothing.
+  const w = await sentPlan();
+  w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
+  w.push({ "docs/plan.md": null, "docs/Archive/2026/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/2026/plan.md" } });
+  await w.pass();
+  assert.deepEqual(stateOf(w, "plan"), ["held", "expired", "docs/plan.md"]);
+  assert.equal(w.doc("plan").folderId, "hb");
+  assert.deepEqual([...folders(w, "Archive"), ...folders(w, "2026")], [], "neither is left, in the Trash or out of it");
+  // A folder GitHub moved into a new one, renamed in Bikeshed during the pass: Bikeshed's name stands, and the folder made for the move goes.
+  const v = world();
+  v.publish("a", "guides", { title: "A", ...md("# A\n") });
+  v.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await v.pass();
+  v.clock += MIN;
+  v.push({ "docs/Guides/a.md": null, "docs/Archive/Guides/a.md": "# A\n" }, { renames: { "docs/Guides/a.md": "docs/Archive/Guides/a.md" } });
+  const happened = duringThePass(v, () => require("../lib/lib/management.js").organizeFolder(anasCtx(v), "guides", "rename", { name: "Manuals" }));
+  await v.pass();
+  happened();
+  assert.deepEqual([v.store.get("folders/guides").name, v.store.get("folders/guides").parentId], ["Manuals", "hb"], "her name stands");
+  assert.deepEqual(folders(v, "Archive"), [], "and nothing is left of the folder made for GitHub's move");
+});
+
+/** A document Ben listed in folder `id` from his own, outside every tree. */
+const listedIn = (id) => ({
+  docId: "listed", title: "Listed", folderId: "plain", ...owned("ben"), visibility: "private", createdAt: at, updatedAt: at,
+  placements: [{ folderId: id, byUid: "u-ben", role: null, at }], placedIn: [id],
+});
+for (const [label, reach] of [
+  ["a document at home in it", (w, id) => { w.store.get("docs/other").folderId = id; }],
+  ["a listing in it", (w, id) => { w.store.set("docs/listed", listedIn(id)); }],
+  ["a folder made in it", (w, id) => { w.store.set("folders/inner", folder("inner", "Inner", id, ["hb", id])); }],
+  ["renamed", (w, id) => { w.store.get(`folders/${id}`).name = "Old notes"; }],
+]) {
+  test(`a folder ingest made for a refused move stays once Bikeshed reached it: ${label}`, async () => {
+    const w = await sentPlan();
+    w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
+    w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
+    // The moment the pass makes it, somebody in Bikeshed reaches it.
+    let made;
+    const own = w.store.set;
+    w.store.set = function (k, v) {
+      const out = own.call(this, k, v);
+      if (made === undefined && /^folders\/[^/]+$/.test(k) && v?.name === "Archive") {
+        made = k.slice("folders/".length);
+        reach(w, made);
+      }
+      return out;
+    };
+    await w.pass();
+    w.store.set = own;
+    assert.ok(made, "the pass made it");
+    assert.deepEqual(stateOf(w, "plan").slice(0, 2), ["held", "expired"]);
+    assert.equal(w.store.has(`folders/${made}`), true, "it stays");
+    assert.equal(w.store.get(`folders/${made}`).trashed ?? null, null, "in no Trash");
+  });
+}
+
+test("a pass that lost its lease deletes no folder it made for a refused move", async () => {
+  const w = await sentPlan();
+  w.store.get("docs/plan").expiresAt = Timestamp.fromMillis(Date.now() - 60_000);
+  w.push({ "docs/plan.md": null, "docs/Archive/plan.md": "# Plan\n" }, { renames: { "docs/plan.md": "docs/Archive/plan.md" } });
+  // Another attempt takes the lease as Plan is read to be moved, once the folder for it is made.
+  const get = w.store.get.bind(w.store);
+  let taken = false;
+  w.store.get = (k) => {
+    if (!taken && k === "docs/plan" && folders(w, "Archive").length > 0) {
+      taken = true;
+      w.store.set(CONN, { ...get(CONN), lease: { holder: "another", run: "r", until: Timestamp.fromMillis(w.clock + 10 * MIN) } });
+    }
+    return get(k);
+  };
+  assert.equal((await w.pass()).outcome, "lost");
+  assert.ok(taken);
+  assert.equal(folders(w, "Archive").length, 1, "the folder is left for the pass that holds the lease");
 });
 
 test("a deletion puts the document in the Trash, by the owner, and the next pass removes its record", async () => {
@@ -2246,6 +2528,26 @@ test("GitHub renaming a placed document renames its file when Dana can edit it, 
   assert.deepEqual(w.doc("visa").sync.detail, ["docs/Guides/visas.md"]);
   assert.equal(w.item("visa").moved, "docs/Guides/visas.md");
   assert.deepEqual(gitWrites(w), [], "GitHub keeps both where it put them");
+});
+
+test("a listing's rename leaves the listing as Bikeshed has it when the listing moved during the pass", async () => {
+  const w = danas();
+  // Dana edits Travel in her own right, so nothing about where Ben lists it decides whether she may rename it.
+  await sams(w, "travel", { editors: ["dana@example.com", "ben@example.com"] });
+  await fileAs(w, "travel", { folder: "guides", role: "editor" }, "ben");
+  await w.pass();
+  assert.deepEqual(stateOf(w, "travel"), ["synced", undefined, "docs/Guides/travel.md"]);
+  w.store.set("folders/bens", folder("bens", "Ben's", null, [], "ben"));
+  w.push({ "docs/Guides/travel.md": null, "docs/Guides/trips.md": "# Travel\n" }, { renames: { "docs/Guides/travel.md": "docs/Guides/trips.md" } });
+  w.clock += MIN;
+  // Ben moves his listing out of Guides while the pass runs: Travel's home and its name are as the pass read them, its listing isn't.
+  const happened = duringThePass(w, () => fileAs(w, "travel", { folder: "bens", role: "viewer" }, "ben"));
+  await w.pass();
+  happened();
+  const d = w.doc("travel");
+  assert.deepEqual([d.fileName, d.folderId, d.placedIn], ["travel.md", "sams", ["bens"]], "Bikeshed's state stands");
+  assert.deepEqual(eventsOf(w, "travel").filter((e) => e.type === "file.renamed"), [], "GitHub renamed nothing");
+  assert.notEqual(d.sync?.reason, "no-access", "and no refusal is claimed");
 });
 
 /** Dana's Plan, and Sam's Travel listed by `by` in `folder`, both sent; then GitHub removes Travel, alone, which never trips the breaker. */
