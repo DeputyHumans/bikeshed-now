@@ -1,11 +1,11 @@
 --- a/functions/src/lib/github/outbound.ts
 +++ b/functions/src/lib/github/outbound.ts
-@@ -462,7 +462,7 @@
+@@ -469,7 +469,7 @@
        continue;
      }
      // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
 -    const changed = e.item.leaves ? [] : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
 +    const changed = e.item.leaves ? [] : [...e.recorded].filter(([p]) => !github.has(p) && e.target.has(p)).map(([p]) => p);
-     // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72).
-     const movedAway = e.item.state === "gone" && !e.item.leaves ? (e.item.movedTo ?? []).filter((p) => github.has(p)) : [];
-     if (changed.length > 0 || movedAway.length > 0) {
+     // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72). Live, with
+     // such files outside where it goes now: Bikeshed moved it elsewhere while a pass followed GitHub's move, so it waits as changed
+     // on both sides, never sent beside GitHub's copy (ruling R87).
