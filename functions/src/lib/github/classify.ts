@@ -99,7 +99,9 @@ export interface ClassifyInput {
   /**
    * Directories that are Bikeshed folders, and paths records account for: each file of a record's footprint, and a directory-shaped
    * record's main path, at its place, at `moved` and at a rename's target. A claimed path with anything beneath it on the branch is
-   * read as a directory its record accounts for whole (ruling 4b-R20).
+   * read as a directory its record accounts for whole (ruling 4b-R20). A claimed directory is no folder here and takes no name, so a
+   * page or unit beside it that shares its name comes out all the same: weighing it against the name the record's document holds
+   * in Bikeshed is the arrivals plan's (lib/github/arrivals.ts).
    */
   known: { folders: Set<string>; claimed: Set<string> };
 }

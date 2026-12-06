@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+// Which units new on GitHub come into Bikeshed, and where, and which wait and why, weighed against the names Bikeshed holds (SPEC §27).
+
+import { fileNameOf, type Classified, type PageReason, type Space, type Unit } from "./classify";
+import { fileKeys, nameKey } from "./names";
+
+/**
+ * The arrivals plan reads what the classifier made of a mapping's files on
+ * GitHub (lib/github/classify.ts) against the mapping's folders in Bikeshed as
+ * they are now. It is pure: no read, no clock, the same answer however its
+ * input is ordered. Ingest brings in what it plans.
+ *
+ * A unit comes into the Bikeshed folder at its directory, any folders on the
+ * way there that Bikeshed hasn't got to be made beneath the nearest one it
+ * has. A folder of exactly a directory's name is that directory's folder.
+ * Otherwise a name Bikeshed holds is in the way when its keys meet the keys
+ * of the item that would sit beside it, as Bikeshed judges names beside each
+ * other (N5, ruling 4b-R17): a document's file name and its directory form, a
+ * folder's name alone, each by `nameKey`, so in any letter case and normal
+ * form. It is weighed in two places: the first folder the unit needs made,
+ * against the folder that would hold it, and the unit itself, by the keys of
+ * the file name it would have (`fileNameOf`), in the folder it lands in.
+ *
+ * A unit in the way doesn't come in: it is not synced `taken-in-bikeshed`,
+ * naming the first name in its way. A directory in the way is one entry, and
+ * accounts for everything beneath it, as a directory the classifier reports
+ * does. Neither side is renamed or written over, and once either is renamed
+ * the unit comes in. A page or a unit beside a directory a record claims
+ * comes out of the classifier whatever its name, so it is here, against the
+ * name the record's document holds in Bikeshed, that it waits.
+ *
+ * Pages the classifier says won't sync keep its reasons. Every page that
+ * isn't synced names the Bikeshed folder at its directory, or the nearest one
+ * above (`folder`), so its folder's rollup can count it.
+ *
+ * A reservation is the id a unit's document is made under, written before any
+ * of its bytes are stored: one for a page that comes in is reused for it, the
+ * first by id when there are two, and every other is dropped, since no unit
+ * needs it.
+ */
+
+export interface ArrivalInput {
+  /** The mapping, with its space as the classifier read it. */
+  mapping: { folderId: string; path: string; space: Space };
+  classified: Classified;
+  /** Every live folder in the mapping's tree, its root included, with its directory on the branch. */
+  folders: Record<string, { parentId: string | null; name: string; dir: string }>;
+  /** Per folder id, the names it holds: its live documents' file names, and its live subfolders' names. */
+  names: Record<string, { documents: string[]; folders: string[] }>;
+  /** Each reserved id, with the page path it was reserved for. */
+  reservations: Record<string, { path: string }>;
+}
+
+export type ArrivalAction =
+  /** `docId` is its reservation's. */
+  | { kind: "create"; unit: Unit; docId?: string }
+  /** A reservation no unit needs. */
+  | { kind: "drop"; docId: string };
+
+export interface ArrivalPlan {
+  /** Drops first, by id, then creates in unit path order. */
+  actions: ArrivalAction[];
+  /** In path order. */
+  notSynced: { path: string; reason: PageReason | "taken-in-bikeshed"; detail?: string[]; folder?: string }[];
+}
+
+/** Code-unit order, never the locale's, so a plan is the same on every machine. */
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const join = (...parts: string[]) => parts.filter((p) => p !== "").join("/");
+const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
+const meets = (a: ReadonlySet<string>, b: ReadonlySet<string>) => [...a].some((k) => b.has(k));
+
+export function planArrivals(input: ArrivalInput): ArrivalPlan {
+  const { mapping } = input;
+  const prefix = mapping.path === "" ? "" : mapping.path + "/";
+  /** Each Bikeshed folder by its directory, the mapping's own root at the mapping's path. */
+  const atDir = new Map<string, string>();
+  for (const id of Object.keys(input.folders).sort(byString)) if (!atDir.has(input.folders[id].dir)) atDir.set(input.folders[id].dir, id);
+  atDir.set(mapping.path, mapping.folderId);
+  const namesOf = (folderId: string) => (Object.hasOwn(input.names, folderId) ? input.names[folderId] : { documents: [], folders: [] });
+
+  /** The Bikeshed folder at `dir`, or the nearest one above it. */
+  const nearest = (dir: string): string => {
+    for (let d = dir; d.startsWith(prefix) && d.length > mapping.path.length; d = dirOf(d)) {
+      const id = atDir.get(d);
+      if (id !== undefined) return id;
+    }
+    return mapping.folderId;
+  };
+
+  /** The first name, in code-unit order, a folder holds whose keys meet `keys`: each document's file name and its directory form, each folder's name alone. */
+  const inTheWay = (folderId: string, keys: ReadonlySet<string>): string | undefined => {
+    const held = namesOf(folderId);
+    const met = [...held.documents.filter((n) => meets(fileKeys(n), keys)), ...held.folders.filter((n) => keys.has(nameKey(n)))];
+    return met.sort(byString)[0];
+  };
+
+  /** Where a unit stands: it comes in, or the directory or unit in the way, the name in its way, and the folder it would be in. */
+  const weigh = (unit: Unit): { path: string; name: string; folder: string } | null => {
+    let at = mapping.folderId;
+    let dir = mapping.path;
+    for (const part of unit.dir.slice(prefix.length).split("/").filter((p) => p !== "")) {
+      dir = join(dir, part);
+      const sub = atDir.get(dir);
+      if (sub !== undefined) {
+        at = sub;
+        continue;
+      }
+      // The first folder to be made: weighed where it would go; the folders beneath it are new, and hold nothing yet.
+      const name = inTheWay(at, new Set([nameKey(part)]));
+      return name === undefined ? null : { path: dir, name, folder: at };
+    }
+    const name = inTheWay(at, fileKeys(fileNameOf(unit)));
+    return name === undefined ? null : { path: unit.path, name, folder: at };
+  };
+
+  const notSynced = new Map<string, ArrivalPlan["notSynced"][number]>();
+  for (const n of input.classified.notSynced) notSynced.set(n.path, { path: n.path, reason: n.reason, ...(n.detail ? { detail: [...n.detail] } : {}), folder: nearest(dirOf(n.path)) });
+  const coming: Unit[] = [];
+  for (const unit of [...input.classified.units].sort((a, b) => byString(a.path, b.path))) {
+    const taken = weigh(unit);
+    if (taken === null) coming.push(unit);
+    else notSynced.set(taken.path, { path: taken.path, reason: "taken-in-bikeshed", detail: [taken.name], folder: taken.folder });
+  }
+
+  // A reservation is the id its page's document is made under: the first by id for a page that comes in, and no other.
+  const reserved = new Map<string, string>();
+  for (const docId of Object.keys(input.reservations).sort(byString)) {
+    const page = input.reservations[docId].path;
+    if (!reserved.has(page)) reserved.set(page, docId);
+  }
+  const reused = new Set<string>();
+  const creates: ArrivalAction[] = coming.map((unit) => {
+    const docId = reserved.get(unit.page);
+    if (docId === undefined) return { kind: "create", unit };
+    reused.add(docId);
+    return { kind: "create", unit, docId };
+  });
+  const drops: ArrivalAction[] = Object.keys(input.reservations)
+    .filter((docId) => !reused.has(docId))
+    .sort(byString)
+    .map((docId) => ({ kind: "drop", docId }));
+
+  return { actions: [...drops, ...creates], notSynced: [...notSynced.values()].sort((a, b) => byString(a.path, b.path)) };
+}

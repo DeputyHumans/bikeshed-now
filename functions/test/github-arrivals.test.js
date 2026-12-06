@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Which units new on GitHub come into Bikeshed, and where, and which wait and why, weighed against the names Bikeshed holds (SPEC §27).
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+
+/** Required when a test runs, so a missing module fails the tests that use it and not the whole file. */
+const lib = () => require("../lib/lib/github/arrivals.js");
+const { classify } = require("../lib/lib/github/classify.js");
+const { planInbound } = require("../lib/lib/github/inbound.js");
+
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const C = "c".repeat(40);
+const blob = (sha = A) => ({ sha, mode: "100644", type: "blob" });
+const link = () => ({ sha: "f".repeat(40), mode: "120000", type: "blob" });
+/** A branch's entries: a path alone is an ordinary file; a pair gives its entry. */
+const branch = (paths) => new Map(paths.map((p) => (typeof p === "string" ? [p, blob()] : p)));
+
+/** Dana connected her Handbook, R, at docs. Its folders as Bikeshed has them, each with its directory on the branch. */
+const ROOT = { R: { parentId: null, name: "Handbook", dir: "docs" } };
+const folder = (parentId, name, dir) => ({ parentId, name, dir });
+/** The names a Bikeshed folder holds: its live documents' file names and its live subfolders' names. */
+const held = (documents = [], folders = []) => ({ documents, folders });
+
+/** Every input a test below plans, for the property that order changes nothing. */
+const cases = [];
+
+/** Classifies `paths` under docs as GitHub has them, then plans their arrival in Bikeshed's folders as they are. */
+function arrive(paths, { space = "document", folders = {}, names = {}, reservations = {} } = {}) {
+  const all = { ...ROOT, ...folders };
+  const known = { folders: new Set(Object.values(all).map((f) => f.dir)), claimed: new Set() };
+  const classified = classify({ root: "docs", space, entries: branch(paths), ignored: () => false, known });
+  const input = { mapping: { folderId: "R", path: "docs", space }, classified, folders: all, names, reservations };
+  cases.push(input);
+  return lib().planArrivals(input);
+}
+
+/** A plan as one line per action, then one per page not synced. */
+const short = (plan) => [
+  ...plan.actions.map((a) => (a.kind === "drop" ? `drop ${a.docId}` : `create ${a.unit.path}${a.docId ? ` as ${a.docId}` : ""}`)),
+  ...plan.notSynced.map((n) => `${n.reason} ${n.path}${n.detail ? ` (${n.detail.join(", ")})` : ""} in ${n.folder}`),
+];
+
+test("a unit in a known folder comes in there", () => {
+  const plan = arrive(["docs/policies/travel.md", "docs/policies/img/map.png"], {
+    folders: { P: folder("R", "policies", "docs/policies") },
+    names: { R: held([], ["policies"]), P: held(["leave.md"]) },
+  });
+  // Its directory is P's, and a folder of exactly its directory's name is that folder, never a name in its way.
+  const travel = { kind: "markdown", dir: "docs/policies", name: "travel.md", path: "docs/policies/travel.md", page: "docs/policies/travel.md", files: ["docs/policies/travel.md"] };
+  assert.deepEqual(plan, { actions: [{ kind: "create", unit: travel }], notSynced: [] });
+});
+
+test("a unit in a new directory comes in, its folders to be made", () => {
+  // Nothing in Bikeshed is called teams, and a name is weighed only in the folder the unit would sit in: plan.md is the root's,
+  // not teams/'s.
+  const plan = arrive(["docs/teams/berlin/onboarding.md", "docs/teams/plan.md"], { names: { R: held(["plan.md", "teams-overview.md"], ["team"]) } });
+  assert.deepEqual(short(plan), ["create docs/teams/berlin/onboarding.md", "create docs/teams/plan.md"]);
+  assert.deepEqual(
+    plan.actions.map((a) => a.unit.dir),
+    ["docs/teams/berlin", "docs/teams"],
+  );
+});
+
+test("a name a Bikeshed document holds makes the unit taken-in-bikeshed", () => {
+  const plan = arrive(["docs/Plan.md", "docs/guide.md", "docs/site/index.html", "docs/site/app.css", "docs/Archive.md", "docs/manual.md", "docs/policies/Leave.md", "docs/notes.md", "docs/v1.md"], {
+    folders: { P: folder("R", "policies", "docs/policies"), X: folder("R", "archive", "docs/archive"), M: folder("R", "manual", "docs/manual"), V: folder("R", "v1.html", "docs/v1.html") },
+    names: {
+      // A document's file name and its directory form, a folder's name alone, each in any case (ruling 4b-R17). manual.md meets
+      // two names, which Bikeshed can hold side by side, and names the first.
+      R: held(["plan.md", "guide.html", "site.md", "manual.md.html", "notes-2.md"], ["archive", "manual", "policies", "v1.html"]),
+      P: held(["leave.md"]),
+    },
+  });
+  assert.deepEqual(short(plan), [
+    "create docs/notes.md",
+    "create docs/v1.md",
+    "taken-in-bikeshed docs/Archive.md (archive) in R",
+    "taken-in-bikeshed docs/Plan.md (plan.md) in R",
+    "taken-in-bikeshed docs/guide.md (guide.html) in R",
+    "taken-in-bikeshed docs/manual.md (manual) in R",
+    "taken-in-bikeshed docs/policies/Leave.md (leave.md) in P",
+    "taken-in-bikeshed docs/site (site.md) in R",
+  ]);
+});
+
+test("a directory whose name a Bikeshed item holds in another case makes everything beneath it taken-in-bikeshed", () => {
+  const plan = arrive(
+    [
+      "docs/guide/a.md",
+      "docs/guide/sub/b.md",
+      "docs/guide/site/index.html",
+      "docs/notes/x.md",
+      "docs/Café/menu.md",
+      "docs/team/z.md",
+      "docs/team/sub/y.md",
+      "docs/team/sub/deeper/w.md",
+    ],
+    {
+      folders: { G: folder("R", "Guide", "docs/Guide"), K: folder("R", "Café", "docs/Café"), T: folder("R", "team", "docs/team") },
+      names: { R: held(["Notes.md"], ["Café", "Guide", "team"]), T: held(["Sub.html"]) },
+    },
+  );
+  // Each directory in the way is one entry, which accounts for everything beneath it, as a directory the classifier reports does.
+  // Another letter case or another normal form is another folder; a folder of exactly the name is the same one.
+  assert.deepEqual(short(plan), [
+    "create docs/team/z.md",
+    "taken-in-bikeshed docs/Café (Café) in R",
+    "taken-in-bikeshed docs/guide (Guide) in R",
+    "taken-in-bikeshed docs/notes (Notes.md) in R",
+    "taken-in-bikeshed docs/team/sub (Sub.html) in T",
+  ]);
+});
+
+test("a reservation is reused for its page, and dropped when no unit needs it", () => {
+  const plan = arrive(["docs/travel.md", "docs/site/index.html", "docs/site/app.css", "docs/Plan.md"], {
+    names: { R: held(["plan.md"]) },
+    reservations: {
+      // A bundle's by its page; two for one page, of which the first by id is reused; one for a page gone from GitHub; and one
+      // for a page Bikeshed now holds the name of, which comes in under a new id once it is renamed.
+      r2: { path: "docs/site/index.html" },
+      r1: { path: "docs/travel.md" },
+      r0: { path: "docs/travel.md" },
+      r3: { path: "docs/gone.md" },
+      r4: { path: "docs/Plan.md" },
+    },
+  });
+  assert.deepEqual(short(plan), ["drop r1", "drop r3", "drop r4", "create docs/site as r2", "create docs/travel.md as r0", "taken-in-bikeshed docs/Plan.md (plan.md) in R"]);
+});
+
+test("pages the classifier won't sync keep its reasons, each in the Bikeshed folder at its directory or the nearest above", () => {
+  const folders = { F: folder("R", "a", "docs/a") };
+  const plan = arrive(["docs/Plan.md", "docs/plan.md", "docs/a/b/c/x.md", "docs/a/b/c/X.md", ["docs/a/l.md", link()]], { folders, names: { R: held([], ["a"]) } });
+  assert.deepEqual(plan.notSynced, [
+    { path: "docs/a/b/c/x.md", reason: "name-clash-on-github", detail: ["docs/a/b/c/X.md"], folder: "F" },
+    { path: "docs/a/l.md", reason: "link-on-github", folder: "F" },
+    { path: "docs/plan.md", reason: "name-clash-on-github", detail: ["docs/Plan.md"], folder: "R" },
+  ]);
+  assert.deepEqual(short(plan).slice(0, 2), ["create docs/Plan.md", "create docs/a/b/c/X.md"]);
+  // A Templates mapping's README and a Design systems mapping's loose page.
+  assert.deepEqual(short(arrive(["docs/README.md", "docs/a/README.md", "docs/invoice/index.html"], { space: "template", folders })), [
+    "create docs/invoice",
+    "not-a-template docs/README.md in R",
+    "not-a-template docs/a/README.md in F",
+  ]);
+  assert.deepEqual(short(arrive(["docs/Acme.md", "docs/acme/DESIGN.md"], { space: "design" })), ["create docs/acme", "not-a-design docs/Acme.md in R"]);
+});
+
+test("a new Deck.html beside a synced deck/ directory document is taken-in-bikeshed", () => {
+  // The classifier leaves deck/ to its record and gives it no name, so Deck.html comes out of it a unit: deck.html, the name the
+  // record's document holds in Bikeshed, is what keeps it out.
+  const DECK = { "docs/deck/index.html": A, "docs/deck/app.css": B };
+  const github = new Map(Object.entries({ ...DECK, "docs/Deck.html": C }).map(([p, sha]) => [p, blob(sha)]));
+  const deck = { root: "R", folder: "R", ownerUid: "dana", live: true, currentVersion: "v1", draft: false, page: "index.html", shape: "directory", fileName: "deck.html" };
+  const { claims } = planInbound({
+    mappings: [{ folderId: "R", path: "docs", ownerUid: "dana", live: 1 }],
+    docs: { d1: deck },
+    records: { d1: { root: "R", path: "docs/deck", paths: DECK, version: "v1" } },
+    github,
+    renames: { R: [] },
+    folders: { R: { ...ROOT.R, ownerUid: "dana" } },
+  });
+  const classified = classify({ root: "docs", space: "document", entries: github, ignored: () => false, known: { folders: new Set(["docs"]), claimed: new Set(claims) } });
+  assert.deepEqual({ ...classified, units: classified.units.map((u) => u.path) }, { units: ["docs/Deck.html"], folders: [], notSynced: [], leftAlone: [] });
+  const input = { mapping: { folderId: "R", path: "docs", space: "document" }, classified, folders: ROOT, names: { R: held(["deck.html"]) }, reservations: {} };
+  cases.push(input);
+  assert.deepEqual(lib().planArrivals(input), { actions: [], notSynced: [{ path: "docs/Deck.html", reason: "taken-in-bikeshed", detail: ["deck.html"], folder: "R" }] });
+});
+
+// ── Order ───────────────────────────────────────────────────────────────
+
+/** A small seeded generator, so a failure names its case and comes back the same. */
+function prng(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+function shuffled(list, seed) {
+  const out = [...list];
+  const rnd = prng(seed);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+const reorder = (o, seed) => Object.fromEntries(shuffled(Object.entries(o), seed));
+
+test("the plan is the same however its input is ordered", () => {
+  assert.ok(cases.length >= 9, `every test above is a case: ${cases.length}`);
+  cases.forEach((input, n) => {
+    const want = lib().planArrivals(input);
+    for (let seed = 1; seed <= 5; seed++) {
+      const s = n * 10 + seed;
+      const c = input.classified;
+      const reordered = {
+        mapping: input.mapping,
+        classified: { units: shuffled(c.units, s), folders: shuffled(c.folders, s + 1), notSynced: shuffled(c.notSynced, s + 2), leftAlone: shuffled(c.leftAlone, s + 3) },
+        folders: reorder(input.folders, s + 4),
+        names: Object.fromEntries(shuffled(Object.entries(input.names), s + 5).map(([id, h]) => [id, { documents: shuffled(h.documents, s + 6), folders: shuffled(h.folders, s + 7) }])),
+        reservations: reorder(input.reservations, s + 8),
+      };
+      assert.deepEqual(lib().planArrivals(reordered), want, `case ${n}, seed ${seed}`);
+    }
+  });
+});

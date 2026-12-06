@@ -225,6 +225,15 @@ export interface InboundPlan {
   metAt: Record<string, string>;
   /** The records .bikeshedignore leaves alone, which this plan planned nothing for: each stays exactly as it is. Absent when there are none. */
   alone?: string[];
+  /**
+   * Every path a record of this pass accounts for on the branch, in path
+   * order: the files of its footprint, and a directory document's directory,
+   * at its place, at the place its record keeps (`moved`), and where this plan
+   * finds GitHub renamed it. What the classifier leaves to the records
+   * (`ClassifyInput.known.claimed`, ruling 4b-R20), so nothing GitHub has of a
+   * document Bikeshed already has is ever new.
+   */
+  claims: string[];
 }
 
 /** The only modes a document's file has on GitHub. */
@@ -327,8 +336,11 @@ export function pageOfRecord(rec: { path: string; paths: Record<string, string> 
   return PAGE_NAMES.map((name) => join(rec.path, name)).find((p) => Object.hasOwn(rec.paths, p));
 }
 
+/** What a footprint reads of a document: its shape, its page, and its kind. */
+type Shaped = Pick<InboundDoc, "shape" | "page" | "kind">;
+
 /** The files a record names, by version path, but any .bikeshedignore leaves alone, which are no file of the document's (ruling 4b-R14). */
-function recordedFiles(doc: InboundDoc, rec: InboundRecord, ignored: Ignored): Files {
+function recordedFiles(doc: Shaped, rec: InboundRecord, ignored: Ignored): Files {
   const out: Files = new Map();
   if (doc.shape === "file") {
     if (Object.hasOwn(rec.paths, rec.path)) out.set(doc.page, { repoPath: rec.path, sha: rec.paths[rec.path] });
@@ -344,7 +356,7 @@ function recordedFiles(doc: InboundDoc, rec: InboundRecord, ignored: Ignored): F
  * that .bikeshedignore leaves alone. A recorded file that is now a link or a
  * submodule is `blocked`.
  */
-function footprintAt(doc: InboundDoc, at: string, recorded: Files, branch: Branch, ignored: Ignored): Footprint {
+function footprintAt(doc: Shaped, at: string, recorded: Files, branch: Branch, ignored: Ignored): Footprint {
   const files: Files = new Map();
   const blocked: string[] = [];
   if (doc.shape === "file") {
@@ -791,6 +803,45 @@ function wholeFolderTrash(scope: Scope, decisions: ReadonlyMap<string, Decision>
   return trashedFolders;
 }
 
+/** Where a decision finds GitHub renamed a document, whatever it does there: follows it, waits, or only takes GitHub's edit. */
+function renamedPlace(d: Decision | undefined): string | undefined {
+  if (d?.kind === "relocate") return d.target;
+  if (d?.kind === "hold") return d.hold.moved;
+  if (d?.kind === "none" || d?.kind === "revise") return d.met;
+  return undefined;
+}
+
+/**
+ * Every path the records of this pass account for on the branch (ruling
+ * 4b-R20): each one's footprint, and a directory document's directory, at its
+ * place, at the place its record keeps (`moved`), and at the place this plan
+ * finds GitHub renamed it to. A directory is claimed whatever is beneath it,
+ * since anything there is that record's as inbound reads it. A record
+ * .bikeshedignore leaves alone, or whose document left its tree, claims its
+ * places too: until the send has moved or removed what GitHub has of it, none
+ * of it is new.
+ */
+function claimsOf(s: Scope, decisions: ReadonlyMap<string, Decision>, leftAt: Record<string, string>): string[] {
+  const { branch, ignored, mappings, docs, records } = s;
+  const claims = new Set<string>();
+  for (const [docId, rec] of records) {
+    // The records this pass plans for: none of another pass's mapping, and no reservation, which names no file yet.
+    if (!mappings.has(rec.root)) continue;
+    if (Object.keys(rec.paths ?? {}).length === 0 && rec.moved === undefined) continue;
+    const doc: Shaped = docs.get(docId) ?? { shape: shapeOf(rec), page: "", kind: undefined };
+    const recorded = recordedFiles(doc, rec, ignored);
+    const renamed = renamedPlace(decisions.get(docId)) ?? (Object.hasOwn(leftAt, docId) ? leftAt[docId] : undefined);
+    for (const place of [rec.path, rec.moved, renamed]) {
+      if (place === undefined || place === "") continue;
+      if (doc.shape === "directory") claims.add(place);
+      const at = footprintAt(doc, place, recorded, branch, ignored);
+      for (const f of at.files.values()) claims.add(f.repoPath);
+      for (const p of at.blocked) claims.add(p);
+    }
+  }
+  return [...claims].sort(byString);
+}
+
 export function planInbound(input: InboundInput): InboundPlan {
   const s = scopeOf(input);
   const { chain } = s;
@@ -802,6 +853,7 @@ export function planInbound(input: InboundInput): InboundPlan {
   const inTrashedFolder = (doc: InboundDoc) => chain(doc.folder).some((a) => trashedFolders.has(a));
 
   // ── The plan ───────────────────────────────────────────────────────────
+  const claims = claimsOf(s, decisions, leftAt);
   const actions: InboundAction[] = [];
   const holds: Record<string, InboundHoldEntry> = {};
   const followedAt: Record<string, string> = {};
@@ -844,5 +896,5 @@ export function planInbound(input: InboundInput): InboundPlan {
   }
   const idOf = (a: InboundAction) => ("docId" in a ? a.docId : a.folderId);
   actions.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || byString(idOf(a), idOf(b)));
-  return { actions, holds, deletes, leftAt, followed: followedAt, metAt, ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}) };
+  return { actions, holds, deletes, leftAt, followed: followedAt, metAt, ...(alone.size > 0 ? { alone: [...alone].sort(byString) } : {}), claims };
 }

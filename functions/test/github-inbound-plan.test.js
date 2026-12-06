@@ -5,6 +5,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { planInbound, trips, shapeOf } = require("../lib/lib/github/inbound.js");
 const { layoutOf } = require("../lib/lib/github/layout.js");
+const { classify } = require("../lib/lib/github/classify.js");
 
 // Git SHAs, one letter each, so a row reads as which content is where.
 const A = "a".repeat(40);
@@ -42,9 +43,11 @@ const revise = (docId, put, remove = [], baseVersion = "v1") => ({ kind: "revise
 
 /** Every input a test below plans, for the property that spelling and order change nothing. */
 const cases = [];
+/** Plans `row` and compares all but its claims, which the tests under "What the records claim" read on their own. */
 function check(name, row, want) {
   cases.push(row);
-  assert.deepEqual(planInbound(row), want, name);
+  const { claims, ...rest } = planInbound(row);
+  assert.deepEqual(rest, want, name);
 }
 
 // A directory document, docs/plan/, with its page and two pictures.
@@ -941,6 +944,133 @@ test("the directory shape sticks when GitHub leaves only the page", () => {
   assert.deepEqual(layoutOf(page).paths, [{ repoPath: "docs/plan.md", rel: "index.md" }], "without a shape it would become a file");
 });
 
+// ── What the records claim ──────────────────────────────────────────────
+
+test("claims hold every footprint, at its place, its moved place and a rename's target", () => {
+  /** .bikeshedignore leaves Handbook/private alone. */
+  const ignored = (p) => p === "docs/private" || p.startsWith("docs/private/");
+  const row = {
+    ...input({
+      docs: {
+        // As agreed: a file, with a picture beside it that is no part of it, and a directory, with a picture and a generated copy added.
+        d1: doc(),
+        d2: dirDoc("guide.md"),
+        // As agreed at its place, while the place its record keeps for a rename still holds a copy.
+        d3: doc({ fileName: "notes.md" }),
+        // Renamed on GitHub: a file and a directory, followed, and a file waiting for a draft.
+        d4: doc({ fileName: "draft.md" }),
+        d5: dirDoc("deck.html", { page: "index.html" }),
+        d6: doc({ fileName: "memo.md", draft: true }),
+        // Moved in Bikeshed into the folder .bikeshedignore leaves alone, so it is planned nothing: its record's place is still its.
+        d7: doc({ fileName: "secret.md", folder: "P" }),
+        // A file that is a link on GitHub now, which its record still accounts for.
+        d9: doc({ fileName: "linked.md" }),
+        // d8's document left the tree, and GitHub moved its file.
+      },
+      records: {
+        d1: rec("docs/plan.md", { "docs/plan.md": A }),
+        d2: rec("docs/guide", { "docs/guide/index.md": A, "docs/guide/a.png": B }),
+        d3: rec("docs/notes.md", { "docs/notes.md": A }, { moved: "docs/archive/notes.md" }),
+        d4: rec("docs/draft.md", { "docs/draft.md": A }),
+        d5: rec("docs/deck", { "docs/deck/index.html": A, "docs/deck/app.css": B }),
+        d6: rec("docs/memo.md", { "docs/memo.md": A }),
+        d7: rec("docs/secret.md", { "docs/secret.md": A }),
+        d8: rec("docs/gone.md", { "docs/gone.md": A }),
+        d9: rec("docs/linked.md", { "docs/linked.md": A }),
+      },
+      github: {
+        "docs/plan.md": A,
+        "docs/plan.png": B,
+        "docs/guide/index.md": A,
+        "docs/guide/a.png": B,
+        "docs/guide/b.png": C,
+        "docs/guide/_design/x.css": C,
+        "docs/notes.md": A,
+        "docs/archive/notes.md": A,
+        "docs/final.md": A,
+        "docs/slides/index.html": A,
+        "docs/slides/app.css": B,
+        "docs/memo-2.md": A,
+        "docs/secret.md": A,
+        "docs/elsewhere/gone.md": A,
+        "docs/linked.md": link(L),
+      },
+      renames: {
+        R: [
+          ["docs/draft.md", "docs/final.md"],
+          ["docs/deck/index.html", "docs/slides/index.html"],
+          ["docs/deck/app.css", "docs/slides/app.css"],
+          ["docs/memo.md", "docs/memo-2.md"],
+          ["docs/gone.md", "docs/elsewhere/gone.md"],
+        ],
+      },
+      folders: { P: folder("R", "private", "docs/private") },
+    }),
+    ignored,
+  };
+  check("the plan the claims are read beside", row, {
+    ...plan({
+      actions: [
+        { kind: "rename", docId: "d4", fileName: "final.md" },
+        { kind: "rename", docId: "d5", fileName: "slides.html" },
+        revise("d2", [["docs/guide/b.png", "b.png", C]]),
+      ],
+      holds: { d6: { reason: "changed-on-github", detail: ["docs/memo.md"], moved: "docs/memo-2.md" }, d9: { reason: "link-on-github", detail: ["docs/linked.md"] } },
+      leftAt: { d8: "docs/elsewhere/gone.md" },
+    }),
+    alone: ["d7"],
+  });
+  assert.deepEqual(planInbound(row).claims, [
+    // d3 at the place its record keeps.
+    "docs/archive/notes.md",
+    // d5's directory at its place, which GitHub emptied: whatever lands there is its, as inbound reads it.
+    "docs/deck",
+    // d8, where GitHub moved what left the tree.
+    "docs/elsewhere/gone.md",
+    // d4 where GitHub renamed it.
+    "docs/final.md",
+    // d2's directory and its files, the new picture included; its generated copy is the directory's, and no file of it.
+    "docs/guide",
+    "docs/guide/a.png",
+    "docs/guide/b.png",
+    "docs/guide/index.md",
+    // d9, a link now, held for it.
+    "docs/linked.md",
+    // d6 at GitHub's place, while it waits.
+    "docs/memo-2.md",
+    "docs/notes.md",
+    "docs/plan.md",
+    // d7, planned nothing, at its record's place.
+    "docs/secret.md",
+    // d5 where GitHub renamed it, its directory and its files.
+    "docs/slides",
+    "docs/slides/app.css",
+    "docs/slides/index.html",
+  ]);
+});
+
+test("claims fed to the classifier leave a synced design's written files and a bundle's _design/ to their records, reported nowhere (ruling 4b-R20)", () => {
+  const SITE = { "docs/site/index.html": A, "docs/site/app.css": B };
+  const ACME = { "brand/acme/DESIGN.md": A, "brand/acme/fonts/a.woff2": B };
+  const WRITTEN = { "docs/site/_design/x.html": C, "brand/acme/index.html": C, "brand/acme/exports/x.html": C, "brand/acme/_design/tokens.css": C };
+  const row = input({
+    mappings: [mapping(), mapping({ folderId: "D", path: "brand" })],
+    docs: { d1: dirDoc("site.html", { page: "index.html" }), d2: dirDoc("acme", { kind: "design", page: "DESIGN.md", root: "D", folder: "D" }) },
+    records: { d1: rec("docs/site", SITE), d2: rec("brand/acme", ACME, { root: "D" }) },
+    github: { ...SITE, ...ACME, ...WRITTEN },
+    renames: { R: [], D: [] },
+    folders: { D: folder(null, "brand", "brand") },
+  });
+  check("both as agreed", row, plan({ deletes: { R: { count: 0, items: [] }, D: { count: 0, items: [] } } }));
+  const { claims } = planInbound(row);
+  assert.deepEqual(claims, ["brand/acme", "brand/acme/DESIGN.md", "brand/acme/fonts/a.woff2", "docs/site", "docs/site/app.css", "docs/site/index.html"]);
+  const none = { units: [], folders: [], notSynced: [], leftAlone: [] };
+  for (const [root, space] of [["docs", "document"], ["brand", "design"]]) {
+    const known = { folders: new Set([root]), claimed: new Set(claims) };
+    assert.deepEqual(classify({ root, space, entries: row.github, ignored: () => false, known }), none, root);
+  }
+});
+
 // ── Spelling and order ──────────────────────────────────────────────────
 
 /** Names every rule reads, kept as they are: a page, what layout leaves out, and what a design writes. */
@@ -966,6 +1096,8 @@ function respelled(row) {
     github: new Map([...row.github].map(([p, e]) => [respell(p), e])),
     renames: Object.fromEntries(Object.entries(row.renames).map(([m, list]) => [m, list && list.map(([a, b]) => [respell(a), respell(b)])])),
     folders: Object.fromEntries(Object.entries(row.folders).map(([id, f]) => [id, { ...f, name: respell(f.name), dir: respell(f.dir) }])),
+    // Respelling twice gives the path back, so what .bikeshedignore leaves alone is asked of the path as it was.
+    ...(row.ignored ? { ignored: (p, dir) => row.ignored(respell(p), dir) } : {}),
   };
 }
 
@@ -986,6 +1118,8 @@ function substance(p, map = (x) => x) {
     leftAt: Object.fromEntries(Object.entries(p.leftAt).map(([id, at]) => [id, map(at)])),
     followed: Object.fromEntries(Object.entries(p.followed).map(([id, at]) => [id, map(at)])),
     metAt: Object.fromEntries(Object.entries(p.metAt).map(([id, at]) => [id, map(at)])),
+    ...(p.alone ? { alone: p.alone } : {}),
+    claims: sorted(p.claims.map(map)),
   };
 }
 
@@ -1017,6 +1151,7 @@ test("the plan is the same however paths are spelled or ordered", () => {
       github: new Map(shuffled([...row.github], n + 4)),
       renames: Object.fromEntries(shuffled(Object.entries(row.renames), n + 5).map(([m, list]) => [m, list && shuffled(list, n + 6)])),
       folders: reorder(row.folders, n + 7),
+      ...(row.ignored ? { ignored: row.ignored } : {}),
     };
     assert.deepEqual(planInbound(reordered), p, `reordered case ${n}`);
   });
