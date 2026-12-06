@@ -77,6 +77,32 @@ test("an edit on both sides plans nothing", () => {
   );
 });
 
+test("a file GitHub adds to a directory document while Bikeshed has a draft of it holds it changed-on-github, as an edit there does", () => {
+  // The send weighs only the files a record names, so it would never see this one: with nothing of Bikeshed's to send, the
+  // document would read synced while GitHub has a file Bikeshed hasn't, for as long as the draft stands. A newer version is
+  // sent, and GitHub's file comes in after it; the Trash lets it go as no change of what was agreed (ruling R69): both are left
+  // to the send, as before.
+  check(
+    "an added file, and one added beside an edit, with a draft; one with a newer version; one in the Trash",
+    input({
+      docs: { d1: dirDoc("plan.md", { draft: true }), d2: dirDoc("two.md", { draft: true }), d3: dirDoc("three.md", { currentVersion: "v2" }), d4: dirDoc("four.md", { live: false }) },
+      records: {
+        d1: rec("docs/plan", PLAN_DIR),
+        d2: rec("docs/two", { "docs/two/index.md": A, "docs/two/a.png": B }),
+        d3: rec("docs/three", { "docs/three/index.md": A }),
+        d4: rec("docs/four", { "docs/four/index.md": A }),
+      },
+      github: { ...PLAN_DIR, "docs/plan/c.png": D, "docs/two/index.md": A, "docs/two/a.png": C, "docs/two/z.png": E, "docs/three/index.md": A, "docs/three/x.png": D, "docs/four/index.md": A, "docs/four/x.png": D },
+    }),
+    plan({
+      holds: {
+        d1: { reason: "changed-on-github", detail: ["docs/plan/c.png"] },
+        d2: { reason: "changed-on-github", detail: ["docs/two/a.png", "docs/two/z.png"] },
+      },
+    }),
+  );
+});
+
 test("a file removed inside a directory document is removed from the version", () => {
   const { "docs/plan/b.png": _, ...rest } = PLAN_DIR;
   check(

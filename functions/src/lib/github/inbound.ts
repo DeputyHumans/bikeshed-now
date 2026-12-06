@@ -26,7 +26,10 @@ import { nameKey } from "./names";
  *
  * - **At its place, in place**: when Bikeshed has changed it too (a newer
  *   version, a saved draft, or the Trash), it is left to the send, which
- *   holds it `changed-on-github` or finds the two already agree. Otherwise a
+ *   holds it `changed-on-github` or finds the two already agree; but a file
+ *   GitHub added to a directory document that has a draft, which the send,
+ *   weighing only what a record names, would never see, holds it
+ *   `changed-on-github` here. Otherwise a
  *   revise with exactly the files that differ and the recorded files that are
  *   gone. A directory document whose page is gone while other files remain is
  *   held `page-gone-on-github`, and one whose recorded file became a link or a
@@ -784,7 +787,19 @@ function decisionsOf(s: Scope, decided: Decided[], folderTarget: ReadonlyMap<str
     const { target, there } = renamedTo(s, docId, doc, rec, recorded, gone, inFolder);
     if (target === null || there === null) {
       // At its own place, or gone from GitHub.
-      if (changed) return { kind: "none" };
+      if (changed) {
+        // A draft is a change of Bikeshed's that the send never carries, and the send weighs only the files a record names: a file
+        // GitHub added beside them would read as nothing for as long as the draft stands. So it waits here, naming every file GitHub
+        // changed, as an edit there waits in the send.
+        if (doc.live && doc.draft && !gone) {
+          const change = diff(here.files, recorded);
+          if (change.put.some((f) => !recorded.has(f.rel))) {
+            const detail = [...change.put.map((f) => f.repoPath), ...change.remove.map((rel) => recorded.get(rel)!.repoPath)].sort(byString);
+            return { kind: "hold", hold: { reason: "changed-on-github", detail } };
+          }
+        }
+        return { kind: "none" };
+      }
       if (here.blocked.length > 0) return { kind: "hold", hold: { reason: "link-on-github", detail: here.blocked } };
       if (!gone) {
         if (doc.shape === "directory" && !here.files.has(doc.page)) return { kind: "hold", hold: { reason: "page-gone-on-github", detail: [join(rec.path, doc.page)] } };
