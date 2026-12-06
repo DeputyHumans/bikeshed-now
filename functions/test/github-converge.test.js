@@ -13,7 +13,8 @@
  * chosen among what the world allows at that moment: an edit, a new
  * document, a draft, the Trash, a restore, a move, a listing added, moved or
  * taken out, or the editor in Bikeshed; an edit, a rename, a move or a
- * removal on GitHub, of a document, a directory or a mapping's whole folder;
+ * removal on GitHub, of a document, a directory or a mapping's whole folder,
+ * and a move of a listing the mapping's owner made of somebody else's;
  * either answer to the breaker; and a pass, a kick, a duplicated or dropped
  * kick, or a pass that dies after a chosen write. Each standing pause is then
  * answered, a `deletes` one by a seeded choice and a `path-gone` one by Put
@@ -29,8 +30,9 @@
  * out of the folder somebody listed it in, that GitHub still had; a document
  * in the Trash that GitHub changed, or moved away from where its record
  * places it, keeps that copy and its record, a conflict and never a
- * departure (rulings R69, R72); no two
- * documents claim one path; Bikeshed moved a document's files on GitHub only
+ * departure (rulings R69, R72); a pass never moved the home of a document
+ * somebody listed here, and moved a listing only as the owner of the mapping
+ * it landed in (P2); no two documents claim one path; Bikeshed moved a document's files on GitHub only
  * where Bikeshed had moved it, and wrote none of a document with nowhere to
  * sync from; a pass that leaves a mapping paused changed nothing of it; and
  * many deletions, listings taken out among them, went only on Put them in the
@@ -47,7 +49,11 @@
  * directory document is a place holding its page: its other files somewhere
  * without it are files no page shows, never a second copy (ruling R68). A
  * hold that names a place reads the place its record keeps for GitHub's
- * rename, `moved`, when there is one.
+ * rename, `moved`, when there is one, and that is where GitHub has it. Where
+ * Bikeshed has a document differs from its record by Bikeshed's change only
+ * when Bikeshed moved or filed it since its record last changed: a place a
+ * pass reached following GitHub, its folder's or its own, is GitHub's
+ * (ruling R93).
  */
 
 const { test } = require("node:test");
@@ -227,7 +233,9 @@ function look(w, M) {
       owner: d.ownerUid,
       sync: d.sync ? JSON.stringify([d.sync.state ?? null, d.sync.reason ?? null]) : "none",
       place: placeOf(w, M, id),
+      home: d.folderId,
       listers: (d.placements ?? []).map((x) => x.byUid),
+      listings: (d.placements ?? []).map((x) => `${x.byUid} ${x.folderId}`),
     });
   }
   const folders = new Map();
@@ -451,7 +459,9 @@ function occupied(w, p) {
 /** The directories on GitHub that hold a document, a mapping's own path included, by mapping. */
 function githubDirs(gh) {
   const out = new Map(Object.keys(ROOTS).map((r) => [r, new Set([ROOTS[r].path])]));
-  for (const e of gh.values()) if (e.root) out.get(e.root).add(dirOf(e.loc));
+  // Only a directory inside the mapping: a document made as a directory one that GitHub now holds as one file at the mapping's top,
+  // sent again with no record after the Trash, names none.
+  for (const e of gh.values()) if (e.root && rootOfPath(dirOf(e.loc)) === e.root) out.get(e.root).add(dirOf(e.loc));
   return out;
 }
 
@@ -474,6 +484,10 @@ function generate(w, M, rnd) {
   const withAux = dirs.filter((e) => e.page && e.aux.length > 0);
   const byRoot = new Map(Object.keys(ROOTS).map((r) => [r, gh.filter((e) => e.root === r)]));
   const ghDirs = githubDirs(L.gh);
+  const ownersListings = gh.filter((e) => {
+    const p = L.docs.get(e.id)?.place;
+    return e.root && p?.placed && p.root === e.root && p.by === PEOPLE[ROOTS[p.root].who].uid && L.docs.get(e.id).owner !== p.by;
+  });
   const subDirs = [...ghDirs].flatMap(([r, set]) => [...set].filter((d) => d !== ROOTS[r].path));
   const paused = Object.keys(ROOTS).filter((r) => L.mappings[r].state === "paused");
   const pending = [...w.store.keys()].filter((k) => k.startsWith("githubKicks/") && !(w.handled ?? new Set()).has(k));
@@ -500,6 +514,14 @@ function generate(w, M, rnd) {
       const other = [...ghDirs.get(e.root)].filter((d) => d !== dirOf(e.loc));
       const dir = other.length > 0 && rnd() < 0.6 ? pick(rnd, other) : `${ROOTS[e.root].path}/Moved${++M.n}`;
       return { k: "gh-move", id: e.id, dir, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
+    }],
+    // A listing the mapping's owner made of somebody else's document, moved on GitHub to another directory of its mapping: only the
+    // listing moves, its home where it is (P2).
+    [4, ownersListings.length > 0, () => {
+      const e = pick(rnd, ownersListings);
+      const other = [...ghDirs.get(e.root)].filter((d) => d !== dirOf(e.loc));
+      const dir = other.length > 0 && rnd() < 0.6 ? pick(rnd, other) : `${ROOTS[e.root].path}/Moved${++M.n}`;
+      return { k: "gh-move-listing", id: e.id, dir, ...(rnd() < 0.3 ? { tok: tok() } : {}), hook: hook() };
     }],
     // A rename into the other mapping's folder: a removal from its own, never a move across (ruling R85).
     [3, gh.some((e) => e.root), () => {
@@ -728,6 +750,7 @@ async function exec(w, M, s) {
     }
     case "gh-rename":
     case "gh-move":
+    case "gh-move-listing":
     case "gh-move-rename": {
       if (!e || !e.root) return "skip";
       const to = s.k === "gh-rename" ? `${dirOf(e.loc)}/${s.name}` : s.k === "gh-move-rename" ? `${s.dir}/${s.name}` : `${s.dir}/${baseOf(e.loc)}`;
@@ -966,11 +989,17 @@ function holdStands(w, M, L, id, reason) {
       if (!someoneElses) return "it is the mapping owner's own document";
       if (!rec) return "it has no record";
       return Object.keys(rec.paths).some((p) => files[p] !== undefined) ? "GitHub still has its files" : null;
-    case "moved-on-github":
-      // Somebody else's document, or a listing somebody else made, waits so for them.
+    case "moved-on-github": {
+      // Somebody else's document, or a listing somebody else made, waits so for them. A listing the mapping's owner made of
+      // somebody else's document moves with GitHub's move, its home where it is (P2).
       if (!someoneElses && !place.placed) return "it is the mapping owner's own document";
+      if (place.placed && place.by === mappingOwner && someoneElses) return "its listing is the mapping owner's, which moves with GitHub's move";
       if (!rec?.moved) return "its record keeps no place GitHub moved it to";
-      return files[rec.moved] !== undefined || Object.keys(files).some((p) => p.startsWith(`${rec.moved}/`)) ? null : "GitHub has nothing where it says it went";
+      // Where it says GitHub moved it is where GitHub has it now, read from the branch's files, not merely a place with files.
+      const e = L.gh.get(id);
+      if (!e) return `GitHub has nothing of it, yet its record says it went to ${rec.moved}`;
+      return e.loc === rec.moved ? null : `its record says GitHub moved it to ${rec.moved}, but GitHub has it at ${e.loc}`;
+    }
     case "move-refused-on-github":
       // Bikeshed refused to move it where GitHub did: a name taken there, or a folder its owner can't put it in.
       if (!rec?.moved) return "its record keeps no place GitHub moved it to";
@@ -984,14 +1013,13 @@ function holdStands(w, M, L, id, reason) {
       // A version GitHub's change made is no change of Bikeshed's: only one somebody made in Bikeshed counts.
       let ownVersion = false;
       for (let n = numberOf(rec.version) + 1; n <= numberOf(d.currentVersion); n++) if (versionAt(w, id, n)?.publishedBy?.channel !== "github") ownVersion = true;
-      // Where Bikeshed has it differs from its record by Bikeshed's own move. A pass that followed GitHub's move to the place the
-      // record keeps for it, or got part way there, a folder or a name, before the record caught up, moved nothing of Bikeshed's
-      // (ruling R88): unless Bikeshed moved it since, that is GitHub's place, not a change on both sides.
+      // Where Bikeshed has it differs from its record by Bikeshed's own move only: one Bikeshed made, a move or a listing, since
+      // its record last changed. Any other difference is a pass following GitHub before the record caught up, its move of the
+      // document or of a folder it is in, renamed, moved or both, at once or one after another, all of it or part of the way
+      // (rulings R88, R93): that is GitHub's place, never a change on both sides.
       const movedHere = (M.movedAt.get(id) ?? 0) >= (M.recAt.get(id) ?? 0);
       const l = place.layout;
-      const followed = !movedHere && rec.moved !== undefined && l !== undefined &&
-        (l === rec.moved || (dirOf(l) === dirOf(rec.moved) && baseOf(l) === baseOf(rec.path)) || (dirOf(l) === dirOf(rec.path) && baseOf(l) === baseOf(rec.moved)));
-      const bikeshedChanged = ownVersion || d.draft != null || (l !== undefined && l !== rec.path && !followed);
+      const bikeshedChanged = ownVersion || d.draft != null || (l !== undefined && l !== rec.path && movedHere);
       if (!githubChanged) return "GitHub hasn't changed it since its record";
       if (!bikeshedChanged) return "Bikeshed hasn't changed it since its record";
       const ours = sentFiles(w, id, w.store.get(`docs/${id}/versions/${d.currentVersion}`));
@@ -1066,6 +1094,18 @@ function checkStep(w, M, s, before, after) {
     if (pass && gb && ga && gb.loc !== ga.loc && b.place?.layout === gb.loc && !ownMove) out.push(`${id} moved on GitHub from ${gb.loc} to ${ga.loc}, though Bikeshed had it at ${gb.loc}`);
     // Nor does it write a document to GitHub where GitHub already has it somewhere else.
     if (pass && ga && ga.places.size > 1 && (gb?.places.size ?? 0) < ga.places.size) out.push(`${id} is on GitHub twice now, at ${[...ga.places].join(" and ")}`);
+    // A document listed here keeps its home: a pass moves only a listing, and only one the owner of the mapping it lands in made
+    // (P2). Taken out of a folder, a listing is anybody's.
+    if (pass && b.place?.placed && a.home !== b.home) out.push(`${id} is listed by ${b.place.by}, yet a pass moved its home from ${b.home} to ${a.home}`);
+    if (pass) {
+      const was = new Set(b.listings);
+      for (const x of a.listings) {
+        if (was.has(x)) continue;
+        const [by, folderId] = x.split(" ");
+        const owner = folderPlace(w, folderId)?.root;
+        if (!owner || PEOPLE[ROOTS[owner].who].uid !== by) out.push(`${id}'s listing by ${by} was moved by a pass into ${folderId}, a folder of a mapping that isn't theirs`);
+      }
+    }
     // Nor any of a document with nowhere to sync from: no home in a tree, and no listing that gives anybody a role there. One its
     // owner moved out while the step's pass ran was listed in its tree by that pass, which may still send what it listed; the next
     // takes it back off, which the end checks.
@@ -1326,12 +1366,12 @@ test("the seeds draw distinct step lists, at least 190 of 200, so the fuzz never
   assert.ok(distinct >= 190, `${distinct} distinct step lists of ${SEEDS}`);
 });
 
-/** The steps added for the final review's findings, each of which must actually run, done, in enough seeds to mean something. */
-const FINAL_REVIEW_STEPS = ["gh-cross", "gh-move-rename", "gh-dir-rename moved", "race-move raced"];
+/** The steps added for a review's findings, each of which must actually run, done, in enough seeds to mean something. */
+const FINAL_REVIEW_STEPS = ["gh-cross", "gh-move-rename", "gh-dir-rename moved", "race-move raced", "gh-move-listing"];
 /** A pass dying right after a write to one item must actually die in enough seeds for the steps above to meet it. */
 const CRASH_ON = "crash-on";
 
-test("each step the final review added runs in at least 10 seeds", async (t) => {
+test("each step a review added runs in at least 10 seeds", async (t) => {
   let lists = results;
   if (lists.length !== SEEDS) {
     lists = [];

@@ -268,6 +268,25 @@ test("a rename into another mapping's folder is a deletion in its own, behind th
   );
 });
 
+test("a record whose document left its tree keeps where GitHub moved it, so the send removes it there, and nowhere another record names (ruling R64)", () => {
+  check(
+    "four of Dana's documents moved out of her tree in Bikeshed: one renamed on GitHub, one whose record keeps GitHub's place, one where it was, and one renamed onto another record's path",
+    input({
+      docs: { d5: doc({ fileName: "e.md" }) },
+      records: {
+        d1: rec("docs/plan.md", { "docs/plan.md": A }),
+        d2: rec("docs/b.md", { "docs/b.md": B }, { moved: "docs/x/b.md" }),
+        d3: rec("docs/c.md", { "docs/c.md": C }),
+        d4: rec("docs/d.md", { "docs/d.md": D }),
+        d5: rec("docs/e.md", { "docs/e.md": E }),
+      },
+      github: { "docs/archive/plan.md": A, "docs/x/b.md": B, "docs/c.md": C, "docs/e.md": D },
+      renames: { R: [["docs/plan.md", "docs/archive/plan.md"], ["docs/d.md", "docs/e.md"]] },
+    }),
+    plan({ actions: [revise("d5", [["docs/e.md", "index.md", D]])], leftAt: { d1: "docs/archive/plan.md", d2: "docs/x/b.md" } }),
+  );
+});
+
 test("someone else's document removed holds removed-on-github, and moved holds moved-on-github, but edited revises", () => {
   check(
     "three of Lee's documents in Dana's folder",
