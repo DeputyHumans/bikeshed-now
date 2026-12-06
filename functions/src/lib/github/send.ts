@@ -755,7 +755,10 @@ async function gather(s: Send, reader: Reader, hashes: Hashes): Promise<Gathered
     if (s.hooks.past()) return "deadline";
     const built = await laidOut(c, versions.get(c.doc.id)!, fileName, files, layout, records.get(c.doc.id), reader, hashes, s.p);
     if (!built) continue;
-    items.push(withHold({ ...built.item, ...leaving(c.doc.id, c.root, c.doc.data) }, s.holds));
+    const leave = leaving(c.doc.id, c.root, c.doc.data);
+    // Staying in its tree with its record keeping where GitHub moved it: whether it goes there too is the plan's to weigh (ruling R87).
+    const movedTo = leave.leaves ? [] : movedFiles(records.get(c.doc.id));
+    items.push(withHold({ ...built.item, ...leave, ...(movedTo.length > 0 ? { movedTo } : {}) }, s.holds));
     gathered.set(c.doc.id, built.live);
   }
 

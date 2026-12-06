@@ -892,6 +892,54 @@ test("GitHub's rename of a folder never overwrites a name or a parent given in B
   assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Archive/a.md", "docs/other.md"], "nothing sent beside GitHub's copy");
 });
 
+test("GitHub's move of a folder never leaves its copy of a document its owner moved out of the folder during the pass: Bikeshed's place wins, and it waits as changed on both sides (ruling R87)", async () => {
+  // Seed 20261563 of the fuzz, made small: the pass moves the folder as it listed it, with the document still inside.
+  const w = world();
+  w.publish("a", "guides", { title: "A", ...md("# A\n") });
+  w.publish("b", "guides", { title: "B", ...md("# B\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/Guides/a.md": null, "docs/Guides/b.md": null, "docs/Manuals/a.md": "# A\n", "docs/Manuals/b.md": "# B\n" }, { renames: { "docs/Guides/a.md": "docs/Manuals/a.md", "docs/Guides/b.md": "docs/Manuals/b.md" } });
+  const happened = duringThePass(w, () => require("../lib/lib/management.js").moveDocument(anasCtx(w), "a", "hb"));
+  await w.pass();
+  happened();
+  assert.equal(w.store.get("folders/guides").name, "Manuals", "the folder followed GitHub");
+  assert.equal(w.doc("a").folderId, "hb", "her move stands");
+  assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"], "moved on both sides, Bikeshed's place wins");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Manuals/a.md", "docs/Manuals/b.md", "docs/other.md"], "nothing sent beside GitHub's copy, so it is on GitHub once");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"], "and so it stays");
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Manuals/a.md", "docs/Manuals/b.md", "docs/other.md"]);
+});
+
+test("a document a pass took with its folder where GitHub moved it, before its record caught up, and that its owner moves out during the next pass, waits as changed on both sides, on GitHub once (ruling R87)", async () => {
+  // Seed 20261566 of the fuzz, made small: the next pass finds it where its record keeps GitHub's place, with nothing to do.
+  const w = world();
+  w.publish("a", "guides", { title: "A", ...md("# A\n") });
+  w.publish("b", "guides", { title: "B", ...md("# B\n") });
+  w.publish("other", "hb", { title: "Other", ...md("# Other\n") });
+  await w.pass();
+  w.clock += MIN;
+  w.push({ "docs/Guides/a.md": null, "docs/Guides/b.md": null, "docs/Manuals/a.md": "# A\n", "docs/Manuals/b.md": "# B\n" }, { renames: { "docs/Guides/a.md": "docs/Manuals/a.md", "docs/Guides/b.md": "docs/Manuals/b.md" } });
+  await passDyingAfter(w, "folders/guides");
+  assert.equal(w.store.get("folders/guides").name, "Manuals");
+  assert.deepEqual([w.item("a").path, w.item("a").moved], ["docs/Guides/a.md", "docs/Manuals/a.md"], "its record not caught up");
+  // GitHub edits b, which the next pass brings home, so the send reads both trees again after Ana's move.
+  w.push({ "docs/Manuals/b.md": "# B, edited\n" });
+  const happened = duringThePass(w, () => require("../lib/lib/management.js").moveDocument(anasCtx(w), "a", "hb"));
+  await w.pass();
+  happened();
+  assert.equal(w.doc("b").currentVersion, "v2");
+  assert.equal(w.doc("a").folderId, "hb", "her move stands");
+  assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"]);
+  assert.deepEqual(Object.keys(w.files()).sort(), ["README.md", "docs/Manuals/a.md", "docs/Manuals/b.md", "docs/other.md"], "nothing sent beside GitHub's copy, so it is on GitHub once");
+  w.clock += MIN;
+  await w.pass();
+  assert.deepEqual(stateOf(w, "a").slice(0, 2), ["held", "changed-on-github"], "and so it stays");
+});
+
 for (const [label, ana] of [["can't read", null], ["can only read", "viewer"]]) {
   test(`a move into a folder its owner ${label} waits as move-refused-on-github, never as an edit right on the document she has`, async () => {
     const w = await sentPlan();

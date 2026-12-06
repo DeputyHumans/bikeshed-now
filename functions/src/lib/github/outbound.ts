@@ -43,7 +43,11 @@ import { nameKey } from "./names";
  * it sends where it is now (ruling R64). Either one's files at the place
  * GitHub moved it to, `movedTo`, are its record's too, and go with the rest.
  * Any other gone item with such files, one in the Trash, was changed on
- * GitHub, and is held for it (ruling R72).
+ * GitHub, and is held for it (ruling R72), and so is a live item with such
+ * files outside where it goes now: Bikeshed moved it while a pass followed
+ * GitHub's move of it or of its folder, so Bikeshed's place stands and it
+ * waits as changed on both sides, nothing written beside GitHub's copy
+ * (ruling R87).
  * A partial item's left-out file stays as it was while it stays at a recorded
  * path that nothing it now sends needs, neither updated nor deleted; when the
  * item moves, or its new files need that name or place, the old file goes
@@ -104,7 +108,10 @@ export interface PlanItem {
   withheld?: { reason: Withheld };
   /** It left the tree its record is in: what it recorded goes whatever GitHub did to it, GitHub's history keeping any edit (ruling R64). */
   leaves?: true;
-  /** Its files at the place GitHub moved it to, by its record's `moved`: a withheld or leaving item's go too (rulings R60, R64), and any other gone item's hold it (ruling R72). */
+  /**
+   * Its files at the place GitHub moved it to, by its record's `moved`: a withheld or leaving item's go too (rulings R60, R64), any
+   * other gone item's hold it (ruling R72), and so do a live item's outside where it goes now (ruling R87).
+   */
   movedTo?: string[];
 }
 
@@ -463,8 +470,12 @@ export function planOutbound(input: PlanInput, options: PlanOptions = {}): Plan 
     }
     // What it leaves behind goes as it is now on GitHub, whatever GitHub made of it.
     const changed = e.item.leaves ? [] : [...e.recorded].filter(([p, sha]) => github.get(p) !== sha && github.get(p) !== e.target.get(p)).map(([p]) => p);
-    // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72).
-    const movedAway = e.item.state === "gone" && !e.item.leaves ? (e.item.movedTo ?? []).filter((p) => github.has(p)) : [];
+    // Gone, and not leaving, with files where GitHub moved it: GitHub changed it, as surely as by an edit (ruling R72). Live, with
+    // such files outside where it goes now: Bikeshed moved it elsewhere while a pass followed GitHub's move, so it waits as changed
+    // on both sides, never sent beside GitHub's copy (ruling R87).
+    const going = e.item.state === "live" ? e.item.path ?? mainPathOf(e.item.layout!.paths.map((f) => f.repoPath)) : undefined;
+    const elsewhere = (p: string) => going === undefined || (p !== going && !p.startsWith(`${going}/`));
+    const movedAway = !e.item.leaves ? (e.item.movedTo ?? []).filter((p) => github.has(p) && elsewhere(p)) : [];
     if (changed.length > 0 || movedAway.length > 0) {
       held.set(docId, { state: "held", reason: "changed-on-github", detail: [...changed, ...movedAway].sort(byString) });
       continue;

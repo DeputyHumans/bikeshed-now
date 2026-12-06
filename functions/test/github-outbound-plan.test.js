@@ -1267,3 +1267,33 @@ test("a withheld item goes whatever else holds it: an ingest hold or GitHub's ch
     assert.deepEqual(plan.items.t, { root: "hb", folder: "g", path: "docs/t.md", state: "held", reason: "public-repo", paths: {}, version: null }, `${label}: and it says why`);
   }
 });
+
+test("a live item with files where GitHub moved it, outside where it goes now, was moved on both sides: held changed-on-github, writing nothing beside GitHub's copy (ruling R87)", () => {
+  // Bikeshed moved it while a pass followed GitHub's move of it or of its folder: its record keeps GitHub's place as `moved`.
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { movedTo: ["docs/x/plan.md"] })], records: { d1: rec({ "docs/old/plan.md": A }) }, github: { "docs/x/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/x/plan.md"], paths: { "docs/old/plan.md": A }, version: "v1" } },
+  });
+  check({
+    input: {
+      items: [live("d1", "docs/deck", { "docs/deck/index.md": A, "docs/deck/a.png": B }, { movedTo: ["docs/x/deck/index.md", "docs/x/deck/a.png"] })],
+      records: { d1: rec({ "docs/old/deck/index.md": A, "docs/old/deck/a.png": B }) },
+      github: { "docs/x/deck/index.md": A, "docs/x/deck/a.png": B },
+    },
+    writes: [],
+    items: { d1: { state: "held", reason: "changed-on-github", detail: ["docs/x/deck/a.png", "docs/x/deck/index.md"] } },
+  });
+  // Where GitHub has it is where it goes: GitHub's copy is adopted as it stands.
+  check({
+    input: { items: [live("d1", "docs/x/plan.md", { "docs/x/plan.md": A }, { movedTo: ["docs/x/plan.md"] })], records: { d1: rec({ "docs/old/plan.md": A }) }, github: { "docs/x/plan.md": A } },
+    writes: [],
+    items: { d1: { state: "synced", paths: { "docs/x/plan.md": A } } },
+  });
+  // Nothing of it left where GitHub moved it: no move of GitHub's to weigh, and it goes as any item does.
+  check({
+    input: { items: [live("d1", "docs/plan.md", { "docs/plan.md": A }, { movedTo: ["docs/x/plan.md"] })], records: { d1: rec({ "docs/old/plan.md": A }) }, github: {} },
+    writes: [add("docs/plan.md", A)],
+    items: { d1: { state: "synced", paths: { "docs/plan.md": A } } },
+  });
+});
