@@ -853,48 +853,87 @@ function movedFiles(record: ItemRecord | undefined): string[] {
 
 /**
  * What .bikeshedignore leaves alone, applied to a pass's items and the records
- * the plan weighs them against (lib/github/outbound.ts). An item is refused
- * `ignored`, nothing of it written or deleted and its record kept, when where
- * it goes now or any file it would send matches, or, for one gone from its
- * tree, the place its record has it. A refusal for anything else gives way to
- * it, since none of it goes. Any other item goes, or leaves GitHub, from where
- * it is now: each path its record names that matches, and each place GitHub
- * moved it to that matches, is let go of, never deleted, and stays on GitHub
- * owned by nobody, so a document moved out of an ignored place goes to its new
- * one, and its record then names only that (ruling 4b-R14). Not one that may
- * not be on GitHub at all, whose files go whatever else would keep them
- * (ruling R56), nor one waiting for a paused folder, which stays as it was
- * (ruling R65). Every other record goes to the plan as it is.
+ * the plan weighs them against (lib/github/outbound.ts), so the plan never
+ * sees a path it matches: nothing there is compared, written or deleted.
+ *
+ * - An item whose own place matches, where it goes now or, for one gone from
+ *   its tree, where its record has it, is refused `ignored`, nothing of it
+ *   written or deleted and its record kept; so is one with nothing left to
+ *   send once what matches is left out. A refusal for anything else gives way
+ *   to it, since none of it goes.
+ * - In any other, each file it would send that matches is left out, and the
+ *   item reads `partial` `ignored` naming them, unless it is partial for a
+ *   reason of its own already, which it keeps (ruling 4b-R15). A credential
+ *   found only in such a file refuses nothing, since that file doesn't go.
+ * - Each path its record names that matches, and each place GitHub moved it
+ *   to that matches, is let go of in the plan: never deleted, and owned by
+ *   nobody, so a document moved out of an ignored place goes to its new one
+ *   (ruling 4b-R14). A matched file it still holds at the very path its record
+ *   agreed is `carried`: its record keeps what both sides last agreed there,
+ *   so the line's removal resumes it from that record.
+ *
+ * Not one that may not be on GitHub at all, whose files go whatever else
+ * would keep them (ruling R56), nor one waiting for a paused folder, which
+ * stays as it was (ruling R65). Every other record goes to the plan as it is.
  */
 export function leftAlone(
   items: PlanItem[],
   records: ReadonlyMap<string, ItemRecord>,
   ignored: (path: string, dir: boolean) => boolean,
-): { items: PlanItem[]; records: Record<string, PlanRecord> } {
+): { items: PlanItem[]; records: Record<string, PlanRecord>; carried: Map<string, Record<string, string>> } {
   const weighed: Record<string, PlanRecord> = {};
   for (const [docId, r] of records) weighed[docId] = { paths: r.paths, version: r.version };
+  const carried = new Map<string, Record<string, string>>();
   const out = items.map((it): PlanItem => {
     if (it.withheld || it.hold?.reason === "folder-paused") return it;
     const rec = records.get(it.docId);
-    const sends = it.state === "live" ? it.layout!.paths.map((f) => f.repoPath) : [];
+    const files = it.state === "live" ? it.layout!.paths : [];
+    const matched = new Set(files.filter((f) => ignored(f.repoPath, false)).map((f) => f.repoPath));
     const recordedAt = rec ? rec.path ?? mainPath(Object.keys(rec.paths)) : "";
     const refused =
       it.state === "live"
-        ? (it.path !== undefined && ignored(it.path, !sends.includes(it.path))) || sends.some((f) => ignored(f, false))
+        ? (it.path !== undefined && ignored(it.path, !files.some((f) => f.repoPath === it.path))) || (files.length > 0 && matched.size === files.length)
         : rec !== undefined && recordedAt !== "" && ignored(recordedAt, !Object.hasOwn(rec.paths, recordedAt));
     if (refused) {
       const { refuse: _refused, partial: _partial, ...rest } = it;
       return { ...rest, refuse: { reason: "ignored" } };
     }
+    let next: PlanItem = it;
     if (rec && Object.keys(rec.paths).some((p) => ignored(p, false))) {
       weighed[it.docId] = { paths: Object.fromEntries(Object.entries(rec.paths).filter(([p]) => !ignored(p, false))), version: rec.version };
+      const kept = Object.entries(rec.paths).filter(([p]) => matched.has(p));
+      if (kept.length > 0) carried.set(it.docId, Object.fromEntries(kept));
     }
-    const movedTo = (it.movedTo ?? []).filter((p) => !ignored(p, false));
-    if (movedTo.length === (it.movedTo ?? []).length) return it;
-    const { movedTo: _moved, ...rest } = it;
+    if (matched.size > 0) {
+      const { refuse, partial, ...rest } = next;
+      const left = [...new Set([...(partial?.files ?? []), ...matched])].sort(byString);
+      next = {
+        ...rest,
+        layout: { paths: files.filter((f) => !matched.has(f.repoPath)) },
+        partial: { reason: partial?.reason ?? "ignored", files: left },
+        ...(refuse && !(refuse.reason === "credential" && refuse.detail !== undefined && matched.has(refuse.detail)) ? { refuse } : {}),
+      };
+    }
+    const movedTo = (next.movedTo ?? []).filter((p) => !ignored(p, false));
+    if (movedTo.length === (next.movedTo ?? []).length) return next;
+    const { movedTo: _moved, ...rest } = next;
     return movedTo.length > 0 ? { ...rest, movedTo } : rest;
   });
-  return { items: out, records: weighed };
+  return { items: out, records: weighed, carried };
+}
+
+/**
+ * Each item the plan sends keeps in its record what both sides last agreed
+ * for a matched file it still holds where it was agreed (`leftAlone`'s
+ * `carried`): the plan never saw the file, so it neither wrote nor deleted it.
+ * A held or refused item's record stays whole anyway.
+ */
+function carry(plan: Plan, carried: ReadonlyMap<string, Record<string, string>>): void {
+  for (const [docId, paths] of carried) {
+    const planned = plan.items[docId];
+    if (!planned || keepsRecord(planned) || Object.keys(planned.paths).length === 0) continue;
+    planned.paths = Object.fromEntries(Object.entries({ ...planned.paths, ...paths }).sort(([a], [b]) => byString(a, b)));
+  }
 }
 
 /** An item ingest couldn't bring home is held for it (lib/github/ingest.ts). */
@@ -1392,6 +1431,8 @@ const DETAILED: readonly string[] = [
   "name",
   "folder-name",
   "paths-too-long",
+  // The files .bikeshedignore leaves out of a document sent in part (ruling 4b-R15); a document refused for it names none.
+  "ignored",
   // The paused folder a document waits for, by its path on the branch (ruling R70).
   "folder-paused",
   // What ingest's holds name (lib/github/ingest.ts): the files of GitHub's change, the one at fault, or GitHub's new place.
@@ -1876,8 +1917,9 @@ async function execute(s: Send, g: Gathered, reader: Reader): Promise<SendOutcom
     // GitHub moved since ingest read it this loop: what it changed comes home before anything is planned against it.
     if (s.read && head.sha !== s.read.head.sha) return startOver(s);
     // What .bikeshedignore leaves alone at this head is refused, its record kept, or let go of, never deleted (ruling 4b-R14).
-    const { items, records } = leftAlone(g.items, g.records, ignored);
-    const plan = planOutbound({ items, records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
+    const left = leftAlone(g.items, g.records, ignored);
+    const plan = planOutbound({ items: left.items, records: left.records, github: Object.fromEntries([...github].map(([path, e]) => [path, e.sha])) });
+    carry(plan, left.carried);
     if (plan.unsettled) console.error(`[github] outbound unsettled: ${p.connId}`);
     // Every record goes to the plan, so its paths stay owned; only one of a connected mapping that names no document is news.
     const orphans = plan.orphans.filter((d) => g.roots.has(g.records.get(d)?.root ?? ""));

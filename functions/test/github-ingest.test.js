@@ -3136,9 +3136,57 @@ test("Review Focus 4: removing the line resumes it from its record, with no conf
   await settles(w);
 });
 
-test("a file .bikeshedignore matches inside a directory document brings nothing in, and stays on GitHub", async () => {
+/** A Markdown directory document's files, the file `*.psd` matches among them when `psd` is given. */
+const guideWith = (index, psd) => ({ title: "Guide", files: { "index.md": index, "index.html": "<p>Guide</p>", "img/a.png": "PNG", ...(psd !== null ? { "art.psd": psd } : {}) }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+
+test("a file .bikeshedignore matches inside a directory document is left out both ways, and GitHub's change to the rest comes in (ruling 4b-R15)", async () => {
   const w = world();
-  w.publish("guide", "hb", { title: "Guide", files: { "index.md": "# Guide\n\n![](img/a.png)\n", "index.html": "<p>Guide</p>", "img/a.png": "PNG" }, format: "markdown", entry: "index.html", sourceEntry: "index.md" });
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  await w.pass();
+  assert.equal(w.item("guide").paths["docs/guide/art.psd"], gitSha("PSD"));
+  // Ignored, and changed on GitHub, its page and the file it matches alike.
+  w.push({ ".bikeshedignore": "*.psd\n", "docs/guide/index.md": "# Guide, edited on GitHub\n", "docs/guide/art.psd": "PSD, changed on GitHub" });
+  const head = w.head().sha;
+  w.clock += MIN;
+  w.gh.requests.length = 0;
+  await w.pass();
+  assert.equal(w.asked("GET", `/git/blobs/${gitSha("PSD, changed on GitHub")}`).length, 0, "the file it matches is never read from GitHub");
+  assert.equal(w.doc("guide").currentVersion, "v2", "the page's change comes in");
+  assert.equal(textOf(w, "guide", "v2", "index.md"), "# Guide, edited on GitHub\n");
+  assert.equal(textOf(w, "guide", "v2", "art.psd"), "PSD", "the file it matches keeps Bikeshed's bytes");
+  assert.equal(w.head().sha, head, "nothing written to GitHub");
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD, changed on GitHub", "and that file keeps GitHub's, neither written nor deleted");
+  assert.equal(w.item("guide").paths["docs/guide/art.psd"], gitSha("PSD"), "its record keeps what both sides last agreed there");
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "ignored", "docs/guide"]);
+  assert.deepEqual(w.doc("guide").sync.detail, ["docs/guide/art.psd"]);
+});
+
+test("a Bikeshed edit to a document holding a file .bikeshedignore matches goes to GitHub, that file stays byte for byte there, and is never deleted, even once it leaves the version (ruling 4b-R15)", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n", "PSD"));
+  await w.pass();
+  w.push({ ".bikeshedignore": "*.psd\n" });
+  w.publish("guide", "hb", guideWith("# Guide, edited here\n", "PSD, changed here"));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/guide/index.md"], "# Guide, edited here\n", "the edit goes");
+  assert.equal(w.files()["docs/guide/img/a.png"], "PNG");
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD", "the file it matches stays byte for byte");
+  assert.deepEqual(stateOf(w, "guide"), ["partial", "ignored", "docs/guide"]);
+  assert.equal(w.item("guide").paths["docs/guide/art.psd"], gitSha("PSD"), "its record keeps what both sides last agreed there");
+  await settles(w);
+  // Taken out of the version, it is still never deleted, and the record lets go of it.
+  w.publish("guide", "hb", guideWith("# Guide, edited here\n", null));
+  w.clock += MIN;
+  await w.pass();
+  assert.equal(w.files()["docs/guide/art.psd"], "PSD");
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["synced", undefined]);
+  assert.deepEqual(Object.keys(w.item("guide").paths).sort(), ["docs/guide/img/a.png", "docs/guide/index.md"]);
+});
+
+test("a file .bikeshedignore matches that GitHub adds inside a directory document brings nothing in, and stays on GitHub", async () => {
+  const w = world();
+  w.publish("guide", "hb", guideWith("# Guide\n\n![](img/a.png)\n", null));
   await w.pass();
   assert.ok(Object.hasOwn(w.files(), "docs/guide/img/a.png"));
   w.push({ ".bikeshedignore": "*.psd\n", "docs/guide/art.psd": "PSD" });
@@ -3274,8 +3322,8 @@ test("a file a record names that .bikeshedignore matches is no file of the docum
   assert.equal(textOf(w, "guide", "v2", "index.md"), "# Guide, edited on GitHub\n\n![](img/a.png)\n");
   assert.equal(textOf(w, "guide", "v2", "img/a.png"), "PNG", "the file it matches keeps Bikeshed's bytes");
   assert.equal(w.files()["docs/guide/img/a.png"], "PNG, changed on GitHub", "and GitHub's");
-  // Bikeshed's copy of that file would go out with the rest, so the document itself goes nowhere.
-  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["refused", "ignored"]);
+  // Bikeshed's copy of that file stays out of what is sent, and the rest of it syncs.
+  assert.deepEqual(stateOf(w, "guide").slice(0, 2), ["partial", "ignored"]);
   assert.equal(w.item("guide").paths["docs/guide/img/a.png"], gitSha("PNG"), "its record still agrees the bytes both sides last had there");
   // The line goes: GitHub's change to that file, made while it was left alone, comes in, and nothing overwrites it.
   w.push({ ".bikeshedignore": null });

@@ -431,7 +431,11 @@ export function itemWords(
         fix: `Its owner can make it public, or it can be taken out of ${where}.`,
       };
     case "ignored":
-      return { fact: IGNORED_FACT, fix: "Remove the line that matches it from .bikeshedignore." };
+      // Left alone whole, or only some of its files, which stay as each side has them while the rest syncs.
+      return {
+        fact: state === "partial" ? `.bikeshedignore leaves ${file || "a file"} out, so it stays as it is on each side, and the rest of this document syncs.` : IGNORED_FACT,
+        fix: "Remove the line that matches it from .bikeshedignore.",
+      };
     case "folder-paused": {
       // The folder on GitHub that waits, by its path: never the document's own, which `file` would fall back to.
       const paused = pathWords(detail[0] ?? "");
@@ -679,7 +683,7 @@ export function trashWords(
   const status = "docId" in item ? item.sync : undefined;
   if (status?.state && !status.version) return "It was never on GitHub.";
   if (status?.state === "held") return "Bikeshed never overwrites a change made on GitHub, so it stays there for now.";
-  if (status?.reason === "ignored") return IGNORED_FACT;
+  if (status?.state === "refused" && status.reason === "ignored") return IGNORED_FACT;
   const back = status?.state !== "refused";
   const root = rootOf(sync, folders);
   if (!root) return back ? "If its sync with GitHub is running, Bikeshed takes it off GitHub, and Restore sends it back." : "If its sync with GitHub is running, Bikeshed takes it off GitHub.";

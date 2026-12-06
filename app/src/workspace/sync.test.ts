@@ -109,6 +109,12 @@ describe("every reason", () => {
     ["too-large", item({ state: "partial", detail: ["a.mp4", "b.mov"] }), "a.mp4 and b.mov are over GitHub's 100 MB limit, so they stay in Bikeshed. The rest of the document is on GitHub.", "Make them smaller in a new version, or leave them here."],
     ["paths-too-long", item({ state: "refused" }), "Its files' paths on GitHub are too long for Bikeshed to keep track of, so none of it goes there.", "Shorten the names of the folders above it."],
     ["ignored", item({ state: "refused", path: "docs/drafts/a.md" }), ".bikeshedignore leaves it out, so it doesn't sync.", "Remove the line that matches it from .bikeshedignore."],
+    [
+      "ignored",
+      item({ state: "partial", path: "docs/guide", detail: ["docs/guide/art.psd"] }),
+      ".bikeshedignore leaves docs/guide/art.psd out, so it stays as it is on each side, and the rest of this document syncs.",
+      "Remove the line that matches it from .bikeshedignore.",
+    ],
   ];
   it.each(cases)("%s says its fact and its fix", (reason, sync, fact, fix) => {
     expect(itemWords(reason, sync.state, sync)).toEqual({ fact, fix });
@@ -409,6 +415,8 @@ describe("the Trash", () => {
     ["left alone by .bikeshedignore, an earlier version on GitHub, root connected", trashedDoc(item({ state: "refused", reason: "ignored", version: "v1" })), [root()], ".bikeshedignore leaves it out, so it doesn't sync."],
     ["left alone by .bikeshedignore, root not in the list", trashedDoc(item({ state: "refused", reason: "ignored", version: "v1" })), [], ".bikeshedignore leaves it out, so it doesn't sync."],
     ["left alone by .bikeshedignore, never sent", trashedDoc(item({ state: "refused", reason: "ignored", version: undefined })), [root()], "It was never on GitHub."],
+    // Only a file of it left alone: the rest goes from GitHub with it, as any document sent in part.
+    ["a file of it left alone by .bikeshedignore, root connected", trashedDoc(item({ state: "partial", reason: "ignored", detail: ["docs/guide/art.psd"], version: "v1" })), [root()], REMOVED],
     ["refused, never sent, root in the Trash", trashedDoc(item({ state: "refused", reason: "credential", version: undefined })), [inTrash(root())], "It was never on GitHub."],
     ["held, never sent", trashedDoc(item({ state: "held", reason: "taken-on-github", version: undefined })), [root()], "It was never on GitHub."],
     ["held, changed on GitHub", trashedDoc(item({ state: "held", reason: "changed-on-github", version: "v1" })), [root()], "Bikeshed never overwrites a change made on GitHub, so it stays there for now."],

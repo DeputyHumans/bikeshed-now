@@ -4066,7 +4066,7 @@ test("an ignore file over 1 MiB pauses the connection ignore-too-large, and maki
   assert.equal(w.files()["docs/plan.md"], "# Plan 2\n");
 });
 
-test("what .bikeshedignore matches is refused ignored, a refusal for anything else giving way, but never one a public repository may not hold, nor one waiting for a paused folder; one moved out of what it matches goes, letting go of what it matches (ruling 4b-R14)", () => {
+test("what .bikeshedignore matches is refused ignored, a refusal for anything else giving way, but never one a public repository may not hold, nor one waiting for a paused folder; one moved out of what it matches goes, letting go of what it matches (ruling 4b-R14); one holding a file it matches leaves that file out (ruling 4b-R15)", () => {
   const { leftAlone } = require("../lib/lib/github/send.js");
   const { parseIgnore, ignoring } = require("../lib/lib/github/ignore.js");
   const ignored = ignoring(parseIgnore("drafts/\n"));
@@ -4082,6 +4082,8 @@ test("what .bikeshedignore matches is refused ignored, a refusal for anything el
     { docId: "withheld", root: "hb", state: "gone", path: "docs/drafts/d.md", version: null, withheld: { reason: "public-repo" } },
     { docId: "waiting", root: "hb", state: "gone", path: "docs/drafts/e.md", version: null, hold: { reason: "folder-paused", detail: ["docs"] } },
     live("moved", ["docs/f.md"], { movedTo: ["docs/drafts/f.md"] }),
+    { ...live("agents-there", ["docs/g2/index.md", "docs/g2/drafts/AGENTS.md"], { refuse: { reason: "credential", detail: "docs/g2/drafts/AGENTS.md" } }), path: "docs/g2" },
+    { ...live("nothing-left", ["docs/g3/drafts/index.md"]), path: "docs/g3" },
   ];
   const records = new Map([
     ["coming-out", rec("docs/drafts/a.md")],
@@ -4092,10 +4094,19 @@ test("what .bikeshedignore matches is refused ignored, a refusal for anything el
   ]);
   const left = leftAlone(items, records, ignored);
   const out = Object.fromEntries(left.items.map((it) => [it.docId, it]));
-  for (const id of ["going-there", "credential-there", "picture", "trashed"]) {
+  for (const id of ["going-there", "credential-there", "trashed"]) {
     assert.deepEqual(out[id].refuse, { reason: "ignored" }, id);
     assert.equal(out[id].partial, undefined, id);
   }
+  // Only a file of it matches: that file is left out of what it sends, and it reads partial, naming it (ruling 4b-R15).
+  assert.equal(out.picture.refuse, undefined);
+  assert.deepEqual(out.picture.layout.paths.map((f) => f.repoPath), ["docs/guide/index.md"]);
+  assert.deepEqual(out.picture.partial, { reason: "ignored", files: ["docs/guide/drafts/x.png"] });
+  // A credential found only in a file it leaves out refuses nothing: that file doesn't go.
+  assert.equal(out["agents-there"].refuse, undefined);
+  assert.deepEqual(out["agents-there"].partial, { reason: "ignored", files: ["docs/g2/drafts/AGENTS.md"] });
+  // Nothing left to send once what it matches is left out: refused whole.
+  assert.deepEqual(out["nothing-left"].refuse, { reason: "ignored" });
   assert.deepEqual(out.credential.refuse, { reason: "credential", detail: "docs/b.md" }, "outside what it matches, as it was");
   assert.equal(out.withheld.refuse, undefined, "a document a public repository may not hold leaves it whatever else would keep it");
   assert.equal(out.waiting.refuse, undefined, "one waiting for a paused folder stays as it was");

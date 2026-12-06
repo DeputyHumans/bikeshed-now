@@ -101,8 +101,12 @@ export interface PlanItem {
   version?: string | null;
   /** Nothing of it goes, and what it sent before stays on GitHub untouched. A gone item refused `ignored` deletes nothing either. */
   refuse?: { reason: "credential" | "folder-name" | "paths-too-long" | "ignored"; detail?: string };
-  /** The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new files don't need the place. */
-  partial?: { reason: "too-large" | "name"; files: string[] };
+  /**
+   * The rest goes. `files` are the repository paths left out; one already sent stays as it was while the item stays put and its new
+   * files don't need the place. `ignored`: .bikeshedignore matches them, and the send never shows the plan them at all, so one
+   * already sent stays as it is wherever the item goes (lib/github/send.ts `leftAlone`).
+   */
+  partial?: { reason: "too-large" | "name" | "ignored"; files: string[] };
   /** Why ingest couldn't bring GitHub's change home, or why it waits for a paused folder: it is held with this reason, writes nothing, and keeps its record. */
   hold?: { reason: InboundHold | "folder-paused"; detail?: string[] };
   /** It may not be on GitHub: given with `state: "gone"`, it goes as a gone item does, and stands held for this reason. */
